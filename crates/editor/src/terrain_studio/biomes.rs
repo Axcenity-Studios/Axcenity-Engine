@@ -151,6 +151,7 @@ const fn ground(
         rule: LayerRule::None,
         textures: Some(textures),
         tint,
+        ripples: None,
     }
 }
 
@@ -170,13 +171,6 @@ pub const TAIGA_MOSS_PATCHES: BiomePatches = BiomePatches {
     amount: 0.3,
     // Wide enough to read on a terrain sampled 2 units apart: at 6 the
     // round 10 shots blurred them away.
-    scale: 12.0,
-};
-
-/// The swamp's moss on its banks.
-pub const SWAMP_MOSS_PATCHES: BiomePatches = BiomePatches {
-    layer: FOREST_MOSS,
-    amount: 0.15,
     scale: 12.0,
 };
 
@@ -296,16 +290,18 @@ pub const SWAMP: BiomePreset = BiomePreset {
     pools: Some(&SWAMP_POOLS),
     clear_air: false,
     haze: SWAMP_HAZE,
-    // Mossy patches on the banks between the mud.
-    patches: Some(&SWAMP_MOSS_PATCHES),
+    // No moss ground: on the banks it read as a flat green lawn (the round
+    // 10 shots).
+    patches: None,
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
     name: "Desert Dunes",
     ground: Some(LayerPreset {
-        // Aerial Beach 01's wind ripples (graded to a desert's pale tan),
-        // a tile 20 units (7 m) across so they lie about 12 cm apart.
-        tile: 20.0,
+        // Sand 02's plain grain (graded to a desert's pale tan) on its own
+        // 6-unit tile: the wind ripples are drawn over it, square to the
+        // landscape generator's dunes.
+        ripples: Some(super::presets::DUNE_RIPPLES),
         ..ground(
             "Dune Sand",
             [0.8, 0.66, 0.44],

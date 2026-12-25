@@ -6,14 +6,15 @@
 
 use std::collections::HashMap;
 
-use axcenity_assets::{Assets, LipSync, Model};
+use axcenity_assets::{Assets, CueKind, LipSync, Model};
 use axcenity_core::face::{FACE_CONTROLS, FaceLayer, FaceState};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use glam::{Mat4, Vec3};
 
+use crate::face_life::{Accent, LifeSettings};
 use crate::face_play::{
     BlinkSettings, FaceDetail, FaceLayers, FaceMotion, LayerValues, Procedural,
-    advance_expressions, approach,
+    advance_expressions_staggered, approach,
 };
 use crate::lip_sync::{CompiledVisemes, LipStyle, LipTiming, find_viseme_map};
 use crate::ragdoll::{placement_with, to_vec3};
@@ -87,12 +88,32 @@ pub(crate) fn face_layers(
         ),
         duration: number("BlinkDuration", 0.15),
         double_chance: number("DoubleBlinkChance", 0.15),
+        variety: 0.0,
     };
     let idle = if detail.idle {
         number("IdleMotion", 0.5) as f32
     } else {
         0.0
     };
+    // The face's life (`face_life.rs`): Liveliness, shared out by
+    // GlanceAway, HeadMotion and Breathing. The face's part only up close,
+    // like the idle motion.
+    let liveliness = number("Liveliness", 0.0).clamp(0.0, 1.0) as f32;
+    let share = |property: &str| liveliness * number(property, 1.0).clamp(0.0, 1.0) as f32;
+    let up_close = if detail.idle { 1.0 } else { 0.0 };
+    let life = LifeSettings {
+        idle: liveliness * up_close,
+        glance: share("GlanceAway") * up_close,
+        head: share("HeadMotion"),
+        breathing: share("Breathing"),
+        body: detail.body,
+    };
+    let blink = BlinkSettings {
+        variety: liveliness,
+        ..blink
+    };
+    let stagger = number("ExpressionStagger", 0.25);
+    let expressiveness = number("SpeechExpressiveness", 1.0) as f32;
     let timing = LipTiming {
         smoothing: number("LipSyncSmoothing", 0.06),
         anticipation: number("LipSyncAnticipation", 0.04),
@@ -155,11 +176,11 @@ pub(crate) fn face_layers(
 
     let expressions = assets.face_expressions();
     let state = world.face_mut(face)?;
-    let mut dialogue = advance_lip_sync(
+    let (mut dialogue, spoken) = advance_lip_sync(
         state,
         assets,
         sound,
-        (&map_name, timing),
+        (&map_name, timing, expressiveness),
         dt,
         &name,
         problems,
@@ -169,7 +190,7 @@ pub(crate) fn face_layers(
         dialogue = LayerValues::empty();
     }
     let mut unknown = Vec::new();
-    let expression = advance_expressions(state, &expressions, dt, &mut unknown);
+    let expression = advance_expressions_staggered(state, &expressions, dt, stagger, &mut unknown);
     keep_expression_spread(&mut dialogue, &expression);
     for missing in unknown {
         problems.push(format!(
@@ -183,9 +204,20 @@ pub(crate) fn face_layers(
         .map(|(&control, &value)| (control, value as f32))
         .collect();
 
-    let blink = motion.blink(&blink, dt);
     let (saccade, brow) = motion.idle(idle, dt);
     let gaze = motion.gaze(gaze_at, weight, smoothing, dt);
+    // Speech's cues, before the life's step so it answers them this frame.
+    motion.set_talking(spoken.talking);
+    for &(kind, strength) in &spoken.cues {
+        match kind {
+            CueKind::PhraseStart => motion.cue_phrase_start(),
+            CueKind::PhraseEnd | CueKind::Question => motion.cue_phrase_end(),
+            CueKind::Emphasis => motion.cue_emphasis(strength),
+        }
+    }
+    let life = motion.life.step(&life, gaze, dt);
+    // (After the life's step: a big glance may ask for a blink now.)
+    let blink = motion.blink(&blink, dt);
     Some(FaceLayers {
         base,
         expression,
@@ -193,8 +225,14 @@ pub(crate) fn face_layers(
         procedural: Procedural {
             blink,
             gaze,
-            saccade,
+            saccade: saccade + life.away,
             brow,
+            life,
+            accent: if detail.procedural {
+                spoken.accent
+            } else {
+                Accent::default()
+            },
         },
         overrides,
         order,
@@ -202,21 +240,74 @@ pub(crate) fn face_layers(
     })
 }
 
+/// What a line being said does this frame beyond the mouth: the brows'
+/// and head's accent (by SpeechExpressiveness and the line's weight), how
+/// much the face is talking, and the cues it passed since the last frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Spoken {
+    accent: Accent,
+    talking: f32,
+    cues: Vec<(CueKind, f32)>,
+}
+
+impl Spoken {
+    /// `clip` said from `from` to `to` seconds, at `weight`, with the
+    /// accent at `expressiveness`.
+    fn of(clip: &LipSync, from: f64, to: f64, expressiveness: f32, weight: f32) -> Self {
+        let said = crate::speech::SpeechAccent::at(&clip.cues, &clip.mood, to, expressiveness);
+        let accent = Accent {
+            brow_raise: said.brow_raise * weight,
+            brow_inner: said.brow_inner * weight,
+            head_pitch: said.head_pitch * weight,
+            head_roll: said.head_roll * weight,
+        };
+        // Talking from each phrase's start to its end; a lip sync without
+        // phrase cues (an older file, a rough one from a sound) talks for
+        // its whole length.
+        let phrased = clip.cues.iter().any(|cue| cue.kind == CueKind::PhraseStart);
+        let inside = if phrased {
+            let mut inside = false;
+            for cue in clip.cues.iter().filter(|cue| cue.time <= to) {
+                match cue.kind {
+                    CueKind::PhraseStart => inside = true,
+                    CueKind::PhraseEnd | CueKind::Question => inside = false,
+                    CueKind::Emphasis => {}
+                }
+            }
+            inside
+        } else {
+            to <= clip.duration
+        };
+        let cues = clip
+            .cues
+            .iter()
+            .filter(|cue| cue.time > from && cue.time <= to)
+            .map(|cue| (cue.kind, cue.strength))
+            .collect();
+        Self {
+            accent,
+            talking: if inside { weight } else { 0.0 },
+            cues,
+        }
+    }
+}
+
 /// Moves the lip sync `state` plays on by `dt` (while its Sound plays, if
 /// it has one) and returns the Dialogue layer, dropping it once it has
-/// faded out. `sound` is whether its Sound plays and how fast (`None`
-/// without one, `Some(None)` once the Sound is gone).
+/// faded out, with what the line does beyond the mouth. `sound` is whether
+/// its Sound plays and how fast (`None` without one, `Some(None)` once the
+/// Sound is gone).
 fn advance_lip_sync(
     state: &mut FaceState,
     assets: &Assets,
     sound: Option<Option<(bool, f64)>>,
-    (map_name, timing): (&str, LipTiming),
+    (map_name, timing, expressiveness): (&str, LipTiming, f32),
     dt: f64,
     name: &str,
     problems: &mut Vec<String>,
-) -> LayerValues {
+) -> (LayerValues, Spoken) {
     let Some(play) = state.lip_sync.as_mut() else {
-        return LayerValues::empty();
+        return (LayerValues::empty(), Spoken::default());
     };
     // A script's typed line is made here, the first time, on every machine.
     if play.path.starts_with(crate::speech::SAY_PREFIX)
@@ -233,9 +324,10 @@ fn advance_lip_sync(
                 play.path
             ));
             state.lip_sync = None;
-            return LayerValues::empty();
+            return (LayerValues::empty(), Spoken::default());
         }
     };
+    let before = play.time;
     let rate = match sound {
         None => Some(1.0),
         Some(None) => None,
@@ -257,7 +349,7 @@ fn advance_lip_sync(
     play.weight = approach(play.weight, play.target_weight, step);
     if play.weight <= 0.0 && play.target_weight <= 0.0 {
         state.lip_sync = None;
-        return LayerValues::empty();
+        return (LayerValues::empty(), Spoken::default());
     }
     let maps = assets.viseme_maps();
     let map = find_viseme_map(&maps, map_name).unwrap_or_else(|| {
@@ -282,7 +374,8 @@ fn advance_lip_sync(
         *value *= weight;
         *cover *= weight;
     }
-    layer
+    let spoken = Spoken::of(&clip, before, play.time, expressiveness, weight);
+    (layer, spoken)
 }
 
 /// The face a line's mood (its lip sync's `mood`, an expression) wears

@@ -659,6 +659,9 @@ fn apply_properties(
     for (property, json) in material.into_iter().chain(others) {
         let instance = world.get(id).expect("caller passes a live Instance");
         let path = world.full_name(id).expect("caller passes a live Instance");
+        // A name only older files use (`renames::SAVED_MEMBERS`).
+        let property = &axcenity_core::renames::saved_member(instance.class(), property)
+            .map_or_else(|| property.clone(), str::to_owned);
         let Some(current) = instance.property(property) else {
             return Err(WorldError::UnknownProperty {
                 path,

@@ -123,6 +123,7 @@ pub(super) const TERRAIN_SHADER: &str = concat!(
     include_str!("../lighting.wgsl"),
     include_str!("../aging.wgsl"),
     include_str!("../terrain.wgsl"),
+    include_str!("../terrain_ripples.wgsl"),
     include_str!("../terrain_blend.wgsl")
 );
 /// Projected decals' shader: the sky's colors, the fog and the shared
@@ -1869,11 +1870,11 @@ mod phone_tests {
     fn the_phone_versions_of_the_lit_shaders_are_valid() {
         use wgpu::naga;
         for (source, cuts) in [
-            (SCENE_SHADER, 9),
-            (GRASS_SHADER, 9),
-            (WATER_SHADER, 9),
-            (TRACED_WATER_SHADER, 9),
-            (TERRAIN_SHADER, 3),
+            (SCENE_SHADER, 10),
+            (GRASS_SHADER, 10),
+            (WATER_SHADER, 10),
+            (TRACED_WATER_SHADER, 10),
+            (TERRAIN_SHADER, 5),
         ] {
             assert_eq!(source.matches(PHONE_INSTEAD).count(), cuts);
             assert_eq!(source.matches(PHONE_END).count(), cuts);
