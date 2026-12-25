@@ -94,6 +94,14 @@ PlanRamp.RailingHeight: number
 
 How high its handrail is above the ramp, in units (2.6).
 
+#### RailingStyle
+
+```luau
+PlanRamp.RailingStyle: any
+```
+
+How its railings are built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.
+
 #### Material
 
 ```luau

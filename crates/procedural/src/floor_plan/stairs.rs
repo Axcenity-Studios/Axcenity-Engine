@@ -115,6 +115,7 @@ pub struct Stair {
     /// it is above the steps' front edges.
     pub railing: Sides,
     pub railing_height: f32,
+    pub railing_style: railings::Style,
     /// Solid down to the floor; if not, open treads on stringers.
     pub solid: bool,
     /// Units each tread reaches out over the riser below it.
@@ -277,6 +278,7 @@ pub struct Guard {
     pub b: Vec2,
     pub out: Vec2,
     pub height: f32,
+    pub style: railings::Style,
     pub material: Material,
     pub variant: Option<String>,
     pub color: Color3,
@@ -350,6 +352,7 @@ pub fn guards(stairs: &[Stair]) -> Vec<Guard> {
                         b: p + u * to,
                         out: normal,
                         height: stair.railing_height,
+                        style: stair.railing_style,
                         material: stair.material,
                         variant: stair.variant.clone(),
                         color: stair.color,
@@ -685,6 +688,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
     let build = (&build, stair.smooth);
     let mut railing = Vec::new();
     let mut rails = railings::Rails::new(&mut railing, &look, stair.railing_height);
+    rails.style = stair.railing_style;
     let risers = stair.risers();
     let riser = stair.rise / risers as f32;
     let w = stair.width;

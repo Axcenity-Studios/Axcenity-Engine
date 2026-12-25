@@ -388,3 +388,42 @@ fn who(world: &World, ids: &[InstanceId], many: &str) -> String {
         _ => format!("{} {many}", ids.len()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use axcenity_core::{InstanceId, Value};
+    use axcenity_render::glam::Vec2;
+
+    use super::super::tests::inserted;
+    use super::*;
+    use crate::viewport::floor_plan::PlanAction;
+
+    fn item(app: &EditorApp, id: InstanceId, name: &str) -> String {
+        match app.world.get(id).and_then(|i| i.property(name)) {
+            Some(Value::EnumItem(item)) => item.item.clone(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_picked_style_sets_its_look_and_railing_style_in_one_step() {
+        let mut app = EditorApp::new(None);
+        let plan = inserted(&mut app, Insertable::FloorPlan, None);
+        app.plan_action(PlanAction::AddStair {
+            plan,
+            start: Vec2::new(2.0, 2.0),
+            end: Vec2::new(2.0, 10.0),
+        });
+        app.history.seal();
+        let stair = app.selected.unwrap();
+        let railing = item(&app, stair, "RailingStyle");
+        app.apply_stair_style(&[stair], StairStyle::Industrial);
+        assert_eq!(item(&app, stair, "Style"), "Industrial");
+        // The railings thread's styles: Industrial stairs get pipe rails.
+        assert_eq!(item(&app, stair, "RailingStyle"), "Pipe");
+        assert_eq!(app.history.undo_label(), Some("Industrial Stairs"));
+        app.undo();
+        assert_eq!(item(&app, stair, "RailingStyle"), railing);
+        assert_ne!(item(&app, stair, "Style"), "Industrial");
+    }
+}

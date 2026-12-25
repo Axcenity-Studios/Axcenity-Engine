@@ -34,6 +34,7 @@ pub struct Ramp {
     pub landing: f32,
     pub railing: Sides,
     pub railing_height: f32,
+    pub railing_style: railings::Style,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
@@ -71,6 +72,7 @@ impl Ramp {
                 right: true,
             },
             railing_height: 2.6,
+            railing_style: railings::Style::Porch,
             material: Material::Concrete,
             variant: None,
             color: Color3::new(0.62, 0.62, 0.6),
@@ -269,6 +271,7 @@ pub fn ramp_blocks(plan: &Plan, ramp: &Ramp) -> Vec<Block> {
         let paths = ramp_chains::side_paths(&plan.ramps, &pieces, &run);
         let mut railing = Vec::new();
         let mut rails = railings::Rails::new(&mut railing, &look, ramp.railing_height);
+        rails.style = ramp.railing_style;
         for path in ramp_chains::share_rails(&paths) {
             ramp_chains::edge_railing(&mut rails, &path);
         }
