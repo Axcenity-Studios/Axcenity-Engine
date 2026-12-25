@@ -200,6 +200,16 @@ ROAD_MAPS = {
         "https://polyhaven.com/a/cobblestone_floor_03",
         "Rob Tuytel",
     ),
+    "bridge_concrete": (
+        "Concrete Wall 008 from Poly Haven",
+        "https://polyhaven.com/a/concrete_wall_008",
+        "Dario Barresi, Charlotte Baglioni",
+    ),
+    "weathering_steel": (
+        "Rust Coarse 01 from Poly Haven",
+        "https://polyhaven.com/a/rust_coarse_01",
+        "Dimitrios Savva, Rico Cilliers",
+    ),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
