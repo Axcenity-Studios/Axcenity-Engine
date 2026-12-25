@@ -18,12 +18,12 @@
     "Upper_Lip_Raise": 0.7,
     "Mouth_Open": 0.4,
     "Lower_Lip_Thin": 1.0,
-    "Lower_Lid_Raise_Left": 0.2,
-    "Lower_Lid_Raise_Right": 0.2,
-    "Eye_Wide_Left": 0.1,
-    "Eye_Wide_Right": 0.1,
+    "Lower_Lid_Raise_Left": 0.15,
+    "Lower_Lid_Raise_Right": 0.15,
+    "Eye_Wide_Left": 0.15,
+    "Eye_Wide_Right": 0.15,
     "Upper_Lip_Full": 0.8,
-    "Eye_Squint_Left": 0.15,
-    "Eye_Squint_Right": 0.15
+    "Eye_Squint_Left": 0.0,
+    "Eye_Squint_Right": 0.0
   }
 }
