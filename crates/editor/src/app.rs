@@ -87,6 +87,7 @@ mod luau_checks;
 mod material_dropper;
 mod material_files;
 mod material_picker;
+mod material_reach;
 mod material_tab;
 pub(crate) mod mcp;
 mod measure;
@@ -168,6 +169,7 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod porch_options;
+mod road_kinds;
 mod road_panel;
 mod road_pictures;
 pub(crate) mod ribbon_pictures;
@@ -619,6 +621,15 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// The user's own road kinds and the project's (`app/road_kinds.rs`),
+    /// the one the Roads panel's options are of, its Name and picture
+    /// dialog while it's open, the one asked to be deleted, and the one
+    /// whose roads may be updated after a change.
+    road_kinds: road_kinds::RoadKinds,
+    road_kind: Option<String>,
+    road_kind_draft: Option<road_kinds::KindDraft>,
+    road_kind_deleting: Option<String>,
+    road_kind_update: Option<String>,
     /// How the Draw Road tool draws: its mode and snaps (the Roads panel).
     road_draw: road_panel::RoadDrawSettings,
     /// The roads in the edited world that the Draw Road tool snaps to.
@@ -1536,6 +1547,11 @@ impl EditorApp {
             road_tool: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
+            road_kinds: road_kinds::RoadKinds::default(),
+            road_kind: None,
+            road_kind_draft: None,
+            road_kind_deleting: None,
+            road_kind_update: None,
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
             clearances: None,
@@ -2820,10 +2836,12 @@ impl EditorApp {
             {
                 self.paint_clicked(part);
             }
-            if let Some(part) = clicked.part {
-                self.material_dropper_clicked(part);
+            let dropped = clicked
+                .part
+                .is_some_and(|part| self.material_dropper_clicked(part));
+            if !dropped {
+                self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             }
-            self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
             ctx.request_repaint();
@@ -2994,6 +3012,7 @@ impl EditorApp {
         self.autorecover_prompt(ctx);
         self.autorecover_frame();
         self.save_template_dialog(ctx);
+        self.road_kind_dialog(ctx);
         self.import_dropped(ctx);
         self.import_prompt(ctx, render_state);
         self.ribbon_tab_editor(ctx);

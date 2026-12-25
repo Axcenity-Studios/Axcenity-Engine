@@ -1720,6 +1720,15 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
         }
+        // A road's own record of the poles it stood (`procedural::road_poles`):
+        // which spot each stands on, and the spots whose pole was deleted.
+        (ClassName::StreetFixture, "RoadSpot") | (ClassName::TerrainPath, "PlacedPoles") => true,
+        // A road's pole settings while it has poles; the side flip only for
+        // separate poles, which pick their side themselves.
+        (ClassName::TerrainPath, "UtilityPolesSeparate") => item("UtilityPoles") == "None",
+        (ClassName::TerrainPath, "UtilityPolesOtherSide") => {
+            item("UtilityPoles") == "None" || off("UtilityPolesSeparate")
+        }
         _ => false,
     }
 }

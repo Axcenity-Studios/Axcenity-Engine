@@ -409,6 +409,27 @@ pub fn show(
                         edit = Some(Edit::RouteTerrainPath);
                     }
                 });
+                // An older road's poles are drawn as part of it; one click
+                // makes them poles of their own (`procedural::road_poles`).
+                let poles = matches!(
+                    instance.property("UtilityPoles"),
+                    Some(Value::EnumItem(item)) if item.item != "None"
+                );
+                if poles
+                    && instance.property("UtilityPolesSeparate") == Some(&Value::Bool(false))
+                    && ui
+                        .button(theme::with_icon(icons::LIGHTNING, tr("Make poles separate")))
+                        .tip(tr(
+                            "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.",
+                        ))
+                        .clicked()
+                {
+                    edit = Some(Edit::Properties {
+                        label: "Make poles separate",
+                        values: vec![("UtilityPolesSeparate", Value::Bool(true))],
+                        whole: true,
+                    });
+                }
             }
             let has_mesh = instance
                 .property("MeshId")
