@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Wet shores, murky water and small rings on calm water"
+details = "Terrain layers can stay wet near water: a ShoreWetness band darkens the ground toward the water and turns it shiny wet mud at the waterline, with an uneven edge that follows the ground and the water level from every camera, and a SubmergedColor tints it under water; the terrain's other layers are wet right at the water too. Water has WaterTurbidity and TurbidityColor for silty or muddy water, DepthTint so what's under it takes the water's colour with depth (amber in peat water, cyan in the sea), and Disturbance for small rings on calm water. Everything is off by default, so existing projects look the same."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
