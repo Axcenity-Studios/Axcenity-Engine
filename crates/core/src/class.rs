@@ -648,6 +648,11 @@ pub enum ClassName {
     /// balcony's, a porch's, round a stairwell): posts, balusters and a
     /// handrail. Made again whenever the plan changes and never saved.
     PlanRailing,
+    /// Inside a FloorPlan: a fence from `Start` to `End` on the plan,
+    /// round its plot, standing on the ground under it: posts, rails and
+    /// pickets, boards or rails in its `Style`, with a gate if it has one.
+    /// Made again whenever the plan changes and never saved.
+    PlanFence,
     /// Inside a FloorPlan: a ramp from `Start` up to `End`, never steeper
     /// than its `Slope`, with rest landings. Made again whenever the plan
     /// changes and never saved.
@@ -946,6 +951,7 @@ impl ClassName {
         ClassName::PlanStair,
         ClassName::PlanRoof,
         ClassName::PlanRailing,
+        ClassName::PlanFence,
         ClassName::PlanRamp,
         ClassName::PlanColumn,
         ClassName::PlanBeam,
@@ -1146,6 +1152,7 @@ impl ClassName {
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
+            ClassName::PlanFence => "PlanFence",
             ClassName::PlanRamp => "PlanRamp",
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
@@ -1988,6 +1995,13 @@ impl ClassName {
                 // round the horizon at night (light pollution); black adds
                 // none.
                 ("NightGlow", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
+                // How deep the sun's color and the sky round it go as the
+                // sun nears the horizon: 1 as the air makes them, 0 white,
+                // up to 2 deep red.
+                ("SunsetWarmth", Value::Number(1.0)),
+                // Tints the sun's light as it sets, fading in below about
+                // 30 degrees up; white leaves it as it is.
+                ("SunsetTint", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // Its height fog (exponential): how many times thicker than
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...
@@ -3950,6 +3964,10 @@ impl ClassName {
                 // On, a paved road with curbs has cast-iron manhole covers
                 // down its lanes, about every 100 m.
                 ("Manholes", Value::Bool(true)),
+                // On, a paved road with curbs has storm drains in its
+                // curbs: an iron curb box with an opening and a grate in
+                // the gutter, at each low end and about every 90 m.
+                ("StormDrains", Value::Bool(true)),
                 // Paint down the middle (None, Dashed, Solid or
                 // DoubleSolid) in CenterLineColor, white lines between
                 // lanes going the same way (LanesEachWay), and solid white
@@ -4109,7 +4127,8 @@ impl ClassName {
                 // (structures): its bridges (Girder, Arch, Truss,
                 // Suspension or Viaduct), its tunnels (Mountain or Box),
                 // whether its tunnels have lamps and lights, and its
-                // embankments' sides (Earth, or Riprap stone).
+                // embankments' sides (Earth, Riprap stone or stepped
+                // Gabions).
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),
@@ -4120,6 +4139,9 @@ impl ClassName {
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
                 ),
+                // How much of a riprap side its loose stones cover, 0.2 to
+                // 1 (packed).
+                ("RiprapDensity", Value::Number(1.0)),
                 // How a guardrail's (or thrie-beam's) runs end: TurnedDown
                 // into the ground, or in an ExtruderHead crash terminal.
                 (
@@ -4128,6 +4150,15 @@ impl ClassName {
                 ),
                 // What shields a concrete barrier's ends facing traffic.
                 ("BarrierCushions", enum_item("TerrainPathCushions", "None")),
+                // A railway's (Surface Track, procedural rail): Tracks side
+                // by side (1 to 4), TrackSpacing units between their
+                // middles, its Ties (Concrete or Wood), and RailRust, 0 (in
+                // daily use) to 1 (long unused: rusty rails, browner
+                // ballast).
+                ("Tracks", Value::Number(1.0)),
+                ("TrackSpacing", Value::Number(4.1 / 0.35)),
+                ("Ties", enum_item("TerrainPathTies", "Concrete")),
+                ("RailRust", Value::Number(0.0)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -4513,6 +4544,27 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
+            ClassName::PlanFence => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
+                // How it's built: Picket, Privacy, Ranch, SplitRail or
+                // Metal.
+                ("Style", enum_item("PlanFenceStyle", "Picket")),
+                // From the ground to the top of its pickets or boards:
+                // 3.05 is 3 1/2 ft.
+                ("Height", Value::Number(3.05)),
+                // On a slope: Follow the ground, or Step down it.
+                ("Slope", enum_item("PlanFenceSlope", "Follow")),
+                // A gate in it: None, Walk (one leaf) or Drive (two).
+                ("Gate", enum_item("PlanFenceGate", "None")),
+                // Where the gate's middle is: 0 its Start, 1 its End.
+                ("GateAt", Value::Number(0.5)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.88))),
+            ],
             ClassName::PlanRamp => vec![
                 // The middle of its foot and of its top, on the plan.
                 ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -4571,9 +4623,15 @@ impl ClassName {
                 ("Color", Value::Color3(Color3::new(0.5, 0.36, 0.24))),
             ],
             // On the plan, by the eave (or gutter) it's on.
-            ClassName::PlanGutter | ClassName::PlanDownspout => {
-                vec![("Point", Value::Vector2(Vector2::new(0.0, 0.0)))]
-            }
+            ClassName::PlanGutter => vec![("Point", Value::Vector2(Vector2::new(0.0, 0.0)))],
+            ClassName::PlanDownspout => vec![
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Downspout heads: its own head at the top of its run down
+                // the wall, where AsRoof takes its roof's DownspoutHead.
+                ("Head", enum_item("PlanDownspoutHead", "AsRoof")),
+                // A head model of its own, over Head; "" for none.
+                ("HeadModel", Value::String(String::new())),
+            ],
             ClassName::PlanSkylight => vec![
                 // Its middle, seen from above, on the plan.
                 ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -4743,6 +4801,17 @@ impl ClassName {
                 // where it stands on walls; its eaves reach past it by the
                 // Overhang). "" covers the walls' outline, or its rooms'.
                 ("Outline", Value::String(String::new())),
+                // Downspout heads and straps: a hopper head where each
+                // downspout's run down the wall starts (None, or the
+                // built-in Plain one; a parapet's scupper always spills
+                // into one).
+                ("DownspoutHead", enum_item("PlanRoofDownspoutHead", "None")),
+                // A head model in place of DownspoutHead, its back on the
+                // wall's face; "" for none.
+                ("DownspoutHeadModel", Value::String(String::new())),
+                // A model for the straps holding the downspouts to the
+                // wall, in place of plain bands; "" for none.
+                ("DownspoutStrapModel", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -6080,6 +6149,7 @@ impl ClassName {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam

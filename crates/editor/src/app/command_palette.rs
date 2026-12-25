@@ -2073,6 +2073,32 @@ impl EditorApp {
                     tr_key("Trail"),
                     &["Draw trail", "dirt path", "hiking trail"][..],
                 ),
+                (
+                    PathPreset::Railway,
+                    tr_key("Railway"),
+                    &[
+                        "Draw railway",
+                        "railroad",
+                        "train track",
+                        "rails",
+                        "main line",
+                    ][..],
+                ),
+                (
+                    PathPreset::BranchLine,
+                    tr_key("Branch Line"),
+                    &["Draw branch line", "railroad", "train track", "wooden ties"][..],
+                ),
+                (
+                    PathPreset::Siding,
+                    tr_key("Siding"),
+                    &["Draw siding", "railroad", "rusty track", "yard track"][..],
+                ),
+                (
+                    PathPreset::DoubleTrack,
+                    tr_key("Double Track"),
+                    &["Draw double track", "railroad", "two tracks", "train line"][..],
+                ),
             ] {
                 add(
                     Command::Road(preset),
@@ -2096,6 +2122,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
+            crate::viewport::floor_plan::PlanTool::Fence,
             crate::viewport::floor_plan::PlanTool::Column,
             crate::viewport::floor_plan::PlanTool::Beam,
             crate::viewport::floor_plan::PlanTool::Porch,
@@ -2334,6 +2361,7 @@ impl EditorApp {
                 self.settings.open = true;
                 self.settings.page = settings::SettingsPage::Appearance;
             }
+            Command::TogglePane(pane) if pane.is_tool_menu() => self.layout.toggle_menu(pane),
             Command::TogglePane(pane) => self.layout.toggle(pane),
             Command::ShowScene => self.layout.open(Pane::Scene),
             Command::ResetLayout => self.layout.reset(),

@@ -260,6 +260,7 @@
     * [PlanStair](api/classes/PlanStair.md)
     * [PlanRoof](api/classes/PlanRoof.md)
     * [PlanRailing](api/classes/PlanRailing.md)
+    * [PlanFence](api/classes/PlanFence.md)
     * [PlanRamp](api/classes/PlanRamp.md)
     * [PlanColumn](api/classes/PlanColumn.md)
     * [PlanBeam](api/classes/PlanBeam.md)

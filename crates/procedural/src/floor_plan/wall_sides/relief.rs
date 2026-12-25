@@ -213,7 +213,8 @@ pub(in crate::floor_plan) fn relief_block(
     for piece in pieces
         .iter()
         // Boxes only: a shaped hole's fill is a mesh (`openings::shaped`).
-        .filter(|block| matches!(block.look, Look::Part { .. }))
+        // Nor on the wedges round a sharp corner.
+        .filter(|block| matches!(block.look, Look::Part { wedge: false, .. }))
         .map(Piece::of)
         .filter(|piece| piece.to - piece.from >= 0.05)
     {

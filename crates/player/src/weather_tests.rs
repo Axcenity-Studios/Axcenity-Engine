@@ -450,7 +450,9 @@ fn sky_occlusion_cost_against_the_world() {
             step_against_the_world(&mut particles, &world, &assets);
             spent.push(started.elapsed().as_secs_f64() * 1e6);
         }
-        assert_eq!(list.weather_field.is_some(), sky_occlusion || rain);
+        // The field is sent whatever SkyOcclusion says (since 2026-12-24,
+        // so GI keeps its doubted probes to the sky the field sees).
+        assert!(list.weather_field.is_some());
         let mean = spent.iter().sum::<f64>() / frames as f64;
         let filled = spent[360..].iter().sum::<f64>() / (frames - 360) as f64;
         spent.sort_by(f64::total_cmp);

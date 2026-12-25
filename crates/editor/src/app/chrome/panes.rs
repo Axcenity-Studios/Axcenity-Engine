@@ -1429,8 +1429,9 @@ impl EditorApp {
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
         if self.road_tool.is_some() {
-            self.road_lines.refresh(&self.world);
+            self.road_lines.refresh(&self.world, self.laying_road);
         }
+        self.refresh_utility_line();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {
@@ -1654,6 +1655,10 @@ impl EditorApp {
                             road_tool: self.road_tool.map(|_| {
                                 self.road_draw.drawing(&self.road_options, &self.road_lines)
                             }),
+                            utility_line: self
+                                .utility_line
+                                .as_deref()
+                                .filter(|_| self.road_tool.is_none()),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
@@ -1720,7 +1725,7 @@ impl EditorApp {
             }
             if !has_sequence {
                 self.surface_brush_viewport(&ctx, rect);
-                self.material_dropper_viewport(&ctx, rect);
+                self.material_dropper_viewport(&ctx, rect, ui.layer_id());
                 self.photo_match_viewport(&ctx, rect);
             }
             if !self.playing()

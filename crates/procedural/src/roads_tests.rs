@@ -134,7 +134,14 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
             "Sidewalks",
             "SidewalksPale",
             "SidewalksDeep",
-            "CenterLine"
+            "CenterLine",
+            "StormDrainCurbBoxes",
+            "StormDrainBoxTops",
+            "StormDrains",
+            "StormDrainTops",
+            "StormDrainThroats",
+            "StormDrainJoints",
+            "StormDrainDirt"
         ]
     );
     let pieces = made(&world, path);
@@ -177,7 +184,11 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
     set(&mut world, path, "SidewalkWidth", Value::Number(0.0));
     generators.update(&mut world, &assets);
     let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["Surface", "Curbs", "CenterLine"]);
+    assert_eq!(names[..3], ["Surface", "Curbs", "CenterLine"]);
+    assert!(
+        names[3..].iter().all(|n| n.starts_with("StormDrain")),
+        "{names:?}"
+    );
 }
 
 #[test]
@@ -655,7 +666,8 @@ fn every_preset_sets_real_properties_and_is_told_apart() {
         }
         assert_eq!(PathPreset::of(world.get(path).unwrap()), Some(preset));
         let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
-        assert_eq!(settings.builds(), preset.paved());
+        // Roads build their surface, and railways their track.
+        assert_eq!(settings.builds(), preset.paved() || preset.rail());
         // The unpaved ones paint the ground with no markings.
         if !preset.paved() {
             assert_eq!(settings.center_line, crate::paths::Line::None);
@@ -811,7 +823,9 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
     let trail_decals = decals(&world, trail);
     assert!(!trail_decals.is_empty());
     assert!(trail_decals.iter().all(|(d, _)| *d == WearDecal::DirtTrail));
-    assert!(made(&world, gravel).is_empty());
+    // With no terrain here, it lays only its strip of gravel
+    // (`bare_paths`), no wear.
+    assert!(decals(&world, gravel).is_empty());
 }
 
 /// A TerrainPath set up as `preset`.
@@ -1095,7 +1109,7 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
         model.primitives[0].material.name.clone()
     };
     let names: Vec<String> = made(&world, cobbles).into_iter().map(|(n, _)| n).collect();
-    // Unpainted, with curbs and sidewalks.
+    // Unpainted, with curbs, sidewalks and storm drains.
     assert_eq!(
         names,
         [
@@ -1103,7 +1117,14 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
             "Curbs",
             "Sidewalks",
             "SidewalksPale",
-            "SidewalksDeep"
+            "SidewalksDeep",
+            "StormDrainCurbBoxes",
+            "StormDrainBoxTops",
+            "StormDrains",
+            "StormDrainTops",
+            "StormDrainThroats",
+            "StormDrainJoints",
+            "StormDrainDirt"
         ]
     );
     assert_eq!(

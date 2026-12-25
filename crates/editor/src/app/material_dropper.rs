@@ -93,9 +93,6 @@ pub(crate) fn look_of(pick: &PickedMaterial, color: Option<&Value>) -> Look {
     look
 }
 
-/// The Material tool panel's Area (`edits.rs`).
-pub(in crate::app) const TOOL_PANEL: &str = "building tool panel";
-
 /// What covering a face came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fill {
@@ -520,6 +517,7 @@ impl EditorApp {
         &mut self,
         ctx: &egui::Context,
         rect: egui::Rect,
+        layer: egui::LayerId,
     ) {
         self.dropper.hover = None;
         if !self.dropper_on() {
@@ -534,14 +532,13 @@ impl EditorApp {
             )
         });
         self.dropper.alt = alt;
-        // Not over a window or the tool's own panel (an Area in the
-        // background, like the Scene view).
-        let panel = egui::Id::new(TOOL_PANEL);
+        // Not over a window or a tool menu (the Scene view is in the
+        // background; the menus are over it).
         let Some(pointer) = over.filter(|pos| {
             rect.contains(*pos)
                 && ctx
                     .layer_id_at(*pos)
-                    .is_none_or(|layer| layer.order == egui::Order::Background && layer.id != panel)
+                    .is_none_or(|layer| layer.order == egui::Order::Background)
         }) else {
             return;
         };
@@ -586,12 +583,9 @@ impl EditorApp {
             )
         };
         let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
-        let painter = ctx
-            .layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::new("material dropper"),
-            ))
-            .with_clip_rect(rect);
+        // On the Scene view's own layer, so the tool panel and any window
+        // over the view stay on top of the outlines.
+        let painter = ctx.layer_painter(layer).with_clip_rect(rect);
         let palette = theme::palette(ctx);
         let stroke = egui::Stroke::new(2.0, palette.accent);
         let wash = palette.accent.gamma_multiply(0.22);
@@ -674,6 +668,13 @@ impl EditorApp {
             self.dropper.reach,
             &found,
         );
+        // The words by the mouse are on top, like a tooltip.
+        let painter = ctx
+            .layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::new("material dropper"),
+            ))
+            .with_clip_rect(rect);
         let galley = painter.layout(
             text,
             egui::FontId::proportional(theme::type_scale::SMALL),
@@ -830,13 +831,18 @@ impl EditorApp {
 
     /// The Material tool's panel: Whole object or One face, the picker,
     /// Pick up, and the selected parts' surface settings (`build_tools`).
+    /// The Material tool menu's heading, in the shared header
+    /// (`app/tool_panel.rs`).
+    pub(in crate::app) fn material_tool_heading(ui: &mut egui::Ui) {
+        crate::ribbon::picture_heading(ui, tr("Material dropper"), "", |p, r| {
+            super::ribbon_pictures::draw_tool_heading(p, r, crate::gizmo::Tool::Material)
+        });
+    }
+
     pub(in crate::app) fn material_tool_panel(
         &mut self,
         ui: &mut egui::Ui,
     ) -> Vec<crate::build_tools::ToolAction> {
-        crate::ribbon::picture_heading(ui, tr("Material dropper"), "", |p, r| {
-            super::ribbon_pictures::draw_tool_heading(p, r, crate::gizmo::Tool::Material)
-        });
         ui.weak(tr(
             "Pick a material, then click a surface to apply it. Alt+click picks one up.",
         ));

@@ -444,7 +444,10 @@ fn way(
 /// Puts up what the road `id` (`path`) asks for at its junctions, as its
 /// results.
 pub(crate) fn add(world: &mut World, id: InstanceId, path: &PathSettings) -> Vec<InstanceId> {
-    if path.surface == crate::paths::Surface::None {
+    if matches!(
+        path.surface,
+        crate::paths::Surface::None | crate::paths::Surface::Track
+    ) {
         return Vec::new();
     }
     let mut results = Vec::new();
