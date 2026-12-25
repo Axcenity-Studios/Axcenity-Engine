@@ -53,6 +53,8 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_downspout_head_tests;
+#[cfg(test)]
 mod floor_plan_drawn_roof_tests;
 #[cfg(test)]
 mod floor_plan_fence_tests;
@@ -758,6 +760,20 @@ fn make_plan_item(
                     brackets.size = assets
                         .model_blocking(&brackets.model)
                         .map(|model| Vec3::from_array(model.size));
+                }
+                // Downspout head and strap models' own sizes and outlets,
+                // the roof's and each spout's own.
+                let own = plan
+                    .own_heads
+                    .iter_mut()
+                    .filter_map(|(_, head)| match head {
+                        floor_plan::DownspoutHead::Model(piece) => Some(piece),
+                        _ => None,
+                    });
+                for piece in roof.downspouts.models_mut().chain(own) {
+                    if let Some(model) = assets.model_blocking(&piece.model) {
+                        piece.measure(Vec3::from_array(model.size), &model.hull_points);
+                    }
                 }
                 // A gable accent's two objects, or the whole model as its
                 // accent when it hasn't got them.

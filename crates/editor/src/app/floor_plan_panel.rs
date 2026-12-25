@@ -257,6 +257,8 @@ struct Asks {
     gutters: Option<super::plan_gutters::GutterChoice>,
     // Simple porches:
     porch: Option<super::porch_options::PorchAsk>,
+    // Downspout pieces:
+    gutter_pieces: Option<super::plan_gutter_pieces::PieceAsk>,
 }
 
 impl EditorApp {
@@ -726,6 +728,12 @@ impl EditorApp {
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
                         }
+                        asks.gutter_pieces = super::plan_gutter_pieces::Pieces {
+                            browser: &mut self.asset_browser,
+                            world: &self.world,
+                            selection: &self.selection,
+                        }
+                        .rows(ui, roof);
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
@@ -946,6 +954,9 @@ impl EditorApp {
         }
         if let Some(ask) = asks.porch {
             self.do_porch_ask(plan, ask);
+        }
+        if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
+            self.do_piece_ask(roof.id, ask);
         }
     }
 }

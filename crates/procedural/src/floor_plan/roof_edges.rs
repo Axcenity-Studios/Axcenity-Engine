@@ -646,7 +646,13 @@ impl Eaves<'_> {
                         lift(wall, drop - back),
                     ];
                     let splash = roof.splash_blocks && porch_roof.is_none();
-                    downspout(out, plan, &metal, &head, out_dir, porch_roof, splash);
+                    let own = (roof.gutter_layout == GutterLayout::ByHand)
+                        .then(|| super::hoppers::own_head_at(&plan.own_heads, at, MARK_REACH))
+                        .flatten();
+                    let fittings = roof.downspouts.with_own(own);
+                    downspout_with(
+                        out, plan, &metal, &head, out_dir, porch_roof, splash, &fittings,
+                    );
                 }
             }
         }
@@ -1097,6 +1103,9 @@ fn hangers(points: &[Vec2], closed: bool, rim: f32, look: &Look) -> Vec<Block> {
 /// over a splash block's channel (if `splash`). A rectangular pipe,
 /// bent round smoothly; two or three straps hold its run down the wall.
 /// Nothing if it's less than 1 from leaving to its foot.
+// Kept for the downspouts without a roof's pieces (a shed eave's
+// scupper's, coming), as [`downspout_with`] with none.
+#[allow(dead_code)]
 pub(super) fn downspout(
     out: &mut Vec<Block>,
     plan: &Plan,
@@ -1105,6 +1114,34 @@ pub(super) fn downspout(
     out_dir: Vec2,
     stop_on: Option<f32>,
     splash: bool,
+) {
+    downspout_with(
+        out,
+        plan,
+        look,
+        head,
+        out_dir,
+        stop_on,
+        splash,
+        &super::hoppers::Fittings::default(),
+    );
+}
+
+/// [`downspout`] with `fittings`' head at the top of its run down the
+/// wall (`hoppers.rs`; under a gooseneck, or right at `head`'s one point
+/// under a scupper), the pipe going into its top and on down from its
+/// foot, and its straps drawn as their model. A run too short for the
+/// head has none.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn downspout_with(
+    out: &mut Vec<Block>,
+    plan: &Plan,
+    look: &Look,
+    head: &[Vec3],
+    out_dir: Vec2,
+    stop_on: Option<f32>,
+    splash: bool,
+    fittings: &super::hoppers::Fittings,
 ) {
     let Some(&last) = head.last() else {
         return;
@@ -1139,16 +1176,53 @@ pub(super) fn downspout(
         joins: Joins::Round { radius: BEND },
         ..sweeps::open()
     };
-    out.extend(sweeps::swept(
-        "Downspout",
-        &spout_profile(),
-        &path,
-        &how,
+    // Downspout heads: room for the head over the foot's elbow, else none.
+    let mut fittings = fittings.clone();
+    if let Some(tall) = fittings.head_height() {
+        let top = if head.len() > 1 {
+            last.y - 0.35
+        } else {
+            last.y
+        };
+        if top - tall < foot + 0.6 {
+            fittings.head = super::hoppers::Head::None;
+        }
+    }
+    let face = wall - out_dir * OFF_WALL;
+    let fitted = super::hoppers::fit(&fittings, &path, head.len(), face, out_dir, look);
+    for pipe in [&fitted.above, &fitted.below] {
+        if pipe.len() >= 2 {
+            out.extend(sweeps::swept(
+                "Downspout",
+                &spout_profile(),
+                pipe,
+                &how,
+                look,
+            ));
+        }
+    }
+    out.extend(fitted.head);
+    // The run below the head, moved out to a head model's outlet: its
+    // straps reach back to the wall from it.
+    let run = wall + fitted.shift;
+    let stand_off = OFF_WALL + fitted.shift.dot(out_dir);
+    let straps = straps(
+        run,
+        out_dir,
+        stand_off,
+        (foot + 0.5, fitted.straps_up_to),
         look,
-    ));
-    out.extend(straps(wall, out_dir, (foot + 0.5, last.y - 0.3), look));
+    );
+    match &fittings.strap {
+        Some(model) => out.extend(
+            straps
+                .into_iter()
+                .map(|strap| super::hoppers::strap_model(strap, model, stand_off - OFF_WALL)),
+        ),
+        None => out.extend(straps),
+    }
     if splash {
-        out.extend(splash_block(plan, wall - out_dir * OFF_WALL, out_dir));
+        out.extend(splash_block(plan, run - out_dir * stand_off, out_dir));
     }
 }
 
@@ -1174,12 +1248,12 @@ fn spout_profile() -> Vec<DVec2> {
     points
 }
 
-/// Straps holding a downspout (its middle at `wall` on the plan, `out`
-/// from the wall's face) to the wall along its straight run from `low` to
+/// Straps holding a downspout (its middle at `wall` on the plan, `off` out
+/// from the wall's face along `out`) to the wall along its straight run from `low` to
 /// `high`: two, or three on a run over 6 units, evenly up it. Each is a
 /// band round the pipe's front, from the wall's face to just past the
 /// pipe.
-fn straps(wall: Vec2, out: Vec2, (low, high): (f32, f32), look: &Look) -> Vec<Block> {
+fn straps(wall: Vec2, out: Vec2, off: f32, (low, high): (f32, f32), look: &Look) -> Vec<Block> {
     let run = high - low;
     if run < 0.5 {
         return Vec::new();
@@ -1187,7 +1261,7 @@ fn straps(wall: Vec2, out: Vec2, (low, high): (f32, f32), look: &Look) -> Vec<Bl
     let count = if run > 6.0 { 3 } else { 2 };
     let (tall, past) = STRAP;
     // From the wall's face out to just past the pipe's front.
-    let (back, front) = (-OFF_WALL, SPOUT.1 / 2.0 + past);
+    let (back, front) = (-off, SPOUT.1 / 2.0 + past);
     let middle = wall + out * ((back + front) / 2.0);
     (0..count)
         .map(|k| {
