@@ -75,7 +75,9 @@ cleanup() {
 trap cleanup EXIT
 
 say "Downloading Axcenity Editor $found"
-curl -fL --progress-bar -o "$work/$dmg_name" "$dmg_url" || fail "the download failed ($dmg_url)."
+# A progress bar in a terminal; quiet in a log, where it would print a line per update.
+if [[ -t 2 ]]; then progress=(--progress-bar); else progress=(-sS); fi
+curl -fL "${progress[@]}" -o "$work/$dmg_name" "$dmg_url" || fail "the download failed ($dmg_url)."
 curl -fsSL -o "$work/SHA256SUMS.txt" "$sums_url" || fail "couldn't download the release's SHA256SUMS.txt."
 
 say "Checking the download"
