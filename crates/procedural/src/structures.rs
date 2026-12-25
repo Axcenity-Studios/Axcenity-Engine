@@ -258,7 +258,8 @@ pub(crate) struct Stretch {
 /// (`held`, one for each point; empty for all on the ground) and the
 /// ground's height at world (X, Z) (`None` off any terrain).
 fn part_of(held: Held, p: DVec3, ground: Option<f64>) -> Option<Part> {
-    if held.on_ground() {
+    if held.on_ground() || held.on_part {
+        // On the ground, or lying on a block's top.
         return None;
     }
     match (held.elevation, ground) {
@@ -630,6 +631,30 @@ fn put(out: &mut Vec<Piece>, piece: Piece) {
         shapes::add(&mut have.body, piece.body);
     } else {
         out.push(piece);
+    }
+}
+
+/// What the structure holding up `line` (a road in `world`) stands on at
+/// world (X, Z): the terrain, or the top of a block over it that's no
+/// higher than the road ([`Tops`](crate::part_tops::Tops)), so a road
+/// lying on a block isn't over a dip and a pier off one stands on the
+/// block below, not the terrain under it (or in the air, with none).
+pub(crate) fn ground_reader(
+    world: &World,
+    line: &[DVec3],
+) -> impl Fn(DVec2) -> Option<f64> + use<> {
+    let terrain = crate::road_props::ground_reader(world);
+    let tops = crate::part_tops::Tops::of(world);
+    let up_to =
+        line.iter().map(|p| p.y).fold(f64::MIN, f64::max) as f32 + crate::part_tops::TOP_REACH;
+    move |at: DVec2| {
+        let block = tops
+            .at(glam::Vec2::new(at.x as f32, at.y as f32), up_to)
+            .map(f64::from);
+        match (terrain(at), block) {
+            (Some(ground), Some(block)) => Some(ground.max(block)),
+            (ground, block) => ground.or(block),
+        }
     }
 }
 

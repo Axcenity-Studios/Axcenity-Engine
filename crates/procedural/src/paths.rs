@@ -14,7 +14,7 @@
 //! Distances are seen from above: a strip is every point within half the
 //! path's width of the curve, however the curve climbs.
 
-use axcenity_core::spline::SplineCurve;
+use axcenity_core::spline::{Elevation, SplineCurve};
 use axcenity_core::{
     ClassName, Color3, Instance, InstanceId, SampleRect, TerrainData, Value, World,
 };
@@ -957,8 +957,8 @@ pub fn point_elevations(
     world: &World,
     settings: &PathSettings,
     spline: InstanceId,
-) -> Vec<axcenity_core::spline::Elevation> {
-    use axcenity_core::spline::{ControlPoint, Elevation};
+) -> Vec<Elevation> {
+    use axcenity_core::spline::ControlPoint;
     let Some(instance) = world.get(spline) else {
         return Vec::new();
     };
@@ -1024,6 +1024,8 @@ pub fn road_line_held(
     let mut line = curve_points(&curve, spacing);
     let points = point_elevations(world, &settings, spline);
     let mut held = held_for(&points, &curve, line.len());
+    let drawn = Elevation::of_points(world, spline);
+    crate::elevation::graded(&drawn, &curve, &mut held);
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         // The blocks it may lie on, and which points lie on one: a block's
@@ -1132,6 +1134,26 @@ pub fn road_line_held(
             // eases down to the terrain, which Apply then brings up to it.
             if let Some(top) = top {
                 point.y = *top;
+            }
+        }
+    }
+    // An Automatic road's grade (`elevation::graded`) where it runs over a
+    // block's top lies on the block: nothing holds it up there and Apply
+    // leaves the terrain under the block alone.
+    if drawn.contains(&Elevation::Automatic) {
+        let tops = crate::part_tops::Tops::of(world);
+        let terrains = ground(world);
+        if !tops.is_empty() {
+            for (p, held) in line.iter().zip(held.iter_mut()) {
+                if held.on_ground() || held.lift < 1.0 {
+                    continue;
+                }
+                let at = Vec2::new(p.x, p.z);
+                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH);
+                let terrain = ground_at(&terrains, at);
+                held.on_part |= top.is_some_and(|top| {
+                    p.y - top < crate::part_tops::TOP_REACH && terrain.is_none_or(|g| top > g)
+                });
             }
         }
     }

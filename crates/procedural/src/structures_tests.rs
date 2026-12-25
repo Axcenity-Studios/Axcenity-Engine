@@ -141,7 +141,7 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         props.as_ref(),
         &line,
         &held,
-        &ground_of(world),
+        &structures::ground_reader(world, &line),
         &crate::road_props::cell_top_reader(world),
         &crate::road_props::hole_cell_reader(world),
         &mut copied,
@@ -167,7 +167,7 @@ fn copied(world: &World, path: InstanceId) -> Vec<Copied> {
         props.as_ref(),
         &line,
         &held,
-        &ground_of(world),
+        &structures::ground_reader(world, &line),
         &crate::road_props::cell_top_reader(world),
         &crate::road_props::hole_cell_reader(world),
         &mut copied,
@@ -1640,6 +1640,85 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
         .filter(|p| p.x.abs() < 3.0)
         .fold(f64::MIN, |a, p| a.max(p.z));
     assert!(riprap > foot - 1.0, "{riprap} {foot}");
+}
+
+/// An anchored, colliding block of `size` centred at `at`.
+fn block(world: &mut World, at: Vector3, size: Vector3) -> InstanceId {
+    let workspace = world.workspace();
+    let part = world.create(ClassName::Part).unwrap();
+    world.set_parent(part, Some(workspace)).unwrap();
+    set(world, part, "Position", Value::Vector3(at));
+    set(world, part, "Size", Value::Vector3(size));
+    set(world, part, "Anchored", Value::Bool(true));
+    set(world, part, "CanCollide", Value::Bool(true));
+    part
+}
+
+#[test]
+fn an_automatic_road_off_a_blocks_top_grades_out_on_piers_standing_on_whats_under_it() {
+    let mut world = World::new();
+    terrain(&mut world, |_| 0.0);
+    // A deck 12 high (x -120 to -40), and further on a low one 4 high
+    // (x 0 to 80) under the road.
+    block(
+        &mut world,
+        Vector3::new(-80.0, 6.0, 0.0),
+        Vector3::new(80.0, 12.0, 60.0),
+    );
+    block(
+        &mut world,
+        Vector3::new(40.0, 2.0, 0.0),
+        Vector3::new(80.0, 4.0, 60.0),
+    );
+    let path = road(
+        &mut world,
+        &[
+            (-110.0, 12.0, "Automatic"),
+            (-50.0, 12.0, "Automatic"),
+            (90.0, 12.0, "Automatic"),
+            (120.0, 0.0, "Automatic"),
+        ],
+    );
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    // Off the deck's edge it carries straight on at its height, not down
+    // to the terrain first; on the deck it lies on it.
+    let (line, held) = road_line_held(&world, path, SPACING).unwrap();
+    for (p, held) in line.iter().zip(&held) {
+        if p.x > -110.0 && p.x < 85.0 {
+            // (the curve through its points a little over them before it
+            // turns down to the last)
+            assert!(p.y > 11.7 && p.y < 13.0, "{p}");
+        }
+        if p.x > -105.0 && p.x < -45.0 {
+            assert!(held.on_part || held.on_ground(), "{p} {held:?}");
+        }
+    }
+    let pieces = structure(&world, path);
+    let deck = named(&pieces, "BridgeDeck");
+    let start = points(deck).map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!(
+        start > -46.0,
+        "the deck starts at the block's edge: {start}"
+    );
+    // Its piers stand on the low block where it's under them, on the
+    // terrain elsewhere: none in the air or through the block.
+    let piers = named(&pieces, "BridgePiers");
+    let on_block = points(piers)
+        .filter(|p| p.x > 5.0 && p.x < 75.0)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        on_block < 4.0 && on_block > 4.0 - 2.0,
+        "on the low block: {on_block}"
+    );
+    let on_terrain = points(piers)
+        .filter(|p| p.x < -5.0 || p.x > 85.0)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        on_terrain == f64::MAX || on_terrain < 0.0,
+        "on the terrain: {on_terrain}"
+    );
 }
 
 #[test]
