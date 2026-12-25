@@ -6463,7 +6463,7 @@ declare extern type SplinePoint extends Instance with
 	InTangent: Vector3
 	--- With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.
 	OutTangent: Vector3
-	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
+	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp; `Automatic` (what the Draw Road tool sets) is picked from the point's height over the ground or a block's top: on the ground within about 1 unit of it, a `Bridge` above it, a `Tunnel` below it. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
 	Elevation: any
 	--- When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.
 	Straight: boolean
@@ -6857,6 +6857,10 @@ declare extern type ThirdPersonController extends Instance with
 	Movement: string
 	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: "Classic" (the default: how characters always moved), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
+	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
+	LookAround: boolean
+	--- What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.
+	LookTarget: Instance?
 	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
 	--- How fast Movement "Run" moves, in units a second, on flat ground.
@@ -6950,6 +6954,10 @@ declare extern type FirstPersonController extends Instance with
 	Movement: string
 	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: "Classic" (the default: how characters always moved), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
+	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
+	LookAround: boolean
+	--- What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.
+	LookTarget: Instance?
 	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
 	--- How fast Movement "Run" moves, in units a second, on flat ground.

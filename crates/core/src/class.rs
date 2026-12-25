@@ -6842,6 +6842,14 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // Classic (these defaults), Realistic, Arcade, Platformer or
         // Shooter. Custom, or the name it has, writes nothing.
         ("MovementPreset", Value::String("Classic".to_owned())),
+        // On, a skinned character looks around while it plays: into its
+        // turns, at people near it, and, for the player's own character,
+        // where the camera looks. Its head, neck and eyes turn.
+        ("LookAround", Value::Bool(false)),
+        // What the character looks at above all else (a Part, an
+        // Attachment, or a Model's head), even with LookAround off; none
+        // for none.
+        ("LookTarget", Value::Instance(None)),
         // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),

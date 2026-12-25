@@ -67,6 +67,7 @@ pub mod inertialize;
 pub mod limb;
 mod lip_sync;
 mod live_identity;
+mod look_around;
 mod measure;
 pub mod motion_db;
 pub mod motion_match;

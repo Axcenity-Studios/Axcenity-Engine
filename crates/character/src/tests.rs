@@ -7,6 +7,7 @@ mod climb;
 mod feel;
 mod feet;
 mod ledge;
+mod look;
 mod pushing;
 mod riding;
 mod sweep;
