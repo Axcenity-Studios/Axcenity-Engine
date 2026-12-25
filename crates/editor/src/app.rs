@@ -169,6 +169,7 @@ mod stair_pictures;
 mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_gutter_pieces;
 mod plan_materials;
 mod plan_presets;
 mod plan_print;
