@@ -703,16 +703,31 @@ fn terrain_shore(
     var out = ShoreLook(base_color, roughness, shading);
     let count = u32(terrain.info.x);
     var w = weights;
+    // The terrain's wettest layer: the ones with no shore of their own
+    // (a band of 0 and no colour under water) take its band and colour,
+    // as water soaks whatever ground it's on. Left dry, a bank's steep
+    // face or a patch of moss on it stood out pale against the wet mud
+    // round it, edged as sharply as the layers meet.
+    var wettest = vec4<f32>(0.0, 1.0, 1.0, 1.0);
+    for (var i = 0u; i < count; i++) {
+        let shore = terrain.layers[i].shore;
+        let band = select(shore.x, max(shore.x, SHORE_LEAST),
+            any(shore.yzw != vec3<f32>(1.0)));
+        if band > wettest.x {
+            wettest = vec4<f32>(band, shore.yzw);
+        }
+    }
     var width = 0.0;
     var under = vec3<f32>(0.0);
     var total = 0.0;
     for (var i = 0u; i < count; i++) {
         let share = max(w[i], 0.0);
-        let layer = terrain.layers[i];
-        let tinted = any(layer.shore.yzw != vec3<f32>(1.0));
-        width += share * select(layer.shore.x, max(layer.shore.x, SHORE_LEAST),
-            tinted && layer.shore.x <= 0.0);
-        under += share * layer.shore.yzw;
+        let shore = terrain.layers[i].shore;
+        let tinted = any(shore.yzw != vec3<f32>(1.0));
+        let own = shore.x > 0.0 || tinted;
+        let band = select(shore.x, max(shore.x, SHORE_LEAST), tinted);
+        width += share * select(wettest.x, band, own);
+        under += share * select(wettest.yzw, shore.yzw, own);
         total += share;
     }
     if total <= 0.0 {
