@@ -94,12 +94,12 @@ mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
-pub mod junctions;
-#[cfg(test)]
-mod junctions_tests;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
+pub mod junctions;
+#[cfg(test)]
+mod junctions_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
@@ -141,9 +141,9 @@ pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
 pub mod streetscape;
-pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
+pub mod strip_furniture;
 #[cfg(test)]
 mod strip_furniture_tests;
 pub mod structures;
@@ -332,34 +332,8 @@ impl Generators {
             if let Some(made) = self.made.remove(&id) {
                 forget(assets, &made.models);
             }
-            let (results, models, problem) = match class {
-                ClassName::SplineMesh => {
-                    self.meshes_made += 1;
-                    make_pieces(world, assets, id)
-                }
-                ClassName::BuildingGenerator => make_building(world, assets, id),
-                ClassName::TerrainPath => roads::make_road(world, assets, id),
-                ClassName::RoadSign => signs::make_sign(world, assets, id),
-                ClassName::TrafficSignal => {
-                    signals::make_signal(world, assets, id, &mut self.signals)
-                }
-                ClassName::PedestrianSignal => {
-                    signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
-                }
-                ClassName::SignalCabinet => signals::cabinet::make_cabinet(world, assets, id),
-                ClassName::WorkZoneDevice => {
-                    signals::work_zone::make_device(world, assets, id, &mut self.signals)
-                }
-                ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
-                ClassName::Extrude => sketch::make_extrude(world, assets, id),
-                ClassName::Sweep => sketch::make_sweep(world, assets, id),
-                ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
-                _ if plan.is_some() => {
-                    let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
-                    make_plan_item(world, assets, id, entry, &mut self.doors)
-                }
-                _ => make_scatter(world, assets, id),
-            };
+            let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
+            let (results, models, problem) = self.make(world, assets, id, class, entry);
             problems.extend(problem);
             self.made.insert(
                 id,
@@ -371,6 +345,76 @@ impl Generators {
             );
         }
         problems
+    }
+
+    /// Makes `id`'s pieces (a `class`), the plan it's in worked out as
+    /// `entry` when it's a floor plan item.
+    fn make(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        id: InstanceId,
+        class: ClassName,
+        entry: Option<PlanEntry>,
+    ) -> Outcome {
+        match class {
+            ClassName::SplineMesh => {
+                self.meshes_made += 1;
+                make_pieces(world, assets, id)
+            }
+            ClassName::BuildingGenerator => make_building(world, assets, id),
+            ClassName::TerrainPath => roads::make_road(world, assets, id),
+            ClassName::RoadSign => signs::make_sign(world, assets, id),
+            ClassName::TrafficSignal => signals::make_signal(world, assets, id, &mut self.signals),
+            ClassName::PedestrianSignal => {
+                signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
+            }
+            ClassName::SignalCabinet => signals::cabinet::make_cabinet(world, assets, id),
+            ClassName::WorkZoneDevice => {
+                signals::work_zone::make_device(world, assets, id, &mut self.signals)
+            }
+            ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
+            ClassName::Extrude => sketch::make_extrude(world, assets, id),
+            ClassName::Sweep => sketch::make_sweep(world, assets, id),
+            ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
+            _ if entry.is_some() => make_plan_item(world, assets, id, entry, &mut self.doors),
+            _ => make_scatter(world, assets, id),
+        }
+    }
+
+    /// Makes again what `id` makes, alone, whatever changed or didn't, and
+    /// nothing else in `world`: a preview's pieces in a throwaway world
+    /// (the editor's ghosts of a piece before it's placed), where the
+    /// other items are only there to be read. Returns what went wrong.
+    pub fn make_only(&mut self, world: &mut World, assets: &Assets, id: InstanceId) -> Vec<String> {
+        self.assets = Some(assets.clone());
+        let Some(class) = world.get(id).map(|i| i.class()) else {
+            return Vec::new();
+        };
+        if !is_generator(class) {
+            return Vec::new();
+        }
+        for child in axcenity_core::spline::made_children(world, id) {
+            let _ = world.destroy(child);
+        }
+        if let Some(made) = self.made.remove(&id) {
+            forget(assets, &made.models);
+        }
+        let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
+        let grounds = (floor_plan::Grade::terrains(world), Vec::new());
+        let entry = floor_plan::plan_of(world, id)
+            .filter(|_| is_plan_item(class))
+            .map(|plan| plan_entry(&mut plans, world, &grounds, plan));
+        let (results, models, problem) = self.make(world, assets, id, class, entry);
+        self.made.insert(
+            id,
+            Made {
+                signature: 0,
+                results,
+                models,
+            },
+        );
+        problem.into_iter().collect()
     }
 
     /// Moves each floor plan door `seconds` on towards its `IsOpen` (all
