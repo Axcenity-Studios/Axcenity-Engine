@@ -27,6 +27,8 @@
 //! convex pieces ([`holed_slab`]).
 
 use super::railings::{self, Sides};
+use super::stair_styles::{self, Build, FlightAt, StairStyle};
+use super::undersides::{self, Span, Underside};
 use super::*;
 
 /// Units thick: a spiral's treads.
@@ -139,6 +141,20 @@ pub struct Stair {
     /// Where straight stairs stand in their run of flights (see
     /// [`join_flights`]); alone, a run of one.
     pub flight: Flight,
+    // Stair styles and undersides:
+    /// How its treads, risers and sides are built.
+    pub style: StairStyle,
+    /// What's under it. `solid` is whether this is Solid.
+    pub underside: Underside,
+    /// Open stairs saved before Underside (Solid off, no Underside of
+    /// their own): posts under their landings only, as they had.
+    pub legacy_open: bool,
+    /// Its risers' and sides' paint colours, and the material files
+    /// they're drawn with instead, if any.
+    pub riser_color: Color3,
+    pub riser_variant: Option<String>,
+    pub side_color: Color3,
+    pub side_variant: Option<String>,
 }
 
 /// Where a straight flight stands in its run of flights.
@@ -169,26 +185,7 @@ impl Flight {
     }
 }
 
-/// How a flight's steps are made: solid or open, their nosing, and an
-/// open flight's riser boards.
-#[derive(Clone, Copy, Debug)]
-struct Details {
-    solid: bool,
-    nosing: f32,
-    open_risers: bool,
-    smooth: bool,
-}
-
 impl Stair {
-    fn details(&self) -> Details {
-        Details {
-            solid: self.solid,
-            nosing: self.nosing,
-            open_risers: self.open_risers,
-            smooth: self.smooth,
-        }
-    }
-
     /// How many risers it has, each `rise / risers` tall.
     pub fn risers(&self) -> u32 {
         (self.rise / self.step_height).ceil().clamp(2.0, 400.0) as u32
@@ -461,8 +458,10 @@ pub fn well(
 }
 
 /// Steps for a flight from `from` going `d` for `length`, `width` wide:
-/// `treads` of them, the first one's top a riser above `lift`. Solid down
-/// to the floor, or open: treads on a stringer each side.
+/// `treads` of them, the first one's top a riser above `lift`, built in
+/// the stair's style (see [`stair_styles`]); with a smooth ramp to walk
+/// on if `smooth`. Basic stairs are solid down to the floor, or open:
+/// treads on a stringer each side.
 #[allow(clippy::too_many_arguments)]
 fn flight(
     out: &mut Vec<Block>,
@@ -472,15 +471,31 @@ fn flight(
     width: f32,
     (treads, lift): (u32, f32),
     riser: f32,
-    (look, details): (&Look, Details),
+    (build, smooth): (&Build, bool),
 ) {
     if treads == 0 {
         return;
     }
-    let solid = details.solid;
-    if details.smooth {
+    if smooth {
         out.extend(ramp(from, d, length, width, (treads, lift, riser)));
     }
+    if build.style != StairStyle::Basic {
+        let at = FlightAt {
+            from,
+            d,
+            length,
+            width,
+            treads,
+            lift,
+            riser,
+            ground: lift.min(0.0),
+        };
+        stair_styles::flight(out, &at, build);
+        return;
+    }
+    let look = &build.looks.tread;
+    let details = build;
+    let solid = build.solid();
     let frame = Frame {
         origin: from,
         x: d,
@@ -545,6 +560,19 @@ fn flight(
             look,
         ));
     }
+    // Posts under the stringers, picked as Supports (open stairs from
+    // before had only their landings' posts).
+    if build.underside == Underside::Supports && !build.legacy_open {
+        let bottom = |x: f32| under(x) - deep / 2.0;
+        let span = Span {
+            from,
+            to: from + d * length,
+            width,
+            under: (bottom(0.0).max(0.0), bottom(length)),
+            ground: lift.min(0.0),
+        };
+        undersides::supports(out, &span, &build.kit);
+    }
 }
 
 /// Units thick: a flight's unseen ramp; the steepest one, in degrees.
@@ -554,7 +582,23 @@ const STEEPEST_RAMP: f32 = 44.0;
 /// The names of the parts a flight with a smooth ramp is walked on by
 /// instead: these don't collide (see `ramp`).
 pub fn under_ramp(name: &str) -> bool {
-    matches!(name, "Step" | "Nosing" | "Riser" | "Stringer")
+    matches!(
+        name,
+        "Step"
+            | "Nosing"
+            | "Riser"
+            | "Stringer"
+            // Stair styles:
+            | "Board"
+            | "Bar"
+            | "Rod"
+            | "Carrier"
+            | "Skirt"
+            | "Flange"
+            | "Core"
+            | "Spine"
+            | "Bracket"
+    )
 }
 
 /// An unseen slab along a flight's steps' front edges, from a going in
@@ -591,10 +635,16 @@ fn ramp(
     )
 }
 
-/// A landing over `outline` with its top at `top`: solid down to the
-/// floor, or a slab on a post at each corner.
-fn landing_slab(out: &mut Vec<Block>, outline: &[Vec2], top: f32, (look, solid): (&Look, bool)) {
-    if solid {
+/// A landing over `outline` with its top at `top`, in the stair's style
+/// (see [`stair_styles::landing`]). A Basic one is solid down to the
+/// floor, or a slab on a post at each corner (as Supports).
+fn landing_slab(out: &mut Vec<Block>, outline: &[Vec2], top: f32, build: &Build) {
+    if build.style != StairStyle::Basic {
+        stair_styles::landing(out, outline, (0.0, top), build);
+        return;
+    }
+    let look = &build.looks.tread;
+    if build.solid() {
         out.extend(slab_blocks(
             "Landing",
             outline,
@@ -614,21 +664,15 @@ fn landing_slab(out: &mut Vec<Block>, outline: &[Vec2], top: f32, (look, solid):
         is_rectangle(outline),
         look,
     ));
-    let middle = outline.iter().copied().sum::<Vec2>() / outline.len().max(1) as f32;
-    for &corner in outline {
-        let toward = (middle - corner).normalize_or_zero();
-        let at = corner + toward * SUPPORT * 0.75;
-        let size = Vec3::new(SUPPORT, top - thick, SUPPORT);
-        if size.y > 0.01 {
-            out.push(Block {
-                name: "Support",
-                center: Vec3::new(at.x, size.y / 2.0, at.y),
-                rotation: Quat::IDENTITY,
-                size,
-                look: look.clone(),
-            });
-        }
-    }
+    // A post at each corner (`SUPPORT` across), or none for Open.
+    debug_assert_eq!(build.kit.kind.post(), SUPPORT);
+    undersides::landing(
+        out,
+        outline,
+        (0.0, top - thick),
+        build.underside,
+        &build.kit,
+    );
 }
 
 /// What `stair` makes, on the plan.
@@ -637,6 +681,8 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
         return Vec::new();
     };
     let look = part(stair.material, stair.color, 0.0).with_variant(stair.variant.as_deref());
+    let build = Build::of(stair);
+    let build = (&build, stair.smooth);
     let mut railing = Vec::new();
     let mut rails = railings::Rails::new(&mut railing, &look, stair.railing_height);
     let risers = stair.risers();
@@ -658,7 +704,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                     w,
                     (f.risers - 1, f.base),
                     f.riser,
-                    (&look, stair.details()),
+                    build,
                 );
             } else if f.base > 0.0 && run > 0.01 {
                 // Nothing to climb but its last riser, if that: a level
@@ -669,11 +715,11 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 if area(&walk) < 0.0 {
                     walk.reverse();
                 }
-                landing_slab(&mut out, &walk, f.base, (&look, stair.solid));
+                landing_slab(&mut out, &walk, f.base, build.0);
             }
             railings::straight(&mut rails, stair, f, (from, d, run));
             if let Some(landing) = &f.landing {
-                landing_slab(&mut out, landing, f.top(), (&look, stair.solid));
+                landing_slab(&mut out, landing, f.top(), build.0);
             }
         }
         StairShape::L | StairShape::U => {
@@ -688,7 +734,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 w,
                 (first, 0.0),
                 riser,
-                (&look, stair.details()),
+                build,
             );
             let landing = Frame {
                 origin: stair.end,
@@ -717,7 +763,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
             if area(&outline) < 0.0 {
                 outline.reverse();
             }
-            landing_slab(&mut out, &outline, top, (&look, stair.solid));
+            landing_slab(&mut out, &outline, top, build.0);
             railings::turning_flight(
                 &mut rails,
                 stair,
@@ -749,7 +795,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 w,
                 (second, (first + 1) as f32 * riser),
                 riser,
-                (&look, stair.details()),
+                build,
             );
         }
         StairShape::Spiral => {

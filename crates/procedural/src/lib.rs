@@ -76,6 +76,8 @@ mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
+mod floor_plan_stair_style_tests;
+#[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_structure_tests;
