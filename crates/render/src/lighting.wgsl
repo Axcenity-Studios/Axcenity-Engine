@@ -1697,36 +1697,43 @@ fn sky_open_along(world_position: vec3<f32>, dir: vec3<f32>, pixel: vec2<f32>) -
     return 1.0 - SKY_OPEN_SHADE * upward * fade * (1.0 - lit);
 }
 
-// How much of the sky a smooth surface among trees sees mirrored along
-// `dir`, by the weather field's canopy (the share of each cell under a
-// plant's crown, `weather_field_sample`): at the surface and at two points
-// along the way across the ground, the nearest counting most. A smooth
-// surface's mirror is left out of the light probes' measure of the sky
-// (`SKY_SEEN_ROUGHNESS`), and where the screen's reflection found nothing
-// (past the screen's edge, or a grazing ray between trunks) it fell back
-// to the open sky: in rain the standing water among the trees of Paul's
-// Overgrown Street shone white in the middle distance, in noisy patches
-// where some of the screen's rays hit trunks and some didn't (2026-12-18:
-// "this weird white water effect"). What the crowns hide is a canopy's
-// underside, lit as `reflected_open`'s blocked sky is. Only for the
-// smooth (a rough surface's is the probes'), only with a weather field.
+// How much of the sky a surface among trees sees mirrored along `dir`,
+// by the weather field's canopy (the share of each cell under a plant's
+// crown, `weather_field_sample`). A smooth surface's mirror is narrow: it
+// sees what's along the way it looks, so the canopy is read at the surface
+// and at two points along the way across the ground, the nearest counting
+// most. A rough one's spreads over most of the sky above it, so what's
+// over the surface itself decides (one read). Where the screen's
+// reflection found nothing (past the screen's edge, a grazing ray between
+// trunks) and no light probe stands (a forest has none), the reflection
+// fell back to the open sky: in rain the standing water among the trees of
+// Paul's Overgrown Street shone white in the middle distance (2026-12-18),
+// and until 2026-12-25 everything rougher than a mirror still did, wet
+// leaves, ground, a fallen log's top, in a pale grey sheen (2026-12-25:
+// "everything is appearing white off in the distance"). What the crowns
+// hide is a canopy's underside, lit as `reflected_open`'s blocked sky is.
+// `crown_sky_share` is how much of that a leaf of a crown itself takes
+// (`lit_leaf`): a crown's outer leaves are what's over the rest, and see
+// the sky. Only with a weather field.
 const CANOPY_MIRROR_STEPS: vec3<f32> = vec3<f32>(0.0, 5.0, 14.0);
 const CANOPY_MIRROR_WEIGHTS: vec3<f32> = vec3<f32>(0.4, 0.35, 0.25);
 const CANOPY_MIRROR_SHADE: f32 = 0.9;
+var<private> crown_sky_share: f32 = 1.0;
 fn sky_open_under_crowns(world_position: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
-    if frame.weather.w <= 0.5 {
+    if frame.weather.w <= 0.5 || crown_sky_share <= 0.0 {
         return 1.0;
     }
     let glossy = 1.0 - smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
-    if glossy <= 0.0 {
-        return 1.0;
+    var crowns = saturate(weather_field_sample(world_position, true).w);
+    if glossy > 0.0 {
+        var along = CANOPY_MIRROR_WEIGHTS[0] * crowns;
+        for (var k = 1; k < 3; k++) {
+            let at = world_position + dir * CANOPY_MIRROR_STEPS[k];
+            along += CANOPY_MIRROR_WEIGHTS[k] * saturate(weather_field_sample(at, true).w);
+        }
+        crowns = mix(crowns, along, glossy);
     }
-    var crowns = 0.0;
-    for (var k = 0; k < 3; k++) {
-        let along = world_position + dir * CANOPY_MIRROR_STEPS[k];
-        crowns += CANOPY_MIRROR_WEIGHTS[k] * saturate(weather_field_sample(along, true).w);
-    }
-    return 1.0 - CANOPY_MIRROR_SHADE * glossy * crowns;
+    return 1.0 - CANOPY_MIRROR_SHADE * crowns * crown_sky_share;
 }
 
 // The low 16 bits of `bits` as a half float, positive and finite (as
@@ -1762,9 +1769,7 @@ fn traced_reflected(
     if screen && solid {
         open = sky_open_along(world_position, dir, pixel);
     }
-    if solid {
-        open = min(open, sky_open_under_crowns(world_position, dir, roughness));
-    }
+    open = min(open, sky_open_under_crowns(world_position, dir, roughness));
     let probes = reflected_open(world_position, dir, roughness, environment, open, around);
     let cutoff = frame.ray_reflections.x;
     if !solid || roughness >= cutoff {
@@ -3683,10 +3688,18 @@ fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32
 
 // The water standing on a surface at `place` facing `up`, for the ground's
 // hollow there (below 0 not known): x how much is in puddles, y how much
-// gathered in its low spots.
+// gathered in its low spots. A coarse part (bark, rough stone: roughness
+// `WET_GATHER_ROUGH`) holds only `1 - WET_PUDDLE_COARSE` of the puddles a
+// smooth one does: the water soaks in and runs off between its grains,
+// where soaked, the top of Overgrown Street's fallen log stood in noise
+// puddles that mirrored the sky (Paul, 2026-12-25: "looks like plastic").
+// The ground (terrain) keeps its own: its hollows say where water stands.
+const WET_PUDDLE_COARSE: f32 = 0.85;
 fn water_standing(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f32,
     ground: bool) -> vec2<f32> {
-    return vec2<f32>(smoothstep(0.93, 0.995, up) * puddle_in(place, wetness, hollow),
+    let coarse = smoothstep(WET_GATHER_ROUGH.x, WET_GATHER_ROUGH.y, gathering_roughness);
+    let held = select(1.0 - WET_PUDDLE_COARSE * coarse, 1.0, ground);
+    return vec2<f32>(held * smoothstep(0.93, 0.995, up) * puddle_in(place, wetness, hollow),
         wet_gathered(place, up, wetness, cavity, hollow, ground));
 }
 
@@ -3703,6 +3716,17 @@ fn water_standing(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: 
 const WET_GATHER: vec2<f32> = vec2<f32>(0.12, 1.0);
 const WET_GATHER_CAVITY: f32 = 0.55;
 const WET_GATHER_EDGE: f32 = 0.09;
+// How much of a level surface that isn't the ground gathers water when
+// soaked: a smooth one (a table, a flat roof) most of it, a rough, porous
+// one (bark, rough stone) only its deepest cracks, as it soaks the water up
+// and its bumps shed it (`WET_GATHER_SPREAD`, from smooth to rough, over
+// the roughnesses `WET_GATHER_ROUGH`). Until 2026-12-25 every level top
+// was all but covered in falling rain: a fallen log in Paul's forest wore
+// a smooth, pale sheet over its bark. `gathering_roughness` is the
+// surface's own (set by `weathered_lying` before it asks).
+const WET_GATHER_SPREAD: vec2<f32> = vec2<f32>(0.85, 0.2);
+const WET_GATHER_ROUGH: vec2<f32> = vec2<f32>(0.55, 0.85);
+var<private> gathering_roughness: f32 = 0.0;
 fn wet_gathered(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f32,
     ground: bool) -> f32 {
     let level = smoothstep(0.75, 0.95, up);
@@ -3713,7 +3737,8 @@ fn wet_gathered(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f3
     let lows = 1.0 - (0.6 * cloud_noise2(place * 0.06 + 3.1) + 0.4 * cloud_noise2(place * 0.21 + 47.0));
     var score = lows;
     // Soaked ground isn't one sheet of water: it gathers in the low half.
-    var spread = select(0.85, 0.55, ground);
+    let coarse = smoothstep(WET_GATHER_ROUGH.x, WET_GATHER_ROUGH.y, gathering_roughness);
+    var spread = select(mix(WET_GATHER_SPREAD.x, WET_GATHER_SPREAD.y, coarse), 0.55, ground);
     if hollow >= 0.0 {
         // The ground's own hollows (`weather_hollows`) decide.
         score = mix(saturate(hollow / WET_GATHER_HOLLOW), lows, 0.3);
@@ -3810,6 +3835,7 @@ fn weathered_prepass_on(world_position: vec3<f32>, geometric: vec3<f32>, roughne
     let blown = weather_blown(world_position, geometric, stemflow(world_position, geometric.y,
         sample.x, ground, true));
     weather_crown = crowned;
+    gathering_roughness = roughness;
     let water = weather_wet(world_position, up, wet_patches(world_position.xz + 41.0, blown), true,
         ground, 1.0);
     if water.x <= 0.0 {
@@ -4129,6 +4155,7 @@ fn weathered_lying(
     let snow = clamp(lying * (1.0 - snow_thin), 0.0, 1.0);
 
     // Wet: rain, and meltwater under the thin edge of snow.
+    gathering_roughness = roughness;
     let water = weather_wet(world_position, up, wet_share, pools, ground, cavity);
     // (None without snow: the ragged edge's noise alone isn't snow melting.)
     let melt = smoothstep(0.0, 0.25, lying) * (1.0 - smoothstep(0.5, 0.95, lying)) * SNOW_EDGE_DAMP

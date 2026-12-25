@@ -1,0 +1,7 @@
+---
+date: 2026-12-25
+history: none
+pages: none
+by: Claude
+---
+- **Rain no longer turns scenery white** (`render` `lighting.wgsl` `sky_open_under_crowns`, `wet_gathered`, `shader.wgsl` `lit_leaf`, `draw_list.rs` `Clouds::under_falling`; `scene` `weather.rs` rain sprites, `particles.rs`; Paul 2026-12-25, Overgrown Street in rain: "everything is appearing white off in the distance", the ground "almost looking like snow", a log that "looks like plastic"). Found on a copy of the project at High, one thing off at a time with the same cameras: the sky's specular reflection was unshaded under the trees (the forest has no light probes, and the canopy only shaded smooth, solid surfaces), and rain made it worse by smoothing leaves to 0.3 and laying a smooth water sheet over nearly every level part top. Turning the sky's reflection off took the forest's leaves from 14% to 55% saturation; the sun, fog and auto exposure had no part. Now the canopy shades the sky's reflection on every surface (a crown's own high outer leaves keep the open sky), soaked leaves stay at 0.45, rough surfaces gather less water, falling rain closes thin clouds toward overcast (thickness at least 0.7) so the sun doesn't break through over a storm, and rain streaks, drips and splashes are thinner, fainter, lit only by the scene and darker under crowns. `docs/rendering/reflections.md`, `docs/rendering/weather.md`, `docs/rendering/clouds.md`.

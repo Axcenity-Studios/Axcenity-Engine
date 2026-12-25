@@ -92,6 +92,7 @@ mod virtual_geometry;
 mod water;
 mod water_sea;
 mod weather;
+mod wet_scenery;
 mod wind;
 mod wires;
 
