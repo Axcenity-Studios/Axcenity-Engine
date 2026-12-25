@@ -31,7 +31,7 @@ mod culverts;
 mod shapes;
 mod tunnels;
 
-pub use causeway::RIPRAP_STONE_MATERIAL;
+pub use causeway::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL};
 
 use axcenity_core::spline::Elevation;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};

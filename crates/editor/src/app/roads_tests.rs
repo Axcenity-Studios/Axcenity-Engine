@@ -684,6 +684,24 @@ fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
         );
     }
     assert!(app.assets.material(RIPRAP_STONE_MATERIAL).is_some());
+    // The bedding under them in darkened pea gravel, not black.
+    use axcenity_procedural::structures::RIPRAP_BEDDING_MATERIAL;
+    let bedding = app
+        .world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| app.world.get(id))
+        .find(|c| c.name() == "Riprap")
+        .unwrap();
+    assert_eq!(
+        bedding.property("MaterialVariant").and_then(Value::as_str),
+        Some(RIPRAP_BEDDING_MATERIAL)
+    );
+    let material = std::fs::read_to_string(folder.join(RIPRAP_BEDDING_MATERIAL)).unwrap();
+    assert!(material.contains("pea_gravel_color.jpg"), "{material}");
+    assert!(app.assets.material(RIPRAP_BEDDING_MATERIAL).is_some());
 }
 
 #[test]
