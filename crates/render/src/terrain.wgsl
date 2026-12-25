@@ -714,6 +714,11 @@ const SHORE_FOLLOW: f32 = 0.15;
 // as it was): left glossy, it shone through the water with the sun's
 // glints and the sky's reflection, edged as sharply as what it reflected.
 const SHORE_GLOSS_DEPTH: f32 = 0.15;
+// How level the ground (its normal's height, and its texture's) must be for
+// water to stand on it at the waterline: none from 23° off level, all by
+// 11°. Standing on a river's steep banks it read as blue slivers of stray
+// water mirroring the sky (2026-12-25, the second terrain engine check).
+const SHORE_STANDING: vec2<f32> = vec2<f32>(0.92, 0.98);
 
 struct ShoreLook {
     base_color: vec3<f32>,
@@ -801,9 +806,14 @@ fn terrain_shore(
     let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
     let film = mix(roughness, ground_film(roughness, 0.0), damp * aired);
     let patches = mix(0.55, 1.0, smoothstep(0.3, 0.7, value_noise(p * 1.7 + vec2<f32>(29.0, 7.0))));
-    out.roughness = gathered_roughness(roughness, film, wet * patches * aired);
+    // Water stands only on level ground: on a steep or bumpy bank it runs
+    // off, so there the ground only darkens (`wet` above), never shining
+    // like a pool with the sky in it.
+    let standing = wet * patches * aired
+        * smoothstep(SHORE_STANDING.x, SHORE_STANDING.y, min(n.y, shading.y));
+    out.roughness = gathered_roughness(roughness, film, standing);
     // Standing water levels the grains' bumps.
-    out.normal = normalize(mix(shading, n, 0.7 * wet * patches));
+    out.normal = normalize(mix(shading, n, 0.7 * standing));
     shore_soaked = soaked;
     return out;
 }

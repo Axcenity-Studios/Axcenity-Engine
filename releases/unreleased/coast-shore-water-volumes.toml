@@ -1,6 +1,6 @@
 category = "improvement"
 subsystem = "terrain"
 title = "A sea made from a Water Volume wets its coast"
-details = "A terrain layer's wet shore now follows a Water Volume laid over the terrain, the same as it follows the terrain's own water. A sea or lake built as one big water box gets a darker, glossy band at its waterline and its under-water colour below, only where the ground is actually inside the box and under its top. Ground beside a river that runs along a slope, lower than the river but not in it, is no longer drawn soaked and shining as if water stood on it, and flat ground by the water is wet only near it."
+details = "A terrain layer's wet shore now follows a Water Volume laid over the terrain, the same as it follows the terrain's own water. A sea or lake built as one big water box gets a darker, glossy band at its waterline and its under-water colour below, only where the ground is actually inside the box and under its top. Ground beside a river that runs along a slope, lower than the river but not in it, is no longer drawn soaked and shining as if water stood on it, and flat ground by the water is wet only near it. Steep banks look darkened and wet rather than shining like standing water."
 features = ["terrain.studio", "renderer.water"]
 prs = [1719]
