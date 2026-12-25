@@ -26,7 +26,8 @@
 //!   road) goes, unless it was moved by hand.
 //! - The poles in it are strung in order along each run, each one's
 //!   `LinesTo` the one before, past one with `JoinsRun` off and past a
-//!   deleted one when the span allows it ([`LONGEST_SPAN`]). A pole put
+//!   deleted one or across a junction when the span allows it
+//!   ([`LONGEST_SPAN`]). A pole put
 //!   into the road between two others (`street_kit`'s insert) splits
 //!   the line.
 //!
@@ -551,9 +552,17 @@ pub(crate) fn stand(
     }
     let longest = props.pole_spacing * LONGEST_SPAN;
     let in_run: HashSet<InstanceId> = strung.iter().flatten().map(|&(_, id)| id).collect();
-    for mut members in strung {
+    // A side's runs carry on into each other, so its line crosses a
+    // junction (or a gap with no ground) when the span isn't too long.
+    let mut previous: Option<InstanceId> = None;
+    let mut side = None;
+    for (run, mut members) in runs.iter().zip(strung) {
+        let run_side = run.spots.first().and_then(|spot| spot.chars().next());
+        if run_side != side {
+            previous = None;
+            side = run_side;
+        }
         members.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut previous: Option<InstanceId> = None;
         for (_, pole) in members {
             let joins =
                 world.get(pole).and_then(|i| i.property("JoinsRun")) != Some(&Value::Bool(false));

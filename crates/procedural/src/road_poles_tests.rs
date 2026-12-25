@@ -224,6 +224,23 @@ fn poles_stand_on_the_same_side_whichever_way_the_road_was_drawn() {
 }
 
 #[test]
+fn a_run_carries_on_across_a_junction_on_the_same_side() {
+    let mut world = World::new();
+    plate(&mut world, 0.0, 0.0, 1000.0);
+    let street = road(&mut world, &[(300.0, 0.0), (-300.0, 0.0)]);
+    road(&mut world, &[(0.0, 300.0), (0.0, -300.0)]);
+    let mut generators = Generators::default();
+    update(&mut world, &mut generators);
+    let poles = along_x(&world, street);
+    // Some each side of the crossing road, none in it, all strung as one.
+    assert!(poles.iter().any(|&p| position(&world, p).x < -20.0));
+    assert!(poles.iter().any(|&p| position(&world, p).x > 20.0));
+    let starts = poles.iter().filter(|&&p| lines_to(&world, p).is_none()).count();
+    assert_eq!(starts, 1, "one line across the junction");
+    assert!(poles.iter().all(|&p| position(&world, p).z < -10.0));
+}
+
+#[test]
 fn a_pole_needs_ground_under_it() {
     let mut world = World::new();
     // Ground only under the road's first half.
