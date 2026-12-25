@@ -157,6 +157,7 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_drawn_roofs;
 mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
@@ -3170,6 +3171,8 @@ mod palette_tests;
 mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
