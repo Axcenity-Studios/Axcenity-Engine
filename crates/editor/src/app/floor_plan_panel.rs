@@ -127,6 +127,7 @@ impl Step {
             ],
             Step::Roof => &[
                 PlanTool::Select,
+                PlanTool::Roof,
                 PlanTool::Skylight,
                 PlanTool::Gutter,
                 PlanTool::Downspout,
@@ -241,6 +242,8 @@ struct Asks {
     saved: Option<SavedAsk>,
     finish: Option<(&'static str, bool)>,
     own_roof: bool,
+    // Drawn roofs:
+    draw_by_hand: bool,
     roof_shape: Option<RoofShape>,
     roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
     change: Option<OpeningChange>,
@@ -659,6 +662,11 @@ impl EditorApp {
                 }
             }
             Step::Roof => {
+                if input.tool == PlanTool::Roof {
+                    options(ui, "Draw Roof", |ui| {
+                        super::plan_drawn_roofs::tool_shapes(ui, input);
+                    });
+                }
                 if let Some(roof) = roof {
                     let title = selection_title("Roof", &[roof.id], &self.world);
                     options(ui, &title, |ui| {
@@ -681,6 +689,9 @@ impl EditorApp {
                                 super::roof_coverings::covering_menu(ui, roof.covering);
                         });
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        if roof.outline.is_empty() {
+                            asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
+                        }
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
@@ -899,6 +910,9 @@ impl EditorApp {
         }
         if asks.own_roof {
             self.give_rooms_a_roof(plan, rooms);
+        }
+        if let (true, Some(roof)) = (asks.draw_by_hand, roof) {
+            self.draw_roof_by_hand(plan, roof.id);
         }
         if let (Some(shape), Some(roof)) = (asks.roof_shape, roof) {
             self.change_roof_shape(roof.id, shape);
@@ -1246,7 +1260,7 @@ fn kind_name(kind: OpeningKind) -> &'static str {
     }
 }
 
-fn roof_tip(shape: RoofShape) -> &'static str {
+pub(super) fn roof_tip(shape: RoofShape) -> &'static str {
     match shape {
         RoofShape::Flat => "One slab over the walls.",
         RoofShape::Shed => "One slope, rising from the longest wall.",
