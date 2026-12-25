@@ -60,6 +60,8 @@ const CLICK_POINTS: f32 = 3.0;
 const LINE_COLOR: egui::Color32 = egui::Color32::from_rgb(120, 210, 255);
 const SELECTED_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
 const GHOST_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
+/// A piece being drawn where it can't go.
+const BAD_COLOR: egui::Color32 = egui::Color32::from_rgb(235, 80, 70);
 const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
@@ -159,7 +161,7 @@ impl PlanTool {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
             PlanTool::Ramp => {
-                "Drag from the foot of a ramp to its top. It climbs no steeper than 1 in 12, with a flat rest landing every 2.2 up; set Rise and Slope in Properties."
+                "Click the foot of a ramp, then a point at each turn: it climbs on from piece to piece, no steeper than 1 in 12, with a level landing at every turn and a rest landing every 2.2 up, and stops level with the floor. Click a ramp's top to go on from it. Backspace takes back the last piece; Enter, Escape or double-click stops. Type a length and press Enter to place the next point that far towards the mouse."
             }
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
@@ -275,13 +277,16 @@ pub enum PlanAction {
         start: Vec2,
         end: Vec2,
     },
-    /// A ramp from `start` (its foot) up to `end` (a drag with the Ramp
-    /// tool).
+    /// A ramp from `start` (its foot) up to `end` (a click with the Ramp
+    /// tool after the one at `start`): it carries on from a ramp ending at
+    /// `start`.
     AddRamp {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
     },
+    /// Take away the ramp last drawn (Backspace with the Ramp tool).
+    RemoveRamp(InstanceId),
     /// A column standing at `at` (a click with the Column tool).
     AddColumn { plan: InstanceId, at: Vec2 },
     /// A skylight in the roof over `at` (a click with the Skylight tool).
@@ -462,6 +467,9 @@ pub struct PlanInput {
     chain: Option<(InstanceId, Vec2)>,
     /// Where a Room or Stairs drag started.
     room_from: Option<Vec2>,
+    /// The points placed in this run of ramps, its foot first, for
+    /// Backspace to take back.
+    ramp_points: Vec<Vec2>,
     drag: Option<Drag>,
     pressed: bool,
     /// Where the mouse is, snapped, for drawing.
@@ -532,6 +540,7 @@ impl Default for PlanInput {
             grid: 1.0,
             chain: None,
             room_from: None,
+            ramp_points: Vec::new(),
             drag: None,
             pressed: false,
             hover: None,
@@ -713,6 +722,7 @@ impl PlanInput {
     /// Forgets a run of walls or a drag, as when the tool changes.
     pub fn stop(&mut self) {
         self.chain = None;
+        self.ramp_points.clear();
         self.room_from = None;
         self.drag = None;
         self.arrow_drag = None;
@@ -725,7 +735,11 @@ impl PlanInput {
     /// Whether the keyboard types a length now (a run of walls or
     /// railings being drawn): the editor's shortcuts leave it the keys.
     pub fn takes_keys(&self) -> bool {
-        self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing)
+        self.chain.is_some()
+            && matches!(
+                self.tool,
+                PlanTool::Wall | PlanTool::Railing | PlanTool::Ramp
+            )
     }
 
     /// Starts a run of walls or railings in `plan` from `at`, as a click
@@ -1312,7 +1326,7 @@ impl PlanInput {
                 )
             }
             PlanTool::Ramp => {
-                let from = self.room_from;
+                let from = self.chain.map(|(_, at)| at);
                 self.hover = over.and_then(|p| {
                     self.stair_point_under(screen, &plan, p, &[])
                         .map(|at| Snapped {
@@ -1322,29 +1336,69 @@ impl PlanInput {
                         })
                         .or_else(|| self.snap(screen, &plan, p, from, &[], free_key(modifiers)))
                 });
-                if pressed && over.is_some() {
-                    self.room_from = self.hover.map(|h| h.at);
+                let reference =
+                    from.map_or(Vec2::X, |from| line_before(&plan, PlanTool::Ramp, from));
+                let clicked = clicked || self.place_typed(from, typed_length, reference);
+                // A double click, or a right click (not a look-round
+                // drag), ends the run; what's placed stays.
+                if response.double_clicked()
+                    || (from.is_some() && response.clicked_by(egui::PointerButton::Secondary))
+                {
+                    self.stop();
                     return (None, true);
                 }
-                let Some(from) = from else {
-                    return (None, over.is_some());
+                // Backspace takes back the last piece of this run (or its
+                // foot, before there's one).
+                if from.is_some()
+                    && self.typed.is_empty()
+                    && ui.input_mut(|input| {
+                        input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
+                    })
+                {
+                    let last = self.ramp_points.pop();
+                    let before = self.ramp_points.last().copied();
+                    let (Some(last), Some(before)) = (last, before) else {
+                        self.stop();
+                        return (None, true);
+                    };
+                    self.chain = Some((plan_id, before));
+                    return match plan
+                        .ramps
+                        .iter()
+                        .rev()
+                        .find(|r| r.start.distance(before) <= JOIN && r.end.distance(last) <= JOIN)
+                    {
+                        Some(ramp) => (Some(PlanAction::RemoveRamp(ramp.id)), true),
+                        None => (None, true),
+                    };
+                }
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                let Some(hover) = self.hover else {
+                    return (None, true);
                 };
-                if down {
-                    return (None, true);
+                match from {
+                    None => {
+                        self.chain = Some((plan_id, hover.at));
+                        self.ramp_points = vec![hover.at];
+                        (None, true)
+                    }
+                    // Where it can't go (drawn red with why): nothing.
+                    Some(from) if ramp_problem(&plan, from, hover.at).is_some() => (None, true),
+                    Some(from) => {
+                        self.chain = Some((plan_id, hover.at));
+                        self.ramp_points.push(hover.at);
+                        (
+                            Some(PlanAction::AddRamp {
+                                plan: plan_id,
+                                start: from,
+                                end: hover.at,
+                            }),
+                            true,
+                        )
+                    }
                 }
-                self.room_from = None;
-                let to = self.hover.map_or(from, |h| h.at);
-                if from.distance(to) < 1.0 {
-                    return (None, true);
-                }
-                (
-                    Some(PlanAction::AddRamp {
-                        plan: plan_id,
-                        start: from,
-                        end: to,
-                    }),
-                    true,
-                )
             }
             PlanTool::Gutter | PlanTool::Downspout => {
                 gutters::input(self, screen, world, plan_id, over, pressed, down, clicked)
@@ -1822,6 +1876,32 @@ fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
     // handle the point is what's grabbed.
     handles.splice(0..0, opening_shape::shape_handles(plan, wall, &hole));
     handles
+}
+
+/// Why a ramp from `from` to `to` can't go on `plan`, if it can't: too
+/// short to place, or turning straight back over the ramp it carries on
+/// from (draw the turn between first, as a switchback does).
+fn ramp_problem(plan: &Plan, from: Vec2, to: Vec2) -> Option<String> {
+    if from.distance(to) < 1.0 {
+        return Some(format!("Too short: at least {}", length_text(1.0)));
+    }
+    let before = plan.ramps.iter().find(|r| r.end.distance(from) <= JOIN)?;
+    let turn = before.direction().dot((to - from).normalize_or_zero());
+    (turn < -0.85).then(|| "Turns back over the last piece: place a turn first".to_owned())
+}
+
+/// A ramp's label: how high it climbs, how steeply (`sloped` units along
+/// its sloped stretches) and, in a run of them, how high the run climbs.
+fn ramp_text(climb: f32, sloped: f32, total: Option<f32>) -> String {
+    let mut text = if climb > 0.0 {
+        format!("up {} · 1 in {:.0}", length_text(climb), sloped / climb)
+    } else {
+        "flat".to_owned()
+    };
+    if let Some(total) = total {
+        text.push_str(&format!(" · {} in all", length_text(total)));
+    }
+    text
 }
 
 /// The ends of `plan`'s stairs and railings: each one, whether it's its
@@ -2478,9 +2558,11 @@ pub fn paint(
             }
         }
     }
-    // Ramps: their outline, an arrow up them, a line across at each rest
-    // landing's ends and, selected, how high and how steeply they climb.
-    for ramp in &plan.ramps {
+    // Ramps: their outline (round the landings they share where they
+    // join), an arrow up them, a line across at each landing's ends and,
+    // selected, how high and how steeply they climb, and their whole run.
+    let pieces = axcenity_procedural::floor_plan::ramp_pieces(&plan.ramps);
+    for (ramp, piece) in plan.ramps.iter().zip(&pieces) {
         let color = if selection.contains(&ramp.id) {
             SELECTED_COLOR
         } else {
@@ -2489,15 +2571,19 @@ pub fn paint(
         outline_on(
             painter,
             &line,
-            &ramp.outline(),
+            &piece.outline(ramp),
             egui::Stroke::new(1.5, color),
         );
         arrow(painter, &line, ramp.start, ramp.end, color);
-        let d = (ramp.end - ramp.start).normalize_or_zero();
+        let d = ramp.direction();
         let side = d.perp() * ramp.width / 2.0;
-        let stretches = ramp.stretches();
-        for stretch in stretches.iter().filter(|s| s.high == s.low) {
+        let length = ramp.length();
+        for stretch in piece.stretches.iter().filter(|s| s.high == s.low) {
             for at in [stretch.from, stretch.to] {
+                // Not across where a shared landing turns.
+                if at < -0.01 || at > length + 0.01 {
+                    continue;
+                }
                 let middle = ramp.start + d * at;
                 if let Some(segment) = line(middle - side, middle + side) {
                     painter.line_segment(segment, egui::Stroke::new(1.0, color));
@@ -2514,18 +2600,21 @@ pub fn paint(
         if selection.contains(&ramp.id)
             && let Some(at) = screen.point(plan.to_world((ramp.start + ramp.end) / 2.0, lift))
         {
-            let climb = ramp.climb();
-            let sloped: f32 = stretches
+            let sloped: f32 = piece
+                .stretches
                 .iter()
                 .filter(|s| s.high > s.low)
                 .map(|s| s.to - s.from)
                 .sum();
-            let text = if climb > 0.0 {
-                format!("up {} · 1 in {:.0}", length_text(climb), sloped / climb)
-            } else {
-                "flat".to_owned()
-            };
-            label(painter, at, text);
+            let run = axcenity_procedural::floor_plan::ramp_run(&pieces, piece.index);
+            let total = run
+                .last()
+                .map_or(0.0, |&last| pieces[last].top() - pieces[run[0]].foot);
+            label(
+                painter,
+                at,
+                ramp_text(piece.climb, sloped, (run.len() > 1).then_some(total)),
+            );
         }
     }
     // Stairs: their outline, and an arrow up their first flight.
@@ -2835,16 +2924,49 @@ pub fn paint(
         {
             painter.circle_stroke(at, 7.0, egui::Stroke::new(2.5, GHOST_COLOR));
         }
-        if let (Some(from), PlanTool::Ramp) = (input.room_from, input.tool) {
-            let side = (hover.at - from).normalize_or_zero().perp() * 2.0;
+        if let (Some((plan_id, from)), PlanTool::Ramp) = (input.chain, input.tool)
+            && from.distance(hover.at) >= 0.1
+        {
+            let width = plan
+                .ramps
+                .iter()
+                .find(|r| r.end.distance(from) <= JOIN)
+                .map_or(4.0, |r| r.width);
+            let problem = ramp_problem(&plan, from, hover.at);
+            let color = if problem.is_some() {
+                BAD_COLOR
+            } else {
+                GHOST_COLOR
+            };
+            let side = (hover.at - from).normalize_or_zero().perp() * width / 2.0;
             let outline = [from - side, hover.at - side, hover.at + side, from + side];
-            outline_on(
-                painter,
-                &line,
-                &outline,
-                egui::Stroke::new(2.5, GHOST_COLOR),
-            );
-            arrow(painter, &line, from, hover.at, GHOST_COLOR);
+            outline_on(painter, &line, &outline, egui::Stroke::new(2.5, color));
+            arrow(painter, &line, from, hover.at, color);
+            // What it'd climb, on from the run it joins (its foot on the
+            // floor here; the ground's height comes when it's placed).
+            let base = plan
+                .ramps
+                .iter()
+                .find(|r| r.end.distance(from) <= JOIN)
+                .map_or(0.0, |r| r.base);
+            let drawn =
+                axcenity_procedural::floor_plan::draw_ramp_on(&plan, plan_id, from, hover.at, base);
+            if let Some(at) = screen.point(plan.to_world(from.lerp(hover.at, 0.5), lift)) {
+                let joins = plan.ramps.iter().any(|r| r.end.distance(from) <= JOIN);
+                let text = match problem {
+                    Some(why) => why,
+                    None => format!(
+                        "{} · {}",
+                        length_text(from.distance(hover.at)),
+                        ramp_text(
+                            drawn.climb,
+                            drawn.along * drawn.climb,
+                            joins.then_some(drawn.total),
+                        )
+                    ),
+                };
+                label(painter, at, text);
+            }
         }
         if let (Some(from), PlanTool::Stairs) = (
             input.room_from.or(input.chain.map(|(_, at)| at)),
@@ -3304,28 +3426,85 @@ mod tests {
     }
 
     #[test]
-    fn dragging_with_the_ramp_tool_adds_a_ramp_from_its_foot_to_its_top() {
-        let (ctx, world, plan) = setup();
+    fn clicking_on_with_the_ramp_tool_draws_a_run_and_backspace_takes_one_back() {
+        let (ctx, mut world, plan) = setup();
         let mut input = PlanInput {
             tool: PlanTool::Ramp,
             ..PlanInput::default()
         };
-        let (from, to) = (spot((0.0, -12.0)), spot((0.0, 12.0)));
-        let mut actions = Vec::new();
-        for events in [
-            vec![egui::Event::PointerMoved(from)],
-            vec![button(from, true)],
-            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
-            vec![egui::Event::PointerMoved(to)],
-            vec![button(to, false)],
-        ] {
-            actions.extend(frame(&ctx, &mut input, &world, plan, events).0);
+        // The foot, then each turn: a ramp each from the last point.
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, -12.0)).is_empty());
+        let mut made = click(&ctx, &mut input, &world, plan, (0.0, 12.0));
+        made.extend(click(&ctx, &mut input, &world, plan, (8.0, 12.0)));
+        let wanted = [((0.0, -12.0), (0.0, 12.0)), ((0.0, 12.0), (8.0, 12.0))];
+        assert_eq!(made.len(), 2, "{made:?}");
+        for (action, (a, b)) in made.iter().zip(wanted) {
+            let PlanAction::AddRamp { start, end, .. } = action else {
+                panic!("{action:?}");
+            };
+            assert!(start.distance(Vec2::new(a.0, a.1)) < 1e-3, "{start}");
+            assert!(end.distance(Vec2::new(b.0, b.1)) < 1e-3, "{end}");
         }
-        let [PlanAction::AddRamp { start, end, .. }] = actions.as_slice() else {
-            panic!("{actions:?}");
+        assert!(input.takes_keys());
+        // Backspace takes back the last piece, made as the app would.
+        let mut ids = Vec::new();
+        for (a, b) in wanted {
+            let ramp = world.create(ClassName::PlanRamp).unwrap();
+            for (name, at) in [("Start", a), ("End", b)] {
+                world
+                    .set_property(ramp, name, Value::Vector2(Vector2::new(at.0, at.1)))
+                    .unwrap();
+            }
+            world.set_parent(ramp, Some(plan)).unwrap();
+            ids.push(ramp);
+        }
+        let key = egui::Event::Key {
+            key: egui::Key::Backspace,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
         };
-        assert!(start.distance(Vec2::new(0.0, -12.0)) < 1e-3, "{start}");
-        assert!(end.distance(Vec2::new(0.0, 12.0)) < 1e-3, "{end}");
+        let (made, _) = frame(&ctx, &mut input, &world, plan, vec![key.clone()]);
+        assert_eq!(made, Some(PlanAction::RemoveRamp(ids[1])));
+        // Drawing on goes from the point before.
+        let back = input.chain.map(|(_, at)| at).unwrap();
+        assert!(back.distance(Vec2::new(0.0, 12.0)) < 1e-3, "{back}");
+        let (made, _) = frame(&ctx, &mut input, &world, plan, vec![key.clone()]);
+        assert_eq!(made, Some(PlanAction::RemoveRamp(ids[0])));
+        // Back to the foot: once more stops.
+        let (made, _) = frame(&ctx, &mut input, &world, plan, vec![key]);
+        assert_eq!(made, None);
+        assert!(!input.drawing());
+    }
+
+    #[test]
+    fn a_ramp_piece_turning_straight_back_is_red_and_not_placed() {
+        let (ctx, mut world, plan) = setup();
+        let ramp = world.create(ClassName::PlanRamp).unwrap();
+        for (name, at) in [("Start", (0.0, -12.0)), ("End", (0.0, 12.0))] {
+            world
+                .set_property(ramp, name, Value::Vector2(Vector2::new(at.0, at.1)))
+                .unwrap();
+        }
+        world.set_parent(ramp, Some(plan)).unwrap();
+        let drawn = Plan::of(&world, plan).unwrap();
+        assert!(ramp_problem(&drawn, Vec2::new(0.0, 12.0), Vec2::new(0.0, 0.0)).is_some());
+        assert!(ramp_problem(&drawn, Vec2::new(0.0, 12.0), Vec2::new(6.0, 12.0)).is_none());
+        assert!(ramp_problem(&drawn, Vec2::new(0.0, 12.0), Vec2::new(0.0, 12.5)).is_some());
+        let mut input = PlanInput {
+            tool: PlanTool::Ramp,
+            ..PlanInput::default()
+        };
+        // From the ramp's top: straight back down it adds nothing, a turn
+        // does.
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, 12.0)).is_empty());
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, 0.0)).is_empty());
+        let made = click(&ctx, &mut input, &world, plan, (6.0, 12.0));
+        assert!(
+            matches!(made.as_slice(), [PlanAction::AddRamp { .. }]),
+            "{made:?}"
+        );
     }
 
     fn add_stair(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {

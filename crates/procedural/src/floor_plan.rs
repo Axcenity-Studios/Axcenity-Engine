@@ -41,6 +41,7 @@ mod grade;
 mod openings;
 mod porches;
 mod railings;
+mod ramp_chains;
 mod ramps;
 mod roof_creases;
 mod roof_edges;
@@ -75,6 +76,9 @@ pub use porches::{
     place as place_porch, porch_blocks, porch_view,
 };
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
+pub use ramp_chains::{
+    Drawn as DrawnRamp, RampPiece, draw_on as draw_ramp_on, ramp_pieces, ramp_run,
+};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
