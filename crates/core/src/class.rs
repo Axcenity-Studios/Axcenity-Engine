@@ -771,6 +771,15 @@ pub enum ClassName {
     /// back at each end of the line; every device shows it in the same
     /// place. Its cars are made again whenever it changes and never saved.
     Train,
+    /// A metro, train or bus line: its name, colour and badge, how often
+    /// it runs, and its TransitStops (its children) in the order it calls
+    /// at them. Its route is found along the railways or roads joining
+    /// one stop to the next; in a game its trains or buses run it.
+    TransitLine,
+    /// One stop of a TransitLine (its parent): a station on a railway,
+    /// or a curb beside a road, with the name its signs show and its
+    /// announcements read.
+    TransitStop,
 }
 
 impl ClassName {
@@ -988,6 +997,8 @@ impl ClassName {
         ClassName::SignalCabinet,
         ClassName::WorkZoneDevice,
         ClassName::Train,
+        ClassName::TransitLine,
+        ClassName::TransitStop,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1190,6 +1201,8 @@ impl ClassName {
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
             ClassName::Train => "Train",
+            ClassName::TransitLine => "TransitLine",
+            ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
         }
     }
@@ -5254,6 +5267,36 @@ impl ClassName {
                 // shares (set by the game as it starts; 0 while editing).
                 ("Departed", Value::Number(0.0)),
             ],
+            ClassName::TransitLine => vec![
+                // What it's called on its signs and in its announcements.
+                ("LineName", Value::String("Copper Line".to_owned())),
+                // Its colour on badges, maps and its route.
+                ("LineColor", Value::Color3(Color3::new(0.78, 0.45, 0.2))),
+                // Metro, Train or Bus: what runs it and where its stops go.
+                ("Mode", enum_item("TransitMode", "Metro")),
+                // The letter or number on its round badge.
+                ("Badge", Value::String("C".to_owned())),
+                // Minutes between one train or bus and the next.
+                ("Every", Value::Number(6.0)),
+                // TurnBack at each end, or Loop on round from the last
+                // stop to the first.
+                ("Ends", enum_item("TransitLineEnds", "TurnBack")),
+                // Cars in each train.
+                ("Cars", Value::Number(6.0)),
+                // Its top speed, km/h, and seconds it waits at each stop.
+                ("Speed", Value::Number(90.0)),
+                ("StopTime", Value::Number(20.0)),
+            ],
+            ClassName::TransitStop => vec![
+                // The name on its signs, read in announcements; empty takes
+                // the station's.
+                ("StopName", Value::String(String::new())),
+                // Where it was put: the station nearest here, or the curb.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The station (a railway, or a Station on one) it's at;
+                // None takes the one nearest Position.
+                ("Station", Value::Instance(None)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -6315,6 +6358,8 @@ impl ClassName {
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
             | ClassName::Train
+            | ClassName::TransitLine
+            | ClassName::TransitStop
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

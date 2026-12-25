@@ -146,6 +146,7 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 pub mod rail;
+pub mod transit;
 #[cfg(test)]
 mod rail_tests;
 mod rng;
