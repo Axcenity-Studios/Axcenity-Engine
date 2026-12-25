@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "A sea made from a Water Volume wets its coast"
 details = "A terrain layer's wet shore now follows a Water Volume laid over the terrain, the same as it follows the terrain's own water. A sea or lake built as one big water box gets a darker, glossy band at its waterline and its under-water colour below, only where the ground is actually inside the box and under its top."
 features = ["terrain.studio", "renderer.water"]
-prs = []
+prs = [1719]
