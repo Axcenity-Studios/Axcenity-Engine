@@ -8,11 +8,13 @@
     "Cheek_Raise_Left": 0.3,
     "Cheek_Raise_Right": 0.3,
     "Eye_Look_Left": 0.55,
-    "Eye_Squint_Left": 0.4,
-    "Eye_Squint_Right": 0.4,
+    "Eye_Squint_Left": 0.6,
+    "Eye_Squint_Right": 0.6,
     "Lip_Corner_Pull_Left": 0.9,
     "Lip_Corner_Pull_Right": 0.5,
     "Mouth_Left": 0.15,
-    "Mouth_Press": 0.3
+    "Mouth_Press": 0.3,
+    "Mouth_Wide": 0.3,
+    "Eye_Look_Right": 0
   }
 }
