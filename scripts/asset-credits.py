@@ -194,6 +194,7 @@ PLANT_MODELS = {
     "Plantain": ([], []),
     "CloverPatch": ([], []),
     "MeadowGrass": ([], []),
+    "SowThistle": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by

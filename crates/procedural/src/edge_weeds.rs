@@ -1,11 +1,11 @@
-//! Edge weeds: the dandelions, plantain, clover and meadow grass that come
-//! up along the foot of walls, fences, posts and kerbs, in the crack where
+//! Edge weeds: the dandelions, plantain, clover, meadow grass and the odd
+//! tall sow thistle that come up along the foot of walls, fences, posts and kerbs, in the crack where
 //! they meet the ground. This places them: the caller gives the surface
 //! they grow along (the same triangles ivy climbs, `ivy::Surface`) and a
 //! way to find the ground's height, and gets back where each weed stands.
 //!
 //! The weeds themselves are the built-in ground plants
-//! `assets/plants/{Dandelion,Plantain,CloverPatch,MeadowGrass}.glb`, drawn
+//! `assets/plants/{Dandelion,Plantain,CloverPatch,MeadowGrass,SowThistle}.glb`, drawn
 //! by `assets/plants/bake.py`.
 //!
 //! Deterministic: the same amount and seed on the same surface give the
@@ -38,38 +38,48 @@ pub struct Weed {
 }
 
 /// The weeds, most common first.
-pub const WEEDS: [Weed; 4] = [
+pub const WEEDS: [Weed; 5] = [
     Weed {
         name: "Meadow grass",
         model: "assets/plants/MeadowGrass.glb",
-        min: Vec3::new(-0.254, -0.025, -0.33),
-        max: Vec3::new(0.231, 0.503, 0.384),
-        share: 0.4,
+        min: Vec3::new(-0.255, -0.026, -0.331),
+        max: Vec3::new(0.231, 0.503, 0.385),
+        share: 0.36,
         out: (0.0, 0.5),
     },
     Weed {
         name: "Dandelion",
         model: "assets/plants/Dandelion.glb",
-        min: Vec3::new(-0.536, -0.029, -0.476),
-        max: Vec3::new(0.601, 0.828, 0.527),
-        share: 0.25,
+        min: Vec3::new(-0.494, -0.025, -0.52),
+        max: Vec3::new(0.502, 0.75, 0.403),
+        share: 0.24,
         out: (0.35, 0.8),
     },
     Weed {
         name: "Plantain",
         model: "assets/plants/Plantain.glb",
-        min: Vec3::new(-0.402, -0.032, -0.432),
-        max: Vec3::new(0.5, 0.512, 0.455),
-        share: 0.2,
+        min: Vec3::new(-0.441, -0.059, -0.397),
+        max: Vec3::new(0.545, 0.819, 0.504),
+        share: 0.18,
         out: (0.4, 0.9),
     },
     Weed {
         name: "Clover",
         model: "assets/plants/CloverPatch.glb",
-        min: Vec3::new(-0.355, -0.006, -0.372),
-        max: Vec3::new(0.391, 0.311, 0.41),
-        share: 0.15,
+        min: Vec3::new(-0.355, -0.01, -0.384),
+        max: Vec3::new(0.378, 0.366, 0.369),
+        share: 0.14,
         out: (0.5, 1.2),
+    },
+    // The one tall weed: a sow thistle standing up out of the low ones,
+    // close in to the wall.
+    Weed {
+        name: "Sow thistle",
+        model: "assets/plants/SowThistle.glb",
+        min: Vec3::new(-0.426, -0.013, -0.39),
+        max: Vec3::new(0.419, 1.25, 0.549),
+        share: 0.08,
+        out: (0.25, 0.6),
     },
 ];
 
@@ -174,7 +184,9 @@ pub fn place(
                 pick -= w.share;
             }
             let kind = &WEEDS[weed];
-            let scale = rng.range(0.7, 1.2);
+            // Young and old: from a small first-year rosette to a big
+            // old plant.
+            let scale = rng.range(0.55, 1.25);
             let mut reach = kind.half_width() * scale * rng.range(kind.out.0, kind.out.1);
             // A wall the other way (a corner) keeps it from going in.
             let from = Vec3::new(
@@ -191,10 +203,13 @@ pub fn place(
             let bottom = low.y;
             // Slid into a corner, or off the end of a face another part
             // covers: inside the selection, so left out.
+            // (The nearest face alone can be the face of the wall it
+            // started from, where two walls meet.)
             let probe = Vec3::new(foot.x, bottom + 0.1, foot.z);
-            if surface
-                .nearest(probe, 1.0, out)
-                .is_some_and(|hit| (probe - hit.point).dot(hit.normal) < 0.0)
+            if surface.inside(probe, 8.0)
+                || surface
+                    .nearest(probe, 1.0, out)
+                    .is_some_and(|hit| (probe - hit.point).dot(hit.normal) < 0.0)
             {
                 continue;
             }

@@ -52,7 +52,7 @@ fn weeds_stand_on_the_ground_along_the_foot_outside_the_wall() {
         assert!(off >= 0.0, "inside the wall: {weed:?}");
         assert!(off < 1.0, "{off} units out: {weed:?}");
         assert!(weed.foot.x.abs() < 7.5, "{weed:?}");
-        assert!((0.7..=1.2).contains(&weed.scale), "{weed:?}");
+        assert!((0.55..=1.25).contains(&weed.scale), "{weed:?}");
     }
     // Along both faces of the wall.
     assert!(weeds.iter().any(|w| w.foot.z > 0.0));

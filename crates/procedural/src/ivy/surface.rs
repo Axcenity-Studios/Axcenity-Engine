@@ -156,6 +156,21 @@ impl Surface {
         self.ray_faces(from, dir, length, false)
     }
 
+    /// Whether `p` is inside the surface's solids: looking out level
+    /// four ways, at least three first meet a face from behind (within
+    /// `reach`). One way can tie on two faces where two parts meet, so
+    /// three of four is enough.
+    pub fn inside(&self, p: Vec3, reach: f32) -> bool {
+        [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z]
+            .iter()
+            .filter(|&&dir| {
+                self.ray_faces(p, dir, reach, true)
+                    .is_some_and(|hit| hit.normal.dot(dir) > 0.0)
+            })
+            .count()
+            >= 3
+    }
+
     /// [`ray`](Self::ray), meeting faces from behind too when `backs`.
     fn ray_faces(&self, from: Vec3, dir: Vec3, length: f32, backs: bool) -> Option<Hit> {
         let mut cell = cell_of(from);

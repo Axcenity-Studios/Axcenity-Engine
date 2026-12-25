@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Weeds along the foot of walls, fences, posts and kerbs"
-details = "Select the parts and pick Insert ▸ Nature ▸ Edge weeds on the selection: a few weeds, a weedy line or a foot overgrown with weeds. Dandelions, plantain, white clover and meadow grass come up in the crack where the parts meet the ground, in clumps with bare stretches between, standing on the terrain beside them. They sway and turn with the seasons like the other ground plants, and go in as one model in one undo step."
+details = "Select the parts and pick Insert ▸ Nature ▸ Edge weeds on the selection: a few weeds, a weedy line or a foot overgrown with weeds. Dandelions, plantain, white clover, meadow grass and the odd tall sow thistle come up in the crack where the parts meet the ground, in clumps with bare stretches between, standing on the terrain beside them. They sway and turn with the seasons like the other ground plants, and go in as one model in one undo step."
 features = ["editor.building-tools"]
 fixes = []
 introduces_issues = []
