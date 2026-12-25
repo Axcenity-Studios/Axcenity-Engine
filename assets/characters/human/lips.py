@@ -79,8 +79,17 @@ def deepened(image):
     return Image.fromarray(pixels.astype(np.uint8))
 
 
+def body_material(model):
+    """The `Body` mesh's material."""
+    for index in model.mesh_nodes():
+        node = model.json["nodes"][index]
+        if node["name"] == "Body":
+            primitive = model.json["meshes"][node["mesh"]]["primitives"][0]
+            return model.json["materials"][primitive["material"]]
+    raise SystemExit(f"{PARTS} has no Body")
+
+
 def main():
-    from brows import part
     from glb import Glb
     from refine import Writer, armature
 
@@ -97,8 +106,7 @@ def main():
         raise SystemExit(0 if done == VERSION else 1)
     if done:
         raise SystemExit(f"{PARTS} already has its lips deepened (version {done}): build it again first")
-    primitive, _ = part(model, "Body")
-    material = model.json["materials"][primitive["material"]]
+    material = body_material(model)
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     image = model.json["images"][model.json["textures"][texture]["source"]]
     skin = Image.open(io.BytesIO(model.view(image["bufferView"])))

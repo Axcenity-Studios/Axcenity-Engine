@@ -105,7 +105,7 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: Paul's ivory) read yellow and dull beside the teeth of the Excited and
 #: Laughing he locked (the coordinator, 2026-12-24): `mouth.py`'s own warm
 #: ivory is kept.
-ENAMEL_TINT = np.array([1.0, 0.975, 0.93])
+ENAMEL_TINT = np.array([1.0, 0.99, 0.965])
 #: The teeth further back darker: their share of light kept from
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
