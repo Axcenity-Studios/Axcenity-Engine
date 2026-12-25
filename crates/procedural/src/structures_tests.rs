@@ -1150,6 +1150,30 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
         });
     assert!(near > 10.5 && far > 26.0 && far < 38.0, "{near} {far}");
     assert!(stone_points().any(|p| p.z < 0.0) && stone_points().any(|p| p.z > 0.0));
+    // Every stone's faces face out on both sides of the road (one side's
+    // are laid on mirrored axes), so none is drawn inside out.
+    for side in [1.0, -1.0] {
+        let (mut out, mut all) = (0, 0);
+        for s in &sections {
+            let body = &s.body;
+            for t in body.indices.chunks_exact(3) {
+                let p = [t[0], t[1], t[2]]
+                    .map(|i| DVec3::from(body.positions[i as usize].map(f64::from)));
+                if p[0].z * side <= 0.0 {
+                    continue;
+                }
+                let n: DVec3 = t
+                    .iter()
+                    .map(|&i| DVec3::from(body.normals[i as usize].map(f64::from)))
+                    .sum();
+                all += 1;
+                if (p[1] - p[0]).cross(p[2] - p[0]).dot(n) > 0.0 {
+                    out += 1;
+                }
+            }
+        }
+        assert!(all > 0 && out * 10 > all * 9, "{out} of {all} face out");
+    }
     let soil = named(&pieces, "RiprapSoil");
     let soil_out = points(soil)
         .filter(|p| p.x.abs() < 5.0)

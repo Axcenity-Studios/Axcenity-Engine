@@ -17,6 +17,7 @@
 //! own simpler copy, so a section far away draws a few triangles a stone
 //! and remaking the road never simplifies the whole mesh.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use axcenity_core::{Color3, Material};
@@ -86,7 +87,55 @@ pub const RIPRAP_STONE_MATERIAL: &str = "assets/materials/RiprapStone.material.j
 
 /// A stone at each of its levels of detail, fitted into a unit box round
 /// the origin, longest side 1.
-pub(super) type Stone = [DebrisMesh; 3];
+pub(super) type Stone = [StoneMesh; 3];
+
+/// A stone's mesh, with which side of its box each corner's photograph is
+/// projected from (0, 1, 2: X, Y, Z). Every triangle takes the side it
+/// faces most, and a corner shared by triangles facing different sides
+/// is split, so no triangle mixes two sides' coordinates and smears the
+/// photograph across itself.
+pub(super) struct StoneMesh {
+    mesh: DebrisMesh,
+    sides: Vec<u8>,
+}
+
+impl StoneMesh {
+    fn of(mesh: &DebrisMesh) -> Self {
+        let mut out = StoneMesh {
+            mesh: DebrisMesh::default(),
+            sides: Vec::new(),
+        };
+        let mut made: HashMap<(u32, u8), u32> = HashMap::new();
+        for triangle in mesh.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| {
+                let p = mesh.positions[triangle[k] as usize];
+                DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+            });
+            let facing = (b - a).cross(c - a).abs();
+            let side = if facing.y >= facing.x && facing.y >= facing.z {
+                1
+            } else if facing.x >= facing.z {
+                0
+            } else {
+                2
+            };
+            for &i in triangle {
+                let index = *made.entry((i, side)).or_insert_with(|| {
+                    let i = i as usize;
+                    out.mesh.positions.push(mesh.positions[i]);
+                    out.mesh.normals.push(mesh.normals[i]);
+                    out.mesh
+                        .uvs
+                        .push(mesh.uvs.get(i).copied().unwrap_or_default());
+                    out.sides.push(side);
+                    out.sides.len() as u32 - 1
+                });
+                out.mesh.indices.push(index);
+            }
+        }
+        out
+    }
+}
 
 /// The debris generator's rocks at their levels: made once.
 pub(super) fn stone_shapes() -> &'static [Stone] {
@@ -123,11 +172,7 @@ pub(super) fn stone_shapes() -> &'static [Stone] {
                     }
                 }
                 let simpler = |target: usize| simplified(&mesh, target);
-                [
-                    simpler(STONE_TRIANGLES[0]),
-                    simpler(STONE_TRIANGLES[1]),
-                    simpler(STONE_TRIANGLES[2]),
-                ]
+                STONE_TRIANGLES.map(|target| StoneMesh::of(&simpler(target)))
             })
             .collect()
     })
@@ -184,15 +229,17 @@ pub(super) struct Laid {
 }
 
 /// Adds stone `shape` laid as `laid` to `body`. Its texture coordinates
-/// are projected on to each corner's most-facing side of the stone's own
-/// box, in units, so the photograph is the same size on every stone.
-pub(super) fn add_stone(body: &mut Body, shape: &DebrisMesh, laid: &Laid) {
+/// are projected on to the side of the stone's own box each triangle
+/// faces most ([`StoneMesh`]), in units, so the photograph is the same
+/// size on every stone.
+pub(super) fn add_stone(body: &mut Body, shape: &StoneMesh, laid: &Laid) {
+    let StoneMesh { mesh: shape, sides } = shape;
     let [out, up, way] = laid.axes;
     let (sin, cos) = laid.turn.sin_cos();
     // Turned round its up, then laid on the slope's axes.
     let place = |p: DVec3| out * (p.x * cos - p.z * sin) + up * p.y + way * (p.x * sin + p.z * cos);
     let base = body.positions.len() as u32;
-    for (p, n) in shape.positions.iter().zip(&shape.normals) {
+    for ((p, n), side) in shape.positions.iter().zip(&shape.normals).zip(sides) {
         let local = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
             * laid.stretch
             * laid.size;
@@ -203,20 +250,29 @@ pub(super) fn add_stone(body: &mut Body, shape: &DebrisMesh, laid: &Laid) {
         body.positions.push([w.x as f32, w.y as f32, w.z as f32]);
         body.normals
             .push([normal.x as f32, normal.y as f32, normal.z as f32]);
-        let facing = n.abs();
-        let (u, v) = if facing.y >= facing.x && facing.y >= facing.z {
-            (local.x, local.z)
-        } else if facing.x >= facing.z {
-            (local.z, local.y)
-        } else {
-            (local.x, local.y)
+        let (u, v) = match side {
+            1 => (local.x, local.z),
+            0 => (local.z, local.y),
+            _ => (local.x, local.y),
         };
         body.uvs.push([
             (u / UV_UNITS + laid.shift[0]) as f32,
             (v / UV_UNITS + laid.shift[1]) as f32,
         ]);
     }
-    body.indices.extend(shape.indices.iter().map(|&i| i + base));
+    // Axes that turn the stone inside out (one side of the road's are a
+    // mirror of the other's) would leave its faces facing in: wind them
+    // the other way.
+    if out.cross(up).dot(way) < 0.0 {
+        body.indices.extend(
+            shape
+                .indices
+                .chunks_exact(3)
+                .flat_map(|t| [t[0] + base, t[2] + base, t[1] + base]),
+        );
+    } else {
+        body.indices.extend(shape.indices.iter().map(|&i| i + base));
+    }
 }
 
 /// A section's stones at each level of detail.
