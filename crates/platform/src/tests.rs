@@ -60,8 +60,12 @@ fn desktop_cache_folders_are_the_ones_the_engine_always_used() {
         cache_with(Os::Other, None, &linux),
         path("/home/a/.cache/axcenity")
     );
-    let xdg = vars(&[("XDG_CACHE_HOME", "/c"), ("HOME", "/home/a")]);
-    assert_eq!(cache_with(Os::Other, None, &xdg), path("/c/axcenity"));
+    // XDG_CACHE_HOME must be absolute, and "/c" is absolute only on Unix
+    // (on Windows a path needs its drive).
+    if cfg!(unix) {
+        let xdg = vars(&[("XDG_CACHE_HOME", "/c"), ("HOME", "/home/a")]);
+        assert_eq!(cache_with(Os::Other, None, &xdg), path("/c/axcenity"));
+    }
     // A relative XDG_CACHE_HOME is ignored, as the XDG spec says.
     let relative = vars(&[("XDG_CACHE_HOME", "c"), ("HOME", "/home/a")]);
     assert_eq!(
