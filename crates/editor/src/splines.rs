@@ -65,6 +65,17 @@ pub fn spline_of(world: &World, point: InstanceId) -> Option<InstanceId> {
     (world.get(parent)?.class() == ClassName::Spline).then_some(parent)
 }
 
+/// Whether `spline` lays a road: a TerrainPath is in it.
+pub fn is_road(world: &World, spline: InstanceId) -> bool {
+    world.get(spline).is_some_and(|s| {
+        s.children().iter().any(|&child| {
+            world
+                .get(child)
+                .is_some_and(|c| c.class() == ClassName::TerrainPath)
+        })
+    })
+}
+
 /// The point handle of `editing` under `pointer`, nearest first.
 pub fn hit_point(
     screen: &Screen,

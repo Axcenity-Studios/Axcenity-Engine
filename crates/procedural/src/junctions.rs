@@ -17,6 +17,13 @@
 //!   the two roads' edges with an arc ([`CURB_RETURN`] units with curbs on
 //!   both, [`ROAD_CORNER`] without), which the smaller road fills with
 //!   surface and, with curbs, a curb and sidewalk round the arc.
+//! - **Crossings** (`crate::crossings`): what's cut and laid is worked out
+//!   for the whole place where roads meet at once, from all its arms sorted
+//!   round by angle, so any number of roads from two up gets one corner
+//!   between each two neighbouring arms, and one outline every road's
+//!   paint, edges and curbs stop at ([`Laid`], laid by `lay_crossing`).
+//!   Only the heights and the cut under the bigger road's surface are still
+//!   worked out pair by pair.
 //!
 //! Everything is worked out seen from above, along each road's line every
 //! unit (`roads::SPACING`), the same on every
@@ -43,7 +50,7 @@ pub const BLEND: f32 = 12.0;
 /// Units a corner's straight edges may run before its arc, against its
 /// radius: a sharp corner gets a smaller arc rather than a long one, so
 /// its two sides round off over about the same length.
-const LONGEST_TANGENT: f64 = 1.25;
+pub(crate) const LONGEST_TANGENT: f64 = 1.25;
 /// Sharper than this (degrees between the two roads) and the corner isn't
 /// rounded: the roads run nearly side by side.
 const SHALLOWEST: f64 = 10.0;
@@ -64,6 +71,8 @@ pub struct Paved {
     /// A ring (its Spline `Closed`): its plan runs round to its first
     /// point again, so everywhere near it is beside it.
     pub closed: bool,
+    /// What its `JunctionControl` asks for where it meets others.
+    pub control: crate::junction_control::Control,
     name: String,
 }
 
@@ -108,12 +117,18 @@ impl Paved {
             plan,
             lifted,
             closed,
+            control: crate::junction_control::Control::of(world, id),
             name: world.get(spline)?.name().to_owned(),
         })
     }
 
     pub fn length(&self) -> f64 {
         self.along.last().copied().unwrap_or(0.0)
+    }
+
+    /// Its Spline's name.
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     /// The point of its line nearest `at` ([`nearest`]); on a ring always
@@ -393,6 +408,12 @@ fn corner_radius(minor: &PathSettings, major: &PathSettings) -> f64 {
     } else {
         ROAD_CORNER
     }
+}
+
+/// The corner radius for two roads meeting, and the smallest a sharp
+/// corner's may get ([`corner_radius`], [`least_radius`]).
+pub(crate) fn corner_radii(minor: &PathSettings, major: &PathSettings) -> (f64, f64) {
+    (corner_radius(minor, major), least_radius(minor, major))
 }
 
 /// The smallest a sharp corner's arc may get: room for its curb and
@@ -725,10 +746,75 @@ pub struct Cuts {
     /// Where it has no surface at all: past the middle of a bigger road it
     /// ends in, so its square end doesn't poke out of the far side.
     pub surface: Vec<(f64, f64)>,
-    /// Where a smaller road comes out of it and it has `Crosswalks`: the
-    /// stretch (from, to) its corners take up, with a zebra crossing and
-    /// a stop line across it on each side, and no paint between.
+    /// Where it runs through a crossing and has `Crosswalks`: the stretch
+    /// (from, to) between its mouths there, kept clear of lights and
+    /// manholes.
     pub crossings: Vec<(f64, f64)>,
+    /// What it lays at its crossings ([`crate::crossings`]): the corners
+    /// that are its to round, where its arms stop and give way, and, as
+    /// the biggest road at a crossing, its core.
+    pub laid: Laid,
+}
+
+/// A crossing's core: its outline (seen from above), filled a little under
+/// the roads where none of their surfaces lies.
+#[derive(Clone, Debug, Default)]
+pub struct Core {
+    pub outline: Vec<DVec2>,
+    /// The roads that meet there, each with the stretches of its surface
+    /// that are cut away there (`from`, `to` along it): stubs.
+    pub roads: Vec<(InstanceId, Vec<(f64, f64)>)>,
+}
+
+/// What a road lays at the crossings it's in.
+#[derive(Clone, Debug, Default)]
+pub struct Laid {
+    pub corners: Vec<LaidCorner>,
+    pub stops: Vec<ArmStop>,
+    /// Each crossing's core, filled a little under the roads.
+    pub cores: Vec<Core>,
+    /// Why a crossing can't be laid as it should.
+    pub problems: Vec<String>,
+}
+
+/// A corner round a crossing a road lays: between one of its arms and the
+/// next arm round (or the one before).
+#[derive(Clone, Debug)]
+pub struct LaidCorner {
+    /// The corner, its `minor_*` on the road's own arm's edge.
+    pub corner: Corner,
+    /// That arm's way out, and the side of it the corner is on.
+    pub out: DVec2,
+    pub side: f64,
+    /// The road on the corner's other side.
+    pub other: PathSettings,
+}
+
+/// What a road paints where one of its arms comes into a crossing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArmStop {
+    /// Its line where it stops, and the way out there: where it leaves
+    /// the roads it comes out of when it gives way to them, else past its
+    /// corners.
+    pub point: DVec2,
+    pub out: DVec2,
+    /// How far along the road that is, and whether out is along it.
+    pub along: f64,
+    pub forward: bool,
+    /// Its stop line: a give-way line coming into a roundabout, a stop
+    /// line where it gives way (or for people crossing), or none.
+    pub paint: StopKind,
+    /// Whether traffic here gives way to the crossing (rather than only
+    /// stopping for people on a crossing).
+    pub gives_way: bool,
+}
+
+/// The line an arm has where it comes into a crossing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopKind {
+    None,
+    Stop,
+    GiveWay,
 }
 
 impl Cuts {
@@ -755,9 +841,10 @@ pub struct Meeting {
     pub shared: Vec<f64>,
 }
 
-/// Where `road` meets other paved roads: what it leaves out, and the
-/// mouths it gives way at (which it lays the corners, stop lines and
-/// crossings of). `heights` is the bigger road's height at a point along
+/// Where `road` meets other paved roads: what it leaves out, the mouths
+/// it gives way at (for heights and signs), and what it lays at each
+/// crossing ([`Cuts::laid`], worked out as a whole by
+/// [`crate::crossings`]). `heights` is a road's height at a point along
 /// it (its `road_line`).
 pub fn layout(
     road: &Paved,
@@ -766,214 +853,376 @@ pub fn layout(
 ) -> (Cuts, Vec<Meeting>) {
     let mut cuts = Cuts::default();
     let mut meetings = Vec::new();
-    let paint_margin = |path: &PathSettings, roundabout: bool| paint_reach(path, roundabout);
-    // Where smaller roads come out of it, for its crossings.
-    let mut spans = Vec::new();
     for other in others.iter().filter(|o| o.id != road.id) {
-        if other.outranks(road) {
-            // The other smaller roads coming out of it, for corners shared
-            // with a neighbour.
-            let neighbours: Vec<(&Paved, Mouth)> = others
-                .iter()
-                .filter(|n| n.id != road.id && n.id != other.id && other.outranks(n))
-                .flat_map(|n| mouths(n, other).into_iter().map(move |m| (n, m)))
-                .filter(|(n, m)| !inside_another(m.point, n, other, others))
-                .collect();
-            for mut mouth in mouths(road, other) {
-                if !same_level(road, other, &mouth, &mut heights)
-                    || inside_another(mouth.point, road, other, others)
-                {
-                    continue;
-                }
-                let shared = share_corners(road, other, &mut mouth, &neighbours);
-                let (start, end) = mouth.inside;
-                cuts.sink.push((start, end));
-                if !cuts.under.iter().any(|under| under.id == other.id) {
-                    cuts.under.push(other.clone());
-                }
-                // Ending inside it: stop at its middle.
-                let ends_inside = if mouth.forward {
-                    start <= 1e-6
+        if !other.outranks(road) {
+            continue;
+        }
+        for mouth in mouths(road, other) {
+            if !same_level(road, other, &mouth, &mut heights) {
+                continue;
+            }
+            let (start, end) = mouth.inside;
+            cuts.sink.push((start, end));
+            if !cuts.under.iter().any(|under| under.id == other.id) {
+                cuts.under.push(other.clone());
+            }
+            // Ending inside it: stop at its middle.
+            let ends_inside = if mouth.forward {
+                start <= 1e-6
+            } else {
+                end >= road.length() - 1e-6
+            };
+            if ends_inside && let Some(middle) = crossing_middle(road, other, start, end) {
+                cuts.surface.push(if mouth.forward {
+                    (0.0, middle)
                 } else {
-                    end >= road.length() - 1e-6
-                };
-                if ends_inside && let Some(middle) = crossing_middle(road, other, start, end) {
-                    cuts.surface.push(if mouth.forward {
-                        (0.0, middle)
-                    } else {
-                        (middle, road.length())
-                    });
-                }
-                let margin =
-                    paint_margin(&road.settings, other.settings.roundabout) + mouth.clear();
-                cuts.paint.push(if mouth.forward {
-                    (start, end + margin)
-                } else {
-                    (start - margin, end)
-                });
-                for &(side, corner) in &mouth.corners {
-                    // `side` is of the way out; the road's own right is
-                    // the other way when that's back along it.
-                    let own = if (side > 0.0) == mouth.forward { 0 } else { 1 };
-                    // To where its corner's arc begins: before the mouth
-                    // on a sharp corner, inside the bigger road on a wide
-                    // one (whose edge meets the bigger road's further in).
-                    let stretch = if mouth.forward {
-                        (start, corner.minor_along)
-                    } else {
-                        (corner.minor_along, end)
-                    };
-                    cuts.kerb[own].push(stretch);
-                    cuts.edge[own].push(stretch);
-                }
-                if mouth.corners.len() < 2 {
-                    // A corner too sharp to round: cut both sides to the
-                    // edge.
-                    for own in 0..2 {
-                        cuts.kerb[own].push((start, end));
-                        cuts.edge[own].push((start, end));
-                    }
-                }
-                let height = heights(other, mouth.major_along);
-                meetings.push(Meeting {
-                    mouth,
-                    major: other.settings.clone(),
-                    height,
-                    shared,
+                    (middle, road.length())
                 });
             }
-        } else if road.outranks(other) {
-            let mut mouths = mouths(other, road);
-            mouths.retain(|mouth| {
-                same_level(other, road, mouth, &mut heights)
-                    && !inside_another(mouth.point, other, road, others)
+            if inside_another(mouth.point, road, other, others) {
+                continue;
+            }
+            let height = heights(other, mouth.major_along);
+            meetings.push(Meeting {
+                mouth,
+                major: other.settings.clone(),
+                height,
+                shared: Vec::new(),
             });
-            if road.settings.crosswalks {
-                spans.extend(mouth_spans(road, &mouths, other.half()));
-            }
-            for mouth in mouths {
-                let side = if mouth.major_side > 0.0 { 0 } else { 1 };
-                for span in mouth_span(road, &mouth, other.half()) {
-                    cuts.kerb[side].push(span);
-                    cuts.edge[side].push(span);
-                }
-            }
         }
     }
-    // With crossings, zebras and stop lines either side of where smaller
-    // roads come out (a road running across comes out at one place on
-    // both sides, and roads coming out side by side, as where many meet,
-    // share one), and no paint between them.
-    if road.settings.crosswalks {
-        let margin = paint_margin(&road.settings, false);
-        for (from, to) in merged(spans) {
-            cuts.paint.push((from - margin, to + margin));
-            cuts.crossings.push((from, to));
+    // Every crossing it's in, with all the roads there.
+    let mut all: Vec<Paved> = others.iter().filter(|o| o.id != road.id).cloned().collect();
+    all.push(road.clone());
+    let found = crate::crossings::crossings(&all, Some(road.id), |minor, major, at| {
+        if !minor.lifted && !major.lifted {
+            return true;
         }
+        let (Some(a), Some(b)) = (minor.near(at), major.near(at)) else {
+            return false;
+        };
+        crate::elevation::meeting(heights(minor, a.along), heights(major, b.along)) > 0.5
+    });
+    for crossing in &found {
+        lay_crossing(road, &all, crossing, &mut cuts, &mut meetings);
+    }
+    // A road's arms either side of a crossing cut their stretches from its
+    // middle out: one stretch each.
+    for spans in [&mut cuts.paint, &mut cuts.surface, &mut cuts.crossings]
+        .into_iter()
+        .chain(cuts.kerb.iter_mut())
+        .chain(cuts.edge.iter_mut())
+    {
+        join_touching(spans);
     }
     (cuts, meetings)
 }
 
-/// Where `road` comes out of `major` at `mouth` beside a neighbouring
-/// smaller road coming out of it too (`neighbours`, each with its mouth),
-/// as where many roads meet: where a side's edge meets the neighbour's
-/// facing edge outside `major`, the corner there is rounded between the
-/// two roads instead of between it and `major` (whose curb is cut away
-/// between them), so their curbs and sidewalks don't cross. Returns the
-/// sides whose corner the neighbour lays (the bigger of the two lays
-/// none).
-fn share_corners(
-    road: &Paved,
-    major: &Paved,
-    mouth: &mut Mouth,
-    neighbours: &[(&Paved, Mouth)],
-) -> Vec<f64> {
-    let mut shared = Vec::new();
-    for (side, corner) in &mut mouth.corners {
-        let mut best: Option<(f64, Corner, bool)> = None;
-        for (neighbour, theirs) in neighbours {
-            let radius = corner_radius(&road.settings, &neighbour.settings);
-            let least = least_radius(&road.settings, &neighbour.settings);
-            let Some(between) = leg_corner(
-                (mouth.point, mouth.out, *side, road.half()),
-                (theirs.point, theirs.out, neighbour.half()),
-                (radius, least),
-            ) else {
-                continue;
-            };
-            // Only where the edges meet outside the bigger road, on the
-            // side the two come out on (not across it: inside a ring).
-            let outside = major.near(between.point).is_none_or(|near| {
-                !near.beside
-                    || (near.offset.abs() > major.half() && near.offset * mouth.major_side > 0.0)
-            });
-            let far = between.point.distance(mouth.point);
-            if outside && best.as_ref().is_none_or(|(d, _, _)| far < *d) {
-                best = Some((far, between, road.outranks(neighbour)));
-            }
-        }
-        if let Some((_, mut between, theirs_to_lay)) = best {
-            let reach = (between.minor_tangent - mouth.point).dot(mouth.out);
-            between.minor_along = mouth.minor_along + if mouth.forward { reach } else { -reach };
-            *corner = between;
-            if theirs_to_lay {
-                shared.push(*side);
-            }
+/// `spans` (`from`, `to`) with those that overlap or touch made one, in
+/// order.
+fn join_touching(spans: &mut Vec<(f64, f64)>) {
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut joined: Vec<(f64, f64)> = Vec::with_capacity(spans.len());
+    for &(from, to) in spans.iter() {
+        match joined.last_mut() {
+            Some(last) if from <= last.1 + 1e-6 => last.1 = last.1.max(to),
+            _ => joined.push((from, to)),
         }
     }
-    shared
+    *spans = joined;
 }
 
-/// The corner between two roads coming out of a junction side by side:
-/// the first's edge on `side` of its way out (`point`, `out`, `side`,
-/// `half`), rounded with `radius` (`least` at the smallest) into the
-/// second's facing edge. None if the two edges don't face each other or
-/// don't meet near both mouths.
-fn leg_corner(
-    (a, a_out, side, a_half): (DVec2, DVec2, f64, f64),
-    (b, b_out, b_half): (DVec2, DVec2, f64),
-    (radius, least): (f64, f64),
-) -> Option<Corner> {
-    let a_across = right(a_out) * side;
-    if a_across.dot(b - a) <= 0.0 {
-        return None;
-    }
-    let b_side = if right(b_out).dot(a - b) > 0.0 {
-        1.0
-    } else {
-        -1.0
+/// What `road` leaves out and lays at `crossing` (among `all` roads):
+/// its paint and edges inside the outline, its stub, its corners, stop
+/// lines and the core.
+fn lay_crossing(
+    road: &Paved,
+    all: &[Paved],
+    crossing: &crate::crossings::Crossing,
+    cuts: &mut Cuts,
+    meetings: &mut [Meeting],
+) {
+    use crate::crossings::SIDES;
+    let by_id = |id: InstanceId| all.iter().find(|r| r.id == id);
+    let Some(biggest) = by_id(crossing.biggest) else {
+        return;
     };
-    let (a_edge, b_edge) = (a + a_across * a_half, b + right(b_out) * b_side * b_half);
-    let at = meet(a_edge, a_out, b_edge, b_out)?;
-    // Near both mouths: ahead of them, or a little behind where the two
-    // come out so close together their edges cross at the bigger road's
-    // (the caller keeps only those outside it). Far off, they're two
-    // roads that happen to point at each other.
-    let near = 2.0 * (a_half + b_half);
-    if at.distance(a) > near || at.distance(b) > near {
-        return None;
+    let length = road.length();
+    let ring = biggest.settings.roundabout;
+    // Every way in stops where the roads are about the same (a crossing of
+    // equals), where the biggest doesn't go on through, or where any road
+    // there asks for an all-way stop or signals.
+    let second = crossing
+        .roads
+        .iter()
+        .filter(|&&id| id != biggest.id)
+        .filter_map(|&id| by_id(id))
+        .reduce(|a, b| if b.outranks(a) { b } else { a });
+    let equals = second.is_some_and(|second| {
+        (second.settings.width - biggest.settings.width).abs() < 0.5
+            && second.settings.curbs == biggest.settings.curbs
+            && !ring
+    });
+    // The biggest road has the way only where it goes on through: where
+    // it ends there among several others, nobody has it.
+    let ends_among_others = crossing.arms.len() >= 3 && crossing.arms_of(biggest.id).count() < 2;
+    let every_way = equals
+        || ends_among_others
+        || crossing.roads.iter().filter_map(|&id| by_id(id)).any(|r| {
+            matches!(
+                r.control,
+                crate::junction_control::Control::AllWayStop
+                    | crate::junction_control::Control::Signals
+            )
+        });
+    let is_biggest = road.id == biggest.id;
+    // Its surface goes under every bigger road's there, also where its
+    // line doesn't run into theirs (where several end at one spot).
+    for &id in &crossing.roads {
+        if let Some(other) = by_id(id)
+            && other.id != road.id
+            && other.outranks(road)
+            && !cuts.under.iter().any(|under| under.id == id)
+        {
+            cuts.under.push(other.clone());
+        }
     }
-    let angle = a_out.dot(b_out).clamp(-1.0, 1.0).acos();
-    if angle < SHALLOWEST.to_radians() || angle > (180.0 - SHALLOWEST).to_radians() {
-        return None;
+    let mine: Vec<(usize, &crate::crossings::Arm)> = crossing.arms_of(road.id).collect();
+    // Its paint: from the middle out past each arm's stop line, and to its
+    // end where it ends in the crossing.
+    let paint_margin = |gives: bool| {
+        if gives || road.settings.crosswalks {
+            paint_reach(&road.settings, ring && !is_biggest)
+        } else {
+            0.0
+        }
+    };
+    let stops_here = |_: &crate::crossings::Arm| -> (StopKind, bool) {
+        if ring && is_biggest {
+            (StopKind::None, false)
+        } else if ring {
+            (StopKind::GiveWay, true)
+        } else if !is_biggest || every_way {
+            (StopKind::Stop, true)
+        } else if road.settings.crosswalks {
+            (StopKind::Stop, false)
+        } else {
+            (StopKind::None, false)
+        }
+    };
+    let forward = mine.iter().find(|(_, a)| a.forward).map(|(_, a)| *a);
+    let back = mine.iter().find(|(_, a)| !a.forward).map(|(_, a)| *a);
+    let at = road.near(crossing.middle).map_or(0.0, |n| n.along);
+    // An arm that gives way paints its stop line and crosswalk past where
+    // its line leaves the others (their edge), and its paint runs up to
+    // them; one that only stops for people crossing paints them past its
+    // corners, where the others come out; one that doesn't stop is cut
+    // back to the outline.
+    // Coming out at an angle, it stands as far further out as its sharp
+    // side's corner meets the others' edge ([`Mouth::clear`]), so neither
+    // reaches back into them.
+    let stop_base = |arm: &crate::crossings::Arm, gives: bool| {
+        if !gives {
+            return arm.mouth;
+        }
+        let Some((at, way)) = crate::crossings::point_along(road, arm.leave) else {
+            return arm.leave;
+        };
+        let out = way * arm.sign();
+        let k = crossing
+            .arms
+            .iter()
+            .position(|a| a.id == arm.id && a.forward == arm.forward);
+        let clear = crossing
+            .corners
+            .iter()
+            .filter(|cc| Some(cc.arms.0) == k || Some(cc.arms.1) == k)
+            .map(|cc| (cc.corner.point - at).dot(out))
+            .fold(0.0, f64::max);
+        arm.leave + arm.sign() * clear
+    };
+    let reach = |arm: &crate::crossings::Arm| {
+        let (kind, gives) = stops_here(arm);
+        if kind == StopKind::None {
+            arm.mouth
+        } else {
+            stop_base(arm, gives) + arm.sign() * paint_margin(gives)
+        }
+    };
+    let hi = forward.map_or(length, reach);
+    let lo = back.map_or(0.0, reach);
+    let (hi_plain, lo_plain) = (
+        forward.map_or(length, |arm| arm.mouth),
+        back.map_or(0.0, |arm| arm.mouth),
+    );
+    let wrap = |cuts: &mut Vec<(f64, f64)>, from: f64, to: f64| {
+        if road.closed && from < 0.0 {
+            cuts.push((from + length, length));
+            cuts.push((0.0, to));
+        } else if road.closed && to > length {
+            cuts.push((from, length));
+            cuts.push((0.0, to - length));
+        } else if to > from {
+            cuts.push((from, to));
+        }
+    };
+    wrap(&mut cuts.paint, lo.min(hi), hi.max(lo));
+    if road.settings.crosswalks {
+        wrap(
+            &mut cuts.crossings,
+            lo_plain.min(hi_plain),
+            hi_plain.max(lo_plain),
+        );
     }
-    let half = angle / 2.0;
-    let mut radius = radius;
-    let mut tangent = radius / half.tan();
-    let longest = (LONGEST_TANGENT * radius).max(least / half.tan());
-    if tangent > longest {
-        tangent = longest;
-        radius = tangent * half.tan();
+    // Its edges, side by side: to each corner, or to its end.
+    for (_, arm) in &mine {
+        for (k, &side) in SIDES.iter().enumerate() {
+            if let Some(to) = arm.edge_to[k] {
+                let own = arm.own_side(side);
+                let (from, to) = if arm.forward { (at, to) } else { (to, at) };
+                wrap(&mut cuts.kerb[own], from.min(to), from.max(to));
+                wrap(&mut cuts.edge[own], from.min(to), from.max(to));
+            }
+        }
     }
-    Some(Corner {
-        point: at,
-        minor_tangent: at + a_out * tangent,
-        minor_along: 0.0,
-        major_tangent: at + b_out * tangent,
-        major_along: 0.0,
-        center: at + (a_out + b_out).normalize() * (radius / half.sin()),
-        radius,
-    })
+    for (end_forward, arm) in [(true, forward), (false, back)] {
+        if arm.is_none() && !road.closed {
+            let (from, to) = if end_forward { (at, length) } else { (0.0, at) };
+            for own in 0..2 {
+                wrap(&mut cuts.kerb[own], from, to);
+                wrap(&mut cuts.edge[own], from, to);
+            }
+        }
+    }
+    // A stub too short to be an arm is cut away (the core lies under it),
+    // but for the widest road's when it's wider than the rest: nothing
+    // there lies over it (it may be laid along inside a narrower road to
+    // its end).
+    let widest_alone = is_biggest
+        && crossing
+            .roads
+            .iter()
+            .filter(|&&id| id != road.id)
+            .all(|&id| by_id(id).is_none_or(|other| other.settings.width < road.settings.width));
+    for &(id, from, stub_forward) in &crossing.stubs {
+        if id == road.id && !road.closed && !widest_alone {
+            let (from, to) = if stub_forward {
+                (from, length)
+            } else {
+                (0.0, from)
+            };
+            wrap(&mut cuts.surface, from, to);
+        }
+    }
+    // Its corners: each the smaller of its two roads' to round.
+    for cc in &crossing.corners {
+        let (a, b) = (&crossing.arms[cc.arms.0], &crossing.arms[cc.arms.1]);
+        let (Some(ra), Some(rb)) = (by_id(a.id), by_id(b.id)) else {
+            continue;
+        };
+        let layer = if ra.id == rb.id || rb.outranks(ra) {
+            ra.id
+        } else {
+            rb.id
+        };
+        if layer != road.id {
+            continue;
+        }
+        let corner = &cc.corner;
+        let laid = if a.id == road.id && (layer == ra.id) {
+            LaidCorner {
+                corner: *corner,
+                out: a.out,
+                side: 1.0,
+                other: rb.settings.clone(),
+            }
+        } else {
+            LaidCorner {
+                corner: Corner {
+                    minor_tangent: corner.major_tangent,
+                    minor_along: corner.major_along,
+                    major_tangent: corner.minor_tangent,
+                    major_along: corner.minor_along,
+                    ..*corner
+                },
+                out: b.out,
+                side: -1.0,
+                other: ra.settings.clone(),
+            }
+        };
+        cuts.laid.corners.push(laid);
+    }
+    // Its mouths' corners, for the signs standing at them.
+    for meeting in meetings.iter_mut() {
+        let mouth = &mut meeting.mouth;
+        let Some((k, _)) = mine
+            .iter()
+            .filter(|(_, arm)| arm.forward == mouth.forward)
+            .map(|(k, arm)| (k, (arm.leave - mouth.minor_along).abs()))
+            .filter(|(_, off)| *off < 4.0 * f64::from(biggest.settings.width).max(8.0))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+        else {
+            continue;
+        };
+        mouth.corners.clear();
+        for cc in &crossing.corners {
+            if cc.arms.0 == *k {
+                mouth.corners.push((1.0, cc.corner));
+            } else if cc.arms.1 == *k {
+                let c = cc.corner;
+                mouth.corners.push((
+                    -1.0,
+                    Corner {
+                        minor_tangent: c.major_tangent,
+                        minor_along: c.major_along,
+                        major_tangent: c.minor_tangent,
+                        major_along: c.minor_along,
+                        ..c
+                    },
+                ));
+            }
+        }
+    }
+    // Where each arm stops.
+    for (_, arm) in &mine {
+        let (paint, gives_way) = stops_here(arm);
+        let along = stop_base(arm, gives_way);
+        let (point, out) = crate::crossings::point_along(road, along)
+            .map_or((arm.point, arm.out), |(point, way)| {
+                (point, way * arm.sign())
+            });
+        cuts.laid.stops.push(ArmStop {
+            point,
+            out,
+            along,
+            forward: arm.forward,
+            paint,
+            gives_way,
+        });
+    }
+    if is_biggest && crossing.outline.len() >= 3 {
+        let roads = crossing
+            .roads
+            .iter()
+            .map(|&id| {
+                let length = by_id(id).map_or(0.0, |road| road.length());
+                let cut = crossing
+                    .stubs
+                    .iter()
+                    .filter(|stub| stub.0 == id && !(id == road.id && widest_alone))
+                    .map(|&(_, from, forward)| if forward { (from, length) } else { (0.0, from) })
+                    .collect();
+                (id, cut)
+            })
+            .collect();
+        cuts.laid.cores.push(Core {
+            outline: crossing.outline.clone(),
+            roads,
+        });
+    }
+    if is_biggest {
+        cuts.laid.problems.extend(crossing.problems.iter().cloned());
+    }
 }
 
 /// Whether `point`, where `a` comes out of `b`, lies inside a third paved
@@ -1008,64 +1257,6 @@ fn same_level(
         heights(major, mouth.major_along),
     );
     crate::elevation::meeting(a, b) > 0.5
-}
-
-/// The stretches along a bigger road that `mouths` (of one smaller road,
-/// `minor_half` units from its middle to its edge) take up, between their
-/// corners: a crossing's two mouths, on either side, are one stretch;
-/// mouths at its two ends, far apart along the bigger road, are two.
-fn mouth_spans(major: &Paved, mouths: &[Mouth], minor_half: f64) -> Vec<(f64, f64)> {
-    let spans: Vec<(f64, f64)> = mouths
-        .iter()
-        .flat_map(|mouth| mouth_span(major, mouth, minor_half))
-        .collect();
-    merged(spans)
-}
-
-/// How far along `major` a smaller road `minor_half` units from its middle
-/// to its edge comes out of it at `mouth`: between its two corners (or
-/// its edges, without them). On a ring, a stretch round past its first
-/// point is two, one at each end.
-fn mouth_span(major: &Paved, mouth: &Mouth, minor_half: f64) -> Vec<(f64, f64)> {
-    let alongs: Vec<f64> = mouth.corners.iter().map(|(_, c)| c.major_along).collect();
-    let length = major.length();
-    let (from, to) = if alongs.len() == 2 {
-        let (from, to) = (alongs[0].min(alongs[1]), alongs[0].max(alongs[1]));
-        if major.closed && to - from > length / 2.0 {
-            // The short way between them is round past the first point.
-            (to - length, from)
-        } else {
-            (from, to)
-        }
-    } else {
-        (
-            mouth.major_along - minor_half,
-            mouth.major_along + minor_half,
-        )
-    };
-    if !major.closed {
-        return vec![(from, to)];
-    }
-    if from < 0.0 {
-        vec![(from + length, length), (0.0, to)]
-    } else if to > length {
-        vec![(from, length), (0.0, to - length)]
-    } else {
-        vec![(from, to)]
-    }
-}
-
-/// `spans` (from, to), overlapping ones made one, in order.
-fn merged(mut spans: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut merged: Vec<(f64, f64)> = Vec::new();
-    for (from, to) in spans {
-        match merged.last_mut() {
-            Some(last) if from <= last.1 => last.1 = last.1.max(to),
-            _ => merged.push((from, to)),
-        }
-    }
-    merged
 }
 
 /// How far along `minor`, between `from` and `to`, it crosses the middle of
