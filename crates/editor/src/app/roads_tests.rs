@@ -984,6 +984,75 @@ fn todays_asphalt_and_paint_maps_are_none_of_the_old_ones_they_replace() {
     }
 }
 
+/// A steel girder bridge's concrete and weathering steel are photographed:
+/// the first road that lays them writes their maps and material files
+/// into the project, and its pieces name them.
+#[test]
+fn a_bridge_writes_its_concrete_and_weathering_steel_into_the_project() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::{
+        BRIDGE_CONCRETE_MATERIAL, BridgeKind, WEATHERING_STEEL_MATERIAL,
+    };
+    let folder = super::tests::copy_of_example("part", "bridge-looks");
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Vector3::default()),
+        ("Size", Vector3::new(256.0, 100.0, 256.0)),
+    ] {
+        let _ = app.world.set_property(terrain, name, Value::Vector3(value));
+    }
+    let data = TerrainData::flat(129, 129, 0.1).unwrap();
+    app.world.set_terrain(terrain, Arc::new(data));
+    for file in [BRIDGE_CONCRETE_MATERIAL, WEATHERING_STEEL_MATERIAL] {
+        assert!(!folder.join(file).exists(), "{file}");
+    }
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 12.0;
+    app.road_draw.bridge = BridgeKind::SteelGirder;
+    let points = [Vec3::new(-110.0, 10.0, 0.0), Vec3::new(110.0, 10.0, 0.0)];
+    let road = app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let variant = |name: &str| {
+        let road = app.world.get(road).unwrap();
+        let id = *road
+            .children()
+            .iter()
+            .find(|&&id| app.world.get(id).unwrap().name() == name)
+            .unwrap_or_else(|| panic!("no {name}"));
+        let variant = app.world.get(id).unwrap().property("MaterialVariant");
+        variant.and_then(Value::as_str).map(str::to_owned)
+    };
+    assert_eq!(
+        variant("SteelGirders").as_deref(),
+        Some(WEATHERING_STEEL_MATERIAL)
+    );
+    for name in ["BridgePiers", "BridgeDeck", "BridgeAbutments"] {
+        assert_eq!(
+            variant(name).as_deref(),
+            Some(BRIDGE_CONCRETE_MATERIAL),
+            "{name}"
+        );
+    }
+    for (file, prefix) in [
+        (BRIDGE_CONCRETE_MATERIAL, "bridge_concrete"),
+        (WEATHERING_STEEL_MATERIAL, "weathering_steel"),
+    ] {
+        let material = std::fs::read_to_string(folder.join(file)).unwrap();
+        for map in ["color", "normal", "rough_ao"] {
+            let map = format!("{prefix}_{map}.jpg");
+            assert!(material.contains(&map), "{material}");
+            assert!(
+                folder.join("assets/roads/textures").join(&map).is_file(),
+                "{map}"
+            );
+        }
+        assert!(app.assets.material(file).is_some(), "{file}");
+    }
+}
+
 /// Each piece of text the Roads tab shows, drawn `width` points across.
 fn road_pane_texts(app: &mut EditorApp, width: f32) -> Vec<String> {
     let ctx = crate::theme::test_context();

@@ -1,4 +1,5 @@
-//! A bridge's span: its deck, what holds it up (girders and piers, a box
+//! A bridge's span: its deck, what holds it up (concrete or steel girders
+//! on bents or hammerhead piers, `bridges/girders.rs`; a box
 //! on columns, stone arches, steel trusses, or towers and cables) and an
 //! abutment at each end, where the ramp's fill stops.
 //!
@@ -8,12 +9,22 @@
 use axcenity_core::{Color3, Material};
 use glam::{DVec2, DVec3};
 
-use super::shapes::{self, Frame, block, frame_at, loft, member, mirrored, prism, rect, resample};
+use super::shapes::{Frame, block, frame_at, loft, member, mirrored, prism, rect, resample};
 use super::{BridgeKind, ground_beside, piece, put, top_of};
 use crate::elevation::SKIRT_RUN;
 use crate::paths::PathSettings;
 use crate::road_props::PropSettings;
 use crate::roads::Piece;
+
+mod girders;
+
+/// The material file of a bridge's cast concrete: plywood form panels
+/// with their joints and tie holes, and rain stains run down it (piers,
+/// caps, girders, deck edges, parapets, abutments).
+pub const BRIDGE_CONCRETE_MATERIAL: &str = "assets/materials/BridgeConcrete.material.json";
+/// The material file of a steel girder bridge's girders: weathering
+/// steel's dark brown patina.
+pub const WEATHERING_STEEL_MATERIAL: &str = "assets/materials/WeatheringSteel.material.json";
 
 /// Units thick a deck's concrete slab is (about 28 cm).
 pub(crate) const SLAB: f64 = 0.8;
@@ -103,7 +114,8 @@ pub(super) fn bridge(
         kind
     };
     match kind {
-        BridgeKind::Girder => girder(&span, ground, out),
+        BridgeKind::Girder => girders::concrete(&span, ground, out),
+        BridgeKind::SteelGirder => girders::steel(&span, ground, out),
         BridgeKind::Viaduct => viaduct(&span, ground, out),
         BridgeKind::Arch => arch(&span, ground, out),
         BridgeKind::Truss => truss(&span, ground, out),
@@ -131,6 +143,26 @@ pub(super) fn bridge(
     }
     for at_start in [true, false] {
         abutment(&span, at_start, ground, out);
+    }
+    for piece in out.iter_mut() {
+        if let Some(look) = photographed(piece) {
+            piece.variant = look.to_owned();
+        }
+    }
+}
+
+/// The photographed look a bridge's piece is drawn with, where it has
+/// one: its cast concrete, and weathering steel girders. The editor
+/// writes these material files into a project once a road lays a bridge;
+/// until then (or where one is missing) a piece keeps its plain
+/// material.
+fn photographed(piece: &Piece) -> Option<&'static str> {
+    if piece.name == "SteelGirders" {
+        Some(WEATHERING_STEEL_MATERIAL)
+    } else if piece.material == Material::Concrete && piece.name.starts_with("Bridge") {
+        Some(BRIDGE_CONCRETE_MATERIAL)
+    } else {
+        None
     }
 }
 
@@ -247,47 +279,6 @@ fn plan_rect(center: DVec3, right: DVec3, way: DVec3, half_x: f64, half_z: f64) 
             DVec2::new(p.x, p.z)
         })
         .collect()
-}
-
-/// A concrete deck on girders, on piers of a cap beam and round columns.
-fn girder(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
-    let at = supports(span.start, span.end, 45.0);
-    let between = span.length() / (at.len() + 1) as f64;
-    let depth = (between / 16.0).clamp(2.0, 6.0);
-    girders(span, depth, out);
-    let cap_top = span.top - SLAB - depth;
-    for &a in &at {
-        let f = span.frame(a);
-        let middle = (span.half[0] - span.half[1]) / 2.0;
-        let reach = (span.half[0] + span.half[1]) / 2.0 - 0.6;
-        let cap = block(f.point(middle, cap_top - 1.25), f.right, [reach, 1.25, 1.8]);
-        put(
-            out,
-            piece("BridgePiers", cap, Material::Concrete, PIER_CONCRETE),
-        );
-        let (left, right) = (-span.half[1] + 3.0, span.half[0] - 3.0);
-        let count = (((right - left) / 14.0).round() as usize + 1).max(2);
-        for k in 0..count {
-            let x = left + (right - left) * k as f64 / (count - 1) as f64;
-            let Some(g) = ground_beside(ground, &f, x, 0.0) else {
-                continue;
-            };
-            let column_top = f.at.y + cap_top - 2.5;
-            if column_top - g < SHORTEST_PIER {
-                continue;
-            }
-            let c = f.point(x, 0.0);
-            let body = prism(
-                &shapes::round(DVec2::new(c.x, c.z), 1.6, 12),
-                g - PIER_BURY,
-                column_top + 0.1,
-            );
-            put(
-                out,
-                piece("BridgePiers", body, Material::Concrete, PIER_CONCRETE),
-            );
-        }
-    }
 }
 
 /// A concrete box deck on single tall columns with flared heads.

@@ -43,6 +43,11 @@ use crate::road_props::PropSettings;
 use crate::roads::{Copied, Piece};
 use shapes::Frame;
 
+pub use bridges::{BRIDGE_CONCRETE_MATERIAL, WEATHERING_STEEL_MATERIAL};
+/// Units one copy of a structure's texture coordinates covers (a
+/// photographed look's `tiling` fits its photo to it).
+pub const TEXTURE_UNITS: f64 = shapes::TILE;
+
 /// The fewest points a part runs through to get a structure.
 const SHORTEST_PART: usize = 3;
 /// Units the ground under a road off the ground may stand above it and
@@ -54,8 +59,8 @@ const PART_MARGIN: f64 = 2.0;
 /// What a road's bridges are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BridgeKind {
-    /// A concrete deck on steel girders, on concrete piers about 16 m
-    /// apart: creeks, ravines and small roads.
+    /// A concrete deck on prestressed concrete bulb-tee girders, on bents
+    /// of round columns about 16 m apart: creeks, ravines, overpasses.
     #[default]
     Girder,
     /// Stone arches with stone walls over them: an old country bridge or
@@ -69,11 +74,16 @@ pub enum BridgeKind {
     /// A concrete box deck on tall single columns, spans up to about 38 m:
     /// a long road high over a valley or other roads.
     Viaduct,
+    /// A concrete deck on steel plate girders (stiffened, spliced, braced
+    /// by cross frames), on hammerhead piers about 25 m apart: highway
+    /// overpasses and interchanges.
+    SteelGirder,
 }
 
 impl BridgeKind {
-    pub const ALL: [BridgeKind; 5] = [
+    pub const ALL: [BridgeKind; 6] = [
         BridgeKind::Girder,
+        BridgeKind::SteelGirder,
         BridgeKind::Arch,
         BridgeKind::Truss,
         BridgeKind::Suspension,
@@ -88,6 +98,7 @@ impl BridgeKind {
             BridgeKind::Truss => "Truss",
             BridgeKind::Suspension => "Suspension",
             BridgeKind::Viaduct => "Viaduct",
+            BridgeKind::SteelGirder => "SteelGirder",
         }
     }
 }
@@ -154,6 +165,7 @@ impl StructureSettings {
                 "Truss" => BridgeKind::Truss,
                 "Suspension" => BridgeKind::Suspension,
                 "Viaduct" => BridgeKind::Viaduct,
+                "SteelGirder" => BridgeKind::SteelGirder,
                 _ => BridgeKind::Girder,
             },
             tunnel: match item("Tunnel") {
