@@ -97,7 +97,9 @@ def main():
         1.055 * np.clip(linear, 0, 1) ** (1 / 2.4) - 0.055,
     )
 
-    rough = np.clip(0.55 + 0.3 * bare + 0.1 * hollow + 0.08 * thin, 0.0, 1.0)
+    # Matte, as worn thermoplastic is: any glossier and a green lane
+    # glares almost white looking into a low sun.
+    rough = np.clip(0.72 + 0.2 * bare + 0.08 * hollow + 0.06 * thin, 0.0, 1.0)
     occlusion = np.clip(1.0 - 0.35 * hollow, 0.0, 1.0)
 
     def save(name, channels):

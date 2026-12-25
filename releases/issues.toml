@@ -7,7 +7,7 @@ subsystem = "build"
 status = "open"
 introduced = "0.1.0-alpha.3"
 confirmed_affected = ["0.1.0-alpha.3"]
-workaround = "Windows: More info, then Run anyway. macOS: Control-click the app, then Open. Checksums are in SHA256SUMS.txt."
+workaround = "Windows: More info, then Run anyway. macOS: install with the Terminal command in docs/project/install.md (no warning), or open the app once and choose Open Anyway in System Settings > Privacy & Security. Checksums are in SHA256SUMS.txt."
 details = "Code signing and notarization need paid certificates; see docs/project/releases.md."
 
 [[issue]]

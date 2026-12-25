@@ -325,8 +325,11 @@ fn fs_capture(in: CaptureOut, @builtin(front_facing) front: bool) -> CaptureTarg
     out.depth = dot(in.world_position - frame.camera_position.xyz, debug.forward.xyz);
     // The Sketch view finds creases in this: its faces' own way, without
     // the bumps of normal maps.
-    let normal = select(shaded.normal, input.normal, debug.settings.x == DEBUG_SKETCH);
-    out.normal = vec4<f32>(normal, 1.0);
+    let sketch = debug.settings.x == DEBUG_SKETCH;
+    let normal = select(shaded.normal, input.normal, sketch);
+    // And it draws no lines among cut-out leaves: they're marked 0.5.
+    let drawn = select(1.0, 0.5, sketch && in.surface.z > 0.0);
+    out.normal = vec4<f32>(normal, drawn);
     out.label = in.label;
     return out;
 }
