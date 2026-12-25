@@ -189,3 +189,106 @@ pub fn paint(
         painter.circle_filled(line[1], POINT_RADIUS, SELECTED_POINT_COLOR);
     }
 }
+
+/// Whether `id` is a piece that a road (TerrainPath) inside `spline`
+/// built: dragging the Spline's points slides over the ground under them,
+/// not onto them.
+pub fn built_by_road_of(world: &World, id: InstanceId, spline: InstanceId) -> bool {
+    axcenity_core::spline::generator_of(world, id).is_some_and(|generator| {
+        world
+            .get(generator)
+            .is_some_and(|g| g.class() == ClassName::TerrainPath && g.parent() == Some(spline))
+    })
+}
+
+/// The stretch of `spline` under `pointer`, by the point it starts at.
+pub fn hit_stretch(
+    screen: &Screen,
+    world: &World,
+    spline: InstanceId,
+    pointer: egui::Pos2,
+) -> Option<InstanceId> {
+    let curve = SplineCurve::of(world, spline)?;
+    let ids = points(world, spline);
+    let starts = curve.stretch_starts();
+    let steps = ((curve.length() / SPACING).ceil() as usize).clamp(1, 4096);
+    let along = |k: usize| curve.length() * k as f32 / steps as f32;
+    let (away, at) = (0..steps)
+        .filter_map(|k| {
+            let (a, b) = (along(k), along(k + 1));
+            let line = screen.line(
+                vec3(curve.position_at_distance(a)),
+                vec3(curve.position_at_distance(b)),
+            )?;
+            Some((
+                distance_to_segment(pointer, line[0], line[1]),
+                (a + b) / 2.0,
+            ))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))?;
+    if away > GRAB_POINTS {
+        return None;
+    }
+    let stretch = starts
+        .partition_point(|&start| start <= at)
+        .saturating_sub(1);
+    ids.get(stretch).copied()
+}
+
+/// The points a stretch starting at `start` runs between: `start` and
+/// the next point of its Spline (the first, for a closed one's last).
+pub fn stretch_ends(world: &World, start: InstanceId) -> Option<(InstanceId, InstanceId)> {
+    let spline = spline_of(world, start)?;
+    let ids = points(world, spline);
+    let i = ids.iter().position(|&id| id == start)?;
+    let closed = world.get(spline)?.property("Closed") == Some(&axcenity_core::Value::Bool(true));
+    let next = match ids.get(i + 1) {
+        Some(&next) => next,
+        None if closed && ids.len() > 2 => ids[0],
+        None => return None,
+    };
+    Some((start, next))
+}
+
+/// Picks out the selected stretches, each starting at one of `starts`.
+pub fn paint_segments(
+    painter: &egui::Painter,
+    screen: &Screen,
+    world: &World,
+    starts: &[InstanceId],
+) {
+    for &start in starts {
+        for pair in stretch_line(world, start).windows(2) {
+            if let Some(segment) = screen.line(pair[0], pair[1]) {
+                painter.line_segment(segment, egui::Stroke::new(5.0, SELECTED_POINT_COLOR));
+            }
+        }
+    }
+}
+
+/// The curve of the stretch starting at `start`, as points about
+/// [`SPACING`] apart.
+pub fn stretch_line(world: &World, start: InstanceId) -> Vec<Vec3> {
+    let Some(spline) = spline_of(world, start) else {
+        return Vec::new();
+    };
+    let Some(curve) = SplineCurve::of(world, spline) else {
+        return Vec::new();
+    };
+    let ids = points(world, spline);
+    let Some(i) = ids.iter().position(|&id| id == start) else {
+        return Vec::new();
+    };
+    let starts = curve.stretch_starts();
+    let (Some(&from), to) = (starts.get(i), starts.get(i + 1).copied()) else {
+        return Vec::new();
+    };
+    let to = to.unwrap_or(curve.length());
+    if to <= from {
+        return Vec::new();
+    }
+    let steps = (((to - from) / SPACING).ceil() as usize).clamp(1, 2048);
+    (0..=steps)
+        .map(|k| vec3(curve.position_at_distance(from + (to - from) * k as f32 / steps as f32)))
+        .collect()
+}

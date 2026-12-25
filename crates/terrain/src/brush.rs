@@ -25,10 +25,14 @@ use crate::noise::{Noise, smoothstep};
 
 mod scatter;
 mod scatter_mask;
+mod scatter_place;
 pub use scatter::{MAX_ITEM_SCALE, MIN_ITEM_SCALE, Scatter, ScatterErase, ScatterItem, shares};
 pub use scatter_mask::{
     HEIGHT_FADE, MOISTURE_REACH, NOISE_SCALE, OPEN_HEIGHT, SLOPE_FADE, ScatterMask, WET_RELIEF,
     wetness,
+};
+pub use scatter_place::{
+    NotPlaced, fill as scatter_fill, fill_rect as scatter_fill_rect, place_one as scatter_one,
 };
 
 /// How much Raise, Lower and Sculpt move the ground in one stamp at full

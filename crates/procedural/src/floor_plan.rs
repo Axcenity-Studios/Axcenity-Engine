@@ -40,6 +40,7 @@ mod foundation;
 mod gable_accents;
 mod gables;
 mod grade;
+mod hoppers;
 mod openings;
 mod porches;
 mod railings;
@@ -48,6 +49,7 @@ mod ramps;
 mod roof_creases;
 mod roof_edges;
 mod roof_faces;
+mod roof_joins;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
 mod roof_trim;
@@ -67,7 +69,8 @@ pub use brackets::Brackets;
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
-    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
+    drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
 };
 pub use fences::{
     Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
@@ -76,6 +79,7 @@ pub use fences::{
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
+pub use hoppers::{Fittings as DownspoutFittings, Head as DownspoutHead, Piece as DownspoutPiece};
 pub use openings::OpeningTop;
 pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
@@ -511,6 +515,10 @@ pub struct Plan {
     /// Gutters and downspouts placed by hand (PlanGutter, PlanDownspout),
     /// for roofs whose GutterLayout is ByHand.
     pub by_hand: roof_edges::ByHand,
+    // Downspout heads:
+    /// Hand-placed downspouts (PlanDownspout) with a head of their own,
+    /// each with its point on the plan.
+    pub own_heads: Vec<(Vec2, hoppers::Head)>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -789,6 +797,14 @@ impl Plan {
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                     // Drawn roofs:
                     outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
+                    // Downspout heads and straps:
+                    downspouts: hoppers::Fittings::of(item),
+                    // Roof handles:
+                    gable_points: drawn_roofs::gable_points(
+                        &path(item, "GableEnds").unwrap_or_default(),
+                    ),
+                    // Roof joins: worked out as it's built.
+                    against: Vec::new(),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -997,6 +1013,12 @@ impl Plan {
             openings_below: Vec::new(),
             ground: 0.0,
             grade: None,
+            // Downspout heads:
+            own_heads: by_hand
+                .downspouts
+                .iter()
+                .filter_map(|&(id, at)| Some((at, hoppers::own_head(world.get(id)?)?)))
+                .collect(),
             by_hand,
         };
         // A level above: the level below's stairs come up through it.
@@ -2030,8 +2052,11 @@ pub(super) fn mitre_top(plan: &Plan, layout: &Layout, segment: &Segment, k: usiz
         {
             return None;
         }
+        // As thick as each other, its foot stands across the joint: on
+        // the taller one's side as high as that, over the lower one too,
+        // its face over the lower one skinned (`cladding::foot_strip`).
         let top = if (a.thickness - b.thickness).abs() < 1e-3 {
-            top_of(a).min(top_of(b))
+            top_of(a).max(top_of(b))
         } else if a.thickness > b.thickness {
             top_of(a)
         } else {

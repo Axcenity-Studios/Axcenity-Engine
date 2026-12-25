@@ -141,7 +141,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",
-        items: &["None", "Asphalt", "Concrete", "Cobblestone", "Planks"],
+        items: &[
+            "None",
+            "Asphalt",
+            "Concrete",
+            "Cobblestone",
+            "Planks",
+            "Track",
+        ],
+    },
+    // What a railway TerrainPath's (Surface Track) ties are.
+    PropertyEnum {
+        name: "TerrainPathTies",
+        items: &["Concrete", "Wood"],
     },
     PropertyEnum {
         name: "TerrainPathLine",
@@ -307,6 +319,17 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "WoodShingles",
             "Concrete",
             "MetalCladding",
+            "Ashlar",
+            "Ledgestone",
+            "ConcreteBlock",
+            "PaintedBrick",
+            "LimewashedBrick",
+            "Adobe",
+            "HalfTimber",
+            "Shiplap",
+            "TongueAndGroove",
+            "FishScaleShingles",
+            "Logs",
             "Drywall",
             "FloralWallpaper",
             "GeometricWallpaper",
@@ -375,6 +398,17 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanRoofGutterLayout",
         items: &["Automatic", "AtEveryEnd", "ByHand"],
     },
+    // What a PlanRoof's downspouts have at the top of their run down the
+    // wall (downspout heads).
+    PropertyEnum {
+        name: "PlanRoofDownspoutHead",
+        items: &["None", "Plain"],
+    },
+    // A PlanDownspout's own head, or its roof's (downspout heads).
+    PropertyEnum {
+        name: "PlanDownspoutHead",
+        items: &["AsRoof", "None", "Plain"],
+    },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
         name: "PlanStairTurn",
@@ -411,7 +445,14 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a floor plan fence is built (building gap list item 9).
     PropertyEnum {
         name: "PlanFenceStyle",
-        items: &["Picket", "Privacy", "Ranch", "SplitRail", "Metal"],
+        items: &[
+            "Picket",
+            "Privacy",
+            "Ranch",
+            "SplitRail",
+            "Metal",
+            "ChainLink",
+        ],
     },
     // How a floor plan fence meets a slope.
     PropertyEnum {
@@ -646,6 +687,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PedestrianSignalLight",
         items: &["Walk", "FlashingDontWalk", "DontWalk"],
+    },
+    PropertyEnum {
+        name: "IntersectionChoice",
+        items: &["Automatic", "On", "Off"],
+    },
+    PropertyEnum {
+        name: "IntersectionControl",
+        items: &[
+            "Automatic",
+            "None",
+            "Yield",
+            "Stop",
+            "AllWayStop",
+            "Signals",
+        ],
     },
     PropertyEnum {
         name: "SignalCabinetKind",

@@ -751,7 +751,7 @@ fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
     let ctx = egui::Context::default();
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
-    let panel = egui::Id::new("floor plan panel");
+    let panel = super::tool_panel::menu_id(Pane::FloorPlan);
     let shown = |app: &mut EditorApp| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let ctx = ui.ctx();

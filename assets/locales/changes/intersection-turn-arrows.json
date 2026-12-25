@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Pfeile in jedem ankommenden Fahrstreifen, die zeigen, wohin er führt. Automatisch malt sie, wo zwei oder mehr Fahrstreifen ankommen.",
+    "Turn arrows": "Abbiegepfeile"
+  },
+  "es": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Flechas en cada carril de entrada que indican adónde puede ir. Automático las pinta donde entran dos o más carriles.",
+    "Turn arrows": "Flechas de giro"
+  },
+  "fr": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Des flèches dans chaque voie d'entrée, qui indiquent où elle mène. Automatique les peint là où arrivent deux voies ou plus.",
+    "Turn arrows": "Flèches de direction"
+  },
+  "it": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Frecce in ogni corsia in arrivo, che indicano dove può andare. Automatico le dipinge dove arrivano due o più corsie.",
+    "Turn arrows": "Frecce di svolta"
+  },
+  "ja": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "進入する各車線に、進める方向を示す矢印を描きます。自動では 2 車線以上が進入する所に描きます。",
+    "Turn arrows": "進行方向矢印"
+  },
+  "ko": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "들어오는 각 차로에 갈 수 있는 방향을 알리는 화살표. 자동은 두 개 이상의 차로가 들어오는 곳에 그립니다.",
+    "Turn arrows": "회전 화살표"
+  },
+  "pl": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Strzałki na każdym pasie wlotowym, pokazujące, dokąd można nim jechać. Automatycznie maluje je tam, gdzie wjeżdżają dwa lub więcej pasów.",
+    "Turn arrows": "Strzałki kierunkowe"
+  },
+  "pt-BR": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Setas em cada faixa de entrada, mostrando para onde ela vai. Automático as pinta onde entram duas ou mais faixas.",
+    "Turn arrows": "Setas de direção"
+  },
+  "ru": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Стрелки на каждой полосе въезда, показывающие, куда по ней можно ехать. «Автоматически» рисует их там, где въезжают две полосы или больше.",
+    "Turn arrows": "Стрелки направлений"
+  },
+  "tr": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "Gelen her şeritte nereye gidebileceğini gösteren oklar. Otomatik, iki veya daha fazla şeridin geldiği yerlere çizer.",
+    "Turn arrows": "Dönüş okları"
+  },
+  "zh-Hans": {
+    "Arrows in each lane coming in, saying where it can go. Automatic paints them where two or more lanes come in.": "在每条驶入车道上画出箭头，标明可去的方向。自动时在有两条或更多车道驶入处绘制。",
+    "Turn arrows": "导向箭头"
+  }
+}

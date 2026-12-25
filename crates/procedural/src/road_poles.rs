@@ -105,17 +105,33 @@ pub(crate) fn inputs(world: &World, road: InstanceId, hasher: &mut impl Hasher) 
     }
 }
 
-/// The StreetFixtures `road` holds, in order.
+/// The utility poles `road` holds (StreetFixtures of a pole piece), in
+/// order.
 fn poles_in(world: &World, road: InstanceId) -> Vec<InstanceId> {
+    fixtures_in(world, road, |piece| piece.contains("UtilityPole"))
+}
+
+/// The StreetFixtures `road` holds whose piece is one `kind` takes, in
+/// order.
+pub(crate) fn fixtures_in(
+    world: &World,
+    road: InstanceId,
+    kind: impl Fn(&str) -> bool,
+) -> Vec<InstanceId> {
     world.get(road).map_or_else(Vec::new, |instance| {
         instance
             .children()
             .iter()
             .copied()
             .filter(|&id| {
-                world
-                    .get(id)
-                    .is_some_and(|c| c.class() == ClassName::StreetFixture)
+                world.get(id).is_some_and(|c| {
+                    c.class() == ClassName::StreetFixture
+                        && kind(
+                            c.property("Piece")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default(),
+                        )
+                })
             })
             .collect()
     })
@@ -124,11 +140,11 @@ fn poles_in(world: &World, road: InstanceId) -> Vec<InstanceId> {
 /// Where the road last stood a pole: its spot, the `Position` and
 /// `Orientation` Y it gave it and the piece, as `RoadSpot` keeps them.
 #[derive(Clone, Debug, PartialEq)]
-struct Record {
-    spot: String,
-    position: DVec3,
-    yaw: f64,
-    piece: String,
+pub(crate) struct Record {
+    pub(crate) spot: String,
+    pub(crate) position: DVec3,
+    pub(crate) yaw: f64,
+    pub(crate) piece: String,
 }
 
 impl Record {
@@ -147,7 +163,7 @@ impl Record {
         })
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         format!(
             "{} {} {} {} {} {}",
             self.spot,
@@ -160,7 +176,7 @@ impl Record {
     }
 
     /// Whether `pole` is still as the road left it.
-    fn untouched(&self, world: &World, pole: InstanceId) -> bool {
+    pub(crate) fn untouched(&self, world: &World, pole: InstanceId) -> bool {
         let Some(instance) = world.get(pole) else {
             return false;
         };
@@ -176,11 +192,11 @@ impl Record {
 }
 
 /// `v` to a thousandth, as the editor writes positions.
-fn tidy(v: f64) -> f64 {
+pub(crate) fn tidy(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0 + 0.0
 }
 
-fn record_of(world: &World, pole: InstanceId) -> Option<Record> {
+pub(crate) fn record_of(world: &World, pole: InstanceId) -> Option<Record> {
     world
         .get(pole)?
         .property("RoadSpot")
@@ -206,10 +222,10 @@ fn carries_transformer(spot: &str) -> bool {
 /// A pole's box middle and size, from its piece's model (its foot at its
 /// origin), worked out once a piece.
 #[derive(Default)]
-struct Boxes(HashMap<String, Option<(DVec3, DVec3)>>);
+pub(crate) struct Boxes(HashMap<String, Option<(DVec3, DVec3)>>);
 
 impl Boxes {
-    fn of(&mut self, piece: &str) -> Option<(DVec3, DVec3)> {
+    pub(crate) fn of(&mut self, piece: &str) -> Option<(DVec3, DVec3)> {
         *self.0.entry(piece.to_owned()).or_insert_with(|| {
             let model = crate::street_kit::make(piece)?.model()?;
             let v = |v: [f32; 3]| DVec3::new(v[0].into(), v[1].into(), v[2].into());
@@ -220,7 +236,7 @@ impl Boxes {
 
 /// The turn (degrees round Y, as `Orientation` Y) that points a pole's
 /// own X, its crossarm's way away from the road, along `x`.
-fn yaw_toward(x: DVec3) -> f64 {
+pub(crate) fn yaw_toward(x: DVec3) -> f64 {
     let yaw = (-x.z).atan2(x.x).to_degrees();
     tidy(yaw.rem_euclid(360.0))
 }
@@ -262,6 +278,75 @@ pub(crate) fn side_of(world: &World, road: InstanceId, props: &PropSettings) -> 
     } else {
         side
     }
+}
+
+/// The side (0 right, 1 left, going from its Spline's first point) the
+/// separate poles of `road` pick by themselves, before
+/// `UtilityPolesOtherSide` (the Utility line tool sets that to put them
+/// on the side it was drawn along).
+pub fn auto_side(world: &World, road: InstanceId) -> usize {
+    chain_side(world, road)
+}
+
+/// The side `road`'s separate poles stand on now, when they stand on one
+/// side: `None` with no poles, poles on both sides or drawn ones.
+pub fn standing_side(world: &World, road: InstanceId) -> Option<usize> {
+    let props = PropSettings::of(world.get(road)?)?;
+    (props.separate_poles && props.poles != Poles::None && props.pole_sides != Sides::Both)
+        .then(|| side_of(world, road, &props))
+}
+
+/// `road`'s middle line as its Spline lays it, a point about every 4
+/// units, at the Spline's own heights.
+pub fn road_line(world: &World, road: InstanceId) -> Option<Vec<DVec3>> {
+    let curve = SplineCurve::of(world, spline_of(world, road)?)?;
+    let line: Vec<DVec3> = curve
+        .polyline(4.0)
+        .into_iter()
+        .map(|p| DVec3::new(p.x.into(), p.y.into(), p.z.into()))
+        .collect();
+    (line.len() >= 2).then_some(line)
+}
+
+/// Which side of `line` `at` is, seen from above (0 right, 1 left, going
+/// from its first point, as [`auto_side`] counts), how far from it, and
+/// the nearest point on it with the line's way there.
+pub fn side_of_line(line: &[DVec3], at: DVec3) -> Option<LineSide> {
+    let flat = |v: DVec3| v.with_y(0.0);
+    line.windows(2)
+        .filter_map(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            let along = flat(b - a);
+            let length = along.length();
+            if length < 1e-9 {
+                return None;
+            }
+            let way = along / length;
+            let t = flat(at - a).dot(way).clamp(0.0, length);
+            let nearest = a + (b - a) * (t / length);
+            let off = flat(at - nearest);
+            let right = DVec3::new(-way.z, 0.0, way.x);
+            Some(LineSide {
+                side: usize::from(off.dot(right) < 0.0),
+                distance: off.length(),
+                nearest,
+                way,
+            })
+        })
+        .min_by(|a, b| a.distance.total_cmp(&b.distance))
+}
+
+/// Where a point is beside a road's line ([`side_of_line`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LineSide {
+    /// 0 right, 1 left, going from the line's first point.
+    pub side: usize,
+    /// How far from the line, level, in units.
+    pub distance: f64,
+    /// The nearest point on the line.
+    pub nearest: DVec3,
+    /// The line's way there, level.
+    pub way: DVec3,
 }
 
 /// A road's ends as its Spline lays them: its first and last points and
@@ -635,19 +720,19 @@ fn along_line(line: &[DVec3], at: DVec3) -> Option<(f64, f64)> {
     best
 }
 
-fn vector3(v: DVec3) -> Value {
+pub(crate) fn vector3(v: DVec3) -> Value {
     Value::Vector3(Vector3::new(v.x as f32, v.y as f32, v.z as f32))
 }
 
 /// Sets `name` on `id` only when it changes, so nothing reads as changed
 /// that wasn't.
-fn set_if_changed(world: &mut World, id: InstanceId, name: &str, value: Value) {
+pub(crate) fn set_if_changed(world: &mut World, id: InstanceId, name: &str, value: Value) {
     if world.get(id).and_then(|i| i.property(name)) != Some(&value) {
         let _ = world.set_property(id, name, value);
     }
 }
 
-fn set_string(world: &mut World, id: InstanceId, name: &str, text: String) {
+pub(crate) fn set_string(world: &mut World, id: InstanceId, name: &str, text: String) {
     set_if_changed(world, id, name, Value::String(text));
 }
 
@@ -656,7 +741,7 @@ fn set_lines_to(world: &mut World, pole: InstanceId, to: Option<InstanceId>) {
 }
 
 /// Moves `pole` to where `record` says, as the road stands it.
-fn set_place(world: &mut World, pole: InstanceId, record: &Record, size: DVec3) {
+pub(crate) fn set_place(world: &mut World, pole: InstanceId, record: &Record, size: DVec3) {
     set_if_changed(world, pole, "Piece", Value::String(record.piece.clone()));
     set_if_changed(world, pole, "Position", vector3(record.position));
     set_if_changed(
@@ -674,7 +759,7 @@ fn set_place(world: &mut World, pole: InstanceId, record: &Record, size: DVec3) 
 /// same way off it and turned the same against it, so it keeps where it
 /// was put beside the road as the road's reshaped. Its record becomes
 /// `now`; nothing changes while the spot stays put.
-fn carry(world: &mut World, pole: InstanceId, was: &Record, now: &Record) {
+pub(crate) fn carry(world: &mut World, pole: InstanceId, was: &Record, now: &Record) {
     let still = was.position.distance(now.position) < 0.01 && (was.yaw - now.yaw).abs() < 0.01;
     let place = world.get(pole).and_then(|instance| {
         let v = |name| instance.property(name).and_then(Value::as_vector3);

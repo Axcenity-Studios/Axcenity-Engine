@@ -565,7 +565,11 @@ pub const LAYOUTS: &[Layout] = &[
         class: ClassName::PlanDownspout,
         sections: &[(
             tr_key("Downspout"),
-            &[("Point", tr_key("Under the gutter at"))],
+            &[
+                ("Point", tr_key("Under the gutter at")),
+                ("Head", tr_key("Head")),
+                ("HeadModel", tr_key("Head model")),
+            ],
         )],
         advanced: &[],
     },
@@ -681,6 +685,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
                     ("ValleyFlashing", tr_key("Valley flashing")),
+                    // Roof handles.
+                    ("GableEnds", tr_key("Gable ends at")),
                 ],
             ),
             (
@@ -698,6 +704,15 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Downspout heads and straps.
+            (
+                tr_key("Downspout pieces"),
+                &[
+                    ("DownspoutHead", tr_key("Downspout head")),
+                    ("DownspoutHeadModel", tr_key("Head model")),
+                    ("DownspoutStrapModel", tr_key("Strap model")),
+                ],
+            ),
         ],
         advanced: &[
             ("Thickness", tr_key("Thickness")),
@@ -705,6 +720,8 @@ pub const LAYOUTS: &[Layout] = &[
             MATERIAL_FILE,
             // Drawn roofs.
             ("Outline", tr_key("Drawn outline")),
+            // Roof trim and flashing choices (the Roof step's rows).
+            ("Trim", tr_key("Trim and flashing")),
         ],
     },
     Layout {
@@ -963,6 +980,25 @@ pub const LAYOUTS: &[Layout] = &[
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // An intersection: the few plain choices first, the finer ones
+    // under Advanced.
+    Layout {
+        class: ClassName::Intersection,
+        sections: &[(
+            tr_key("Intersection"),
+            &[
+                ("Crosswalks", tr_key("Crosswalks")),
+                ("StopLines", tr_key("Stop lines")),
+                ("Control", tr_key("Signs or signals")),
+            ],
+        )],
+        advanced: &[
+            ("TurnArrows", tr_key("Turn arrows")),
+            ("CornerRadius", tr_key("Corner radius")),
+            ("MainRoad", tr_key("Main road")),
+            POSITION,
+        ],
     },
     // A signal cabinet: which one, what stands beside it, its finish.
     Layout {

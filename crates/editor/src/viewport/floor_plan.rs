@@ -41,6 +41,7 @@ use crate::screen::Screen;
 
 mod arrows;
 pub mod corner_edit;
+mod distances;
 pub use corner_edit::PickMode;
 pub(crate) mod gutters;
 pub use arrows::Target;
@@ -51,6 +52,10 @@ mod opening_shape;
 mod room_arrows;
 // Drawn roofs: the Roof tool.
 mod roof_draw;
+// Roof handles: a selected roof's height, eaves and outline.
+mod roof_handles;
+// Tab between typed boxes.
+mod tab_values;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -63,11 +68,10 @@ const CLICK_POINTS: f32 = 3.0;
 
 const LINE_COLOR: egui::Color32 = egui::Color32::from_rgb(120, 210, 255);
 const SELECTED_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
-const GHOST_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
+/// A piece being drawn: the shared ghost blue (`super::ghost`).
+const GHOST_COLOR: egui::Color32 = super::ghost::FITS;
 /// What a click with Select would pick.
 const HOVER_COLOR: egui::Color32 = egui::Color32::WHITE;
-/// A piece being drawn where it can't go.
-const BAD_COLOR: egui::Color32 = egui::Color32::from_rgb(235, 80, 70);
 const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
@@ -359,6 +363,23 @@ pub enum PlanAction {
         shape: RoofShape,
         outline: Vec<Vec2>,
     },
+    /// A drawn roof's `Outline` (a drag of its corner or side: one step;
+    /// a click adding or taking a corner), called `what` and its name.
+    SetRoofOutline {
+        roof: InstanceId,
+        outline: String,
+        what: &'static str,
+    },
+    /// A roof's gable ends chosen by hand (`GableEnds`, a point on each),
+    /// its shape too if it changes (a hip roof given a gable end is a
+    /// gable roof with ends chosen), as one step called `what` and its
+    /// name.
+    SetGableEnds {
+        roof: InstanceId,
+        points: String,
+        shape: Option<RoofShape>,
+        what: &'static str,
+    },
     /// Move ends of stairs (a drag: one step): each stair, whether it's
     /// its Start (else its End), and where it goes. A column's only point
     /// is its Start here.
@@ -537,6 +558,15 @@ pub struct PlanInput {
     /// The corners clicked so far with the Roof tool, for an outline of
     /// any shape.
     roof_points: Vec<Vec2>,
+    // Roof handles:
+    /// The selected roof's handle being dragged, and the one under the
+    /// mouse.
+    roof_drag: Option<roof_handles::RoofDrag>,
+    roof_hot: Option<roof_handles::Handle>,
+    /// The handle clicked, of which roof: typing sets its value.
+    roof_picked: Option<(InstanceId, roof_handles::Handle)>,
+    /// The view was double-clicked this frame.
+    double_clicked: bool,
     /// The outlines of the parts round the plan seen from above, on the
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
@@ -556,6 +586,9 @@ pub struct PlanInput {
     /// The clicked corner's angles and lengths being changed
     /// ([`corner_edit`]).
     pub corner: corner_edit::CornerEdit,
+    /// A selected wall's or opening's distances being typed into
+    /// ([`distances`]).
+    distances: distances::DistanceEdit,
     /// The Move arrows showing (see [`arrows`]), the one under the mouse,
     /// and the one being dragged.
     arrows: Vec<crate::gizmo::Shape>,
@@ -586,6 +619,9 @@ pub struct PlanInput {
     gutter_eaves: gutters::Cache,
     /// What a click with them would do.
     gutter_hover: gutters::Hover,
+    /// The piece the tool would add can't go where it is (its ghost is
+    /// red), as the app last worked it out.
+    pub ghost_blocked: bool,
     // Simple porches:
     /// The kind of porch the Porch tool makes (its place in
     /// `app::porch_options::PorchKind::ALL`): a patio first.
@@ -618,12 +654,17 @@ impl Default for PlanInput {
             stair_railings: true,
             roof_shape: RoofShape::Gable,
             roof_points: Vec::new(),
+            roof_drag: None,
+            roof_hot: None,
+            roof_picked: None,
+            double_clicked: false,
             part_lines: Vec::new(),
             parts_end: 0,
             underlay_lines: Vec::new(),
             point: None,
             pick: PickMode::Point,
             corner: corner_edit::CornerEdit::default(),
+            distances: distances::DistanceEdit::default(),
             arrows: Vec::new(),
             arrow_hot: None,
             arrow_drag: None,
@@ -638,6 +679,7 @@ impl Default for PlanInput {
             spout_press: None,
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
+            ghost_blocked: false,
             porch_kind: 0,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
@@ -808,17 +850,24 @@ impl PlanInput {
         self.room_hot = None;
         self.typed.clear();
         self.roof_points.clear();
+        self.roof_drag = None;
+        self.roof_picked = None;
         self.corner.stop();
+        self.distances = distances::DistanceEdit::default();
     }
 
     /// Whether the keyboard types a length now (a run of walls, railings
-    /// or a ramp being drawn, or a corner's angle or a line's length
-    /// clicked, or a room's wall moved): the editor's shortcuts leave it the keys.
+    /// or a ramp being drawn, a corner's angle or a line's length
+    /// clicked, a room's wall moved, or a selected wall's or opening's
+    /// distance typed): the editor's shortcuts leave it the keys.
     pub fn takes_keys(&self) -> bool {
         self.run_takes_keys()
             || self.corner.typing.is_some()
             || self.room_drag.is_some()
             || self.typing_room_wall()
+            // A roof handle picked takes a typed value, Delete and Esc.
+            || (self.roof_picked.is_some() && self.tool == PlanTool::Select)
+            || self.distances.typing.is_some()
     }
 
     /// Whether a run of walls, railings or a ramp is being drawn, which
@@ -1201,6 +1250,67 @@ impl PlanInput {
         Some((wall.id, offset.clamp(0.0, wall.length()), note))
     }
 
+    /// What a click (or letting go of the drag) would add to the plan
+    /// `plan` now, for its ghost: the tools that place pieces. Ramps draw
+    /// their own preview.
+    pub fn proposal(&self, plan: InstanceId) -> Option<PlanAction> {
+        let hover = self.hover.map(|h| h.at);
+        match self.tool {
+            PlanTool::Door | PlanTool::Window | PlanTool::Opening => {
+                let (wall, offset) = self.hover_opening?;
+                Some(PlanAction::AddOpening {
+                    plan,
+                    wall,
+                    kind: self.tool.opening()?,
+                    offset,
+                })
+            }
+            PlanTool::Wall => {
+                let ((_, from), to) = (self.chain?, hover?);
+                (from.distance(to) >= 0.1).then(|| PlanAction::AddWalls {
+                    plan,
+                    corners: vec![from, to],
+                    closed: false,
+                })
+            }
+            PlanTool::Room => {
+                let (from, to) = (self.room_from?, hover?);
+                let size = (to - from).abs();
+                (size.x >= 0.5 && size.y >= 0.5).then(|| PlanAction::AddWalls {
+                    plan,
+                    corners: vec![from, Vec2::new(to.x, from.y), to, Vec2::new(from.x, to.y)],
+                    closed: true,
+                })
+            }
+            PlanTool::Railing => {
+                let ((_, start), end) = (self.chain?, hover?);
+                (start.distance(end) >= 0.1).then_some(PlanAction::AddRailing { plan, start, end })
+            }
+            PlanTool::Stairs => {
+                let (start, end) = (self.room_from?, hover?);
+                (start.distance(end) >= 1.0).then_some(PlanAction::AddStair { plan, start, end })
+            }
+            PlanTool::Beam | PlanTool::Porch => {
+                let (start, end) = (self.room_from?, hover?);
+                (start.distance(end) >= 0.5).then_some(if self.tool == PlanTool::Porch {
+                    PlanAction::AddPorch { plan, start, end }
+                } else {
+                    PlanAction::AddBeam { plan, start, end }
+                })
+            }
+            PlanTool::Column => Some(PlanAction::AddColumn { plan, at: hover? }),
+            PlanTool::Skylight => Some(PlanAction::AddSkylight { plan, at: hover? }),
+            PlanTool::Chimney => Some(PlanAction::AddChimney { plan, at: hover? }),
+            // Ramps, fences and drawn roofs draw their own previews.
+            PlanTool::Select
+            | PlanTool::Ramp
+            | PlanTool::Fence
+            | PlanTool::Roof
+            | PlanTool::Gutter
+            | PlanTool::Downspout => None,
+        }
+    }
+
     /// What the mouse does to the FloorPlan `editing` this frame, and
     /// whether the left button is the plan's (so nothing else takes it).
     pub fn input(
@@ -1245,6 +1355,11 @@ impl PlanInput {
                 input.modifiers,
             )
         });
+        self.double_clicked = response.double_clicked();
+        // A picked roof handle takes a typed value, Delete and Esc.
+        if let Some(done) = roof_handles::keys(self, ui, &plan) {
+            return done;
+        }
         // While a run is drawn, typing is a length; Enter places the next
         // corner that far towards the mouse, Escape forgets it.
         // Only what a length takes: the camera keys stay the camera's.
@@ -1268,6 +1383,7 @@ impl PlanInput {
         let mut typed_length = None;
         if self.run_takes_keys() {
             typed_line::take_typing(ui, &mut self.typed);
+            typed_line::take_tab(ui, &mut self.typed);
             if !self.typed.is_empty() {
                 if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
                 {
@@ -1283,7 +1399,11 @@ impl PlanInput {
                     }
                 }
             }
-        } else if self.room_drag.is_none() && self.room_last.is_none() {
+        } else if self.room_drag.is_none()
+            && self.room_last.is_none()
+            // (A picked roof handle keeps what's typed for it.)
+            && self.roof_picked.is_none()
+        {
             self.typed.clear();
         }
         // Escape puts a room's wall being dragged back where it was.
@@ -1789,6 +1909,18 @@ impl PlanInput {
         (pressed, down, moved): (bool, bool, bool),
         modifiers: egui::Modifiers,
     ) -> (Option<PlanAction>, bool) {
+        // A selected roof's handles come first.
+        if let Some(done) = roof_handles::input(
+            self,
+            screen,
+            plan,
+            selection,
+            over,
+            (pressed, down),
+            modifiers,
+        ) {
+            return done;
+        }
         // The Move arrows: of the clicked point, else of what's selected.
         let target = self
             .point
@@ -1816,6 +1948,21 @@ impl PlanInput {
         if self.pick == PickMode::Edge {
             self.point = None;
         }
+        // Tab from one typed box to the next (shared tool rule 8).
+        if self.arrow_drag.is_none()
+            && self.drag.is_none()
+            && let Some(taken) = self.tab_input(ui, screen, plan, selection)
+        {
+            return taken;
+        }
+        // A selected wall's or opening's distances, clicked and typed
+        // into.
+        if self.arrow_drag.is_none()
+            && self.drag.is_none()
+            && let Some(taken) = self.distance_input(ui, screen, plan, selection, over, pressed)
+        {
+            return taken;
+        }
         if self.arrow_drag.is_none()
             && self.drag.is_none()
             && let Some(taken) = self.corner_input(
@@ -1831,7 +1978,7 @@ impl PlanInput {
             return taken;
         }
         self.corner.hot = match over {
-            Some(pointer) if !down && self.corner.hot.is_none() => {
+            Some(pointer) if !down && self.corner.hot.is_none() && self.distances.hot.is_none() => {
                 self.hot_under(screen, plan, pointer)
             }
             _ => self.corner.hot,
@@ -2701,7 +2848,7 @@ pub fn tidy_point(value: f32) -> f32 {
     (value * 10_000.0).round() / 10_000.0 + 0.0
 }
 
-fn length_text(length: f32) -> String {
+pub(crate) fn length_text(length: f32) -> String {
     axcenity_editor_kit::lengths::text(f64::from(length))
 }
 
@@ -2718,9 +2865,17 @@ pub fn paint(
     let Some(plan) = editing.and_then(|id| Plan::of(world, id)) else {
         return;
     };
+    // What the tool would add: blue, or red where it can't go (its
+    // ghost's verdict, `super::ghost`).
+    let ghost_color = if input.ghost_blocked {
+        super::ghost::BLOCKED
+    } else {
+        super::ghost::FITS
+    };
     if let Some(id) = editing {
         gutters::paint(painter, screen, world, id, input);
         roof_draw::paint(painter, screen, &plan, id, input);
+        roof_handles::paint(painter, screen, &plan, selection, input);
     }
     let lift = 0.05;
     let line = |a: Vec2, b: Vec2| screen.line(plan.to_world(a, lift), plan.to_world(b, lift));
@@ -2775,16 +2930,9 @@ pub fn paint(
             painter.circle_stroke(at, 4.0, egui::Stroke::new(1.0, egui::Color32::BLACK));
         }
         // A selected opening: its hole outlined on its wall, a handle on
-        // each edge to resize it by, and its size.
+        // each edge to resize it by, and its size. (Its distances either
+        // side, to click and type, are `distances`'.)
         if input.tool == PlanTool::Select && selection.contains(&opening.id) {
-            paint_gaps(
-                painter,
-                screen,
-                &plan,
-                wall,
-                (hole.from, hole.to),
-                Some(opening.id),
-            );
             let corner = |at: f32, up: f32| screen.point(plan.to_world(wall.start + d * at, up));
             let corners = [
                 corner(hole.from, hole.sill),
@@ -3206,6 +3354,11 @@ pub fn paint(
         {
             corner_edit::paint(painter, screen, &plan, &layout, &input.corner);
         }
+        // A selected wall's or opening's distances, to click and type.
+        if point.is_none() {
+            let boxes = distances::layout(painter, screen, &plan, selection, &input.distances);
+            distances::paint(painter, &boxes, &input.distances);
+        }
     }
     let held = input.arrow_drag.as_ref().map(|drag| drag.handle());
     crate::gizmo::paint(painter, &input.arrows, held.or(input.arrow_hot));
@@ -3216,7 +3369,7 @@ pub fn paint(
             (input.chain, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
-            painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
+            painter.line_segment(segment, egui::Stroke::new(3.0, ghost_color));
             // What's being typed, or how long it is; its angle to the line
             // before (or the X axis) drawn at the corner it leaves from.
             let text = if input.typed.is_empty() {
@@ -3236,7 +3389,7 @@ pub fn paint(
                 |p, up| plan.to_world(p, up),
                 &corner,
                 lift,
-                GHOST_COLOR,
+                ghost_color,
             );
             // Past the middle, clear of the angle at its start.
             line_label(painter, segment, text, degrees);
@@ -3246,7 +3399,7 @@ pub fn paint(
             let corners = [from, Vec2::new(to.x, from.y), to, Vec2::new(from.x, to.y)];
             for i in 0..4 {
                 if let Some(segment) = line(corners[i], corners[(i + 1) % 4]) {
-                    painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
+                    painter.line_segment(segment, egui::Stroke::new(3.0, ghost_color));
                 }
             }
             if let Some(at) = screen.point(plan.to_world((from + to) / 2.0, lift)) {
@@ -3261,7 +3414,7 @@ pub fn paint(
         if let (Some(from), PlanTool::Beam | PlanTool::Porch) = (input.room_from, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
-            painter.line_segment(segment, egui::Stroke::new(5.0, GHOST_COLOR));
+            painter.line_segment(segment, egui::Stroke::new(5.0, ghost_color));
             let corner = super::angle_arc::Corner {
                 corner: from,
                 before: line_back(&plan, input.tool, from),
@@ -3274,7 +3427,7 @@ pub fn paint(
                 |p, up| plan.to_world(p, up),
                 &corner,
                 lift,
-                GHOST_COLOR,
+                ghost_color,
             );
             line_label(
                 painter,
@@ -3286,7 +3439,7 @@ pub fn paint(
         if input.tool == PlanTool::Column
             && let Some(at) = screen.point(plan.to_world(hover.at, lift))
         {
-            painter.circle_stroke(at, 7.0, egui::Stroke::new(2.5, GHOST_COLOR));
+            painter.circle_stroke(at, 7.0, egui::Stroke::new(2.5, ghost_color));
         }
         if let (Some((plan_id, from)), PlanTool::Ramp) = (input.chain, input.tool)
             && from.distance(hover.at) >= 0.1
@@ -3298,9 +3451,9 @@ pub fn paint(
                 .map_or(4.0, |r| r.width);
             let problem = ramp_problem(&plan, from, hover.at);
             let color = if problem.is_some() {
-                BAD_COLOR
+                super::ghost::BLOCKED
             } else {
-                GHOST_COLOR
+                super::ghost::FITS
             };
             let side = (hover.at - from).normalize_or_zero().perp() * width / 2.0;
             let outline = [from - side, hover.at - side, hover.at + side, from + side];
@@ -3345,9 +3498,9 @@ pub fn paint(
                 painter,
                 &line,
                 &outline,
-                egui::Stroke::new(2.5, GHOST_COLOR),
+                egui::Stroke::new(2.5, ghost_color),
             );
-            arrow(painter, &line, from, hover.at, GHOST_COLOR);
+            arrow(painter, &line, from, hover.at, ghost_color);
         }
         if let Some(at) = screen.point(plan.to_world(hover.at, lift)) {
             let color = match hover.kind {
@@ -3358,7 +3511,7 @@ pub fn paint(
                 SnapKind::Wall(_) => LINE_COLOR,
                 SnapKind::PartEdge(_) | SnapKind::DrawingEdge(_) => PART_EDGE_COLOR,
                 SnapKind::Lined => GUIDE_COLOR,
-                _ => GHOST_COLOR,
+                _ => ghost_color,
             };
             // The part's edge it's on, drawn along its length.
             if let SnapKind::PartEdge([a, b]) | SnapKind::DrawingEdge([a, b]) = hover.kind
@@ -3395,7 +3548,7 @@ pub fn paint(
         for i in 0..4 {
             let (p, q) = (outline[i], outline[(i + 1) % 4]);
             if let Some(segment) = screen.line(plan.to_world(p.0, p.1), plan.to_world(q.0, q.1)) {
-                painter.line_segment(segment, egui::Stroke::new(2.5, GHOST_COLOR));
+                painter.line_segment(segment, egui::Stroke::new(2.5, ghost_color));
             }
         }
         let span = (middle - width / 2.0, middle + width / 2.0);
@@ -3461,6 +3614,8 @@ mod tests {
     use axcenity_render::Camera;
     // Drawn roofs:
     mod roof_draw;
+    // Roof handles:
+    mod roof_handles;
 
     const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
 
@@ -4815,7 +4970,12 @@ mod tests {
         );
     }
 
-    fn add_window(world: &mut World, plan: InstanceId, wall: InstanceId, offset: f32) {
+    pub(super) fn add_window(
+        world: &mut World,
+        plan: InstanceId,
+        wall: InstanceId,
+        offset: f32,
+    ) -> InstanceId {
         let window = world.create(ClassName::PlanOpening).unwrap();
         world
             .set_property(window, "Wall", Value::Instance(Some(wall)))
@@ -4824,6 +4984,7 @@ mod tests {
             .set_property(window, "Offset", Value::Number(offset.into()))
             .unwrap();
         world.set_parent(window, Some(plan)).unwrap();
+        window
     }
 
     #[test]

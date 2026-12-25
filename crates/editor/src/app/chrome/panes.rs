@@ -111,6 +111,19 @@ impl EditorApp {
                 ui.add_space(theme::space::XS);
             }
         }
+        // A junction clicked in the Scene view: its intersection card
+        // (`app/intersections.rs`), in place of "Nothing selected".
+        let junction = editing.then(|| self.shown_junction()).flatten();
+        if let Some(junction) = &junction
+            && junction.intersection.is_none()
+        {
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| self.intersection_section(ui, junction, true));
+            return;
+        }
+        let intersection_card = junction.as_ref().map(|junction| self.intersection_card_for(junction));
+        let mut intersection_action = None;
         // Over the Sequencer's preview, what it shows; a change there is
         // tried on it (`sequence_edit`).
         let previewing = self.sequence_previewing();
@@ -274,8 +287,17 @@ impl EditorApp {
             if let Some(instance) = selected.and_then(|id| world.get(id)) {
                 row_action = properties::plugin_sections(ui, instance, &plugin_rows, None);
             }
+            // An Intersection's rows are above: only Reset, Copy, Paste.
+            if let Some(card) = &intersection_card {
+                intersection_action =
+                    super::super::intersections::intersection_card(ui, card, false);
+            }
         });
         drop(plugin_rows);
+        if let (Some(junction), Some(action)) = (&junction, intersection_action) {
+            self.intersection_action(junction, action);
+            ui.ctx().request_repaint();
+        }
         if let Some(action) = brush_action {
             self.surface_brush_action(action);
             ui.ctx().request_repaint();
@@ -1409,7 +1431,23 @@ impl EditorApp {
         if self.road_tool.is_some() {
             self.road_lines.refresh(&self.world, self.laying_road);
         }
+        self.refresh_utility_line();
         self.update_sequence_preview();
+        // The junction picked, outlined (`app/intersections.rs`).
+        self.viewport.junction_outline = if self.playing() {
+            Vec::new()
+        } else {
+            self.junction_outline()
+        };
+        self.corner_handles = if self.playing() || self.tool != Tool::Select {
+            Vec::new()
+        } else {
+            self.junction_corner_handles()
+        };
+        // What a Floor Plan tool's click would add, see-through.
+        self.update_plan_ghost();
+        // What a Scatter Single click would place, or Fill's outline.
+        self.update_scatter_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()
@@ -1426,6 +1464,8 @@ impl EditorApp {
         } else {
             Vec::new()
         };
+        // The selected road's lines, to pick one by one.
+        self.refresh_lane_lines();
         // The Sequencer's preview, outside Play (Phase 51): its own copy
         // of the world, posed and seen from its camera cut.
         let sequence = (!self.playing() && self.layout.is_open(Pane::Sequencer))
@@ -1475,6 +1515,12 @@ impl EditorApp {
                 .enumerate()
                 .filter(|(_, entry)| entry.running.is_some())
                 .flat_map(|(index, entry)| entry.handles.iter().map(move |h| (index, h)))
+                // The picked junction's corners (`app/intersections.rs`).
+                .chain(
+                    self.corner_handles
+                        .iter()
+                        .map(|h| (crate::app::intersections::CORNER_HANDLES, h)),
+                )
                 .collect()
         };
         let mut console = self.dev_console_items();
@@ -1495,6 +1541,7 @@ impl EditorApp {
             _ => None,
         };
         let spline_editing = self.spline_editing();
+        self.viewport.spline_segments = self.live_segments(spline_editing);
         let floor_plan = self.floor_plan_editing();
         let sketch = self.sketch_editing();
         let others = self.team_selections();
@@ -1602,7 +1649,10 @@ impl EditorApp {
                                 .filter(|_| sequence.is_none())
                                 .and_then(|play| play.headless_character()),
                             terrain_brush,
-                            terrain_ghost: self.grade_view.shown(&self.terrain),
+                            terrain_ghost: self
+                                .grade_view
+                                .shown(&self.terrain)
+                                .or_else(|| self.river_view.shown(&self.terrain)),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
@@ -1615,9 +1665,14 @@ impl EditorApp {
                             road_tool: self.road_tool.map(|_| {
                                 self.road_draw.drawing(&self.road_options, &self.road_lines)
                             }),
+                            utility_line: self
+                                .utility_line
+                                .as_deref()
+                                .filter(|_| self.road_tool.is_none()),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
+                            lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
                             plugin_mouse,

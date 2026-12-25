@@ -903,7 +903,10 @@ fn stand_in_roof(id: InstanceId, pitch: f32, overhang: f32) -> Roof {
         belly_band: false,
         trim: Default::default(),
         gutter_layout: super::roof_edges::GutterLayout::Automatic,
+        downspouts: Default::default(),
         outline: Vec::new(),
+        gable_points: None,
+        against: Vec::new(),
     }
 }
 
@@ -916,8 +919,11 @@ fn eaves_roof(plan: &Plan, at: &Placed, porch: &Porch) -> Roof {
     Roof {
         brackets: None,
         gable_accent: None,
-        // Not the main roof's hand-drawn outline: the porch's is its own.
+        // Not the main roof's hand-drawn outline or gable ends: the
+        // porch's are its own.
         outline: Vec::new(),
+        gable_points: None,
+        against: Vec::new(),
         ..roof
     }
 }
