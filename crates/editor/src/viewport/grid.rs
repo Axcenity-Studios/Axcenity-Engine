@@ -202,6 +202,11 @@ fn line_color(surface: [f32; 3]) -> [f32; 3] {
     surface.map(|channel| to_linear(channel + (toward - channel) * LINE_CONTRAST))
 }
 
+/// The grid's lines on the Sketch view's paper: its ink, linear.
+pub fn sketch_line_color(style: &axcenity_render::SketchStyle) -> [f32; 3] {
+    style.ink.map(to_linear)
+}
+
 fn to_linear(srgb: f32) -> f32 {
     srgb.clamp(0.0, 1.0).powf(2.2)
 }

@@ -84,6 +84,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ProximityPromptExclusivity",
         items: &["OnePerButton", "OneGlobally", "AlwaysShow"],
     },
+    // Where a PromptStyle's prompts show.
+    PropertyEnum {
+        name: "PromptPlacement",
+        items: &["OnObject", "BelowCenter", "Bottom"],
+    },
     // The room a ReverbZone sounds like (Phase 52).
     PropertyEnum {
         name: "ReverbType",
@@ -355,6 +360,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Gravel",
         ],
     },
+    // A PlanPorch's roof shape (simple porches).
+    PropertyEnum {
+        name: "PlanPorchRoof",
+        items: &["Shed", "Flat", "Gable", "Hip"],
+    },
     // How a PlanRoof's gutters and downspouts are laid out (world building).
     PropertyEnum {
         name: "PlanRoofGutterLayout",
@@ -380,6 +390,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanStairRailing",
         items: &["None", "Left", "Right", "Both"],
+    },
+    // How a floor plan railing is built (world building).
+    PropertyEnum {
+        name: "PlanRailingStyle",
+        items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
     },
     // A Sketch's SketchProfile (sketch modeling).
     PropertyEnum {

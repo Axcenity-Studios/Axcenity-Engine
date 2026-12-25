@@ -166,6 +166,66 @@ fn a_parapets_scupper_is_an_open_channel_spilling_into_a_head_joined_to_its_down
 }
 
 #[test]
+fn a_parapet_round_an_angled_corner_is_still_boxes_with_level_bricks() {
+    // A flat roof over a house with a 45° bay corner: five corners.
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    for (a, b) in [
+        ((0.0, 0.0), (30.0, 0.0)),
+        ((30.0, 0.0), (30.0, 20.0)),
+        ((30.0, 20.0), (6.0, 20.0)),
+        ((6.0, 20.0), (0.0, 14.0)),
+        ((0.0, 14.0), (0.0, 0.0)),
+    ] {
+        wall(&mut world, plan, a, b);
+    }
+    let roof = world.create(ClassName::PlanRoof).unwrap();
+    world
+        .set_property(roof, "Shape", item("PlanRoofShape", "Flat"))
+        .unwrap();
+    world.set_parent(roof, Some(plan)).unwrap();
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let roofed = &read.roofs[0];
+    let made = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, roofed), roofed);
+    let pieces: Vec<_> = made.iter().filter(|b| b.name == "Parapet").collect();
+    assert!(pieces.len() >= 5, "{}", pieces.len());
+    for piece in &pieces {
+        assert!(
+            matches!(piece.look, crate::building::Look::Part { wedge: false, .. }),
+            "{piece:?}"
+        );
+    }
+    // The ring is closed: a point just inside the outer face at each
+    // corner is in a piece.
+    let top = pieces[0].center.y;
+    let thick = read.settings.wall_thickness;
+    for (corner, inward) in [
+        ((0.0, 0.0), (1.0, 1.0)),
+        ((30.0, 0.0), (-1.0, 1.0)),
+        ((30.0, 20.0), (-1.0, -1.0)),
+        ((6.0, 20.0), (0.0, -1.0)),
+        ((0.0, 14.0), (1.0, 0.0)),
+    ] {
+        let corner = glam::Vec2::from(corner);
+        let inward = glam::Vec2::from(inward);
+        let mut points = vec![corner + inward.normalize() * 0.1 * thick];
+        // And right in a square corner's outside corner.
+        if inward.x != 0.0 && inward.y != 0.0 {
+            points.push(corner - inward * (thick / 2.0 - 0.02));
+        }
+        for at in points {
+            let point = Vec3::new(at.x, top, at.y);
+            let covered = pieces.iter().any(|piece| {
+                let local = piece.rotation.inverse() * (point - piece.center);
+                (local.abs() - piece.size / 2.0).max_element() < 0.0
+            });
+            assert!(covered, "a hole in the parapet at {at}");
+        }
+    }
+}
+
+#[test]
 fn head_and_strap_models_stand_in_at_their_own_size() {
     const HEAD: &str = "assets/models/gutters/HopperHead.glb";
     const STRAP: &str = "assets/models/gutters/PipeStrap.glb";
@@ -202,6 +262,91 @@ fn head_and_strap_models_stand_in_at_their_own_size() {
             (back + 0.5).abs() < 0.03 || (back - 20.5).abs() < 0.03,
             "{at} {size}"
         );
+    }
+}
+
+/// A box from `low` to `high`, as one part of a model.
+fn box_primitive(low: Vec3, high: Vec3) -> axcenity_assets::Primitive {
+    let corners: Vec<[f32; 3]> = (0..8)
+        .map(|i| {
+            let pick = |bit: u32, a: f32, b: f32| if i & bit == 0 { a } else { b };
+            [
+                pick(1, low.x, high.x),
+                pick(2, low.y, high.y),
+                pick(4, low.z, high.z),
+            ]
+        })
+        .collect();
+    let indices = vec![
+        0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6,
+        1, 3, 5, 3, 7, 5,
+    ];
+    axcenity_assets::Primitive::new(
+        corners,
+        vec![[0.0, 1.0, 0.0]; 8],
+        vec![[0.0, 0.0]; 8],
+        indices,
+        axcenity_assets::ModelMaterial::default(),
+    )
+}
+
+/// How far each strap reaches out from the wall's face, and where its
+/// back is (on this house's long walls, z -0.5 and 20.5).
+fn straps_reach(world: &World, roof: InstanceId) -> Vec<(f32, f32)> {
+    named(world, roof, "DownspoutStrap")
+        .into_iter()
+        .map(|(at, size)| {
+            let (face, front, back) = if at.z < 10.0 {
+                (-0.5, at.z - size.z / 2.0, at.z + size.z / 2.0)
+            } else {
+                (20.5, at.z + size.z / 2.0, at.z - size.z / 2.0)
+            };
+            ((front - face).abs(), back - face)
+        })
+        .collect()
+}
+
+#[test]
+fn the_pipe_below_a_head_model_hangs_from_its_spigot() {
+    // A head's body against the wall (its back the box's +Z face) and a
+    // spigot under it 0.2 out from its back, as a model file loads.
+    const HEAD: &str = "assets/models/gutters/OrnateHead.glb";
+    let model = axcenity_assets::Model::from_primitives_with_collision(
+        vec![
+            box_primitive(Vec3::new(-0.4, 0.0, -0.6), Vec3::new(0.4, 0.9, 0.0)),
+            box_primitive(Vec3::new(-0.05, -0.2, -0.25), Vec3::new(0.05, 0.0, -0.15)),
+        ],
+        Vec::new(),
+    )
+    .unwrap();
+    let assets = assets();
+    assets.insert(HEAD, model);
+    let mut world = World::new();
+    let (_, roof) = house(&mut world, "Gable");
+    world
+        .set_property(
+            roof,
+            "DownspoutHead",
+            item("PlanRoofDownspoutHead", "Plain"),
+        )
+        .unwrap();
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let plain = straps_reach(&world, roof);
+    assert!(!plain.is_empty());
+    world
+        .set_property(roof, "DownspoutHeadModel", Value::String(HEAD.into()))
+        .unwrap();
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let model = straps_reach(&world, roof);
+    assert_eq!(model.len(), plain.len());
+    // Under the spigot, 0.2 off the wall rather than the plain pipe's
+    // 0.09: the straps reach 0.11 farther out, their backs still on the
+    // wall's face.
+    for ((was, _), (now, back)) in plain.iter().zip(&model) {
+        assert!((now - was - 0.11).abs() < 0.01, "{was} {now}");
+        assert!(back.abs() < 0.03, "{back}");
     }
 }
 

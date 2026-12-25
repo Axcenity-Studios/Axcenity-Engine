@@ -198,6 +198,9 @@ struct Entry {
     foliage: Option<crate::foliage::PaintedFoliage>,
     /// Each chunk's lowest ground and painted water (`terrain_water.rs`).
     water: crate::terrain_water::WaterCache,
+    /// How its samples lie against its water, for wet shores, with the
+    /// key it was made for ([`shore_field`]).
+    shore: Option<Arc<axcenity_render::ShoreField>>,
 }
 
 #[derive(Default)]
@@ -484,6 +487,7 @@ impl TerrainCache {
             layers: None,
             foliage: None,
             water: Default::default(),
+            shore: None,
         });
         // Another landscape or another size: nothing kept fits it.
         if entry.uid != data.uid() || entry.samples != data.size() || entry.size != placement.size {
@@ -495,7 +499,15 @@ impl TerrainCache {
                 layers: None,
                 foliage: None,
                 water: Default::default(),
+                shore: None,
             };
+        }
+        let mut layers = layers;
+        let flood = crate::terrain_water::TerrainWater::of(instance).level;
+        entry.shore = shore_field(entry.shore.take(), &layers, &data, &placement, flood);
+        if let Some(shore) = &entry.shore {
+            layers.key ^= shore.key;
+            layers.shore = Some(shore.clone());
         }
         let layers = match &entry.layers {
             Some(kept) if kept.key == layers.key => kept.clone(),
@@ -856,7 +868,76 @@ fn layers_of(
         grid_cell: [cell.x, cell.y],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     }
+}
+
+/// The least and most units across the ground a wet shore looks for its
+/// water ([`shore_field`]), and how many times its widest band that is.
+const SHORE_REACH: [f32; 2] = [8.0, 48.0];
+const SHORE_REACH_PER_WIDTH: f32 = 16.0;
+
+/// A terrain's [`ShoreField`](axcenity_render::ShoreField) while one of
+/// its `layers` has a wet shore or a submerged colour and it has water
+/// (`flood`: its flood's surface, world Y, while its `Water` is on);
+/// `kept`, the last one, while its heights, its water and the reach are
+/// as they were.
+fn shore_field(
+    kept: Option<Arc<axcenity_render::ShoreField>>,
+    layers: &TerrainLayers,
+    data: &TerrainData,
+    placement: &Placement,
+    flood: Option<f32>,
+) -> Option<Arc<axcenity_render::ShoreField>> {
+    let widest = layers
+        .layers
+        .iter()
+        .take(MAX_TERRAIN_LAYERS)
+        .filter(|layer| layer.shore_wetness > 0.0 || layer.submerged_color != [1.0; 3])
+        .map(|layer| layer.shore_wetness)
+        .reduce(f32::max)?;
+    let reach = (widest * SHORE_REACH_PER_WIDTH).clamp(SHORE_REACH[0], SHORE_REACH[1]);
+    let mut hasher = DefaultHasher::new();
+    ("shore", data.uid(), data.size()).hash(&mut hasher);
+    let (chunks_x, chunks_z) = data.chunk_counts();
+    for cz in 0..chunks_z {
+        for cx in 0..chunks_x {
+            (
+                data.chunk_height_version(cx, cz),
+                data.chunk_water_version(cx, cz),
+            )
+                .hash(&mut hasher);
+        }
+    }
+    for number in [
+        placement.position.x,
+        placement.position.y,
+        placement.position.z,
+        placement.size.x,
+        placement.size.y,
+        placement.size.z,
+        reach,
+        flood.unwrap_or(f32::NAN),
+    ] {
+        number.to_bits().hash(&mut hasher);
+    }
+    let key = hasher.finish();
+    if let Some(kept) = kept.filter(|kept| kept.key == key) {
+        return Some(kept);
+    }
+    let samples = axcenity_terrain::shore::shore_samples(data, placement, flood, reach)?;
+    let (size_x, size_z) = data.size();
+    let cell = placement.cell_size(data);
+    let corner = placement.position - placement.size / 2.0;
+    Some(Arc::new(axcenity_render::ShoreField {
+        key,
+        samples_x: size_x as u32,
+        samples_z: size_z as u32,
+        origin: [corner.x, corner.z],
+        cell: [cell.x, cell.y],
+        reach,
+        samples,
+    }))
 }
 
 /// A TerrainLayer Instance as the renderer takes it. Its textures come
@@ -889,10 +970,13 @@ pub(crate) fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> 
             invert,
         })
     };
-    let color = layer
-        .property("Color")
-        .and_then(Value::as_color3)
-        .map_or([1.0; 3], |c| [c.r, c.g, c.b]);
+    let color_of = |name| {
+        layer
+            .property(name)
+            .and_then(Value::as_color3)
+            .map_or([1.0; 3], |c| [c.r, c.g, c.b])
+    };
+    let color = color_of("Color");
     let height = map("HeightMap", Channel::Red, false);
     let has_height = height.is_some();
     TerrainLayer {
@@ -922,6 +1006,8 @@ pub(crate) fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> 
         triplanar: flag("Triplanar"),
         anti_tiling: number("AntiTiling", 0.65).clamp(0.0, 1.0),
         macro_variation: number("MacroVariation", 0.3).clamp(0.0, 1.0),
+        shore_wetness: number("ShoreWetness", 0.0).max(0.0),
+        submerged_color: color_of("SubmergedColor"),
         height_blend: number("HeightBlend", 0.5).clamp(0.0, 1.0),
         // Only with a height map to give it depth.
         parallax_depth: if has_height {

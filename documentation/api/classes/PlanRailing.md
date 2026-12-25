@@ -60,7 +60,15 @@ Units its handrail is above what it stands on (3).
 PlanRailing.Spacing: number
 ```
 
-The most units between balusters (0.5).
+The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts; styles other than Porch keep every gap under 100 mm whatever this is.
+
+#### Style
+
+```luau
+PlanRailing.Style: any
+```
+
+How it's built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.
 
 #### Material
 

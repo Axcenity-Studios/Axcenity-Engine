@@ -13,7 +13,7 @@ use eframe::egui;
 use super::EditorApp;
 use crate::profiler::RenderCost;
 use crate::theme::{self, icons};
-use crate::viewport::ViewMode;
+use crate::viewport::{ViewMode, paper};
 use axcenity_render::{CpuSection, DebugView, FramePass, SHADOW_CASCADE_COUNT};
 
 /// How tall the bar is, in points; the legend and tool panels under it start below.
@@ -526,7 +526,7 @@ impl EditorApp {
         let drawn = crate::widgets::icon_button(
             ui,
             icons::PENCIL_LINE,
-            tr("Sketch: white clay and pen lines, like an architect's drawing"),
+            tr("Sketch: clay and pen lines on paper, like an architect's drawing"),
             self.view_mode == sketch,
         );
         if drawn.clicked() {
@@ -535,6 +535,10 @@ impl EditorApp {
             } else {
                 sketch
             };
+        }
+        // Its paper, beside it while it's on.
+        if self.view_mode == sketch {
+            paper::menu(ui, &mut self.viewport.sketch_paper);
         }
         // Straight verticals: two-point perspective, as an architect's
         // camera shifts its lens rather than tilting.

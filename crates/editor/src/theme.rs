@@ -17,9 +17,7 @@ pub fn tool_icon(tool: Tool) -> &'static str {
         Tool::Transform => icons::BOUNDING_BOX,
         Tool::Paint => icons::PAINT_BUCKET,
         Tool::Material => icons::DROP,
-        Tool::Anchor => icons::ANCHOR,
         Tool::Lighting => icons::LIGHTBULB,
-        Tool::Emission => icons::SUN_DIM,
         Tool::Angular => icons::SPIRAL,
     }
 }

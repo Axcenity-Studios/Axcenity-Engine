@@ -66,7 +66,9 @@ pub(super) fn layer_editor(
     };
     let flag = |name| instance.property(name).and_then(Value::as_bool) == Some(true);
     responsive::form(ui, ("layer", layer), |ui| {
-        field(ui, tr("Tint"));
+        if let Some(start) = field_property(ui, tr("Tint"), instance, "Color") {
+            actions.push(TerrainAction::SetLayer(layer, "Color", start));
+        }
         if let Some(color) = instance.property("Color").and_then(Value::as_color3)
             && let Some(color) = crate::properties::color_control(ui, color)
         {
@@ -153,7 +155,9 @@ pub(super) fn layer_editor(
                           label: &str,
                           range: std::ops::RangeInclusive<f64>,
                           suffix: &str| {
-            field(ui, label);
+            if let Some(start) = field_property(ui, label, instance, name) {
+                actions.push(TerrainAction::SetLayer(layer, name, start));
+            }
             let mut value = number(name);
             let response = numeric::slider(ui, name, &mut value, range, suffix);
             if response.changed() {
@@ -187,7 +191,7 @@ pub(super) fn layer_editor(
         slider(ui, "TileSize", "Tile size", 0.25..=256.0, " units");
         // Typed, or one of the common angles (pushed below, once the
         // sliders are done with the actions).
-        field(ui, tr("Turn"));
+        let turn_reset = field_property(ui, tr("Turn"), instance, "TextureRotation");
         let mut turn = number("TextureRotation");
         let turned = crate::texture_turn::turn_control(ui, &mut turn);
         ui.end_row();
@@ -195,6 +199,18 @@ pub(super) fn layer_editor(
         slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(tr(
             "Lets its color and roughness drift in large patches, so a field isn't one flat tone.",
         ));
+        slider(ui, "ShoreWetness", "Wet shore", 0.0..=4.0, " units").on_hover_text(tr(
+            "How far above the terrain's water this ground stays wet: darker toward the water, \
+             then shiny wet mud at the waterline, with an uneven edge. Needs water on the \
+             terrain; at 0 it's wet only at the water's edge.",
+        ));
+        // Pushed below, once the sliders are done with the actions.
+        let submerged_reset = field_property(ui, tr("Under water"), instance, "SubmergedColor");
+        let submerged = instance
+            .property("SubmergedColor")
+            .and_then(Value::as_color3)
+            .and_then(|color| crate::properties::color_control(ui, color));
+        ui.end_row();
         slider(ui, "HeightBlend", "Height blend", 0.0..=1.0, "");
         slider(ui, "ParallaxDepth", "Parallax depth", 0.0..=0.5, " units").on_hover_text(tr(
             "Draws the height map as real depth near the camera: stones stand out of the ground \
@@ -238,6 +254,12 @@ pub(super) fn layer_editor(
                      landscape generator's dune direction. Crests run across it.",
             ));
         }
+        if let Some(start) = turn_reset {
+            actions.push(TerrainAction::SetLayer(layer, "TextureRotation", start));
+        }
+        if let Some(start) = submerged_reset {
+            actions.push(TerrainAction::SetLayer(layer, "SubmergedColor", start));
+        }
         if turned {
             actions.push(TerrainAction::SetLayer(
                 layer,
@@ -245,7 +267,16 @@ pub(super) fn layer_editor(
                 Value::Number(turn),
             ));
         }
-        field(ui, tr("Triplanar"));
+        if let Some(color) = submerged {
+            actions.push(TerrainAction::SetLayer(
+                layer,
+                "SubmergedColor",
+                Value::Color3(color),
+            ));
+        }
+        if let Some(start) = field_property(ui, tr("Triplanar"), instance, "Triplanar") {
+            actions.push(TerrainAction::SetLayer(layer, "Triplanar", start));
+        }
         let mut triplanar = flag("Triplanar");
         if ui
             .checkbox(&mut triplanar, tr("Project from the sides too"))
@@ -262,7 +293,11 @@ pub(super) fn layer_editor(
         }
         ui.end_row();
         if rippled {
-            field(ui, tr("Follow the wind"));
+            if let Some(start) =
+                field_property(ui, tr("Follow the wind"), instance, "RippleFollowWind")
+            {
+                actions.push(TerrainAction::SetLayer(layer, "RippleFollowWind", start));
+            }
             let mut follows = instance
                 .property("RippleFollowWind")
                 .and_then(Value::as_bool)

@@ -56,11 +56,12 @@ impl Piece {
         })
     }
 
-    /// Its size and outlet, from its model's box (`center`, `size`) and
-    /// its corners (`points`), in the model's file.
-    pub fn measure(&mut self, size: Vec3, center: Vec3, points: &[[f32; 3]]) {
+    /// Its size and outlet, from its model's `size` and its corners
+    /// (`points`) fitted to a box of 1 round its middle, as a loaded
+    /// model's `hull_points` are.
+    pub fn measure(&mut self, size: Vec3, points: &[[f32; 3]]) {
         self.size = Some(size);
-        self.outlet = outlet_of(points, center, size);
+        self.outlet = outlet_of(points, size);
     }
 
     /// Its size, or `fallback` while it isn't known.
@@ -71,12 +72,12 @@ impl Piece {
     }
 }
 
-/// A head model's outlet: the middle of its corners in the lowest
-/// `OUTLET_BAND` of its height, across from its box's middle and out from
-/// its back (its box's +Z face).
-fn outlet_of(points: &[[f32; 3]], center: Vec3, size: Vec3) -> Option<Vec2> {
-    let low = center.y - size.y / 2.0;
-    let band = low + size.y * OUTLET_BAND;
+/// A head model's outlet: the middle of its corners (fitted to a box of 1
+/// round its middle) in the lowest `OUTLET_BAND` of its height, across
+/// from its box's middle and out from its back (its box's +Z face), at
+/// the model's `size`.
+fn outlet_of(points: &[[f32; 3]], size: Vec3) -> Option<Vec2> {
+    let band = -0.5 + OUTLET_BAND;
     let (sum, count) = points
         .iter()
         .filter(|p| p[1] <= band)
@@ -87,8 +88,7 @@ fn outlet_of(points: &[[f32; 3]], center: Vec3, size: Vec3) -> Option<Vec2> {
         return None;
     }
     let middle = sum / count as f32;
-    let back = center.z + size.z / 2.0;
-    let outlet = Vec2::new(middle.x - center.x, back - middle.y);
+    let outlet = Vec2::new(middle.x * size.x, (0.5 - middle.y) * size.z);
     (outlet.y > 0.0 && outlet.y < size.z && outlet.x.abs() < size.x / 2.0).then_some(outlet)
 }
 
@@ -570,17 +570,20 @@ mod tests {
         // A head 0.8 across, 0.9 tall and 0.6 deep whose spigot (the
         // corners at its foot) stands 0.2 out from its back, which is at
         // z 0 in its file.
+        // Fitted to a box of 1, as a loaded model's corners are.
         let (size, center) = (Vec3::new(0.8, 0.9, 0.6), Vec3::new(0.0, 0.0, -0.3));
+        let fitted = |p: [f32; 3]| ((Vec3::from(p) - center) / size).to_array();
         let mut points = vec![[-0.4, 0.45, 0.0], [0.4, 0.45, -0.6], [0.4, -0.3, 0.0]];
         for (x, z) in [(-0.05, -0.15), (0.05, -0.15), (0.05, -0.25), (-0.05, -0.25)] {
             points.push([x, -0.45, z]);
         }
+        let points: Vec<[f32; 3]> = points.into_iter().map(fitted).collect();
         let mut piece = Piece {
             model: "head.glb".into(),
             size: None,
             outlet: None,
         };
-        piece.measure(size, center, &points);
+        piece.measure(size, &points);
         let outlet = piece.outlet.unwrap();
         assert!(
             outlet.x.abs() < 1e-4 && (outlet.y - 0.2).abs() < 1e-4,
