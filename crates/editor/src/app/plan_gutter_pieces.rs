@@ -277,7 +277,7 @@ impl Pieces<'_> {
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
                         icons::CUBE,
-                        egui::FontId::proportional(22.0),
+                        egui::FontId::proportional(theme::size::ICON_XL),
                         super::option_pictures::ARROW,
                     );
                 }
