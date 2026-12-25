@@ -46,8 +46,8 @@ const POT: (f32, f32) = (0.125 / 0.35, 0.6 / 0.35);
 /// Every other pot a little taller, as a row of them seldom matches.
 const POT_TALLER: f32 = 0.15;
 /// The mortar bedding round a pot's foot (flaunching): how far out from
-/// it and how high (100 mm, 70 mm).
-const FLAUNCH: (f32, f32) = (0.1 / 0.35, 0.07 / 0.35);
+/// it and how high (70 mm, 60 mm).
+const FLAUNCH: (f32, f32) = (0.07 / 0.35, 0.06 / 0.35);
 /// A square flue tile: across, and how far it stands over the crown
 /// (200 mm and 100 mm).
 const FLUE: (f32, f32) = (0.2 / 0.35, 0.1 / 0.35);
@@ -409,7 +409,7 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
         let crown = Look::Part {
             wedge: false,
             material: Material::Concrete,
-            color: Color3::new(0.6, 0.59, 0.56),
+            color: Color3::new(0.5, 0.49, 0.46),
             transparency: 0.0,
             place: None,
             variant: None,
@@ -443,7 +443,7 @@ fn flues(chimney: &Chimney, middle: Vec2, along: Vec2, top: f32, turned: Quat) -
     let room = (chimney.width / (across + 0.25)).floor().max(1.0) as usize;
     let count = chimney.pots.clamp(1, 4).min(room);
     let spacing = chimney.width / count as f32;
-    let clay = Color3::new(0.64, 0.34, 0.22);
+    let clay = Color3::new(0.56, 0.28, 0.18);
     for i in 0..count {
         let x = -chimney.width / 2.0 + spacing * (i as f32 + 0.5);
         let foot = middle + along * x;
@@ -562,7 +562,7 @@ fn flaunching(foot: Vec2, top: f32) -> Block {
     mesh.block(
         "ChimneyFlaunching",
         Material::Concrete,
-        Color3::new(0.6, 0.59, 0.56),
+        Color3::new(0.5, 0.49, 0.46),
         0.0,
     )
 }
