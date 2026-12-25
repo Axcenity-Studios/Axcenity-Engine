@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 
 use axcenity_core::Material;
 use axcenity_locale::{tr, tr_args};
+
+use super::architectural_materials::{self, Shelf};
 use axcenity_procedural::floor_plan::{RoofCovering, WallFinish};
 use eframe::egui;
 
@@ -123,6 +125,8 @@ enum TileKind {
     /// Written into the project first.
     Finish(WallFinish),
     Covering(RoofCovering),
+    /// An architectural material (`architectural_materials.rs`), by stem.
+    Library(&'static str),
     Prototype {
         palette: usize,
         number: usize,
@@ -144,6 +148,7 @@ struct Tile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
     BuiltIn,
+    Library(Shelf),
     WallFinishes,
     RoofCoverings,
     Project,
@@ -151,9 +156,11 @@ enum Group {
 }
 
 impl Group {
-    const ALL: [Group; 5] = [
+    const ALL: [Group; 7] = [
         Group::Project,
         Group::BuiltIn,
+        Group::Library(Shelf::Floors),
+        Group::Library(Shelf::Trim),
         Group::WallFinishes,
         Group::RoofCoverings,
         Group::Prototype,
@@ -162,6 +169,7 @@ impl Group {
     fn title(self) -> &'static str {
         match self {
             Group::BuiltIn => tr("Built-in"),
+            Group::Library(shelf) => shelf.title(),
             Group::WallFinishes => tr("Wall finishes"),
             Group::RoofCoverings => tr("Roof coverings"),
             Group::Project => tr("This project"),
@@ -406,7 +414,9 @@ fn file_tiles(app: &mut EditorApp, ctx: &egui::Context) -> Vec<Tile> {
         .into_iter()
         // Finishes, coverings and grids are in their own groups.
         .filter(|pick| {
-            !built.contains(&pick.entry.path) && !pick.entry.path.contains("/prototype/")
+            !built.contains(&pick.entry.path)
+                && !pick.entry.path.contains("/prototype/")
+                && !architectural_materials::is_library_file(&pick.entry.path)
         })
         .map(|pick| Tile {
             kind: TileKind::Ready(PickedMaterial::File(pick.entry.path.clone())),
@@ -454,6 +464,15 @@ fn tiles(app: &mut EditorApp, ctx: &egui::Context, group: Group, budget: &mut u3
                 }
             })
             .collect(),
+        Group::Library(shelf) => architectural_materials::on(shelf)
+            .map(|entry| Tile {
+                kind: TileKind::Library(entry.stem),
+                name: entry.name.to_owned(),
+                hover: entry.tip.to_owned(),
+                picture: architectural_materials::thumbnail(ctx, entry).map(|t| t.id()),
+                entry: None,
+            })
+            .collect(),
         Group::Project => file_tiles(app, ctx),
         Group::Prototype => {
             let palette = app.material_shelf.prototype_palette;
@@ -481,6 +500,18 @@ fn tile_of(ctx: &egui::Context, pick: &PickedMaterial, files: &[Tile]) -> Option
             entry: None,
         }),
         PickedMaterial::File(path) => {
+            if let Some(entry) = architectural_materials::LIBRARY
+                .iter()
+                .find(|entry| entry.material_file() == *path)
+            {
+                return Some(Tile {
+                    kind: TileKind::Library(entry.stem),
+                    name: entry.name.to_owned(),
+                    hover: entry.tip.to_owned(),
+                    picture: architectural_materials::thumbnail(ctx, entry).map(|t| t.id()),
+                    entry: None,
+                });
+            }
             let file = files
                 .iter()
                 .find(|tile| tile.kind == TileKind::Ready(pick.clone()));
@@ -502,6 +533,7 @@ fn file_of(kind: &TileKind) -> Option<String> {
         TileKind::Ready(PickedMaterial::BuiltIn(_)) => None,
         TileKind::Finish(finish) => finish.material_file(),
         TileKind::Covering(covering) => covering.material_file(),
+        TileKind::Library(stem) => architectural_materials::entry(stem).map(|e| e.material_file()),
         TileKind::Prototype { palette, number } => {
             Some(prototype::material_path(*palette, *number))
         }
@@ -745,6 +777,9 @@ impl EditorApp {
                 self.install_roof_covering(covering);
                 Some(PickedMaterial::File(covering.material_file()?))
             }
+            TileKind::Library(stem) => self
+                .install_architectural_material(architectural_materials::entry(stem)?)
+                .map(PickedMaterial::File),
             TileKind::Prototype { palette, number } => self
                 .install_prototype(palette, number)
                 .map(PickedMaterial::File),

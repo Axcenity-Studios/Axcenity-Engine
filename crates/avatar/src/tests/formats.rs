@@ -7,7 +7,7 @@ use serde_json::json;
 
 use crate::fixtures::{self, BASE, HAIR, TEE, WATCH};
 use crate::{
-    BaseManifest, Catalogue, Colour, Description, FormatError, ItemManifest, MaterialValue,
+    BaseManifest, Catalogue, Colour, Description, FormatError, ItemManifest, MaterialValue, Voice,
     WornItem,
 };
 
@@ -42,6 +42,10 @@ fn full_description() -> Description {
         "skin_layers".to_owned(),
         json!([{ "kind": "freckles", "amount": 0.3 }]),
     );
+    description.voice = Some(Voice {
+        model: "qwen3-described".to_owned(),
+        voice: "A man in his fifties with a low, gravelly voice".to_owned(),
+    });
     description
 }
 

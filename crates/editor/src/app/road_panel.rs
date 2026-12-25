@@ -17,10 +17,12 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane};
+use axcenity_procedural::paths::{Railing, Surface};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
 use axcenity_procedural::streetscape::{GrateShape, VergeSurface};
+use axcenity_procedural::strip_furniture::StreetTree;
 use axcenity_procedural::structures::{BridgeKind, TunnelKind};
 use eframe::egui::{self, Color32, Rect, vec2};
 
@@ -47,14 +49,22 @@ pub(crate) struct RoadOptions {
     pub lanes: u32,
     pub curbs: bool,
     pub sidewalk: f64,
-    /// Its planting strip between curb and sidewalk, what it is, the
-    /// tree grates' spacing in a paver strip (0 none) and its corners'
-    /// curb ramps (`procedural::streetscape`).
+    /// Its planting strip between curb and sidewalk, what it is, its
+    /// street trees' spacing (0 none), their grates' shape in a paver
+    /// strip and their kind, whether a paver strip holds benches, and its
+    /// corners' curb ramps (`procedural::streetscape`, `strip_furniture`).
     pub verge: f64,
     pub verge_surface: VergeSurface,
     pub tree_grates: f64,
     pub grate_shape: GrateShape,
+    pub street_tree: StreetTree,
+    pub strip_benches: bool,
     pub curb_ramps: bool,
+    /// A boardwalk's edges, units between their posts, and units between
+    /// its boards.
+    pub railing: Railing,
+    pub railing_posts: f64,
+    pub plank_gap: f64,
     /// Its bike lanes and whether they're green (`procedural::bikeways`).
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
@@ -98,6 +108,8 @@ pub(crate) struct RoadOptions {
     pub pole_spacing: f64,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
+    /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
+    pub tire_wear: f64,
 }
 
 impl Default for RoadOptions {
@@ -138,7 +150,19 @@ impl RoadOptions {
             verge_surface: VergeSurface::from_name(&item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing"),
             grate_shape: GrateShape::from_name(&item("TreeGrateShape")),
+            street_tree: StreetTree::from_name(&item("StreetTree")),
+            strip_benches: get("StripBenches") != Some(Value::Bool(false)),
             curb_ramps: get("CurbRamps") != Some(Value::Bool(false)),
+            // A new boardwalk gets a railing; a saved one keeps its own.
+            railing: match get("BoardwalkRailing") {
+                Some(Value::EnumItem(item)) => Railing::from_name(&item.item),
+                _ if kind.surface() == Surface::Planks => Railing::Railing,
+                _ => Railing::None,
+            },
+            railing_posts: get("RailingPostSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(5.0),
+            plank_gap: get("PlankGap").and_then(|v| v.as_number()).unwrap_or(0.05),
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
@@ -211,6 +235,10 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
             wear: number("Wear").clamp(0.0, 1.0),
+            tire_wear: get("TireWear")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.5)
+                .clamp(0.0, 1.0),
         }
     }
 
@@ -231,7 +259,18 @@ impl RoadOptions {
                 "TreeGrateShape",
                 enum_value("TerrainPathTreeGrate", self.grate_shape.name()),
             ),
+            (
+                "StreetTree",
+                enum_value("TerrainPathStreetTree", self.street_tree.name()),
+            ),
+            ("StripBenches", Value::Bool(self.strip_benches)),
             ("CurbRamps", Value::Bool(self.curb_ramps)),
+            (
+                "BoardwalkRailing",
+                enum_value("TerrainPathBoardwalkRailing", self.railing.name()),
+            ),
+            ("RailingPostSpacing", Value::Number(self.railing_posts)),
+            ("PlankGap", Value::Number(self.plank_gap)),
             (
                 "BikeLanes",
                 enum_value("TerrainPathBikeLane", self.bike_lanes.name()),
@@ -311,6 +350,7 @@ impl RoadOptions {
             ),
             ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
+            ("TireWear", Value::Number(self.tire_wear)),
         ];
         // Two or more lanes each way are kept apart by a solid double
         // centre line, as an undivided road that wide is marked, not by
@@ -935,6 +975,9 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 junction_options(ui, options, row);
                 bike_options(ui, options, row);
             }
+            if options.kind.surface() == Surface::Planks {
+                boardwalk_options(ui, options, row);
+            }
             row(
                 ui,
                 tr("Follow the ground"),
@@ -975,7 +1018,108 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 options.wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
             }
             ui.end_row();
+            row(
+                ui,
+                tr("Tire wear"),
+                "TireWear",
+                tr(
+                    "How much of that wear is from tires: worn wheel paths down the lanes and \
+                     skid marks. 0% for none, 100% for a busy road.",
+                ),
+            );
+            let mut percent = (options.tire_wear * 100.0).round() as i32;
+            let own = (RoadOptions::of(options.kind).tire_wear * 100.0).round() as i32;
+            // As wide as Wear's box over it.
+            let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+            let changed = ui
+                .allocate_ui(size, |ui| {
+                    ui.set_max_width(COMPACT_BOX);
+                    axcenity_editor_kit::numeric::scrub(
+                        ui,
+                        "tire wear",
+                        &mut percent,
+                        0..=100,
+                        "%",
+                        Some(own),
+                    )
+                    .changed()
+                })
+                .inner;
+            if changed {
+                options.tire_wear = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+            }
+            ui.end_row();
         });
+}
+
+/// The rows for a boardwalk: its railing, its posts' spacing and the gap
+/// between its boards.
+fn boardwalk_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Edges"),
+        "BoardwalkRailing",
+        tr("What stands along each edge of the boardwalk."),
+    );
+    wrapped_in_cell(ui, |ui| {
+        for (kind, name, tip) in [
+            (Railing::None, tr("None"), tr("Bare edges.")),
+            (
+                Railing::Posts,
+                tr("Posts"),
+                tr("Low posts over a board on edge that stops wheels."),
+            ),
+            (
+                Railing::Railing,
+                tr("Railing"),
+                tr("A railing 1.07 m high: posts, a cap rail and two rails between."),
+            ),
+        ] {
+            ui.selectable_value(&mut options.railing, kind, name)
+                .tip(tip);
+        }
+    });
+    ui.end_row();
+    if options.railing != Railing::None {
+        row(
+            ui,
+            tr("Post spacing"),
+            "RailingPostSpacing",
+            tr("How far apart the posts stand. Each stretch starts and ends on a post."),
+        );
+        ui.horizontal(|ui| {
+            length_box(ui, &mut options.railing_posts, 2.0, 60.0);
+            real_size(ui, options.railing_posts);
+        });
+        ui.end_row();
+    }
+    row(
+        ui,
+        tr("Gap between boards"),
+        "PlankGap",
+        tr("How wide the gaps between the boards are. 0 for boards laid tight."),
+    );
+    // In millimetres: a gap is too small to read in units or metres.
+    let to_mm = |units: f64| (units * 350.0).round() as i32;
+    let mut mm = to_mm(options.plank_gap);
+    let own = to_mm(RoadOptions::of(options.kind).plank_gap);
+    // As wide as the length boxes over it.
+    let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(ui, "plank gap", &mut mm, 0..=100, " mm", Some(own))
+                .changed()
+        })
+        .inner;
+    if changed {
+        options.plank_gap = (f64::from(mm) / 350.0).clamp(0.0, 0.3);
+    }
+    ui.end_row();
 }
 
 /// Points across the panel's Wear box: about a length box's width.
@@ -1045,15 +1189,33 @@ fn walk_options(
             }
         });
         ui.end_row();
-        if options.verge_surface == VergeSurface::Pavers {
+        row(
+            ui,
+            tr("Trees"),
+            "TreeGrateSpacing",
+            tr(
+                "Street trees in the planting strip, this far apart (9 to 12 m is usual), \
+                kept clear of corners, curb ramps and street lights; in a paver strip each \
+                stands in a cast iron grate. 0 for none.",
+            ),
+        );
+        length_box(ui, &mut options.tree_grates, 0.0, 200.0);
+        ui.end_row();
+        if options.tree_grates > 0.0 {
             row(
                 ui,
-                tr("Tree grates"),
-                "TreeGrateSpacing",
-                tr("Cast iron tree grates in the paver strip, this far apart. 0 for none."),
+                tr("Tree kind"),
+                "StreetTree",
+                tr("The kind of street tree, grown young and limbed up over the sidewalk."),
             );
-            length_box(ui, &mut options.tree_grates, 0.0, 200.0);
+            ui.horizontal_wrapped(|ui| {
+                for kind in StreetTree::ALL {
+                    ui.selectable_value(&mut options.street_tree, kind, tr(kind.name()));
+                }
+            });
             ui.end_row();
+        }
+        if options.verge_surface == VergeSurface::Pavers {
             if options.tree_grates > 0.0 {
                 row(
                     ui,
@@ -1080,6 +1242,17 @@ fn walk_options(
                 });
                 ui.end_row();
             }
+            row(
+                ui,
+                tr("Benches"),
+                "StripBenches",
+                tr(
+                    "Benches in the paver strip, facing the sidewalk, between every few trees \
+                    (a strip 1.2 m or wider).",
+                ),
+            );
+            crate::widgets::toggle(ui, &mut options.strip_benches);
+            ui.end_row();
         }
     }
     if options.curbs {

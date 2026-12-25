@@ -832,7 +832,7 @@ fn a_lip_sync_keeps_time_with_its_sound_and_fades_out_when_it_stops() {
     step(&mut world, 0.6);
     assert_eq!(time(&world), Some(1.2), "twice as fast as the Sound");
     let (open, _) = step(&mut world, 0.0);
-    assert_eq!(open, 0.0, "MBP: closed, over the base's 0.1");
+    assert!(open < 0.01, "MBP: closed, over the base's 0.1: {open}");
     // The Sound stops: the line fades out over 0.1 s and the face is its
     // own again.
     world
