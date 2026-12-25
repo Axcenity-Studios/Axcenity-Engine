@@ -191,7 +191,7 @@ pub fn roof_ends(plan: &Plan, roof: &Roof) -> Vec<(Vec<Vec2>, Vec<bool>)> {
 /// Where `roof`'s handles stand in the Scene view (the editor's
 /// `roof_handles.rs`): the outlines it covers, the height its eaves' foot
 /// stands at over the plan's ground, and its highest point on the plan
-/// (none for a flat roof).
+/// (the middle of its ridge; none for a flat roof).
 pub struct Reach {
     pub outlines: Vec<Vec<Vec2>>,
     pub base: f32,
@@ -202,12 +202,20 @@ pub struct Reach {
 pub fn roof_reach(plan: &Plan, roof: &Roof) -> Reach {
     let outlines = Layout::of(plan).roof_outlines(plan, roof);
     let base = roof_base(plan, &outlines, roof);
+    // The middle of its highest points: a ridge's middle, not one end.
     let peak = (roof.shape != RoofShape::Flat)
         .then(|| {
-            roof_faces(plan, &outlines, roof)
+            let corners: Vec<Vec3> = roof_faces(plan, &outlines, roof)
                 .iter()
                 .flat_map(|face| face.corners)
-                .max_by(|a, b| a.y.total_cmp(&b.y))
+                .collect();
+            let top = corners.iter().map(|c| c.y).fold(f32::MIN, f32::max);
+            let highest: Vec<Vec3> = corners.into_iter().filter(|c| c.y > top - 0.01).collect();
+            let (low, high) = highest.iter().fold(
+                (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                |(low, high), &c| (low.min(c), high.max(c)),
+            );
+            (!highest.is_empty()).then(|| (low + high) / 2.0)
         })
         .flatten();
     Reach {

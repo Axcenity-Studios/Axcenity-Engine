@@ -107,14 +107,14 @@ pub(super) fn handles(plan: &Plan, roof: &Roof) -> Vec<(Handle, Vec3)> {
     if let Some(peak) = reach.peak {
         out.push((Handle::Peak, at(Vec2::new(peak.x, peak.z), peak.y + 0.4)));
         if let Some((_, middle)) = ridge_turn(plan, roof) {
-            out.push((Handle::Ridge, at(middle, peak.y + 1.5)));
+            out.push((Handle::Ridge, at(middle, peak.y + 3.5)));
         }
         if switches_ends(roof.shape) {
             for (o, (outline, _)) in roof_ends(plan, roof).iter().enumerate() {
                 let n = outline.len();
                 for edge in 0..n {
                     let middle = (outline[edge] + outline[(edge + 1) % n]) / 2.0;
-                    let inward = -outward(outline, edge) * 1.5;
+                    let inward = -outward(outline, edge) * 2.5;
                     out.push((
                         Handle::End { outline: o, edge },
                         at(middle + inward, reach.base + 1.2),
@@ -131,10 +131,13 @@ pub(super) fn handles(plan: &Plan, roof: &Roof) -> Vec<(Handle, Vec3)> {
             at(first[0] + out_of * (roof.overhang + RAISE_OUT), reach.base),
         ));
     }
+    // A drawn roof's sides have their own arrows in their middles, so its
+    // eaves' arrows stand a quarter of the way along.
+    let along = if roof.outline.is_empty() { 0.5 } else { 0.25 };
     for (o, outline) in reach.outlines.iter().enumerate() {
         let n = outline.len();
         for edge in 0..n {
-            let middle = (outline[edge] + outline[(edge + 1) % n]) / 2.0;
+            let middle = outline[edge].lerp(outline[(edge + 1) % n], along);
             let p = middle + outward(outline, edge) * roof.overhang.max(0.3);
             out.push((Handle::Overhang { outline: o, edge }, at(p, reach.base)));
         }
@@ -752,7 +755,7 @@ pub(super) fn paint(
     };
     let text = match (&input.roof_drag, picked == Some(handle)) {
         (Some(drag), _) if drag.now.is_some() => drag.now.clone().unwrap_or_default(),
-        (_, true) if !input.typed.is_empty() => format!("{}▏", input.typed),
+        (_, true) if !input.typed.is_empty() => format!("{}|", input.typed),
         (_, true) if handle != Handle::Ridge => {
             format!("{} (type a value, Enter)", value_text(plan, roof, handle))
         }
