@@ -12,12 +12,15 @@
 //!   its barriers and streetlights, on ground: slid a little along the
 //!   road to find some, left out where there's none.
 //! - On one side, the same whichever way the road was drawn
-//!   ([`side_of`]): roads joined end to end are taken as one, so their
-//!   poles stay on one side through the join; `UtilityPolesOtherSide`
-//!   puts them on the other.
+//!   ([`side_of`]): the north side of a road running east to west, the
+//!   east side of one running north to south, so a grid's streets agree
+//!   ([`favoured`], the one place that rule is). Roads joined end to end
+//!   are taken as one, so their poles stay on one side through the join;
+//!   `UtilityPolesOtherSide` puts them on the other.
 //! - A pole still where the road last stood it (its `RoadSpot` says
-//!   where) is moved to its spot's new place; one moved, turned or
-//!   changed since stays as it is. A spot the road has never stood a pole
+//!   where) is moved to its spot's new place; one moved or turned by
+//!   hand since goes with its spot too, keeping the same way off it and
+//!   the same turn against it ([`carry`]). A spot the road has never stood a pole
 //!   on gets one; one whose pole was deleted, or dragged out of the road,
 //!   stays empty (`PlacedPoles`). A pole whose spot is gone (a shorter
 //!   road) goes, unless it was moved by hand.
@@ -50,7 +53,7 @@ use crate::{add_instance, rotation_from_orientation};
 /// A span longer than this many of the road's pole spacings isn't
 /// strung: past a deleted pole the next one joins the one before only
 /// when it's this close.
-pub(crate) const LONGEST_SPAN: f64 = 2.2;
+pub const LONGEST_SPAN: f64 = 2.2;
 /// How near two roads' ends must be, in units, to be taken as one road
 /// for which side their poles stand on.
 const JOINED: f64 = 3.0;
@@ -64,9 +67,27 @@ const GROUND_ABOVE: f32 = 20.0;
 /// it.
 const RUN_REACH: f64 = 30.0;
 
-/// The way poles on one side favour, so that side is the same whichever
-/// way a road was drawn: the side whose outward way leans toward it.
-const FAVOURED: DVec3 = DVec3::new(0.6, 0.0, 0.8);
+/// The way a road running along `way` (level) has its poles, so the side
+/// is the same whichever way it was drawn: its north side when it runs
+/// more east to west than north to south, else its east side, so the
+/// streets of a grid agree (the road tools plan's rule; the world's north
+/// is Lighting's `NorthOffset` from -Z). The one place the rule is: to
+/// change it, change this.
+fn favoured(world: &World, way: DVec3) -> DVec3 {
+    let offset = world
+        .get(world.lighting())
+        .and_then(|lighting| lighting.property("NorthOffset"))
+        .and_then(Value::as_number)
+        .unwrap_or(0.0)
+        .to_radians();
+    let north = DVec3::new(offset.sin(), 0.0, -offset.cos());
+    let east = DVec3::new(offset.cos(), 0.0, offset.sin());
+    if way.dot(east).abs() >= way.dot(north).abs() {
+        north
+    } else {
+        east
+    }
+}
 
 /// What a road's separate poles are made from, besides its own settings:
 /// which StreetFixtures it holds and whether each joins its run, so
@@ -230,7 +251,7 @@ fn ground_at(
 
 /// Which side (0 right, 1 left, going from the Spline's first point) the
 /// separate poles of `road` stand on when they stand on one: the side
-/// favoured by [`FAVOURED`] for the roads joined end to end with it taken
+/// favoured by [`favoured`] for the roads joined end to end with it taken
 /// as one, or outside a ring, then the other one with
 /// `UtilityPolesOtherSide`.
 pub(crate) fn side_of(world: &World, road: InstanceId, props: &PropSettings) -> usize {
@@ -299,10 +320,7 @@ fn chain_side(world: &World, road: InstanceId) -> usize {
     let mut seen: HashSet<InstanceId> = HashSet::from([road]);
     for forward in [true, false] {
         let (mut at_road, mut flipped) = (road, false);
-        loop {
-            let Some(here) = ends.get(&at_road) else {
-                break;
-            };
+        while let Some(here) = ends.get(&at_road) {
             // The end walked out of: its last point going forward the way
             // it runs in the chain.
             let leaving = if forward != flipped { 1 } else { 0 };
@@ -350,8 +368,8 @@ fn chain_side(world: &World, road: InstanceId) -> usize {
     let length: f64 = line.windows(2).map(|p| p[0].distance(p[1])).sum();
     let chord = last - first;
     let right = |way: DVec3| DVec3::new(-way.z, 0.0, way.x);
-    let side_for_chain = if chord.length() > length * 0.25 {
-        let lean = right(chord.normalize()).dot(FAVOURED.normalize());
+    if chord.length() > length * 0.25 {
+        let lean = right(chord.normalize()).dot(favoured(world, chord));
         if lean.abs() > 1e-6 {
             usize::from(lean < 0.0)
         } else {
@@ -365,8 +383,7 @@ fn chain_side(world: &World, road: InstanceId) -> usize {
             .map(|p| right(p[1] - p[0]).dot((p[0] + p[1]) / 2.0 - middle))
             .sum();
         usize::from(outward < 0.0)
-    };
-    side_for_chain
+    }
 }
 
 /// Stands (or moves, or takes away) `road`'s separate utility poles as
@@ -479,8 +496,12 @@ pub(crate) fn stand(
             };
             let pole = match existing {
                 Some(pole) => {
-                    if record_of(world, pole).is_some_and(|was| was.untouched(world, pole)) {
-                        set_place(world, pole, &record, size);
+                    match record_of(world, pole) {
+                        Some(was) if was.untouched(world, pole) => {
+                            set_place(world, pole, &record, size);
+                        }
+                        Some(was) => carry(world, pole, &was, &record),
+                        None => {}
                     }
                     Some(pole)
                 }
@@ -636,6 +657,51 @@ fn set_place(world: &mut World, pole: InstanceId, record: &Record, size: DVec3) 
         vector3(DVec3::new(0.0, record.yaw, 0.0)),
     );
     set_if_changed(world, pole, "Size", vector3(size));
+    set_string(world, pole, "RoadSpot", record.text());
+}
+
+/// Moves the pole `pole`, moved by hand from where the road stood it
+/// (`was`), with its spot to where the road stands it now (`now`): the
+/// same way off it and turned the same against it, so it keeps where it
+/// was put beside the road as the road's reshaped. Its record becomes
+/// `now`; nothing changes while the spot stays put.
+fn carry(world: &mut World, pole: InstanceId, was: &Record, now: &Record) {
+    let still = was.position.distance(now.position) < 0.01 && (was.yaw - now.yaw).abs() < 0.01;
+    let place = world.get(pole).and_then(|instance| {
+        let v = |name| instance.property(name).and_then(Value::as_vector3);
+        Some((v("Position")?, v("Orientation")?))
+    });
+    let Some((position, orientation)) = place else {
+        return;
+    };
+    if !still {
+        let turn =
+            |yaw: f64| rotation_from_orientation(glam::Vec3::new(0.0, yaw as f32, 0.0)).as_dquat();
+        let by = turn(now.yaw) * turn(was.yaw).inverse();
+        let off =
+            DVec3::new(position.x.into(), position.y.into(), position.z.into()) - was.position;
+        let at = now.position + by * off;
+        let own =
+            rotation_from_orientation(glam::Vec3::new(orientation.x, orientation.y, orientation.z))
+                .as_dquat();
+        let turned = crate::orientation_from_rotation((by * own).as_quat());
+        let tidy3 = |v: DVec3| DVec3::new(tidy(v.x), tidy(v.y), tidy(v.z));
+        set_if_changed(world, pole, "Position", vector3(tidy3(at)));
+        set_if_changed(
+            world,
+            pole,
+            "Orientation",
+            vector3(tidy3(DVec3::new(
+                turned.x.into(),
+                turned.y.into(),
+                turned.z.into(),
+            ))),
+        );
+    }
+    let record = Record {
+        piece: was.piece.clone(),
+        ..now.clone()
+    };
     set_string(world, pole, "RoadSpot", record.text());
 }
 

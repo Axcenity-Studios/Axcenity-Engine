@@ -187,10 +187,21 @@ fn poles_stand_on_the_same_side_whichever_way_the_road_was_drawn() {
         assert!(!poles.is_empty());
         position(&world, poles[0]).z.signum()
     };
-    assert_eq!(
-        side(&[(-300.0, 0.0), (300.0, 0.0)]),
-        side(&[(300.0, 0.0), (-300.0, 0.0)])
-    );
+    // An east to west road has them on its north side (-Z), drawn
+    // either way.
+    assert_eq!(side(&[(-300.0, 0.0), (300.0, 0.0)]), -1.0);
+    assert_eq!(side(&[(300.0, 0.0), (-300.0, 0.0)]), -1.0);
+    // A north to south one on its east side (+X), so a grid agrees.
+    for points in [[(0.0, -300.0), (0.0, 300.0)], [(0.0, 300.0), (0.0, -300.0)]] {
+        let mut world = World::new();
+        plate(&mut world, 0.0, 0.0, 1000.0);
+        let road = road(&mut world, &points);
+        let mut generators = Generators::default();
+        update(&mut world, &mut generators);
+        let poles = poles(&world, road);
+        assert!(!poles.is_empty());
+        assert!(poles.iter().all(|&p| position(&world, p).x > 10.0));
+    }
     // Two roads joined end to end, drawn toward each other, as one road.
     let mut world = World::new();
     plate(&mut world, 0.0, 0.0, 1000.0);
@@ -229,7 +240,7 @@ fn a_pole_needs_ground_under_it() {
 }
 
 #[test]
-fn unmoved_poles_follow_the_road_and_moved_ones_stay() {
+fn poles_follow_the_road_and_moved_ones_keep_their_place_beside_it() {
     let mut world = World::new();
     plate(&mut world, 0.0, 0.0, 1000.0);
     let road = road(&mut world, &[(-300.0, 0.0), (300.0, 0.0)]);
@@ -268,10 +279,16 @@ fn unmoved_poles_follow_the_road_and_moved_ones_stay() {
         (after.z - before.z - 20.0).abs() < 0.01,
         "{before:?} -> {after:?}"
     );
+    // The moved one keeps where it was put beside the road: carried the
+    // same 20 with it, and left alone while the road is.
+    let carried = hand + DVec3::new(0.0, 0.0, 20.0);
     assert!(
-        position(&world, moved).distance(hand) < 0.01,
-        "the moved pole stays"
+        position(&world, moved).distance(carried) < 0.01,
+        "{:?}, not {carried:?}",
+        position(&world, moved)
     );
+    update(&mut world, &mut generators);
+    assert!(position(&world, moved).distance(carried) < 0.01);
     // Still in the run.
     let all = along_x(&world, road);
     assert_eq!(all.len(), 5);
