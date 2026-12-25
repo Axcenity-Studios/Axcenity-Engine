@@ -17,7 +17,7 @@ use super::super::*;
 use crate::building::{Swept, TexturePlace};
 
 /// Units in a millimetre.
-const MM: f32 = 1.0 / 350.0;
+pub(super) const MM: f32 = 1.0 / 350.0;
 
 /// The cap rail on top: 120 mm across and 32 mm thick, its top a little
 /// crowned to shed rain.
@@ -47,6 +47,13 @@ pub(super) const INTO_RAIL: f32 = 3.0 * MM;
 const EASE: f64 = (3.0 * MM) as f64;
 /// Corners of a rounded edge, from one side to the next.
 const ARC: usize = 3;
+/// Corners of a post's or baluster's eased (or round) corner: a round
+/// section has four times this many sides.
+const RING_ARC: usize = 6;
+/// Bands meeting at less than about 40° are shaded smooth across.
+const SMOOTH_COS: f32 = 0.766;
+/// [`EASE`] in units, for sections.
+const EASE_F: f32 = 3.0 * MM;
 /// The units one copy of a texture covers, as the sweeps' default.
 const TILE: f32 = 8.0;
 
@@ -87,7 +94,7 @@ pub(super) fn bottom_rail_profile() -> Vec<DVec2> {
 /// `corners` (anticlockwise, each with how round it's eased) as an
 /// outline, each corner with a radius cut round on an arc of [`ARC`]
 /// stretches.
-fn rounded(corners: &[(DVec2, f64)]) -> Vec<DVec2> {
+pub(super) fn rounded(corners: &[(DVec2, f64)]) -> Vec<DVec2> {
     let n = corners.len();
     let mut out = Vec::with_capacity(n * (ARC + 1));
     for i in 0..n {
@@ -123,16 +130,17 @@ fn rounded(corners: &[(DVec2, f64)]) -> Vec<DVec2> {
 /// eased by `ease`: its points anticlockwise seen from above (X, Z), each
 /// with the way it faces out.
 fn ring(half: f32, ease: f32) -> Vec<(Vec2, Vec2)> {
-    let ease = ease.min(half * 0.5);
+    // Eased as far as `half`, it's round.
+    let ease = ease.min(half);
     let inner = half - ease;
-    let mut out = Vec::with_capacity(4 * (ARC + 1));
+    let mut out = Vec::with_capacity(4 * (RING_ARC + 1));
     for corner in 0..4 {
         let start = corner as f32 * FRAC_PI_2;
         // The corners at (+,+), (-,+), (-,-), (+,-) going round, each arc
         // a quarter turn from facing +X (or +Z, ...) to the next side.
         let middle = Vec2::from_angle(start + std::f32::consts::FRAC_PI_4) * inner * 2f32.sqrt();
-        for k in 0..=ARC {
-            let a = start + FRAC_PI_2 * k as f32 / ARC as f32;
+        for k in 0..=RING_ARC {
+            let a = start + FRAC_PI_2 * k as f32 / RING_ARC as f32;
             let facing = Vec2::from_angle(a);
             out.push((middle + facing * ease, facing));
         }
@@ -141,33 +149,34 @@ fn ring(half: f32, ease: f32) -> Vec<(Vec2, Vec2)> {
 }
 
 /// A square post standing on `0` (its foot) with its top at `top`, as a
-/// list of (half across, height) from foot to top: a base trim, the
-/// post, a collar under its cap and a cap bevelled up to a low point.
-fn post_section(half: f32, top: f32) -> Vec<(f32, f32)> {
+/// list of (half across, height, how round its corners are) from foot
+/// to top: a base trim, the post, a collar under its cap and a cap
+/// bevelled up to a low point.
+pub(super) fn post_section(half: f32, top: f32) -> Vec<(f32, f32, f32)> {
     let base = (half + BASE_OUT, (90.0 * MM).min(top * 0.2));
     let collar = half + 9.0 * MM;
     let cap = half + 21.0 * MM;
     let cap_from = top - 75.0 * MM;
     vec![
-        (base.0, 0.0),
-        (base.0, base.1),
-        (half, base.1 + 12.0 * MM),
-        (half, cap_from - 30.0 * MM),
-        (collar, cap_from - 18.0 * MM),
-        (collar, cap_from),
-        (cap, cap_from),
-        (cap, cap_from + 28.0 * MM),
-        (half * 0.45, top),
+        (base.0, 0.0, EASE_F),
+        (base.0, base.1, EASE_F),
+        (half, base.1 + 12.0 * MM, EASE_F),
+        (half, cap_from - 30.0 * MM, EASE_F),
+        (collar, cap_from - 18.0 * MM, EASE_F),
+        (collar, cap_from, EASE_F),
+        (cap, cap_from, EASE_F),
+        (cap, cap_from + 28.0 * MM, EASE_F),
+        (half * 0.45, top, EASE_F),
     ]
 }
 
-/// The body of a square, eased post `half` across each way and `top`
-/// tall, standing on its foot at the origin: each step of its section a
-/// band of its own (sharp where the section turns, round at the eased
-/// corners), closed top and bottom. Its texture runs U up it and V round
-/// it, as a sweep's runs along and round its path.
-fn post_body(half: f32, top: f32) -> Body {
-    let section = post_section(half, top);
+/// The body of an upright solid standing on its foot at the origin, its
+/// `section` (half across, height, how round, from foot to top; see
+/// [`post_section`]): each step of its section a band of its own (sharp
+/// where the section turns, round at the eased corners), closed top and
+/// bottom. Its texture runs U up it and V round it, as a sweep's runs
+/// along and round its path.
+pub(super) fn upright_body(section: &[(f32, f32, f32)]) -> Body {
     let mut body = Body::default();
     let push = |body: &mut Body, p: Vec3, n: Vec3, uv: Vec2| {
         body.indices.push(body.positions.len() as u32);
@@ -177,7 +186,7 @@ fn post_body(half: f32, top: f32) -> Body {
     };
     let rings: Vec<Vec<(Vec2, Vec2)>> = section
         .iter()
-        .map(|&(h, _)| ring(h, (3.0 * MM).min(h)))
+        .map(|&(h, _, ease)| ring(h, ease.min(h)))
         .collect();
     // Each point's way round the ring, for its V.
     let round = |ring: &[(Vec2, Vec2)]| {
@@ -187,18 +196,33 @@ fn post_body(half: f32, top: f32) -> Body {
         }
         along
     };
+    // How each band leans: facing out (x) and up or down (y).
+    let leans: Vec<Vec2> = section
+        .windows(2)
+        .map(|w| Vec2::new(w[1].1 - w[0].1, -(w[1].0 - w[0].0)).normalize_or_zero())
+        .collect();
+    // Where two bands meet at a gentle bend (a turned curve), shaded
+    // smooth across it; at a sharp one (a step, a cap's edge), sharp.
+    let smooth = |a: Vec2, b: Vec2| {
+        if a.dot(b) > SMOOTH_COS {
+            (a + b).normalize_or_zero()
+        } else {
+            a
+        }
+    };
     for k in 0..section.len() - 1 {
-        let ((r0, y0), (r1, y1)) = (section[k], section[k + 1]);
+        let ((_, y0, _), (_, y1, _)) = (section[k], section[k + 1]);
         let (low, high) = (&rings[k], &rings[k + 1]);
-        // Facing out and up or down as the band leans.
-        let lean = Vec2::new(y1 - y0, -(r1 - r0)).normalize_or_zero();
+        let lean = leans[k];
+        let lean0 = k.checked_sub(1).map_or(lean, |b| smooth(lean, leans[b]));
+        let lean1 = leans.get(k + 1).map_or(lean, |&a| smooth(lean, a));
         let (round0, round1) = (round(low), round(high));
         let m = low.len();
         for j in 0..m {
             let j1 = (j + 1) % m;
             let corner =
                 |ring: &[(Vec2, Vec2)], i: usize, y: f32| Vec3::new(ring[i].0.x, y, ring[i].0.y);
-            let normal = |i: usize| {
+            let normal = |i: usize, lean: Vec2| {
                 let f = low[i].1;
                 Vec3::new(f.x * lean.x, lean.y, f.y * lean.x).normalize_or_zero()
             };
@@ -214,22 +238,22 @@ fn post_body(half: f32, top: f32) -> Body {
             let quad = [
                 (
                     corner(low, j, y0),
-                    normal(j),
+                    normal(j, lean0),
                     Vec2::new(y0, v(&round0, j, false)),
                 ),
                 (
                     corner(high, j, y1),
-                    normal(j),
+                    normal(j, lean1),
                     Vec2::new(y1, v(&round1, j, false)),
                 ),
                 (
                     corner(high, j1, y1),
-                    normal(j1),
+                    normal(j1, lean1),
                     Vec2::new(y1, v(&round1, j1, wraps)),
                 ),
                 (
                     corner(low, j1, y0),
-                    normal(j1),
+                    normal(j1, lean0),
                     Vec2::new(y0, v(&round0, j1, wraps)),
                 ),
             ];
@@ -270,34 +294,16 @@ fn post_body(half: f32, top: f32) -> Body {
     body
 }
 
-/// A post `half` across each way standing on `foot` with its top at
-/// `top` (a height), drawn as `look` says, square to `facing` on the
-/// plan: a swept-style solid when `look` is a plain part, else a box.
-pub(super) fn post(
-    at: Vec2,
-    (foot, top): (f32, f32),
-    half: f32,
-    facing: Vec2,
-    look: &Look,
-) -> Block {
-    let rotation = turn(facing.try_normalize().unwrap_or(Vec2::X));
-    let tall = (top - foot).max(0.05);
-    let Look::Part {
-        material,
-        color,
-        variant,
-        ..
-    } = look
-    else {
-        return Block {
-            name: "Post",
-            center: Vec3::new(at.x, foot + tall / 2.0, at.y),
-            rotation,
-            size: Vec3::new(half * 2.0, tall, half * 2.0),
-            look: look.clone(),
-        };
-    };
-    let mut body = post_body(half, tall);
+/// An upright solid of `section` (see [`upright_body`]) drawn in
+/// `material`, `color` and `variant`: its look, with its body round its
+/// box's middle, that middle (from its foot) and its size.
+pub(super) fn upright_solid(
+    section: &[(f32, f32, f32)],
+    material: Material,
+    color: Color3,
+    variant: Option<String>,
+) -> (Look, Vec3, Vec3) {
+    let mut body = upright_body(section);
     // Round the middle of its box, as a MeshPart's model is.
     let (low, high) = body.positions.iter().fold(
         (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
@@ -314,19 +320,139 @@ pub(super) fn post(
             Vec3::new(0.0, high.y - middle.y, 0.0),
         ],
         closed: false,
-        material: *material,
-        color: tone(*color, at, 0),
-        variant: variant.clone(),
+        material,
+        color,
+        variant,
         transparency: 0.0,
     };
+    // A material file's grain runs up its maps (V), but this body lays V
+    // round it: turn them to run up it (as `sweeps::swept` does a rail's).
+    if swept.variant.is_some() {
+        for uv in &mut swept.body.uvs {
+            *uv = [uv[1], -uv[0]];
+        }
+    }
     grain_along(&mut swept);
+    (
+        Look::Swept(Arc::new(swept)),
+        middle,
+        (high - low).max(Vec3::splat(0.01)),
+    )
+}
+
+/// A post of `section` (from its foot up: see [`upright_body`])
+/// standing at `at` on `foot`, drawn as `look` says, square to `facing`
+/// on the plan: a solid when `look` is a plain part, else a box.
+pub(super) fn post(
+    at: Vec2,
+    foot: f32,
+    section: &[(f32, f32, f32)],
+    facing: Vec2,
+    look: &Look,
+) -> Block {
+    let rotation = turn(facing.try_normalize().unwrap_or(Vec2::X));
+    let tall = section.last().map_or(0.0, |s| s.1).max(0.05);
+    let Look::Part {
+        material,
+        color,
+        variant,
+        ..
+    } = look
+    else {
+        // As wide as the middle of its shaft.
+        let half = section.get(section.len() / 2).map_or(0.1, |s| s.0);
+        return Block {
+            name: "Post",
+            center: Vec3::new(at.x, foot + tall / 2.0, at.y),
+            rotation,
+            size: Vec3::new(half * 2.0, tall, half * 2.0),
+            look: look.clone(),
+        };
+    };
+    let (look, middle, size) =
+        upright_solid(section, *material, tone(*color, at, 0), variant.clone());
     Block {
         name: "Post",
         center: Vec3::new(at.x, foot, at.y) + middle,
         rotation,
-        size: (high - low).max(Vec3::splat(0.01)),
-        look: Look::Swept(Arc::new(swept)),
+        size,
+        look,
     }
+}
+
+/// A flat panel (a glass pane) through `corners` (a four-sided outline,
+/// going round), `thick` thick square to it, drawn as `look`: a solid
+/// with a flat face each side and an edge all round, or a box when
+/// `look` isn't a plain part.
+pub(super) fn panel(
+    name: &'static str,
+    corners: [Vec3; 4],
+    thick: f32,
+    look: &Look,
+) -> Option<Block> {
+    let Look::Part {
+        material,
+        color,
+        transparency,
+        variant,
+        ..
+    } = look
+    else {
+        return None;
+    };
+    let normal = (corners[1] - corners[0])
+        .cross(corners[3] - corners[0])
+        .try_normalize()?;
+    let half = normal * thick / 2.0;
+    let front: Vec<Vec3> = corners.iter().map(|&c| c + half).collect();
+    let back: Vec<Vec3> = corners.iter().map(|&c| c - half).collect();
+    let mut body = Body::default();
+    let quad = |body: &mut Body, q: [Vec3; 4]| {
+        let n = (q[1] - q[0]).cross(q[3] - q[0]).normalize_or_zero();
+        let (u, v) = (
+            (q[1] - q[0]).normalize_or_zero(),
+            n.cross((q[1] - q[0]).normalize_or_zero()),
+        );
+        for i in [0, 1, 2, 0, 2, 3] {
+            let p = q[i];
+            body.indices.push(body.positions.len() as u32);
+            body.positions.push(p.into());
+            body.normals.push(n.into());
+            body.uvs
+                .push([(p - q[0]).dot(u) / TILE, (p - q[0]).dot(v) / TILE]);
+        }
+    };
+    quad(&mut body, [front[0], front[1], front[2], front[3]]);
+    quad(&mut body, [back[3], back[2], back[1], back[0]]);
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        quad(&mut body, [back[i], back[j], front[j], front[i]]);
+    }
+    body.pieces
+        .push(front.iter().chain(&back).map(|&p| p.into()).collect());
+    let (low, high) = body.positions.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(low, high), &p| (low.min(p.into()), high.max(p.into())),
+    );
+    let middle = (low + high) / 2.0;
+    let around = |p: &mut [f32; 3]| *p = (Vec3::from(*p) - middle).into();
+    body.positions.iter_mut().for_each(around);
+    body.pieces.iter_mut().flatten().for_each(around);
+    Some(Block {
+        name,
+        center: middle,
+        rotation: Quat::IDENTITY,
+        size: (high - low).max(Vec3::splat(0.01)),
+        look: Look::Swept(Arc::new(Swept {
+            body,
+            path: vec![corners[0] - middle, corners[1] - middle],
+            closed: false,
+            material: *material,
+            color: *color,
+            variant: variant.clone(),
+            transparency: *transparency,
+        })),
+    })
 }
 
 /// `color` a little lighter or darker, warmer or cooler, for the piece at
@@ -392,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_post_is_a_closed_solid_with_its_cap_wider_than_it() {
-        let body = post_body(0.2, 3.3);
+        let body = upright_body(&post_section(0.2, 3.3));
         assert!(body.volume() > 0.0, "{}", body.volume());
         let widest = |from: f32, to: f32| {
             body.positions

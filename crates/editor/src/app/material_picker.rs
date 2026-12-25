@@ -98,6 +98,9 @@ pub(crate) struct MaterialShelf {
     searches: HashMap<String, String>,
     /// The prototype grids' colour family shown.
     prototype_palette: usize,
+    /// What the world it was read from (by its versions) is drawn in, most
+    /// used first.
+    in_world: Option<((u64, u64), Vec<PickedMaterial>)>,
 }
 
 impl MaterialShelf {
@@ -106,6 +109,24 @@ impl MaterialShelf {
         self.recent.retain(|old| old != pick);
         self.recent.insert(0, pick.clone());
         self.recent.truncate(RECENT);
+    }
+
+    /// What `world` is drawn in, most used first (then by name): parts,
+    /// floor plan items and paint layers with a material of their own.
+    pub(crate) fn in_world(&mut self, world: &axcenity_core::World) -> &[PickedMaterial] {
+        let versions = (world.structure_version(), world.revision_version());
+        if self.in_world.as_ref().is_none_or(|(at, _)| *at != versions) {
+            let mut counts: HashMap<PickedMaterial, usize> = HashMap::new();
+            for (_, pick) in super::material_reach::materials_kept(world) {
+                *counts.entry(pick).or_default() += 1;
+            }
+            let mut used: Vec<(PickedMaterial, usize)> = counts.into_iter().collect();
+            used.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.name().cmp(&b.0.name())));
+            self.in_world = Some((versions, used.into_iter().map(|(pick, _)| pick).collect()));
+        }
+        self.in_world
+            .as_ref()
+            .map_or(&[], |(_, used)| used.as_slice())
     }
 
     /// Adds `pick` to Favorites, or takes it out.
@@ -147,6 +168,8 @@ struct Tile {
 /// The picker's groups of tiles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
+    /// What the world already uses (SketchUp's In Model), first.
+    InWorld,
     BuiltIn,
     Library(Shelf),
     WallFinishes,
@@ -170,6 +193,7 @@ impl Group {
 
     fn title(self) -> &'static str {
         match self {
+            Group::InWorld => tr("In this world"),
             Group::BuiltIn => tr("Built-in"),
             Group::Library(shelf) => shelf.title(),
             Group::WallFinishes => tr("Wall finishes"),
@@ -476,6 +500,8 @@ fn tiles(app: &mut EditorApp, ctx: &egui::Context, group: Group, budget: &mut u3
             })
             .collect(),
         Group::Project => file_tiles(app, ctx),
+        // Made from the other groups' tiles (`in_world_tiles`).
+        Group::InWorld => Vec::new(),
         Group::Prototype => {
             let palette = app.material_shelf.prototype_palette;
             (1..=prototype::COUNT)
@@ -542,6 +568,38 @@ fn file_of(kind: &TileKind) -> Option<String> {
     }
 }
 
+/// The tiles of what the world uses (`used`), each as its tile in
+/// `groups` shows it (its picture and name), picking it as it is.
+fn in_world_tiles(
+    ctx: &egui::Context,
+    used: &[PickedMaterial],
+    groups: &[(Group, Vec<Tile>)],
+) -> Vec<Tile> {
+    let files: &[Tile] = groups
+        .iter()
+        .find(|(group, _)| *group == Group::Project)
+        .map_or(&[], |(_, tiles)| tiles.as_slice());
+    used.iter()
+        .filter_map(|pick| {
+            let path = match pick {
+                PickedMaterial::File(path) => Some(path),
+                PickedMaterial::BuiltIn(_) => None,
+            };
+            let shown = groups.iter().flat_map(|(_, tiles)| tiles).find(|tile| {
+                tile.kind == TileKind::Ready(pick.clone())
+                    || path.is_some_and(|path| file_of(&tile.kind).as_ref() == Some(path))
+            });
+            match shown {
+                Some(tile) => Some(Tile {
+                    kind: TileKind::Ready(pick.clone()),
+                    ..tile.clone()
+                }),
+                None => tile_of(ctx, pick, files),
+            }
+        })
+        .collect()
+}
+
 /// What a click in the picker asked for.
 enum Clicked {
     Tile(TileKind),
@@ -590,10 +648,13 @@ impl EditorApp {
             .searches
             .insert(id_salt.to_owned(), search.clone());
         let mut budget = 2;
-        let groups: Vec<(Group, Vec<Tile>)> = Group::ALL
+        let mut groups: Vec<(Group, Vec<Tile>)> = Group::ALL
             .into_iter()
             .map(|group| (group, tiles(self, &ctx, group, &mut budget)))
             .collect();
+        let used = self.material_shelf.in_world(&self.world).to_vec();
+        let in_world = in_world_tiles(&ctx, &used, &groups);
+        groups.insert(0, (Group::InWorld, in_world));
         let files: &[Tile] = groups
             .iter()
             .find(|(group, _)| *group == Group::Project)
