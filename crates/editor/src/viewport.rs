@@ -1913,14 +1913,15 @@ impl Viewport {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         // Ctrl+Alt+left-drag draws a selection box while editing, before
-        // anything else can take the press.
-        let (box_taken, boxed) =
-            if editing && brush.is_none() && picking.is_none() && cube_hit.is_none() {
-                self.box_select_input(ui, &response, &screen, world, &lights)
-            } else {
-                self.box_drag = None;
-                (false, None)
-            };
+        // anything else can take the press, with the Draw Road tool on too
+        // (Paul 2026-12-25: a box didn't pick up roads while drawing them).
+        let boxes = picking.is_none() || road_width.is_some();
+        let (box_taken, boxed) = if editing && brush.is_none() && boxes && cube_hit.is_none() {
+            self.box_select_input(ui, &response, &screen, world, overlays)
+        } else {
+            self.box_drag = None;
+            (false, None)
+        };
         // Plugin handles take a press on them while editing, before anything else.
         let (plugin_handle, handle_taken) =
             if editing && brush.is_none() && picking.is_none() && !plugin_button && !box_taken {
@@ -2669,9 +2670,13 @@ impl Viewport {
             } else {
                 0.0
             };
-            let action = self
-                .road_tool
-                .input(ui, &response, &screen, world, step, drawing);
+            // A selection box has the left button: no road point.
+            let action = if box_taken {
+                None
+            } else {
+                self.road_tool
+                    .input(ui, &response, &screen, world, step, drawing)
+            };
             road::paint(&ui.painter_at(rect), &screen, &self.road_tool, &drawing);
             action
         } else {
