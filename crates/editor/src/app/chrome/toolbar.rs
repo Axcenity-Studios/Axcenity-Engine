@@ -743,6 +743,11 @@ impl EditorApp {
     /// The ribbon buttons for `tools`. Clicking one picks it.
     pub(super) fn tool_buttons(&mut self, ui: &mut egui::Ui, tools: &[Tool]) {
         for tool in tools {
+            // Lighting is a menu of lights to place, not a panel.
+            if *tool == Tool::Lighting {
+                self.lighting_menu(ui);
+                continue;
+            }
             let key = tool.key();
             let hover = match key {
                 Some(key) if *tool == Tool::Select => format!("Select tool ({})", key.name()),

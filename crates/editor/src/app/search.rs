@@ -772,7 +772,7 @@ fn tool_description(tool: Tool) -> String {
         Tool::Paint => tr_key("Click parts to paint them the picked color."),
         Tool::Material => tr_key("Click parts to give them the picked material."),
         Tool::Anchor => tr_key("Click parts to anchor them in place, or free them."),
-        Tool::Lighting => tr_key("Click parts to add or change the light in them."),
+        Tool::Lighting => tr_key("Click in the Scene view to place a light."),
         Tool::Emission => tr_key("Click parts to make them glow."),
         Tool::Angular => tr_key("Place copies of a part at an angle around a point."),
     };

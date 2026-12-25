@@ -2272,8 +2272,13 @@ pub struct Cone {
     /// The way the beam points. Doesn't need to be normalized.
     pub direction: Vec3,
     /// The full width of the beam, in degrees, from 1 to 179. The edge
-    /// fades over the outer fifth of it.
+    /// fades over the outer `softness` of it.
     pub angle_degrees: f32,
+    /// How much of the beam's half angle, from its edge in, it fades over:
+    /// 0 a hard edge, 1 fading all the way from its middle. A SpotLight's
+    /// `ConeSoftness`; 0.2 (the outer fifth) is how every beam faded before
+    /// there was a choice. The inner edge is the editor's inner cone.
+    pub softness: f32,
     /// `Some` if the beam casts shadows (a SpotLight's `Shadows`). Only the
     /// nearest few to the camera do, as the graphics settings allow.
     pub shadows: Option<SpotShadows>,

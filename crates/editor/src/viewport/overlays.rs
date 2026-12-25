@@ -102,9 +102,12 @@ pub(super) fn light_at(
 }
 
 pub(super) fn light_color(marker: &LightMarker) -> egui::Color32 {
+    // A warm or cool temperature can take a channel past 1: scaled down
+    // together, so the hue shows.
+    let top = marker.color.into_iter().fold(1.0_f32, f32::max);
     let [r, g, b] = marker
         .color
-        .map(|channel| (channel.clamp(0.0, 1.0) * 255.0) as u8);
+        .map(|channel| ((channel / top).clamp(0.0, 1.0) * 255.0) as u8);
     egui::Color32::from_rgb(r, g, b)
 }
 

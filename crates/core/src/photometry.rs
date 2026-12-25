@@ -137,6 +137,84 @@ pub fn sun_light(lighting: &Instance) -> f64 {
     }
 }
 
+/// The color temperature that leaves a lamp's `Color` as it is: a lamp's
+/// default `Temperature`, so worlds saved before lamps had one look the same.
+pub const NEUTRAL_KELVIN: f64 = 6500.0;
+
+/// The warmest and coolest color temperatures a lamp takes, in kelvin:
+/// about a match flame to a clear blue sky. Others are held to these.
+pub const KELVIN_RANGE: [f64; 2] = [1000.0, 20000.0];
+
+/// The linear RGB a black body at `kelvin` glows, at a luminance of 1
+/// (from Kim et al.'s cubic fit of the Planckian locus in CIE xy, then XYZ
+/// to linear sRGB), before it's made relative to [`NEUTRAL_KELVIN`].
+fn black_body(kelvin: f64) -> [f64; 3] {
+    let t = kelvin.clamp(1667.0, 25000.0);
+    let (t2, t3) = (t * t, t * t * t);
+    let x = if t <= 4000.0 {
+        -0.266_123_9e9 / t3 - 0.234_358_9e6 / t2 + 0.877_695_6e3 / t + 0.179_910
+    } else {
+        -3.025_846_9e9 / t3 + 2.107_037_9e6 / t2 + 0.222_634_7e3 / t + 0.240_390
+    };
+    let (x2, x3) = (x * x, x * x * x);
+    let y = if t <= 2222.0 {
+        -1.106_381_4 * x3 - 1.348_110_20 * x2 + 2.185_558_32 * x - 0.202_196_83
+    } else if t <= 4000.0 {
+        -0.954_947_6 * x3 - 1.374_185_93 * x2 + 2.091_370_15 * x - 0.167_488_67
+    } else {
+        3.081_758_0 * x3 - 5.873_386_70 * x2 + 3.751_129_97 * x - 0.370_014_83
+    };
+    let (big_x, big_y, big_z) = (x / y, 1.0, (1.0 - x - y) / y);
+    [
+        3.2406 * big_x - 1.5372 * big_y - 0.4986 * big_z,
+        -0.9689 * big_x + 1.8758 * big_y + 0.0415 * big_z,
+        0.0557 * big_x - 0.2040 * big_y + 1.0570 * big_z,
+    ]
+}
+
+/// What a lamp's color temperature multiplies its `Color` by, in linear
+/// RGB: exactly white at [`NEUTRAL_KELVIN`], orange toward 1000 K and blue
+/// toward 20000 K, each at the same luminance, so turning the temperature
+/// changes a lamp's tint and not how bright it is. Below 1667 K (where the
+/// fit ends) the red of 1667 K deepens toward 1000 K. A temperature that
+/// isn't a number is neutral.
+pub fn temperature_tint(kelvin: f64) -> [f64; 3] {
+    if !kelvin.is_finite() {
+        return [1.0; 3];
+    }
+    let kelvin = kelvin.clamp(KELVIN_RANGE[0], KELVIN_RANGE[1]);
+    let neutral = black_body(NEUTRAL_KELVIN);
+    let raw = black_body(kelvin);
+    let mut tint: [f64; 3] = std::array::from_fn(|i| (raw[i] / neutral[i]).max(0.0));
+    if kelvin < 1667.0 {
+        // Past the fit: fade green and blue out toward 1000 K.
+        let fade = ((kelvin - 1000.0) / 667.0).clamp(0.0, 1.0);
+        tint[1] *= 0.5 + 0.5 * fade;
+        tint[2] *= fade;
+    }
+    let luminance = 0.2126 * tint[0] + 0.7152 * tint[1] + 0.0722 * tint[2];
+    if luminance > 0.0 {
+        tint.map(|channel| channel / luminance)
+    } else {
+        [1.0; 3]
+    }
+}
+
+/// The color a lamp gives off: its `Color` tinted by its `Temperature`
+/// ([`temperature_tint`]; none for a lamp saved before it had one).
+pub fn lamp_color(lamp: &Instance) -> Option<crate::Color3> {
+    let color = lamp.property("Color").and_then(Value::as_color3)?;
+    let tint = lamp
+        .property("Temperature")
+        .and_then(Value::as_number)
+        .map_or([1.0; 3], temperature_tint);
+    Some(crate::Color3::new(
+        color.r * tint[0] as f32,
+        color.g * tint[1] as f32,
+        color.b * tint[2] as f32,
+    ))
+}
+
 #[cfg(test)]
 #[path = "photometry_tests.rs"]
 mod tests;

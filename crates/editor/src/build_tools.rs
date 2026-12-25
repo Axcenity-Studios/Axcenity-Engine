@@ -15,8 +15,9 @@
 //! - **Anchor**: switch `Anchored` for the selection (Enter toggles, as in
 //!   F3X). Whether parts collide is in Properties, and the Create tab's
 //!   Collision Groups.
-//! - **Lighting**: add, change or remove a PointLight, SpotLight or
-//!   RectLight in each selected part.
+//! - **Lighting**: no panel. The ribbon's Lighting menu picks a Point, Spot
+//!   or Rect light to place with a click in the Scene view (`app/lights.rs`),
+//!   or adds one to (or takes them out of) each selected part.
 //! - **Emission**: a glow of any color (`EmissiveColor` and `Emission`),
 //!   and particles: add a ParticleEmitter set up as one of the built-in
 //!   types, remove them, or see a burst.
@@ -43,6 +44,9 @@ pub struct BuildSettings {
     /// The Paint tool's color.
     pub paint_color: Color3,
     pub angular: AngularSettings,
+    /// The kind of light the Lighting tool places: picked in the ribbon's
+    /// Lighting menu.
+    pub light: ClassName,
 }
 
 impl Default for BuildSettings {
@@ -50,6 +54,7 @@ impl Default for BuildSettings {
         Self {
             paint_color: Color3::new(0.64, 0.64, 0.64),
             angular: AngularSettings::default(),
+            light: ClassName::PointLight,
         }
     }
 }
@@ -66,12 +71,6 @@ pub enum ToolAction {
     AddLight(ClassName),
     /// Take out the lights of this class in the selected parts.
     RemoveLights(ClassName),
-    /// Set a property of every light of this class in the selected parts.
-    SetLight {
-        class: ClassName,
-        property: &'static str,
-        value: Value,
-    },
     /// Place the Angular tool's copies of the last selected part.
     Extend,
     /// Put a ParticleEmitter set up as `kind` in each selected part.
@@ -124,17 +123,6 @@ impl PanelScene<'_> {
             .filter_map(|&id| self.world.get(id)?.property(property)?.as_bool())
             .collect();
         (values.iter().filter(|on| **on).count(), values.len())
-    }
-
-    /// The first light of `class` in any of the parts.
-    fn light(&self, class: ClassName) -> Option<&axcenity_core::Instance> {
-        self.parts.iter().find_map(|&part| {
-            self.world.get(part)?.children().iter().find_map(|&child| {
-                self.world
-                    .get(child)
-                    .filter(|instance| instance.class() == class)
-            })
-        })
     }
 }
 
@@ -224,13 +212,8 @@ pub fn panel(
             ),
             &mut actions,
         ),
-        Tool::Lighting => {
-            light(ui, scene, ClassName::PointLight, &mut actions);
-            ui.separator();
-            light(ui, scene, ClassName::SpotLight, &mut actions);
-            ui.separator();
-            light(ui, scene, ClassName::RectLight, &mut actions);
-        }
+        // Places lights from the ribbon's Lighting menu: no panel.
+        Tool::Lighting => {}
         Tool::Emission => emission(ui, scene, &mut actions),
         Tool::Angular => angular(ui, scene, &mut settings.angular, &mut actions),
     }
@@ -851,76 +834,6 @@ fn switch(
         }
     });
     ui.weak(tr("Enter switches them all."));
-}
-
-fn light(ui: &mut egui::Ui, scene: &PanelScene, class: ClassName, actions: &mut Vec<ToolAction>) {
-    let icon = theme::class_icon(class);
-    let Some(light) = scene.light(class) else {
-        ui.horizontal(|ui| {
-            ui.label(theme::with_icon(icon, class.as_str()));
-            if ui
-                .add_enabled(!scene.parts.is_empty(), egui::Button::new(tr("Add")))
-                .on_hover_text(tr_args(
-                    "Put a {class} in each selected part.",
-                    &[("class", &class)],
-                ))
-                .on_disabled_hover_text(tr("Select parts to light."))
-                .clicked()
-            {
-                actions.push(ToolAction::AddLight(class));
-            }
-        });
-        return;
-    };
-    ui.horizontal(|ui| {
-        ui.label(theme::with_icon(icon, class.as_str()));
-        if ui.button(tr("Add to all")).clicked() {
-            actions.push(ToolAction::AddLight(class));
-        }
-        if ui
-            .button(theme::with_icon(icons::TRASH, tr("Remove")))
-            .clicked()
-        {
-            actions.push(ToolAction::RemoveLights(class));
-        }
-    });
-    let number = |name| light.property(name).and_then(Value::as_number);
-    let mut set = |property, value| {
-        actions.push(ToolAction::SetLight {
-            class,
-            property,
-            value,
-        })
-    };
-    egui::Grid::new(("light tool", class.as_str()))
-        .num_columns(2)
-        .spacing([8.0, 4.0])
-        .show(ui, |ui| {
-            if let Some(color) = light.property("Color").and_then(Value::as_color3) {
-                ui.label(tr("Color"));
-                let mut bytes = to_bytes(color);
-                if crate::color_palette::edit_srgb(ui, &mut bytes).changed() {
-                    set("Color", Value::Color3(from_bytes(bytes)));
-                }
-                ui.end_row();
-            }
-            for (property, range) in [
-                ("Brightness", 0.0..=10.0),
-                ("Range", 0.0..=60.0),
-                ("Angle", 1.0..=179.0),
-                ("Width", 0.0..=40.0),
-                ("Height", 0.0..=40.0),
-            ] {
-                let Some(mut value) = number(property) else {
-                    continue;
-                };
-                ui.label(property);
-                if numeric::slider(ui, property, &mut value, range, "").changed() {
-                    set(property, Value::Number(value));
-                }
-                ui.end_row();
-            }
-        });
 }
 
 fn emission(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction>) {

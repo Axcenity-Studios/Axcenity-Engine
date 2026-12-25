@@ -75,6 +75,8 @@ pub mod guide_tool;
 mod headset;
 mod input;
 mod legend;
+mod light_handles;
+mod light_place;
 pub mod measure;
 mod move_overlay;
 mod overlays;
@@ -94,6 +96,8 @@ pub mod typed_line;
 pub mod underlay;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
+pub use light_handles::{LightAim, LightEdit};
+pub use light_place::{LightDrop, placement as light_placement};
 pub use plugin_handles::HandleMove;
 mod view_cube;
 mod view_mode;
@@ -281,6 +285,13 @@ pub struct ViewportOutput {
     pub plugin_mouse: Option<axcenity_plugins::MouseInput>,
     /// A plugin handle the user dragged (`plugin:CreateHandle`).
     pub plugin_handle: Option<HandleMove>,
+    /// A handle on the selected light dragged (its reach, cone, size).
+    pub light_edit: Option<LightEdit>,
+    /// With the Lighting tool on, where a click asked for a light.
+    pub light_drop: Option<LightDrop>,
+    /// The selected light was asked to point at a spot (its right-click
+    /// menu's Point at Here).
+    pub light_aim: Option<LightAim>,
     /// What drawing the scene took, for the Profiler.
     pub render: Option<RenderCost>,
     /// Materials whose surface shaders didn't compile, each once, for the
@@ -506,6 +517,9 @@ pub struct ViewportScene<'a> {
     /// The Measure tool, when it's on: like the Constraint tool, the left
     /// button puts points instead of selecting or dragging.
     pub measure: Option<measure::MeasureView<'a>>,
+    /// The Lighting tool, when it's placing a light of this class: the
+    /// left button puts one where it's clicked (`light_place.rs`).
+    pub light_place: Option<axcenity_core::ClassName>,
     /// Whether the Pull tool is on: the left button pulls faces.
     pub pull: bool,
     /// The face tool on, if one is: the left button offsets or picks faces.
@@ -741,22 +755,20 @@ pub fn movable_parts(
 /// How big a free-standing light's or emitter's box is for the handles.
 const FREE_POSE_SIZE: f32 = 1.0;
 
-/// Where a light or ParticleEmitter that stands free is, as a pose for
-/// the handles. `None` for anything else, or one inside a part (it moves
-/// with its part).
+/// Where a light or ParticleEmitter that stands free (or a light that
+/// keeps its own place on its part) is, as a pose for the handles. `None`
+/// for anything else, or one sitting on its part (it moves with its part).
 pub fn free_pose(world: &World, id: InstanceId) -> Option<Pose> {
     let instance = world.get(id)?;
     if !instance.class().can_stand_free() {
         return None;
     }
-    match axcenity_scene::mount_of(world, instance)? {
-        axcenity_scene::Mount::Free { position, rotation } => Some(Pose {
-            position,
-            rotation,
-            size: Vec3::splat(FREE_POSE_SIZE),
-        }),
-        axcenity_scene::Mount::Part { .. } => None,
-    }
+    let (position, rotation) = axcenity_scene::mount_of(world, instance)?.own_pose()?;
+    Some(Pose {
+        position,
+        rotation,
+        size: Vec3::splat(FREE_POSE_SIZE),
+    })
 }
 
 /// Whether the Scene view draws the editor's icons for lights, cameras
@@ -1012,6 +1024,17 @@ pub struct Viewport {
     spline_press: bool,
     /// A plugin's handle being dragged.
     handle_drag: Option<plugin_handles::HandleDrag>,
+    /// The selected light's handle being dragged, and the one under the
+    /// mouse (`light_handles.rs`).
+    light_handle_drag: Option<light_handles::LightHandleDrag>,
+    light_handle_hover: Option<light_handles::LightHandle>,
+    /// The hovered handle's number, where it was drawn last frame (a click
+    /// on it types it), and the one being typed.
+    light_handle_label: Option<(light_handles::LightHandle, egui::Rect)>,
+    light_handle_typing: Option<light_handles::LightTyping>,
+    /// Where a right click on the Scene view asked the selected spot or
+    /// rect light to point, while its menu is open.
+    light_aim_at: Option<LightAim>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
     /// Drawings laid under floor plans to trace over, as the app last
@@ -1099,8 +1122,10 @@ impl Viewport {
         let spawned = std::thread::Builder::new()
             .name("viewport renderer".to_owned())
             .spawn(move || {
-                let mut renderer = TextureRenderer::new(&device, &queue, 640, 360);
-                renderer.set_graphics(&graphics);
+                // Made with its settings from the start, so its pipelines
+                // are built once, not again by a `set_graphics`.
+                let renderer =
+                    TextureRenderer::with_graphics(&device, &queue, (640, 360), graphics);
                 let _ = sender.send(renderer);
             });
         if spawned.is_ok() {
@@ -1182,6 +1207,11 @@ impl Viewport {
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
+            light_handle_drag: None,
+            light_handle_hover: None,
+            light_handle_label: None,
+            light_handle_typing: None,
+            light_aim_at: None,
             plan: floor_plan::PlanInput::default(),
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
@@ -1641,6 +1671,7 @@ impl Viewport {
             terrain_brush,
             constraint_pick,
             measure: measuring,
+            light_place,
             pull: pulling,
             face_tool: face_tool_kind,
             guide_tool: guide_tool_kind,
@@ -1682,6 +1713,10 @@ impl Viewport {
         let road_width =
             road_width.filter(|_| tool.is_some() && !game_playing && picking.is_none());
         let picking = picking.or(road_width.map(|_| None));
+        // And the Lighting tool, which places lights.
+        let light_place =
+            light_place.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(light_place.map(|_| None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -1893,10 +1928,11 @@ impl Viewport {
         };
         // Only lights whose icon is on screen can be clicked, but a light
         // just off screen can still shine into view. Only those standing
-        // free have an icon: one in a part is picked and moved by its part.
+        // free (or keeping their own place on a part) have an icon: one
+        // sitting on a part is picked and moved by its part.
         let lights: Vec<(LightMarker, egui::Pos2)> = markers
             .iter()
-            .filter(|marker| marker.part.is_none())
+            .filter(|marker| marker.part.is_none() || marker.offset)
             .filter_map(|marker| {
                 let at = screen.point(marker.position)?;
                 rect.contains(at).then(|| (marker.clone(), at))
@@ -1930,6 +1966,38 @@ impl Viewport {
                 self.handle_drag = None;
                 (None, false)
             };
+        // So do the selected light's handles: its reach, cone and size.
+        // Shown with the Lighting tool on too, so a light just placed can be
+        // pulled at once; a press on a handle doesn't place another.
+        let light_handles = if editing
+            && brush.is_none()
+            && (picking.is_none() || light_place.is_some())
+            && !plugin_button
+            && !box_taken
+            && !handle_taken
+        {
+            light_handles::selected_handles(
+                world,
+                &markers,
+                selection,
+                self.camera.forward(),
+                &screen,
+            )
+        } else {
+            Vec::new()
+        };
+        let (mut light_edit, light_taken) = if light_handles.is_empty() {
+            self.light_handle_drag = None;
+            self.light_handle_hover = None;
+            self.light_handle_label = None;
+            self.light_handle_typing = None;
+            (None, false)
+        } else {
+            self.light_handle_input(ui, &response, &screen, &light_handles)
+        };
+        let light_busy =
+            light_taken || self.light_handle_hover.is_some() || self.light_handle_typing.is_some();
+        let handle_taken = handle_taken || light_taken;
         // The Floor Plan tools take the left button while a plan is edited,
         // but for a Sketch drawing tool, New Sketch or Pull, which work on
         // its walls and floors.
@@ -2302,6 +2370,17 @@ impl Viewport {
             }
         }
         paint_lights(ui, rect, &lights, selected, pointer);
+        if !light_handles.is_empty() {
+            self.light_handle_label = light_handles::paint(
+                &painter,
+                &screen,
+                rect,
+                &markers,
+                &light_handles,
+                (self.light_handle_hover, self.light_handle_drag),
+                self.camera.forward(),
+            );
+        }
         crate::constraints::paint(
             &ui.painter_at(rect),
             &screen,
@@ -2606,6 +2685,7 @@ impl Viewport {
         let surface = match measuring {
             Some(_) => None,
             None if pulling
+                || light_place.is_some()
                 || face_tool_kind.is_some()
                 || guide_tool_kind.is_some()
                 || road_width.is_some() =>
@@ -2616,6 +2696,9 @@ impl Viewport {
                 self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
             }),
         };
+        let light_drop = light_place
+            .filter(|_| !light_busy)
+            .and_then(|class| self.light_place_input(ui, &response, rect, &screen, world, class));
         let measure = measuring.and_then(|view| {
             self.measure_input(ui, &response, rect, &screen, world, (view, snap.points))
         });
@@ -2681,6 +2764,15 @@ impl Viewport {
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
+        if let Some(typed) = self.light_typing_box(ui, &light_handles) {
+            light_edit = Some(typed);
+        }
+        let light_aim = if editing {
+            self.light_aim_menu(&response, &screen, world, &markers, selection)
+        } else {
+            self.light_aim_at = None;
+            None
+        };
         ViewportOutput {
             clicked,
             activated,
@@ -2708,6 +2800,9 @@ impl Viewport {
             sketch,
             plugin_mouse,
             plugin_handle,
+            light_edit,
+            light_drop,
+            light_aim,
             render: Some(render),
             shader_errors,
             wind,

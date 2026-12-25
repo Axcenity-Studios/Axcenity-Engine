@@ -82,6 +82,7 @@ mod input_settings;
 mod layers;
 mod layouts;
 mod levels;
+mod lights;
 mod lip_sync;
 mod luau_checks;
 mod material_dropper;
@@ -106,9 +107,9 @@ mod organize;
 mod overlaps;
 mod panorama;
 mod people_history;
+mod phases;
 mod photo_match;
 mod plan_tool_icons;
-mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -157,15 +158,15 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
-mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_materials;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
+mod ribbon_pictures;
 mod road_panel;
 mod road_pictures;
-mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
@@ -2863,6 +2864,18 @@ impl EditorApp {
             self.drag_plugin_handle(moved);
             ctx.request_repaint();
         }
+        if let Some(edit) = output.light_edit.take() {
+            self.drag_light_handle(edit);
+            ctx.request_repaint();
+        }
+        if let Some(drop) = output.light_drop.take() {
+            self.place_light(drop);
+            ctx.request_repaint();
+        }
+        if let Some(aim) = output.light_aim.take() {
+            self.aim_light(aim);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();
@@ -3139,10 +3152,6 @@ mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
-mod phases_tests;
-#[cfg(test)]
-mod photo_match_tests;
-#[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
 mod mover_tests;
@@ -3168,6 +3177,10 @@ mod organize_tests;
 mod palette_tests;
 #[cfg(test)]
 mod panel_gallery;
+#[cfg(test)]
+mod phases_tests;
+#[cfg(test)]
+mod photo_match_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]

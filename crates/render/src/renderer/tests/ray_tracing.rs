@@ -1567,6 +1567,7 @@ mod lamp_shadows {
                     cone: Some(crate::Cone {
                         direction: toward,
                         angle_degrees: 90.0,
+                        softness: 0.2,
                         shadows: Some(crate::SpotShadows { near: 0.0 }),
                     }),
                     point_shadows: None,

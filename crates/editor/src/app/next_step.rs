@@ -308,9 +308,8 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
         Tool::Anchor => {
             tr("Click Anchor or Unanchor in the panel, or press Enter to switch them all.")
         }
-        Tool::Lighting if none => tr("Click a part to give it a light."),
         Tool::Lighting => {
-            tr("Add a PointLight, SpotLight or RectLight to the selected parts in the panel.")
+            tr("Click where the light should go, then drag its handles. Escape puts the tool down.")
         }
         Tool::Emission if none => tr("Click a part to make it glow."),
         Tool::Emission => tr("Set the glow's color and strength in the panel."),
