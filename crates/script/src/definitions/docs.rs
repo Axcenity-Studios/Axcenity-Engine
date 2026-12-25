@@ -4610,6 +4610,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "LineMarkings",
+        "Changes to its painted lines one by one, over the whole line or a stretch of it, over what CenterLine, LanesEachWay and EdgeLines paint. Changes are separated by `;`, each `Line [from-to]: [Style] [Color] [Wear N]`: Line is `Center`, `LaneR1`, `LaneL1`... (between lanes, counted out from the middle, right and left as the road runs from its Spline's first point) or `EdgeR`/`EdgeL`; from and to are places along the Spline (1.5 is half way from its second point to its third), `to` may be `end` (the road's end), and without them it is the whole line; Style is `None`, `Dashed` (passing allowed), `Solid`, `DoubleSolid` (no passing), `SolidDashed` (traffic on the right may pass) or `DashedSolid`; Color is `Yellow`, `White` or `#RRGGBB`; Wear 0 to 1 fades the paint and, from about 0.35, chips it. What a change leaves out stays as it was, and a later change wins where two overlap. For example `Center 1-2.5: DoubleSolid; EdgeL: None`. Empty by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "EdgeLines",
         "If true, a solid white line runs along each edge of a paved road, half a unit in from it (or from its gutter). False by default.",
     ),
