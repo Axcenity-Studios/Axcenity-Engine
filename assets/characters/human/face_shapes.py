@@ -219,6 +219,11 @@ UPPER_LID_RELAX = 12
 #: smiles beside Paul's (2026-12-24): his lower lids are "raised and
 #: puffed", ours flat.
 LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.002, 0.0155, 0.004
+#: And the fold under that roll (metres in, how far from the eyeball's
+#: middle, how wide): Paul's smiling lower lids push up in a soft curve with
+#: a fold under them, where ours rose as a flat band (the coordinator
+#: beside his Happy, 2026-12-25).
+LID_FOLD, LID_FOLD_AT, LID_FOLD_WIDTH = 0.0012, 0.0185, 0.0015
 #: How far the brow's inner end goes toward the nose as it lowers (in,
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0015, -0.0004, 0.0]), 0.011
@@ -666,7 +671,8 @@ def sculpted(body, human, model):
     amount = below * front * inside * corners * left
     out["lower_lid"] = turn_about(rest, eye, np.array([1.0, 0.0, 0.0]), -LID_TURN * amount)
     roll = below * front * corners * left * np.exp(-((reach - LID_PUFF_AT) / LID_PUFF_WIDTH) ** 2)
-    out["lower_lid"] += relaxed(body, (LID_PUFF * roll)[:, None] * body.normals, 3)
+    fold = below * front * corners * left * np.exp(-((reach - LID_FOLD_AT) / LID_FOLD_WIDTH) ** 2)
+    out["lower_lid"] += relaxed(body, (LID_PUFF * roll - LID_FOLD * fold)[:, None] * body.normals, 3)
     out["upper_lid"] = relaxed(body, turn_about(rest, eye, X, -upper_lid_turn(rest, eye, radius)), UPPER_LID_RELAX)
     # The cheek: up, forward and a little out round its middle below the
     # outer eye, fading out above the mouth's corner and into the lid.
