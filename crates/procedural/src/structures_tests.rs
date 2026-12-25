@@ -276,7 +276,14 @@ fn a_girder_bridge_spans_the_valley_on_piers_between_two_abutments() {
 #[test]
 fn every_bridge_kind_lays_its_own_structure() {
     for (kind, expect) in [
-        ("Girder", &["BridgeGirders", "BridgePiers"][..]),
+        (
+            "Girder",
+            &["BridgeGirders", "BridgePiers", "BridgeBearings"][..],
+        ),
+        (
+            "SteelGirder",
+            &["SteelGirders", "BridgePiers", "BridgeBearings"],
+        ),
         ("Viaduct", &["BridgeGirders", "BridgePiers"]),
         ("Arch", &["BridgeArches", "ArchRings", "StoneParapets"]),
         ("Truss", &["BridgeTruss"]),
@@ -293,6 +300,24 @@ fn every_bridge_kind_lays_its_own_structure() {
         for name in expect.iter().chain(&["BridgeAbutments"]) {
             named(&pieces, name);
         }
+        // Cast concrete and weathering steel are drawn photographed; the
+        // rest keeps its plain material.
+        for piece in &pieces {
+            let look = if piece.name == "SteelGirders" {
+                structures::WEATHERING_STEEL_MATERIAL
+            } else if piece.material == axcenity_core::Material::Concrete
+                && piece.name.starts_with("Bridge")
+            {
+                structures::BRIDGE_CONCRETE_MATERIAL
+            } else {
+                ""
+            };
+            assert_eq!(piece.variant, look, "{kind} {}", piece.name);
+        }
+        assert_eq!(
+            named(&pieces, "BridgeAbutments").variant,
+            structures::BRIDGE_CONCRETE_MATERIAL
+        );
         // Each is closed (its faces face out) and collides.
         for piece in &pieces {
             assert!(piece.body.volume() > 0.0, "{kind} {}", piece.name);
@@ -309,6 +334,34 @@ fn every_bridge_kind_lays_its_own_structure() {
             let foot = points(walls).map(|p| p.y).fold(f64::MAX, f64::min);
             assert!(foot < 0.0, "{foot}");
             assert!(!names_of(&pieces).contains(&"BridgeDeck"));
+        }
+        if kind == "Girder" || kind == "SteelGirder" {
+            // Girders as deep as real ones for their span (1.4 to 1.8 m
+            // concrete, 1.2 to 3 m steel), the deck on them, on bearing
+            // pads over the piers' caps; the piers stand on pedestals down
+            // into the valley floor.
+            let name = if kind == "Girder" {
+                "BridgeGirders"
+            } else {
+                "SteelGirders"
+            };
+            let girders = named(&pieces, name);
+            let (low, high) = points(girders)
+                .filter(|p| p.x.abs() < 20.0)
+                .fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+            let deep = (high - low) * 0.35;
+            let (least, most) = if kind == "Girder" {
+                (1.3, 1.9)
+            } else {
+                (1.1, 3.1)
+            };
+            assert!(deep > least && deep < most, "{kind} {deep} m");
+            let pads = named(&pieces, "BridgeBearings");
+            let pad_top = points(pads).map(|p| p.y).fold(f64::MIN, f64::max);
+            assert!((pad_top - low).abs() < 0.05, "{pad_top} {low}");
+            let piers = named(&pieces, "BridgePiers");
+            let foot = points(piers).map(|p| p.y).fold(f64::MAX, f64::min);
+            assert!(foot < 0.0, "{foot}");
         }
         if kind == "Suspension" {
             // Its cables go into anchorages on the ground past each end of

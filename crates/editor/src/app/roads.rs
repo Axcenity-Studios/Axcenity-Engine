@@ -504,6 +504,117 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
     }
 }
 
+/// A bridge's photographed looks (`assets/roads/textures/README.md`):
+/// each material file in a project, its maps by the path they're written
+/// to, and the metres its photo covers.
+type BridgeLook = (&'static str, [(&'static str, &'static [u8]); 3], f32);
+
+const BRIDGE_LOOKS: [BridgeLook; 2] = [
+    (
+        axcenity_procedural::structures::BRIDGE_CONCRETE_MATERIAL,
+        [
+            (
+                "assets/roads/textures/bridge_concrete_color.jpg",
+                include_bytes!("../../../../assets/roads/textures/bridge_concrete_color.jpg"),
+            ),
+            (
+                "assets/roads/textures/bridge_concrete_normal.jpg",
+                include_bytes!("../../../../assets/roads/textures/bridge_concrete_normal.jpg"),
+            ),
+            (
+                "assets/roads/textures/bridge_concrete_rough_ao.jpg",
+                include_bytes!("../../../../assets/roads/textures/bridge_concrete_rough_ao.jpg"),
+            ),
+        ],
+        // Its form panels come out the size of plywood sheets (1.2 m
+        // wide), its tie holes about 0.6 m apart.
+        4.9,
+    ),
+    (
+        axcenity_procedural::structures::WEATHERING_STEEL_MATERIAL,
+        [
+            (
+                "assets/roads/textures/weathering_steel_color.jpg",
+                include_bytes!("../../../../assets/roads/textures/weathering_steel_color.jpg"),
+            ),
+            (
+                "assets/roads/textures/weathering_steel_normal.jpg",
+                include_bytes!("../../../../assets/roads/textures/weathering_steel_normal.jpg"),
+            ),
+            (
+                "assets/roads/textures/weathering_steel_rough_ao.jpg",
+                include_bytes!("../../../../assets/roads/textures/weathering_steel_rough_ao.jpg"),
+            ),
+        ],
+        2.2,
+    ),
+];
+
+/// A bridge look's material file: its photo covering `metres` on a
+/// structure's texture coordinates
+/// ([`TEXTURE_UNITS`](axcenity_procedural::structures::TEXTURE_UNITS) a
+/// copy), its repeats hidden.
+fn bridge_material(maps: &[(&str, &[u8]); 3], metres: f32) -> axcenity_assets::MaterialFile {
+    let units = metres / 0.35;
+    let structure = axcenity_procedural::structures::TEXTURE_UNITS as f32;
+    // `photographed_material` fits a photo to a road's 8 units a copy.
+    photographed_material(maps, units * 8.0 / structure, None)
+}
+
+impl EditorApp {
+    /// Writes a bridge's photographed concrete and weathering steel
+    /// ([`BRIDGE_LOOKS`]) into the project once a road lays a piece drawn
+    /// with it, where they aren't there (a project's own edit is kept).
+    /// Until then the pieces keep their plain material. Run after the
+    /// generators; each looked for on disk once a project.
+    pub(super) fn install_used_bridge_looks(&mut self) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        static DONE: std::sync::Mutex<Vec<(std::path::PathBuf, &str)>> =
+            std::sync::Mutex::new(Vec::new());
+        let mut done = DONE.lock().unwrap_or_else(|p| p.into_inner());
+        let wanted: Vec<&BridgeLook> = BRIDGE_LOOKS
+            .iter()
+            .filter(|(file, ..)| !done.iter().any(|(p, f)| *p == project && f == file))
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let used: Vec<String> = self
+            .world
+            .all_below(self.world.workspace(), |class| {
+                class == ClassName::TerrainPath
+            })
+            .into_iter()
+            .filter_map(|path| self.world.get(path))
+            .flat_map(|path| path.children().to_vec())
+            .filter_map(|child| self.world.get(child))
+            .filter_map(|child| child.property("MaterialVariant").and_then(Value::as_str))
+            .map(str::to_owned)
+            .collect();
+        for (file, maps, metres) in wanted {
+            if !used.iter().any(|u| u == file) {
+                continue;
+            }
+            match write_photographed(&project, maps, file, &bridge_material(maps, *metres)) {
+                Ok(()) => {
+                    // Read again: the pieces asked for it before it was there.
+                    self.assets.forget(file);
+                    done.push((project.clone(), file));
+                }
+                Err(err) => {
+                    self.output.error(tr_args(
+                        "Could not write a bridge's pictures: {err}",
+                        &[("err", &err)],
+                    ));
+                    done.push((project.clone(), file));
+                }
+            }
+        }
+    }
+}
+
 impl EditorApp {
     /// The material file's path in the open project of the photographed
     /// surface `surface` (asphalt, cobblestones), written there the first
