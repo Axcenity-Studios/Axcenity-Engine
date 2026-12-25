@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Trains** (`core` `ClassName::Train`, `Enum.TrainDirection`; `procedural` `rail/stock.rs`, `rail/stock/*`, `rail/train.rs`; `script` `runtime/frame.rs`; `editor` Insert ▸ Train, properties layout): trains stage R8. A regional two-car unit modeled at real size beside photos of a real one (shape only, a made-up livery), and a Train generator that puts its cars on the nearest railway track and, in a game, runs them between the ends of the line, stopping at the station. **Decision:** where a train is comes from the seconds since it set off on the shared signal clock (`Departed`), not from physics or a script, so every device shows it in the same place with nothing sent each frame, and its cars are never saved. Riding it and its doors opening are later work. `docs/architecture/splines.md`.

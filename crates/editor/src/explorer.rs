@@ -2188,6 +2188,12 @@ pub fn insert_hint(what: Insertable) -> String {
              or folding barricade, a solar hazard beacon or a rumble strip in Device, and give \
              drums and barricades flashing or steady warning lights."
         }
+        Insertable::Train => {
+            "Insert a Train in front of the camera, on the railway selected or the nearest \
+             one. Press Play and it runs along the railway, stops at each station and turns \
+             back at each end of the line. Set its Speed, Stop time and Direction; more \
+             cars and a start delay are under More options."
+        }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \
              the terrain. Scatter rules keep off it; Apply flattens and paints the ground \

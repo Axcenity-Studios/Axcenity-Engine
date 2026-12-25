@@ -39,6 +39,8 @@ impl EditorApp {
             // Traffic signals cycle while editing too; their Light is left
             // as set, since it's saved.
             generators.run_signals(world, axcenity_procedural::signal_clock(), false);
+            // Trains stand where they were put until Play.
+            generators.run_trains(world, axcenity_procedural::signal_clock(), false, false);
             problems
         });
         // Before anything new is drawn, so it finds its material files.
@@ -160,6 +162,7 @@ impl EditorApp {
                     | ClassName::PedestrianSignal
                     | ClassName::SignalCabinet
                     | ClassName::WorkZoneDevice
+                    | ClassName::Train
             )
         {
             return;

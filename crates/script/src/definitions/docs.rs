@@ -5384,6 +5384,51 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its post and head are solid; its lamps and push button never are.",
     ),
     (
+        ClassName::Train,
+        "Position",
+        "Where it was put, in units: it stands on the railway's track nearest here (on a double track, the nearer track), with its middle level with this point, and sets off from here in a game.",
+    ),
+    (
+        ClassName::Train,
+        "Speed",
+        "Its top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 100 by default.",
+    ),
+    (
+        ClassName::Train,
+        "StopTime",
+        "Seconds it waits at the station, and at each end of the line before it turns back. 30 by default.",
+    ),
+    (
+        ClassName::Train,
+        "Direction",
+        "Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.",
+    ),
+    (
+        ClassName::Train,
+        "Railway",
+        "The TerrainPath it runs on. Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
+        ClassName::Train,
+        "Cars",
+        "How many cars, 1 to 8: a cab at each end, the cars between without. 2 by default.",
+    ),
+    (
+        ClassName::Train,
+        "StartDelay",
+        "Seconds it waits, standing where it was put, before it sets off. 0 by default.",
+    ),
+    (
+        ClassName::Train,
+        "CanCollide",
+        "Whether its cars block characters and parts.",
+    ),
+    (
+        ClassName::Train,
+        "Departed",
+        "When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.",
+    ),
+    (
         ClassName::SignalCabinet,
         "Position",
         "The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).",
@@ -10979,6 +11024,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::WorkZoneDevice => {
             "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
+        }
+        ClassName::Train => {
+            "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …) are made again whenever its settings or a railway change and are never saved."
         }
         ClassName::StreetFixture => {
             "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."

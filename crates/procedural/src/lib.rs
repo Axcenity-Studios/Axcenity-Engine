@@ -212,6 +212,8 @@ pub struct Generators {
     doors: doors::Doors,
     /// Every TrafficSignal's lamps (`signals`).
     signals: signals::Signals,
+    /// Every Train's cars (`rail::train`).
+    trains: rail::train::Trains,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -235,6 +237,7 @@ impl Generators {
     /// a model that can't be loaded, once each time it's made.
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
         self.signals.use_assets(assets);
+        self.trains.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -255,6 +258,7 @@ impl Generators {
             }
             self.doors.forget(id);
             self.signals.forget(id);
+            self.trains.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -301,6 +305,13 @@ impl Generators {
                 }
                 None if class == ClassName::StreetFixture => {
                     street_kit::standing::inputs(world, id, &mut hasher)
+                }
+                // A train stands on whichever railway is nearest, so it's
+                // made again when any of them changes.
+                None if class == ClassName::Train => {
+                    rail::train::inputs(world, id, &mut hasher);
+                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
+                    roads.hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -373,6 +384,7 @@ impl Generators {
                     signals::work_zone::make_device(world, assets, id, &mut self.signals)
                 }
                 ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
+                ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -415,6 +427,16 @@ impl Generators {
         self.signals.run(world, now, report);
     }
 
+    /// Puts each Train's cars where they are `now` (seconds of the clock
+    /// every device shares, as for [`Generators::run_signals`]), after
+    /// [`Generators::update`]. With `playing` (in a game) each runs, and
+    /// with `leads` (on the device running the game) a train that hasn't
+    /// yet set off sets off now; while editing, each stands where it was
+    /// put.
+    pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
+        self.trains.run(world, now, playing, leads);
+    }
+
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its
     /// own, if one ever does: when to draw again while editing.
     pub fn next_signal_change(&self, world: &World, now: f64) -> Option<f64> {
@@ -443,6 +465,9 @@ impl Drop for Generators {
         if let Some(assets) = &self.assets {
             for lens in self.signals.models() {
                 assets.forget(lens);
+            }
+            for car in self.trains.models() {
+                assets.forget(car);
             }
             for made in self.made.values() {
                 forget(assets, &made.models);

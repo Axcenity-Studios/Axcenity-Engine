@@ -745,6 +745,13 @@ pub enum ClassName {
     /// lights that flash. Its `Position` is the ground under its middle;
     /// its front, toward traffic, looks along -Z.
     WorkZoneDevice,
+    /// A train on a railway (a TerrainPath with a Track surface): a
+    /// regional diesel unit of `Cars` cars standing on the track nearest
+    /// its `Position`. In a game it sets off along the railway at `Speed`,
+    /// stops at each station's platforms for `StopTime` seconds and turns
+    /// back at each end of the line; every device shows it in the same
+    /// place. Its cars are made again whenever it changes and never saved.
+    Train,
 }
 
 impl ClassName {
@@ -958,6 +965,7 @@ impl ClassName {
         ClassName::PedestrianSignal,
         ClassName::SignalCabinet,
         ClassName::WorkZoneDevice,
+        ClassName::Train,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1156,6 +1164,7 @@ impl ClassName {
             ClassName::TrafficSignal => "TrafficSignal",
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
+            ClassName::Train => "Train",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
         }
     }
@@ -4956,6 +4965,31 @@ impl ClassName {
                 ("Reflectivity", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::Train => vec![
+                // Where it was put: it stands on the railway's track
+                // nearest here, and sets off from here in a game.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its top speed, km/h, kept to the railway's LineSpeed
+                // where that's lower.
+                ("Speed", Value::Number(100.0)),
+                // Seconds it waits at each station, and at each end of the
+                // line before it turns back.
+                ("StopTime", Value::Number(30.0)),
+                // Forward sets off toward the railway's last point,
+                // Backward toward its first.
+                ("Direction", enum_item("TrainDirection", "Forward")),
+                // The TerrainPath it runs on; None takes the railway
+                // nearest its Position.
+                ("Railway", Value::Instance(None)),
+                // How many cars: a cab at each end, the rest between.
+                ("Cars", Value::Number(2.0)),
+                // Seconds it lets go by before it sets off.
+                ("StartDelay", Value::Number(0.0)),
+                ("CanCollide", Value::Bool(true)),
+                // When it set off, seconds of the clock every device
+                // shares (set by the game as it starts; 0 while editing).
+                ("Departed", Value::Number(0.0)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -6013,6 +6047,7 @@ impl ClassName {
             | ClassName::PedestrianSignal
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
+            | ClassName::Train
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
