@@ -366,6 +366,11 @@ impl WaterCache {
 /// flooded (units): it isn't drawn.
 const FLOODED_OVER: f32 = 0.01;
 
+/// How far over a flood's level painted water may be and still meet it
+/// as one surface where they touch (units): a river coming down to a lake.
+/// Higher, it ends at its own edge, as a pond above the sea does.
+const FLOOD_JOIN: f32 = 0.5;
+
 /// Adds the terrain's water to `items`: the flood over each chunk whose
 /// ground dips below its level, and the painted water that shows.
 pub(crate) fn draw(
@@ -513,21 +518,48 @@ impl PaintedWater {
             }
             Some(level)
         };
-        // At sample corner (gx, gz), average the water levels of up to 4
-        // adjacent painted cells so differing stroke levels join smoothly, and
-        // compute an edge mask (0.0 at exposed unpainted borders, 1.0 inside or
-        // where terrain rises to meet the water).
-        let corner_info = |gx: usize, gz: usize, fallback_level: f32| -> (f32, f32) {
-            let mut sum = 0.0f32;
-            let mut count = 0u32;
-            for dz in [-1isize, 0] {
-                for dx in [-1isize, 0] {
-                    if let Some(lvl) = cell_water(gx as isize + dx, gz as isize + dz) {
-                        sum += lvl;
-                        count += 1;
-                    }
-                }
+        // Whether the flood stands over cell (`cx`, `cz`): it's drawn there.
+        let flooded = |cx: isize, cz: isize| -> bool {
+            let Some(flood) = flood else {
+                return false;
+            };
+            if cx < 0 || cz < 0 || (cx as usize) >= max_cell_x || (cz as usize) >= max_cell_z {
+                return false;
             }
+            let (x, z) = (cx as usize, cz as usize);
+            [(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)]
+                .iter()
+                .any(|&(x, z)| ground(x, z) < flood)
+        };
+        // The levels round sample corner (gx, gz), summed, and how many: its
+        // up to 4 painted cells', so differing stroke levels join smoothly.
+        // Where painted water comes down to the flood (a river reaching a
+        // lake), the flooded cells beside it count at the flood's level, so
+        // the two meet as one surface rather than the painted edge fading
+        // out over the flood in a seam.
+        let corner_levels = |gx: usize, gz: usize| -> (f32, u32) {
+            let around = [(-1isize, -1isize), (0, -1), (-1, 0), (0, 0)]
+                .map(|(dx, dz)| (gx as isize + dx, gz as isize + dz));
+            let painted = around.map(|(cx, cz)| cell_water(cx, cz));
+            let joins = flood.is_some_and(|flood| {
+                painted
+                    .iter()
+                    .flatten()
+                    .any(|&level| level <= flood + FLOOD_JOIN)
+            });
+            around
+                .iter()
+                .zip(painted)
+                .filter_map(|(&(cx, cz), level)| {
+                    level.or_else(|| (joins && flooded(cx, cz)).then_some(flood?))
+                })
+                .fold((0.0, 0), |(sum, count), level| (sum + level, count + 1))
+        };
+        // At sample corner (gx, gz), the averaged level and an edge mask (0.0
+        // at exposed unpainted borders, 1.0 inside or where terrain rises to
+        // meet the water).
+        let corner_info = |gx: usize, gz: usize, fallback_level: f32| -> (f32, f32) {
+            let (sum, count) = corner_levels(gx, gz);
             let avg_level = if count > 0 {
                 sum / count as f32
             } else {
@@ -561,14 +593,7 @@ impl PaintedWater {
         // their maps agree along the line between them.
         for gz in rect.z0..=rect.z0 + cells_z {
             for gx in rect.x0..=rect.x0 + cells_x {
-                let levels = [(-1isize, -1isize), (0, -1), (-1, 0), (0, 0)]
-                    .map(|(dx, dz)| cell_water(gx as isize + dx, gz as isize + dz));
-                let (sum, count) = levels
-                    .iter()
-                    .flatten()
-                    .fold((0.0f32, 0u32), |(sum, count), level| {
-                        (sum + level, count + 1)
-                    });
+                let (sum, count) = corner_levels(gx, gz);
                 let depth = if count == 0 {
                     0.0
                 } else {
