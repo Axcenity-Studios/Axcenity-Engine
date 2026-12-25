@@ -468,7 +468,7 @@ pub(crate) fn shelf_of(path: &PathSettings, props: Option<&PropSettings>) -> [f3
             out = out.max(pole_anchor(path, props, side) + SHELF_MARGIN);
         }
         if props.poles_on(side) {
-            out = out.max(utility_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(utility_anchor(path, props, side) + SHELF_MARGIN);
         }
         out as f32
     })
