@@ -4356,6 +4356,9 @@ impl ClassName {
                 // its handrail is above the steps' front edges.
                 ("Railing", enum_item("PlanStairRailing", "None")),
                 ("RailingHeight", Value::Number(3.0)),
+                // How its railings are built: Porch, Turned, Modern,
+                // Metal, Cable, Glass or Pipe.
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 // Filled in down to the floor; off, open treads on a
                 // stringer each side, and landings on posts.
                 ("Solid", Value::Bool(true)),
@@ -4396,6 +4399,9 @@ impl ClassName {
                 // The most units between balusters' middles: 0.39 leaves
                 // gaps under 100 mm, as building codes ask of a guard.
                 ("Spacing", Value::Number(0.39)),
+                // How it's built: Porch, Turned, Modern, Metal, Cable,
+                // Glass or Pipe.
+                ("Style", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -4420,6 +4426,7 @@ impl ClassName {
                 // Which sides have a railing, seen going up, and how high.
                 ("Railing", enum_item("PlanStairRailing", "Both")),
                 ("RailingHeight", Value::Number(2.6)),
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Concrete)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
