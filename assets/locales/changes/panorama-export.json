@@ -1,0 +1,112 @@
+{
+  "de": {
+    "A panorama is already being made.": "Es wird bereits ein Panorama erstellt.",
+    "Could not make the panorama. Output says why.": "Das Panorama konnte nicht erstellt werden. Die Ausgabe nennt den Grund.",
+    "Could not start the panorama. Output says why.": "Das Panorama konnte nicht gestartet werden. Die Ausgabe nennt den Grund.",
+    "Export 360° Panorama…": "360°-Panorama exportieren…",
+    "Export 360° panorama": "360°-Panorama exportieren",
+    "Panoramas need the wgpu renderer.": "Panoramen benötigen den wgpu-Renderer.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Speichert die Szene rund um die Kamera des Editors als ein 360°-Bild, für Photo-Sphere-Viewer, Websites und Headsets.",
+    "Saved the panorama to {path}": "Panorama unter {path} gespeichert"
+  },
+  "es": {
+    "A panorama is already being made.": "Ya se está creando un panorama.",
+    "Could not make the panorama. Output says why.": "No se pudo crear el panorama. La salida indica el motivo.",
+    "Could not start the panorama. Output says why.": "No se pudo iniciar el panorama. La salida indica el motivo.",
+    "Export 360° Panorama…": "Exportar panorama de 360°…",
+    "Export 360° panorama": "Exportar panorama de 360°",
+    "Panoramas need the wgpu renderer.": "Los panoramas necesitan el renderizador wgpu.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Guarda la escena alrededor de la cámara del editor como una imagen de 360°, para visores de fotos esféricas, sitios web y cascos.",
+    "Saved the panorama to {path}": "Panorama guardado en {path}"
+  },
+  "fr": {
+    "A panorama is already being made.": "Un panorama est déjà en cours de création.",
+    "Could not make the panorama. Output says why.": "Impossible de créer le panorama. La sortie indique pourquoi.",
+    "Could not start the panorama. Output says why.": "Impossible de lancer le panorama. La sortie indique pourquoi.",
+    "Export 360° Panorama…": "Exporter un panorama à 360°…",
+    "Export 360° panorama": "Exporter un panorama à 360°",
+    "Panoramas need the wgpu renderer.": "Les panoramas nécessitent le moteur de rendu wgpu.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Enregistre la scène tout autour de la caméra de l'éditeur en une image à 360°, pour les visionneuses de photos sphériques, les sites web et les casques.",
+    "Saved the panorama to {path}": "Panorama enregistré dans {path}"
+  },
+  "it": {
+    "A panorama is already being made.": "È già in corso la creazione di un panorama.",
+    "Could not make the panorama. Output says why.": "Impossibile creare il panorama. L'output spiega il motivo.",
+    "Could not start the panorama. Output says why.": "Impossibile avviare il panorama. L'output spiega il motivo.",
+    "Export 360° Panorama…": "Esporta panorama a 360°…",
+    "Export 360° panorama": "Esporta panorama a 360°",
+    "Panoramas need the wgpu renderer.": "I panorami richiedono il renderer wgpu.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Salva la scena tutto intorno alla telecamera dell'editor come un'unica immagine a 360°, per visualizzatori di foto sferiche, siti web e visori.",
+    "Saved the panorama to {path}": "Panorama salvato in {path}"
+  },
+  "ja": {
+    "A panorama is already being made.": "パノラマはすでに作成中です。",
+    "Could not make the panorama. Output says why.": "パノラマを作成できませんでした。理由は出力に表示されます。",
+    "Could not start the panorama. Output says why.": "パノラマを開始できませんでした。理由は出力に表示されます。",
+    "Export 360° Panorama…": "360°パノラマを書き出す…",
+    "Export 360° panorama": "360°パノラマを書き出す",
+    "Panoramas need the wgpu renderer.": "パノラマには wgpu レンダラーが必要です。",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "エディターのカメラの周囲全体のシーンを 1 枚の 360° 画像として保存します。フォトスフィアビューアー、Web サイト、ヘッドセット向けです。",
+    "Saved the panorama to {path}": "パノラマを {path} に保存しました"
+  },
+  "ko": {
+    "A panorama is already being made.": "이미 파노라마를 만드는 중입니다.",
+    "Could not make the panorama. Output says why.": "파노라마를 만들 수 없습니다. 출력에 이유가 표시됩니다.",
+    "Could not start the panorama. Output says why.": "파노라마를 시작할 수 없습니다. 출력에 이유가 표시됩니다.",
+    "Export 360° Panorama…": "360° 파노라마 내보내기…",
+    "Export 360° panorama": "360° 파노라마 내보내기",
+    "Panoramas need the wgpu renderer.": "파노라마에는 wgpu 렌더러가 필요합니다.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "에디터 카메라 주변의 장면 전체를 하나의 360° 이미지로 저장합니다. 포토 스피어 뷰어, 웹사이트, 헤드셋용입니다.",
+    "Saved the panorama to {path}": "파노라마를 {path}에 저장했습니다"
+  },
+  "pl": {
+    "A panorama is already being made.": "Panorama jest już tworzona.",
+    "Could not make the panorama. Output says why.": "Nie udało się utworzyć panoramy. Wyjście podaje przyczynę.",
+    "Could not start the panorama. Output says why.": "Nie udało się rozpocząć panoramy. Wyjście podaje przyczynę.",
+    "Export 360° Panorama…": "Eksportuj panoramę 360°…",
+    "Export 360° panorama": "Eksportuj panoramę 360°",
+    "Panoramas need the wgpu renderer.": "Panoramy wymagają renderera wgpu.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Zapisuje scenę dookoła kamery edytora jako jeden obraz 360°, do przeglądarek zdjęć sferycznych, stron internetowych i gogli.",
+    "Saved the panorama to {path}": "Zapisano panoramę w {path}"
+  },
+  "pt-BR": {
+    "A panorama is already being made.": "Um panorama já está sendo criado.",
+    "Could not make the panorama. Output says why.": "Não foi possível criar o panorama. A saída explica o motivo.",
+    "Could not start the panorama. Output says why.": "Não foi possível iniciar o panorama. A saída explica o motivo.",
+    "Export 360° Panorama…": "Exportar panorama 360°…",
+    "Export 360° panorama": "Exportar panorama 360°",
+    "Panoramas need the wgpu renderer.": "Panoramas precisam do renderizador wgpu.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Salva a cena ao redor da câmera do editor como uma imagem 360°, para visualizadores de fotos esféricas, sites e headsets.",
+    "Saved the panorama to {path}": "Panorama salvo em {path}"
+  },
+  "ru": {
+    "A panorama is already being made.": "Панорама уже создаётся.",
+    "Could not make the panorama. Output says why.": "Не удалось создать панораму. Причина — в выводе.",
+    "Could not start the panorama. Output says why.": "Не удалось начать панораму. Причина — в выводе.",
+    "Export 360° Panorama…": "Экспорт панорамы 360°…",
+    "Export 360° panorama": "Экспорт панорамы 360°",
+    "Panoramas need the wgpu renderer.": "Для панорам нужен рендерер wgpu.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Сохраняет сцену вокруг камеры редактора как одно изображение 360° для просмотрщиков сферических фото, сайтов и VR-шлемов.",
+    "Saved the panorama to {path}": "Панорама сохранена в {path}"
+  },
+  "tr": {
+    "A panorama is already being made.": "Bir panorama zaten oluşturuluyor.",
+    "Could not make the panorama. Output says why.": "Panorama oluşturulamadı. Nedeni Çıktı'da.",
+    "Could not start the panorama. Output says why.": "Panorama başlatılamadı. Nedeni Çıktı'da.",
+    "Export 360° Panorama…": "360° Panoramayı Dışa Aktar…",
+    "Export 360° panorama": "360° panoramayı dışa aktar",
+    "Panoramas need the wgpu renderer.": "Panoramalar wgpu oluşturucusunu gerektirir.",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "Düzenleyici kamerasının çevresindeki sahneyi fotoğraf küresi görüntüleyicileri, web siteleri ve başlıklar için tek bir 360° resim olarak kaydeder.",
+    "Saved the panorama to {path}": "Panorama {path} konumuna kaydedildi"
+  },
+  "zh-Hans": {
+    "A panorama is already being made.": "已在制作全景图。",
+    "Could not make the panorama. Output says why.": "无法制作全景图。输出中说明了原因。",
+    "Could not start the panorama. Output says why.": "无法开始制作全景图。输出中说明了原因。",
+    "Export 360° Panorama…": "导出 360° 全景图…",
+    "Export 360° panorama": "导出 360° 全景图",
+    "Panoramas need the wgpu renderer.": "全景图需要 wgpu 渲染器。",
+    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.": "将编辑器相机周围的整个场景保存为一张 360° 图片，可用于全景照片查看器、网站和头显。",
+    "Saved the panorama to {path}": "已将全景图保存到 {path}"
+  }
+}

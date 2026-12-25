@@ -104,6 +104,7 @@ mod opening_tops_tests;
 mod option_pictures;
 mod organize;
 mod overlaps;
+mod panorama;
 mod people_history;
 mod plan_tool_icons;
 mod phases;
@@ -666,6 +667,8 @@ pub struct EditorApp {
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
+    /// File > Export > 360° Panorama…: asked for, and being drawn.
+    panorama: panorama::Panorama,
     /// Where the viewport was drawn last frame, to crop the thumbnail to.
     viewport_rect: Option<egui::Rect>,
     /// True while Help > About is open.
@@ -1543,6 +1546,7 @@ impl EditorApp {
             start: StartScreen::default(),
             thumbnail: None,
             thumbnail_wanted: None,
+            panorama: Default::default(),
             viewport_rect: None,
             about_open: false,
             native_menu: Default::default(),
@@ -2454,6 +2458,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
         // Character Studio has its own Ctrl+S (and Ctrl+Z): over it, the
@@ -2967,6 +2972,7 @@ impl EditorApp {
         self.import_prompt(ctx, render_state);
         self.ribbon_tab_editor(ctx);
         self.start_thumbnail(render_state);
+        self.start_panorama(render_state);
         if self.learn_open && self.project.is_some() {
             let folder = self.project.as_ref().map(|project| project.folder.clone());
             let playing = self.playing();
