@@ -204,6 +204,10 @@ UPPER_NEAR, UPPER_FAR = 0.0145, 0.03
 #: (`UPPER_ACROSS` - 1) x 12 mm either side of the ball's middle, none
 #: past `UPPER_ACROSS` x 12 mm.
 UPPER_ACROSS = 1.6
+#: Rounds of averaging the turned lid gets with its neighbours: at 5 the
+#: skin it bunched under the brow showed as a second crease above the
+#: lid's own on one eye (2026-12-25 engine capture).
+UPPER_LID_RELAX = 12
 #: The lower lid's roll as it rises (version 8): the band of lid under the
 #: lashes pushed out of the skin (metres), centred this far from the
 #: eyeball's middle and this wide. The second model's blind check of our
@@ -277,7 +281,7 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.0055, 0.0065, -0.0045]), 0.014
 #: Version 5: 4.5 mm out (7): with the cheek's apple above it the 7 mm
 #: bulge left a brown, stain-like band beside the corners of Excited and
 #: Laughing (the coordinator, 2026-12-24) instead of a soft crease.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.009, 0.003, 0.008, 0.03
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0075, 0.003, 0.008, 0.03
 #: The fold's line: from beside the nose's wing (its share of the corner's
 #: distance from the middle, and its height over the corner) to below and
 #: outside the corner (metres). On Paul's Happy it runs from beside the
@@ -286,16 +290,20 @@ FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.009, 0.003, 0.008, 0.03
 FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: The fold's own line drawn into the skin (metres), and how wide it is:
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
-#: and ours was a soft slope.
-FOLD_IN, FOLD_WIDTH = 0.002, 0.006
+#: and ours was a soft slope. 1.4 mm over 8 mm (2 over 6) since the
+#: 2026-12-25 engine capture: under its high sun Excited's fold cast a
+#: hard straight shadow from the nose's wing toward the corner.
+FOLD_IN, FOLD_WIDTH = 0.0014, 0.008
 #: The share of the fold's length from the nose's wing over which it
 #: fades in: at a quarter it began halfway to the corner, a short patch
 #: beside the mouth where Paul's runs from the nostril.
 FOLD_START = 0.06
 #: Rounds of averaging the fold's bulge gets with its neighbours: the
 #: face's corners there are 3 to 4 mm apart, and unaveraged its top ended
-#: in a hard-edged wedge.
-FOLD_RELAX = 16
+#: in a hard-edged wedge. 28 (16), with the bulge 7.5 mm out (9), since
+#: the 2026-12-25 engine capture: under its high sun the bulge's top edge
+#: cast a hard straight shadow from the nose's wing to Excited's corner.
+FOLD_RELAX = 28
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.002, 0.0]), 0.014
@@ -654,7 +662,7 @@ def sculpted(body, human, model):
     out["lower_lid"] = turn_about(rest, eye, np.array([1.0, 0.0, 0.0]), -LID_TURN * amount)
     roll = below * front * corners * left * np.exp(-((reach - LID_PUFF_AT) / LID_PUFF_WIDTH) ** 2)
     out["lower_lid"] += relaxed(body, (LID_PUFF * roll)[:, None] * body.normals, 3)
-    out["upper_lid"] = relaxed(body, turn_about(rest, eye, X, -upper_lid_turn(rest, eye, radius)), 5)
+    out["upper_lid"] = relaxed(body, turn_about(rest, eye, X, -upper_lid_turn(rest, eye, radius)), UPPER_LID_RELAX)
     # The cheek: up, forward and a little out round its middle below the
     # outer eye, fading out above the mouth's corner and into the lid.
     corner = rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", rest), axis=1).argmax()]
