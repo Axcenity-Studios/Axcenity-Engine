@@ -14,21 +14,31 @@ squat that is over in about half a second.
 
 Each new take is the library's, every key turned part of the way from
 the standing Idle's first pose (`CALM`) toward the library's pose, by a
-share for each part of the body (`KEEP`): the arms keep a third of their
-swing, the legs and back a little under half, the fingers, eyes and jaw
+share for each part of the body that changes over the take (its shape:
+`jump_shape`, `fall_shape`, `land_shape`); the fingers, eyes and jaw keep
 all of theirs. So the timing and the weight shifts are the mocap's own,
 only smaller. Then:
 
 - `JumpNatural` starts at the push off the ground, not in the squat
   before it (the controller leaves the ground as Jump is pressed), and
-  plays the library's rise and tuck in `JUMP_SECONDS`, about the time a
-  half-metre hop rises and turns to fall, ending on `FallNatural`'s first
-  pose so the two run on.
-- `FallNatural` is `Fall`, toned down the same way, looping.
-- `LandNatural` is `Land` played 1.6 times as fast, cut where it stands
-  again, and toned down further (`LAND_KEEP`); at each key from the touch down on, the hips are moved down or
-  up so the lower foot is on the ground where the Idle's are, so the
-  smaller squat doesn't float the feet or sink them.
+  plays the library's rise in `JUMP_SECONDS`, about the time a half-metre
+  hop is in the air. The legs are straight from the push, bend most at the
+  top and reach for the ground by the end; the arms swing forward and up
+  as it leaves the ground (`swing`, about the line across the body) and
+  settle by the top. It ends on `FallNatural`'s first pose, so the two run
+  on.
+- `FallNatural` is `Fall` with the legs reaching down and the arms carried
+  a little forward (`CARRY`; the library holds them behind the body),
+  looping.
+- `LandNatural` is `Land` played 1.6 times as fast and cut where it stands
+  again: the knees give to about 105 degrees a tenth of a second after
+  the touch down (the library's squat to 55), the back hardly bends, and
+  every part eases to the Idle's pose over its second half, so it stands
+  up straight. At each key from the touch down on, the hips are moved
+  down or up so the lower foot is on the ground where the Idle's are.
+  (Coordinator's review of the first version, 2026-12-25: it looked
+  lifted, the arms hung still, the landing barely gave and stayed
+  hunched.)
 
 The library's own takes stay as they are (the state machine plays them as
 `JumpPlayful`, `FallPlayful` and `LandHard`).
@@ -54,10 +64,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from knuckles import File  # noqa: E402
-from posture import matrix_quat, quat_matrix  # noqa: E402
+from posture import about, matrix_quat, quat_matrix  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_natural_jump", 1
+MARK, VERSION = "axcenity_natural_jump", 2
 #: The pose each take is calmed toward: the Idle's first.
 CALM = ("Idle", 0.0)
 #: Keys a second the new takes are written at (the library's own rate).
@@ -69,42 +79,90 @@ JUMP_SECONDS = 0.5
 #: (it starts in the squat before it: the hips at 0.52 m, standing at 0.17 s).
 JUMP_FROM = 0.1
 #: How much faster `LandNatural` plays than `Land`, and where in `Land` it
-#: ends (standing again; the rest is the Idle): a hop's landing is soaked
-#: up and over in about half a second.
+#: ends (standing again; the rest is the Idle): a hop's landing gives at
+#: the knees a tenth of a second after the touch down and is over in about
+#: half a second.
 LAND_SPEED, LAND_UNTIL = 1.6, 0.9
 #: Where in `Land` the feet are on the ground (before it they reach for it).
 TOUCH_DOWN = 0.1
-#: The landing keeps this much of what the rest keep (`KEEP`): the
-#: library's squats the hips down by half their height and bends the back
-#: 50 degrees, where a hop's bends the knees to about 135 and the back
-#: hardly at all.
-LAND_KEEP = 0.65
+#: The parts of the body, by their bones' names (both sides; a part's
+#: twist bones go with it).
+PARTS = {
+    "fingers": ("Thumb", "Index", "Middle", "Ring", "Little"),
+    "shoulders": ("Shoulder",),
+    "arms": ("UpperArm", "LowerArm", "Hand"),
+    "legs": ("UpperLeg", "LowerLeg", "Foot", "Toes"),
+    "trunk": ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"),
+}
+
+
+def bump(u, top, gone):
+    """0 at `u` 0, 1 at `top`, back to 0 at `gone` and after, smoothly."""
+    if u <= 0.0 or u >= gone:
+        return 0.0
+    if u < top:
+        return np.sin(0.5 * np.pi * u / top) ** 2
+    return np.cos(0.5 * np.pi * (u - top) / (gone - top)) ** 2
+
+
+def smoothstep(a, b, u):
+    x = min(max((u - a) / (b - a), 0.0), 1.0)
+    return x * x * (3 - 2 * x)
+
+
+#: Degrees the arms are carried forward of the library's in the air (it
+#: holds them behind the body), easing back to the Idle's on landing.
+CARRY = 15.0
+
+
+#: What each new take keeps of the library's movement away from the calm
+#: pose, part by part, at `u` from 0 (its start) to 1 (its end), and how
+#: far the arms swing forward (degrees, about the line across the body).
+#: The jump: the legs straight from the push, bent most at the top and
+#: reaching for the ground again by its end; the arms swing forward and
+#: up as it leaves the ground and settle by the top. Its end is the fall's
+#: start, so the two run on.
+def jump_shape(u):
+    return {"shoulders": 0.3, "arms": 0.25, "legs": 0.15 + 0.4 * np.sin(np.pi * u),
+            "trunk": 0.45, "hips": 0.45}, CARRY + 38.0 * bump(u, 0.22, 0.75)
+
+
+#: The fall: the legs reaching down, a little bent, the arms a little out.
+def fall_shape(u):
+    return {"shoulders": 0.3, "arms": 0.25, "legs": 0.15, "trunk": 0.45, "hips": 0.45}, CARRY
+
+
+#: The landing: the knees and hips give more than in the air (a quarter
+#: squat, not the library's half), the back hardly bends, and everything
+#: eases to the Idle's pose over the last part, so it stands up straight.
+def land_shape(u):
+    fade = 1.0 - smoothstep(0.45, 1.0, u)
+    return {"shoulders": 0.3 * fade, "arms": 0.25 * fade, "legs": 0.55 * fade,
+            "trunk": 0.18 * fade, "hips": 0.55 * fade}, CARRY * fade
+
+
 #: (new take, library take, from, until, seconds or None for its own
-#: length, share of `KEEP`)
+#: length, its shape)
 TAKES = (
-    ("JumpNatural", "Jump", JUMP_FROM, None, JUMP_SECONDS, 1.0),
-    ("FallNatural", "Fall", 0.0, None, None, 1.0),
-    ("LandNatural", "Land", 0.0, LAND_UNTIL, LAND_UNTIL / LAND_SPEED, LAND_KEEP),
+    ("JumpNatural", "Jump", JUMP_FROM, None, JUMP_SECONDS, jump_shape),
+    ("FallNatural", "Fall", 0.0, None, None, fall_shape),
+    ("LandNatural", "Land", 0.0, LAND_UNTIL, LAND_UNTIL / LAND_SPEED, land_shape),
 )
-#: Share of the library's movement away from the calm pose each part
-#: keeps, by the start of its bones' names; the first match wins.
-KEEP = (
-    (("Left", "Right"), ("Thumb", "Index", "Middle", "Ring", "Little"), 1.0),
-    (("Left", "Right"), ("Shoulder",), 0.4),
-    (("Left", "Right"), ("UpperArm", "LowerArm", "Hand"), 0.35),
-    (("Left", "Right"), ("UpperLeg", "LowerLeg", "Foot", "Toes"), 0.45),
-    (("",), ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"), 0.5),
-)
-#: What the hips' place keeps of its rise and fall away from the calm.
-KEEP_HIPS_PLACE = 0.45
+#: The bones the forward swing turns: the upper arms, carrying the rest.
+SWUNG = ("LeftUpperArm", "RightUpperArm")
+#: The body's way across (left) at rest, in the file's space: it faces +Z,
+#: so a turn about it by a negative angle swings an arm forward.
+ACROSS = np.array([1.0, 0.0, 0.0])
 
 
-def keep_for(name):
-    for sides, parts, share in KEEP:
-        for side in sides:
-            if name.startswith(side) and name[len(side):] in [p + t for p in parts for t in ("", "Twist")]:
-                return share
-    return 1.0
+def part_of(name):
+    """The part a bone belongs to, or None for one kept as the library has
+    it (the root, the eyes and the jaw)."""
+    for part, bones in PARTS.items():
+        for side in ("Left", "Right", ""):
+            if name.startswith(side) and name[len(side):] in [b + t for b in bones for t in ("", "Twist")]:
+                return part
+    return None
 
 
 class Take:
@@ -178,8 +236,8 @@ def out_of(model, i, place):
     return place(model.parent[i]) if i in model.parent else np.eye(4)
 
 
-def build(model, name, source, start, until, seconds, scale):
-    """The new take's keys: {(node, path): (times, values)}."""
+def build(model, name, source, start, until, seconds, shape):
+    """The new take's keys: {(node, path): values}, at `times`."""
     take = Take(model, source)
     calm = Take(model, CALM[0])
     until = take.duration if until is None else until
@@ -187,26 +245,48 @@ def build(model, name, source, start, until, seconds, scale):
     count = max(2, int(round(seconds * RATE)) + 1)
     times = np.linspace(0.0, seconds, count)
     sources = start + (until - start) * times / seconds
+    shapes = [shape(t / seconds) for t in times]
     nodes = model.json["nodes"]
     channels = {}
-    turned = [i for (i, path) in take.channels if path == "rotation"]
-    for i in turned:
-        share = keep_for(nodes[i].get("name", ""))
-        share = share if share >= 1.0 else share * scale
-        rest = calm.at(i, "rotation", CALM[1])
-        channels[(i, "rotation")] = np.array([slerp(rest, take.at(i, "rotation", t), share) for t in sources])
-    hips = model.names["Hips"]
     for (i, path) in take.channels:
-        if path == "rotation":
-            continue
         values = np.array([take.at(i, path, t) for t in sources])
-        if i == hips and path == "translation":
+        part = part_of(nodes[i].get("name", ""))
+        if path == "rotation" and part not in (None, "fingers"):
             rest = calm.at(i, path, CALM[1])
-            values = rest + (values - rest) * KEEP_HIPS_PLACE * scale
+            values = np.array([slerp(rest, q, keep[part]) for q, (keep, _) in zip(values, shapes)])
+        elif path == "translation" and nodes[i].get("name") == "Hips":
+            rest = calm.at(i, path, CALM[1])
+            values = np.array([rest + (v - rest) * keep["hips"] for v, (keep, _) in zip(values, shapes)])
         channels[(i, path)] = values
+    swing(model, calm, channels, [degrees for _, degrees in shapes])
     if source == "Land":
         on_the_ground(model, calm, channels, sources)
     return times, channels
+
+
+def pose_at(model, calm, channels, key):
+    """Every node's place in the file's space at one key of `channels`."""
+    every = range(len(model.json["nodes"]))
+    turns = {i: channels[(i, "rotation")][key] if (i, "rotation") in channels else calm.at(i, "rotation", 0.0)
+             for i in every}
+    places = {i: channels[(i, "translation")][key] if (i, "translation") in channels
+              else calm.at(i, "translation", 0.0) for i in every}
+    return world_places(model, turns, places)
+
+
+def swing(model, calm, channels, degrees):
+    """Turns each upper arm forward by `degrees` at each key, about the
+    line across the body (in the world: so both arms swing the same way)."""
+    for key, angle in enumerate(degrees):
+        if abs(angle) < 1e-3:
+            continue
+        placed = pose_at(model, calm, channels, key)
+        turn = about(ACROSS, -np.radians(angle))
+        for name in SWUNG:
+            i = model.names[name]
+            above = placed[model.parent[i]][:3, :3]
+            local = quat_matrix(channels[(i, "rotation")][key])
+            channels[(i, "rotation")][key] = matrix_quat(above.T @ turn @ above @ local)
 
 
 def on_the_ground(model, calm, channels, sources):
@@ -216,21 +296,13 @@ def on_the_ground(model, calm, channels, sources):
     every = range(len(nodes))
     feet = [model.names["LeftFoot"], model.names["RightFoot"]]
     hips = model.names["Hips"]
-
-    def pose(key):
-        turns = {i: channels[(i, "rotation")][key] if (i, "rotation") in channels else calm.at(i, "rotation", 0.0)
-                 for i in every}
-        places = {i: channels[(i, "translation")][key] if (i, "translation") in channels
-                  else calm.at(i, "translation", 0.0) for i in every}
-        return world_places(model, turns, places)
-
     calm_pose = world_places(model, {i: calm.at(i, "rotation", CALM[1]) for i in every},
                              {i: calm.at(i, "translation", CALM[1]) for i in every})
     ground = min(calm_pose[f][1, 3] for f in feet)
     for key, t in enumerate(sources):
         if t < TOUCH_DOWN:
             continue
-        placed = pose(key)
+        placed = pose_at(model, calm, channels, key)
         low = min(placed[f][1, 3] for f in feet)
         above = placed[model.parent[hips]][:3, :3] if hips in model.parent else np.eye(3)
         channels[(hips, "translation")][key] += above.T @ np.array([0.0, ground - low, 0.0])
@@ -292,8 +364,8 @@ def main():
         sys.exit(1)
     if marked(model) or any(a["name"] in [t[0] for t in TAKES] for a in model.json["animations"]):
         raise ValueError(f"{path} carries an older version of this change: build it again first")
-    for name, source, start, until, seconds, scale in TAKES:
-        times, channels = build(model, name, source, start, until, seconds, scale)
+    for name, source, start, until, seconds, shape in TAKES:
+        times, channels = build(model, name, source, start, until, seconds, shape)
         add(model, name, times, channels)
         print(f"jump_natural: {name} from {source}, {len(times)} keys over {times[-1]:.2f} s")
     mark(model)
