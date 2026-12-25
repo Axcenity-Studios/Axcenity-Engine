@@ -803,7 +803,7 @@ fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
         !shows(&texts, "Distance") && !shows(&texts, "Taper"),
         "{texts:?}"
     );
-    assert!(shows(&texts, "More options ▾"));
+    assert!(shows(&texts, "More options"));
     app.sketch_action(SketchAction::AddProfile {
         sketch,
         shape: plate(),

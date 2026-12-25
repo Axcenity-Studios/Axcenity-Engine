@@ -218,7 +218,12 @@ pub(super) fn body(
         }
     }
     ui.separator();
-    let arrow = if input.more { "▴" } else { "▾" };
+    // The editor's own caret: the font has no ▾.
+    let arrow = if input.more {
+        icons::CARET_UP
+    } else {
+        icons::CARET_DOWN
+    };
     if ui
         .selectable_label(input.more, format!("More options {arrow}"))
         .tip("Every other setting of this sketch. Stays open until you close it.")
