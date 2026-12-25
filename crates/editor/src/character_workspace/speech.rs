@@ -4,14 +4,26 @@
 //! expression shown. With a recording picked, the line is timed to it and
 //! the recording plays.
 //!
-//! All of it is editor state, like the rest of the page: nothing is saved
-//! with the character. The line is a lip sync made in memory and put in
-//! the workspace's own asset cache under a name of its own, so a new take
-//! never shows an old one.
+//! With the optional voice add-on installed (Settings ▸ Voices) and a voice
+//! picked for the character (kept in its file), Speak first has the voice
+//! say the line (on the add-on's own thread, [`axcenity_voice::Speaker`]),
+//! then times the line to what it said and plays it; Save line writes the
+//! sound and its lip sync for a game to play (`Face:PlayLipSync`).
+//!
+//! The rest is editor state, like the rest of the page. The line is a lip
+//! sync made in memory and put in the workspace's own asset cache under a
+//! name of its own, so a new take never shows an old one.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
 use axcenity_anim::speech::{self, SpeakOptions};
 use axcenity_assets::{CueKind, LipSync};
+use axcenity_avatar::Voice;
 use axcenity_core::face::LipSyncPlay;
+use axcenity_locale::{tr, tr_args};
+use axcenity_voice::{Layout, Made, Model, Speaker, VoiceChoice};
 
 use super::{CharacterWorkspace, PREVIEW_FACE};
 
@@ -49,12 +61,18 @@ pub struct Recording {
 
 impl Recording {
     /// Reads and decodes the sound file at `path`.
-    pub fn open(path: &std::path::Path) -> Result<Recording, String> {
+    pub fn open(path: &Path) -> Result<Recording, String> {
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let bytes = std::fs::read(path).map_err(|err| format!("Could not read {name}: {err}"))?;
+        Recording::from_bytes(name, bytes)
+    }
+
+    /// Decodes a sound file's `bytes`; `name` (with its extension) says
+    /// what kind it is.
+    pub fn from_bytes(name: String, bytes: Vec<u8>) -> Result<Recording, String> {
         let (samples, rate) = axcenity_audio::decode_mono(&name, bytes.clone())
             .map_err(|err| format!("Could not play {name}: {err}"))?;
         Ok(Recording {
@@ -80,11 +98,40 @@ pub struct Said {
     pub phrases: usize,
 }
 
+/// A line the voice is making.
+pub struct Making {
+    pub line: axcenity_voice::Line,
+    /// The typed line, with its stars.
+    marked: String,
+    pub started: Instant,
+    receive: Receiver<Result<Made, String>>,
+}
+
+/// The last line the voice made: what plays, and what Save line writes.
+pub struct Voiced {
+    pub line: axcenity_voice::Line,
+    pub wav: Vec<u8>,
+}
+
 /// The test's state (editor state).
 #[derive(Default)]
 pub struct Speech {
     pub pace: Pace,
+    /// A recording picked, or the voice's last line.
     pub recording: Option<Recording>,
+    /// Where the voice add-on is installed (none in tests unless set).
+    pub voices: Option<Layout>,
+    /// Its models ready to use, read again every few seconds.
+    pub installed: Vec<Model>,
+    installed_read: Option<Instant>,
+    /// Started the first time the voice says a line.
+    speaker: Option<Speaker>,
+    pub making: Option<Making>,
+    pub voiced: Option<Voiced>,
+    /// Which take of a line the voice says: New take changes it.
+    take_seed: u64,
+    /// The lip sync of the last line said, as Save line writes it.
+    last_line: Option<LipSync>,
     /// What the last line said.
     pub said: Option<Said>,
     /// Lines said so far: each take's lip sync has a name of its own.
@@ -93,6 +140,16 @@ pub struct Speech {
     pub(super) active: bool,
     /// Made the first time a recording plays.
     audio: Option<axcenity_audio::AudioEngine>,
+}
+
+impl Speech {
+    /// The test, with the voice add-on in `voices` (when it's there).
+    pub fn with_voices(voices: Option<Layout>) -> Speech {
+        Speech {
+            voices,
+            ..Speech::default()
+        }
+    }
 }
 
 /// The asset name of take `take`.
@@ -121,6 +178,10 @@ impl CharacterWorkspace {
         self.speech.said = Some(said(text, options.rate, audio, &line));
         self.speech.takes += 1;
         let path = take_path(self.speech.takes);
+        let mut saved = line.clone();
+        saved.text = text.to_owned();
+        saved.mood = self.expression.clone().unwrap_or_default();
+        self.speech.last_line = Some(saved);
         self.assets.insert_lip_sync(&path, line);
         self.speech.active = true;
         self.sync_preview_face(false);
@@ -143,8 +204,186 @@ impl CharacterWorkspace {
         self.play_recording();
     }
 
+    /// Says `marked` (a typed line with `*stressed*` words) in the
+    /// character's voice when it has one that's installed: the voice makes
+    /// it first ([`CharacterWorkspace::follow_voice`] takes it in), unless
+    /// it just made this very take. Otherwise the face mouths it as typed.
+    pub(super) fn speak_line(&mut self, marked: &str) {
+        let Some(choice) = self.voice_choice() else {
+            if self.speech.voiced.take().is_some() {
+                self.speech.recording = None;
+            }
+            self.speak(marked);
+            return;
+        };
+        if marked.trim().is_empty() {
+            return;
+        }
+        let mood = self.expression.clone().unwrap_or_default();
+        let mut line = axcenity_voice::Line::from_marked(marked, &mood, choice);
+        line.seed = self.speech.take_seed;
+        if self
+            .speech
+            .voiced
+            .as_ref()
+            .is_some_and(|voiced| voiced.line == line)
+        {
+            self.speak(marked);
+            return;
+        }
+        let Some(layout) = self.speech.voices.clone() else {
+            return;
+        };
+        self.stop_speaking();
+        let speaker = self
+            .speech
+            .speaker
+            .get_or_insert_with(|| Speaker::new(layout));
+        let receive = speaker.say(line.clone());
+        self.speech.making = Some(Making {
+            line,
+            marked: marked.to_owned(),
+            started: Instant::now(),
+            receive,
+        });
+    }
+
+    /// Says the line again in another take of the voice.
+    pub(super) fn new_take(&mut self, marked: &str) {
+        self.speech.take_seed += 1;
+        self.speak_line(marked);
+    }
+
+    /// The character's voice, when its model is installed.
+    pub fn voice_choice(&self) -> Option<VoiceChoice> {
+        let voice = self.description.voice.as_ref()?;
+        let model = Model::from_id(&voice.model)?;
+        self.speech.installed.contains(&model).then(|| VoiceChoice {
+            model,
+            voice: voice.voice.clone(),
+        })
+    }
+
+    /// Gives the character `voice` (or none), as part of its file.
+    pub(super) fn set_voice(&mut self, voice: Option<Voice>) {
+        if self.description.voice != voice {
+            self.edit(|description| description.voice = voice);
+        }
+    }
+
+    /// Each frame: reads which voices are installed now and then, and
+    /// takes in a line the voice finished, which then plays.
+    pub(super) fn follow_voice(&mut self) {
+        let Some(layout) = &self.speech.voices else {
+            return;
+        };
+        if self
+            .speech
+            .installed_read
+            .is_none_or(|read| read.elapsed() > Duration::from_secs(3))
+        {
+            self.speech.installed = axcenity_voice::installed(layout);
+            self.speech.installed_read = Some(Instant::now());
+        }
+        let Some(making) = &self.speech.making else {
+            return;
+        };
+        let made = match making.receive.try_recv() {
+            Ok(made) => made,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err(tr("the voice stopped").to_owned()),
+        };
+        let Some(making) = self.speech.making.take() else {
+            return;
+        };
+        self.take_voiced(making.line, &making.marked, made);
+    }
+
+    /// Plays a line the voice made (or says why it couldn't).
+    pub(super) fn take_voiced(
+        &mut self,
+        line: axcenity_voice::Line,
+        marked: &str,
+        made: Result<Made, String>,
+    ) {
+        let made = match made {
+            Ok(made) => made,
+            Err(err) => {
+                self.notice = Some(tr_args(
+                    "The voice couldn't say the line: {problem}",
+                    &[("problem", &err)],
+                ));
+                return;
+            }
+        };
+        match Recording::from_bytes(tr("Voice").to_owned() + ".wav", made.wav.clone()) {
+            Ok(recording) => {
+                self.speech.recording = Some(recording);
+                self.speech.voiced = Some(Voiced {
+                    line,
+                    wav: made.wav,
+                });
+                self.speak(marked);
+            }
+            Err(err) => self.notice = Some(err),
+        }
+    }
+
+    /// Saves the voice's last line as `<file>.wav` and its lip sync
+    /// beside it, `<file>.lipsync.json`, for a game to play.
+    pub(super) fn save_voice_line(&mut self, wav: &Path) -> Result<(), String> {
+        let (Some(voiced), Some(line)) = (&self.speech.voiced, &self.speech.last_line) else {
+            return Err(tr("Speak the line in the character's voice first.").to_owned());
+        };
+        let wav = wav.with_extension("wav");
+        let name = wav
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut lip_sync = line.clone();
+        lip_sync.sound = name;
+        let json = lip_sync_path(&wav);
+        if let Some(folder) = wav.parent() {
+            std::fs::create_dir_all(folder).map_err(|err| err.to_string())?;
+        }
+        std::fs::write(&wav, &voiced.wav)
+            .and_then(|()| std::fs::write(&json, lip_sync.to_json()))
+            .map_err(|err| {
+                tr_args(
+                    "Could not save the line: {problem}",
+                    &[("problem", &err.to_string())],
+                )
+            })?;
+        self.saved_files.push(wav);
+        self.saved_files.push(json);
+        Ok(())
+    }
+
+    /// Where Save line suggests: the studio folder's
+    /// `Voice Lines/<character>/`, named from the line's first words.
+    pub fn voice_line_place(&self) -> (PathBuf, String) {
+        let character = file_name_from(&self.description.name, "Character");
+        let folder = self.folder.join("Voice Lines").join(character);
+        let words: String = self
+            .speech
+            .voiced
+            .as_ref()
+            .map(|voiced| {
+                voiced
+                    .line
+                    .text
+                    .split_whitespace()
+                    .take(5)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default();
+        (folder, file_name_from(&words, "Line") + ".wav")
+    }
+
     /// Stops the line and its recording.
     pub(super) fn stop_speaking(&mut self) {
+        self.speech.making = None;
         if let Some(audio) = &mut self.speech.audio {
             audio.stop_file();
         }
@@ -182,9 +421,10 @@ impl CharacterWorkspace {
     }
 
     /// Times lines to the sound file at `path`, or to none.
-    pub(super) fn set_recording(&mut self, path: Option<std::path::PathBuf>) {
+    pub(super) fn set_recording(&mut self, path: Option<PathBuf>) {
         self.stop_speaking();
         self.speech.recording = None;
+        self.speech.voiced = None;
         let Some(path) = path else {
             return;
         };
@@ -227,6 +467,30 @@ impl CharacterWorkspace {
                     .get(*child)
                     .is_some_and(|child| child.name() == PREVIEW_FACE)
             })
+    }
+}
+
+/// `<file>.lipsync.json` beside `wav`, `<file>.wav`.
+pub fn lip_sync_path(wav: &Path) -> PathBuf {
+    let stem = wav
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    wav.with_file_name(format!("{stem}.lipsync.json"))
+}
+
+/// `text` as a file name: letters, digits, spaces and dashes kept, the
+/// rest dropped; `fallback` when nothing is left.
+fn file_name_from(text: &str, fallback: &str) -> String {
+    let kept: String = text
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+        .collect();
+    let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    if kept.is_empty() {
+        fallback.to_owned()
+    } else {
+        kept
     }
 }
 

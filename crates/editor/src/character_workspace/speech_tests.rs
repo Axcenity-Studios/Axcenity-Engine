@@ -1,7 +1,8 @@
 //! The Expressions page's speech test (`speech.rs`): a typed line moves
 //! the preview's mouth with its stressed words and pauses, Stop and
 //! leaving the page end it, a recording sets the line's length, and none
-//! of it is saved with the character.
+//! of it is saved with the character but its voice; a line the voice
+//! made plays, and Save line writes it with its lip sync.
 
 use super::intent::Intent;
 use super::speech::Pace;
@@ -113,6 +114,99 @@ fn a_recording_sets_the_lines_length() {
     );
     workspace.apply(Intent::SetRecording(None));
     assert!(workspace.speech.recording.is_none());
+}
+
+/// 1.2 s of hum, as a voice's line.
+fn hum() -> Vec<u8> {
+    let rate = 16_000u32;
+    let samples: Vec<i16> = (0..rate * 6 / 5)
+        .map(|i| {
+            let t = f64::from(i) / f64::from(rate);
+            (0.4 * (2.0 * std::f64::consts::PI * 150.0 * t).sin() * 32_000.0) as i16
+        })
+        .collect();
+    wav(&samples, rate)
+}
+
+#[test]
+fn a_characters_voice_is_kept_in_its_file_and_its_line_plays_and_saves() {
+    use axcenity_voice::{Line, Made, Model, VoiceChoice};
+    let folder = test_folder("speech-voice");
+    let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    workspace.save().unwrap();
+    workspace.apply(Intent::PickCategory(Category::Expressions));
+    workspace.apply(Intent::PreviewExpression(Some("Angry".into())));
+    let voice = axcenity_avatar::Voice {
+        model: "qwen3-preset".into(),
+        voice: "Ryan".into(),
+    };
+    workspace.apply(Intent::SetVoice(Some(voice.clone())));
+    assert_eq!(workspace.description().voice.as_ref(), Some(&voice));
+    assert!(
+        workspace.dirty() && workspace.can_undo(),
+        "the voice is part of the file"
+    );
+    assert!(
+        workspace.voice_choice().is_none(),
+        "not installed here: the line is mouthed without it"
+    );
+
+    workspace.speech.installed = vec![Model::Preset];
+    let marked = "Don't you *dare* lie to me.";
+    let line = Line::from_marked(
+        marked,
+        "Angry",
+        VoiceChoice {
+            model: Model::Preset,
+            voice: "Ryan".into(),
+        },
+    );
+    assert_eq!(line.stressed_words(), ["dare"]);
+    let mut line = line;
+    line.seed = 0;
+    workspace.take_voiced(
+        line,
+        marked,
+        Ok(Made {
+            wav: hum(),
+            seconds: 1.2,
+            took: 3.0,
+        }),
+    );
+    assert!(workspace.speaking());
+    let said = workspace.speech.said.clone().unwrap();
+    assert!(
+        (said.seconds - 1.2).abs() < 0.05,
+        "timed to the voice: {}",
+        said.seconds
+    );
+
+    // The same take again plays what was made; nothing is asked of the voice.
+    workspace.apply(Intent::StopSpeaking);
+    workspace.apply(Intent::Speak(marked.into()));
+    assert!(workspace.speech.making.is_none());
+    assert!(workspace.speaking());
+
+    let (place, name) = workspace.voice_line_place();
+    assert!(
+        place.ends_with(std::path::Path::new("Voice Lines").join(&workspace.description().name))
+    );
+    assert_eq!(name, "Dont you dare lie to.wav");
+    let file = folder.join("lines").join("dare.wav");
+    workspace.save_voice_line(&file).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), hum());
+    let lip_sync = axcenity_assets::LipSync::from_json(
+        &std::fs::read_to_string(folder.join("lines").join("dare.lipsync.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(lip_sync.sound, "dare.wav");
+    assert_eq!(lip_sync.text, marked);
+    assert_eq!(lip_sync.mood, "Angry");
+    assert!((lip_sync.duration - 1.2).abs() < 0.05);
+    assert!(!lip_sync.visemes.is_empty());
+
+    workspace.apply(Intent::SetVoice(None));
+    assert!(workspace.description().voice.is_none());
 }
 
 /// A mono 16-bit WAV file.

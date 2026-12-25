@@ -867,6 +867,7 @@ dependencies = [
  "axcenity-ui",
  "axcenity-updater",
  "axcenity-usage",
+ "axcenity-voice",
  "axcenity-vr-play",
  "axcenity-workspace-hack",
  "axcenity-xr",
@@ -1676,6 +1677,19 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-metal 0.3.2",
  "sysinfo",
+]
+
+[[package]]
+name = "axcenity-voice"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-release",
+ "axcenity-updater",
+ "axcenity-workspace-hack",
+ "serde",
+ "serde_json",
+ "ureq",
+ "zip 2.6.1",
 ]
 
 [[package]]
