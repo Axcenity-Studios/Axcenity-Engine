@@ -30,6 +30,8 @@ struct BuiltInWorld {
     grass: Option<(GrassPreset, &'static str)>,
     /// Water, as a share of the height range.
     water: Option<f32>,
+    /// The Atmosphere's `FogDensity` (`WorldPreset::fog_density`).
+    fog_density: Option<f64>,
 }
 
 /// The Desert Dunes biome over every dune, wet or dry, high or low, and
@@ -58,6 +60,11 @@ const JUNGLE: BiomePreset = BiomePreset {
     ..LOWLAND_FOREST
 };
 
+/// How thick the Desert world makes the Atmosphere's fog (`FogDensity`,
+/// 1 by default): a third, so dunes a kilometre off still show their
+/// sand's colour, not the sky's grey.
+pub const DESERT_FOG_DENSITY: f64 = 0.3;
+
 fn built_in_worlds() -> Vec<BuiltInWorld> {
     vec![
         BuiltInWorld {
@@ -69,6 +76,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             rules: &[],
             grass: None,
             water: None,
+            fog_density: None,
         },
         BuiltInWorld {
             name: "Alpine",
@@ -81,6 +89,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             rules: &[super::scatter::CLIFF_ROCKS],
             grass: None,
             water: None,
+            fog_density: None,
         },
         BuiltInWorld {
             name: "Desert",
@@ -91,6 +100,9 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             rules: &[],
             grass: None,
             water: None,
+            // Dry, clear desert air: at the default the far dunes faded to
+            // grey (the round 6 engine shots against Paul's target).
+            fog_density: Some(DESERT_FOG_DENSITY),
         },
         BuiltInWorld {
             name: "Tropical Island",
@@ -101,6 +113,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             rules: &[],
             grass: None,
             water: Some(0.18),
+            fog_density: None,
         },
         BuiltInWorld {
             name: "Tundra",
@@ -130,6 +143,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             rules: &[],
             grass: Some((TUNDRA_GRASS, "Tundra Moss")),
             water: None,
+            fog_density: None,
         },
         BuiltInWorld {
             name: "Meadow",
@@ -140,6 +154,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             rules: &[],
             grass: None,
             water: None,
+            fog_density: None,
         },
     ]
 }
@@ -283,6 +298,7 @@ pub fn built_in_world_presets() -> Vec<WorldPreset> {
             )
             .expect("a built-in world captures");
             preset.water = built.water;
+            preset.fog_density = built.fog_density;
             preset
         })
         .collect()

@@ -431,3 +431,49 @@ fn forest_fog_start() {
     assert_eq!(fog_start(&app).1, Some(Value::Number(5.0)));
     std::fs::remove_dir_all(parent).unwrap();
 }
+
+#[test]
+fn a_swamp_hazes_the_air_only_where_it_was_clear() {
+    crate::app::tests::with_big_stack(swamp_haze);
+}
+
+fn swamp_haze() {
+    use crate::terrain_studio::biomes::{SWAMP, SWAMP_HAZE, TAIGA_FOREST};
+    let atmosphere_of = |app: &EditorApp| {
+        let lighting = app.world.get(app.world.lighting()).unwrap();
+        lighting
+            .children()
+            .iter()
+            .copied()
+            .find(|&id| app.world.get(id).unwrap().class() == ClassName::Atmosphere)
+            .expect("a new project's Atmosphere")
+    };
+    let haze = |app: &EditorApp| {
+        app.world
+            .get(atmosphere_of(app))
+            .unwrap()
+            .property("Haze")
+            .cloned()
+    };
+    let (mut app, parent, _) = app_with_terrain("swamp-haze");
+    assert_eq!(haze(&app), Some(Value::Number(0.0)));
+    // A forest leaves the haze as it is.
+    app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
+    assert_eq!(haze(&app), Some(Value::Number(0.0)));
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(haze(&app), Some(Value::Number(SWAMP_HAZE)));
+    app.undo();
+    assert_eq!(
+        haze(&app),
+        Some(Value::Number(0.0)),
+        "undo clears the air again"
+    );
+    // A haze set by hand is kept.
+    let atmosphere = atmosphere_of(&app);
+    app.world
+        .set_property(atmosphere, "Haze", Value::Number(0.3))
+        .unwrap();
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(haze(&app), Some(Value::Number(0.3)));
+    std::fs::remove_dir_all(parent).unwrap();
+}

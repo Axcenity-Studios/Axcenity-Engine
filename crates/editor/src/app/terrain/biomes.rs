@@ -24,10 +24,16 @@ impl EditorApp {
             .clear_air
             .then(|| self.default_fog_atmosphere())
             .flatten();
+        // A swamp hazes the air where the world's Atmosphere is still clear
+        // (`BiomePreset::haze`).
+        let hazy = (preset.haze > 0.0)
+            .then(|| self.atmosphere_where("Haze", 0.0))
+            .flatten();
         // Pools change the landscape too, and the fog is the Atmosphere's
         // property, neither of which a tree step can undo, so that step is
         // the whole world's.
-        let before = (preset.pools.is_some() || atmosphere.is_some()).then(|| self.world.clone());
+        let before = (preset.pools.is_some() || atmosphere.is_some() || hazy.is_some())
+            .then(|| self.world.clone());
         let height = instance
             .property("Size")
             .and_then(Value::as_vector3)
@@ -118,6 +124,16 @@ impl EditorApp {
                 ));
             }
         }
+        if let Some(atmosphere) = hazy {
+            let haze = Value::Number(preset.haze);
+            if self.world.set_property(atmosphere, "Haze", haze).is_ok() {
+                self.output.info(format!(
+                    "Hazed the air for {}: the Atmosphere's Haze is now {}, so the far banks \
+                     grey out and the still water mirrors a paler sky.",
+                    preset.name, preset.haze
+                ));
+            }
+        }
         self.write_built_in_files(terrain);
         let label = format!("Add {} Biome", preset.name);
         match before {
@@ -131,11 +147,16 @@ impl EditorApp {
     /// The world's Atmosphere, if its fog still starts at the camera
     /// (`FogStart` 0, the default): one a forest biome may clear.
     fn default_fog_atmosphere(&self) -> Option<InstanceId> {
+        self.atmosphere_where("FogStart", 0.0)
+    }
+
+    /// The world's Atmosphere, if its `property` is still `default`.
+    fn atmosphere_where(&self, property: &str, default: f64) -> Option<InstanceId> {
         let lighting = self.world.get(self.world.lighting())?;
         lighting.children().iter().copied().find(|&id| {
             self.world.get(id).is_some_and(|child| {
                 child.class() == ClassName::Atmosphere
-                    && matches!(child.property("FogStart"), Some(Value::Number(start)) if *start == 0.0)
+                    && matches!(child.property(property), Some(Value::Number(value)) if *value == default)
             })
         })
     }
