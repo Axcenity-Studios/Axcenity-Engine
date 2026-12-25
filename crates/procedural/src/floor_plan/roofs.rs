@@ -784,6 +784,62 @@ fn corner_reach(outline: &[Vec2], corner: usize, half: f32) -> f32 {
     (half * (angle / 2.0).tan()).min(3.0 * half)
 }
 
+/// A shed roof with no overhang's high side: a metal cap (`HighSideCap`,
+/// in the flashing's look) over the slab's edge along each level edge
+/// higher than the eave, lying on the roof's top a little way in and
+/// turned down over its face, so a standing seam's raised seams end under
+/// it instead of as a row of stubs against the sky.
+fn high_side_cap(
+    out: &mut Vec<Block>,
+    roof: &Roof,
+    (over, low): (&[Vec2], usize),
+    on_top: &impl Fn(Vec2) -> f32,
+) {
+    let n = over.len();
+    let eave = on_top(over[low]);
+    let lift = |p: Vec2| Vec3::new(p.x, on_top(p), p.y);
+    // Units: how far in over the roof it lies, how far down the face it
+    // turns, and how thick it is.
+    let (reach, drop, thick) = (0.3_f64, 0.25_f64, 0.025_f64);
+    let raised = f64::from(roof.covering.seam_height()) + thick;
+    let metal = super::roof_trim::flashing_look(roof);
+    for k in (0..n).filter(|&k| k != low) {
+        let (a, b) = (over[k], over[(k + 1) % n]);
+        let (ya, yb) = (on_top(a), on_top(b));
+        if (ya - yb).abs() > 1e-3 || ya < eave + 0.1 || a.distance(b) < 0.1 {
+            continue;
+        }
+        // How fast the roof falls going in from this edge.
+        let along = (b - a).normalize_or_zero();
+        let inward = along.perp();
+        let middle = (a + b) / 2.0;
+        let fall = f64::from(on_top(middle) - on_top(middle + inward));
+        // Drawn out to the path's right (out of the building) and up, in
+        // from the edge as -X: seated 0.01 into the roof under its flange.
+        let profile = [
+            (-reach, -reach * fall - 0.01),
+            (0.005, -0.01),
+            (0.005, -drop),
+            (0.005 + thick, -drop),
+            (0.005 + thick, raised),
+            (-reach, -reach * fall + raised),
+        ]
+        .map(|(x, y)| glam::DVec2::new(x, y));
+        let path = [lift(a), lift(b)];
+        let how = axcenity_mesh_edit::profile::Sweep {
+            flip: true,
+            ..super::sweeps::open()
+        };
+        out.extend(super::sweeps::swept(
+            "HighSideCap",
+            &profile,
+            &path,
+            &how,
+            &metal,
+        ));
+    }
+}
+
 /// A shed roof's edges: its low eave like a gable roof's (fascia, gutter,
 /// downspouts, soffit, `roof_edges::Eaves`), and a fascia board up each
 /// rake and along the high side, its feet cut upright against the back
@@ -801,7 +857,13 @@ fn shed_edges(
     let n = outline.len();
     let half = plan.settings.wall_thickness / 2.0;
     let o = roof.overhang.max(0.0);
-    if o <= 0.01 || over.len() != n {
+    if over.len() != n {
+        return;
+    }
+    if o <= 0.01 {
+        if roof.fascia {
+            high_side_cap(out, roof, (over, low), &on_top);
+        }
         return;
     }
     // Every edge but the low one ends at a rake, out past its wall by the
@@ -832,10 +894,16 @@ fn shed_edges(
     }
     // Up the rake from the eave's end, along the high side and down the
     // other rake: the slab's edge, the far way round from the eave.
-    let path: Vec<Vec3> = (1..=n)
+    let mut path: Vec<Vec3> = (1..=n)
         .map(|k| over[(low + k) % n])
         .map(|p| lift(p, on_top(p)))
         .collect();
+    // Each foot cut level at the fascia's foot too, not hanging below it.
+    if path.len() >= 2 {
+        path.insert(0, super::roof_creases::level_foot(path[0], path[1]));
+        let last = path.len() - 1;
+        path.push(super::roof_creases::level_foot(path[last], path[last - 1]));
+    }
     let cut = Vec3::new(inward.x, 0.0, inward.y).as_dvec3();
     let how = axcenity_mesh_edit::profile::Sweep {
         flip: true,
@@ -961,14 +1029,42 @@ fn parapet_face(
         Vec2::new(to, crown),
         Vec2::new(from, crown),
     ];
-    Some(super::wall_sides::face_finish(
+    let mut blocks = super::wall_sides::face_finish(
         "Parapet",
         (across, out_of),
         &corners,
         (middle, face + proud),
         relief,
         &look,
-    ))
+    );
+    // The wall's corner boards carried on up each outside corner to the
+    // coping, as the wall's own are (`cladding::corner_boards`), so its
+    // courses end under them up here too: on from under the wall's to
+    // under the coping, each face's along its own face, the one starting
+    // at the corner reaching over it.
+    if relief.is_some_and(|r| r.wants_corner_boards()) {
+        let (out, wide) = super::cladding::CORNER_BOARD;
+        let short = super::cladding::SHORT;
+        let (bottom, high) = (top - short, crown - short);
+        let ends = [
+            (
+                from < start,
+                (start - (proud + out), start + wide - proud - out),
+            ),
+            (end > to, (end - wide, end + proud)),
+        ];
+        for (_, (a, b)) in ends.into_iter().filter(|(corner, _)| *corner) {
+            let middle = across * ((a + b) / 2.0) + out_of * (face + proud + out / 2.0);
+            blocks.push(Block {
+                name: "CornerBoard",
+                center: Vec3::new(middle.x, (bottom + high) / 2.0, middle.z),
+                rotation: crate::floor_plan::turn(Vec2::new(across.x, across.z)),
+                size: Vec3::new(b - a, high - bottom, out),
+                look: part(Material::Wood, plan.settings.trim_color, 0.0),
+            });
+        }
+    }
+    Some(blocks)
 }
 
 /// The convex outlines (`flat`: across and up on the gable's face) that

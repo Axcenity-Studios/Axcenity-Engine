@@ -451,6 +451,8 @@ fn allowed(name: &str, covering: RoofCovering) -> f32 {
         "Covering" => cap.max(0.15) + 0.25,
         "Rake" => 0.3,
         "Flashing" | "ValleyFlashing" => 0.1,
+        // Over the ends of a standing seam's seams.
+        "HighSideCap" => 0.2,
         _ => 0.05,
     }
 }
@@ -1402,4 +1404,74 @@ fn a_pyramid_on_an_l_is_a_hip_roof() {
     let read = Plan::of(&world, plan).unwrap();
     let pyramid = read.roofs.iter().find(|r| r.id == made).unwrap();
     assert!(crate::floor_plan::pyramid_fits(&read, pyramid));
+}
+
+/// The highest and lowest points of every piece named `name`.
+fn reach_of(built: &Built, name: &str) -> Vec<(Vec3, Vec3)> {
+    built
+        .roof
+        .iter()
+        .filter(|b| b.name == name)
+        .filter_map(|b| bounds(b, 0.0))
+        .collect()
+}
+
+/// A shed roof with no overhang ends its standing seams under a metal cap
+/// along the high side, not as a row of stubs against the sky.
+#[test]
+fn a_shed_s_seams_end_under_a_cap_on_its_high_side() {
+    let case = Case {
+        shape: "Shed",
+        covering: "StandingSeam",
+        pitch: 30.0,
+        overhang: 0.0,
+        l_shaped: false,
+        finish: "",
+    };
+    let built = build(case);
+    let caps = reach_of(&built, "HighSideCap");
+    assert_eq!(caps.len(), 1, "one cap along the high side");
+    let (low, high) = caps[0];
+    // Every seam's top end is under the cap where it reaches the edge.
+    let seams_top = built
+        .roof
+        .iter()
+        .filter(|b| b.name == "Covering")
+        .flat_map(triangles)
+        .flatten()
+        .fold(f32::MIN, |a, p| a.max(p.y));
+    assert!(seams_top < high.y, "seams {seams_top} over the cap {high}");
+    assert!(
+        high.y - low.y < 0.6,
+        "a thin cap, not a wall: {low}..{high}"
+    );
+    assert_eq!(faults(case, false), Vec::<String>::new());
+}
+
+/// A flat roof's parapet carries the walls' corner boards on up to its
+/// coping.
+#[test]
+fn a_parapet_s_corner_boards_run_up_to_its_coping() {
+    let built = build(Case {
+        shape: "Flat",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 0.0,
+        l_shaped: false,
+        finish: "LapSiding",
+    });
+    let coping = reach_of(&built, "Coping")
+        .iter()
+        .fold(f32::MAX, |a, (low, _)| a.min(low.y));
+    let boards = reach_of(&built, "CornerBoard");
+    // As on the walls under them: a board on each face at each outside
+    // corner.
+    assert_eq!(boards.len(), 8, "two at each outside corner");
+    for (low, high) in boards {
+        assert!(low.y < built.base + 0.05, "starts down at the walls' top");
+        assert!(
+            (high.y - coping).abs() < 0.1,
+            "ends under the coping ({coping}), not at {high}"
+        );
+    }
 }
