@@ -1340,6 +1340,8 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
+    /// Escape with nothing left to put down: the selection clears.
+    clear: bool,
     /// M: anchor the selected parts, or let them go.
     anchor: bool,
     /// Enter, which extends with the Angular tool.
