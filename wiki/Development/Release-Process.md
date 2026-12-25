@@ -26,6 +26,7 @@ flowchart LR
 
 - **Tell Paul before pushing a tag**: the version, the platforms and roughly how long it takes (Actions minutes are spent only on purpose).
 - Published files include per-OS packages, an update zip/tarball for the self-updating installs, `axcenity-release.json` (+ `.minisig`) and `axcenity-history.json`.
+- Every file in `SHA256SUMS.txt` gets a Sigstore-signed build provenance attestation (`actions/attest` in the Sign and draft job; check with `gh attestation verify FILE --repo Axcenity-Studios/Axcenity-Engine`). It proves where a file came from and doesn't replace OS code signing: SmartScreen and Gatekeeper still warn (`docs/project/releases.md`, "Build provenance").
 - History so far: `v0.1.0-alpha.3` (2026-10-21) is the only published release; the next is `0.2.0-alpha.1`.
 
 ## Commands

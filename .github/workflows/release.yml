@@ -459,6 +459,10 @@ jobs:
     environment: release
     permissions:
       contents: write
+      # Build provenance: a Sigstore certificate from GitHub's OIDC token,
+      # and storing the attestation on the repository.
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ needs.validate.outputs.tag }}
       VERSION: ${{ needs.validate.outputs.version }}
@@ -531,6 +535,17 @@ jobs:
           cd dist
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      # Signed build provenance (SLSA, through Sigstore) for every file in
+      # SHA256SUMS.txt: anyone can check a download was built by this
+      # workflow from this repository with `gh attestation verify FILE
+      # --repo Axcenity-Studios/Axcenity-Engine`. It proves where a file came
+      # from; it doesn't stop Windows SmartScreen or macOS Gatekeeper, which
+      # trust only their own certificate programs. Before the draft, so a
+      # draft never lacks it; a re-run attests the same files again.
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
       - name: Create or update the draft
         env:
           GH_TOKEN: ${{ github.token }}

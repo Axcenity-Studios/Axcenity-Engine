@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "release"
+title = "Every release file has signed build provenance"
+details = "Each file a release lists in SHA256SUMS.txt now has a build provenance attestation, signed through Sigstore by GitHub Actions. With the GitHub CLI, gh attestation verify <file> --repo Axcenity-Studios/Axcenity-Engine confirms the file was built by the project's release workflow from this repository. It proves where a download came from; it doesn't stop the Windows SmartScreen or macOS Gatekeeper warnings, which need those systems' own certificates."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
