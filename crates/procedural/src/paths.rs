@@ -85,6 +85,9 @@ pub struct PathSettings {
     /// Manhole covers down its lanes, on a paved road with curbs
     /// (`Manholes`, [`manholes`](crate::manholes)).
     pub manholes: bool,
+    /// Storm drains in its curbs, on a paved road with curbs
+    /// (`StormDrains`, [`storm_drains`](crate::storm_drains)).
+    pub storm_drains: bool,
     /// Units of planting strip between the curb (or the edge) and the
     /// sidewalk, and what it is ([`streetscape`](crate::streetscape));
     /// only with a sidewalk.
@@ -544,6 +547,7 @@ impl PathSettings {
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
             roundabout: on("Roundabout"),
             manholes: on("Manholes"),
+            storm_drains: on("StormDrains"),
             verge: number("Verge", 0.0).clamp(0.0, 100.0),
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),

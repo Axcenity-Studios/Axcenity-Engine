@@ -21,6 +21,17 @@ pub const GALVANIZED_MATERIAL: &str = "assets/materials/roadside/Galvanized stee
 /// post's texture coordinates put at the ground ([`bar`]'s `v_from`).
 pub const WEATHERED_MATERIAL: &str =
     "assets/materials/roadside/Weathered galvanized steel.material.json";
+/// Sand-cast grey iron years in the street, as storm drains are: rusty
+/// brown over dark iron, grimy in blotches, pitted (`cast_iron` maps).
+pub const CAST_IRON_MATERIAL: &str = "assets/materials/roadside/Cast iron.material.json";
+/// The same iron in the shadow of a grate's slots and sides: its maps,
+/// darker.
+pub const GRIMY_CAST_IRON_MATERIAL: &str =
+    "assets/materials/roadside/Grimy cast iron.material.json";
+/// The same iron where tyres and feet rub it: lighter, smoother, a dull
+/// shine (`cast_iron_worn` maps).
+pub const WORN_CAST_IRON_MATERIAL: &str =
+    "assets/materials/roadside/Worn cast iron.material.json";
 
 /// Units one copy of a material's texture covers.
 const TILE: f64 = 8.0;

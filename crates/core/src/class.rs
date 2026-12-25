@@ -3886,6 +3886,10 @@ impl ClassName {
                 // On, a paved road with curbs has cast-iron manhole covers
                 // down its lanes, about every 100 m.
                 ("Manholes", Value::Bool(true)),
+                // On, a paved road with curbs has storm drains in its
+                // curbs: an iron curb box with an opening and a grate in
+                // the gutter, at each low end and about every 90 m.
+                ("StormDrains", Value::Bool(true)),
                 // Paint down the middle (None, Dashed, Solid or
                 // DoubleSolid) in CenterLineColor, white lines between
                 // lanes going the same way (LanesEachWay), and solid white
