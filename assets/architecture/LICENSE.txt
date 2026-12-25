@@ -5,8 +5,8 @@ Heerden), linoleum_brown (Rob Tuytel), and white_maple_veneer,
 oak_veneer_01 and american_walnut_veneer (Jenelle van Heerden)
 Distributed by Poly Haven (https://polyhaven.com)
 
-ambientCG sets WoodFloor064, Tiles074, Tiles071, Travertine009, Carpet016
-and Carpet015
+ambientCG sets WoodFloor064, Tiles074, Tiles071, Travertine009, Carpet016,
+Carpet015, Marble021, Marble016 and Terrazzo005
 Created by Lennart Demes
 Distributed by ambientCG (https://ambientcg.com)
 
@@ -20,6 +20,7 @@ modify, distribute and use them, even for commercial purposes, without
 asking permission. Poly Haven's license page: https://polyhaven.com/license;
 ambientCG's: https://docs.ambientcg.com/license/
 
-The large porcelain tile and the polished concrete, the travertine's joints
+The large porcelain tile, the polished concrete, the subway tile, the
+butcher block's strips, the travertine's joints
 and the epoxy's flakes are drawn by bake.py: Axcenity Engine's own work,
 dedicated to the public domain under the same CC0 1.0 Universal.

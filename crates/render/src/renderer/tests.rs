@@ -84,6 +84,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain_blend;
 mod terrain_colour;
+mod terrain_ripples;
 mod texture_budget;
 mod texture_levels;
 mod ui;

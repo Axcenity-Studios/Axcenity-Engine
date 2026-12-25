@@ -395,8 +395,8 @@ fn navigate_costs() {
     // closer than the face view (hair filling the picture).
     for (name, distance, target_y) in [
         ("full body", 13.5, 0.5),
-        ("face", 3.2, 0.89),
-        ("close", 1.2, 0.89),
+        ("face", 3.2, 0.91),
+        ("close", 1.2, 0.91),
     ] {
         for orbiting in [false, true] {
             let mut orbit = stage::ViewPreset::Face.orbit();
