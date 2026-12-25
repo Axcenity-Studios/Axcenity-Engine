@@ -150,12 +150,17 @@ const WALK_TOP: f32 = 0.95;
 /// `kind` as a block of ground with the road across it.
 pub(crate) fn draw_kind(painter: &Painter, rect: Rect, kind: PathPreset) {
     let properties = kind.properties();
-    let get = |name: &str| {
+    draw_road(painter, rect, |name| {
         properties
             .iter()
             .find(|(n, _)| *n == name)
             .map(|(_, value)| value.clone())
-    };
+    });
+}
+
+/// The same card for a road with the TerrainPath settings `get` gives
+/// (by name): one of the user's own kinds.
+pub(crate) fn draw_road(painter: &Painter, rect: Rect, get: impl Fn(&str) -> Option<Value>) {
     let number = |name: &str| get(name).and_then(|v| v.as_number()).unwrap_or(0.0) as f32;
     let on = |name: &str| get(name) == Some(Value::Bool(true));
     let item = |name: &str| match get(name) {
