@@ -679,6 +679,10 @@ const SHORE_FAR: f32 = 0.6;
 // The least band a layer with only a colour under water gets, so its edge
 // at the waterline is soft.
 const SHORE_LEAST: f32 = 0.08;
+// The band, in units, that ground with no shore of its own takes from the
+// terrain's wettest layer at most: enough to wet a bank's face down into
+// the water, not to spread a mud's wide wet band over the grass above it.
+const SHORE_FOLLOW: f32 = 0.15;
 // How far under the water the wet gloss fades out, in units. Under the
 // surface there's no film to catch the light (mud under water is as rough
 // as it was): left glossy, it shone through the water with the sun's
@@ -704,8 +708,9 @@ fn terrain_shore(
     let count = u32(terrain.info.x);
     var w = weights;
     // The terrain's wettest layer: the ones with no shore of their own
-    // (a band of 0 and no colour under water) take its band and colour,
-    // as water soaks whatever ground it's on. Left dry, a bank's steep
+    // (a band of 0 and no colour under water) take its colour under water
+    // and its band up to `SHORE_FOLLOW`, as water soaks whatever ground
+    // it's on. Left dry, a bank's steep
     // face or a patch of moss on it stood out pale against the wet mud
     // round it, edged as sharply as the layers meet.
     var wettest = vec4<f32>(0.0, 1.0, 1.0, 1.0);
@@ -726,7 +731,7 @@ fn terrain_shore(
         let tinted = any(shore.yzw != vec3<f32>(1.0));
         let own = shore.x > 0.0 || tinted;
         let band = select(shore.x, max(shore.x, SHORE_LEAST), tinted);
-        width += share * select(wettest.x, band, own);
+        width += share * select(min(wettest.x, SHORE_FOLLOW), band, own);
         under += share * select(wettest.yzw, shore.yzw, own);
         total += share;
     }
