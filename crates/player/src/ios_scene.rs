@@ -17,7 +17,9 @@
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_ui_kit::{UIApplication, UIView, UIWindowScene, UIWindowSceneSessionRoleApplication};
+use objc2_ui_kit::{
+    UIApplication, UICoordinateSpace, UIView, UIWindowScene, UIWindowSceneSessionRoleApplication,
+};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
@@ -47,6 +49,14 @@ pub(crate) fn place(window: &Window) -> bool {
         return false;
     };
     ui_window.setWindowScene(Some(&scene));
+    // winit sized the window to the screen as it stood before the scene
+    // (perhaps upright, for a game that plays on its side); the scene's
+    // own bounds are what it shows. The view's layout then sends winit's
+    // `Resized`.
+    // (`effectiveGeometry.coordinateSpace` replaces it from iOS 16, but
+    // this one works on every version.)
+    #[allow(deprecated)]
+    ui_window.setFrame(scene.coordinateSpace().bounds());
     // winit showed the window as it made it, which does nothing outside a
     // scene.
     ui_window.makeKeyAndVisible();

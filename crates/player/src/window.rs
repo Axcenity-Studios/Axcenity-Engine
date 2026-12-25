@@ -508,8 +508,13 @@ impl ApplicationHandler for App {
 
         let mut attributes = Window::default_attributes()
             .with_title(&self.title)
-            .with_inner_size(DEFAULT_WINDOW_SIZE)
             .with_window_icon(icon::game_icon(self.icon.as_deref()));
+        // A phone's window is the screen. (winit 0.30 on iOS makes the
+        // window the size asked for, in points: 1280 x 720 of them was
+        // three screens wide on an iPhone, and showed its corner.)
+        if !cfg!(any(target_os = "android", target_os = "ios")) {
+            attributes = attributes.with_inner_size(DEFAULT_WINDOW_SIZE);
+        }
         // `--size`, else `AXCENITY_WINDOW_SIZE=1920x1080` (physical pixels),
         // for benchmarks that need the same window every run, in every engine.
         let size = self.window_size.or_else(|| {
@@ -863,6 +868,10 @@ impl ApplicationHandler for App {
             && let Some(window) = &self.window
         {
             self.in_scene = crate::ios_scene::place(window);
+            // Its safe area means something only in a scene.
+            if self.in_scene {
+                self.update_safe_area();
+            }
         }
         if !self.take_started(event_loop) {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + STARTING_CHECK));
