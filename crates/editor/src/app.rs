@@ -165,6 +165,7 @@ mod plan_print;
 mod plan_sheet;
 mod road_panel;
 mod road_pictures;
+mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
@@ -3193,6 +3194,8 @@ mod prefab_tests;
 mod pull_tests;
 #[cfg(test)]
 mod ribbon_editor_tests;
+#[cfg(test)]
+mod ribbon_picture_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
