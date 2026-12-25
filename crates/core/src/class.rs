@@ -2960,6 +2960,9 @@ impl ClassName {
                         item: "Ground".to_owned(),
                     }),
                 ),
+                // On, the curve runs straight from here to the next point,
+                // and bends away along that line at both ends.
+                ("Straight", Value::Bool(false)),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its
