@@ -17,6 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
+use axcenity_procedural::lane_lines;
 use axcenity_procedural::paths::{Line, Railing, Surface};
 use axcenity_procedural::rail::{self, Ties};
 use axcenity_procedural::road_props::{
@@ -59,6 +60,11 @@ pub(crate) struct RoadOptions {
     pub center_line: Line,
     pub line_color: Color3,
     pub edge_lines: bool,
+    /// Changes to whole lines one by one (`LineMarkings`, as the lane
+    /// line tool writes them), from a road the options were copied from
+    /// or a kind saved from one. Changes along a stretch of a road stay
+    /// with that road: they're tied to its Spline points.
+    pub line_markings: String,
     pub width: f64,
     pub lanes: u32,
     pub curbs: bool,
@@ -198,6 +204,7 @@ impl RoadOptions {
                 .and_then(|v| v.as_color3())
                 .unwrap_or(YELLOW_LINE),
             edge_lines: on("EdgeLines"),
+            line_markings: whole_lines(&text("LineMarkings")),
             width: number("Width"),
             lanes: number("LanesEachWay").max(1.0) as u32,
             curbs: on("Curbs"),
@@ -356,6 +363,7 @@ impl RoadOptions {
             ),
             ("CenterLineColor", Value::Color3(self.line_color)),
             ("EdgeLines", Value::Bool(self.edge_lines)),
+            ("LineMarkings", Value::String(self.line_markings.clone())),
             ("Width", Value::Number(self.width)),
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
@@ -1482,6 +1490,54 @@ fn look_options(
     );
     crate::widgets::toggle(ui, &mut options.edge_lines);
     ui.end_row();
+    changed_lines(ui, options, row);
+}
+
+/// The whole-line changes (`LineMarkings`) the options carry, when they
+/// carry any: how many, with a button to draw with the kind's own lines.
+fn changed_lines(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    let marks = lane_lines::parse(&options.line_markings);
+    if marks.is_empty() {
+        return;
+    }
+    row(
+        ui,
+        tr("Changed lines"),
+        "LineMarkings",
+        tr(
+            "Lines changed one by one with the lane line tool, on the road these options came \
+            from. Roads drawn with these options get the same lines.",
+        ),
+    );
+    ui.horizontal(|ui| {
+        let count = marks.len();
+        ui.label(match count {
+            1 => tr("1 line").to_owned(),
+            _ => tr_args("{count} lines", &[("count", &count)]),
+        })
+        .on_hover_text(&options.line_markings);
+        if ui
+            .button(tr("Clear"))
+            .tip(tr("Paint every line as the kind does."))
+            .clicked()
+        {
+            options.line_markings.clear();
+        }
+    });
+    ui.end_row();
+}
+
+/// Only the changes to whole lines in the `LineMarkings` text `text`.
+pub(super) fn whole_lines(text: &str) -> String {
+    let marks: Vec<_> = lane_lines::parse(text)
+        .into_iter()
+        .filter(|mark| mark.is_whole())
+        .collect();
+    lane_lines::write(&marks)
 }
 
 /// The rows for a boardwalk: its railing, its posts' spacing and the gap
