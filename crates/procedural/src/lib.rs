@@ -110,6 +110,9 @@ mod floor_plan_wall_sides_tests;
 mod floor_plan_window_tests;
 mod footprint;
 pub mod crossings;
+pub mod intersections;
+#[cfg(test)]
+mod intersections_tests;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
@@ -542,8 +545,9 @@ fn forget(assets: &Assets, models: &[String]) {
 
 /// Feeds what `generator` makes its results from into `hasher`: its
 /// properties, its Spline's `Closed` and points, and its models' loads.
-/// A hash of every paved TerrainPath's settings and Spline (what a road's
-/// junctions are made from), and whether any of them follows the ground.
+/// A hash of every paved TerrainPath's settings, Spline and Intersections
+/// (what a road's junctions are made from), and whether any of them
+/// follows the ground.
 fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
     let mut hasher = DefaultHasher::new();
     let mut follows = false;
@@ -556,6 +560,18 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
         }
         follows |= settings.follow_ground;
         inputs(world, assets, id, &mut hasher);
+        // What its Intersections change at the junctions it's in.
+        for intersection in axcenity_core::spline::kept_children(world, id) {
+            if let Some(instance) = world
+                .get(intersection)
+                .filter(|i| i.class() == ClassName::Intersection)
+            {
+                for (name, value) in instance.properties() {
+                    name.hash(&mut hasher);
+                    format!("{value:?}").hash(&mut hasher);
+                }
+            }
+        }
     }
     (hasher.finish(), follows)
 }

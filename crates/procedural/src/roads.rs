@@ -1156,10 +1156,12 @@ fn arm_stop_pieces(
     if path.surface == Surface::None {
         return Ok(());
     }
+    let path = &stop.settings(path);
     let sign = if stop.forward { 1.0 } else { -1.0 };
     let own = |reach: f64| height_along(line, stop.along + sign * reach);
     let paint = match stop.paint {
         junctions::StopKind::GiveWay => StopPaint::GiveWay,
+        junctions::StopKind::Yield => StopPaint::Yield,
         junctions::StopKind::Stop => StopPaint::Stop,
         junctions::StopKind::None => {
             if !path.crosswalks {
@@ -1324,6 +1326,9 @@ enum StopPaint {
     /// Coming into a roundabout: two rows of dashes, painted on any road
     /// wide enough.
     GiveWay,
+    /// At a junction controlled by YIELD signs: the same dashes, where
+    /// the stop line would stand.
+    Yield,
 }
 
 /// Where `path` comes up to a junction at `point`, leaving it the way
@@ -1345,15 +1350,16 @@ fn give_way(
     let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
     let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
     let across = right(out);
-    let painted = match line {
-        StopPaint::Stop => path.center_line != Line::None,
-        StopPaint::GiveWay => true,
-    };
+    let painted = path.stop_lines
+        && match line {
+            StopPaint::Stop => path.center_line != Line::None,
+            StopPaint::GiveWay | StopPaint::Yield => true,
+        };
     let roundabout = line == StopPaint::GiveWay;
     if painted && let Some((reach, ends)) = stop_ends(path, point, out, clear, roundabout) {
         let strokes = match line {
             StopPaint::Stop => vec![(reach, ends, STOP_WIDTH)],
-            StopPaint::GiveWay => give_way_dashes(ends, out, reach),
+            StopPaint::GiveWay | StopPaint::Yield => give_way_dashes(ends, out, reach),
         };
         for (reach, ends, depth) in strokes {
             let part = profile::sweep(
@@ -1430,12 +1436,12 @@ pub(crate) fn stop_points(path: &PathSettings, line: &[DVec3], cuts: &Cuts) -> V
     if path.surface == Surface::None || path.center_line == Line::None || usable <= 1.0 {
         return Vec::new();
     }
-    let reach = junctions::stop_distance(path);
     cuts.laid
         .stops
         .iter()
-        .filter(|stop| stop.paint != junctions::StopKind::None || path.crosswalks)
+        .filter(|stop| stop.paint != junctions::StopKind::None || stop.crosswalks)
         .map(|stop| {
+            let reach = junctions::stop_distance(&stop.settings(path));
             let sign = if stop.forward { 1.0 } else { -1.0 };
             let height = |reach: f64| height_along(line, stop.along + sign * reach);
             let at = stop.point + stop.out * reach;
@@ -1637,10 +1643,12 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
     let (cuts, _) = layout_of(world, id);
     let mut stops = Vec::new();
     for stop in &cuts.laid.stops {
+        let path = stop.settings(&path);
         let sign = if stop.forward { 1.0 } else { -1.0 };
         let height = |reach: f64| height_along(&open, stop.along + sign * reach);
         let paint = match stop.paint {
             junctions::StopKind::GiveWay => Some(StopPaint::GiveWay),
+            junctions::StopKind::Yield => Some(StopPaint::Yield),
             junctions::StopKind::Stop if stop.gives_way => Some(StopPaint::Stop),
             _ if path.crosswalks || stop.paint == junctions::StopKind::Stop => None,
             _ => continue,

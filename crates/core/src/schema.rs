@@ -689,6 +689,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         items: &["Walk", "FlashingDontWalk", "DontWalk"],
     },
     PropertyEnum {
+        name: "IntersectionChoice",
+        items: &["Automatic", "On", "Off"],
+    },
+    PropertyEnum {
+        name: "IntersectionControl",
+        items: &[
+            "Automatic",
+            "None",
+            "Yield",
+            "Stop",
+            "AllWayStop",
+            "Signals",
+        ],
+    },
+    PropertyEnum {
         name: "SignalCabinetKind",
         items: &["BaseMounted", "Tall", "PoleMounted"],
     },

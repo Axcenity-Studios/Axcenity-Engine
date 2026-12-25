@@ -182,6 +182,9 @@ pub struct Clicked {
     /// True when a selected part was grabbed to drag the whole selection,
     /// which keeps the rest of the selection.
     pub keep_group: bool,
+    /// Where on the part the click landed (a road's, to find the junction
+    /// clicked), when a part was hit.
+    pub at: Option<Vec3>,
 }
 
 /// What's being dragged in the Scene view (see `Viewport::dragged`).
@@ -1123,6 +1126,9 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
+    /// The outline of the junction picked (`app/intersections.rs`), drawn
+    /// in the selection's blue.
+    pub junction_outline: Vec<Vec3>,
     /// The selected road's lines: a drag of a picked stretch's end, the
     /// bar's More options.
     pub lane_lines: lane_lines::LaneState,
@@ -1309,6 +1315,7 @@ impl Viewport {
             face_tool: face_tool::FaceToolInput::default(),
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
+            junction_outline: Vec::new(),
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
             box_drag: None,
@@ -2302,6 +2309,7 @@ impl Viewport {
                 part: Some(part),
                 modifiers,
                 keep_group: selection.contains(&part),
+                at: None,
             }),
             None if drag.in_use
                 || brush.is_some()
@@ -2627,6 +2635,17 @@ impl Viewport {
                     .connections(world, assets, fracture)
                 {
                     crate::fracture_view::paint(&ui.painter_at(rect), &screen, view);
+                }
+            }
+        }
+        if tool.is_some() && self.junction_outline.len() > 2 {
+            let painter = ui.painter_at(rect);
+            let stroke = egui::Stroke::new(2.5_f32, crate::theme::overlay::SELECTED);
+            let n = self.junction_outline.len();
+            for i in 0..n {
+                let (a, b) = (self.junction_outline[i], self.junction_outline[(i + 1) % n]);
+                if let Some(segment) = screen.line(a, b) {
+                    painter.line_segment(segment, stroke);
                 }
             }
         }

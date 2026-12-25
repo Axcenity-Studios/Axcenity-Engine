@@ -182,6 +182,7 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod porch_options;
+mod intersections;
 mod road_kinds;
 mod road_panel;
 mod road_pick;
@@ -649,6 +650,21 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// A junction clicked in the Scene view that has no Intersection yet
+    /// (`app/intersections.rs`), and the intersection settings copied.
+    picked_junction: Option<axcenity_procedural::intersections::Junction>,
+    copied_intersection: Option<Vec<(&'static str, Value)>>,
+    /// The junction last shown, by the world's revision and the
+    /// Intersection selected, as working it out reads every road.
+    /// A junction's corner handle being dragged (`app/intersections.rs`).
+    corner_drag: Option<intersections::CornerDrag>,
+    /// The handles on the shown junction's corners, this frame.
+    corner_handles: Vec<axcenity_plugins::Handle>,
+    junction_cache: Option<(
+        u64,
+        Option<InstanceId>,
+        Option<axcenity_procedural::intersections::Junction>,
+    )>,
     /// The Roads panel's 3D picture of the next road (`app/road_preview.rs`).
     road_preview: road_preview::RoadPreview,
     /// The user's own road kinds and the project's (`app/road_kinds.rs`),
@@ -1601,6 +1617,11 @@ impl EditorApp {
             utility_line: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
+            picked_junction: None,
+            copied_intersection: None,
+            junction_cache: None,
+            corner_drag: None,
+            corner_handles: Vec::new(),
             road_preview: road_preview::RoadPreview::default(),
             road_kinds: road_kinds::RoadKinds::default(),
             road_kind: None,
@@ -2905,7 +2926,8 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
-            if !dropped {
+            if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+                self.picked_junction = None;
                 self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             }
             // The panels were already drawn this frame, so draw again to
@@ -2972,7 +2994,11 @@ impl EditorApp {
             self.plugin_mouse(mouse);
         }
         if let Some(moved) = output.plugin_handle.take() {
-            self.drag_plugin_handle(moved);
+            if moved.plugin == intersections::CORNER_HANDLES {
+                self.drag_junction_corner(moved);
+            } else {
+                self.drag_plugin_handle(moved);
+            }
             ctx.request_repaint();
         }
         if let Some(edit) = output.light_edit.take() {
@@ -3344,6 +3370,8 @@ mod pull_tests;
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
+#[cfg(test)]
+mod intersections_tests;
 #[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]

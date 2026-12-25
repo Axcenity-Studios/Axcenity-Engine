@@ -834,6 +834,7 @@ impl Viewport {
         }
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
+        let mut at = None;
         // With the box filter's "Clicks skip the kinds that are off", a
         // click goes through those to what's behind (`box_filter.rs`).
         let skipped = |id: InstanceId| {
@@ -858,6 +859,9 @@ impl Viewport {
                         .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
                         .map(|(_, sketch)| sketch)
                         .filter(|sketch| !skipped(*sketch));
+                    if sketch.is_none() {
+                        at = hit.map(|hit| ray.origin + ray.direction * hit.distance);
+                    }
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
@@ -873,6 +877,7 @@ impl Viewport {
                 }),
             modifiers,
             keep_group: false,
+            at,
         })
     }
 
