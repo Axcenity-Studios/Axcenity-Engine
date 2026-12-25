@@ -362,11 +362,6 @@ impl CharacterWorkspace {
         );
     }
 
-    /// The preview's FaceControls, if it has one.
-    pub(super) fn preview_face(&self) -> Option<InstanceId> {
-        self.preview_face_controls()
-    }
-
     /// The life's settings for the preview's FaceControls `face`: how
     /// alive (the face preview's Idle, or the studio's [`Life`]), and
     /// where the eyes look.

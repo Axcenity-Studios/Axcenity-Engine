@@ -504,7 +504,7 @@ impl CharacterWorkspace {
     }
 
     /// The preview's FaceControls, if it has one.
-    pub(super) fn preview_face_controls(&self) -> Option<InstanceId> {
+    fn preview_face_controls(&self) -> Option<InstanceId> {
         let body = applier::body_of(&self.world, self.character?)?;
         self.world
             .get(body)?
