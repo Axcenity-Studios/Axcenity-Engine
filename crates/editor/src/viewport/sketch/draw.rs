@@ -1,6 +1,8 @@
 //! What drawing a sketch shape needs besides the mouse: the points and
 //! lines a new point snaps to and what it says it snapped to (Endpoint,
-//! Midpoint, On edge, along an axis from the last point), sizes typed while
+//! Midpoint, On edge, along an axis from the last point, square or
+//! parallel to an edge as floor plan walls are, in line with another
+//! point), sizes typed while
 //! drawing (`3`, `3,4`, `30cm; 1.2m`), and the Arc tool's shape (an arc
 //! closed by its chord, as Bezier stretches). Nothing here knows about the
 //! world or the screen beyond a function that places a point on it.
@@ -30,6 +32,14 @@ pub enum Hint {
     /// Where two guide lines, or a guide line and an edge, cross; or a
     /// guide point.
     Crossing,
+    /// From the point before, square to an edge: the edge before it
+    /// first, else a slanted one (the floor plan's turn rule,
+    /// `floor_plan::guides::follow`).
+    Square,
+    /// From the point before, parallel to a slanted edge.
+    Parallel,
+    /// Straight along the plane's X or Z from another point (`from`).
+    InLine,
 }
 
 impl Hint {
@@ -43,6 +53,9 @@ impl Hint {
             Hint::AlongZ => tr_key("Along Z"),
             Hint::OnGuide => tr_key("On guide"),
             Hint::Crossing => tr_key("Crossing"),
+            Hint::Square => tr_key("Square to edge"),
+            Hint::Parallel => tr_key("Parallel to edge"),
+            Hint::InLine => tr_key("In line"),
         }
     }
 }
@@ -105,9 +118,12 @@ impl Guides {
 
 /// What the mouse at `pointer` (on the plane at `raw`) snaps to, nearest
 /// first in this order: an endpoint or a midpoint within `point_reach`
-/// screen points, an edge within `line_reach`, or (from `anchor`, the
-/// point drawn before) straight along X or Z within `line_reach`. `screen`
-/// places a point of the plane on the screen.
+/// screen points, an edge within `line_reach`, then from `anchor` (the
+/// point drawn before) square to the edge before it within
+/// [`TURN_DEGREES`](crate::viewport::floor_plan::guides::TURN_DEGREES),
+/// straight along X or Z within `line_reach`, or square or parallel to a
+/// slanted edge, and last in line along X or Z with another point within
+/// `line_reach`. `screen` places a point of the plane on the screen.
 pub fn infer(
     guides: &Guides,
     anchor: Option<DVec2>,
@@ -175,22 +191,78 @@ pub fn infer(
             from: None,
         });
     }
-    let anchor = anchor?;
-    if raw.distance(anchor) < 1e-6 {
-        return None;
+    let anchor = anchor.filter(|a| raw.distance(*a) >= 1e-6);
+    if let Some(anchor) = anchor {
+        // Square or parallel to an edge, as floor plan walls follow walls.
+        use crate::viewport::floor_plan::guides::{TURN_DEGREES, follow};
+        let edges: Vec<[axcenity_render::glam::Vec2; 2]> = guides
+            .edges
+            .iter()
+            .map(|[a, b]| [a.as_vec2(), b.as_vec2()])
+            .collect();
+        let turn = follow(
+            &edges,
+            anchor.as_vec2(),
+            (raw - anchor).as_vec2(),
+            TURN_DEGREES.to_radians(),
+        )
+        .map(|f| {
+            let way = f.way.as_dvec2();
+            let at = anchor + way * (raw - anchor).dot(way).max(0.0);
+            let hint = if f.square {
+                Hint::Square
+            } else {
+                Hint::Parallel
+            };
+            (
+                f.before,
+                Snap {
+                    at,
+                    hint,
+                    from: None,
+                },
+            )
+        });
+        if let Some((true, snap)) = turn {
+            return Some(snap);
+        }
+        let mut axes = [
+            (DVec2::new(raw.x, anchor.y), Some(anchor)),
+            (DVec2::new(anchor.x, raw.y), Some(anchor)),
+        ]
+        .into_iter();
+        if let Some((at, from)) = nearest(&mut axes, line_reach) {
+            let hint = if (at.y - anchor.y).abs() < 1e-12 {
+                Hint::AlongX
+            } else {
+                Hint::AlongZ
+            };
+            return Some(Snap { at, hint, from });
+        }
+        if let Some((_, snap)) = turn {
+            return Some(snap);
+        }
     }
-    let mut axes = [
-        (DVec2::new(raw.x, anchor.y), Some(anchor)),
-        (DVec2::new(anchor.x, raw.y), Some(anchor)),
-    ]
-    .into_iter();
-    let (at, from) = nearest(&mut axes, line_reach)?;
-    let hint = if (at.y - anchor.y).abs() < 1e-12 {
-        Hint::AlongX
-    } else {
-        Hint::AlongZ
-    };
-    Some(Snap { at, hint, from })
+    // In line with another corner, along X or Z, as a floor plan's
+    // corners line up.
+    let others = guides
+        .points
+        .iter()
+        .chain(guides.edges.iter().flatten())
+        .copied()
+        .filter(|p| anchor.is_none_or(|a| p.distance(a) > 1e-9))
+        .flat_map(|p| {
+            [
+                (DVec2::new(raw.x, p.y), Some(p)),
+                (DVec2::new(p.x, raw.y), Some(p)),
+            ]
+        });
+    let (at, from) = nearest(&mut others.into_iter(), line_reach)?;
+    Some(Snap {
+        at,
+        hint: Hint::InLine,
+        from,
+    })
 }
 
 /// How far along `u` from `p` the line through `q` along `v` crosses it,
@@ -380,6 +452,41 @@ mod tests {
         assert_eq!((snap.at, snap.hint), (DVec2::new(1.0, 2.5), Hint::AlongZ));
         assert_eq!(at(DVec2::new(2.5, 2.2), Some(anchor)), None);
         assert_eq!(at(DVec2::new(2.5, 1.3), None), None);
+    }
+
+    /// Paul 2026-12-25: guides "the same for all tools". A line drawn on
+    /// from a slanted edge runs square to it, as a floor plan wall does
+    /// from the wall before, and says so.
+    #[test]
+    fn a_line_on_from_a_slanted_edge_runs_square_to_it() {
+        let mut guides = Guides::default();
+        let (a, b) = (DVec2::new(10.0, 10.0), DVec2::new(14.0, 13.0));
+        guides.edges.push([a, b]);
+        // Square to (4, 3) is along (-3, 4); 2° off it, 5 out.
+        let off = DVec2::from_angle(4f64.atan2(-3.0) + 2f64.to_radians()) * 5.0;
+        let raw = b + off;
+        let snap = infer(
+            &guides,
+            Some(b),
+            screen(raw).unwrap(),
+            raw,
+            screen,
+            (10.0, 6.0),
+        )
+        .unwrap();
+        assert_eq!(snap.hint, Hint::Square);
+        assert!((snap.at - b).dot(b - a).abs() < 1e-6, "{snap:?}");
+        assert_eq!(axcenity_locale::tr(snap.hint.label()), "Square to edge");
+    }
+
+    #[test]
+    fn a_point_lines_up_with_another_corner() {
+        // Out right of the square, level with its top corners.
+        let raw = DVec2::new(9.0, 4.3);
+        let snap = at(raw, None).unwrap();
+        assert_eq!(snap.hint, Hint::InLine);
+        assert!((snap.at - DVec2::new(9.0, 4.0)).length() < 1e-9, "{snap:?}");
+        assert_eq!(snap.from.map(|p| p.y), Some(4.0));
     }
 
     #[test]

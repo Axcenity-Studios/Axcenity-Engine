@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Side roads meet the bigger road flush, with no step"
+details = "A side road's surface used to sink 1 cm under the road it joins from where its middle crossed the edge, so a road coming in at an angle showed a step on its sharp side. It's now cut away along the bigger road's surface edge, so the two meet at the same height."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

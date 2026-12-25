@@ -274,6 +274,7 @@ fn a_terrain_chunk_switching_level_is_drawn_in_the_frame_it_switches() {
         grid_cell: [1.0, 1.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let weights: [Arc<dyn TextureSource>; 2] = [
         Arc::new(Picture(911, [255, 0, 0, 0].repeat(16))),
