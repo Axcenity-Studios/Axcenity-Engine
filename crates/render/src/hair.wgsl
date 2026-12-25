@@ -92,18 +92,12 @@ const HAIR_WITHIN: f32 = 0.7;
 // past the terminator to n·l 0.1 (until 2026-12-24) the lit crown ended on
 // a line, and read as a cap over the dark hair below it (Paul: "a glossy
 // cap"); real hair carries its light round past where it faces the sun.
-// Wider still, both ways (to n·l 0.5 and past the terminator to -0.15,
-// where the band's last tenth still ends within a few pixels of it, as
-// `terminator_failures` asks): from -0.05 to 0.3, under a high sun
-// the back of the head still showed the terminator as one lit-to-shaded
-// line, about 30 px soft and up to 31 levels deep, on every short
-// hairstyle (PC pictures, 2026-12-25; the same with shadows off).
-const HAIR_SHELL_WRAP: f32 = 0.15;
+const HAIR_SHELL_WRAP: f32 = 0.05;
 // How far toward the sun a hair pixel's shadow is looked up
 // (`hair_shadow_point`): 14 mm, past a short hairstyle's depth over the
 // scalp and its strands' lift, well inside the head's own width.
 const HAIR_SHADOW_REACH: f32 = 0.04;
-const HAIR_SHELL_FULL: f32 = 0.5;
+const HAIR_SHELL_FULL: f32 = 0.3;
 
 // How much of the white highlight off the cuticle (`hair_scatter`'s R) the
 // hairstyle's mesh under its strands keeps: it stands for hair deep under
