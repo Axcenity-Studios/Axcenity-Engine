@@ -170,7 +170,7 @@ mod plan_sheet;
 mod porch_options;
 mod road_panel;
 mod road_pictures;
-mod ribbon_pictures;
+pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
@@ -1326,7 +1326,9 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
-    /// Enter, which switches Anchored or CanCollide with those tools.
+    /// M: anchor the selected parts, or let them go.
+    anchor: bool,
+    /// Enter, which extends with the Angular tool.
     toggle: bool,
     rename: bool,
     duplicate: bool,

@@ -636,6 +636,34 @@ impl EditorApp {
             .map(|(id, _)| id)
             .collect()
     }
+    /// The Build tab's Anchor button and its M key: anchors the selected
+    /// parts, or lets them go when every one is anchored already, as one
+    /// undo step. Properties' Anchored box does the same for one.
+    pub(super) fn toggle_anchored(&mut self) {
+        if self.playing() {
+            return;
+        }
+        let property = "Anchored";
+        let parts = self.tool_parts();
+        if parts.is_empty() {
+            return;
+        }
+        let all_on = self.all_anchored(&parts);
+        self.set_on_parts(&parts, property, Value::Bool(!all_on));
+        self.history.seal();
+    }
+
+    /// Whether every one of `parts` is anchored.
+    pub(super) fn all_anchored(&self, parts: &[InstanceId]) -> bool {
+        parts.iter().all(|&id| {
+            self.world
+                .get(id)
+                .and_then(|i| i.property("Anchored"))
+                .and_then(Value::as_bool)
+                != Some(false)
+        })
+    }
+
     /// Does what a building tool's panel asked, to the parts it acts on,
     /// as one undo step.
     pub(super) fn apply_tool_action(&mut self, action: ToolAction) {

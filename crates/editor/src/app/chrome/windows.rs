@@ -582,7 +582,12 @@ impl EditorApp {
                 redo: history == Some(Action::Redo),
                 undo: history == Some(Action::Undo),
                 tool: tool_key(input),
-                // The Anchor or Angular tool's Enter, else the Explorer's
+                anchor: !playing
+                    && !animating
+                    && scene
+                    && !pulling
+                    && shortcuts::consume(input, Action::Anchor),
+                // The Angular tool's Enter, else the Explorer's
                 // rename (see below).
                 toggle: !playing
                     && !studio
@@ -606,6 +611,9 @@ impl EditorApp {
         if keys.undo {
             self.undo();
         }
+        if keys.anchor {
+            self.toggle_anchored();
+        }
         if let Some(tool) = keys.tool {
             if tool == Tool::Select {
                 self.tool = Tool::Select;
@@ -616,18 +624,6 @@ impl EditorApp {
         }
         if keys.toggle && self.tool == Tool::Angular {
             self.extend_angular();
-        } else if keys.toggle && self.tool == Tool::Anchor {
-            let property = "Anchored";
-            let parts = self.tool_parts();
-            let all_on = parts.iter().all(|&id| {
-                self.world
-                    .get(id)
-                    .and_then(|i| i.property(property))
-                    .and_then(Value::as_bool)
-                    != Some(false)
-            });
-            self.set_on_parts(&parts, property, Value::Bool(!all_on));
-            self.history.seal();
         } else if keys.toggle
             && explorer_keys
             && let Some(id) = self.selected
