@@ -549,18 +549,18 @@ fn front_light(sun: Vec3) -> axcenity_render::Light {
 }
 
 /// The eyes' catchlight beside [`front_light`] (editor `stage.rs`
-/// `catchlight`, kept the same): a lamp of radius 0.385 units 5.5 from the
-/// face, 35 degrees up and 10 round to the front light's side, brightness
-/// 0.22, seen only in mirror-like surfaces.
+/// `catchlight`, kept the same): a lamp of radius 0.5 units 5.5 from the
+/// face, 15 degrees up and 15 round to the front light's side, brightness
+/// 0.35, seen only in mirror-like surfaces.
 fn catchlight(sun: Vec3) -> axcenity_render::Light {
     axcenity_render::Light {
-        position: FACE + toward(sun, 10.0, 35.0) * 5.5,
+        position: FACE + toward(sun, 15.0, 15.0) * 5.5,
         color: [1.0, 0.98, 0.95],
-        brightness: 0.22,
+        brightness: 0.35,
         range: 16.5,
         cone: None,
         rect: None,
-        radius: 0.385,
+        radius: 0.5,
         point_shadows: None,
         highlights: axcenity_render::Highlights::MirrorsOnly,
     }

@@ -310,19 +310,21 @@ const FRONT_LIGHT_BRIGHTNESS: f32 = 2.4;
 const FRONT_LIGHT_SUN: f32 = 0.5;
 /// The eyes' catchlight beside the front light ([`catchlight`]): how high
 /// over level it stands, seen from the face, and how far round to the
-/// front light's side, in degrees. Seen from ahead its reflection sits in
-/// the top of the iris, a little to the front light's side, where a
-/// portrait's catchlight is.
-const CATCHLIGHT_UP: f32 = 35.0;
-const CATCHLIGHT_ROUND: f32 = 10.0;
-/// Its radius, in units, at the front light's distance: 0.07 radians
-/// across from the face, a round reflection about a third as wide as the
-/// softbox's square was.
-const CATCHLIGHT_RADIUS: f32 = 0.385;
+/// front light's side, in degrees. At the front light's own height its
+/// reflection sits in the iris's upper half, as the softbox's square did
+/// (half its radius up, engine capture 2026-12-25); at 35 degrees up it
+/// fell under the upper lid and didn't show. Half as far round as the
+/// front light, so it sits nearer the iris's middle.
+const CATCHLIGHT_UP: f32 = 15.0;
+const CATCHLIGHT_ROUND: f32 = 15.0;
+/// Its radius, in units, at the front light's distance: 0.09 radians
+/// from the face, a round reflection about 4 pixels across in a 900-pixel
+/// face picture, where the softbox's square was 10.
+const CATCHLIGHT_RADIUS: f32 = 0.5;
 /// How bright it is: its reflection about as bright as the softbox's was
 /// (the highlight's peak keeps (alpha / widened alpha)² of a lamp's, see
 /// `area_spread` in lighting.wgsl). It lights nothing else.
-const CATCHLIGHT_BRIGHTNESS: f32 = 0.22;
+const CATCHLIGHT_BRIGHTNESS: f32 = 0.35;
 
 /// The soft front light of the Studio and Neutral stages: a softbox ahead
 /// of the face, 15 degrees up and 30 round to the side away from the sun
@@ -355,8 +357,8 @@ pub fn front_light(sun: Vec3) -> axcenity_render::Light {
     }
 }
 
-/// The eyes' catchlight beside [`front_light`]: a small round lamp a little
-/// above it and nearer ahead, seen only in the eyes (and other mirror-like
+/// The eyes' catchlight beside [`front_light`]: a small round lamp as high
+/// and nearer straight ahead, seen only in the eyes (and other mirror-like
 /// surfaces), so the light on the face is the front light's alone.
 pub fn catchlight(sun: Vec3) -> axcenity_render::Light {
     let out = toward(sun, CATCHLIGHT_ROUND, CATCHLIGHT_UP);
@@ -440,10 +442,11 @@ mod tests {
         assert!(!has_front_light(Lighting::Sunset) && !has_front_light(Lighting::Daylight));
     }
 
-    /// The catchlight stands above the front light and nearer ahead, on its
-    /// side, small and round, and lights only mirror-like surfaces.
+    /// The catchlight stands as high as the front light and nearer
+    /// straight ahead, on its side, small and round, and lights only
+    /// mirror-like surfaces.
     #[test]
-    fn the_catchlight_is_small_above_the_front_light_and_only_in_the_eyes() {
+    fn the_catchlight_is_small_beside_the_front_light_and_only_in_the_eyes() {
         for sun in [Vec3::new(0.5, 0.8, -0.3), Vec3::new(-0.5, 0.8, -0.3)] {
             let sun = sun.normalize();
             let (front, catch) = (front_light(sun), catchlight(sun));
@@ -451,12 +454,13 @@ mod tests {
             let front_out = (front.position - face()).normalize();
             assert!((out.y.asin().to_degrees() - CATCHLIGHT_UP).abs() < 0.1);
             assert!(
-                out.y > front_out.y && out.x.abs() < front_out.x.abs(),
-                "above it and nearer straight ahead"
+                (out.y - front_out.y).abs() < 1e-4,
+                "as high as the front light"
             );
+            assert!(out.x.abs() < front_out.x.abs(), "nearer straight ahead");
             assert!(out.x * front_out.x > 0.0, "on the front light's side");
             assert!(catch.rect.is_none() && catch.radius > 0.0);
-            assert!(catch.radius < FRONT_LIGHT_SIZE * 0.2);
+            assert!(catch.radius < FRONT_LIGHT_SIZE * 0.25);
             assert_eq!(catch.highlights, axcenity_render::Highlights::MirrorsOnly);
         }
     }
