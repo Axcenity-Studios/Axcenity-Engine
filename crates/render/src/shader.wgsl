@@ -55,6 +55,9 @@ struct Maps {
     // a wire's radius in units (`wire_spread`; 0 for anything else), then
     // how retroreflective it is (lighting.wgsl's `retroreflection`).
     levels: vec4<f32>,
+    // A leaf cut-out's opacity scale at each level of its alpha texture,
+    // 0 to 11 (`leaf_coverage`; renderer/cut_out_levels.rs).
+    coverage: array<vec4<f32>, 3>,
 }
 
 // The item's material textures. Color ones (base color, emission) are read
@@ -790,7 +793,10 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
     let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
         maps.settings.w);
-    var threshold = in.cut.y;
+    // A leaf casts the share it covers at the level its shadow map reads
+    // (`leaf_cutoff`), as it's drawn.
+    _ = cut_out_blur(in.uv);
+    var threshold = select(in.cut.y, leaf_cutoff(in.cut.y), is_leaf_cut_out());
     if maps.shading.x == SHADING_HAIR {
         threshold = clamp(in.cut.y + HAIR_HASH_BAND * (pixel_noise(in.clip_position.xy) - 0.5),
             0.002, 0.998);
@@ -1466,7 +1472,43 @@ fn cut_out_blur(uv: vec2<f32>) -> f32 {
     let across = dpdx(uv) * size;
     let down = dpdy(uv) * size;
     let level = 0.5 * log2(max(min(dot(across, across), dot(down, down)), 1e-8));
+    cut_level = level;
     return clamp((level - 2.5) / 1.5, 0.0, 1.0);
+}
+
+// The level `cut_out_blur` found this pixel reads its cut-out's alpha at,
+// for `leaf_cutoff`.
+var<private> cut_level: f32 = 0.0;
+
+// Whether this is a leaf cut-out: Standard with translucency
+// (`maps.shading.y`), cut at a fixed threshold that `leaf_cutoff` moves.
+fn is_leaf_cut_out() -> bool {
+    return maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0;
+}
+
+// What a leaf's opacity is scaled by at `level` of its alpha texture to
+// keep the share of it its largest level covers (`maps.coverage`, by level
+// from the GPU's largest: renderer/cut_out_levels.rs), between the two
+// levels the pixel reads.
+fn leaf_coverage(level: f32) -> f32 {
+    let at = clamp(level, 0.0, 11.0);
+    let below = u32(floor(at));
+    let above = min(below + 1u, 11u);
+    let low = maps.coverage[below / 4u][below % 4u];
+    let high = maps.coverage[above / 4u][above % 4u];
+    return max(mix(low, high, at - f32(below)), 0.01);
+}
+
+// A leaf cut-out's threshold at the level `cut_out_blur` found: the
+// cutoff over its level's scale, so a needle atlas read far down its mips,
+// where averaging has greyed its needles under the cutoff, still keeps as
+// much of its card as near (Castaño's coverage-preserving alpha). Fixed
+// from frame to frame, so a swaying crown holds still.
+fn leaf_cutoff(cutoff: f32) -> f32 {
+    if cutoff <= 0.0 {
+        return cutoff;
+    }
+    return clamp(cutoff / leaf_coverage(cut_level), 0.002, 0.998);
 }
 
 // The opacity under which a cut-out's pixel at `pixel` is cut: a hair
@@ -1487,15 +1529,18 @@ fn cut_threshold(in: VertexOut, cutoff: f32, strand: f32, blur: f32) -> f32 {
 }
 
 // `cut_threshold` for a Standard cut-out. A leaf (`maps.shading.y`, its
-// translucency, above 0) keeps the plain cutoff: its crown sways, so the
-// hashed threshold's pattern slid over the moving leaves and TAA, which
-// can't take history from where they were, left it as grain over every far
-// tree (Overgrown Street, 2.9 times the change frame to frame). A leaf
-// atlas's mip levels hold a crown's shape about as well (checked to 32
-// pixels across), and quiet.
+// translucency, above 0) isn't hashed: its crown sways, so the hashed
+// threshold's pattern slid over the moving leaves and TAA, which can't take
+// history from where they were, left it as grain over every far tree
+// (Overgrown Street, 2.9 times the change frame to frame). It keeps its
+// coverage with a fixed threshold for each level instead (`leaf_cutoff`),
+// with or without TAA: a pine's thin needles, averaged away by its mips,
+// had turned into sprays 10 m off.
 fn far_cut_threshold(cutoff: f32, blur: f32, pixel: vec2<f32>) -> f32 {
-    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0
-        || (maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0) {
+    if is_leaf_cut_out() {
+        return leaf_cutoff(cutoff);
+    }
+    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0 {
         return cutoff;
     }
     let noise = fract(pixel_noise(pixel) + 0.618034 * frame.noise.x);
@@ -1538,7 +1583,10 @@ fn fs_depth_only(in: VertexOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_depth_coverage(in: VertexOut) -> @location(0) vec4<f32> {
     let opacity = cut_out_opacity(in);
-    var coverage = (opacity - in.surface.z) / max(fwidth(opacity), 0.0001) + 0.5;
+    // A leaf's cutoff keeps its coverage level by level (`leaf_cutoff`).
+    _ = cut_out_blur(in.uv);
+    let cutoff = select(in.surface.z, leaf_cutoff(in.surface.z), is_leaf_cut_out());
+    var coverage = (opacity - cutoff) / max(fwidth(opacity), 0.0001) + 0.5;
     if maps.shading.x == SHADING_HAIR {
         coverage = select(opacity, 0.0, opacity < 0.002);
     }

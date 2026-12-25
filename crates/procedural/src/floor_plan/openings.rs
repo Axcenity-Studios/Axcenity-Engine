@@ -91,7 +91,10 @@ const SASH_DEPTH: f32 = 0.15;
 /// Units thick and how far a window's stool stands out past its frame
 /// inside, and how far it reaches past the frame's sides.
 const STOOL: (f32, f32) = (0.12, 0.25);
-const STOOL_EAR: f32 = 0.25;
+/// (Short of where a room's finish stops at a corner, 0.01 short of it,
+/// for a window kept as close to the corner as `Plan::hole` lets it:
+/// ending there, the stool's end lay in the finish's end and flickered.)
+const STOOL_EAR: f32 = 0.24;
 /// Units tall and proud: the apron under a window's stool.
 const APRON: (f32, f32) = (0.4, 0.06);
 /// A window lower than this off the floor has no stool.

@@ -105,6 +105,14 @@ fn write(folder: &Path, source: &Source) -> std::io::Result<Vec<String>> {
     }
 }
 
+/// Writes the built-in material whose file is `file` into `folder` (a
+/// project, or a preview's own folder), keeping what's there; gives the
+/// paths it covers, or `None` if `file` isn't built in.
+pub(super) fn write_built_in(folder: &Path, file: &str) -> Option<std::io::Result<Vec<String>>> {
+    let (source, _) = source(file)?;
+    Some(write(folder, &source))
+}
+
 /// Where the editor is in the edit world: its project, the
 /// [`revision_version`](axcenity_core::World::revision_version) last
 /// looked at, and the material files already there or written.

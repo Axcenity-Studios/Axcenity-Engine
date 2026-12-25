@@ -344,10 +344,11 @@ assets/finishes/ (built into the editor and written into a project when a
 floor plan uses one) are baked by bake.py: fourteen from ambientCG's 1K and
 2K JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour,
 OpenGL normal, roughness and ambient occlusion maps; the wood shingles,
-subway tile, awning canvas, both wallpapers and the wainscoting drawn by the
-script itself; the concrete's form joints and tie holes, the limewash over
-the brick, and the ledgestone and concrete block faces drawn over ambientCG
-photos (Rock030, Concrete017, Bricks059). Licence of every set: CC0 1.0
+subway tile, both wallpapers and the wainscoting drawn by the script itself;
+the concrete's form joints and tie holes, the limewash over the brick, the
+ledgestone and concrete block faces, and the wood boards, shingles, timbers
+and logs drawn over ambientCG photos (Rock030, Concrete017, Bricks059,
+Wood026, Wood048, Wood063, Plaster003). Licence of every set: CC0 1.0
 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 - Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
   brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
@@ -391,14 +392,24 @@ Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 - Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
   limewashed_brick_color.jpg, limewashed_brick_normal.jpg,
   limewashed_brick_rough_ao.jpg.
+- Wood048 by Lennart Demes (https://ambientcg.com/a/Wood048):
+  shiplap_color.jpg, shiplap_normal.jpg, shiplap_rough_ao.jpg.
+- Wood026 by Lennart Demes (https://ambientcg.com/a/Wood026):
+  tongue_and_groove_color.jpg, tongue_and_groove_normal.jpg,
+  tongue_and_groove_rough_ao.jpg.
+- Wood048 by Lennart Demes (https://ambientcg.com/a/Wood048):
+  fish_scale_shingles_color.jpg, fish_scale_shingles_normal.jpg,
+  fish_scale_shingles_rough_ao.jpg.
+- Wood026 by Lennart Demes (https://ambientcg.com/a/Wood026) and Plaster003
+  by Lennart Demes (https://ambientcg.com/a/Plaster003):
+  half_timber_color.jpg, half_timber_normal.jpg, half_timber_rough_ao.jpg.
+- Wood063 by Lennart Demes (https://ambientcg.com/a/Wood063):
+  logs_color.jpg, logs_normal.jpg, logs_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   wood_shingles_color.jpg, wood_shingles_normal.jpg,
   wood_shingles_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
-- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
-  awning_canvas_color.jpg, awning_canvas_normal.jpg,
-  awning_canvas_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   floral_wallpaper_color.jpg, floral_wallpaper_normal.jpg,
   floral_wallpaper_rough_ao.jpg.
