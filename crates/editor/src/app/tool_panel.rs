@@ -174,7 +174,7 @@ impl EditorApp {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 tr("Let go to dock it here"),
-                egui::FontId::proportional(14.0),
+                egui::FontId::proportional(theme::type_scale::HEADING),
                 theme::palette(ctx).text_strong,
             );
         }
