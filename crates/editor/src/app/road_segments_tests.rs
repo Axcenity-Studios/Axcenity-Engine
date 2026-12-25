@@ -176,3 +176,95 @@ fn break_segment_splits_a_road_in_two_each_with_its_settings_in_one_step() {
     app.spline_action(SplineAction::Break);
     assert_eq!(roads(&app), vec![3]);
 }
+
+/// The `LineMarkings` of the road on `spline`.
+fn markings(app: &EditorApp, spline: InstanceId) -> String {
+    let path = app
+        .world
+        .get(spline)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| app.world.get(c).unwrap().class() == ClassName::TerrainPath)
+        .unwrap();
+    match app.world.get(path).unwrap().property("LineMarkings") {
+        Some(Value::String(text)) => text.clone(),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn breaking_a_road_gives_each_part_the_lane_line_changes_on_its_own_stretches() {
+    let (mut app, terrain) = sloped_ground();
+    let (spline, points) = road(
+        &mut app,
+        terrain,
+        &[(0.0, -60.0), (15.0, -20.0), (0.0, 20.0), (15.0, 60.0)],
+    );
+    let path = app.world.get(points[0]).unwrap().parent().unwrap();
+    let path = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| app.world.get(c).unwrap().class() == ClassName::TerrainPath)
+        .unwrap();
+    // Solid from half way along the first stretch to half way along the
+    // last; the left edge line gone all along.
+    app.world
+        .set_property(
+            path,
+            "LineMarkings",
+            Value::String("Center 0.5-2.5: Solid; EdgeL: None".into()),
+        )
+        .unwrap();
+    app.history.seal();
+    app.spline_action(SplineAction::Segment {
+        start: points[1],
+        add: false,
+    });
+    app.spline_action(SplineAction::Break);
+    let copy = crate::splines::splines(&app.world)
+        .into_iter()
+        .find(|&s| s != spline && crate::splines::is_road(&app.world, s))
+        .expect("the second part");
+    let first = axcenity_procedural::lane_lines::parse(&markings(&app, spline));
+    let second = axcenity_procedural::lane_lines::parse(&markings(&app, copy));
+    let center = |marks: &[axcenity_procedural::lane_lines::LineMark]| {
+        marks
+            .iter()
+            .find(|m| m.style == Some(axcenity_procedural::lane_lines::LineStyle::Solid))
+            // A road's start may be written as 0.
+            .map(|m| (m.from.filter(|&a| a > 0.0), m.to))
+    };
+    // The first part (points 0 and 1): from half way to its end.
+    assert_eq!(center(&first), Some((Some(0.5), None)));
+    // The second (the old points 2 and 3): from its start to half way.
+    assert_eq!(center(&second), Some((None, Some(0.5))));
+    // A change to the whole line stays whole on both.
+    for marks in [&first, &second] {
+        assert!(marks.iter().any(|m| m.style
+            == Some(axcenity_procedural::lane_lines::LineStyle::None)
+            && m.from.is_none()
+            && m.to.is_none()));
+    }
+}
+
+#[test]
+fn opening_a_closed_road_counts_its_lane_line_changes_from_the_new_start() {
+    use axcenity_procedural::lane_lines::{LineMark, parse};
+    // Four points round; opened at point 2, the stretch from 1 to 2 gone.
+    let marks = parse("Center 2.5-3.5: Solid; Center 0.5-1.5: Dashed; EdgeL 3.5-end: None");
+    let opened = super::road_segments::opened(&marks, 2.0, 4.0);
+    let span = |m: &LineMark| (m.from, m.to);
+    // 2.5-3.5 runs inside: 0.5-1.5.
+    assert_eq!(span(&opened[0]), (Some(0.5), Some(1.5)));
+    // 0.5-1.5 now runs from 2.5 to the road's new end (the gone stretch).
+    assert_eq!(span(&opened[1]), (Some(2.5), None));
+    // 3.5 to the old end (point 0 again) is 1.5-2.
+    assert_eq!(span(&opened[2]), (Some(1.5), Some(2.0)));
+    assert!(opened.iter().all(|m| m.line.is_some()));
+}
