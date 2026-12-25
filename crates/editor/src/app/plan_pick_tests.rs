@@ -1,4 +1,4 @@
-//! The plan Select tool's Vertex / Edge / Face switch, and an angle
+//! The plan Select tool's Point / Edge / Face switch, and an angle
 //! changed at a corner, as one undo step.
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector2};
@@ -29,7 +29,7 @@ fn face_is_the_pull_tool_and_vertex_or_edge_put_it_away() {
     let mut app = EditorApp::new(None);
     inserted(&mut app, Insertable::FloorPlan, None);
     app.viewport.plan.tool = PlanTool::Select;
-    assert_eq!(app.plan_pick(), PlanPick::Vertex);
+    assert_eq!(app.plan_pick(), PlanPick::Point);
     app.set_plan_pick(PlanPick::Face);
     assert!(app.pull_tool.is_some());
     assert_eq!(app.plan_pick(), PlanPick::Face);
@@ -77,7 +77,7 @@ fn pictures_of_the_switch() {
         return;
     };
     for (pick, name) in [
-        (PlanPick::Vertex, "vertex"),
+        (PlanPick::Point, "point"),
         (PlanPick::Edge, "edge"),
         (PlanPick::Face, "face"),
     ] {

@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Change a floor plan corner's angles and lengths after drawing it"
-details = "Click a corner with the floor plan Select tool to see the angle between each pair of walls, railings or beams that meet there and each one's length. Drag an arc or click its degrees and type a number to turn a line; click a length to type a new one. The line that moves is highlighted, and walls joined to its far end follow, so rooms stay closed. Select now picks by Vertex, Edge or Face, a switch in the Floor Plan panel named as in Model Studio: Vertex drags corners, Edge drags whole walls and types a selected wall's length, and Face pulls a wall's side or top. In floor plans, Shift now turns snapping off; Ctrl no longer does, so it can copy."
+details = "Click a corner with the floor plan Select tool to see the angle between each pair of walls, railings or beams that meet there and each one's length. Drag an arc or click its degrees and type a number to turn a line; click a length to type a new one. The line that moves is highlighted, and walls joined to its far end follow, so rooms stay closed. Select now picks by Point, Edge or Face, a switch in the Floor Plan panel: Point drags corners, Edge drags whole walls and types a selected wall's length, and Face pulls a wall's side or top. In floor plans, Shift now turns snapping off; Ctrl no longer does, so it can copy."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []

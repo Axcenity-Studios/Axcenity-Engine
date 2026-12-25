@@ -1,10 +1,10 @@
-//! The floor plan Select tool's Vertex / Edge / Face switch, in Model
-//! Studio's names and icons. It's a switch in the panel, not number keys:
+//! The floor plan Select tool's Point / Edge / Face switch, with Model
+//! Studio's icons for its Vertex / Edge / Face (Paul asked for "point"). It's a switch in the panel, not number keys:
 //! in the Scene view 1 to 5 stay the Select, Move, Resize, Rotate and
 //! Transform tools (shared tool rule 12,
 //! `/mnt/project-files/tools-ux-plan/shared-rules.md`).
 //!
-//! - **Vertex** picks corners and ends: drag one, or click it to see and
+//! - **Point** picks corners and ends: drag one, or click it to see and
 //!   change the angles and lengths meeting there
 //!   (`viewport/floor_plan/corner_edit.rs`).
 //! - **Edge** picks whole walls: drag one, or click it to type its length.
@@ -19,7 +19,7 @@ use axcenity_locale::{tr, tr_ctx};
 /// What the switch shows picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PlanPick {
-    Vertex,
+    Point,
     Edge,
     Face,
 }
@@ -31,7 +31,7 @@ impl EditorApp {
             return PlanPick::Face;
         }
         match self.viewport.plan.pick {
-            PickMode::Point => PlanPick::Vertex,
+            PickMode::Point => PlanPick::Point,
             PickMode::Edge => PlanPick::Edge,
         }
     }
@@ -46,7 +46,7 @@ impl EditorApp {
         plan.stop();
         plan.point = None;
         match pick {
-            PlanPick::Vertex => plan.pick = PickMode::Point,
+            PlanPick::Point => plan.pick = PickMode::Point,
             PlanPick::Edge => plan.pick = PickMode::Edge,
             PlanPick::Face => {}
         }
@@ -64,7 +64,7 @@ impl EditorApp {
             ui,
             &mut pick,
             &[
-                (PlanPick::Vertex, Some(icons::DOT_OUTLINE), tr("Vertex")),
+                (PlanPick::Point, Some(icons::DOT_OUTLINE), tr("Point")),
                 (PlanPick::Edge, Some(icons::LINE_SEGMENT), tr("Edge")),
                 (
                     PlanPick::Face,

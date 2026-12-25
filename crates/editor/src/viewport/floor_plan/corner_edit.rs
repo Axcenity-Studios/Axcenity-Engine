@@ -1102,7 +1102,7 @@ mod tests {
         assert_eq!(round_angle(47.4, true), 47.4);
     }
 
-    /// Pictures of Vertex and Edge on a house's corners, saved when
+    /// Pictures of Point and Edge on a house's corners, saved when
     /// `AXCENITY_SNAPSHOTS` names a folder.
     #[test]
     #[allow(clippy::type_complexity)]
@@ -1132,7 +1132,7 @@ mod tests {
         );
         let shots: [Shot; 6] = [
             (
-                "plan-vertex-hover-corner",
+                "plan-point-hover-corner",
                 PickMode::Point,
                 None,
                 None,
@@ -1140,7 +1140,7 @@ mod tests {
                 Some((20.0, 0.0)),
             ),
             (
-                "plan-vertex-corner-angle",
+                "plan-point-corner-angle",
                 PickMode::Point,
                 Some(Vec2::new(20.0, 0.0)),
                 None,
@@ -1148,7 +1148,7 @@ mod tests {
                 None,
             ),
             (
-                "plan-vertex-typing-angle",
+                "plan-point-typing-angle",
                 PickMode::Point,
                 Some(Vec2::new(20.0, 0.0)),
                 None,
@@ -1156,7 +1156,7 @@ mod tests {
                 Some((4.0, 7.0)),
             ),
             (
-                "plan-vertex-three-walls",
+                "plan-point-three-walls",
                 PickMode::Point,
                 Some(Vec2::new(20.0, 14.0)),
                 None,
