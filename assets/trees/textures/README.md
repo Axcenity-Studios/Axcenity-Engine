@@ -30,9 +30,9 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 |---|---|---|
 | `leaves_broad_sprays*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | Broad green leaves (beech-like) on twigs; `_paint.png` is it in greys, for any colour |
 | `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs); `_paint.png` in greys |
-| `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves |
+| `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves; `_paint.png` in greys |
 | `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
-| `needles_pine*` | Drawn | Brushes of long pine needles |
+| `needles_pine*` | Drawn | Brushes of long pine needles; `_paint.png` in greys |
 | `needles_spruce*` | Drawn | Flat branching spruce sprays of short needles; `_paint.png` in greys |
 
 Most of a cell is clear. `card_outlines.py` reads each picture's alpha and writes `crates/procedural/src/tree/outlines.rs`: for each cell, four corners round its leaves, which the generator makes the card instead of the whole cell. Run it again after `bake.py` makes a picture again.

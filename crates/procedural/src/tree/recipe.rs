@@ -325,6 +325,14 @@ pub struct Growth {
     pub up: f32,
     pub straightness: f32,
     pub droop: f32,
+    /// How far every shoot is pushed out from the crown's middle as it
+    /// grows, 0 to about 1: a shrub's stems fan out from the ground
+    /// rather than run up together as one trunk.
+    pub fan: f32,
+    /// How many stems a shrub sends up from the ground, about (one more or
+    /// fewer, plant by plant), in place of a tree's few forks at its
+    /// trunk's top; 0 for a tree.
+    pub stems: u32,
     /// 0 to 1: how crooked the limbs are, bent this way and that as they
     /// grow (an old oak's), where 0 leaves them the smooth arcs their buds
     /// draw.
@@ -370,6 +378,8 @@ impl Default for Growth {
             up: 0.25,
             straightness: 0.6,
             droop: 0.0,
+            fan: 0.0,
+            stems: 0,
             crooked: 0.3,
             exponent: 2.4,
             prune: 0.5,
@@ -757,18 +767,22 @@ pub mod textures {
     pub const SMALL_SPRAYS_NORMAL: &str = "textures/leaves_small_sprays_normal.jpg";
     pub const SMALL_SPRAYS_ORM: &str = "textures/leaves_small_sprays_orm.jpg";
     pub const SMALL_SPRAYS_PAINT: &str = "textures/leaves_small_sprays_paint.png";
-    /// Long, narrow grey-green leaves along hanging shoots.
+    /// Long, narrow grey-green leaves along hanging shoots, and the same in
+    /// greys for any colour.
     pub const WILLOW_SPRAYS: &str = "textures/leaves_willow_sprays.png";
     pub const WILLOW_SPRAYS_NORMAL: &str = "textures/leaves_willow_sprays_normal.jpg";
     pub const WILLOW_SPRAYS_ORM: &str = "textures/leaves_willow_sprays_orm.jpg";
+    pub const WILLOW_SPRAYS_PAINT: &str = "textures/leaves_willow_sprays_paint.png";
     /// Twigs of dry oak leaves, rust to gold.
     pub const AUTUMN_SPRAYS: &str = "textures/leaves_autumn_sprays.png";
     pub const AUTUMN_SPRAYS_NORMAL: &str = "textures/leaves_autumn_sprays_normal.jpg";
     pub const AUTUMN_SPRAYS_ORM: &str = "textures/leaves_autumn_sprays_orm.jpg";
-    /// A pine's brushes of long needles.
+    /// A pine's brushes of long needles, and the same in greys for any
+    /// colour.
     pub const PINE_NEEDLES: &str = "textures/needles_pine.png";
     pub const PINE_NEEDLES_NORMAL: &str = "textures/needles_pine_normal.jpg";
     pub const PINE_NEEDLES_ORM: &str = "textures/needles_pine_orm.jpg";
+    pub const PINE_NEEDLES_PAINT: &str = "textures/needles_pine_paint.png";
     /// A spruce's flat, branching sprays of short needles, and the same
     /// in greys for any colour.
     pub const SPRUCE_NEEDLES: &str = "textures/needles_spruce.png";
@@ -1191,9 +1205,9 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.25,
-                    per_cluster: 4,
-                    size: 1.15,
+                    clusters: 2.0,
+                    per_cluster: 5,
+                    size: 0.8,
                     size_jitter: 0.2,
                     spread: 55.0,
                     droop: 0.12,
@@ -1202,12 +1216,12 @@ impl TreeRecipe {
                     twig_start: 0.2,
                     limb_start: 0.35,
                     crossed: 0.35,
-                    pockets: 0.5,
+                    pockets: 0.3,
                     pocket_size: 5.0,
-                    shade_thinning: 0.85,
+                    shade_thinning: 0.55,
                     soft_normals: 0.3,
                     translucency: 0.65,
-                    color: [0.135, 0.175, 0.028],
+                    color: [0.17, 0.23, 0.08],
                     // The paintable sprays, a little lighter and warmer than the
                     // measured summer green: an oak's sunlit crown (Paul,
                     // 2026-12-24: "lift the leaf albedo slightly").
@@ -1215,8 +1229,8 @@ impl TreeRecipe {
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
-                    crown_base: 0.36,
-                    crown_width: 0.52,
+                    crown_base: 0.24,
+                    crown_width: 0.5,
                     widest: 0.4,
                     fullness: 2.4,
                     lobes: 1.0,
@@ -1256,6 +1270,8 @@ impl TreeRecipe {
                         triangles: 1_800,
                         ..proxy
                     }),
+                    // A full crown of smaller leaves (2026-12-25 review).
+                    triangles: 100_000,
                     ..MeshDetail::default()
                 },
                 ..base
@@ -1355,6 +1371,8 @@ impl TreeRecipe {
                     up: 0.16,
                     straightness: 0.5,
                     droop: 0.12,
+                    fan: 0.0,
+                    stems: 0,
                     crooked: 0.7,
                     exponent: 2.3,
                     prune: 0.7,
@@ -1427,9 +1445,9 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.0,
-                    per_cluster: 4,
-                    size: 0.75,
+                    clusters: 2.0,
+                    per_cluster: 7,
+                    size: 0.45,
                     size_jitter: 0.25,
                     spread: 45.0,
                     droop: 0.55,
@@ -1442,16 +1460,20 @@ impl TreeRecipe {
                     flutter: 0.09,
                     top_scale: 1.35,
                     shade_thinning: 0.8,
-                    ..LeafLook::named("Small (birch)").leaves()
+                    color: [0.3, 0.38, 0.18],
+                    ..LeafLook::named("Small (any color)").leaves()
                 },
                 mesh: MeshDetail {
                     lods: MeshDetail::default()
                         .lods
                         .into_iter()
-                        .zip([0.34, 0.18, 0.1])
+                        // (fewer of its many small clusters, grown)
+                        .zip([0.26, 0.16, 0.09])
                         .map(|(lod, leaves)| LodDetail { leaves, ..lod })
                         .collect(),
                     min_radius: 0.012,
+                    // A full crown of smaller leaves (2026-12-25 review).
+                    triangles: 100_000,
                     ..MeshDetail::default()
                 },
                 growth: Growth {
@@ -1468,7 +1490,7 @@ impl TreeRecipe {
                     droop: 0.5,
                     exponent: 2.6,
                     prune: 0.5,
-                    twigs: 1.3,
+                    twigs: 3.0,
                     twig_length: 1.6,
                     twig_droop: 1.4,
                     reach: 0.15,
@@ -1641,9 +1663,9 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 2.4,
-                    per_cluster: 3,
-                    size: 0.95,
+                    clusters: 3.5,
+                    per_cluster: 5,
+                    size: 0.7,
                     size_jitter: 0.2,
                     spread: 15.0,
                     droop: 0.6,
@@ -1655,7 +1677,7 @@ impl TreeRecipe {
                     pockets: 0.4,
                     pocket_size: 4.0,
                     shade_thinning: 0.8,
-                    ..LeafLook::named("Narrow (willow)").leaves()
+                    ..LeafLook::named("Narrow (any color)").leaves()
                 },
                 mesh: MeshDetail {
                     min_radius: 0.012,
@@ -1667,21 +1689,23 @@ impl TreeRecipe {
                         .zip([0.25, 0.14, 0.07])
                         .map(|(lod, leaves)| LodDetail { leaves, ..lod })
                         .collect(),
+                    // A full crown of smaller leaves (2026-12-25 review).
+                    triangles: 100_000,
                     ..MeshDetail::default()
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
-                    crown_base: 0.34,
+                    crown_base: 0.28,
                     crown_width: 0.45,
                     widest: 0.6,
                     fullness: 2.0,
                     lobes: 0.3,
-                    buds: 1800,
+                    buds: 2600,
                     leader: 0.4,
                     up: 0.45,
                     straightness: 0.55,
                     droop: 0.6,
-                    twigs: 0.8,
+                    twigs: 2.5,
                     twig_length: 5.0,
                     twig_droop: 2.2,
                     reach: 0.28,
@@ -1737,9 +1761,9 @@ impl TreeRecipe {
                     ..BarkLook::named("Smooth").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.2,
-                    per_cluster: 3,
-                    size: 0.8,
+                    clusters: 2.8,
+                    per_cluster: 6,
+                    size: 0.5,
                     size_jitter: 0.2,
                     spread: 40.0,
                     droop: 0.08,
@@ -1750,7 +1774,8 @@ impl TreeRecipe {
                     flutter: 0.12,
                     pockets: 0.3,
                     pocket_size: 2.5,
-                    ..LeafLook::named("Small (birch)").leaves()
+                    color: [0.26, 0.33, 0.15],
+                    ..LeafLook::named("Small (any color)").leaves()
                 },
                 // A narrow crown is all shell: the farther copies leave
                 // out a little less of its inside.
@@ -1761,12 +1786,14 @@ impl TreeRecipe {
                         .zip([0.4, 0.55, 0.65])
                         .map(|(lod, shell)| LodDetail { shell, ..lod })
                         .collect(),
+                    // A full crown of smaller leaves (2026-12-25 review).
+                    triangles: 100_000,
                     ..MeshDetail::default()
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
                     crown_base: 0.15,
-                    crown_width: 0.095,
+                    crown_width: 0.12,
                     widest: 0.32,
                     fullness: 1.7,
                     lobes: 0.6,
@@ -1895,10 +1922,10 @@ impl TreeRecipe {
             },
             Preset::Bush => TreeRecipe {
                 trunk: Trunk {
-                    length: 5.0,
-                    radius: 0.18,
+                    length: 2.8,
+                    radius: 0.05,
                     tip_radius: 0.3,
-                    flare: 0.25,
+                    flare: 0.1,
                     flare_height: 0.5,
                     lean: 4.0,
                     wobble: 0.15,
@@ -1938,14 +1965,16 @@ impl TreeRecipe {
                         ..twigs.clone()
                     },
                 ],
-                pipe: 0.4,
+                pipe: 0.25,
+                // Dark stems, not a birch's white (2026-12-25 review).
                 bark: Bark {
-                    ..BarkLook::named("Papery (birch)").bark()
+                    color: [0.62, 0.55, 0.48],
+                    ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.9,
-                    per_cluster: 4,
-                    size: 0.38,
+                    clusters: 3.2,
+                    per_cluster: 8,
+                    size: 0.2,
                     size_jitter: 0.25,
                     spread: 60.0,
                     droop: 0.08,
@@ -1954,16 +1983,23 @@ impl TreeRecipe {
                     limb_start: 0.35,
                     face_out: 0.6,
                     shade_thinning: 0.7,
-                    pockets: 0.3,
+                    pockets: 0.45,
                     pocket_size: 0.8,
-                    ..LeafLook::named("Small (birch)").leaves()
+                    color: [0.25, 0.32, 0.14],
+                    ..LeafLook::named("Small (any color)").leaves()
                 },
                 mesh: MeshDetail {
                     lods: MeshDetail::default()
                         .lods
                         .into_iter()
-                        .zip([0.35, 0.18, 0.1])
-                        .map(|(lod, leaves)| LodDetail { leaves, ..lod })
+                        .zip([(0.26, 0.008), (0.15, 0.013), (0.09, 0.02)])
+                        // (its stems are thin: the farther copies keep
+                        // them, finer than a tree's limbs)
+                        .map(|(lod, (leaves, min_radius))| LodDetail {
+                            leaves,
+                            min_radius,
+                            ..lod
+                        })
                         .collect(),
                     segment_length: 0.4,
                     min_radius: 0.006,
@@ -1972,26 +2008,29 @@ impl TreeRecipe {
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
-                    crown_base: 0.0,
-                    crown_width: 0.45,
-                    widest: 0.7,
-                    fullness: 2.2,
+                    crown_base: 0.15,
+                    crown_width: 0.6,
+                    widest: 0.55,
+                    fullness: 1.6,
                     lobes: 0.6,
-                    gaps: 0.3,
-                    buds: 1400,
+                    gaps: 0.4,
+                    buds: 2600,
                     leader: 0.0,
-                    up: 0.3,
+                    up: 1.0,
                     straightness: 0.5,
                     twigs: 4.0,
-                    twig_length: 0.4,
-                    reach: 0.3,
+                    twig_length: 0.5,
+                    twig_droop: 0.0,
+                    reach: 0.2,
                     kill: 0.075,
                     step: 0.035,
                     lobe_size: 0.36,
                     crooked: 0.5,
-                    scaffolds: 7,
-                    sprouting: 6,
-                    leafy_below: 1.8,
+                    // Many thin stems fanning out from the ground.
+                    stems: 12,
+                    fan: 0.5,
+                    sprouting: 4,
+                    leafy_below: 2.2,
                     ..Growth::default()
                 },
                 ..base
@@ -2039,14 +2078,16 @@ impl TreeRecipe {
             Preset::Boxwood => {
                 let mut recipe = TreeRecipe::preset(Preset::Bush);
                 recipe.name = preset.name().to_owned();
-                recipe.trunk.length = 3.5;
+                recipe.trunk.length = 1.8;
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.clusters, leaves.per_cluster) = (0.2, 2.3, 5);
-                (leaves.pockets, leaves.shade_thinning) = (0.0, 0.3);
-                leaves.color = [0.75, 0.85, 0.7];
+                (leaves.size, leaves.clusters, leaves.per_cluster) = (0.14, 4.0, 8);
+                (leaves.pockets, leaves.shade_thinning) = (0.1, 0.4);
+                leaves.color = [0.18, 0.25, 0.08];
                 let growth = &mut recipe.growth;
-                (growth.crown_width, growth.widest, growth.fullness) = (0.55, 0.5, 2.0);
-                (growth.lobes, growth.gaps, growth.buds) = (0.15, 0.0, 1800);
+                (growth.crown_width, growth.widest, growth.fullness) = (0.6, 0.5, 2.4);
+                (growth.lobes, growth.gaps, growth.up) = (0.2, 0.1, 0.6);
+                (growth.stems, growth.fan, growth.sprouting) = (14, 0.35, 6);
+                (growth.twig_length, growth.twig_droop) = (0.4, 0.1);
                 growth.leafy_below = Growth::default().leafy_below;
                 recipe
             }
@@ -2089,9 +2130,11 @@ impl TreeRecipe {
             Preset::Bramble => {
                 let mut recipe = TreeRecipe::preset(Preset::Bush);
                 recipe.name = preset.name().to_owned();
-                recipe.trunk.length = 3.0;
+                recipe.trunk.length = 2.3;
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.droop) = (0.3, 0.3);
+                (leaves.size, leaves.droop) = (0.2, 0.3);
+                (leaves.clusters, leaves.per_cluster) = (3.0, 6);
+                (leaves.pockets, leaves.color) = (0.3, [0.24, 0.31, 0.13]);
                 leaves.blossoms = Some(Blossoms {
                     kind: BlossomKind::Flowers,
                     share: 0.35,
@@ -2101,9 +2144,10 @@ impl TreeRecipe {
                     roughness: 0.75,
                 });
                 let growth = &mut recipe.growth;
-                (growth.crown_width, growth.widest, growth.fullness) = (0.85, 0.4, 1.8);
-                (growth.up, growth.droop, growth.lobes, growth.gaps) = (0.05, 0.7, 0.8, 0.35);
-                growth.twig_droop = 1.2;
+                (growth.crown_width, growth.widest, growth.fullness) = (0.7, 0.4, 1.8);
+                (growth.up, growth.droop, growth.lobes, growth.gaps) = (0.05, 0.15, 0.8, 0.35);
+                (growth.twig_droop, growth.twig_length, growth.leafy_below) = (1.2, 0.4, 1.8);
+                (growth.stems, growth.sprouting) = (10, 6);
                 recipe
             }
             // A berry shrub (the sheet's elderberry or hawthorn): the
@@ -2112,19 +2156,26 @@ impl TreeRecipe {
             Preset::BerryShrub => {
                 let mut recipe = TreeRecipe::preset(Preset::Bush);
                 recipe.name = preset.name().to_owned();
-                recipe.trunk.length = 4.5;
+                recipe.trunk.length = 2.6;
+                // Its compound leaves are broad ones.
+                LeafLook::named("Broad (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.pockets, leaves.pocket_size) = (0.42, 0.4, 0.9);
+                (leaves.size, leaves.pockets, leaves.pocket_size) = (0.45, 0.5, 0.9);
+                (leaves.clusters, leaves.per_cluster) = (2.2, 4);
+                (leaves.shade_thinning, leaves.color) = (0.85, [0.18, 0.25, 0.08]);
                 leaves.blossoms = Some(Blossoms {
                     kind: BlossomKind::Berries,
-                    share: 0.2,
+                    share: 0.25,
                     count: 14,
-                    size: 0.1,
+                    size: 0.12,
                     color: [0.06, 0.02, 0.08],
                     roughness: 0.3,
                 });
                 let growth = &mut recipe.growth;
-                (growth.crown_width, growth.gaps, growth.lobes) = (0.5, 0.4, 0.8);
+                (growth.crown_width, growth.gaps, growth.lobes) = (0.6, 0.45, 0.8);
+                (growth.widest, growth.fullness, growth.up) = (0.55, 1.5, 0.9);
+                (growth.stems, growth.sprouting) = (10, 6);
+                (growth.twig_length, growth.twig_droop, growth.leafy_below) = (0.4, 0.1, 1.8);
                 recipe
             }
             // A bald cypress (Paul's swamp sheet): the spruce's leader,
@@ -2157,6 +2208,12 @@ impl TreeRecipe {
                 let trunk = &mut recipe.trunk;
                 (trunk.flare, trunk.buttress) = (1.0, 0.6);
                 recipe.leaves.size = 1.0;
+                // Grey-brown bark and lighter leaves (2026-12-25 review).
+                recipe.bark = Bark {
+                    color: [0.8, 0.76, 0.7],
+                    ..BarkLook::named("Rough (oak)").bark()
+                };
+                recipe.leaves.color = [0.18, 0.25, 0.08];
                 let growth = &mut recipe.growth;
                 (growth.crown_base, growth.crown_width, growth.widest) = (0.38, 0.42, 0.5);
                 recipe
@@ -2188,7 +2245,7 @@ impl TreeRecipe {
                 (trunk.lean, trunk.flare, trunk.sink) = (10.0, 0.4, 0.4);
                 trunk.radius = 0.22;
                 // A shrub's finer limbs and budget.
-                recipe.mesh = TreeRecipe::preset(Preset::Bush).mesh;
+                recipe.mesh = small_tree_mesh();
                 LeafLook::named("Broad (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
                 (leaves.size, leaves.per_cluster, leaves.clusters) = (0.75, 3, 1.0);
@@ -2207,7 +2264,7 @@ impl TreeRecipe {
                 let trunk = &mut recipe.trunk;
                 (trunk.radius, trunk.flare, trunk.sink) = (0.2, 0.4, 0.4);
                 // A shrub's finer limbs and budget.
-                recipe.mesh = TreeRecipe::preset(Preset::Bush).mesh;
+                recipe.mesh = small_tree_mesh();
                 LeafLook::named("Narrow (willow)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
                 (leaves.size, leaves.droop, leaves.spread) = (0.45, 0.05, 50.0);
@@ -2471,4 +2528,15 @@ impl TreeRecipe {
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("a recipe is plain data")
     }
+}
+
+/// A small tree's mesh detail: the Bush's finer limbs and budget, with a
+/// tree's thickest-limbs-only farther copies (the Bush's keep its thin
+/// stems).
+fn small_tree_mesh() -> MeshDetail {
+    let mut mesh = TreeRecipe::preset(Preset::Bush).mesh;
+    for (lod, tree) in mesh.lods.iter_mut().zip(MeshDetail::default().lods) {
+        lod.min_radius = tree.min_radius;
+    }
+    mesh
 }

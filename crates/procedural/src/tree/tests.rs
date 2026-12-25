@@ -482,8 +482,9 @@ fn leafy_trees_have_leaves_in_every_copy_with_their_crown_data() {
 #[test]
 fn the_crown_shades_itself_and_thins_where_dark() {
     let mut recipe = TreeRecipe::preset(Preset::Oak);
-    // Few leaves a cluster, so neither crown is cut to the triangle budget.
-    recipe.leaves.per_cluster = 3;
+    // Few clusters of few leaves, so neither crown is cut to the triangle
+    // budget.
+    (recipe.leaves.clusters, recipe.leaves.per_cluster) = (1.0, 3);
     recipe.leaves.shade_thinning = 0.0;
     let dense = generate(&recipe, 0);
     recipe.leaves.shade_thinning = 1.0;
@@ -1996,4 +1997,42 @@ fn a_joshua_tree_has_a_ball_of_blades_on_every_arm() {
         counts.windows(2).all(|w| w[1] <= w[0] && w[1] > 0),
         "{counts:?}"
     );
+}
+
+/// A shrub is many thin stems from the ground (Paul's sheet's bush and
+/// boxwood), not a small tree's one trunk forking above it, and none of
+/// its leaves grow into the ground.
+#[test]
+fn a_shrubs_stems_fan_out_from_the_ground() {
+    for preset in [
+        Preset::Bush,
+        Preset::Boxwood,
+        Preset::BerryShrub,
+        Preset::Bramble,
+    ] {
+        let recipe = TreeRecipe::preset(preset);
+        let tree = generate(&recipe, 0);
+        let stems = &tree.skeleton.stems;
+        let low: Vec<_> = stems
+            .iter()
+            .filter(|stem| stem.parent.is_some_and(|(parent, _)| parent == 0))
+            .filter(|stem| stem.points[0].y < 0.3 && stem.points.len() > 3)
+            .collect();
+        assert!(low.len() >= 4, "{}: {}", recipe.name, low.len());
+        // Leaning out every way round.
+        let mut sides = [false; 4];
+        for stem in &low {
+            let out = stem.points[stem.points.len() - 1] - stem.points[0];
+            let quarter = (out.z.atan2(out.x) / std::f32::consts::FRAC_PI_2).floor() as i32;
+            sides[quarter.rem_euclid(4) as usize] = true;
+        }
+        assert!(sides.iter().filter(|&&s| s).count() >= 3, "{}", recipe.name);
+        assert!(
+            tree.leaf_anchors
+                .iter()
+                .all(|anchor| anchor.position.y > recipe.leaves.size),
+            "{}",
+            recipe.name
+        );
+    }
 }

@@ -36,8 +36,10 @@ PICTURES = [
     "leaves_small_sprays.png",
     "leaves_small_sprays_paint.png",
     "leaves_willow_sprays.png",
+    "leaves_willow_sprays_paint.png",
     "leaves_autumn_sprays.png",
     "needles_pine.png",
+    "needles_pine_paint.png",
     "needles_spruce.png",
     "needles_spruce_paint.png",
 ]

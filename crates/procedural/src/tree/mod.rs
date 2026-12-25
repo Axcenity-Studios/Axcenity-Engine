@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 21;
+pub const TREE_GENERATOR_VERSION: u32 = 22;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -163,7 +163,11 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
         // what the plant is known by.
         level.blossoms = leaves::blossoms(recipe, &clusters, &crown, keep, room / 10);
         let room = room.saturating_sub(level.blossoms.triangles());
-        let copy = leaves::CopyLeaves::copy(keep, shell, index == 0, room);
+        let copy = if index == 0 {
+            leaves::CopyLeaves::full(room)
+        } else {
+            leaves::CopyLeaves::copy(keep, shell, false, room)
+        };
         level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
     }
     let leaf_clusters = levels[0].leaves.triangles()
@@ -202,7 +206,12 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
             let length = stem.length().max(1e-6);
             for k in 0..stem.points.len() {
                 // Not on the first point, which is inside its parent.
-                if stem.radii[k] <= below && (k > 0 || stem.parent.is_none()) {
+                // Nor where its leaves would reach into the ground (a
+                // shrub's lowest shoots).
+                if stem.radii[k] <= below
+                    && (k > 0 || stem.parent.is_none())
+                    && stem.points[k].y > leaves.size
+                {
                     anchors.push(LeafAnchor {
                         position: stem.points[k],
                         direction: stem.direction(k),

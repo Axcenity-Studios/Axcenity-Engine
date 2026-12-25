@@ -781,6 +781,7 @@ def bake_leaves(root: Path):
         "leaves_willow_sprays",
         cells(broad_cell(WILLOW, pick=narrow, count=16, leaf_len=0.2, angle=(15, 35), droop=0.2, side_shoots=0), 26),
         (0.45, 0.65),
+        paint=True,
     )
 
     grid16 = [
@@ -804,7 +805,8 @@ def bake_leaves(root: Path):
 
 
 def bake_needles():
-    write_atlas("needles_pine", cells(lambda c, rng, i: pine_spray(c, rng, PINE), 40), (0.3, 0.55))
+    write_atlas("needles_pine", cells(lambda c, rng, i: pine_spray(c, rng, PINE), 40), (0.3, 0.55),
+                paint=True)
     write_atlas("needles_spruce", cells(lambda c, rng, i: spruce_spray(c, rng, SPRUCE), 41), (0.35, 0.6),
                 paint=True)
 

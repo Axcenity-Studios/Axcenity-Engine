@@ -60,9 +60,17 @@ const DIMMING: f32 = 0.3;
 /// The most a kept cluster grows when a simpler copy keeps a share of them.
 const MAX_GROWTH: f32 = 1.8;
 
+/// The most the most detailed copy's leaves grow when its budget leaves
+/// out clusters (a tree made big has many more than it has room for).
+const FULL_GROWTH: f32 = 2.6;
+
 /// The most the stand-in's cards grow: it is only seen in far shadows and
 /// reflections, where a few big cards read as the crown.
-const PROXY_GROWTH: f32 = 2.0;
+const PROXY_GROWTH: f32 = 4.5;
+
+/// The share of the leaves' area the stand-in's cards grow to: enough for
+/// the crown's outline, in fewer layers.
+const PROXY_AREA: f32 = 0.6;
 
 /// How much bigger a card is than the leaf it shows: a leaf fills about
 /// 70% of its cell in a picture of leaves.
@@ -306,6 +314,9 @@ pub struct CopyLeaves {
     pub cards: Option<u32>,
     /// The most a kept leaf grows to cover for those left out.
     pub max_growth: f32,
+    /// The share of all the leaves' area the kept ones grow to: all of it
+    /// for a copy, less for the stand-in, whose big cards overlap less.
+    pub area: f32,
 }
 
 impl CopyLeaves {
@@ -319,6 +330,15 @@ impl CopyLeaves {
             budget,
             cards: None,
             max_growth: MAX_GROWTH,
+            area: 1.0,
+        }
+    }
+
+    /// The most detailed copy: every cluster its `budget` has room for.
+    pub fn full(budget: usize) -> Self {
+        Self {
+            max_growth: FULL_GROWTH,
+            ..Self::copy(1.0, 0.0, true, budget)
         }
     }
 
@@ -328,6 +348,7 @@ impl CopyLeaves {
         Self {
             cards: Some(2),
             max_growth: PROXY_GROWTH,
+            area: PROXY_AREA,
             ..Self::copy(keep, shell, false, budget)
         }
     }
@@ -448,7 +469,7 @@ pub fn mesh(
     }
     // Grown to cover about as much as all the leaves would.
     let all = clusters.len() * leaves.per_cluster.max(1) as usize;
-    let growth = (all as f32 / (kept * count as usize) as f32)
+    let growth = (copy.area * all as f32 / (kept * count as usize) as f32)
         .sqrt()
         .min(copy.max_growth.max(1.0));
     let crossed = leaves.crossed.clamp(0.0, 1.0);

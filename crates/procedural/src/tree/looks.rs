@@ -158,7 +158,7 @@ pub struct LeafLook {
 /// The leaf looks, in the editor's order. Each picture is eight twigs of
 /// leaves (or needles) at their real size, so a card is a spray, as in a
 /// real crown, never one giant leaf.
-pub const LEAF_LOOKS: [LeafLook; 10] = [
+pub const LEAF_LOOKS: [LeafLook; 12] = [
     LeafLook {
         name: "Broad (green)",
         texture: textures::BROAD_SPRAYS,
@@ -235,6 +235,21 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         season_shift: -0.4,
     },
     LeafLook {
+        name: "Narrow (any color)",
+        texture: textures::WILLOW_SPRAYS_PAINT,
+        normal_map: textures::WILLOW_SPRAYS_NORMAL,
+        orm_map: textures::WILLOW_SPRAYS_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
+        color: [0.3, 0.37, 0.16],
+        roughness: 1.0,
+        translucency: 0.4,
+        paintable: true,
+        evergreen: false,
+        season_shift: -0.4,
+    },
+    LeafLook {
         name: "Autumn oak",
         texture: textures::AUTUMN_SPRAYS,
         normal_map: textures::AUTUMN_SPRAYS_NORMAL,
@@ -261,6 +276,21 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.25,
         paintable: false,
+        evergreen: true,
+        season_shift: 0.0,
+    },
+    LeafLook {
+        name: "Pine needles (any color)",
+        texture: textures::PINE_NEEDLES_PAINT,
+        normal_map: textures::PINE_NEEDLES_NORMAL,
+        orm_map: textures::PINE_NEEDLES_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
+        color: [0.06, 0.09, 0.03],
+        roughness: 1.0,
+        translucency: 0.25,
+        paintable: true,
         evergreen: true,
         season_shift: 0.0,
     },
