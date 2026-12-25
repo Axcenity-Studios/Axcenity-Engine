@@ -637,8 +637,11 @@ fn own_layer(material: &Material) -> TerrainLayer {
         triplanar: false,
         anti_tiling: 0.0,
         macro_variation: 0.0,
+        shore_wetness: 0.0,
+        submerged_color: [1.0; 3],
         height_blend: 0.5,
         parallax_depth: 0.0,
+        ripples: axcenity_render::Ripples::OFF,
         debug_color: DEBUG_COLORS[0],
         mesh_uv: true,
     }
@@ -755,6 +758,7 @@ fn surface_layers(which: (InstanceId, usize), layers: Vec<TerrainLayer>) -> Terr
         grid_cell: [1.0, 1.0],
         on_mesh: true,
         aging: Vec::new(),
+        shore: None,
     }
 }
 

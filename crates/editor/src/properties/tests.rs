@@ -1427,7 +1427,7 @@ mod number_rule_tests {
             assert!(!has(&shown, hidden), "{hidden}: {shown:?}");
         }
         // In stops, as Compensation is: a multiplier of 1 is 0 EV.
-        assert!(has(&shown, "0.00"), "{shown:?}");
+        assert!(has(&shown, "0"), "{shown:?}");
         assert!(has(&shown, "EV"), "{shown:?}");
         snap(&world, "properties-exposure-fixed.png");
     }
@@ -1453,8 +1453,8 @@ mod number_rule_tests {
         }
         assert_eq!(
             shown.iter().filter(|text| *text == "Lighting").count(),
-            2,
-            "the header names it once, its Name box once: {shown:?}"
+            1,
+            "the header names it once, and a service has no Name box: {shown:?}"
         );
         world
             .set_property(
@@ -2211,5 +2211,211 @@ mod vehicle_controller_and_ui_tests {
             )
             .unwrap();
         assert!(!has(&world, "Attachment B") && has(&world, "Target"));
+    }
+}
+
+mod review_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+    use axcenity_editor_kit::numeric;
+
+    fn placed(world: &mut World, class: ClassName) -> InstanceId {
+        let id = world.create(class).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        id
+    }
+
+    /// No box pads a number with zeros (Paul's 2026-12-24 review: Gears
+    /// 0.00, Max Jumps 1.00, Z Index 1.0 and "0" beside "0.00"), and a
+    /// button's X and Y rows sit under Scale and Offset headers.
+    #[test]
+    fn numbers_read_without_padded_zeros() {
+        let mut world = World::new();
+        let part = placed(&mut world, ClassName::Part);
+        let emitter = world.create(ClassName::ParticleEmitter).unwrap();
+        world.set_parent(emitter, Some(part)).unwrap();
+        let gui = world.create(ClassName::ScreenGui).unwrap();
+        world.set_parent(gui, Some(world.workspace())).unwrap();
+        let button = world.create(ClassName::TextButton).unwrap();
+        world.set_parent(button, Some(gui)).unwrap();
+        for id in [
+            placed(&mut world, ClassName::VehicleSeat),
+            placed(&mut world, ClassName::ThirdPersonController),
+            placed(&mut world, ClassName::WaterVolume),
+            placed(&mut world, ClassName::SpotLight),
+            part,
+            emitter,
+            button,
+            world.sound_service(),
+        ] {
+            let shown = shown_with_filter(&world, id, "");
+            assert!(
+                !shown
+                    .iter()
+                    .any(|t| t.ends_with(".00") || t.ends_with(".00°")),
+                "{:?}: {shown:?}",
+                world.get(id).unwrap().class()
+            );
+        }
+        let shown = shown_with_filter(&world, button, "");
+        for text in ["Scale", "Offset", "X "] {
+            assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
+        }
+    }
+
+    /// Every 0 to 1 share reads in percent like Transparency; open-ended
+    /// strengths have no fill to read as "nearly full"; whole counts step
+    /// by one.
+    #[test]
+    fn shares_read_in_percent_and_open_values_have_no_fill() {
+        for (class, name) in [
+            (ClassName::ClimateSeason, "StormChance"),
+            (ClassName::Climate, "SeasonProgress"),
+        ] {
+            if let Some(rule) = values::scrub_rule(class, name) {
+                assert_eq!(values::shown_as(&rule).2, "%", "{class:?} {name}");
+            }
+        }
+        for (class, name) in [
+            (ClassName::SpotLight, "Brightness"),
+            (ClassName::ParticleEmitter, "Brightness"),
+            (ClassName::ParticleEmitter, "Rate"),
+            (ClassName::Climate, "MeltRate"),
+            (ClassName::Climate, "SnowfallRate"),
+        ] {
+            let rule = values::scrub_rule(class, name).unwrap();
+            assert_eq!(rule.scale, numeric::Scale::Open, "{class:?} {name}");
+        }
+        for (class, name) in [
+            (ClassName::VehicleSeat, "Gears"),
+            (ClassName::ThirdPersonController, "MaxJumps"),
+            (ClassName::WaterVolume, "Priority"),
+        ] {
+            let rule = values::scrub_rule(class, name).unwrap();
+            assert_eq!(rule.scale, numeric::Scale::Whole, "{class:?} {name}");
+        }
+        assert_eq!(values::season_length(false).unit, "days");
+        assert_eq!(values::season_length(true).unit, "min");
+    }
+
+    /// A climate's Now rows are plain text (worked out while playing, not
+    /// set); a sound service's weather sounds are percent; a service
+    /// that can't be renamed has no Data section.
+    #[test]
+    fn readouts_and_services_look_like_what_they_are() {
+        let mut world = World::new();
+        let climate = placed(&mut world, ClassName::Climate);
+        assert!(groups::is_readout(ClassName::Climate, "Temperature"));
+        assert!(!groups::is_readout(ClassName::Climate, "MeltRate"));
+        let shown = shown_with_filter(&world, climate, "");
+        assert!(shown.iter().any(|t| t == "No"), "{shown:?}");
+
+        let service = world.sound_service();
+        let shown = shown_with_filter(&world, service, "");
+        assert!(!shown.iter().any(|t| t.ends_with(" Data")), "{shown:?}");
+        assert!(shown.iter().filter(|t| *t == "%").count() >= 6, "{shown:?}");
+        let part = placed(&mut world, ClassName::Part);
+        let shown = shown_with_filter(&world, part, "");
+        assert!(shown.iter().any(|t| t.ends_with(" Data")), "{shown:?}");
+    }
+
+    /// A water volume's own color is its Water Color plus a Tint, with no
+    /// Appearance section of settings water doesn't use; a seat says
+    /// Enabled like every other switch; a controller's gait is its Mode.
+    #[test]
+    fn water_seat_and_controller_use_plain_labels() {
+        let mut world = World::new();
+        let water = placed(&mut world, ClassName::WaterVolume);
+        let titles: Vec<&str> = sections(world.get(water).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert!(!titles.contains(&"Appearance"), "{titles:?}");
+        let shown = shown_with_filter(&world, water, "");
+        assert!(shown.iter().any(|t| t == "Tint"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t == "Metalness"), "{shown:?}");
+
+        let seat = placed(&mut world, ClassName::VehicleSeat);
+        let shown = shown_with_filter(&world, seat, "");
+        assert!(
+            shown.iter().any(|t| t == "Enabled") && !shown.iter().any(|t| t == "Disabled"),
+            "{shown:?}"
+        );
+
+        let controller = placed(&mut world, ClassName::ThirdPersonController);
+        let shown = shown_with_filter(&world, controller, "");
+        assert!(shown.iter().any(|t| t == "Mode"), "{shown:?}");
+    }
+}
+
+/// During Play, Properties opens with a line that says so and a Stop
+/// button (Paul 2026-12-25: Lighting's Day and Night section looked empty
+/// in Play, and nothing said why).
+mod play_notice_tests {
+    use super::*;
+
+    #[test]
+    fn playing_shows_the_play_line_and_its_stop_button_asks_to_stop() {
+        fn find(shape: &egui::Shape, wanted: &str, at: &mut Option<egui::Pos2>) {
+            match shape {
+                egui::Shape::Text(text) if at.is_none() && text.galley.text().contains(wanted) => {
+                    *at = Some(text.visual_bounding_rect().center());
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| find(s, wanted, at)),
+                _ => {}
+            }
+        }
+        let world = World::new();
+        let lighting = world.lighting();
+        let ctx = crate::theme::test_context();
+        let frame = |playing: bool, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 1200.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let output = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = show(
+                        ui,
+                        &world,
+                        &Assets::default(),
+                        Some(lighting),
+                        playing,
+                        &[],
+                        |_| {},
+                    );
+                });
+            });
+            let (mut line, mut stop) = (None, None);
+            for clipped in &output.shapes {
+                find(&clipped.shape, "You're playing", &mut line);
+                find(&clipped.shape, "Stop", &mut stop);
+            }
+            (line, stop)
+        };
+        // While editing there's no Play line.
+        frame(false, Vec::new());
+        assert_eq!(frame(false, Vec::new()).0, None);
+        frame(true, Vec::new());
+        let (line, stop) = frame(true, Vec::new());
+        assert!(line.is_some(), "no Play line");
+        let at = stop.expect("no Stop button");
+        assert!(!take_stop(&ctx));
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(true, vec![egui::Event::PointerMoved(at)]);
+        frame(true, vec![press(true)]);
+        frame(true, vec![press(false)]);
+        assert!(take_stop(&ctx), "Stop didn't ask to stop");
+        // Asked once: taken, it's gone.
+        assert!(!take_stop(&ctx));
     }
 }

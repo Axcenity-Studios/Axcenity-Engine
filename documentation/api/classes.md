@@ -121,6 +121,7 @@ Instance classes: everything that can be in the tree.
 | [Fracture](classes/Fracture.md) | Breaks the Part or MeshPart it's in into pieces. |
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
 | [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
+| [PromptStyle](classes/PromptStyle.md) | How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
@@ -173,7 +174,7 @@ Instance classes: everything that can be in the tree.
 | [TerrainPath](classes/TerrainPath.md) | Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. |
 | [GrassLayer](classes/GrassLayer.md) | Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. |
 | [BuildingGenerator](classes/BuildingGenerator.md) | A building made from a footprint (procedural worlds PW6). |
-| [StreetFixture](classes/StreetFixture.md) | A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole) (a unit is 0.35 m). |
+| [StreetFixture](classes/StreetFixture.md) | A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). |
 | [FloorPlan](classes/FloorPlan.md) | A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. |
 | [PlanWall](classes/PlanWall.md) | Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). |
 | [PlanOpening](classes/PlanOpening.md) | Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. |

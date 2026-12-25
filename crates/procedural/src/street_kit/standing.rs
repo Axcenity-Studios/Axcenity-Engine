@@ -12,7 +12,7 @@ use glam::{DVec3, Vec3};
 
 use super::wires::{self, Wire};
 use super::{Fixture, Part, Place, make};
-use crate::{NEXT_MODEL, add_result, rotation_from_orientation, vector3};
+use crate::{NEXT_MODEL, add_instance, add_result, rotation_from_orientation, vector3};
 
 /// A StreetFixture's settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -146,7 +146,7 @@ pub(crate) fn make_fixture(
     let Some(standing) = world.get(id).and_then(Standing::of) else {
         return (results, models, None);
     };
-    let Some((_, model)) = made(&standing) else {
+    let Some((fixture, model)) = made(&standing) else {
         let name = world
             .get(id)
             .map(|i| i.name().to_owned())
@@ -161,6 +161,7 @@ pub(crate) fn make_fixture(
         );
     };
     let model_id = next_model_id();
+    let place = standing.place(dvec(model.center), dvec(model.size));
     assets.insert(&model_id, model);
     results.extend(add_result(
         world,
@@ -176,6 +177,26 @@ pub(crate) fn make_fixture(
         ],
     ));
     models.push(model_id);
+    // The lights it shines, carried into the world with it.
+    for light in &fixture.lights {
+        let toward = place.direction(light.toward).normalize_or(DVec3::NEG_Y);
+        let vector = |v: DVec3| Value::Vector3(Vector3::new(v.x as f32, v.y as f32, v.z as f32));
+        results.extend(add_instance(
+            world,
+            id,
+            ClassName::SpotLight,
+            "Light",
+            vec![
+                ("Position", vector(place.point(light.at))),
+                ("Direction", vector(toward)),
+                ("Angle", Value::Number(light.angle)),
+                ("Range", Value::Number(light.range)),
+                ("Brightness", Value::Number(2.0)),
+                ("Lumens", Value::Number(light.lumens)),
+                ("Color", Value::Color3(light.color)),
+            ],
+        ));
+    }
     let to = standing
         .lines_to
         .filter(|&to| to != id)
@@ -185,6 +206,7 @@ pub(crate) fn make_fixture(
         && let Some(lines) = (Fixture {
             parts: lines_between(&standing, &to),
             points: Vec::new(),
+            lights: Vec::new(),
         })
         .model()
     {

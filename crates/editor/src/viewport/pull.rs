@@ -534,6 +534,21 @@ fn plan_wall_face(world: &World, part: InstanceId, at: Vec3, normal: Vec3) -> Op
     })
 }
 
+/// The floor plan item (a wall, a room's floor) `face` is on, if any: what
+/// a sketch made from it goes in, to follow it (`procedural::plan_sketches`).
+pub fn plan_host(world: &World, face: &Face) -> Option<InstanceId> {
+    match face.target {
+        Target::PlanWall { wall, .. } => Some(wall),
+        Target::Shape { sketch, host } => host
+            .filter(|&host| plan_sketches::item_of(world, host) == Some(host))
+            .or_else(|| plan_sketches::host_of(world, sketch)),
+        Target::Cap { extrude, .. } | Target::Side { extrude, .. } => {
+            sketches::sketch_of(world, extrude).and_then(|s| plan_sketches::host_of(world, s))
+        }
+        Target::Part { .. } => None,
+    }
+}
+
 /// Whether `id` is the solid an Extrude made.
 fn solid_of_extrude(world: &World, id: InstanceId) -> bool {
     axcenity_core::spline::generator_of(world, id)

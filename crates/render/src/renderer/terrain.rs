@@ -21,11 +21,15 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use bytemuck::{Pod, Zeroable};
 use rayon::prelude::*;
 
-use crate::draw_list::{ChannelMap, TerrainLayers, TerrainSurface, TerrainView, TextureSource};
+use crate::TextureQuality;
+use crate::draw_list::{
+    ChannelMap, Ripples, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
+};
 
 use super::gpu::mip_levels;
 use super::lighting::linear_color;
 use super::terrain_grass::{GRASS_LAYERS, GrassCovers, GrassFarRaw, GrassUnder};
+use super::terrain_shore::{ShoreTextures, shore_place};
 use super::{
     Cached, Counted, GpuBytes, GpuTexture, KEEP_UNDRAWN_FRAMES, TEXTURE_FORMAT, TEXTURE_SRGB_FORMAT,
 };
@@ -49,6 +53,12 @@ struct TerrainLayerRaw {
     surface: [f32; 4],
     /// Turn (radians), triplanar (1), anti-tiling, height blend.
     options: [f32; 4],
+    /// Its wind ripples ([`ripple_values`]): depth (0 none), units from
+    /// crest to crest, and the wind's way as a unit X and Z.
+    ripples: [f32; 4],
+    /// Their breakup, the cosine of their steepest slope, the detail the
+    /// texture quality allows (0 to 2), and the cosine 10 degrees flatter.
+    ripple_shape: [f32; 4],
     /// Linear color in the Weights view.
     debug: [f32; 4],
     /// Macro variation (0 to 1, RP4), the parallax depth in units, 1 to
@@ -57,6 +67,9 @@ struct TerrainLayerRaw {
     /// Its Weathering's moss, damp, rust and peeling paint (a painted
     /// part's, [`TerrainLayers::aging`]; 0 on a terrain).
     aging: [f32; 4],
+    /// Its wet shore's band in units ([`TerrainLayer::shore_wetness`]),
+    /// and its colour under water (linear).
+    shore: [f32; 4],
 }
 
 /// Must match `Terrain` in terrain.wgsl.
@@ -79,6 +92,11 @@ struct TerrainUniform {
     grass: [GrassFarRaw; GRASS_LAYERS],
     /// The world X and Z to the grass texture's coordinates.
     grass_place: [f32; 4],
+    /// The world X and Z to the shore texture's coordinates
+    /// (renderer/terrain_shore.rs).
+    shore_place: [f32; 4],
+    /// x: 1 with a shore texture, y: its reach in units.
+    shore: [f32; 4],
 }
 
 /// The layers' textures, one slice per layer.
@@ -177,17 +195,22 @@ pub(super) struct TerrainPass {
     /// Each terrain's uniform, by [`TerrainLayers::id`], with the
     /// [`TerrainLayers::key`] it holds.
     uniforms: HashMap<u64, Cached<(Vec<u8>, wgpu::Buffer)>>,
-    /// Each chunk's bind group, with the key of the grass ground it binds
-    /// (0 for none).
-    groups: HashMap<TerrainKey, Cached<(u64, wgpu::BindGroup)>>,
+    /// Each chunk's bind group, with the keys of the grass ground and the
+    /// shore it binds (0 for none).
+    groups: HashMap<TerrainKey, Cached<([u64; 2], wgpu::BindGroup)>>,
     /// Each terrain's grass ground (renderer/terrain_grass.rs).
     pub(super) grass: GrassCovers,
+    /// Each terrain's shore (renderer/terrain_shore.rs).
+    shores: ShoreTextures,
     /// What stands in a terrain, blended into it (renderer/terrain_blend.rs).
     pub(super) blend: super::terrain_blend::TerrainBlendPass,
     /// The scene's texture bytes, which the arrays are counted in.
     texture_bytes: GpuBytes,
     /// How many times the arrays are halved, by the texture quality.
     skipped_levels: u32,
+    /// How many sizes of wind ripples are drawn, by the texture quality
+    /// ([`ripple_detail`]).
+    ripple_detail: f32,
 }
 
 impl TerrainPass {
@@ -238,6 +261,8 @@ impl TerrainPass {
                 },
                 // Where its grass layers grow (renderer/terrain_grass.rs).
                 texture(8, wgpu::TextureViewDimension::D2),
+                // How its ground lies against its water (terrain_shore.rs).
+                texture(9, wgpu::TextureViewDimension::D2),
             ],
         });
         let layer_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -283,9 +308,11 @@ impl TerrainPass {
             uniforms: HashMap::new(),
             groups: HashMap::new(),
             grass: GrassCovers::new(device, queue, texture_bytes.clone()),
+            shores: ShoreTextures::new(device, queue, texture_bytes.clone()),
             blend,
             texture_bytes,
             skipped_levels: 0,
+            ripple_detail: ripple_detail(TextureQuality::Full),
         }
     }
 
@@ -301,9 +328,13 @@ impl TerrainPass {
             .set_samples(device, frame_layout, &self.layout, samples);
     }
 
-    /// Halves the layer arrays `skipped_levels` times (the texture quality),
-    /// freeing those already made so they're made again at the new size.
-    pub(super) fn set_skipped_levels(&mut self, skipped_levels: u32) {
+    /// Draws the layers' textures and wind ripples at `quality`: the
+    /// arrays halved by its skipped levels (those already made are freed,
+    /// to be made again at the new size), and as many sizes of ripples as
+    /// it allows. Each uniform is rewritten as it's next drawn.
+    pub(super) fn set_texture_quality(&mut self, quality: TextureQuality) {
+        self.ripple_detail = ripple_detail(quality);
+        let skipped_levels = quality.skipped_levels();
         if skipped_levels != self.skipped_levels {
             self.skipped_levels = skipped_levels;
             self.arrays.clear();
@@ -338,17 +369,19 @@ impl TerrainPass {
             self.prepare_layers(device, queue, layers, arrays_key, frame);
         }
         let grass = self.grass.of(layers.id);
-        let grass_key = grass.map_or(0, |(cover, _)| cover.key);
+        let shore = self.shores.of(layers.id);
+        let bound = [
+            grass.map_or(0, |(cover, _)| cover.key),
+            shore.map_or(0, |shore| shore.key),
+        ];
         if let Some(cached) = self.groups.get_mut(&key)
-            && cached
-                .gpu
-                .as_ref()
-                .is_some_and(|(held, _)| *held == grass_key)
+            && cached.gpu.as_ref().is_some_and(|(held, _)| *held == bound)
         {
             cached.last_drawn = frame;
             return;
         }
         let grass_view = grass.map_or(&self.grass.none, |(cover, _)| &cover.view);
+        let shore_view = shore.map_or(&self.shores.none, |shore| &shore.view);
         let (Some(arrays), Some((_, uniform))) = (
             self.arrays.get(&arrays_key).and_then(|c| c.gpu.as_ref()),
             self.uniforms.get(&layers.id).and_then(|c| c.gpu.as_ref()),
@@ -382,12 +415,13 @@ impl TerrainPass {
                     resource: uniform.as_entire_binding(),
                 },
                 view(8, grass_view),
+                view(9, shore_view),
             ],
         });
         self.groups.insert(
             key,
             Cached {
-                gpu: Some((grass_key, group)),
+                gpu: Some((bound, group)),
                 last_drawn: frame,
             },
         );
@@ -418,8 +452,10 @@ impl TerrainPass {
         } else if let Some(cached) = self.arrays.get_mut(&arrays_key) {
             cached.last_drawn = frame;
         }
+        self.shores
+            .prepare((device, queue), layers.id, layers.shore.as_deref(), frame);
         let grass = self.grass.of(layers.id).map(|(_, under)| under);
-        let contents = bytemuck::bytes_of(&uniform(layers, grass)).to_vec();
+        let contents = bytemuck::bytes_of(&uniform(layers, grass, self.ripple_detail)).to_vec();
         match self.uniforms.entry(layers.id) {
             Entry::Occupied(mut cached) => {
                 let cached = cached.get_mut();
@@ -464,6 +500,7 @@ impl TerrainPass {
         self.arrays
             .retain(|_, cached| within(cached.last_drawn, KEEP_UNDRAWN_FRAMES));
         self.grass.forget(frame, KEEP_TERRAIN_GROUPS);
+        self.shores.forget(frame, KEEP_TERRAIN_GROUPS);
         self.blend.forget(frame);
     }
 }
@@ -486,8 +523,54 @@ fn terrain_pipeline(
     )
 }
 
-/// The uniform for `layers`, with its terrain's `grass` this frame.
-fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform {
+/// How many sizes of wind ripples are drawn at `quality` (the texture
+/// quality, the setting for surface detail): the main ripples only at a
+/// quarter, the fine ones on them from half, and the broad swells under
+/// them at full.
+pub(super) fn ripple_detail(quality: TextureQuality) -> f32 {
+    match quality {
+        TextureQuality::Quarter => 0.0,
+        TextureQuality::Half => 1.0,
+        TextureQuality::Full => 2.0,
+    }
+}
+
+/// `ripples` as the shader reads them (`TerrainLayerRaw::ripples` and
+/// `ripple_shape`), with `detail` from [`ripple_detail`]. All 0 when
+/// they're off, as every layer's was before they existed.
+fn ripple_values(ripples: &Ripples, detail: f32) -> [[f32; 4]; 2] {
+    if !ripples.is_on() || !ripples.strength.is_finite() {
+        return [[0.0; 4]; 2];
+    }
+    let (sin, cos) = ripples.direction_degrees.to_radians().sin_cos();
+    let steepest = ripples.max_slope_degrees.clamp(1.0, 89.0);
+    [
+        [
+            ripples.strength.clamp(0.0, 1.0),
+            ripples.scale.clamp(MIN_RIPPLE_SCALE, MAX_RIPPLE_SCALE),
+            if cos.is_finite() { cos } else { 1.0 },
+            if sin.is_finite() { sin } else { 0.0 },
+        ],
+        [
+            ripples.breakup.clamp(0.0, 1.0),
+            steepest.to_radians().cos(),
+            detail,
+            (steepest - 10.0).max(0.0).to_radians().cos(),
+        ],
+    ]
+}
+
+/// The smallest and largest units from crest to crest drawn.
+pub const MIN_RIPPLE_SCALE: f32 = 0.02;
+pub const MAX_RIPPLE_SCALE: f32 = 50.0;
+
+/// The uniform for `layers`, with its terrain's `grass` this frame and
+/// its ripples drawn at `ripple_detail`.
+fn uniform(
+    layers: &TerrainLayers,
+    grass: Option<GrassUnder>,
+    ripple_detail: f32,
+) -> TerrainUniform {
     let grass = grass.unwrap_or_default();
     let mut raw = [TerrainLayerRaw::default(); TERRAIN_LAYERS];
     for (slot, layer) in raw.iter_mut().zip(&layers.layers) {
@@ -496,6 +579,7 @@ fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform 
         // The shader multiplies these by the layer's maps (white without
         // one), so with a map they scale it: 1 is the map as it is.
         let (metalness, roughness) = (layer.metalness, layer.roughness);
+        let ripples = ripple_values(&layer.ripples, ripple_detail);
         let (strength, green) = match &layer.normal {
             Some(map) => (map.scale, if map.flip_green { -1.0 } else { 1.0 }),
             None => (0.0, 1.0),
@@ -514,6 +598,8 @@ fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform 
                 layer.anti_tiling.clamp(0.0, 1.0),
                 layer.height_blend.clamp(0.0, 1.0),
             ],
+            ripples: ripples[0],
+            ripple_shape: ripples[1],
             debug: [debug.x, debug.y, debug.z, 1.0],
             variation: [
                 if super::terrain_colour_off() {
@@ -526,6 +612,10 @@ fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform 
                 0.0,
             ],
             aging: [0.0; 4],
+            shore: {
+                let under = linear_color(layer.submerged_color);
+                [layer.shore_wetness.max(0.0), under.x, under.y, under.z]
+            },
         };
     }
     // A painted part's Weathering, layer by layer, its place from the
@@ -546,6 +636,11 @@ fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform 
         TerrainView::Weights => 3.0,
         TerrainView::Grid => 4.0,
     };
+    // Where its shore texture lies, and its reach (terrain_shore.rs).
+    let shore = layers
+        .shore
+        .as_deref()
+        .and_then(|field| Some((shore_place(field)?, field.reach)));
     TerrainUniform {
         layers: raw,
         info: [
@@ -564,6 +659,8 @@ fn uniform(layers: &TerrainLayers, grass: Option<GrassUnder>) -> TerrainUniform 
         aging_place,
         grass: grass.layers,
         grass_place: grass.place,
+        shore_place: shore.map_or([0.0; 4], |(place, _)| place),
+        shore: shore.map_or([0.0; 4], |(_, reach)| [1.0, reach, 0.0, 0.0]),
     }
 }
 
@@ -828,8 +925,11 @@ pub(super) mod tests {
             triplanar: false,
             anti_tiling: 0.0,
             macro_variation: 0.0,
+            shore_wetness: 0.0,
+            submerged_color: [1.0; 3],
             height_blend: 0.0,
             parallax_depth: 0.0,
+            ripples: Ripples::OFF,
             debug_color: [1.0, 0.0, 0.0],
             mesh_uv: false,
         }
@@ -869,6 +969,7 @@ pub(super) mod tests {
             grid_cell: [1.0; 2],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         };
         let before = arrays_key(&layers);
         layers.layers[0].color = [0.2, 0.5, 0.1];
@@ -883,9 +984,51 @@ pub(super) mod tests {
             invert: false,
         });
         layers.layers[0].roughness = 0.6;
-        let raw = uniform(&layers, None);
+        let raw = uniform(&layers, None, 2.0);
         assert_eq!(raw.layers[0].surface[1], 0.6);
         assert_eq!(raw.info[0], 1.0);
         assert_eq!(raw.layers[0].tint_tile[3], 3.0);
+    }
+
+    #[test]
+    fn a_layer_without_ripples_gives_the_shader_nothing_to_draw() {
+        // Every layer is drawn as before the ripples existed until a
+        // creator turns them up, at any texture quality.
+        for detail in [0.0, 1.0, 2.0] {
+            assert_eq!(ripple_values(&Ripples::OFF, detail), [[0.0; 4]; 2]);
+        }
+        let broken = Ripples {
+            strength: f32::NAN,
+            ..Ripples::OFF
+        };
+        assert_eq!(ripple_values(&broken, 2.0), [[0.0; 4]; 2]);
+    }
+
+    #[test]
+    fn ripples_reach_the_shader_across_the_wind_and_as_detailed_as_textures() {
+        let ripples = Ripples {
+            strength: 0.4,
+            scale: 0.5,
+            direction_degrees: 90.0,
+            breakup: 0.6,
+            max_slope_degrees: 30.0,
+        };
+        let [main, shape] = ripple_values(&ripples, ripple_detail(TextureQuality::Half));
+        assert_eq!(main[0], 0.4);
+        assert_eq!(main[1], 0.5);
+        // 90 degrees blows toward +Z.
+        assert!(main[2].abs() < 1e-6 && (main[3] - 1.0).abs() < 1e-6);
+        assert_eq!(shape[0], 0.6);
+        assert!((shape[1] - 30f32.to_radians().cos()).abs() < 1e-6);
+        assert!((shape[3] - 20f32.to_radians().cos()).abs() < 1e-6);
+        assert_eq!(shape[2], 1.0);
+        assert_eq!(ripple_detail(TextureQuality::Quarter), 0.0);
+        assert_eq!(ripple_detail(TextureQuality::Full), 2.0);
+        // Out of range sizes are held to what the shader can draw.
+        let tiny = Ripples {
+            scale: 0.0,
+            ..ripples
+        };
+        assert_eq!(ripple_values(&tiny, 2.0)[0][1], MIN_RIPPLE_SCALE);
     }
 }

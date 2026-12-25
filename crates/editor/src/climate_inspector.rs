@@ -40,6 +40,8 @@ pub enum ClimateInspectorAction {
     SetClimate(&'static str, Value),
     /// Set Lighting's `GeographicLatitude`.
     SetLatitude(f64),
+    /// Set Lighting's `ClockTime` (hours), with no Climate to run it.
+    SetClockTime(f64),
     /// Select the Climate, for all its settings.
     SelectClimate,
 }
@@ -150,21 +152,35 @@ fn day_and_night(
     let enabled = instance
         .and_then(|climate| climate.property("Enabled").and_then(Value::as_bool))
         .unwrap_or(false);
-    let quick = shown.from_lighting && editing;
+    // From Lighting, the switch and the quick settings show in Play too,
+    // greyed out: they change the project, so they wait for Stop.
+    let quick = shown.from_lighting;
+    if quick && !editing {
+        ui.label(
+            egui::RichText::new(theme::with_icon(
+                icons::INFO,
+                tr("You're playing: stop the game to turn this on or change it."),
+            ))
+            .color(palette.warning),
+        );
+    }
     if quick {
         ui.horizontal(|ui| {
             let mut on = enabled;
             ui.label(tr("Day and night cycle"));
-            if crate::widgets::toggle(ui, &mut on)
+            let toggle = ui.add_enabled_ui(editing, |ui| crate::widgets::toggle(ui, &mut on));
+            if toggle
+                .inner
                 .on_hover_text(tr(
                     "Runs the clock, the seasons and the temperature by themselves during Play, \
                      from a Climate in Lighting",
                 ))
+                .on_disabled_hover_text(tr("Stop the game to change this."))
                 .changed()
             {
                 action = Some(ClimateInspectorAction::SetCycle(on));
             }
-            if instance.is_some() {
+            if editing && instance.is_some() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .small_button(tr("Inspect"))
@@ -178,14 +194,7 @@ fn day_and_night(
         });
     }
     let (Some(climate), Some(instance)) = (shown.climate, instance) else {
-        ui.label(
-            egui::RichText::new(tr(
-                "Turn it on for days that pass by themselves, short winter days and long summer \
-                 ones, and a date and clock scripts can read.",
-            ))
-            .color(palette.text_weak),
-        );
-        return action;
+        return lighting_clock(ui, world, quick, editing).or(action);
     };
     let config = ClimateConfig::read(world, climate);
     let day = instance
@@ -268,8 +277,92 @@ fn day_and_night(
 
     if quick {
         ui.add_space(theme::space::XS);
-        action = quick_settings(ui, world, instance).or(action);
+        let settings = ui.add_enabled_ui(editing, |ui| quick_settings(ui, world, instance));
+        action = settings.inner.or(action);
     }
+    action
+}
+
+/// The section's body with no Climate: Lighting's own time of day on the
+/// dial (dragged while editing, as Lighting's `ClockTime`), today's
+/// sunrise and sunset, the latitude while editing from Lighting, and what
+/// turning the cycle on adds. Until 2026-12-25 it held only that last
+/// line, and in Play not even the switch, so it opened to nothing to use
+/// (Paul: "I expanded it with nothing there").
+fn lighting_clock(
+    ui: &mut egui::Ui,
+    world: &World,
+    quick: bool,
+    editing: bool,
+) -> Option<ClimateInspectorAction> {
+    let palette = theme::palette(ui.ctx());
+    let mut action = None;
+    let Some(lighting) = world.get(world.lighting()) else {
+        return None;
+    };
+    let hour = lighting
+        .property("ClockTime")
+        .and_then(Value::as_number)
+        .filter(|hour| hour.is_finite())
+        .unwrap_or(axcenity_core::DEFAULT_CLOCK_TIME)
+        .rem_euclid(24.0);
+    let sun = clock::sun_day_with(lighting, None);
+    ui.add_space(theme::space::XS);
+    ui.horizontal(|ui| {
+        if let Some(hour) = dial(ui, hour, &sun, editing) {
+            action = Some(ClimateInspectorAction::SetClockTime(hour));
+        }
+        ui.vertical(|ui| {
+            ui.label(
+                egui::RichText::new(tr_args(
+                    "Time of day {time}",
+                    &[("time", &clock_text(hour))],
+                ))
+                .size(theme::type_scale::HEADING)
+                .color(palette.text_strong),
+            );
+            ui.label(sun_text(&sun));
+            let note = if editing {
+                tr("Drag the dial to set the time. Off, it stays there during Play")
+            } else {
+                tr("Off: Lighting stays at this time")
+            };
+            ui.label(egui::RichText::new(note).color(palette.text_secondary));
+        });
+    });
+    if quick {
+        let latitude = lighting
+            .property("GeographicLatitude")
+            .and_then(Value::as_number)
+            .unwrap_or(axcenity_core::DEFAULT_LATITUDE);
+        ui.add_enabled_ui(editing, |ui| {
+            crate::responsive::form(ui, "lighting clock settings", |ui| {
+                ui.label(tr("Latitude")).on_hover_text(tr(
+                "How far from the equator the world is: the farther, the longer summer days and \
+                 the shorter winter ones",
+            ));
+                let mut shown = latitude;
+                let spec = numeric::Scrub {
+                    range: [-80.0, 80.0],
+                    unit: "°",
+                    default: None,
+                    scale: numeric::Scale::Linear,
+                };
+                if numeric::scrub_with(ui, "GeographicLatitude", &mut shown, &spec).changed() {
+                    action = Some(ClimateInspectorAction::SetLatitude(shown.round()));
+                }
+                ui.end_row();
+            })
+        });
+    }
+    ui.label(
+        egui::RichText::new(tr(
+            "Turn it on for days that pass by themselves, short winter days and long summer \
+             ones, and a date and clock scripts can read.",
+        ))
+        .size(theme::type_scale::SMALL)
+        .color(palette.text_weak),
+    );
     action
 }
 
@@ -476,14 +569,14 @@ fn dial(ui: &mut egui::Ui, hour: f64, sun: &SunDay, editing: bool) -> Option<f64
         center,
         egui::Align2::CENTER_CENTER,
         clock_text(shown),
-        egui::FontId::monospace(15.0),
+        egui::FontId::monospace(theme::type_scale::HEADING),
         palette.text_strong,
     );
     painter.text(
         center + egui::vec2(0.0, 15.0),
         egui::Align2::CENTER_CENTER,
         if up { icons::SUN } else { icons::MOON },
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(theme::size::ICON_SMALL),
         palette.text_weak,
     );
     if editing {
@@ -716,6 +809,31 @@ pub fn apply_action(
             axcenity_core::climate::preview(world);
             set.is_ok()
         }
+        (ClimateInspectorAction::SetClockTime(hour), None) => world
+            .set_property(
+                world.lighting(),
+                "ClockTime",
+                Value::Number(hour.rem_euclid(24.0)),
+            )
+            .is_ok(),
+        // With a Climate, its Day carries the time: that day at this hour.
+        (ClimateInspectorAction::SetClockTime(hour), Some(climate)) => {
+            let day = world
+                .get(climate)
+                .and_then(|climate| climate.property("Day"))
+                .and_then(Value::as_number)
+                .filter(|day| day.is_finite())
+                .unwrap_or(0.0);
+            let day = day.floor() + hour.rem_euclid(24.0) / 24.0;
+            if world
+                .set_property(climate, "Day", Value::Number(day))
+                .is_err()
+            {
+                return false;
+            }
+            axcenity_core::climate::preview(world);
+            true
+        }
         (_, None) => false,
         (ClimateInspectorAction::SelectClimate, Some(_)) => false,
         (ClimateInspectorAction::SetClimate(name, value), Some(climate)) => {
@@ -901,6 +1019,56 @@ mod tests {
             half_day: 7.5,
         };
         assert_eq!(sun_text(&sun), "Sunrise 04:30, sunset 19:30");
+    }
+
+    /// With no Climate, Lighting's Day and Night section still has things
+    /// to use: the switch and the dial while editing, the dial in Play,
+    /// and the dial sets Lighting's own time of day (Paul, 2026-12-25: it
+    /// opened to its description alone).
+    #[test]
+    fn the_day_and_night_section_has_controls_with_no_climate() {
+        let mut world = World::new();
+        let lighting = world.lighting();
+        let shown = shown_for(&world, Some(lighting)).unwrap();
+        assert_eq!(shown.climate, None);
+        let ctx = theme::test_context();
+        for editing in [true, false] {
+            let mut height = 0.0;
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(360.0, 620.0),
+                    )),
+                    ..Default::default()
+                };
+                let _ = crate::theme::run(&ctx, input, |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let top = ui.cursor().top();
+                        show(ui, &world, shown, editing);
+                        height = ui.min_rect().bottom() - top;
+                    });
+                });
+            }
+            // The heading and the description alone came to about 60
+            // points; the dial is 84 tall.
+            assert!(
+                height > 120.0,
+                "the section is {height} points tall (editing {editing})"
+            );
+        }
+        assert!(apply_action(
+            &mut world,
+            None,
+            ClimateInspectorAction::SetClockTime(18.5)
+        ));
+        assert_eq!(number(&world, lighting, "ClockTime"), 18.5);
+        assert!(apply_action(
+            &mut world,
+            None,
+            ClimateInspectorAction::SetClockTime(25.0)
+        ));
+        assert_eq!(number(&world, lighting, "ClockTime"), 1.0);
     }
 
     /// Lighting's Day and Night section on a midsummer evening: the

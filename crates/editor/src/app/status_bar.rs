@@ -128,7 +128,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
         // Right to left: the counts, then work, then the selection; the
         // message takes what's left, on the left.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_space(theme::space::XS);
+            ui.add_space(theme::space::M);
             if let Some(measure) = &status.measure {
                 click.measured = measurements(ui, &font, measure);
                 ui.add_space(theme::space::S);
@@ -325,6 +325,7 @@ mod tests {
             location: None,
             trace: Vec::new(),
             time: 0,
+            repeats: 1,
         }
     }
 

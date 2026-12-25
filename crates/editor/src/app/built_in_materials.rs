@@ -32,7 +32,7 @@ impl BuiltInMaterial {
     /// Its material file: in its tint (white, so a Part's Color tints it),
     /// its maps' values as they are, with repeats hidden by lighter and darker
     /// patches only so courses and joints stay lined up.
-    fn file(&self) -> MaterialFile {
+    pub(crate) fn file(&self) -> MaterialFile {
         let packed = |channel| MapFile {
             path: Some(self.rough_ao_metal.0.clone()),
             channel: Some(channel),
@@ -74,6 +74,17 @@ impl BuiltInMaterial {
 /// already at its paths (a material file the user changed stays theirs).
 /// Gives whether it wrote anything.
 pub(crate) fn install(folder: &Path, material: &BuiltInMaterial) -> io::Result<bool> {
+    install_as(folder, material, &material.file())
+}
+
+/// [`install`], writing `file` as its material file (its own
+/// [`BuiltInMaterial::file`] with something changed, such as how often
+/// its maps repeat).
+pub(crate) fn install_as(
+    folder: &Path,
+    material: &BuiltInMaterial,
+    file: &MaterialFile,
+) -> io::Result<bool> {
     let mut wrote = false;
     let mut write_new = |path: &str, contents: &[u8]| -> io::Result<()> {
         let file = folder.join(path);
@@ -90,11 +101,30 @@ pub(crate) fn install(folder: &Path, material: &BuiltInMaterial) -> io::Result<b
     for (path, bytes) in [&material.color, &material.normal, &material.rough_ao_metal] {
         write_new(path, bytes)?;
     }
-    write_new(
-        &material.material_file,
-        material_json(&material.file()).as_bytes(),
-    )?;
+    write_new(&material.material_file, material_json(file).as_bytes())?;
     Ok(wrote)
+}
+
+/// The editor's own material whose project file is `path` (an
+/// architectural material, a wall finish or a roof covering), and its
+/// material file as setting it writes it.
+pub(crate) fn editor_material(path: &str) -> Option<(BuiltInMaterial, MaterialFile)> {
+    if let Some(entry) = super::architectural_materials::of_file(path) {
+        return Some((entry.built_in(), entry.file()));
+    }
+    let finishes = axcenity_procedural::floor_plan::WallFinish::ALL
+        .into_iter()
+        .filter_map(super::wall_finishes::built_in);
+    let coverings = axcenity_procedural::floor_plan::RoofCovering::ALL
+        .into_iter()
+        .filter_map(super::roof_coverings::built_in);
+    finishes
+        .chain(coverings)
+        .find(|material| material.material_file == path)
+        .map(|material| {
+            let file = material.file();
+            (material, file)
+        })
 }
 
 #[cfg(test)]

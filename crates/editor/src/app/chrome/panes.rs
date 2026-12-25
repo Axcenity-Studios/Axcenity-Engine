@@ -160,6 +160,7 @@ impl EditorApp {
                 self.surface_brush_action(action);
                 ui.ctx().request_repaint();
             }
+            self.stop_if_asked(ui.ctx());
             return;
         }
         let mut style_edit = None;
@@ -367,6 +368,15 @@ impl EditorApp {
             self.plugin_row_action(id, action);
             ui.ctx().request_repaint();
         }
+        self.stop_if_asked(ui.ctx());
+    }
+
+    /// Stops the game when Stop was clicked on Properties' Play line.
+    fn stop_if_asked(&mut self, ctx: &egui::Context) {
+        if properties::take_stop(ctx) && self.playing() {
+            self.stop();
+            ctx.request_repaint();
+        }
     }
 
     /// What the empty Properties panel offers in `world`: its services
@@ -514,6 +524,7 @@ impl EditorApp {
             Some(BrowserAction::RenamePrefab { path, name }) => self.rename_prefab(&path, &name),
             Some(BrowserAction::DuplicatePrefab { path }) => self.duplicate_prefab(&path),
             Some(BrowserAction::NewVariant { path }) => self.new_variant(&path),
+            Some(BrowserAction::PrefabFits { path, fits }) => self.set_prefab_fits(&path, fits),
             Some(BrowserAction::DeleteAssets { name, files }) => self.delete_assets(&name, &files),
             Some(BrowserAction::ExportPackage { name, paths }) => {
                 self.export_package_with_dialog(&name, paths)
@@ -1668,13 +1679,14 @@ impl EditorApp {
             if !has_sequence {
                 self.surface_brush_viewport(&ctx, rect);
                 self.material_dropper_viewport(&ctx, rect);
+                self.photo_match_viewport(&ctx, rect);
             }
             if !self.playing()
                 && !has_sequence
                 && let Some(stroke) = crate::weather_inspector::viewport_paint_and_overlay(
                     &ctx,
                     rect,
-                    self.viewport.render_camera(),
+                    self.viewport.editing_view(rect),
                     &self.world,
                     &self.assets,
                     &self.weather_ui.brush,

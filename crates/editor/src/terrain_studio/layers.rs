@@ -195,16 +195,73 @@ pub(super) fn layer_editor(
         slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(tr(
             "Lets its color and roughness drift in large patches, so a field isn't one flat tone.",
         ));
+        slider(ui, "ShoreWetness", "Wet shore", 0.0..=4.0, " units").on_hover_text(tr(
+            "How far above the terrain's water this ground stays wet: darker toward the water, \
+             then shiny wet mud at the waterline, with an uneven edge. Needs water on the \
+             terrain; at 0 it's wet only at the water's edge.",
+        ));
+        // Pushed below, once the sliders are done with the actions.
+        field(ui, tr("Under water"));
+        let submerged = instance
+            .property("SubmergedColor")
+            .and_then(Value::as_color3)
+            .and_then(|color| crate::properties::color_control(ui, color));
+        ui.end_row();
         slider(ui, "HeightBlend", "Height blend", 0.0..=1.0, "");
         slider(ui, "ParallaxDepth", "Parallax depth", 0.0..=0.5, " units").on_hover_text(tr(
             "Draws the height map as real depth near the camera: stones stand out of the ground \
              and hide what's behind them. Needs a height map; 0 keeps the layer flat.",
         ));
+        // Wind ripples: one slider turns them on; the rest show once it's up.
+        slider(ui, "RippleStrength", tr("Wind ripples"), 0.0..=1.0, "").on_hover_text(tr(
+            "Draws small wind ripples over the layer, as on sand, snow or a beach: 0 draws \
+             none. They run across the wind, fork and break up, leave steep and sheltered faces \
+             smooth, and fade out smoothly far off. About 0.3 to 0.5 suits dry sand.",
+        ));
+        let rippled = number("RippleStrength") > 0.0;
+        if rippled {
+            slider(ui, "RippleScale", tr("Ripple size"), 0.05..=4.0, " units").on_hover_text(tr(
+                "Units from one crest to the next. Finer ripples ride on them and broad \
+                    swells under them.",
+            ));
+            slider(ui, "RippleBreakup", tr("Ripple breakup"), 0.0..=1.0, "").on_hover_text(tr(
+                "0 lays them in even rows; higher, crests wander, fork and end, and fade in \
+                 patches.",
+            ));
+            slider(
+                ui,
+                "RippleMaxSlope",
+                tr("Ripple steepest slope"),
+                5.0..=60.0,
+                "°",
+            )
+            .on_hover_text(tr(
+                "No ripples on ground steeper than this: sand on a slip face slides instead.",
+            ));
+            slider(
+                ui,
+                "RippleDirection",
+                tr("Wind direction"),
+                -180.0..=180.0,
+                "°",
+            )
+            .on_hover_text(tr(
+                "The way the wind that made them blew: 0 toward +X, 90 toward +Z, as the \
+                     landscape generator's dune direction. Crests run across it.",
+            ));
+        }
         if turned {
             actions.push(TerrainAction::SetLayer(
                 layer,
                 "TextureRotation",
                 Value::Number(turn),
+            ));
+        }
+        if let Some(color) = submerged {
+            actions.push(TerrainAction::SetLayer(
+                layer,
+                "SubmergedColor",
+                Value::Color3(color),
             ));
         }
         field(ui, tr("Triplanar"));
@@ -223,6 +280,28 @@ pub(super) fn layer_editor(
             ));
         }
         ui.end_row();
+        if rippled {
+            field(ui, tr("Follow the wind"));
+            let mut follows = instance
+                .property("RippleFollowWind")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            if ui
+                .checkbox(&mut follows, tr("Turn ripples with the world's wind"))
+                .on_hover_text(tr(
+                    "While the Workspace's GlobalWind blows, the ripples run across it in place \
+                     of Wind direction.",
+                ))
+                .changed()
+            {
+                actions.push(TerrainAction::SetLayer(
+                    layer,
+                    "RippleFollowWind",
+                    Value::Bool(follows),
+                ));
+            }
+            ui.end_row();
+        }
     });
     ui.horizontal_wrapped(|ui| {
         if ui

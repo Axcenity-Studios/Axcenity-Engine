@@ -500,6 +500,9 @@ fn command_description(command: &Command) -> String {
         Command::Import => {
             tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
+        Command::MatchPhoto => tr_key(
+            "Line up the Scene View with a photo of the site: draw its edges over it and a Camera is put where the photo was taken.",
+        ),
         Command::ExportModel => tr_key(
             "Write the selection, a building or the whole world as a .glb or .obj file for other programs, at its real size, with its materials and textures.",
         ),
@@ -508,6 +511,9 @@ fn command_description(command: &Command) -> String {
         ),
         Command::PrintFloorPlan => tr_key(
             "Lay the building's floor plans out on paper at a drawing scale, with a title block, north arrow, room areas and the door and window schedule, and save them as PDF or SVG.",
+        ),
+        Command::ExportPanorama => tr_key(
+            "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.",
         ),
         Command::BuildGame(_) => {
             tr_key("Package the game so it runs without the editor, for the chosen computer.")
@@ -679,11 +685,17 @@ fn command_description(command: &Command) -> String {
         Command::KeepDimensions => tr_key(
             "Keep the Measure tool's path as dimension lines that stay in the scene, each labeled with its length.",
         ),
+        Command::Phases => tr_key(
+            "Renovation phases: mark the selection Existing, Demolish or New, and show the building as it is, what comes down, or as it will be.",
+        ),
         Command::InsertReviewKit => tr_key(
             "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.",
         ),
         Command::Section => tr_key(
             "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",
+        ),
+        Command::CheckOverlaps => tr_key(
+            "List the parts that go into each other, in the selection or, with nothing selected, the whole Workspace, deepest first. Click a pair to pick and look at both.",
         ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",

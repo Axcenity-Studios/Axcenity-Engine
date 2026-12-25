@@ -35,6 +35,8 @@ const ORIENTATION: (&str, &str) = ("Orientation", tr_key("Orientation"));
 /// The sketch items' formulas: one line a setting, worked out from the
 /// parameters (the Sketch panel edits them line by line).
 const FORMULAS: (&str, &str) = ("Formulas", tr_key("Formulas"));
+/// A sketch feature's or hole's switch: off, it makes and cuts nothing.
+const FEATURE_ON: (&str, &str) = ("Enabled", tr_key("On"));
 /// Copies of a sketch solid or hole in a row, a grid or a circle.
 const PATTERN: LabeledSection = (
     tr_key("Pattern"),
@@ -103,6 +105,45 @@ pub const LAYOUTS: &[Layout] = &[
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
             ("CanCollide", tr_key("Can collide")),
         ],
+    },
+    // How the game's prompts look: a template, laid out by what changes.
+    Layout {
+        class: ClassName::PromptStyle,
+        sections: &[
+            (
+                tr_key("Size and place"),
+                &[
+                    ("Size", tr_key("Size")),
+                    ("Placement", tr_key("Shows")),
+                    ("Offset", tr_key("Moved by (pixels)")),
+                ],
+            ),
+            (
+                tr_key("Background"),
+                &[
+                    ("ShowBackground", tr_key("Show background")),
+                    ("BackgroundColor", tr_key("Background color")),
+                    ("BackgroundTransparency", tr_key("Background see-through")),
+                    ("CornerRadius", tr_key("Corner rounding")),
+                ],
+            ),
+            (
+                tr_key("Text"),
+                &[
+                    ("ShowObjectText", tr_key("Name the object")),
+                    ("TextColor", tr_key("Text color")),
+                ],
+            ),
+            (
+                tr_key("Key"),
+                &[
+                    ("KeyColor", tr_key("Key color")),
+                    ("KeyTextColor", tr_key("Key letter color")),
+                    ("RingColor", tr_key("Hold ring color")),
+                ],
+            ),
+        ],
+        advanced: &[],
     },
     // A simulated rope (AP6) and its own model along it (custom mesh ropes).
     Layout {
@@ -243,8 +284,6 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Leaves", tr_key("Door leaves")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
-                    ("SwingAngle", tr_key("Swing angle")),
-                    ("Open", tr_key("Ajar while shut")),
                     ("Flip", tr_key("Flip sides")),
                     ("LeafColor", tr_key("Door color")),
                 ],
@@ -278,7 +317,10 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Play"),
                 &[
+                    // Doors and windows that open both swing by these.
                     ("IsOpen", tr_key("Is open")),
+                    ("SwingAngle", tr_key("Swing angle")),
+                    ("Open", tr_key("Ajar while shut")),
                     ("IsLocked", tr_key("Is locked")),
                     ("Interactive", tr_key("Can be opened")),
                     ("KeyItem", tr_key("Key item")),
@@ -635,6 +677,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Hole"),
                 &[
+                    FEATURE_ON,
                     ("HoleType", tr_key("Kind")),
                     ("Diameter", tr_key("Diameter")),
                     ("Depth", tr_key("Depth")),
@@ -654,6 +697,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Extrude"),
                 &[
+                    FEATURE_ON,
                     ("Operation", tr_key("Makes")),
                     ("Distance", tr_key("Distance")),
                     ("Direction", tr_key("Direction")),
@@ -688,6 +732,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Sweep"),
                 &[
+                    FEATURE_ON,
                     ("Path", tr_key("Path")),
                     ("Joins", tr_key("Corners")),
                     ("JoinRadius", tr_key("Corner radius")),
@@ -710,7 +755,11 @@ pub const LAYOUTS: &[Layout] = &[
         sections: &[
             (
                 tr_key("Revolve"),
-                &[("Axis", tr_key("Turns round")), ("Angle", tr_key("Angle"))],
+                &[
+                    FEATURE_ON,
+                    ("Axis", tr_key("Turns round")),
+                    ("Angle", tr_key("Angle")),
+                ],
             ),
             PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
@@ -726,7 +775,7 @@ pub const LAYOUTS: &[Layout] = &[
     Layout {
         class: ClassName::Loft,
         sections: &[
-            (tr_key("Loft"), &[("To", tr_key("Grows into"))]),
+            (tr_key("Loft"), &[FEATURE_ON, ("To", tr_key("Grows into"))]),
             PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
         ],
@@ -923,7 +972,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FollowOffset", tr_key("Follow offset")),
                     ("FollowDamping", tr_key("Follow smoothing")),
                     ("LookAtTarget", tr_key("Look at")),
-                    ("Shake", tr_key("Shake")),
+                    ("ShakeStyle", tr_key("Shake")),
                     ("ShakeAmount", tr_key("Shake amount")),
                 ],
             ),

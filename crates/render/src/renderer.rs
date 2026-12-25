@@ -112,6 +112,8 @@ mod ray_sway;
 mod ray_tracing;
 mod realtime_gi;
 mod screen_reflections;
+#[cfg(feature = "debug-views")]
+mod sketch;
 mod skinning;
 mod snow_caps;
 mod sprites;
@@ -121,6 +123,7 @@ mod temporal;
 mod terrain;
 mod terrain_blend;
 mod terrain_grass;
+mod terrain_shore;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;
@@ -1129,6 +1132,15 @@ impl Renderer {
         self.scene.depth_start.enabled = on;
     }
 
+    /// The automatic exposure the last frame was drawn with, as the
+    /// multiplier `PostProcessing::exposure` takes, once the scene has been
+    /// metered; `None` while the world's exposure is fixed. A picture drawn
+    /// in several views (a panorama's six) can then be held at the
+    /// exposure the person sees.
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.scene.auto_exposure_now()
+    }
+
     /// How many background uploads are still on their way.
     pub fn pending_uploads(&self) -> usize {
         self.scene.pending_uploads()
@@ -1589,6 +1601,11 @@ impl TextureRenderer {
         self.scene.depth_start.enabled = on;
     }
 
+    /// See [`Renderer::auto_exposure_now`].
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.scene.auto_exposure_now()
+    }
+
     /// See [`Renderer::pending_uploads`].
     pub fn pending_uploads(&self) -> usize {
         self.scene.pending_uploads()
@@ -1649,7 +1666,13 @@ impl TextureRenderer {
         // The capture draws with the debug views' batches, after a view of
         // its own kind (one that draws batches).
         let drawing =
-            shown.filter(|view| !matches!(view, DebugView::RayHits | DebugView::PathTraced));
+            // The Sketch view's capture has no normal maps in it.
+            shown.filter(|view| {
+                !matches!(
+                    view,
+                    DebugView::RayHits | DebugView::PathTraced | DebugView::Sketch
+                )
+            });
         self.scene
             .set_debug_view(Some(drawing.unwrap_or(DebugView::Unlit)));
         if let Some(debug) = &mut self.scene.debug_views {

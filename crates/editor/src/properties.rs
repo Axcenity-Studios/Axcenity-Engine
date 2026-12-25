@@ -27,8 +27,6 @@ pub use crate::gizmo::MIN_SIZE;
 /// Numbers show at most this many decimals, so a typed 0.3 doesn't show up
 /// as 0.30000001 (the closest a 32-bit float gets).
 const MAX_DECIMALS: usize = 3;
-/// The width a UDim2's two axes need side by side.
-const UDIM2_ONE_ROW: f32 = 270.0;
 
 /// Whether the Properties panel lets you rename this Instance. Services keep
 /// their names, and a Script is named after its file, so renaming it here
@@ -173,12 +171,14 @@ pub fn show(
 ) -> Option<Edit> {
     let palette = theme::palette(ui.ctx());
     if playing {
-        notice(
+        play_notice(
             ui,
-            icons::INFO,
-            "Changes made during Play are undone at Stop, unless you keep them: click the pin \
-             beside a value you changed, or right-click the object in the Explorer and pick \
-             Keep changes.",
+            tr(
+                "Changes here are undone at Stop unless you keep them: click the pin beside a \
+                value you changed. Presets and the Day and Night, Climate, Weather, Water and \
+                Camera tools change the project, so they're greyed out or hidden until you \
+                stop.",
+            ),
         );
     }
     let pin = |field: Field| {
@@ -486,9 +486,11 @@ pub fn show(
             ui.push_id(id, |ui| {
                 let class = instance.class();
                 // The header already says the class, so its own row only
-                // shows when the filter asks for it.
+                // shows when the filter asks for it; a service's name can't
+                // change and the header says it, so a service has no Data
+                // section (Paul's 2026-12-24 review).
                 let data = [
-                    shows("Data", "Name"),
+                    shows("Data", "Name") && !class.is_service(),
                     filtering && shows("Data", "ClassName"),
                 ];
                 shown_any |= data.contains(&true);
@@ -571,6 +573,12 @@ pub fn show(
                             });
                     let enabled = (!locked || name == "Locked") && !replaced;
                     let made = ui.add_enabled_ui(enabled, |ui| match value {
+                        // What the game works out (a Climate's Now): read,
+                        // never set, so drawn as plain text, not a control.
+                        ref shown if groups::is_readout(instance.class(), name) => {
+                            values::readout(ui, instance.class(), name, shown);
+                            None
+                        }
                         // Who sits there is up to the game, not the editor.
                         Value::Instance(target)
                             if name == "Occupant"
@@ -620,6 +628,32 @@ pub fn show(
                         {
                             values::fixed_exposure(ui, multiplier)
                                 .map(|multiplier| Edit::Property(name, Value::Number(multiplier)))
+                        }
+                        // A seat's Disabled, shown the way round every other
+                        // switch is: Enabled, on while it can be sat in.
+                        Value::Bool(disabled)
+                            if instance.class().is_seat() && name == "Disabled" =>
+                        {
+                            let mut on = !disabled;
+                            crate::widgets::toggle(ui, &mut on)
+                                .changed()
+                                .then_some(Edit::Property(name, Value::Bool(!on)))
+                        }
+                        // A season's length, in its Climate's unit: game
+                        // days, or real minutes.
+                        Value::Number(number)
+                            if instance.class() == ClassName::ClimateSeason && name == "Length" =>
+                        {
+                            let in_minutes = instance
+                                .parent()
+                                .and_then(|climate| world.get(climate))
+                                .and_then(|climate| climate.property("LengthUnit"))
+                                .is_some_and(|unit| {
+                                    matches!(unit, Value::EnumItem(item) if item.item == "RealMinutes")
+                                });
+                            let rule = values::season_length(in_minutes);
+                            values::scrub_row(ui, name, number, &rule)
+                                .map(|number| Edit::Property(name, Value::Number(number)))
                         }
                         // A number with no limits of its own, as a scrub box.
                         Value::Number(number)
@@ -1577,6 +1611,59 @@ fn notice(ui: &mut egui::Ui, icon: &str, text: &str) {
             });
         });
     ui.add_space(4.0);
+}
+
+/// The line at the top of Properties during Play: it says that the game
+/// is running (so what the panel shows is the game, and what can't change
+/// until Stop), with a Stop button beside it. A click is picked up by
+/// [`take_stop`].
+pub(crate) fn play_notice(ui: &mut egui::Ui, text: &str) {
+    let palette = theme::palette(ui.ctx());
+    let mut stop = false;
+    egui::Frame::new()
+        .fill(palette.surface)
+        .stroke(egui::Stroke::new(1.0_f32, palette.warning))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(8, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(icons::PLAY).color(palette.warning));
+                ui.label(
+                    egui::RichText::new(tr("You're playing"))
+                        .strong()
+                        .color(palette.text_strong),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    stop = ui
+                        .button(theme::with_icon(icons::STOP, tr("Stop")))
+                        .on_hover_text(tr("Stop the game and go back to editing."))
+                        .clicked();
+                });
+            });
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(text)
+                        .size(theme::type_scale::SMALL)
+                        .color(palette.text_secondary),
+                )
+                .wrap(),
+            );
+        });
+    ui.add_space(4.0);
+    if stop {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(egui::Id::new(STOP_ASKED), true));
+    }
+}
+
+/// Where [`play_notice`] keeps a click on Stop until [`take_stop`].
+const STOP_ASKED: &str = "properties play notice stop";
+
+/// Whether Stop was clicked on [`play_notice`] since the last call.
+pub fn take_stop(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|data| data.remove_temp::<bool>(egui::Id::new(STOP_ASKED)))
+        .unwrap_or(false)
 }
 
 /// Rows for the properties of `instance` named in `names` (those it has),

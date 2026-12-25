@@ -63,6 +63,7 @@ use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod acoustics_view;
+pub mod angle_arc;
 pub mod annotations;
 mod box_select;
 pub mod clearance;
@@ -380,7 +381,7 @@ pub struct PlayCamera {
     /// The Camera Instance it looks through, whose lens draws the view
     /// (`scene::look_through_camera`).
     pub through: Option<InstanceId>,
-    /// The game's or the sequence's time, which that Camera's Shake is
+    /// The game's or the sequence's time, which that Camera's ShakeStyle is
     /// drawn at.
     pub shake_at: Option<f64>,
 }
@@ -893,6 +894,11 @@ pub struct Viewport {
     /// view: the editing camera draws with that lens, and the Camera's own
     /// icon isn't drawn. The app keeps the two cameras in step.
     looking_through: Option<(InstanceId, f32)>,
+    /// Straight verticals (the viewport bar's button): the editing camera is
+    /// drawn level with its lens shifted, so upright lines stay upright
+    /// (two-point perspective, [`axcenity_render::Camera::straight_verticals`]).
+    /// Never the game's camera during Play. Not saved between runs.
+    pub straight_verticals: bool,
     keys: MoveKeys,
     /// True while right-dragging, when the cursor is hidden and held.
     looking: bool,
@@ -974,6 +980,11 @@ pub struct Viewport {
     section: Option<section::SectionCut>,
     /// Each model's own box, for leaving out what a section cuts away.
     section_boxes: section::MeshBoxes,
+    /// How renovation phases are shown (Model ▸ Measure ▸ Phases), and
+    /// what that view needs from the world (`crate::phases`). The app
+    /// keeps the marks up to date (`EditorApp::update_layer_sets`).
+    pub phase_view: crate::phases::PhaseView,
+    pub phase_marks: crate::phases::PhaseMarks,
     /// The Overdraw view's numbers, once its legend's Measure was clicked;
     /// cleared when the view changes.
     overdraw: Option<axcenity_render::OverdrawStats>,
@@ -1158,6 +1169,7 @@ impl Viewport {
         Self {
             camera: start_camera(),
             looking_through: None,
+            straight_verticals: false,
             keys: MoveKeys::default(),
             looking: false,
             target: None,
@@ -1205,6 +1217,8 @@ impl Viewport {
             layer_unpickable: Default::default(),
             section: None,
             section_boxes: Default::default(),
+            phase_view: Default::default(),
+            phase_marks: Default::default(),
             overdraw: None,
             measure_overdraw: false,
             restart_requested: false,
@@ -1352,6 +1366,12 @@ impl Viewport {
         self.target.as_ref()?.renderer.lod_level_of(id)
     }
 
+    /// The exposure auto exposure has settled on in the Scene View now, as
+    /// a multiplier; `None` before it has drawn or with auto exposure off.
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.target.as_ref()?.renderer.auto_exposure_now()
+    }
+
     /// The editing camera, as the renderer takes it: with the lens of the
     /// Camera it looks through, if it does.
     pub fn render_camera(&self) -> axcenity_render::Camera {
@@ -1360,6 +1380,46 @@ impl Viewport {
             camera.fov_y_degrees = field_of_view;
         }
         camera
+    }
+
+    /// `camera` as the Scene view draws and picks through it in a view
+    /// `aspect` wide: with straight verticals on, levelled with its lens
+    /// shifted; else as it is.
+    pub fn straight_view(
+        &self,
+        camera: axcenity_render::Camera,
+        aspect: f32,
+    ) -> (axcenity_render::Camera, axcenity_render::View) {
+        match self
+            .straight_verticals
+            .then(|| camera.straight_verticals(aspect))
+            .flatten()
+        {
+            Some((camera, projection)) => (
+                camera,
+                axcenity_render::View {
+                    projection,
+                    ..Default::default()
+                },
+            ),
+            None => (camera, axcenity_render::View::default()),
+        }
+    }
+
+    /// The editing camera as the Scene view in `rect` draws it
+    /// ([`Self::straight_view`] of [`Self::render_camera`]).
+    pub fn editing_view(
+        &self,
+        rect: egui::Rect,
+    ) -> (axcenity_render::Camera, axcenity_render::View) {
+        self.straight_view(self.render_camera(), rect.width() / rect.height().max(1.0))
+    }
+
+    /// Screen points of the editing camera in `rect`, as drawn.
+    #[cfg(test)]
+    pub fn editing_screen(&self, rect: egui::Rect) -> Screen {
+        let (camera, view) = self.editing_view(rect);
+        Screen::with_view(camera, view, rect)
     }
 
     /// Looks through a Camera (its id and field of view), or stops.
@@ -1641,6 +1701,12 @@ impl Viewport {
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();
+        // On a dense screen, built-in graphics draw fewer pixels than the
+        // screen has (`GraphicsSettings::render_scale_on`).
+        let graphics = &axcenity_render::GraphicsSettings {
+            pixels_per_point: Some(pixels_per_point),
+            ..graphics.clone()
+        };
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let pointer_pixels = pointer
             .filter(|_| response.contains_pointer())
@@ -1698,11 +1764,13 @@ impl Viewport {
                 }
             }
         }
-        let camera = match play_camera {
-            Some(play) => play.shown.render_camera(),
-            None => self.render_camera(),
+        // The game's camera during Play; else the editing camera, through
+        // straight verticals' shifted lens while they're on.
+        let (camera, shown_view) = match play_camera {
+            Some(play) => (play.shown.render_camera(), axcenity_render::View::default()),
+            None => self.editing_view(rect),
         };
-        let screen = self.screen(camera, rect);
+        let screen = Screen::with_view(camera, shown_view, rect);
 
         // The texture is sized in physical pixels, so it stays sharp on
         // high-DPI screens where one point is several pixels.
@@ -2096,6 +2164,7 @@ impl Viewport {
             axcenity_scene::build_draw_list_posed(world, assets, camera, poses, &mut self.terrain);
         // In Play, a camera scripts rolled tilts the picture as the player's does.
         draw_list.view.up = play_camera.and_then(|play| play.shown.up());
+        draw_list.view.projection = shown_view.projection;
         // Looking through a Camera draws with its lens (physical depth of
         // field, manual exposure, shutter angle).
         // Placing a Camera (Look through while editing), it doesn't shake.
@@ -2110,6 +2179,9 @@ impl Viewport {
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {
             section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+        }
+        if !game_playing {
+            self.phase_marks.tint(&mut draw_list, self.phase_view);
         }
         let grid_spec = (show_grid && !game_playing).then(|| grid::spec(world, snap.grid_step()));
         draw_list.grid = grid_spec.as_ref().map(|spec| {
@@ -2648,12 +2720,6 @@ impl Viewport {
             wind,
             boxed,
         }
-    }
-
-    /// The camera as it draws into `rect`, for turning between screen and
-    /// world positions.
-    fn screen(&self, camera: axcenity_render::Camera, rect: egui::Rect) -> Screen {
-        Screen::new(camera, rect)
     }
 
     /// Shows the flying speed in the middle of the viewport for a moment

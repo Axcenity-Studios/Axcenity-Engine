@@ -19,6 +19,18 @@ use axcenity_render::glam::Vec2;
 /// one for the other.
 const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
 
+/// What new stairs start with, in units (0.35 m), so they come out at US
+/// residential sizes (`docs/editor/floor-plans.md`): risers no taller than
+/// 0.56 (196 mm, 7¾ in; IRC R318.7.5.1), a 0.08 nosing (28 mm, inside ¾ to
+/// 1¼ in) and a handrail 2.6 above the nosings (910 mm, inside 34 to
+/// 38 in; R318.7.8). Saved stairs keep their own; the class defaults
+/// (0.75, 0.1 and 3) are unchanged, so nothing saved moves.
+const NEW_STAIR: [(&str, f64); 3] = [
+    ("StepHeight", 0.56),
+    ("Nosing", 0.08),
+    ("RailingHeight", 2.6),
+];
+
 /// Units a new floor plan's floors stand above the ground it's put on: a
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
@@ -49,8 +61,10 @@ impl EditorApp {
         };
         let editing = self.floor_plan_editing();
         ribbon::group_tinted(ui, "Architecture", Some(hue), |ui| {
-            let plan =
-                RibbonButton::new(icons::BLUEPRINT, "Floor Plan").selected(editing.is_some());
+            let left = ui.cursor().left();
+            let plan = RibbonButton::new(icons::BLUEPRINT, "Floor Plan")
+                .picture(super::ribbon_pictures::draw_floor_plan)
+                .selected(editing.is_some());
             if ui
                 .add_enabled(can, plan)
                 .tip("Insert a floor plan where the view looks, and draw its walls, rooms, doors, windows, stairs, railings and roofs. Select a plan or anything in it to edit it.")
@@ -59,44 +73,90 @@ impl EditorApp {
             {
                 self.insert_floor_plan();
             }
-            for tool in [
-                PlanTool::Wall,
-                PlanTool::Room,
-                PlanTool::Door,
-                PlanTool::Window,
-                PlanTool::Stairs,
-                PlanTool::Ramp,
-                PlanTool::Railing,
-                PlanTool::Column,
-                PlanTool::Beam,
-                PlanTool::Porch,
-                PlanTool::Skylight,
-            ] {
-                let button = RibbonButton::new(tool.icon(), tool.label())
-                    .selected(editing.is_some() && self.viewport.plan.tool == tool);
-                if ui
-                    .add_enabled(can, button)
-                    .tip(format!(
-                        "{} With no floor plan selected, a new one is inserted first.",
-                        tool.hint()
-                    ))
-                    .on_disabled_hover_text(why)
-                    .clicked()
+            // Short of room, the tools that don't fit wait behind a More
+            // button at the end.
+            let room = ribbon::room(ui);
+            let more = ribbon::button_width(ui, "More", false, true);
+            let gap = ui.spacing().item_spacing.x;
+            let mut hidden: Vec<ArchitectureButton> = Vec::new();
+            for button in ArchitectureButton::ALL {
+                let width = ribbon::button_width(ui, button.label(), true, false);
+                let used = ui.cursor().left() - left;
+                if let Some(room) = room
+                    && (!hidden.is_empty() || used + width + gap + more > room)
                 {
-                    self.pick_plan_tool(tool);
+                    hidden.push(button);
+                    continue;
                 }
+                self.architecture_button(ui, button, can, why, editing);
             }
-            let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof");
-            if ui
-                .add_enabled(can && editing.is_some(), roof)
-                .tip("Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel.")
-                .on_disabled_hover_text(if can { "Select a floor plan, or anything in one, first." } else { why })
-                .clicked()
-                && let Some(plan) = editing
-            {
-                self.add_plan_roof(plan);
+            if !hidden.is_empty() {
+                let names: Vec<&str> = hidden.iter().map(|button| button.label()).collect();
+                ribbon::more_button(ui, &names.join(", "), |ui| {
+                    for button in hidden {
+                        self.architecture_button(ui, button, can, why, editing);
+                    }
+                });
             }
         });
+    }
+
+    /// One of the Architecture group's buttons after Floor Plan.
+    fn architecture_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        button: ArchitectureButton,
+        can: bool,
+        why: &str,
+        editing: Option<InstanceId>,
+    ) {
+        use crate::ribbon::RibbonButton;
+        match button {
+            ArchitectureButton::Tool(tool) => {
+                self.plan_tool_button(ui, tool, can, why, editing.is_some())
+            }
+            ArchitectureButton::Roof => {
+                let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof")
+                    .picture(super::ribbon_pictures::draw_roof);
+                if ui
+                    .add_enabled(can && editing.is_some(), roof)
+                    .tip("Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel.")
+                    .on_disabled_hover_text(if can { "Select a floor plan, or anything in one, first." } else { why })
+                    .clicked()
+                    && let Some(plan) = editing
+                {
+                    self.add_plan_roof(plan);
+                }
+            }
+        }
+    }
+
+    /// A Floor Plan tool's ribbon button, picking it when clicked.
+    fn plan_tool_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        tool: PlanTool,
+        can: bool,
+        why: &str,
+        editing: bool,
+    ) {
+        use crate::ribbon::RibbonButton;
+        let button = RibbonButton::new(tool.icon(), tool.label())
+            .picture(move |painter, rect| {
+                super::ribbon_pictures::draw_plan_tool(painter, rect, tool)
+            })
+            .selected(editing && self.viewport.plan.tool == tool);
+        if ui
+            .add_enabled(can, button)
+            .tip(format!(
+                "{} With no floor plan selected, a new one is inserted first.",
+                tool.hint()
+            ))
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            self.pick_plan_tool(tool);
+        }
     }
 
     /// Picks a Floor Plan tool from the ribbon, inserting a plan first if
@@ -571,6 +631,7 @@ impl EditorApp {
                 ),
             ),
         ];
+        stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
@@ -937,7 +998,9 @@ impl EditorApp {
 
     /// The Floor Plan panel: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it.
+    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
+    /// the windows' layer, so a window opened from it (Export as Model,
+    /// Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
         if self.layout.is_open(Pane::FloorPlan) {
             return;
@@ -951,7 +1014,7 @@ impl EditorApp {
             .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
             .constrain_to(below_bar)
             .movable(true)
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
                     .corner_radius(0)
@@ -1148,7 +1211,10 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
 }
 
 pub(super) fn tidy(value: f32) -> f32 {
-    (value * 1000.0).round() / 1000.0 + 0.0
+    // A ten-thousandth, not a thousandth: rounding both ends of a slanted
+    // wall to a thousandth moved its length by up to 0.0007, so one
+    // snapped to 6 read 6.001.
+    crate::viewport::floor_plan::tidy_point(value)
 }
 
 /// How high the ground is under `at` on `plan` (0 is its floor), for a
@@ -1182,4 +1248,36 @@ pub(crate) fn plan_ground_under(world: &World, plan: InstanceId, at: Vec2) -> Op
     })?;
     let up = REACH - hit.distance;
     (up > -REACH).then_some(up)
+}
+
+/// The Architecture group's buttons after Floor Plan, in the ribbon's
+/// order: the last ones go behind its More button when room is short.
+#[derive(Clone, Copy)]
+enum ArchitectureButton {
+    Tool(PlanTool),
+    Roof,
+}
+
+impl ArchitectureButton {
+    const ALL: [ArchitectureButton; 12] = [
+        ArchitectureButton::Tool(PlanTool::Wall),
+        ArchitectureButton::Tool(PlanTool::Room),
+        ArchitectureButton::Tool(PlanTool::Door),
+        ArchitectureButton::Tool(PlanTool::Window),
+        ArchitectureButton::Tool(PlanTool::Stairs),
+        ArchitectureButton::Roof,
+        ArchitectureButton::Tool(PlanTool::Ramp),
+        ArchitectureButton::Tool(PlanTool::Railing),
+        ArchitectureButton::Tool(PlanTool::Column),
+        ArchitectureButton::Tool(PlanTool::Beam),
+        ArchitectureButton::Tool(PlanTool::Porch),
+        ArchitectureButton::Tool(PlanTool::Skylight),
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            ArchitectureButton::Tool(tool) => tool.label(),
+            ArchitectureButton::Roof => "Roof",
+        }
+    }
 }

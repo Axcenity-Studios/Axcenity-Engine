@@ -151,8 +151,10 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
         (size.z - (20.0 - 2.0 * crate::paths::GUTTER)).abs() < 0.05,
         "{size}"
     );
+    // Its crown: 2% (the default Camber) up from the gutters' lips.
     let top = center.y + size.y / 2.0;
-    assert!((top - (5.0 + SURFACE_RISE)).abs() < 1e-3, "{top}");
+    let crown = 0.02 * (10.0 - crate::paths::GUTTER);
+    assert!((top - (5.0 + SURFACE_RISE + crown)).abs() < 1e-3, "{top}");
     // The curbs and sidewalks reach out to the span, standing higher.
     let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
     let walks = vector(&world, piece("Sidewalks"), "Size");
@@ -310,6 +312,113 @@ fn following_the_ground_reads_it_beside_the_road_so_apply_doesnt_move_the_line()
 }
 
 #[test]
+fn on_hills_the_ground_apply_lays_stays_under_a_curving_roads_surface() {
+    use crate::paths::PathPreset;
+    // Paul's first road: ground standing up through the asphalt in streaks
+    // and broken edge lines, and in wedges in front of a street's curbs.
+    for preset in [
+        PathPreset::Road,
+        PathPreset::Street,
+        PathPreset::CobblestoneStreet,
+    ] {
+        let mut world = World::new();
+        let land = terrain(&mut world, |x, z| {
+            20.0 + 6.0 * (x / 37.0).sin() * (z / 29.0).cos() + 3.0 * (z / 13.0 + x / 41.0).sin()
+        });
+        let path = road(
+            &mut world,
+            &[
+                (-90.0, 20.0, -40.0),
+                (-30.0, 20.0, 10.0),
+                (20.0, 20.0, -20.0),
+                (90.0, 20.0, 30.0),
+            ],
+        );
+        for (name, value) in preset.properties() {
+            set(&mut world, path, name, value);
+        }
+        set(&mut world, path, "FollowGround", Value::Bool(true));
+        let placement = Placement::of(world.get(land).unwrap()).unwrap();
+        let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        let line = road_line(&world, path, 1.0).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line(&mut data, &placement, &line, &settings, None, None);
+        // Across the surface, gutters too, to just inside the curbs (or
+        // the edges), as the terrain's triangles draw it.
+        let half = settings.width / 2.0 - 0.3;
+        for i in 1..line.len() - 1 {
+            let (a, b) = (line[i - 1], line[i + 1]);
+            let way = glam::Vec2::new(b.x - a.x, b.z - a.z).normalize();
+            let right = glam::Vec2::new(-way.y, way.x);
+            let mut off = -half;
+            while off <= half {
+                let at = glam::Vec2::new(line[i].x, line[i].z) + right * off;
+                if let Some(ground) = placement.ground_y(&data, at.x, at.y) {
+                    let surface = line[i].y + SURFACE_RISE;
+                    assert!(
+                        ground < surface,
+                        "{preset:?}: ground {ground} over the surface {surface} at {at} ({off} out)"
+                    );
+                }
+                off += 0.5;
+            }
+        }
+    }
+}
+
+#[test]
+fn applying_a_side_road_leaves_the_height_of_the_road_it_joins_alone() {
+    use crate::paths::PathPreset;
+    // The road check's curbed junction: the side road levelled its corridor
+    // where the through road reads the ground beside it, so the through
+    // road sank by up to a unit there, under the ground Apply had laid for
+    // it.
+    let mut world = World::new();
+    let land = terrain(&mut world, |x, z| {
+        20.0 + 3.0 * (x / 37.0).sin() * (z / 53.0).cos() + 1.5 * ((x + z) / 23.0).sin() + 0.06 * z
+    });
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let street = |world: &mut World, points: &[(f32, f32)]| {
+        let points: Vec<(f32, f32, f32)> = points.iter().map(|&(x, z)| (x, 20.0, z)).collect();
+        let path = road(world, &points);
+        for (name, value) in PathPreset::Street.properties() {
+            set(world, path, name, value);
+        }
+        set(world, path, "FollowGround", Value::Bool(true));
+        path
+    };
+    let apply = |world: &mut World, path: InstanceId| {
+        let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        // As the editor applies it.
+        settings.beside = crate::junctions::paved_beside(world, path);
+        let line = road_line(world, path, 1.0).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line(&mut data, &placement, &line, &settings, None, None);
+        world.set_terrain(land, Arc::new(data));
+    };
+    let through = street(&mut world, &[(-110.0, 0.0), (110.0, 0.0)]);
+    let was = road_line(&world, through, 1.0).unwrap();
+    apply(&mut world, through);
+    let side = street(
+        &mut world,
+        &[(-60.0, 90.0), (-34.0, 58.0), (-12.0, 26.0), (0.0, 0.0)],
+    );
+    apply(&mut world, side);
+    // Applying either again changes nothing more.
+    apply(&mut world, through);
+    apply(&mut world, side);
+    apply(&mut world, side);
+    let now = road_line(&world, through, 1.0).unwrap();
+    assert_eq!(was.len(), now.len());
+    let moved = was
+        .iter()
+        .zip(&now)
+        .map(|(a, b)| (b.y - a.y).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(moved < 0.1, "the through road moved {moved}");
+}
+
+#[test]
 fn a_trails_dip_sinks_its_middle_and_applying_again_sinks_it_no_further() {
     let mut world = World::new();
     let land = terrain(&mut world, |_, _| 10.0);
@@ -434,6 +543,62 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
         worn.iter()
             .all(|(_, at)| at.z.abs() <= 10.0 && at.x.abs() <= 61.0)
     );
+    // Patches stand proud on their own raised mesh, and the leaves against
+    // a curb lie on a bank of silt with the curb's damp foot behind: each
+    // at its decal, its box the look's own size, needing no file read.
+    let pieces = made(&world, street_path);
+    let named = |name: &str| -> Vec<InstanceId> {
+        pieces
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, id)| *id)
+            .collect()
+    };
+    let raised_decals = worn.iter().filter(|(d, _)| {
+        matches!(
+            d,
+            WearDecal::SealedPatch
+                | WearDecal::ColdPatch
+                | WearDecal::TrenchPatch
+                | WearDecal::SealedCracks
+        )
+    });
+    let raised = named("RaisedPatch");
+    assert_eq!(raised.len(), raised_decals.clone().count(), "{worn:?}");
+    let banks = named("DirtBank");
+    let leaves = worn
+        .iter()
+        .filter(|(d, _)| *d == WearDecal::CurbLeaves)
+        .count();
+    assert_eq!(banks.len(), leaves);
+    assert_eq!(named("CurbFoot").len(), leaves);
+    for &part in raised.iter().chain(&banks) {
+        let instance = world.get(part).unwrap();
+        assert_eq!(instance.class(), ClassName::MeshPart);
+        let mesh = instance.property("MeshId").and_then(Value::as_str).unwrap();
+        assert!(mesh.starts_with("assets/decals/"), "{mesh}");
+        assert_eq!(instance.property("CanCollide"), Some(&Value::Bool(false)));
+        let at = vector(&world, part, "Position");
+        assert!(
+            worn.iter()
+                .any(|(_, decal_at)| (at.x - decal_at.x).abs() < 6.0
+                    && (at.z - decal_at.z).abs() < 3.0),
+            "{at} by no decal"
+        );
+    }
+    // Each its kind's box at its decal's scale (roads lay them at 80% to
+    // 120% of their real size).
+    for (decal, _) in raised_decals {
+        let size = Vec3::from_array(decal.mesh_size(1.0).unwrap());
+        assert!(
+            raised.iter().any(|&part| {
+                let got = vector(&world, part, "Size");
+                let scale = got.x / size.x;
+                (0.79..=1.21).contains(&scale) && (got - size * scale).abs().max_element() < 1e-3
+            }),
+            "no RaisedPatch the size of {decal:?}'s"
+        );
+    }
     // The same road wears the same way again.
     let again = {
         let mut other = World::new();
@@ -541,8 +706,11 @@ fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
             "{along}"
         );
         // Flush with the road: proud by a few millimetres, its frame
-        // sunk into it below.
-        let highest = mine.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        // sunk into it below, all tipped with the road's camber (its
+        // default 2% up from the gutter's lip).
+        let edge = settings.width / 2.0 - crate::paths::GUTTER;
+        let over = |p: &Vec3| p.y - 0.02 * (edge - p.z.abs()).max(0.0);
+        let highest = mine.iter().map(|p| over(p)).fold(f32::MIN, f32::max);
         assert!(highest > top && highest < top + 0.03, "{highest}");
     }
 
@@ -566,6 +734,114 @@ fn a_long_street_has_manhole_covers_in_its_lanes_and_a_country_road_none() {
             .iter()
             .all(|(name, _)| name != "Manholes")
     );
+}
+
+/// Every corner of `path`'s pieces named `name`, in world units, with its
+/// normal in the world.
+fn corners_named(
+    world: &World,
+    assets: &Assets,
+    path: InstanceId,
+    name: &str,
+) -> Vec<(Vec3, Vec3)> {
+    let mut out = Vec::new();
+    for (piece, id) in made(world, path) {
+        if piece != name {
+            continue;
+        }
+        let mesh = world
+            .get(id)
+            .unwrap()
+            .property("MeshId")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned();
+        let model = assets.model_blocking(&mesh).unwrap();
+        let (center, size) = (vector(world, id, "Position"), vector(world, id, "Size"));
+        for primitive in &model.primitives {
+            // Its model is a unit box scaled by `size`, so its normals are
+            // scaled the other way.
+            for (p, n) in primitive.positions.iter().zip(&primitive.normals) {
+                let normal = (Vec3::from(*n) / size.max(Vec3::splat(1e-6))).normalize();
+                out.push((center + Vec3::from(*p) * size, normal));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_road_falls_from_its_crown_to_its_edges_with_its_paint_on_it() {
+    // Paul's 2026-12-24 brief: configurable camber, so rain runs off.
+    for camber in [2.0_f32, 0.0] {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        let path = road(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)]);
+        set(&mut world, path, "Width", Value::Number(20.0));
+        set(
+            &mut world,
+            path,
+            "Surface",
+            item("TerrainPathSurface", "Asphalt"),
+        );
+        set(
+            &mut world,
+            path,
+            "CenterLine",
+            item("TerrainPathLine", "Solid"),
+        );
+        set(&mut world, path, "EdgeLines", Value::Bool(true));
+        set(&mut world, path, "Camber", Value::Number(f64::from(camber)));
+        let mut generators = Generators::default();
+        let problems = generators.update(&mut world, &assets);
+        assert!(problems.is_empty(), "{problems:?}");
+        let slope = camber / 100.0;
+        // The surface's top 10 units out each way: up `slope` a unit in.
+        let top = |x: f32| SURFACE_RISE + slope * (10.0 - x.abs());
+        let surface = corners_named(&world, &assets, path, "Surface");
+        let tops: Vec<_> = surface.iter().filter(|(at, _)| at.y > 0.0).collect();
+        assert!(tops.len() > 20, "{}", tops.len());
+        for (at, normal) in &tops {
+            assert!((at.y - top(at.z)).abs() < 1e-3, "camber {camber}: {at}");
+            // Its normal square to the slope, leaning out from the crown.
+            if normal.y > 0.5 && at.z.abs() > 0.5 && at.z.abs() < 9.5 {
+                let lean = normal.z * at.z.signum() / normal.y;
+                assert!(
+                    (lean - slope).abs() < 1e-3,
+                    "camber {camber}: {at} {normal}"
+                );
+            }
+        }
+        assert!(
+            tops.iter().any(|(at, _)| at.z.abs() < 1e-3),
+            "a corner on the crown"
+        );
+        // The edges stay where they were.
+        assert!(
+            tops.iter()
+                .any(|(at, _)| (at.z.abs() - 10.0).abs() < 1e-3
+                    && (at.y - SURFACE_RISE).abs() < 1e-3)
+        );
+        // The paint stands on it: its top as high over the surface under
+        // it as on a flat road, across the crown too.
+        for name in ["CenterLine", "WhiteLines"] {
+            let paint = corners_named(&world, &assets, path, name);
+            let paint_tops: Vec<_> = paint.iter().filter(|(_, n)| n.y > 0.5).collect();
+            assert!(!paint_tops.is_empty(), "{name}");
+            for (at, _) in paint_tops {
+                let over = at.y - top(at.z);
+                assert!(
+                    (over - crate::roads::LINE_RISE as f32).abs() < 1e-3,
+                    "camber {camber}: {name} at {at} is {over} over"
+                );
+            }
+        }
+        // The crown line's paint bends over it.
+        if camber > 0.0 {
+            let centre = corners_named(&world, &assets, path, "CenterLine");
+            assert!(centre.iter().any(|(at, n)| n.y > 0.5 && at.z.abs() < 1e-3));
+        }
+    }
 }
 
 #[test]
@@ -725,6 +1001,109 @@ fn a_boardwalk_lays_separate_boards_across_it_over_a_deck_that_is_walked_on() {
         "{} board ends for {boards} boards",
         ends.len()
     );
+}
+
+#[test]
+fn a_boardwalks_railing_posts_and_board_gaps_follow_its_settings() {
+    use crate::paths::PathPreset;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = preset_road(&mut world, PathPreset::Boardwalk);
+    set(
+        &mut world,
+        path,
+        "BoardwalkRailing",
+        item("TerrainPathBoardwalkRailing", "Railing"),
+    );
+    set(&mut world, path, "PlankGap", Value::Number(0.2));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let piece = |name: &str| {
+        pieces
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("no {name} in {pieces:?}"))
+            .1
+    };
+    for name in ["BoardwalkPosts", "BoardwalkRails"] {
+        let collides = world
+            .get(piece(name))
+            .unwrap()
+            .property("CanCollide")
+            .cloned();
+        assert_eq!(collides, Some(Value::Bool(true)), "{name}");
+    }
+    let top = |name: &str| {
+        let (center, size) = (
+            vector(&world, piece(name), "Position"),
+            vector(&world, piece(name), "Size"),
+        );
+        center.y + size.y / 2.0
+    };
+    // A guard's height over the boards, its cap rail on the posts.
+    let high = top("BoardwalkPosts") - top("Boards");
+    assert!((high - 1.07 / 0.35).abs() < 0.02, "{high}");
+    let cap = top("BoardwalkRails") - top("BoardwalkPosts");
+    assert!((cap - 0.038 / 0.35).abs() < 0.02, "{cap}");
+    // Along the model's X (the road's 120 units, scaled to its box):
+    // clusters of corners split by gaps, so posts every 5 units (25 down
+    // each side, both sides at the same places) and boards 0.6 apart.
+    let clusters = |name: &str, gap: f32| {
+        let mesh = world
+            .get(piece(name))
+            .unwrap()
+            .property("MeshId")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap();
+        let model = assets.model_blocking(&mesh).unwrap();
+        let mut xs: Vec<f32> = model
+            .primitives
+            .iter()
+            .flat_map(|p| p.positions.iter().map(|c| c[0]))
+            .collect();
+        xs.sort_by(f32::total_cmp);
+        let run = xs.last().unwrap() - xs[0];
+        1 + xs
+            .windows(2)
+            .filter(|w| w[1] - w[0] > run / 120.0 * gap)
+            .count()
+    };
+    assert_eq!(clusters("BoardwalkPosts", 1.0), 25);
+    let boards = clusters("Boards", 0.1) / 2;
+    assert!((195..=202).contains(&boards), "{boards}");
+
+    // Low posts over the edge board, no rails up high.
+    set(
+        &mut world,
+        path,
+        "BoardwalkRailing",
+        item("TerrainPathBoardwalkRailing", "Posts"),
+    );
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let top = |name: &str| {
+        let id = pieces.iter().find(|(n, _)| n == name).unwrap().1;
+        let (center, size) = (vector(&world, id, "Position"), vector(&world, id, "Size"));
+        center.y + size.y / 2.0
+    };
+    let high = top("BoardwalkPosts") - top("Boards");
+    assert!((high - 0.6 / 0.35).abs() < 0.02, "{high}");
+    assert!(top("BoardwalkRails") < top("Boards") + 0.14 / 0.35 + 0.02);
+
+    // None: bare edges, as a saved boardwalk has.
+    set(
+        &mut world,
+        path,
+        "BoardwalkRailing",
+        item("TerrainPathBoardwalkRailing", "None"),
+    );
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["Surface", "Boards"]);
 }
 
 #[test]

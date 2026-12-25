@@ -49,6 +49,12 @@ const DEBUG_OCCLUSION: f32 = 6.0;
 const DEBUG_OVERDRAW: f32 = 7.0;
 const DEBUG_LOD: f32 = 8.0;
 const DEBUG_ILLUMINANCE: f32 = 11.0;
+const DEBUG_SKETCH: f32 = 12.0;
+
+// The Sketch view's clay (white, a touch warm) and glass (pale blue-grey),
+// in linear light.
+const CLAY: vec3<f32> = vec3<f32>(0.86, 0.85, 0.83);
+const SKETCH_GLASS: vec3<f32> = vec3<f32>(0.60, 0.68, 0.74);
 
 // The ramp the Illuminance view colours lux by: render-types'
 // `heat_ramp::TURBO` stops, sRGB (a test checks they match).
@@ -217,6 +223,8 @@ fn fs_debug(in: DebugOut, @builtin(front_facing) front: bool) -> @location(0) ve
         color = shown(vec3<f32>(mapped * screen));
     } else if mode == DEBUG_OVERDRAW {
         color = OVERDRAW_STEP;
+    } else if mode == DEBUG_SKETCH {
+        color = sketch_clay(in, input.normal, in.base_color.a >= 1.0);
     } else if mode == DEBUG_ILLUMINANCE {
         // On the surface's own normal (normal maps included), by the
         // eye's weights for brightness.
@@ -229,6 +237,27 @@ fn fs_debug(in: DebugOut, @builtin(front_facing) front: bool) -> @location(0) ve
         color = lod_color(debug.settings.z) * headlight;
     }
     return vec4<f32>(color, 1.0);
+}
+
+// The Sketch view's clay at a surface facing `normal` (its own face's,
+// without normal maps, so the shapes stay smooth): lit softly from over
+// the camera's left shoulder, a little brighter facing up, and darker in
+// corners by the frame's ambient occlusion (solid surfaces only). See-
+// through surfaces are pale glass.
+fn sketch_clay(in: DebugOut, normal: vec3<f32>, solid: bool) -> vec3<f32> {
+    let forward = normalize(debug.forward.xyz);
+    let right = normalize(cross(forward, vec3<f32>(0.0, 1.0, 0.0)) + vec3<f32>(1e-5, 0.0, 0.0));
+    let key = normalize(-0.55 * right + vec3<f32>(0.0, 0.8, 0.0) - 0.45 * forward);
+    let diffuse = max(dot(normal, key), 0.0);
+    let sky = 0.5 + 0.5 * normal.y;
+    let light = 0.62 + 0.28 * diffuse + 0.12 * sky;
+    // Ambient occlusion as found on screen, whatever the world's strength,
+    // made a little stronger: white is wholly open.
+    let uv = in.clip_position.xy * debug.scale.xy * frame.ambient_occlusion.zw;
+    let open = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0).r;
+    let occlusion = select(1.0, pow(clamp(open, 0.0, 1.0), 1.4), solid);
+    let albedo = select(SKETCH_GLASS, CLAY, solid);
+    return albedo * light * occlusion;
 }
 
 // The capture's ground-truth passes (renderer/capture.rs): each pixel's
@@ -294,7 +323,13 @@ fn fs_capture(in: CaptureOut, @builtin(front_facing) front: bool) -> CaptureTarg
     }
     var out: CaptureTargets;
     out.depth = dot(in.world_position - frame.camera_position.xyz, debug.forward.xyz);
-    out.normal = vec4<f32>(shaded.normal, 1.0);
+    // The Sketch view finds creases in this: its faces' own way, without
+    // the bumps of normal maps.
+    let sketch = debug.settings.x == DEBUG_SKETCH;
+    let normal = select(shaded.normal, input.normal, sketch);
+    // And it draws no lines among cut-out leaves: they're marked 0.5.
+    let drawn = select(1.0, 0.5, sketch && in.surface.z > 0.0);
+    out.normal = vec4<f32>(normal, drawn);
     out.label = in.label;
     return out;
 }

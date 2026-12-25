@@ -13,7 +13,7 @@
 use std::sync::OnceLock;
 
 use axcenity_assets::{LipSync, VisemeKey, VisemeMap, VisemeMaps};
-use axcenity_core::face::{VISEMES, face_control, viseme};
+use axcenity_core::face::{FACE_CONTROLS, VISEMES, face_control, viseme};
 
 use crate::face_play::LayerValues;
 
@@ -131,6 +131,135 @@ impl CompiledVisemes {
         layer
     }
 
+    /// The Dialogue layer for `lip_sync` at `time`, in `timing`'s style,
+    /// all of it counting `amount` (0 to 1).
+    pub(crate) fn sample(
+        &self,
+        lip_sync: &LipSync,
+        time: f64,
+        timing: LipTiming,
+        amount: f32,
+    ) -> LayerValues {
+        match timing.style {
+            LipStyle::Simple => self.layer(&viseme_weights(lip_sync, time, timing), amount),
+            LipStyle::Natural => {
+                let (values, present) = self.natural(lip_sync, time, timing);
+                let mut layer = LayerValues::empty();
+                let cover = present * amount.clamp(0.0, 1.0);
+                if cover <= 0.0 {
+                    return layer;
+                }
+                for (slot, &control) in self.controls.iter().enumerate() {
+                    layer.value[control] = values[slot] * cover;
+                    layer.cover[control] = cover;
+                }
+                layer
+            }
+        }
+    }
+
+    /// The controls' values (in `controls` order) at `time` into
+    /// `lip_sync`, and how much the line is there (0 before it and after
+    /// it, 1 while it's said). Each articulator ([`DOMINANCE`]) takes
+    /// each key's shape by how much that key insists on it and how near it
+    /// is, so the mouth flows through sounds instead of stepping, and a
+    /// key's weight says how wide its shape is said. An M, B or P closes
+    /// the jaw and lips whatever its neighbours do, and an F or V brings
+    /// the jaw nearly shut, as a real mouth must to make them.
+    pub fn natural(&self, lip_sync: &LipSync, time: f64, timing: LipTiming) -> (Vec<f32>, f32) {
+        let keys = &lip_sync.visemes;
+        let mut values = vec![0.0f32; self.controls.len()];
+        let Some(first) = keys.first() else {
+            return (values, 0.0);
+        };
+        let width = timing.smoothing.max(0.0);
+        let early = timing.anticipation;
+        let scale = (timing.smoothing / 0.06).clamp(0.1, 5.0);
+        let end_of_line = lip_sync.duration.max(keys.last().map_or(0.0, |k| k.time));
+        let present = (ramp(time - (first.time - early), width.max(0.04))
+            - ramp(time - (end_of_line - early), width.max(0.04)))
+        .clamp(0.0, 1.0) as f32;
+        if present <= 0.0 {
+            return (values, 0.0);
+        }
+        let groups: Vec<usize> = self
+            .controls
+            .iter()
+            .map(|&control| Articulator::of(FACE_CONTROLS[control].name).slot())
+            .collect();
+        let mbp = viseme("MBP").expect("standard");
+        let fv = viseme("FV").expect("standard");
+        let mut sums = vec![0.0f32; self.controls.len()];
+        let mut totals = [0.0f32; 5];
+        let (mut closed, mut nearly_closed) = (0.0f32, 0.0f32);
+        for (index, key) in keys.iter().enumerate() {
+            let start = key.time - early;
+            let end = keys.get(index + 1).map_or(end_of_line, |next| next.time) - early;
+            let said = viseme(&key.viseme).unwrap_or(0);
+            if time < start - 1.0 || time > end + 1.0 {
+                continue;
+            }
+            let weight = key.weight.clamp(0.0, 1.0);
+            for group in 0..5 {
+                let distance = if time < start {
+                    (start - time) / (REACH_BEFORE[group] * scale)
+                } else if time > end {
+                    (time - end) / (REACH_AFTER[group] * scale)
+                } else {
+                    0.0
+                };
+                if distance > 8.0 {
+                    continue;
+                }
+                let dominance = DOMINANCE[said][group] * (-distance).exp() as f32;
+                totals[group] += dominance;
+                for (slot, &g) in groups.iter().enumerate() {
+                    if g == group {
+                        sums[slot] += dominance * self.values[said][slot] * weight;
+                    }
+                }
+            }
+            // How shut a closing sound holds the mouth: fully through the
+            // middle of its stretch, easing off over 25 ms either side.
+            if said == mbp || said == fv {
+                let length = end - start;
+                let (core_from, core_to) = (start + length * 0.15, end - length * 0.15);
+                let outside = (core_from - time).max(time - core_to).max(0.0);
+                let shut = (-(outside / 0.025).powi(2)).exp() as f32 * weight.max(0.6);
+                if said == mbp {
+                    closed = closed.max(shut);
+                } else {
+                    nearly_closed = nearly_closed.max(shut);
+                }
+            }
+        }
+        for (slot, value) in values.iter_mut().enumerate() {
+            let total = totals[groups[slot]];
+            if total > 0.0 {
+                *value = sums[slot] / total;
+            }
+            let name = FACE_CONTROLS[self.controls[slot]].name;
+            if groups[slot] == Articulator::Jaw.slot() {
+                *value *= (1.0 - 0.92 * closed) * (1.0 - 0.6 * nearly_closed);
+            }
+            if name.starts_with("Lower_Lip_Lower") || name.starts_with("Upper_Lip_Raise") {
+                *value *= 1.0 - closed;
+            }
+            *value = value.clamp(0.0, 1.0);
+        }
+        (values, present)
+    }
+
+    /// Sets `controls` (one per standard control) to what `lip_sync` has
+    /// at `time` in `timing`'s style, as the Dialogue layer covers the
+    /// layers under it.
+    pub fn apply_at(&self, lip_sync: &LipSync, time: f64, timing: LipTiming, controls: &mut [f32]) {
+        let layer = self.sample(lip_sync, time, timing, 1.0);
+        for ((control, value), cover) in controls.iter_mut().zip(&layer.value).zip(&layer.cover) {
+            *control = *control * (1.0 - cover) + value;
+        }
+    }
+
     /// Sets `controls` (one per standard control) to what `weights` (one
     /// per viseme) say, as the Dialogue layer covers the layers under it.
     pub fn apply(&self, weights: &[f32; 12], controls: &mut [f32]) {
@@ -148,6 +277,7 @@ pub struct LipTiming {
     pub smoothing: f64,
     /// Seconds before its time a key's cross-fade is centred.
     pub anticipation: f64,
+    pub style: LipStyle,
 }
 
 impl Default for LipTiming {
@@ -155,9 +285,95 @@ impl Default for LipTiming {
         Self {
             smoothing: 0.06,
             anticipation: 0.04,
+            style: LipStyle::Natural,
         }
     }
 }
+
+/// How a lip sync's mouth shapes run into each other (a FaceControls'
+/// `LipSyncStyle`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LipStyle {
+    /// Like a real mouth: the jaw, the lips' rounding and spreading, their
+    /// closing and the tongue each follow the sounds that need them most
+    /// and coast through the rest (lips round early for an "oo", stay as
+    /// the vowel has them through a T or K), and an M, B or P always
+    /// closes the lips ([`CompiledVisemes::natural`]).
+    #[default]
+    Natural,
+    /// Each shape cross-fades into the next over `smoothing` seconds
+    /// ([`viseme_weights`]), as lip syncs played before speech came.
+    Simple,
+}
+
+impl LipStyle {
+    /// From a `LipSyncStyle` property: `Simple`, else Natural.
+    pub fn from_name(name: &str) -> Self {
+        if name.trim().eq_ignore_ascii_case("simple") {
+            Self::Simple
+        } else {
+            Self::Natural
+        }
+    }
+}
+
+/// The parts of a mouth that move apart from each other in speech, each
+/// with its own say over which sound shapes it ([`CompiledVisemes::natural`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Articulator {
+    Jaw,
+    Round,
+    Spread,
+    Lips,
+    Tongue,
+}
+
+impl Articulator {
+    fn of(control: &str) -> Self {
+        match control {
+            "Jaw_Open" | "Mouth_Open" | "Jaw_Forward" => Self::Jaw,
+            "Mouth_Pucker" | "Mouth_Narrow" | "Mouth_Funnel" => Self::Round,
+            c if c.starts_with("Mouth_Wide")
+                || c.starts_with("Lip_Corner_Pull")
+                || c.starts_with("Mouth_Smile") =>
+            {
+                Self::Spread
+            }
+            c if c.starts_with("Tongue") => Self::Tongue,
+            _ => Self::Lips,
+        }
+    }
+
+    fn slot(self) -> usize {
+        self as usize
+    }
+}
+
+/// How much each viseme insists on each articulator (jaw, rounding,
+/// spreading, lips, tongue), in `VISEMES` order: an M, B or P must close
+/// the lips, an "oo" must round them, an L or TH needs only the tongue and
+/// leaves the lips to the vowels around it (after Cohen and Massaro's
+/// dominance model of coarticulation).
+const DOMINANCE: [[f32; 5]; 12] = [
+    [0.35, 0.35, 0.35, 0.35, 0.35], // Silence
+    [1.0, 0.4, 0.6, 0.5, 0.2],      // AI
+    [0.7, 0.4, 0.9, 0.5, 0.2],      // E
+    [0.8, 0.9, 0.5, 0.5, 0.2],      // O
+    [0.5, 1.0, 0.6, 0.5, 0.2],      // U
+    [0.6, 0.3, 0.3, 1.0, 0.1],      // FV
+    [0.4, 0.15, 0.2, 0.2, 1.0],     // L
+    [0.9, 0.3, 0.3, 1.0, 0.1],      // MBP
+    [0.5, 1.0, 0.6, 0.6, 0.2],      // WQ
+    [0.5, 0.15, 0.2, 0.4, 1.0],     // TH
+    [0.3, 0.1, 0.15, 0.15, 0.8],    // TDN
+    [0.3, 0.1, 0.15, 0.15, 0.6],    // KG
+];
+
+/// How long (seconds, at the default 0.06 s smoothing) each articulator
+/// moves toward a sound before it (anticipation) and lingers after it:
+/// lips round well ahead of an "oo".
+const REACH_BEFORE: [f64; 5] = [0.06, 0.14, 0.08, 0.05, 0.05];
+const REACH_AFTER: [f64; 5] = [0.07, 0.1, 0.08, 0.05, 0.05];
 
 /// 0 well before `x`, 1 well after, eased over `width` seconds centred
 /// on 0.
@@ -450,6 +666,7 @@ mod tests {
         let timing = LipTiming {
             smoothing: 0.1,
             anticipation: 0.05,
+            style: LipStyle::Simple,
         };
         let at = |time| viseme_weights(&lip, time, timing);
         let (mbp, ai) = (viseme("MBP").unwrap(), viseme("AI").unwrap());
@@ -549,5 +766,77 @@ mod tests {
         );
         assert!((lip.visemes[1].time - 0.25).abs() < 0.03);
         assert!((lip.duration - 1.5).abs() < 1e-9);
+    }
+
+    fn natural_at(lip: &LipSync, time: f64) -> Vec<f32> {
+        let (compiled, _) = CompiledVisemes::new(default_viseme_map());
+        let mut controls = vec![0.0; FACE_CONTROLS.len()];
+        compiled.apply_at(lip, time, LipTiming::default(), &mut controls);
+        controls
+    }
+
+    fn control(controls: &[f32], name: &str) -> f32 {
+        controls[face_control(name).unwrap()]
+    }
+
+    #[test]
+    fn natural_lips_close_on_a_short_b_between_open_vowels() {
+        // "a-b-a", the B only 60 ms long.
+        let lip = line(
+            &[(0.0, "AI"), (0.3, "MBP"), (0.36, "AI"), (0.7, "Silence")],
+            0.8,
+        );
+        let middle = natural_at(&lip, 0.33 - 0.04);
+        let open = control(&middle, "Jaw_Open") + control(&middle, "Mouth_Open");
+        assert!(open < 0.05, "closed for the B: {open}");
+        assert!(control(&middle, "Mouth_Press") > 0.2);
+        // Open again for the vowels either side.
+        let vowel = natural_at(&lip, 0.15);
+        assert!(control(&vowel, "Mouth_Open") > 0.3);
+    }
+
+    #[test]
+    fn natural_lips_round_ahead_of_an_oo_and_the_tongue_keeps_to_its_sound() {
+        // "a-t-oo": the lips round during the T, before the "oo".
+        let lip = line(
+            &[(0.0, "AI"), (0.3, "TDN"), (0.4, "U"), (0.8, "Silence")],
+            0.9,
+        );
+        let during_t = natural_at(&lip, 0.33);
+        let pucker = control(&during_t, "Mouth_Pucker");
+        let u = natural_at(&lip, 0.6);
+        assert!(
+            pucker > control(&u, "Mouth_Pucker") * 0.3,
+            "rounding early: {pucker}"
+        );
+        assert!(control(&during_t, "Tongue_Up") > 0.15);
+        assert!(control(&u, "Tongue_Up") < 0.05);
+    }
+
+    #[test]
+    fn a_natural_line_moves_smoothly_and_by_each_keys_weight() {
+        let lip = crate::speech::speak(
+            "Don't you dare lie to me. I was standing right there!",
+            None,
+            &crate::speech::SpeakOptions::default(),
+        );
+        let mut before = natural_at(&lip, 0.0);
+        let mut biggest = 0.0f32;
+        let mut t = 0.0;
+        while t < lip.duration + 0.2 {
+            let now = natural_at(&lip, t);
+            for (a, b) in before.iter().zip(&now) {
+                biggest = biggest.max((a - b).abs());
+            }
+            before = now;
+            t += 0.005;
+        }
+        assert!(biggest < 0.2, "no snaps between 5 ms frames: {biggest}");
+        // Half the weight, half as wide.
+        let full = line(&[(0.0, "AI"), (0.5, "Silence")], 0.6);
+        let mut half = full.clone();
+        half.visemes[0].weight = 0.5;
+        let (a, b) = (natural_at(&full, 0.2), natural_at(&half, 0.2));
+        assert!((control(&b, "Mouth_Open") - control(&a, "Mouth_Open") * 0.5).abs() < 1e-4);
     }
 }

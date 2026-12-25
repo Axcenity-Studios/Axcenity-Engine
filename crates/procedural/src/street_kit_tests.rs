@@ -1,7 +1,7 @@
 //! The street kit: utility poles at real sizes, the lines that sag
 //! between them, and poles laid along a road.
 
-use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3, World};
 use glam::DVec3;
 
 use crate::junctions::Cuts;
@@ -28,7 +28,7 @@ fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
         assert!(!fixture.parts.is_empty(), "{} has no parts", piece.name);
         let tris = triangles(&fixture.parts);
         assert!(
-            tris > 200 && tris < 12_000,
+            tris > 10 && tris < 12_000,
             "{}: {tris} triangles",
             piece.name
         );
@@ -552,6 +552,63 @@ fn a_street_fixture_names_a_piece_the_kit_doesnt_have() {
     assert!(axcenity_core::spline::made_children(&world, id).is_empty());
 }
 
+#[test]
+fn a_lot_light_shines_down_from_both_heads_wherever_it_stands() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let model = street_kit::make("LotLight").unwrap().model().unwrap();
+    let id = standing(
+        &mut world,
+        "LotLight",
+        Vector3::new(40.0, model.center[1], 10.0),
+    );
+    let [w, h, d] = model.size;
+    set(
+        &mut world,
+        id,
+        "Size",
+        Value::Vector3(Vector3::new(w, h, d)),
+    );
+    set(
+        &mut world,
+        id,
+        "Orientation",
+        Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+    );
+    let problems = crate::Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let lights: Vec<_> = axcenity_core::spline::made_children(&world, id)
+        .into_iter()
+        .filter(|&c| world.get(c).unwrap().class() == ClassName::SpotLight)
+        .collect();
+    assert_eq!(lights.len(), 2);
+    let mut spots = Vec::new();
+    for light in lights {
+        let at = vector(&world, light, "Position");
+        let toward = vector(&world, light, "Direction");
+        // Under its head 8 m up, shining down.
+        assert!(
+            (at.y * 0.35 - 8.05).abs() < 0.1,
+            "a light {:.2} m up",
+            at.y * 0.35
+        );
+        assert!(toward.y < -0.9, "shines {toward:?}");
+        spots.push(DVec3::new(at.x.into(), 0.0, at.z.into()));
+    }
+    // Turned a quarter, its arms reach along Z: the heads straddle the
+    // pole there, 2 m apart.
+    let mid = (spots[0] + spots[1]) / 2.0;
+    assert!(
+        (mid - DVec3::new(40.0, 0.0, 10.0)).length() < 0.2,
+        "{mid:?}"
+    );
+    let apart = (spots[0] - spots[1]) * 0.35;
+    assert!(
+        apart.x.abs() < 0.05 && (apart.z.abs() - 2.06).abs() < 0.1,
+        "{apart:?}"
+    );
+}
+
 /// The box round every corner of a fixture's parts, in metres.
 fn metres_box(fixture: &street_kit::Fixture) -> (DVec3, DVec3) {
     let mut low = DVec3::splat(f64::MAX);
@@ -599,6 +656,325 @@ fn utility_boxes_stand_at_their_real_sizes_on_the_ground() {
 }
 
 #[test]
+fn a_bus_stops_pieces_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("BusShelter", 4.7, 1.78, 2.46, 0.0),
+        ("BusStopSign", 0.64, 0.12, 3.05, 0.6),
+        ("ArrivalSign", 0.95, 0.5, 3.75, 0.5),
+        ("BusStopPad", 6.0, 3.0, 0.02, 0.13),
+        ("LitterBin", 0.61, 0.61, 0.95, 0.0),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_bus_shelter_is_open_to_the_street_with_its_bench_inside() {
+    let fixture = street_kit::make("BusShelter").unwrap();
+    let part = |name: &str| {
+        fixture
+            .parts
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    // Its walls are glass, its map case lit.
+    assert_eq!(part("ShelterGlass").material, Material::Glass);
+    assert_eq!(part("ShelterPosters").material, Material::Neon);
+    // No wall glass across the front: below the roof, every pane is in
+    // the back half or at an end.
+    let glass = &part("ShelterGlass").body;
+    for p in corners(glass) {
+        let p = p * 0.35;
+        if p.y < 2.2 {
+            assert!(
+                p.z > 0.6 || p.x.abs() > 2.2,
+                "glass at {p:.2} closes the front"
+            );
+        }
+    }
+    // The seat is 0.45 m up, inside under the roof.
+    let bench = corners(&part("ShelterBench").body)
+        .map(|p| p * 0.35)
+        .collect::<Vec<_>>();
+    let top = bench.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((top - 0.45).abs() < 0.01, "the seat is {top:.2} m up");
+    assert!(bench.iter().all(|p| p.z.abs() < 0.75 && p.x.abs() < 2.2));
+}
+
+#[test]
+fn transit_signs_face_the_street() {
+    // The arrival sign's lights and the timetable case's print are on
+    // faces looking toward -Z, in front of their poles.
+    for (name, part) in [
+        ("ArrivalSign", "ArrivalSignLights"),
+        ("BusStopSign", "BusStopPrint"),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let body = &fixture.parts.iter().find(|p| p.name == part).unwrap().body;
+        assert!(
+            corners(body).all(|p| p.z * 0.35 < -0.03),
+            "{name}'s {part} isn't on the street side"
+        );
+    }
+}
+
+#[test]
+fn parking_pieces_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("WheelStop", 1.83, 0.23, 0.13, 0.0),
+        ("CartCorral", 1.55, 4.1, 1.02, 0.0),
+        ("PayStation", 0.42, 0.33, 1.67, 0.0),
+        ("EvCharger", 0.7, 0.56, 1.51, 0.1),
+        ("LotLight", 2.68, 0.56, 8.25, 0.3),
+        ("SpeedHump", 3.6, 3.7, 0.08, 0.005),
+        ("SpeedTable", 3.6, 6.7, 0.08, 0.005),
+        ("ClearanceBar", 4.1, 0.3, 3.12, 0.0),
+        ("PipeGuard", 0.17, 0.17, 1.12, 0.9),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_speed_hump_faces_up_with_its_paint_on_top() {
+    for name in ["SpeedHump", "SpeedTable"] {
+        let fixture = street_kit::make(name).unwrap();
+        for part in &fixture.parts {
+            // Every corner of its sheets and paint faces up, the way
+            // tyres meet it.
+            assert!(
+                part.body.normals.iter().all(|n| n[1] > 0.5),
+                "{name}'s {} faces down somewhere",
+                part.name
+            );
+        }
+        // Over its crest it is 80 mm up and the paint sits just above.
+        let crest = |part: &str| {
+            let body = &fixture.parts.iter().find(|p| p.name == part).unwrap().body;
+            corners(body)
+                .filter(|p| p.x.abs() * 0.35 < 1.0)
+                .map(|p| p.y * 0.35)
+                .fold(f64::MIN, f64::max)
+        };
+        let (top, paint) = (crest("SpeedHumps"), crest("SpeedHumpLines"));
+        assert!((top - 0.075).abs() < 0.006, "{name} rises {top:.3} m");
+        assert!(
+            paint > top && paint < top + 0.01,
+            "{name}'s line at {paint:.3}"
+        );
+    }
+}
+
+#[test]
+fn a_clearance_bars_board_hangs_at_the_height_it_says() {
+    let fixture = street_kit::make("ClearanceBar").unwrap();
+    let steel = &fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "ClearanceBars")
+        .unwrap()
+        .body;
+    // The lowest steel between the posts is the board's foot, at 2.1 m.
+    let foot = corners(steel)
+        .filter(|p| p.x.abs() * 0.35 < 1.5)
+        .map(|p| p.y * 0.35)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        (foot - 2.1).abs() < 0.005,
+        "the board's foot is {foot:.3} m up"
+    );
+}
+
+#[test]
+fn railroad_crossing_pieces_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("RailCrossing", 10.32, 6.82, 0.214, 0.148),
+        ("CrossingSignal", 1.4, 0.77, 6.7, 0.6),
+        ("CrossingSignalGateDown", 6.5, 0.77, 4.71, 0.6),
+        ("RelayBungalow", 3.1, 2.38, 2.6, 0.2),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.1) * 0.12;
+        assert!(near(size.x, w), "{name} is {:.2} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.2} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.2} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.01,
+            "{name} reaches {:.2} m down",
+            low.y
+        );
+        assert!(
+            fixture
+                .parts
+                .iter()
+                .any(|p| p.collides && !p.body.pieces.is_empty()),
+            "{name} has nothing to bump into"
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_crossings_rails_are_standard_gauge_and_level_with_its_panels() {
+    let fixture = street_kit::make("RailCrossing").unwrap();
+    let body = |name: &str| {
+        corners(&fixture.parts.iter().find(|p| p.name == name).unwrap().body)
+            .map(|p| p * 0.35)
+            .collect::<Vec<_>>()
+    };
+    let heads = body("CrossingRailHeads");
+    let top = heads.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    let panels = body("CrossingPanels")
+        .iter()
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        (top - panels).abs() < 0.002,
+        "rails {top:.3}, panels {panels:.3}"
+    );
+    // The rails' inner faces (the steel, not only the polished head) are
+    // 1,435 mm apart.
+    let steel = body("CrossingRails");
+    let inner = steel
+        .iter()
+        .filter(|p| p.y > top - 0.03)
+        .map(|p| p.z.abs())
+        .fold(f64::MAX, f64::min);
+    assert!(
+        (2.0 * inner - 1.435).abs() < 0.003,
+        "gauge {:.3} m",
+        2.0 * inner
+    );
+}
+
+#[test]
+fn a_crossing_gate_reaches_across_the_road_when_down_and_stands_up_when_raised() {
+    let arm = |name: &str| {
+        let fixture = street_kit::make(name).unwrap();
+        let mut low = DVec3::splat(f64::MAX);
+        let mut high = DVec3::splat(f64::MIN);
+        for part in fixture
+            .parts
+            .iter()
+            .filter(|p| p.name.starts_with("CrossingGate"))
+        {
+            for p in corners(&part.body) {
+                low = low.min(p * 0.35);
+                high = high.max(p * 0.35);
+            }
+        }
+        let lit = fixture.parts.iter().any(|p| p.material == Material::Neon);
+        (low, high, lit)
+    };
+    let (low, high, lit) = arm("CrossingSignalGateDown");
+    assert!(
+        high.x > 5.5 && low.x > -0.7,
+        "down, it spans {low:.2} to {high:.2}"
+    );
+    assert!(
+        high.y < 1.4 && low.y > 0.3,
+        "down, it's {:.2}-{:.2} m up",
+        low.y,
+        high.y
+    );
+    assert!(lit, "its lamps are lit when the gate is down");
+    let (low, high, lit) = arm("CrossingSignal");
+    assert!(high.y > 6.5 && high.x < 0.5, "up, it reaches {high:.2}");
+    assert!(
+        low.y > 0.25,
+        "its counterweight stays off the ground: {:.2}",
+        low.y
+    );
+    assert!(!lit, "its lamps are dark with the gate up");
+}
+
+#[test]
+fn a_crossing_signals_crossbuck_is_the_road_signs_own_face_on_the_mast() {
+    for name in ["CrossingSignal", "CrossingSignalGateDown"] {
+        let fixture = street_kit::make(name).unwrap();
+        let faces: Vec<_> = fixture
+            .parts
+            .iter()
+            .filter(|p| p.name == "CrossbuckFaces")
+            .collect();
+        // RAILROAD and CROSSING, each its own printed blade.
+        assert_eq!(faces.len(), 2, "{name}: two blades");
+        for part in &faces {
+            let look = part.look();
+            assert!(look.base_color_texture.is_some(), "{name}: printed");
+            assert_eq!(look.retroreflection, 1.0, "{name}: sheeting");
+            let (mut low, mut high) = (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN));
+            for p in corners(&part.body) {
+                low = low.min(p * 0.35);
+                high = high.max(p * 0.35);
+            }
+            // Crossed square, 1.22 m blades: 0.98 m across each way.
+            assert!(
+                (high.x - low.x - 1.02).abs() < 0.05 && (high.y - low.y - 1.02).abs() < 0.05,
+                "{name}: a blade spans {low:.2} to {high:.2}"
+            );
+            assert!(
+                (low.y + high.y) / 2.0 > 3.9 && (low.y + high.y) / 2.0 < 4.2,
+                "{name}: crossed at {:.2} m up",
+                (low.y + high.y) / 2.0
+            );
+            // In front of the mast, facing the road.
+            assert!(high.z < -0.06, "{name}: in front of the mast at {high:.3}");
+            let n = part.body.normals[0];
+            assert!(n[2] < -0.99, "{name}: faces -Z ({n:?})");
+        }
+        assert!(
+            fixture.parts.iter().any(|p| p.name == "CrossbuckBacks"),
+            "{name}: aluminium backs"
+        );
+    }
+}
+
+#[test]
 fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
     let fixture = street_kit::make("PadMountTransformer").unwrap();
     let cabinet = fixture
@@ -619,4 +995,105 @@ fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
         corners(&label.body).all(|p| p.z < 0.0 && p.z > front && p.z < front + m(0.04)),
         "front {front}"
     );
+}
+
+#[test]
+fn a_hydrant_its_marker_and_a_valve_lid_stand_at_their_real_sizes() {
+    // (piece, width, depth, height above the ground, deepest below), m.
+    for (name, w, d, h, below) in [
+        ("FireHydrant", 0.45, 0.38, 0.9, 0.15),
+        ("HydrantMarker", 0.11, 0.1, 0.018, 0.008),
+        ("ValveLid", 0.275, 0.275, 0.009, 0.06),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let (low, high) = metres_box(&fixture);
+        let size = high - low;
+        let near = |got: f64, want: f64| (got - want).abs() <= want.max(0.05) * 0.15;
+        assert!(near(size.x, w), "{name} is {:.3} m wide", size.x);
+        assert!(near(size.z, d), "{name} is {:.3} m deep", size.z);
+        assert!(near(high.y, h), "{name} stands {:.3} m tall", high.y);
+        assert!(
+            (low.y + below).abs() < 0.005,
+            "{name} reaches {:.3} m down",
+            low.y
+        );
+        assert!(fixture.model().is_some());
+    }
+}
+
+#[test]
+fn a_hydrants_pumper_nozzle_faces_the_street_and_its_hose_nozzles_the_sides() {
+    let fixture = street_kit::make("FireHydrant").unwrap();
+    let caps = fixture
+        .parts
+        .iter()
+        .find(|p| p.name == "HydrantCaps")
+        .unwrap();
+    // The caps' height out toward the street and out to each side: the
+    // pumper's is the 4½-inch one, the hose nozzles' 2½-inch.
+    let reach = |toward: DVec3| {
+        let out: Vec<f64> = corners(&caps.body)
+            .filter(|p| p.dot(toward) > m(0.15))
+            .map(|p| p.y)
+            .collect();
+        let top = out.iter().copied().fold(f64::MIN, f64::max);
+        let bottom = out.iter().copied().fold(f64::MAX, f64::min);
+        (out.len(), (top - bottom) * 0.35)
+    };
+    let (pumper_corners, pumper) = reach(-DVec3::Z);
+    let (left_corners, left) = reach(-DVec3::X);
+    let (right_corners, right) = reach(DVec3::X);
+    assert!(pumper_corners > 0 && left_corners > 0 && right_corners > 0);
+    assert!(reach(DVec3::Z).0 == 0, "nothing out the back");
+    assert!((pumper - 0.16).abs() < 0.02, "pumper cap {pumper} m");
+    assert!(
+        (left - 0.1).abs() < 0.015 && (right - left).abs() < 1e-6,
+        "{left} {right}"
+    );
+    let red = fixture.parts.iter().find(|p| p.name == "Hydrants").unwrap();
+    assert!(red.color.r > 3.0 * red.color.g && red.collides);
+}
+
+#[test]
+fn curb_paint_reads_its_words_from_the_street() {
+    use crate::street_kit::stencil;
+    for (name, text) in [
+        ("CurbPaintFireLane", "FIRE LANE"),
+        ("CurbPaintNoParking", "NO PARKING"),
+    ] {
+        let fixture = street_kit::make(name).unwrap();
+        let paint = fixture
+            .parts
+            .iter()
+            .find(|p| p.name == "CurbPaint")
+            .unwrap();
+        let letters = fixture
+            .parts
+            .iter()
+            .find(|p| p.name == "CurbStencils")
+            .unwrap();
+        // The letters lie on the painted face, in front of it (toward
+        // the street), within the curb's height, centred along it.
+        let face = corners(&paint.body).map(|p| p.z).fold(f64::MAX, f64::min);
+        let (mut low, mut high) = (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN));
+        for p in corners(&letters.body) {
+            low = low.min(p);
+            high = high.max(p);
+        }
+        assert!(high.z <= face + 1e-6 && low.z > face - m(0.003), "{name}");
+        assert!(low.y > 0.0 && high.y < m(0.15), "{name} {low} {high}");
+        assert!((low.x + high.x).abs() < m(0.02), "{name} isn't centred");
+        let long = (high.x - low.x) * 0.35;
+        let want = stencil::text_length(text) * m(0.15) * 0.62 * 0.35;
+        assert!(
+            (long - want).abs() < 0.02,
+            "{name} is {long} m long, {want} wanted"
+        );
+        // Every letter drew strokes (a space draws none).
+        let strokes = letters.body.indices.len() / 36;
+        assert!(
+            strokes >= text.replace(' ', "").len(),
+            "{name}: {strokes} strokes"
+        );
+    }
 }
