@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Makes the floor plan's wall finishes (the sixteen looks of Paul's two
-reference sheets: eight outside, eight inside). Nine are baked from
-ambientCG's CC0 photo sets (see README.md); seven are drawn here (the
-wallpapers, shingles, subway tile, wainscot panels and the concrete's form
-joints and tie holes), so they're CC0 too.
+reference sheets, eight outside and eight inside, and six more outside ones
+from the building gap list). Most are baked from ambientCG's CC0 photo sets
+(see README.md); the rest are drawn here (the wallpapers, shingles, subway
+tile, wainscot panels, ledgestone, concrete block, the limewash and the
+concrete's form joints and tie holes), so they're CC0 too.
 
 For each finish it writes three 1024 x 1024 JPEGs:
 
@@ -17,7 +18,10 @@ One copy of a map covers a part's TileSize: 8 units, 2.8 m. Each set is
 repeated inside it a whole number of times (COPIES) so bricks, boards and
 tiles come out about their real size, and the map still repeats seamlessly.
 
-    python3 -I assets/finishes/bake.py --fetch <empty download folder>
+    python3 -I assets/finishes/bake.py --fetch <empty download folder> [names]
+
+With names (`ashlar`, `ledgestone`, ...: a PHOTOS or DRAWN name) only
+those are made, so the others' files are left byte for byte.
 
 The download folder holds each ambientCG set's 1K or 2K JPEG zip, unpacked
 into a folder of its id; with --fetch it downloads them there first. After
@@ -54,19 +58,28 @@ PHOTOS = {
     "old_brick": ("Bricks090", 3, False, 0.7, None, 0.9),
     "wood_paneling": ("WoodFloor040", 3, False, 0.8, None, 0.6),
     "venetian_plaster": ("Plaster005", 1, False, 0.6, (0.42, 0.34, 0.26), 0.35),
+    # Outside wall types, batch 1 (the building gap list, 2026-12-25).
+    "ashlar": ("Bricks038", 1, False, 0.7, None, 0.85),
+    "painted_brick": ("Bricks060", 2, False, 0.8, (0.80, 0.79, 0.76), 0.8),
+    "adobe": ("Plaster006", 1, False, 0.9, (0.30, 0.21, 0.13), 0.95),
 }
+# Sets only drawn from (their colour picked over for a drawn finish's
+# faces), not baked as finishes of their own: id -> size.
+SOURCES = {"Rock030": "1K"}
 # Sets that need their 2K maps (one copy across a map).
 TWO_K = {set_id for set_id, copies, *_ in PHOTOS.values() if copies == 1}
 # Metal finishes: their metalness.
 METAL = {"metal_cladding": 0.9}
+# Finishes whose photo's normal map is softened: how much of its tilt kept.
+SOFTER = {"adobe": 0.5}
 
 
 def fetch(folder: Path) -> None:
-    for set_id, *_ in PHOTOS.values():
+    sizes = {set_id: "2K" if set_id in TWO_K else "1K" for set_id, *_ in PHOTOS.values()}
+    for set_id, size in {**sizes, **SOURCES}.items():
         target = folder / set_id
         if target.exists():
             continue
-        size = "2K" if set_id in TWO_K else "1K"
         url = f"https://ambientcg.com/get?file={set_id}_{size}-JPG.zip"
         data = urllib.request.urlopen(urllib.request.Request(url, headers=AGENT)).read()
         target.mkdir(parents=True)
@@ -453,6 +466,217 @@ def wainscoting(out: Path) -> None:
     save(packed(0.6 + 0.02 * grain, 0.5, ao, 0.0), out / "wainscoting_rough_ao.jpg")
 
 
+def write_units(out: Path, name: str, shapes: list) -> None:
+    """Writes a drawn finish's `<name>_units.json`: each block or stone a
+    convex outline, anticlockwise, in units (8 to a copy of the map) across
+    and up from the map's bottom left (as `units` writes a traced one)."""
+    import json
+
+    found = [[[round(float(x), 3), round(float(y), 3)] for x, y in shape] for shape in shapes]
+    (out / f"{name}_units.json").write_text(json.dumps({"tile": 8, "units": found}, separators=(",", ":")) + "\n")
+
+
+def picked(source: np.ndarray, rng: np.random.Generator, shape: tuple) -> np.ndarray:
+    """A piece of the (repeating) `source` map `shape` in size, from a
+    random place, a random way round: one stone's or block's face."""
+    h, w = shape
+    sy, sx = rng.integers(0, source.shape[0]), rng.integers(0, source.shape[1])
+    rows = (sy + np.arange(h)) % source.shape[0]
+    cols = (sx + np.arange(w)) % source.shape[1]
+    piece = source[rows][:, cols]
+    if rng.uniform() < 0.5:
+        piece = piece[:, ::-1]
+    if rng.uniform() < 0.5:
+        piece = piece[::-1]
+    return piece
+
+
+def ledgestone(folder: Path, out: Path) -> None:
+    """Dry-stacked ledgestone: thin split stones 4 to 12 cm tall and 15 to
+    60 cm long in rough courses, tight dark gaps between them and no
+    mortar, each face the grain of a rock photo (ambientCG Rock030) in its
+    own shade of buff, grey or rust. Writes the stones' outlines
+    too, so they stand out where they're drawn."""
+    rng = np.random.default_rng(23)
+    # Only the photo's light and dark: each stone's colour is its own.
+    rock = to_linear(tiled(find(folder, "Rock030", "Color"), 2, False))
+    rock = rock @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    rock = (1.0 + 0.5 * (rock / max(float(rock.mean()), 1e-4) - 1.0))[..., None]
+    # Courses whose heights add up to the map's.
+    heights = []
+    while sum(heights) < TILE_METRES:
+        heights.append(rng.uniform(0.04, 0.12))
+    heights = np.array(heights) * TILE_METRES / sum(heights)
+    color = np.zeros((SIZE, SIZE, 3), np.float32)
+    height = np.zeros((SIZE, SIZE), np.float32)
+    gap = per_metre(0.007)
+    hues = [np.array(c, np.float32) for c in ((0.42, 0.36, 0.27), (0.33, 0.32, 0.30), (0.40, 0.30, 0.22), (0.47, 0.43, 0.36), (0.28, 0.26, 0.24))]
+    shapes = []
+    top = 0.0
+    for course in heights:
+        bottom = top + per_metre(course)
+        start = rng.uniform(0, SIZE)
+        x = start
+        while x < start + SIZE - per_metre(0.1):
+            length = min(per_metre(rng.uniform(0.12, 0.45)), start + SIZE - x)
+            if start + SIZE - (x + length) < per_metre(0.1):
+                length = start + SIZE - x
+            # This stone: a touch thinner than its course, its ends and
+            # faces a little out of square.
+            t0 = top + gap / 2 + rng.uniform(0, 0.25) * gap
+            t1 = bottom - gap / 2 - rng.uniform(0, 0.25) * gap
+            x0, x1 = x + gap / 2, x + length - gap / 2
+            lean = rng.uniform(-0.3, 0.3) * gap
+            corners = [(x0 + lean, t1), (x1 - lean, t1), (x1 + lean, t0), (x0 - lean, t0)]
+            h, w = int(np.ceil(t1 - t0)) + 2, int(np.ceil(x1 - x0)) + 4
+            face = picked(rock, rng, (h, w)) * hues[rng.integers(0, len(hues))] * rng.uniform(0.85, 1.15)
+            # Its face, domed a little and falling away at its edges.
+            yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+            v = (yy + 0.5) / h
+            u = (xx + 0.5) / w
+            edge = np.minimum(np.minimum(u * w, (1 - u) * w), np.minimum(v * h, (1 - v) * h))
+            rise = np.clip(edge / per_metre(0.012), 0, 1) ** 0.6
+            rows = (int(t0) + np.arange(h)) % SIZE
+            cols = (int(x0) - 2 + np.arange(w)) % SIZE
+            for r, row in enumerate(rows):
+                if not (t0 - 1 <= int(t0) + r <= t1 + 1):
+                    continue
+                inside = rise[r] > 0
+                color[row, cols[inside]] = face[r, inside] * (0.55 + 0.45 * rise[r, inside])[:, None]
+                height[row, cols[inside]] = np.maximum(height[row, cols[inside]], 0.35 + 0.65 * rise[r, inside])
+            # In units, up from the map's bottom.
+            k = 8.0 / SIZE
+            # The copy whose middle is on the map (as `units` keeps one).
+            back = SIZE if (x0 + x1) / 2 >= SIZE else 0.0
+            shapes.append([((px - back) * k, 8.0 - py * k) for px, py in corners])
+            x += length
+        top = bottom
+    # The gaps: deep shadow between the stones.
+    gaps = height <= 0
+    color[gaps] = np.array([0.045, 0.04, 0.035], np.float32)
+    grain = noise(rng, 2.0)
+    height = height + 0.04 * grain * (height > 0)
+    save(to_srgb(color), out / "ledgestone_color.jpg")
+    save(normals_of(height, 9.0), out / "ledgestone_normal.jpg")
+    ao = np.clip(0.25 + 0.75 * height, 0, 1)
+    save(packed(0.85 + 0.05 * grain, 0.9, ao, 0.0), out / "ledgestone_rough_ao.jpg")
+    # Bottom left, bottom right, top right, top left: anticlockwise up the
+    # wall.
+    write_units(out, "ledgestone", shapes)
+
+
+def concrete_block(folder: Path, out: Path) -> None:
+    """Grey concrete masonry units, 40 by 20 cm (7 across and 14 up a
+    copy) in running bond with 1 cm tooled joints, each block's face a
+    piece of the concrete photo (ambientCG Concrete017) a shade of its
+    own. Writes the blocks' outlines too."""
+    rng = np.random.default_rng(29)
+    # Only the photo's light and dark, on a warm grey of the block's own.
+    grey = to_linear(tiled(find(folder, "Concrete017", "Color"), 2, False))
+    grey = grey @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    grey = (grey / max(float(grey.mean()), 1e-4))[..., None]
+    across, up = 7, 14
+    w, h = SIZE / across, SIZE / up
+    joint = per_metre(0.01)
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    row = np.floor(yy / h)
+    shift = (row % 2) * w / 2
+    u = np.mod(xx + shift, w)
+    v = np.mod(yy, h)
+    edge = np.minimum(np.minimum(u, w - u), np.minimum(v, h - v))
+    # A concave tooled joint: lowest in its middle, the block's arris
+    # barely eased.
+    height = np.where(edge > joint / 2, 1.0, 0.25 + 0.5 * (edge / (joint / 2)) ** 2).astype(np.float32)
+    height = np.where(edge > joint / 2, 1.0 - 0.15 * np.exp(-(edge - joint / 2) / 1.5), height)
+    block = (np.floor((xx + shift) / w) % across + row * across).astype(int)
+    face = np.zeros((SIZE, SIZE, 3), np.float32)
+    base = np.array([0.37, 0.36, 0.33], np.float32)
+    for b in range(across * up):
+        piece = picked(grey, rng, (SIZE, SIZE))
+        mask = block == b
+        face[mask] = piece[mask] * base * rng.uniform(0.9, 1.08)
+    mortar = np.array([0.30, 0.295, 0.28], np.float32)
+    color = np.where((edge > joint / 2)[..., None], face, mortar * (0.8 + 0.2 * height)[..., None])
+    grain = noise(rng, 1.5)
+    save(to_srgb(color * (1.0 + 0.04 * grain)[..., None]), out / "concrete_block_color.jpg")
+    save(normals_of(height + 0.02 * grain, 4.0), out / "concrete_block_normal.jpg")
+    ao = np.clip(0.55 + 0.45 * height, 0, 1)
+    save(packed(0.9 + 0.04 * grain, 0.9, ao, 0.0), out / "concrete_block_rough_ao.jpg")
+    k, j = 8.0 / across, 8.0 / up
+    half = 0.01 / TILE_METRES * 8.0 / 2
+    shapes = []
+    for r in range(up):
+        y0 = 8.0 - (r + 1) * j + half
+        y1 = 8.0 - r * j - half
+        offset = -(r % 2) * k / 2
+        for c in range(across):
+            x0 = offset + c * k + half
+            x1 = offset + (c + 1) * k - half
+            shapes.append([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+    write_units(out, "concrete_block", shapes)
+
+
+def coursed_units(folder: Path, out: Path, name: str) -> None:
+    """Writes `<name>_units.json` for a set laid in level courses (cut
+    stone): each course's bed joints where its displacement map's rows are
+    lowest, and the blocks' head joints, course by course, where the
+    columns across the middle of the course are; each block the box
+    between them. Tracing the whole map as `units` does runs blocks
+    together where a head joint is shallow."""
+    set_id, copies, turn, *_ = PHOTOS[name]
+    height = tiled(find(folder, set_id, "Displacement"), copies, turn, "L")
+    near = int(SIZE / 32)
+
+    def lowest(profile: np.ndarray, below: float) -> list[int]:
+        n = len(profile)
+        return [i for i in range(n) if profile[i] < below
+                and profile[i] == profile[np.arange(i - near, i + near + 1) % n].min()]
+
+    rows = height.mean(axis=1)
+    beds = lowest(rows, rows.mean())
+    scale, half = 8.0 / SIZE, 2
+    shapes = []
+    for top, bottom in zip(beds, beds[1:] + [beds[0] + SIZE]):
+        middle = np.arange(top + (bottom - top) // 4, top + 3 * (bottom - top) // 4) % SIZE
+        cols = height[middle].mean(axis=0)
+        heads = lowest(cols, float(np.median(cols)) - 0.06)
+        for left, right in zip(heads, heads[1:] + [heads[0] + SIZE]):
+            x0, x1 = (left + half) * scale, (right - half) * scale
+            y0, y1 = 8.0 - (bottom - half) * scale, 8.0 - (top + half) * scale
+            # The copy whose middle is on the map.
+            back = 8.0 if (x0 + x1) / 2 >= 8.0 else 0.0
+            down = -8.0 if (y0 + y1) / 2 < 0.0 else 0.0
+            shapes.append([(x0 - back, y0 - down), (x1 - back, y0 - down), (x1 - back, y1 - down), (x0 - back, y1 - down)])
+    write_units(out, name, shapes)
+
+
+def limewashed_brick(out: Path) -> None:
+    """The red brick (`brick_*`, so its bricks stand where they did) under a
+    worn limewash: chalky white over most of it, thin on the bricks'
+    faces where the red shows through, thick in the joints."""
+    rng = np.random.default_rng(31)
+    color = to_linear(load(out / "brick_color.jpg"))
+    normal = load(out / "brick_normal.jpg")
+    rough_ao = load(out / "brick_rough_ao.jpg").copy()
+    lum = color @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    # Joints are the brick map's lighter mortar; the wash sits thicker in
+    # them, thinner on the bricks' proud faces.
+    mortar = np.clip((lum - np.quantile(lum, 0.6)) / max(np.quantile(lum, 0.95) - np.quantile(lum, 0.6), 1e-4), 0, 1)
+    patches = np.clip(0.5 + 0.8 * noise(rng, 50.0), 0, 1)
+    speckle = 0.5 + 0.5 * noise(rng, 4.0)
+    wash = np.clip(0.25 + 0.6 * patches + 0.15 * speckle + 0.45 * mortar, 0, 0.95)
+    white = np.array([0.80, 0.79, 0.75], np.float32)
+    washed = color * (1 - wash[..., None]) + white * wash[..., None] * (0.92 + 0.08 * speckle[..., None])
+    save(to_srgb(washed), out / "limewashed_brick_color.jpg")
+    # The wash softens the brick's surface a little.
+    n = normal * 2 - 1
+    n[..., :2] *= 0.7
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    save((n + 1) / 2, out / "limewashed_brick_normal.jpg")
+    rough_ao[..., 0] = np.clip(0.9 + 0.05 * speckle, 0, 1)
+    save(rough_ao, out / "limewashed_brick_rough_ao.jpg")
+
+
 # Finishes whose bricks or stones stand out of the wall as real shapes
 # (`floor_plan/wall_sides/relief.rs` `Relief::Units`): our name -> (how
 # far over the displacement map's local level a pixel must be to count as
@@ -461,6 +685,7 @@ def wainscoting(out: Path) -> None:
 UNITS = {
     "brick": (0.0, 0.004, True),
     "fieldstone": (0.02, 0.01, False),
+    "painted_brick": (0.0, 0.004, True),
 }
 
 
@@ -564,7 +789,7 @@ def merged(shapes: list[np.ndarray], boxes: bool) -> list[np.ndarray]:
     return shapes
 
 
-def units(folder: Path, out: Path) -> None:
+def units(folder: Path, out: Path, only: set | None = None) -> None:
     """Writes `<name>_units.json` for each of UNITS: its bricks or stones
     found in its set's displacement map (as the colour map lays it), each
     a convex outline in units (8 to a copy of the map) across and up from
@@ -574,6 +799,8 @@ def units(folder: Path, out: Path) -> None:
 
     scale = 8.0 / SIZE
     for name, (over, smallest, boxes) in UNITS.items():
+        if only and name not in only:
+            continue
         set_id, copies, turn, *_ = PHOTOS[name]
         height = tiled(find(folder, set_id, "Displacement"), copies, turn, "L")
         level = broad(height, SIZE / copies / 6)
@@ -636,37 +863,58 @@ def concrete_marks(out: Path) -> None:
     save(rough_ao, out / "concrete_rough_ao.jpg")
 
 
-def bake(folder: Path, out: Path) -> None:
+# The drawn finishes, by name: each made from the download folder and
+# what's already baked.
+DRAWN = {
+    "concrete_marks": lambda folder, out: concrete_marks(out),
+    "lap_lines": lambda folder, out: lap_lines(out),
+    "wood_shingles": lambda folder, out: shingles(out),
+    "subway_tile": lambda folder, out: subway_tile(out),
+    "floral_wallpaper": lambda folder, out: floral_wallpaper(out),
+    "geometric_wallpaper": lambda folder, out: geometric_wallpaper(out),
+    "wainscoting": lambda folder, out: wainscoting(out),
+    "ashlar": lambda folder, out: coursed_units(folder, out, "ashlar"),
+    "ledgestone": ledgestone,
+    "concrete_block": concrete_block,
+    "limewashed_brick": lambda folder, out: limewashed_brick(out),
+}
+
+
+def bake(folder: Path, out: Path, only: set | None = None) -> None:
+    """Bakes every finish, or the ones named in `only` (photo finishes by
+    name, drawn ones by their DRAWN name)."""
     for name, (set_id, copies, turn, flatten, target, rough_mean) in PHOTOS.items():
+        if only and name not in only:
+            continue
         color = tiled(find(folder, set_id, "Color"), copies, turn)
         save(to_srgb(evened(color, copies, flatten, target)), out / f"{name}_color.jpg")
         normal = tiled(find(folder, set_id, "NormalGL"), copies, turn)
         if turn:
             normal = turned_normals(normal)
+        if name in SOFTER:
+            tilt = normal * 2 - 1
+            tilt[..., :2] *= SOFTER[name]
+            normal = (tilt / np.linalg.norm(tilt, axis=-1, keepdims=True) + 1) / 2
         save(normal, out / f"{name}_normal.jpg")
         rough = tiled(find(folder, set_id, "Roughness"), copies, turn, "L")
         ao_path = find(folder, set_id, "AmbientOcclusion")
         ao = tiled(ao_path, copies, turn, "L") if ao_path else np.ones_like(rough)
         save(packed(rough, rough_mean, ao, METAL.get(name, 0.0)), out / f"{name}_rough_ao.jpg")
-    units(folder, out)
-    concrete_marks(out)
-    lap_lines(out)
-    shingles(out)
-    subway_tile(out)
-    floral_wallpaper(out)
-    geometric_wallpaper(out)
-    wainscoting(out)
+    units(folder, out, only)
+    for name, draw in DRAWN.items():
+        if not only or name in only:
+            draw(folder, out)
 
 
 def main() -> None:
     args = [arg for arg in sys.argv[1:] if arg != "--fetch"]
-    if len(args) != 1:
+    if not args:
         sys.exit(__doc__)
     folder = Path(args[0])
     folder.mkdir(parents=True, exist_ok=True)
     if "--fetch" in sys.argv:
         fetch(folder)
-    bake(folder, Path(__file__).resolve().parent)
+    bake(folder, Path(__file__).resolve().parent, set(args[1:]) or None)
 
 
 if __name__ == "__main__":

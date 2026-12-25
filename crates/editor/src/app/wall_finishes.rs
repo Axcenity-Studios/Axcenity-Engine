@@ -31,7 +31,7 @@ macro_rules! finish_maps {
     };
 }
 
-const FINISH_MAPS: [(&str, [&[u8]; 3]); 16] = finish_maps!(
+const FINISH_MAPS: [(&str, [&[u8]; 3]); 22] = finish_maps!(
     "brick",
     "lap_siding",
     "board_and_batten",
@@ -47,7 +47,13 @@ const FINISH_MAPS: [(&str, [&[u8]; 3]); 16] = finish_maps!(
     "old_brick",
     "wood_paneling",
     "subway_tile",
-    "venetian_plaster"
+    "venetian_plaster",
+    "ashlar",
+    "ledgestone",
+    "concrete_block",
+    "painted_brick",
+    "limewashed_brick",
+    "adobe"
 );
 
 /// `finish` as a built-in material, or `None` for Default and Plain.

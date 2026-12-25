@@ -735,3 +735,35 @@ fn random_houses_with_mixed_finishes_never_flicker() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn cut_stone_ledgestone_block_painted_and_limewashed_brick_and_adobe_never_flicker() {
+    // The gap list's masonry finishes, each over a few random houses,
+    // with and without the plan's cladding under it.
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+    let mut failures = Vec::new();
+    for name in [
+        "Ashlar",
+        "Ledgestone",
+        "ConcreteBlock",
+        "PaintedBrick",
+        "LimewashedBrick",
+        "Adobe",
+    ] {
+        for round in 0..6 {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let made = random_house(&mut world, plan, &mut dice);
+            set(&mut world, plan, "OutsideFinish", finish(name));
+            if round % 2 == 1 {
+                set(&mut world, plan, "Cladding", Value::Bool(true));
+            }
+            make(&mut world);
+            let found = flickering(&world, plan);
+            if !found.is_empty() {
+                failures.push(format!("{name} {round}: {made}\n  {}", found.join("\n  ")));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

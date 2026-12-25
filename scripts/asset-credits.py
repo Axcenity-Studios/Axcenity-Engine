@@ -612,6 +612,13 @@ FINISH_MAPS = {
     "old_brick": "Bricks090",
     "wood_paneling": "WoodFloor040",
     "venetian_plaster": "Plaster005",
+    "ashlar": "Bricks038",
+    "painted_brick": "Bricks060",
+    "adobe": "Plaster006",
+    # Drawn by the script over a set's photo: credited to the set.
+    "ledgestone": "Rock030",
+    "concrete_block": "Concrete017",
+    "limewashed_brick": "Bricks059",
     "wood_shingles": None,
     "subway_tile": None,
     "floral_wallpaper": None,
@@ -625,12 +632,14 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
     out.append(
         fill(
             "assets/finishes/ (built into the editor and written into a project "
-            "when a floor plan uses one) are baked by bake.py: eleven from "
+            "when a floor plan uses one) are baked by bake.py: fourteen from "
             "ambientCG's 1K and 2K JPEG photo sets by Lennart Demes "
             "(https://ambientcg.com), the colour, OpenGL normal, roughness and "
             "ambient occlusion maps; the wood shingles, subway tile, both "
-            "wallpapers and the wainscoting drawn by the script itself, and the "
-            "concrete's form joints and tie holes drawn over its photo. Licence "
+            "wallpapers and the wainscoting drawn by the script itself; the "
+            "concrete's form joints and tie holes, the limewash over the brick, "
+            "and the ledgestone and concrete block faces drawn over ambientCG "
+            "photos (Rock030, Concrete017, Bricks059). Licence "
             f"of every set: {CC0}."
         )
     )
