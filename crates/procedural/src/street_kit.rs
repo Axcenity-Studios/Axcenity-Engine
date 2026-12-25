@@ -11,6 +11,7 @@
 //! hardware joins the same list.
 
 pub mod cabinets;
+pub mod curbside;
 pub mod hydrants;
 pub mod parking;
 pub mod poles;
@@ -352,6 +353,48 @@ pub const KIT: &[KitPiece] = &[
         group: "Railroad crossing",
         about: "The steel relay house beside the line, 2.44 by 1.83 m and 2.5 m tall on its pad, with its door, air conditioner and conduits",
         build: railroad::relay_bungalow,
+    },
+    KitPiece {
+        name: "BikeRack",
+        group: "Curbside",
+        about: "An inverted-U bike rack of 60 mm galvanized pipe, 0.9 m tall and 0.75 m wide, bolted down on two flanges: a bike leans on each side",
+        build: curbside::bike_rack,
+    },
+    KitPiece {
+        name: "ParkingMeter",
+        group: "Curbside",
+        about: "A single-space parking meter on a 60 mm post: coin vault, coin and card slots, keypad and display under a domed hood, 1.5 m tall",
+        build: curbside::parking_meter,
+    },
+    KitPiece {
+        name: "DoubleParkingMeter",
+        group: "Curbside",
+        about: "Two blue parking meters side by side on one post, one for each of two spaces",
+        build: curbside::double_parking_meter,
+    },
+    KitPiece {
+        name: "RemovableBollard",
+        group: "Curbside",
+        about: "A removable 114 mm steel bollard in safety yellow, 0.9 m tall, padlocked in a sleeve set flush in the ground with its lid laid back",
+        build: curbside::removable_bollard,
+    },
+    KitPiece {
+        name: "RuralMailbox",
+        group: "Curbside",
+        about: "A black rural mailbox of the standard size with its red flag, on a board on a weathered 4x4 post, its bottom 1.07 m up",
+        build: curbside::rural_mailbox,
+    },
+    KitPiece {
+        name: "NewspaperBox",
+        group: "Curbside",
+        about: "A blue steel newspaper box, 1.2 m tall: window door with a pull bar, blank panel and coin slot",
+        build: curbside::newspaper_box,
+    },
+    KitPiece {
+        name: "NewspaperBoxes",
+        group: "Curbside",
+        about: "Three newspaper boxes side by side, red, blue and yellow, as they stand at a corner",
+        build: curbside::newspaper_boxes,
     },
 ];
 
