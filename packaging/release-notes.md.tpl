@@ -3,7 +3,7 @@
 | You are on | Download | Then |
 |---|---|---|
 | Windows | `AxcenityEditor-__VERSION__-windows-x86_64.exe` | Run the setup wizard. If SmartScreen appears, **More info** → **Run anyway**. |
-| macOS | `AxcenityEditor-__VERSION__-macos-universal.dmg` | Agree to the license, drag **Axcenity Editor** onto **Applications**. Control-click the app → **Open** (unsigned build). |
+| macOS | `AxcenityEditor-__VERSION__-macos-universal.dmg` | Agree to the license, drag **Axcenity Editor** onto **Applications**. Not signed by Apple: allow it once in **System Settings > Privacy & Security**, or install from the Terminal with `curl -fsSL https://raw.githubusercontent.com/Axcenity-Studios/Axcenity-Engine/main/packaging/macos/install.sh | bash` (no warning). |
 | Debian / Ubuntu | `AxcenityEditor-__VERSION__-linux-x86_64.deb` | `sudo apt install ./AxcenityEditor-__VERSION__-linux-x86_64.deb` |
 | Fedora / RHEL / openSUSE | `AxcenityEditor-__VERSION__-linux-x86_64.rpm` | `sudo dnf install ./AxcenityEditor-__VERSION__-linux-x86_64.rpm` |
 | Arch Linux | `AxcenityEditor-__VERSION__-linux-x86_64.pkg.tar.zst` | `sudo pacman -U AxcenityEditor-__VERSION__-linux-x86_64.pkg.tar.zst` |
