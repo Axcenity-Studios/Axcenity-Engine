@@ -3968,6 +3968,11 @@ impl ClassName {
                 ),
                 ("LanesEachWay", Value::Number(1.0)),
                 ("EdgeLines", Value::Bool(false)),
+                // Changes to those lines one by one and stretch by stretch
+                // (procedural `lane_lines`): `;` between changes, each
+                // `Line [from-to]: [Style] [Colour] [Wear N]`, such as
+                // "Center 1.5-3: DoubleSolid". Empty: as the settings say.
+                ("LineMarkings", Value::String(String::new())),
                 // A concrete curb and gutter along each edge, CurbHeight
                 // units tall, and a sidewalk SidewalkWidth wide behind it
                 // (0 for none).
@@ -4786,6 +4791,11 @@ impl ClassName {
                 // A model for the straps holding the downspouts to the
                 // wall, in place of plain bands; "" for none.
                 ("DownspoutStrapModel", Value::String(String::new())),
+                // Roof handles: which of a gable roof's edges are gable
+                // ends, by a plan point `x z` on each (split by commas);
+                // "none" for none (a hip all round), "" for the short
+                // ends, worked out.
+                ("GableEnds", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
