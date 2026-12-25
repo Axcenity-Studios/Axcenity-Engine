@@ -81,10 +81,11 @@ fn curbside_pieces_stand_on_the_ground_at_their_real_heights() {
     // Each piece's top, in metres, as the real one stands.
     for (name, low, high) in [
         ("BikeRack", 0.9, 0.95),
-        ("ParkingMeter", 1.45, 1.5),
-        ("DoubleParkingMeter", 1.45, 1.5),
+        ("ParkingMeter", 1.48, 1.54),
+        ("DoubleParkingMeter", 1.48, 1.54),
         ("RemovableBollard", 0.9, 0.97),
         ("RuralMailbox", 1.28, 1.33),
+        ("GalvanizedRuralMailbox", 1.28, 1.33),
         ("NewspaperBox", 1.18, 1.22),
         ("NewspaperBoxes", 1.18, 1.22),
     ] {

@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "terrain"
 title = "Curbside pieces: bike rack, parking meters, removable bollard, rural mailbox, newspaper boxes"
-details = "Terrain, Street kit has a new Curbside group, each at its real size: an inverted-U bike rack of galvanized pipe bolted down on two flanges; a single-space parking meter with its coin vault, slots, keypad and display; two meters side by side on one post; a removable yellow bollard padlocked in a flush ground sleeve with its lid laid back; a black rural mailbox with its red flag on a wooden post; and a newspaper box, alone or three in a row, with plain panels."
+details = "Terrain, Street kit has a new Curbside group, each at its real size and lightly worn: an inverted-U bike rack of galvanized pipe bolted down on two flanges; a single-space parking meter with its tall narrow head, the display under a clear dome, a coin plate and the coin vault door and lock; two meters side by side on one post; a removable yellow bollard padlocked in a flush ground sleeve with its lid laid back; a rural mailbox, black or galvanized, with its rolled door edge, latch and red flag on a wooden post; and a newspaper box, alone or three in a row, with the paper behind glass and a painted panel."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

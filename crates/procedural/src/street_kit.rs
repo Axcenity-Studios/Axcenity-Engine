@@ -363,7 +363,7 @@ pub const KIT: &[KitPiece] = &[
     KitPiece {
         name: "ParkingMeter",
         group: "Curbside",
-        about: "A single-space parking meter on a 60 mm post: coin vault, coin and card slots, keypad and display under a domed hood, 1.5 m tall",
+        about: "A single-space parking meter on a 60 mm post: a tall narrow head with its display under a clear dome, coin plate, instructions card and the coin vault's raised door and lock, 1.5 m tall",
         build: curbside::parking_meter,
     },
     KitPiece {
@@ -385,9 +385,15 @@ pub const KIT: &[KitPiece] = &[
         build: curbside::rural_mailbox,
     },
     KitPiece {
+        name: "GalvanizedRuralMailbox",
+        group: "Curbside",
+        about: "The same rural mailbox in bare galvanized steel, as many are left",
+        build: curbside::galvanized_rural_mailbox,
+    },
+    KitPiece {
         name: "NewspaperBox",
         group: "Curbside",
-        about: "A blue steel newspaper box, 1.2 m tall: window door with a pull bar, blank panel and coin slot",
+        about: "A blue steel newspaper box, 1.2 m tall: the paper behind glass in a hinged door with a pull handle, a painted panel and the coin mechanism on top",
         build: curbside::newspaper_box,
     },
     KitPiece {
