@@ -450,6 +450,27 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanFence,
+        sections: &[
+            (
+                tr_key("Fence"),
+                &[
+                    ("Style", tr_key("Style")),
+                    ("Height", tr_key("Height")),
+                    ("Slope", tr_key("On a slope")),
+                    ("Gate", tr_key("Gate")),
+                    ("GateAt", tr_key("Gate position")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
         class: ClassName::PlanRamp,
         sections: &[
             (

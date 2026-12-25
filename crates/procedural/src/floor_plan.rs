@@ -33,6 +33,7 @@ use crate::v3;
 mod brackets;
 mod cladding;
 mod drawn_roofs;
+mod fences;
 mod finish;
 mod foundation;
 mod gable_accents;
@@ -65,6 +66,10 @@ pub use brackets::Brackets;
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+};
+pub use fences::{
+    Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
+    Style as FenceStyle, fence_along, fence_blocks, gate_between,
 };
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
@@ -475,6 +480,8 @@ pub struct Plan {
     pub stairs: Vec<Stair>,
     pub roofs: Vec<Roof>,
     pub railings: Vec<Railing>,
+    /// Its PlanFences, round its plot.
+    pub fences: Vec<Fence>,
     pub ramps: Vec<Ramp>,
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
@@ -623,6 +630,7 @@ impl Plan {
         let mut stairs = Vec::new();
         let mut roofs = Vec::new();
         let mut railings = Vec::new();
+        let mut fences = Vec::new();
         let mut ramps = Vec::new();
         let mut columns = Vec::new();
         let mut beams = Vec::new();
@@ -871,6 +879,19 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
                 }),
+                ClassName::PlanFence => fences.push(Fence {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(20.0, 0.0)),
+                    style: fences::Style::of(item.property("Style")),
+                    height: number(item, "Height", fences::Style::Picket.height()).clamp(0.5, 20.0),
+                    slope: fences::Slope::of(item.property("Slope")),
+                    gate: fences::Gate::of(item.property("Gate")),
+                    gate_at: number(item, "GateAt", 0.5).clamp(0.0, 1.0),
+                    material: material(item, "Material", Material::Wood),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", fences::Style::Picket.finish().1),
+                }),
                 ClassName::PlanStair => stairs.push(Stair {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -938,6 +959,7 @@ impl Plan {
             stairs,
             roofs,
             railings,
+            fences,
             ramps,
             columns,
             beams,

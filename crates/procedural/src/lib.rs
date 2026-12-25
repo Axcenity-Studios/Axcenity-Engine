@@ -51,6 +51,8 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_fence_tests;
+#[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
@@ -585,6 +587,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam
@@ -766,6 +769,9 @@ fn make_plan_item(
             }
             ClassName::PlanRailing => {
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
+            }
+            ClassName::PlanFence => {
+                floor_plan::fence_blocks(&plan, plan.fences.iter().find(|f| f.id == item)?)
             }
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)
