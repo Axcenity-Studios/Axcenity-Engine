@@ -468,17 +468,33 @@ mod decal_section_tests {
     /// first ↺ it shows, and returns the edit made, or `None` when there's
     /// no ↺.
     fn click_reset(world: &World, id: InstanceId, filter: &str, playing: bool) -> Option<Edit> {
-        fn find(shape: &egui::Shape, at: &mut Option<egui::Pos2>) {
-            match shape {
-                egui::Shape::Text(text)
-                    if at.is_none() && text.galley.text() == icons::ARROW_COUNTER_CLOCKWISE =>
-                {
-                    *at = Some(text.visual_bounding_rect().center());
+        click_reset_at(world, id, filter, playing, false)
+    }
+
+    /// [`click_reset`] on the last ↺ drawn (with `last`): a section
+    /// header's, which is drawn after its rows.
+    fn click_reset_at(
+        world: &World,
+        id: InstanceId,
+        filter: &str,
+        playing: bool,
+        last: bool,
+    ) -> Option<Edit> {
+        let find = |shape: &egui::Shape, at: &mut Option<egui::Pos2>| {
+            fn walk(shape: &egui::Shape, last: bool, at: &mut Option<egui::Pos2>) {
+                match shape {
+                    egui::Shape::Text(text)
+                        if (last || at.is_none())
+                            && text.galley.text() == icons::ARROW_COUNTER_CLOCKWISE =>
+                    {
+                        *at = Some(text.visual_bounding_rect().center());
+                    }
+                    egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, last, at)),
+                    _ => {}
                 }
-                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| find(s, at)),
-                _ => {}
             }
-        }
+            walk(shape, last, at)
+        };
         let ctx = crate::theme::test_context();
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("properties filter"), filter.to_owned()));
         let frame = |events: Vec<egui::Event>| {
@@ -522,6 +538,48 @@ mod decal_section_tests {
         frame(vec![egui::Event::PointerMoved(at)]);
         frame(vec![press(true)]);
         frame(vec![press(false)]).1
+    }
+
+    /// A new project's Lighting reads as unchanged: ↺ sets what a new
+    /// project starts with (Auto Exposure on), not the class's default, and
+    /// a section's header ↺ sets its changed settings back as one step
+    /// (Paul 2026-12-25: "go back to normal").
+    #[test]
+    fn lighting_resets_to_how_a_new_project_starts_and_sections_reset_whole() {
+        let mut world = World::new();
+        let lighting = world.lighting();
+        for (name, value) in axcenity_project::new_project_values(ClassName::Lighting, false) {
+            world.set_property(lighting, name, value.clone()).unwrap();
+        }
+        assert_eq!(click_reset(&world, lighting, "auto exposure", false), None);
+        world
+            .set_property(lighting, "AutoExposure", Value::Bool(false))
+            .unwrap();
+        assert_eq!(
+            click_reset(&world, lighting, "auto exposure", false),
+            Some(Edit::Property("AutoExposure", Value::Bool(true)))
+        );
+        assert_eq!(
+            click_reset_at(&world, lighting, "auto exposure", false, true),
+            Some(Edit::Properties {
+                label: "Reset Section",
+                values: vec![("AutoExposure", Value::Bool(true))],
+                whole: true,
+            })
+        );
+        // A range row's ↺ sets back whichever end changed.
+        world
+            .set_property(lighting, "AutoExposure", Value::Bool(true))
+            .unwrap();
+        let normal =
+            super::normal_value(&world, world.get(lighting).unwrap(), "MaxExposure").unwrap();
+        world
+            .set_property(lighting, "MaxExposure", Value::Number(12.0))
+            .unwrap();
+        assert_eq!(
+            click_reset(&world, lighting, "ev range", false),
+            Some(Edit::Property("MaxExposure", normal))
+        );
     }
 
     /// A property that differs from its class's default gets ↺, which sets
@@ -1309,7 +1367,9 @@ mod number_rule_tests {
             "Auto Exposure",
             "Compensation",
             "EV Range",
-            "Advanced (4) · 2 changed",
+            // Natural is how a new project starts, so nothing reads as
+            // changed (2 did while ↺ went to the class's defaults).
+            "Advanced (4)",
             "Natural",
             "Tone Mapping",
             "Bloom",
