@@ -227,6 +227,8 @@ The Roads panel's **My kinds**, under the built-in cards (`editor/src/app/road_k
 - **The next road's picture** (`app/road_preview.rs`, at the top of the options, which every kind has): a 3D view of a short bending stretch of the next road, 60 to 140 units long by its overall width, laid by the road generator in a world of its own with the options the panel shows, so it's what will be drawn. It's made again a quarter of a second after an option stops changing, keeping its angle (`ObjectViewer::show_instance_again`); a drag turns it round and a double-click shows all of it (the wheel still scrolls the panel). Its built-in materials are written to `.axcenity/road-preview` in the project, not into its assets. Tests: `app/road_preview.rs`.
 - Tests: `app/road_kinds_tests.rs`.
 
+Alt+click with the Draw Road tool, before a road is started, picks up the road under the mouse (`app/road_pick.rs`; shared building-tool rule 17): its kind and options become the next road's, as **Use the selected road's options** does (`copy_road_options`), and its surface's look (`SurfaceMaterialVariant`, which `set_up_path` would set from the kind) is kept for roads drawn while the options stay those (`EditorApp::road_variant`). Alt+drag still orbits. Test `alt_click_on_a_road_draws_the_next_one_like_it`.
+
 ## Buildings
 
 Procedural worlds PW6 (plan: [../research/procedural-worlds.md](../research/procedural-worlds.md), D7). `procedural/src/building.rs`; Insert in `editor/src/app/buildings.rs`.
