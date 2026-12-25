@@ -107,14 +107,17 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         });
         moulding_button.tip("Draw a built-in profile (handrail, baseboard, crown, cornice, fascia, gutter, string course, plinth) to sweep along a Spline. Its points stay editable.");
         ui.separator();
-        ui.label("Grid");
-        let mut grid = f64::from(input.grid);
-        if length_box(ui, &mut grid, 0.0..=64.0)
-            .tip("How far apart the points it snaps to are; 0 for none. Hold Shift while drawing for none.")
-            .changed()
-        {
-            input.grid = grid as f32;
-        }
+        // One piece, so a narrow docked tab can't wrap the label away from its box.
+        ui.horizontal(|ui| {
+            ui.label("Grid");
+            let mut grid = f64::from(input.grid);
+            if length_box(ui, &mut grid, 0.0..=64.0)
+                .tip("How far apart the points it snaps to are; 0 for none. Hold Shift while drawing for none.")
+                .changed()
+            {
+                input.grid = grid as f32;
+            }
+        });
         if input.tool == SketchTool::Polygon {
             ui.label("Sides");
             ui.add(egui::DragValue::new(&mut input.sides).range(3..=64));
