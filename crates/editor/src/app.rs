@@ -169,6 +169,7 @@ mod stair_styles;
 mod new_railings;
 mod stair_handles;
 mod plan_elevations;
+mod plan_ghost;
 mod plan_gutters;
 mod plan_presets;
 mod plan_print;

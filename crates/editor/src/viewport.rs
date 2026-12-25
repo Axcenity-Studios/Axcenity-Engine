@@ -71,6 +71,7 @@ pub mod exact;
 pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
+pub mod ghost;
 mod grid;
 pub mod guide_tool;
 mod headset;
@@ -1019,6 +1020,9 @@ pub struct Viewport {
     handle_drag: Option<plugin_handles::HandleDrag>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
+    /// What a click with the tool in use would make, see-through, as the
+    /// app last worked it out (`ghost`, `app/plan_ghost.rs`).
+    pub ghost: ghost::GhostCache,
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
@@ -1189,6 +1193,7 @@ impl Viewport {
             spline_press: false,
             handle_drag: None,
             plan: floor_plan::PlanInput::default(),
+            ghost: ghost::GhostCache::default(),
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
@@ -2208,6 +2213,10 @@ impl Viewport {
             plane
         });
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
+        // What a click would make, see-through, blue or red.
+        if !game_playing && let Some(ghost) = self.ghost.ghost() {
+            ghost.add_to(&mut draw_list, world);
+        }
         // The game's Screens: hidden while editing unless asked for, so
         // its HUD isn't over the scene being built (P3.2).
         if game_ui {
@@ -2373,6 +2382,10 @@ impl Viewport {
                 selection,
                 &self.plan,
             );
+            if let Some(ghost) = self.ghost.ghost() {
+                let pointer = ui.input(|input| input.pointer.latest_pos());
+                ghost.paint(&ui.painter_at(rect), &screen, pointer);
+            }
             sketch::paint(
                 &ui.painter_at(rect),
                 &screen,

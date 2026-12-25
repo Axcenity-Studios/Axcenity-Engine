@@ -97,8 +97,7 @@ pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stair_styles::{StairPart, StairStyle, StyleFile};
 pub use stairs::{
-    Drawn as DrawnStair, Flight, Guard, HEADROOM, Stair, StairShape, draw_stair_on, guards,
-    stair_blocks, under_ramp, well,
+    Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
 pub use styles::{STYLES, Style};

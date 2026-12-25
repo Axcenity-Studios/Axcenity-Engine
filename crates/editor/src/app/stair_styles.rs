@@ -223,6 +223,24 @@ impl EditorApp {
     /// project (a piece whose file can't be is painted instead).
     pub(super) fn stair_style_settings(&mut self, style: StairStyle) -> Vec<(&'static str, Value)> {
         let mut out = style.settings();
+        out.extend(self.stair_style_files(style));
+        if let Some(railing) = style.railing() {
+            out.push((
+                "RailingStyle",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PlanRailingStyle".to_owned(),
+                    item: railing.to_owned(),
+                }),
+            ));
+        }
+        out
+    }
+
+    /// The library files `style` builds a stair's pieces of, brought into
+    /// the project (a piece whose file can't be is painted instead): each
+    /// piece's file, and white for a file drawn as pictured.
+    pub(super) fn stair_style_files(&mut self, style: StairStyle) -> Vec<(&'static str, Value)> {
+        let mut out = Vec::new();
         for file in style.files() {
             let path = file.file.and_then(|(stem, tinted)| {
                 let entry = architectural_materials::entry(stem)?;
@@ -242,15 +260,6 @@ impl EditorApp {
                     Value::Color3(axcenity_core::Color3::new(1.0, 1.0, 1.0)),
                 ));
             }
-        }
-        if let Some(railing) = style.railing() {
-            out.push((
-                "RailingStyle",
-                Value::EnumItem(axcenity_core::EnumItem {
-                    enum_name: "PlanRailingStyle".to_owned(),
-                    item: railing.to_owned(),
-                }),
-            ));
         }
         out
     }

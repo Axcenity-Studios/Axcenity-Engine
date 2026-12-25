@@ -754,25 +754,6 @@ mod tests {
         assert!(handles(&read, &[]).is_empty());
     }
 
-    #[test]
-    fn the_stairs_ghost_counts_its_steps_and_is_red_when_too_steep() {
-        let (_, world, plan) = setup();
-        let read = Plan::of(&world, plan).unwrap();
-        let input = PlanInput::default();
-        let (text, problem) =
-            super::super::stair_ghost_text(&read, &input, Vec2::ZERO, Vec2::new(0.0, 16.0));
-        assert!(!problem, "{text}");
-        assert!(
-            text.contains(" steps · ") && text.contains("treads"),
-            "{text}"
-        );
-        // Up to the floor above in 4 units: treads far under 10 in.
-        let (text, problem) =
-            super::super::stair_ghost_text(&read, &input, Vec2::ZERO, Vec2::new(0.0, 4.0));
-        assert!(problem);
-        assert!(text.starts_with("Too steep: treads "), "{text}");
-    }
-
     /// Pictures of the handles, a bend being dragged out and the Stairs
     /// tool's ghost, saved when `AXCENITY_SNAPSHOTS` names a folder.
     #[test]
