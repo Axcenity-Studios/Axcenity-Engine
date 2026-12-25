@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Rain gathers in a road's gutters and wheel paths"
+details = "A road model can mark where it lies low (its vertex colours, with the material's axcenity_lowness extra): puddles then form along the curbs, in the wheel paths and round manholes first, instead of in random patches across the crown. Roads without the marks look as before."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

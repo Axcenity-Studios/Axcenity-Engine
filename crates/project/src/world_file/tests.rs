@@ -996,6 +996,7 @@ fn written_world_has_the_hand_written_layout() {
             format!("{indent}    \"Roughness\": {roughness},"),
             format!("{indent}    \"Shape\": \"Block\","),
             format!("{indent}    \"Size\": [4, 1, 2],"),
+            format!("{indent}    \"TerrainBlend\": 0,"),
             format!("{indent}    \"TextureOffset\": [0, 0],"),
             format!("{indent}    \"TextureRotation\": 0,"),
             format!("{indent}    \"TileSize\": 8,"),
@@ -1624,4 +1625,44 @@ fn a_variant_set_saves_with_its_overrides_and_what_to_put_back() {
     assert_eq!(reloaded.get(door).unwrap().property("Color"), Some(&was));
     variants::activate(&mut reloaded, set, Some("Option B"), Layers::Editing).unwrap();
     assert_eq!(reloaded.get(door).unwrap().property("Color"), Some(&red));
+}
+
+#[test]
+fn a_roof_saved_before_gutter_layout_keeps_a_gutter_on_every_eave() {
+    let layout = |world: &World| {
+        let plan = world.find_first_child(world.workspace(), "House").unwrap();
+        let roof = world.find_first_child(plan, "PlanRoof").unwrap();
+        match world.get(roof).unwrap().property("GutterLayout") {
+            Some(Value::EnumItem(item)) => item.item.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    // Saved before the choice: as many gutters as it had then.
+    let older = parse_world(
+        r#"{
+                "format_version": 1,
+                "workspace": { "children": [
+                    { "class": "FloorPlan", "name": "House", "children": [
+                        { "class": "PlanRoof", "properties": { "Gutters": true } }
+                    ] }
+                ] }
+            }"#,
+    )
+    .unwrap();
+    assert_eq!(layout(&older), "AtEveryEnd");
+    // A roof made now is Automatic, and saving writes it, so it stays so.
+    let mut world = World::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_name(plan, "House").unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let roof = world.create(ClassName::PlanRoof).unwrap();
+    world.set_parent(roof, Some(plan)).unwrap();
+    assert_eq!(layout(&world), "Automatic");
+    let reloaded = parse_world(&write_world(&world)).unwrap();
+    assert_eq!(layout(&reloaded), "Automatic");
+    // And one saved as AtEveryEnd comes back so.
+    assert_eq!(
+        layout(&parse_world(&write_world(&older)).unwrap()),
+        "AtEveryEnd"
+    );
 }

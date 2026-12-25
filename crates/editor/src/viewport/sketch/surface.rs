@@ -7,6 +7,7 @@
 //! face under the mouse, and nothing gives the ground.
 
 use axcenity_core::{InstanceId, World};
+use axcenity_procedural::plan_sketches;
 use axcenity_procedural::sketch as sketches;
 use axcenity_render::glam::{Mat3, Quat, Vec3};
 
@@ -22,6 +23,10 @@ pub struct Surface {
     pub sketch: Option<InstanceId>,
     /// The face's edges in the world, to snap to and show.
     pub loops: Vec<Vec<Vec3>>,
+    /// The floor plan item (a wall, a room's floor) the face is on: a
+    /// new sketch goes in it, to cut it and follow it before Bake
+    /// (`procedural::plan_sketches`).
+    pub host: Option<InstanceId>,
 }
 
 /// The surface `ray` meets first: see the module's notes. `grid` rounds
@@ -42,6 +47,7 @@ pub fn surface_under(
                     turn,
                     sketch: Some(sketch),
                     loops,
+                    host: plan_sketches::host_of(world, sketch),
                 });
             }
             Target::Part { part, .. } => {
@@ -51,6 +57,7 @@ pub fn surface_under(
                     turn,
                     sketch: None,
                     loops,
+                    host: None,
                 });
             }
             Target::Cap { extrude, .. } => {
@@ -64,15 +71,38 @@ pub fn surface_under(
                     } else {
                         turn * Quat::from_rotation_x(std::f32::consts::PI)
                     };
+                    // On a solid pulled out of a wall: on the wall too.
                     return Some(Surface {
                         origin,
                         turn,
                         sketch: None,
                         loops,
+                        host: plan_sketches::host_of(world, sketch),
                     });
                 }
             }
             Target::Side { .. } => {
+                let corners = loops.first().map(Vec::as_slice).unwrap_or_default();
+                let middle = if corners.is_empty() {
+                    face.anchor
+                } else {
+                    corners.iter().copied().sum::<Vec3>() / corners.len() as f32
+                };
+                let host = match face.target {
+                    Target::Side { extrude, .. } => sketches::sketch_of(world, extrude)
+                        .and_then(|sketch| plan_sketches::host_of(world, sketch)),
+                    _ => None,
+                };
+                return Some(Surface {
+                    origin: middle,
+                    turn: turn_up(face.normal),
+                    sketch: None,
+                    loops,
+                    host,
+                });
+            }
+            // A floor plan wall's face: a sketch on it goes in the wall.
+            Target::PlanWall { wall, .. } => {
                 let corners = loops.first().map(Vec::as_slice).unwrap_or_default();
                 let middle = if corners.is_empty() {
                     face.anchor
@@ -84,6 +114,7 @@ pub fn surface_under(
                     turn: turn_up(face.normal),
                     sketch: None,
                     loops,
+                    host: Some(wall),
                 });
             }
         }
@@ -101,6 +132,8 @@ pub fn surface_under(
             turn,
             sketch: None,
             loops: Vec::new(),
+            // A floor plan's wall or floor: the sketch goes in it.
+            host: plan_sketches::item_of(world, hit.part),
         });
     }
     // The ground, at Y = 0.
@@ -116,6 +149,7 @@ pub fn surface_under(
             turn: Quat::IDENTITY,
             sketch: None,
             loops: Vec::new(),
+            host: None,
         }
     })
 }

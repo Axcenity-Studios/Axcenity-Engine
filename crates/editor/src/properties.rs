@@ -27,8 +27,6 @@ pub use crate::gizmo::MIN_SIZE;
 /// Numbers show at most this many decimals, so a typed 0.3 doesn't show up
 /// as 0.30000001 (the closest a 32-bit float gets).
 const MAX_DECIMALS: usize = 3;
-/// The width a UDim2's two axes need side by side.
-const UDIM2_ONE_ROW: f32 = 270.0;
 
 /// Whether the Properties panel lets you rename this Instance. Services keep
 /// their names, and a Script is named after its file, so renaming it here
@@ -311,14 +309,23 @@ pub fn show(
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
+                    | ClassName::PlanGutter
+                    | ClassName::PlanDownspout
                     | ClassName::PlanPorch
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint
             );
             let generator = axcenity_core::spline::is_generator(instance.class()) || plan;
+            // A road sign or signal is made on every device as it is:
+            // nothing to bake.
             if !playing
                 && generator
+                && instance.class() != ClassName::RoadSign
+                && instance.class() != ClassName::TrafficSignal
+                && instance.class() != ClassName::PedestrianSignal
+                && instance.class() != ClassName::SignalCabinet
+                && instance.class() != ClassName::WorkZoneDevice
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(
@@ -346,7 +353,9 @@ pub fn show(
                 && ((generator
                     && !matches!(
                         instance.class(),
-                        ClassName::BuildingGenerator | ClassName::TerrainPath
+                        ClassName::BuildingGenerator
+                            | ClassName::TerrainPath
+                            | ClassName::StreetFixture
                     )
                     && !plan)
                     || instance.class() == ClassName::Spline)
@@ -475,9 +484,11 @@ pub fn show(
             ui.push_id(id, |ui| {
                 let class = instance.class();
                 // The header already says the class, so its own row only
-                // shows when the filter asks for it.
+                // shows when the filter asks for it; a service's name can't
+                // change and the header says it, so a service has no Data
+                // section (Paul's 2026-12-24 review).
                 let data = [
-                    shows("Data", "Name"),
+                    shows("Data", "Name") && !class.is_service(),
                     filtering && shows("Data", "ClassName"),
                 ];
                 shown_any |= data.contains(&true);
@@ -560,6 +571,12 @@ pub fn show(
                             });
                     let enabled = (!locked || name == "Locked") && !replaced;
                     let made = ui.add_enabled_ui(enabled, |ui| match value {
+                        // What the game works out (a Climate's Now): read,
+                        // never set, so drawn as plain text, not a control.
+                        ref shown if groups::is_readout(instance.class(), name) => {
+                            values::readout(ui, instance.class(), name, shown);
+                            None
+                        }
                         // Who sits there is up to the game, not the editor.
                         Value::Instance(target)
                             if name == "Occupant"
@@ -609,6 +626,32 @@ pub fn show(
                         {
                             values::fixed_exposure(ui, multiplier)
                                 .map(|multiplier| Edit::Property(name, Value::Number(multiplier)))
+                        }
+                        // A seat's Disabled, shown the way round every other
+                        // switch is: Enabled, on while it can be sat in.
+                        Value::Bool(disabled)
+                            if instance.class().is_seat() && name == "Disabled" =>
+                        {
+                            let mut on = !disabled;
+                            crate::widgets::toggle(ui, &mut on)
+                                .changed()
+                                .then_some(Edit::Property(name, Value::Bool(!on)))
+                        }
+                        // A season's length, in its Climate's unit: game
+                        // days, or real minutes.
+                        Value::Number(number)
+                            if instance.class() == ClassName::ClimateSeason && name == "Length" =>
+                        {
+                            let in_minutes = instance
+                                .parent()
+                                .and_then(|climate| world.get(climate))
+                                .and_then(|climate| climate.property("LengthUnit"))
+                                .is_some_and(|unit| {
+                                    matches!(unit, Value::EnumItem(item) if item.item == "RealMinutes")
+                                });
+                            let rule = values::season_length(in_minutes);
+                            values::scrub_row(ui, name, number, &rule)
+                                .map(|number| Edit::Property(name, Value::Number(number)))
                         }
                         // A number with no limits of its own, as a scrub box.
                         Value::Number(number)
@@ -1218,7 +1261,24 @@ fn section_icon(title: &str) -> &'static str {
         "Terrain" => icons::MOUNTAINS,
         "Tiling" => icons::GRID_FOUR,
         "Auto Material" => icons::MAGIC_WAND,
-        "UI" => icons::LAYOUT,
+        "UI" | "Layout" => icons::LAYOUT,
+        "Look" => icons::PALETTE,
+        "Text" => icons::TEXT_T,
+        "Interaction" | "Click" => icons::CURSOR_CLICK,
+        "Driving" => icons::CAR,
+        "Steering" => icons::STEERING_WHEEL,
+        "While Driven" => icons::GAUGE,
+        "Seat" => icons::ARMCHAIR,
+        "Movement" => icons::PERSON_SIMPLE_WALK,
+        "Jumping" => icons::ARROW_FAT_UP,
+        "Crouch and Swim" => icons::SWIMMING_POOL,
+        "Climbing" => icons::LADDER,
+        "Camera" => icons::VIDEO_CAMERA,
+        "Mover" => icons::ARROWS_OUT_CARDINAL,
+        "Wheel" => icons::TIRE,
+        "Suspension" => icons::ARROWS_DOWN_UP,
+        "Mechanism" => icons::DOOR_OPEN,
+        "Use" => icons::HAND_POINTING,
         "Audio" => icons::SPEAKER_HIGH,
         "Shadows" => icons::SUN,
         "Time of Day" => icons::CLOCK,
@@ -1613,15 +1673,11 @@ pub fn property_rows(
 
 /// The slider for a WeatherVolume's `Snow` or `Wetness`: the share of the
 /// world's it has inside, from 0 (none) through 1 (as outside) to 2.
-fn weather_share_control(ui: &mut egui::Ui, mut share: f64) -> Option<f64> {
+fn weather_share_control(ui: &mut egui::Ui, name: &str, mut share: f64) -> Option<f64> {
     // `Edits`, not `Always`, which writes the value back every frame.
-    ui.add(
-        egui::Slider::new(&mut share, 0.0..=2.0)
-            .clamping(egui::SliderClamping::Edits)
-            .max_decimals(2),
-    )
-    .changed()
-    .then_some(share)
+    axcenity_editor_kit::numeric::slider(ui, name, &mut share, 0.0..=2.0, "")
+        .changed()
+        .then_some(share)
 }
 
 /// Draws the control for one property of a `class` and returns the edit
@@ -1639,7 +1695,8 @@ fn value_control(
         Value::Number(share)
             if class == ClassName::WeatherVolume && matches!(name, "Snow" | "Wetness") =>
         {
-            weather_share_control(ui, share).map(|share| Edit::Property(name, Value::Number(share)))
+            weather_share_control(ui, name, share)
+                .map(|share| Edit::Property(name, Value::Number(share)))
         }
         // A door's leaves, by what they make rather than a count.
         Value::Number(leaves) if class == ClassName::PlanOpening && name == "Leaves" => {

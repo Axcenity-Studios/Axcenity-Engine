@@ -109,6 +109,8 @@ pub(crate) struct Hooks<'a> {
     pub(crate) ploughs: &'a crate::ploughs::Ploughs,
     /// Ropes and the bodies at their ends, which they don't collide with.
     pub(crate) ropes: &'a crate::ropes::EndBodies,
+    /// Jointed bodies that collide only away from their joint.
+    pub(crate) apart: &'a crate::joints::Apart,
 }
 
 impl PhysicsHooks for Hooks<'_> {
@@ -140,5 +142,6 @@ impl PhysicsHooks for Hooks<'_> {
 
     fn modify_solver_contacts(&self, context: &mut ContactModificationContext) {
         Weighted.modify_solver_contacts(context);
+        self.apart.modify(context);
     }
 }

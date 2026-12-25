@@ -182,5 +182,6 @@ pub fn trim_model(sheet: &TrimSheet, role: &str, size: Vec3) -> Option<Model> {
         ..ModelMaterial::default()
     };
     let primitive = Primitive::new(positions, normals, uvs, indices, material);
-    Model::from_primitives(vec![primitive]).ok()
+    // With simpler copies: a street of houses' trims, far away.
+    Model::from_primitives_with_copies(vec![primitive], Vec::new()).ok()
 }

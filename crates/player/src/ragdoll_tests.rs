@@ -349,8 +349,10 @@ fn an_enabled_ragdoll_collapses_without_bending_a_joint_past_its_limit() {
     };
     look(&sim, "standing");
     // Landing hard, a joint can be knocked past its limit for a few frames
-    // (rapier pulls it back at up to 3 radians a second); it must never go
-    // far, and once the ragdoll lies still every joint is within its limits.
+    // (rapier pushes it back at up to 30 radians a second): a light hand
+    // landed on bends back furthest, as the solver can't fully hold the
+    // whole body's weight on it. Once the ragdoll lies still every joint
+    // is within its limits (resting on one, a degree or so past it).
     let (mut worst, mut frames_far_past, mut settled) = (0.0f32, 0, 0.0f32);
     for frame in 0..4 * 60 {
         sim.frames(1);
@@ -380,11 +382,11 @@ fn an_enabled_ragdoll_collapses_without_bending_a_joint_past_its_limit() {
         "it collapses where it stood: {head_before} -> {head_after}"
     );
     assert!(
-        settled < 1.0,
+        settled < 2.0,
         "lying still: {:?}",
         past_limits(&sim.world, ragdoll)
     );
-    assert!(worst < 45.0, "never far past a limit: {worst}");
+    assert!(worst < 70.0, "never far past a limit: {worst}");
     assert!(
         frames_far_past <= 15,
         "and only for moments: {frames_far_past} frames more than 10° past"
@@ -576,8 +578,11 @@ fn an_impulse_on_the_head_knocks_the_dummy_down_and_it_blends_back_to_idle() {
     };
     let mut before = body_offsets(&game.world);
     let mut lying = before.clone();
+    let hips = ragdoll::body_of(&game.world, ragdoll, "Hips").unwrap();
+    let mut hips_lying = vector(&game.world, hips, "Position");
     for _ in 0..2 * 60 {
         lying = before;
+        hips_lying = vector(&game.world, hips, "Position");
         game.frames(1);
         before = body_offsets(&game.world);
         if !enabled(&game) {
@@ -608,9 +613,12 @@ fn an_impulse_on_the_head_knocks_the_dummy_down_and_it_blends_back_to_idle() {
     // The hands travel furthest: about a fifth of their way a frame at
     // the blend's fastest, half a unit; a snap is the whole way at once.
     assert!(biggest_step < 0.5, "no snap: {biggest_step}");
-    // It stands up where it fell, not where it started.
+    // It stands up where it fell: over where its hips lay. (How far it
+    // moved says little: a fall can slump almost in place.)
     let moved = vector(&game.world, head, "Position") - standing;
-    assert!(Vec3::new(moved.x, 0.0, moved.z).length() > 0.5, "{moved}");
+    let at = vector(&game.world, the_dummy(&game.world).0, "Position");
+    let from_hips = Vec3::new(at.x - hips_lying.x, 0.0, at.z - hips_lying.z);
+    assert!(from_hips.length() < 0.5, "{at} stands over {hips_lying}");
     assert!(moved.y.abs() < 0.01, "standing again: {moved}");
 }
 
@@ -706,4 +714,190 @@ fn a_powered_ragdoll_keeps_its_legs_straight_and_stays_up_where_a_limp_one_folds
         "the knees stay near straight: {bend}° (limp {limp_bend}°)"
     );
     assert!(limp_bend > 3.0 * bend, "and fold limp: {limp_bend}°");
+}
+
+/// A body's capsule in the world: its two end points' middles and radius.
+fn capsule(world: &World, body: InstanceId) -> (Vec3, Vec3, f32) {
+    let size = vector(world, body, "Size");
+    let radius = size.y / 2.0;
+    let half = (size.x / 2.0 - radius).max(0.0);
+    let centre = vector(world, body, "Position");
+    let along = rotation(world, body) * Vec3::X;
+    (centre - along * half, centre + along * half, radius)
+}
+
+/// The closest points' distance between segments `a0 a1` and `b0 b1`.
+fn segment_distance(a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3) -> f32 {
+    let (d1, d2, r) = (a1 - a0, b1 - b0, a0 - b0);
+    let (a, e, f) = (d1.dot(d1), d2.dot(d2), d2.dot(r));
+    let (s, t);
+    if a <= 1e-9 && e <= 1e-9 {
+        return r.length();
+    }
+    if a <= 1e-9 {
+        s = 0.0;
+        t = (f / e).clamp(0.0, 1.0);
+    } else {
+        let c = d1.dot(r);
+        if e <= 1e-9 {
+            t = 0.0;
+            s = (-c / a).clamp(0.0, 1.0);
+        } else {
+            let b = d1.dot(d2);
+            let denom = a * e - b * b;
+            let mut s0 = if denom > 1e-9 {
+                ((b * f - c * e) / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let mut t0 = (b * s0 + f) / e;
+            if t0 < 0.0 {
+                t0 = 0.0;
+                s0 = (-c / a).clamp(0.0, 1.0);
+            } else if t0 > 1.0 {
+                t0 = 1.0;
+                s0 = ((b - c) / a).clamp(0.0, 1.0);
+            }
+            s = s0;
+            t = t0;
+        }
+    }
+    ((a0 + d1 * s) - (b0 + d2 * t)).length()
+}
+
+/// How deep each pair of the ragdoll's bodies is inside each other, the
+/// deepest first. Two bodies on one joint overlap at the joint by design,
+/// so for them only the child's far half counts.
+fn overlaps(world: &World, ragdoll: InstanceId) -> Vec<(f32, String, String)> {
+    let bodies: Vec<InstanceId> = world
+        .get(ragdoll)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).map(|i| i.class()) == Some(ClassName::Part))
+        .collect();
+    let joined: Vec<(InstanceId, InstanceId)> = world
+        .descendants(ragdoll)
+        .into_iter()
+        .filter_map(|id| {
+            let instance = world.get(id)?;
+            if !matches!(
+                instance.class(),
+                ClassName::BallSocketConstraint | ClassName::HingeConstraint
+            ) {
+                return None;
+            }
+            let body = |name| match instance.property(name) {
+                Some(Value::Instance(Some(a))) => world.get(*a).and_then(|a| a.parent()),
+                _ => None,
+            };
+            Some((body("Attachment0")?, body("Attachment1")?))
+        })
+        .collect();
+    let name = |id| world.get(id).unwrap().name().to_owned();
+    let mut out = Vec::new();
+    for (i, &a) in bodies.iter().enumerate() {
+        for &b in &bodies[i + 1..] {
+            let (a0, a1, ra) = capsule(world, a);
+            let (b0, b1, rb) = capsule(world, b);
+            let depth = if let Some(&(parent, _)) = joined
+                .iter()
+                .find(|(p, c)| (*p == a && *c == b) || (*p == b && *c == a))
+            {
+                let ((p0, p1, rp), (c0, c1, rc)) = if parent == a {
+                    ((a0, a1, ra), (b0, b1, rb))
+                } else {
+                    ((b0, b1, rb), (a0, a1, ra))
+                };
+                // The child's half away from the parent.
+                let near0 = segment_distance(c0, c0, p0, p1);
+                let near1 = segment_distance(c1, c1, p0, p1);
+                let middle = (c0 + c1) / 2.0;
+                let far = if near0 > near1 { c0 } else { c1 };
+                rp + rc - segment_distance(middle, far, p0, p1)
+            } else {
+                ra + rb - segment_distance(a0, a1, b0, b1)
+            };
+            if depth > 0.0 {
+                out.push((depth, name(a), name(b)));
+            }
+        }
+    }
+    out.sort_by(|x, y| y.0.total_cmp(&x.0));
+    out
+}
+
+/// How far into the chest either upper arm's elbow half gets over `frames`
+/// frames of `step`, the most: standing, it's 0.12 (the chest's capsule
+/// is round and wide, so a hanging arm's top overlaps it).
+fn arm_in_chest(world: &World, ragdoll: InstanceId) -> f32 {
+    overlaps(world, ragdoll)
+        .into_iter()
+        .filter(|(_, a, b)| a == "UpperChest" && b.ends_with("UpperArm"))
+        .map(|(depth, _, _)| depth)
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn hard_falls_end_with_the_arms_out_of_the_chest_and_every_joint_within_its_limits() {
+    // Paul's headset test (2026-12-24): the knocked Dummy lay with an arm
+    // inside its torso. An upper arm and the chest it hangs from are
+    // joined, and joined parts didn't collide, so a body lying on its arm
+    // pressed it into the chest. Now they collide away from the shoulder
+    // (`CollideBeyond`). A hanging arm already overlaps the chest's capsule
+    // by 0.12 standing; before, a fall here could leave one 0.22 in.
+    //
+    // And joints were pushed back past their limits at only 3 radians a
+    // second, slower than a fallen body's weight pushed them on: 15 of
+    // these falls ended with a hip, wrist or elbow stuck up to 74° past
+    // its limit, and joints were more than 10° past one in over a third of
+    // the frames. Now they're pushed back at 30 (vendor/README.md).
+    let mut game = Game::start();
+    let (_, ragdoll) = the_dummy(&game.world);
+    game.frames(110 + 170);
+    let knocked = arm_in_chest(&game.world, ragdoll);
+    assert!(
+        knocked < 0.15,
+        "the sample's knock: an arm lies {knocked} into the chest"
+    );
+
+    let (mut frames, mut far_past) = (0, 0);
+    for bone in ["Head", "UpperChest", "Hips"] {
+        for k in 0..12 {
+            let (mut world, assets, _, ragdoll) = dummy();
+            world
+                .set_property(ragdoll, "Enabled", Value::Bool(true))
+                .unwrap();
+            let mut sim = Sim::new(world, assets);
+            let body = sim.body(ragdoll, bone);
+            let way = k as f32 * std::f32::consts::TAU / 12.0;
+            let speed = if bone == "Hips" { 8.0 } else { 6.0 };
+            let v = Vector3::new(speed * way.cos(), 0.0, speed * way.sin());
+            sim.world
+                .set_property(body, "AssemblyLinearVelocity", Value::Vector3(v))
+                .unwrap();
+            for _ in 0..4 * 60 {
+                sim.frames(1);
+                frames += 1;
+                if past_limits(&sim.world, ragdoll)[0].0 > 10.0 {
+                    far_past += 1;
+                }
+            }
+            let arm = arm_in_chest(&sim.world, ragdoll);
+            assert!(
+                arm < 0.15,
+                "pushed at the {bone} {v:?}: an arm lies {arm} into the chest"
+            );
+            let past = &past_limits(&sim.world, ragdoll)[0];
+            assert!(
+                past.0 < 3.0,
+                "pushed at the {bone} {v:?}, it lies with {past:?} past"
+            );
+        }
+    }
+    assert!(
+        far_past * 100 < frames,
+        "joints more than 10° past a limit in {far_past} of {frames} frames"
+    );
 }

@@ -5,6 +5,8 @@
 use super::layers::new_layer;
 use super::*;
 use crate::terrain_studio::BiomePreset;
+use crate::terrain_studio::LayerPreset;
+use crate::terrain_studio::biomes::FOREST_FOG_START;
 use axcenity_terrain::pools::{Pools, dig_pools};
 
 impl EditorApp {
@@ -17,9 +19,22 @@ impl EditorApp {
         let Some(instance) = self.world.get(terrain) else {
             return;
         };
-        // Pools change the landscape too, which a tree step can't undo, so
-        // that step is the whole world's.
-        let before = preset.pools.map(|_| self.world.clone());
+        // A forest clears the air under its canopy where the world's fog
+        // still starts at the camera (`BiomePreset::clear_air`).
+        let atmosphere = preset
+            .clear_air
+            .then(|| self.default_fog_atmosphere())
+            .flatten();
+        // A swamp hazes the air where the world's Atmosphere is still clear
+        // (`BiomePreset::haze`).
+        let hazy = (preset.haze > 0.0)
+            .then(|| self.atmosphere_where("Haze", 0.0))
+            .flatten();
+        // Pools change the landscape too, and the fog is the Atmosphere's
+        // property, neither of which a tree step can undo, so that step is
+        // the whole world's.
+        let before = (preset.pools.is_some() || atmosphere.is_some() || hazy.is_some())
+            .then(|| self.world.clone());
         let height = instance
             .property("Size")
             .and_then(Value::as_vector3)
@@ -36,27 +51,37 @@ impl EditorApp {
                 });
             }
         };
-        let layers = materials::layers(&self.world, terrain);
-        let ground = preset.ground.and_then(|ground| {
+        // The terrain's layer of `layer`'s name, made if it has none and
+        // has room for one (`what` names it in the warning when not).
+        let mut layer_of = |world: &mut World, layer: LayerPreset, what: &str| {
+            let layers = materials::layers(world, terrain);
             let have = layers
                 .iter()
-                .any(|&l| self.world.get(l).is_some_and(|l| l.name() == ground.name));
+                .any(|&l| world.get(l).is_some_and(|l| l.name() == layer.name));
             if have {
-                return Some(ground.name.to_owned());
+                return Some(layer.name.to_owned());
             }
             if layers.len() >= MAX_TERRAIN_LAYERS {
                 self.output.warning(format!(
-                    "A terrain draws up to {MAX_TERRAIN_LAYERS} layers, so {} has no ground layer; \
+                    "A terrain draws up to {MAX_TERRAIN_LAYERS} layers, so {} has no {what}; \
                      pick one of the terrain's in its settings.",
                     preset.name
                 ));
                 return None;
             }
             let folder = self.project.as_ref().map(|project| project.folder.clone());
-            let layer = new_layer(&mut self.world, folder.as_deref(), terrain, &ground, height)?;
-            put(&mut self.world, layer, terrain);
-            self.world.get(layer).map(|l| l.name().to_owned())
-        });
+            let made = new_layer(world, folder.as_deref(), terrain, &layer, height)?;
+            put(world, made, terrain);
+            world.get(made).map(|l| l.name().to_owned())
+        };
+        let ground = preset
+            .ground
+            .and_then(|ground| layer_of(&mut self.world, ground, "ground layer"));
+        // Patches only on a ground of its own.
+        let patches = preset
+            .patches
+            .filter(|_| ground.is_some())
+            .and_then(|patches| layer_of(&mut self.world, patches.layer, "patch layer"));
         let Ok(biome) = self.world.create(ClassName::Biome) else {
             return;
         };
@@ -69,6 +94,11 @@ impl EditorApp {
             self.world
                 .set_property(biome, "GroundLayer", Value::String(ground))
                 .expect("a Biome has a GroundLayer");
+        }
+        if let Some(patches) = patches {
+            self.world
+                .set_property(biome, "PatchLayer", Value::String(patches))
+                .expect("a Biome has a PatchLayer");
         }
         let name = tree::unique_name(&self.world, terrain, preset.name);
         self.world.set_name(biome, name).expect("just made");
@@ -96,6 +126,30 @@ impl EditorApp {
                 let _ = pools.look.apply(&mut self.world, terrain);
             }
         }
+        if let Some(atmosphere) = atmosphere {
+            let start = Value::Number(FOREST_FOG_START);
+            if self
+                .world
+                .set_property(atmosphere, "FogStart", start)
+                .is_ok()
+            {
+                self.output.info(format!(
+                    "Moved the haze back for {}: the Atmosphere's fog now starts \
+                     {FOREST_FOG_START} units out (FogStart), so the trees nearer read clear.",
+                    preset.name
+                ));
+            }
+        }
+        if let Some(atmosphere) = hazy {
+            let haze = Value::Number(preset.haze);
+            if self.world.set_property(atmosphere, "Haze", haze).is_ok() {
+                self.output.info(format!(
+                    "Hazed the air for {}: the Atmosphere's Haze is now {}, so the far banks \
+                     grey out and the still water mirrors a paler sky.",
+                    preset.name, preset.haze
+                ));
+            }
+        }
         self.write_built_in_files(terrain);
         let label = format!("Add {} Biome", preset.name);
         match before {
@@ -104,6 +158,23 @@ impl EditorApp {
         }
         self.select_from_viewport(Some(biome));
         self.generate_frame();
+    }
+
+    /// The world's Atmosphere, if its fog still starts at the camera
+    /// (`FogStart` 0, the default): one a forest biome may clear.
+    fn default_fog_atmosphere(&self) -> Option<InstanceId> {
+        self.atmosphere_where("FogStart", 0.0)
+    }
+
+    /// The world's Atmosphere, if its `property` is still `default`.
+    fn atmosphere_where(&self, property: &str, default: f64) -> Option<InstanceId> {
+        let lighting = self.world.get(self.world.lighting())?;
+        lighting.children().iter().copied().find(|&id| {
+            self.world.get(id).is_some_and(|child| {
+                child.class() == ClassName::Atmosphere
+                    && matches!(child.property(property), Some(Value::Number(value)) if *value == default)
+            })
+        })
     }
 
     /// Digs `pools` into where `biome` covers `terrain` and fills them

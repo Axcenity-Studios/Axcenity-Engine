@@ -154,6 +154,19 @@ pub(super) fn stone_palette() -> [Vec3; 6] {
 /// A fallen leaf, `length` metres from stalk to tip.
 pub(super) fn leaf(canvas: &mut Canvas, rng: &mut Rng, centre: Vec2, length: f32, color: Vec3) {
     let angle = rng.range(0.0, TAU);
+    turned_leaf(canvas, rng, centre, angle, length, color);
+}
+
+/// A leaf as [`leaf`], its stalk to tip turned `angle` radians from the
+/// picture's x (0: pointing right).
+pub(super) fn turned_leaf(
+    canvas: &mut Canvas,
+    rng: &mut Rng,
+    centre: Vec2,
+    angle: f32,
+    length: f32,
+    color: Vec3,
+) {
     let half_width = length * rng.range(0.22, 0.38);
     let curl = length * rng.range(0.03, 0.12);
     // Broad leaves come in, now and then, with a few lobes.
@@ -206,8 +219,8 @@ pub(super) fn leaf(canvas: &mut Canvas, rng: &mut Rng, centre: Vec2, length: f32
             browned * shade,
             0.55 + 0.3 * dry,
         );
-        // Its edges curl up off the ground.
-        canvas.raise(i, 0.0015 + curl * across * across);
+        // Its edges curl up off the ground, its veins stand out.
+        canvas.raise(i, 0.0015 + curl * across * across + 0.0004 * vein);
         canvas.sink[i] = 0.0;
     }
 }

@@ -10,8 +10,7 @@ use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, STYLES, StairShape, Style,
-    inner_point, smallest_round,
+    Layout, Opening, OpeningKind, PRESETS, Plan, RoofShape, Style, inner_point, smallest_round,
 };
 use axcenity_procedural::paint_frame;
 use axcenity_render::glam::Vec2;
@@ -19,6 +18,18 @@ use axcenity_render::glam::Vec2;
 /// A roof's default Pitch and a mansard's (its top): the shape row swaps
 /// one for the other.
 const MANSARD_SWAP: (f64, f64) = (30.0, 15.0);
+
+/// What new stairs start with, in units (0.35 m), so they come out at US
+/// residential sizes (`docs/editor/floor-plans.md`): risers no taller than
+/// 0.56 (196 mm, 7¾ in; IRC R318.7.5.1), a 0.08 nosing (28 mm, inside ¾ to
+/// 1¼ in) and a handrail 2.6 above the nosings (910 mm, inside 34 to
+/// 38 in; R318.7.8). Saved stairs keep their own; the class defaults
+/// (0.75, 0.1 and 3) are unchanged, so nothing saved moves.
+const NEW_STAIR: [(&str, f64); 3] = [
+    ("StepHeight", 0.56),
+    ("Nosing", 0.08),
+    ("RailingHeight", 2.6),
+];
 
 /// Units a new floor plan's floors stand above the ground it's put on: a
 /// floor level with the ground would flicker with it.
@@ -188,6 +199,8 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![column], format!("Add {name}"));
                 self.select_from_viewport(Some(column));
             }
+            PlanAction::Gutter { plan, ray } => self.gutter_click(plan, ray),
+            PlanAction::Downspout { plan, from, to } => self.downspout_click(plan, from, to),
             PlanAction::AddSkylight { plan, at } => {
                 let name = tree::unique_name(&self.world, plan, "Skylight");
                 let light = self.new_plan_item(
@@ -323,6 +336,34 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            // Shaped tops.
+            PlanAction::SetOpeningRise { opening, rise } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    opening,
+                    Field::Property("TopRise"),
+                    format!("Set the arch rise of {name}"),
+                    vec![Edit::Property(
+                        "TopRise",
+                        Value::Number(f64::from(tidy(rise))),
+                    )],
+                );
+                self.generate_frame();
+            }
+            PlanAction::SetOpeningShape {
+                opening,
+                points,
+                what,
+            } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    opening,
+                    Field::Property("ShapePoints"),
+                    format!("{what} {name}"),
+                    vec![Edit::Property("ShapePoints", Value::String(points))],
+                );
+                self.generate_frame();
+            }
             PlanAction::ResizeOpening {
                 opening,
                 offset,
@@ -349,7 +390,7 @@ impl EditorApp {
     }
 
     /// A new, unparented `class` named `name` with `properties`.
-    fn new_plan_item(
+    pub(super) fn new_plan_item(
         &mut self,
         class: ClassName,
         name: &str,
@@ -490,6 +531,9 @@ impl EditorApp {
             ("Offset", Value::Number(f64::from(tidy(offset)))),
         ];
         properties.extend(preset.properties());
+        // Your own preset, when one is picked for the tool.
+        let kind_of = super::plan_presets::SavedKind::of_opening(kind);
+        properties.extend(self.plan_presets.for_new(kind_of));
         let opening = self.new_plan_item(ClassName::PlanOpening, &name, properties);
         self.place_in_plan(plan, vec![opening], format!("Add {name}"));
         self.select_from_viewport(Some(opening));
@@ -539,7 +583,12 @@ impl EditorApp {
                 ),
             ),
         ];
+        stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
         stair_properties.extend(base);
+        stair_properties.extend(
+            self.plan_presets
+                .for_new(super::plan_presets::SavedKind::Stairs),
+        );
         let stair = self.new_plan_item(ClassName::PlanStair, &name, stair_properties);
         self.place_in_plan(plan, vec![stair], format!("Add {name}"));
         self.select_from_viewport(Some(stair));
@@ -889,6 +938,11 @@ impl EditorApp {
                     paint_frame::carry(&mut self.world, item, part);
                     let _ = self.world.set_parent(part, Some(model));
                 }
+                // Sketches drawn on it stay sketches, in the Model: their
+                // cuts are in the baked parts now.
+                for sketch in axcenity_procedural::plan_sketches::sketches_on(&self.world, item) {
+                    let _ = self.world.set_parent(sketch, Some(model));
+                }
             }
         }
         model
@@ -896,7 +950,9 @@ impl EditorApp {
 
     /// The Floor Plan panel: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it.
+    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
+    /// the windows' layer, so a window opened from it (Export as Model,
+    /// Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
         if self.layout.is_open(Pane::FloorPlan) {
             return;
@@ -910,7 +966,7 @@ impl EditorApp {
             .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
             .constrain_to(below_bar)
             .movable(true)
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
                     .corner_radius(0)
@@ -931,287 +987,6 @@ impl EditorApp {
                 ui.label("Select a floor plan, or anything in one, to draw on it here.");
             }
         }
-    }
-
-    /// The Floor Plan panel's rows for `plan`, in the panel over the
-    /// viewport or in its tab (`docked`).
-    fn floor_plan_controls(&mut self, ui: &mut egui::Ui, plan: InstanceId, docked: bool) {
-        // The selected openings, which the presets and Flip change.
-        let chosen: Vec<Opening> = Plan::of(&self.world, plan)
-            .map(|read| {
-                read.openings
-                    .into_iter()
-                    .filter(|opening| self.selection.contains(&opening.id))
-                    .collect()
-            })
-            .unwrap_or_default();
-        // The plan's roof, and whether it's selected.
-        let roof = Plan::of(&self.world, plan).and_then(|read| read.roofs.first().cloned());
-        let roof_selected = roof
-            .as_ref()
-            .is_some_and(|roof| self.selection.contains(&roof.id));
-        // The selected rooms, whose finish the panel switches.
-        let rooms: Vec<axcenity_procedural::floor_plan::Room> = Plan::of(&self.world, plan)
-            .map(|read| {
-                read.rooms
-                    .into_iter()
-                    .filter(|room| self.selection.contains(&room.id))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut finish = None;
-        let mut roof_click = false;
-        let mut roof_shape = None;
-        let mut roof_covering = None;
-        let mut own_roof = false;
-        let mut change = None;
-        let styles = self.style_menu_state(ui.ctx(), plan);
-        let input = &mut self.viewport.plan;
-        let mut top_view = false;
-        let mut level_above = false;
-        let mut dock = false;
-        let mut style = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(theme::with_icon(icons::BLUEPRINT, "Floor Plan"));
-            // Over the view it can be docked; as a tab it closes from its
-            // tab, which puts it back over the view.
-            if !docked
-                && ui
-                    .small_button(icons::SIDEBAR_SIMPLE)
-                    .tip("Dock these tools as a tab beside Properties, to move like any panel. Drag this panel by its edge to move it over the view.")
-                    .clicked()
-            {
-                dock = true;
-            }
-            ui.separator();
-            for tool in PlanTool::ALL {
-                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool)
-                    .tip(tool.hint())
-                    .clicked()
-                {
-                    input.stop();
-                    input.tool = tool;
-                }
-            }
-            ui.separator();
-            ui.label("Grid");
-            ui.add(
-                egui::DragValue::new(&mut input.grid)
-                    .range(0.0..=64.0)
-                    .speed(0.05)
-                    .max_decimals(2),
-            )
-            .tip("Units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
-            if super::plan_tool_icons::top_button(ui)
-                .tip("Look straight down at the plan.")
-                .clicked()
-            {
-                top_view = true;
-            }
-            if super::plan_tool_icons::level_button(ui)
-                .tip("A new floor plan on top of this one, with the same walls, rooms and windows to change. Stairs here cut a stairwell in its floors.")
-                .clicked()
-            {
-                level_above = true;
-            }
-            let tip = if roof.is_some() {
-                "Select this plan's roof, to change its shape."
-            } else {
-                "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected."
-            };
-            if super::plan_tool_icons::roof_button(ui, roof.is_some())
-                .tip(tip)
-                .clicked()
-            {
-                roof_click = true;
-            }
-            let style_card = super::plan_tool_icons::style_button(ui);
-            egui::Popup::menu(&style_card).show(|ui| {
-                if let Some(index) = super::style_pictures::style_menu(ui, &styles) {
-                    style = Some(index);
-                    ui.close();
-                }
-            });
-            style_card.tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
-            super::plan_drawing::drawing_button(ui);
-        });
-        if input.tool == PlanTool::Stairs {
-            ui.horizontal_wrapped(|ui| {
-                for shape in StairShape::ALL {
-                    let (label, tip) = match shape {
-                        StairShape::Straight => ("Straight", "One straight flight."),
-                        StairShape::L => ("L-Shape", "Two flights at a quarter turn, a landing between them."),
-                        StairShape::U => ("U-Shape", "Two flights side by side, turning back (a half turn) at a landing across both."),
-                        StairShape::Spiral => ("Spiral", "Wedge treads winding round a pole."),
-                    };
-                    if super::option_pictures::stair_button(ui, input.stair_shape == shape, shape, label, input.stair_turn_left)
-                        .tip(tip)
-                        .clicked()
-                    {
-                        input.stair_shape = shape;
-                    }
-                }
-                ui.separator();
-                for (left, label) in [(true, "Turn Left"), (false, "Turn Right")] {
-                    if ui
-                        .selectable_label(input.stair_turn_left == left, label)
-                        .tip("Which way L and U stairs turn, and a spiral winds, going up.")
-                        .clicked()
-                    {
-                        input.stair_turn_left = left;
-                    }
-                }
-                ui.separator();
-                ui.checkbox(&mut input.stair_railings, "Railings")
-                    .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a PlanStair's Railing in Properties.");
-            });
-        } else if let Some(kind) = input.tool.opening() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Make");
-                for (index, preset) in Preset::of_kind(kind) {
-                    let on = std::ptr::eq(input.preset(kind), preset);
-                    if super::option_pictures::preset_button(ui, on, preset).clicked() {
-                        input.pick_preset(kind, index);
-                    }
-                }
-            });
-        } else if input.tool == PlanTool::Select
-            && roof_selected
-            && let Some(roof) = &roof
-        {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Roof");
-                for shape in RoofShape::ALL {
-                    let tip = match shape {
-                        RoofShape::Flat => "One slab over the walls.",
-                        RoofShape::Shed => "One slope, rising from the longest wall.",
-                        RoofShape::Gable => {
-                            "Slopes meeting at a ridge, with the short ends walled up."
-                        }
-                        RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
-                        RoofShape::Gambrel => "A barn roof: a gable whose slopes bend, steep below and shallow above. Lower pitch and Break height set the bend.",
-                        RoofShape::Mansard => "A hip roof whose slopes bend: steep sides (room for an attic storey) under a shallow top. Lower pitch and Break height set the bend.",
-                        RoofShape::Saltbox => "A gable with its ridge two sevenths of the way back: a short steep front and a long shallow back over the longest wall.",
-                        RoofShape::DutchGable => "A hip roof with a small gable on top at each short end. Break height sets where the gables start.",
-                        RoofShape::ClippedGable => "A gable whose ends' tops are cut back by small hips. Break height sets where the hips start.",
-                        RoofShape::Pyramid => "Every wall sloping in to one point over the middle.",
-                    };
-                    if super::option_pictures::roof_button(ui, roof.shape == shape, shape)
-                        .tip(tip)
-                        .clicked()
-                    {
-                        roof_shape = Some(shape);
-                    }
-                }
-                ui.separator();
-                roof_covering = super::roof_coverings::covering_menu(ui, roof.covering);
-            });
-        } else if input.tool == PlanTool::Select && !rooms.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Room");
-                let all = |on: fn(&axcenity_procedural::floor_plan::Room) -> bool| {
-                    rooms.iter().all(on)
-                };
-                for (key, label, tip, on) in [
-                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own color. Paint Surfaces brushes other materials over it.", all(|r| r.paint.is_some())),
-                    ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
-                    ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
-                    ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
-                    ("HasRoof", "Roof", "A roof over the room. Off leaves it open to the sky: a courtyard, a walled yard or a garden.", all(|r| r.has_roof)),
-                ] {
-                    if ui.selectable_label(on, label).tip(tip).clicked() {
-                        finish = Some((key, !on));
-                    }
-                }
-                ui.separator();
-                if ui
-                    .button(theme::with_icon(icons::HOUSE_LINE, "Own Roof"))
-                    .tip("A roof of their own over the selected rooms, such as a lower wing's: it stands on their walls (lower those walls' Height for a lower roof), and the main roof leaves them out.")
-                    .clicked()
-                {
-                    own_roof = true;
-                }
-            });
-        } else if input.tool == PlanTool::Select
-            && let Some(first) = chosen.first()
-        {
-            ui.horizontal_wrapped(|ui| {
-                for (index, preset) in Preset::of_kind(first.kind) {
-                    let on = chosen
-                        .iter()
-                        .filter(|o| o.kind == first.kind)
-                        .all(|o| preset.matches(o));
-                    if super::option_pictures::preset_button(ui, on, preset)
-                        .tip("Build the selected openings this way.")
-                        .clicked()
-                    {
-                        change = Some(OpeningChange::Preset(index));
-                    }
-                }
-                ui.separator();
-                if ui
-                    .button(theme::with_icon(icons::ARROWS_DOWN_UP, "Flip"))
-                    .tip("Swap inside and outside: which way a door opens, which side a window's ledge is on.")
-                    .clicked()
-                {
-                    change = Some(OpeningChange::Flip);
-                }
-                if first.kind == OpeningKind::Door
-                    && ui
-                        .button(theme::with_icon(icons::ARROWS_LEFT_RIGHT, "Swap Hinge"))
-                        .tip("Hang a single door leaf on its other side.")
-                        .clicked()
-                {
-                    change = Some(OpeningChange::SwapHinge);
-                }
-            });
-        }
-        ui.label(
-            egui::RichText::new(input.tool.hint())
-                .small()
-                .color(theme::palette(ui.ctx()).text_weak),
-        );
-        self.plan_drawing(ui, plan, docked);
-        if top_view {
-            self.look_down_at_plan(plan);
-        }
-        if dock {
-            self.layout.open(Pane::FloorPlan);
-        }
-        if let Some(change) = change {
-            self.change_openings(&chosen, change);
-        }
-        if level_above {
-            self.add_level_above(plan);
-        }
-        if let Some(index) = style {
-            self.apply_plan_style(plan, &STYLES[index]);
-        }
-        if roof_click {
-            match &roof {
-                Some(roof) => {
-                    self.viewport.plan.tool = PlanTool::Select;
-                    self.select_from_viewport(Some(roof.id));
-                }
-                None => {
-                    self.viewport.plan.tool = PlanTool::Select;
-                    self.add_plan_roof(plan);
-                }
-            }
-        }
-        if let Some((key, on)) = finish {
-            self.switch_rooms(&rooms, key, on);
-        }
-        if own_roof {
-            self.give_rooms_a_roof(plan, &rooms);
-        }
-        if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
-            self.change_roof_shape(roof.id, shape);
-        }
-        if let (Some(covering), Some(roof)) = (roof_covering, &roof) {
-            self.change_roof_covering(roof.id, covering);
-        }
-        self.wall_finish_row(ui, plan);
     }
 
     /// Builds `openings` as a preset, or flips them or swaps their hinge,
@@ -1296,7 +1071,7 @@ impl EditorApp {
     }
 
     /// The ground floor's plan of the building `plan` is a level of.
-    fn building_of(&self, plan: InstanceId) -> InstanceId {
+    pub(super) fn building_of(&self, plan: InstanceId) -> InstanceId {
         let mut plan = plan;
         while let Some(below) = self
             .world
@@ -1310,7 +1085,7 @@ impl EditorApp {
     }
 
     /// Turns the camera to look straight down at all of `plan`.
-    fn look_down_at_plan(&mut self, plan: InstanceId) {
+    pub(super) fn look_down_at_plan(&mut self, plan: InstanceId) {
         let Some(read) = Plan::of(&self.world, plan) else {
             return;
         };
@@ -1387,7 +1162,7 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
     })
 }
 
-fn tidy(value: f32) -> f32 {
+pub(super) fn tidy(value: f32) -> f32 {
     (value * 1000.0).round() / 1000.0 + 0.0
 }
 

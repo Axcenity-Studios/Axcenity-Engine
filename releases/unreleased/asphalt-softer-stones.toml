@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Softer stones in road asphalt up close"
+details = "The pale stones in road asphalt are toned down, so up close in a low sun the road reads as fine grit instead of salt-and-pepper speckle. Projects that still have the earlier asphalt, unchanged, get the new one when they're opened."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

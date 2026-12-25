@@ -1539,3 +1539,81 @@ fn palette_splitter_drag_resizes_sidebar() {
         "expected palette width to grow after dragging splitter right, got {width}"
     );
 }
+
+/// The clock block reads as a sentence: its moment is a menu, and only a
+/// time of day shows an hour to type. `AXCENITY_SNAPSHOTS=dir` saves a
+/// picture of it.
+#[test]
+fn the_clock_block_shows_an_hour_only_for_a_time_of_day() {
+    let clock = |moment: &str, hour: f64, y: f32, words: &str| {
+        let mut block = Block::new(BlockKind::WhenClock {
+            moment: moment.to_owned(),
+            hour: Expression::Number { value: hour },
+            body: vec![Block::new(BlockKind::Print {
+                value: Expression::Text {
+                    value: words.to_owned(),
+                },
+            })],
+        });
+        block.position = Some([20.0, y]);
+        block
+    };
+    let script = BlockScript {
+        blocks: vec![
+            clock("Sunset", 18.0, 20.0, "Street lights on"),
+            clock("Time", 9.0, 140.0, "The shop opens"),
+            clock("New Season", 18.0, 260.0, "A new season"),
+        ],
+        ..Default::default()
+    };
+    let mut drawn = script.clone();
+    let size = vec2(1100.0, 400.0);
+    let mut draw = |ui: &mut egui::Ui| {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                show(
+                    ui,
+                    &mut drawn,
+                    BlockContext {
+                        key: "clock test",
+                        client: false,
+                        highlighted: None,
+                        objects: &[],
+                    },
+                );
+            });
+    };
+    match std::env::var_os("AXCENITY_SNAPSHOTS") {
+        Some(folder) => crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("clock-blocks.png"),
+            size,
+            vec![Vec::new(); 3],
+            &mut draw,
+        ),
+        None => {
+            let ctx = theme::test_context();
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let _ = crate::theme::run(&ctx, input, |ui| draw(ui));
+            }
+        }
+    }
+    assert_eq!(drawn, script, "drawing alone changed the script");
+    let lua = axcenity_blocks::translate(&script).unwrap().source;
+    assert!(
+        lua.contains("Lighting.Climate.Sunset:Connect(function()"),
+        "{lua}"
+    );
+    assert!(
+        lua.contains("Lighting.Climate:AtTime(9, function()"),
+        "{lua}"
+    );
+    assert!(
+        lua.contains("Lighting.Climate.SeasonChanged:Connect(function()"),
+        "{lua}"
+    );
+}

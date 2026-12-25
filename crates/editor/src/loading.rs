@@ -264,6 +264,77 @@ fn finishing_status(step: Finishing) -> Status {
     }
 }
 
+/// Working, with no count to show: a short piece slides along `bar` (its
+/// track already drawn), or sits in the middle with Reduce motion on.
+/// Says whether it moves.
+fn paint_slider(ui: &egui::Ui, painter: &egui::Painter, bar: Rect) -> bool {
+    let palette = theme::palette(ui.ctx());
+    let (left, width) = (bar.left(), bar.width());
+    let piece = width * 0.25;
+    let moving = ui.ctx().global_style().animation_time > 0.0;
+    let at = if moving {
+        let time = ui.input(|input| input.time) as f32;
+        (time * 0.8).fract() * (width + piece) - piece
+    } else {
+        (width - piece) / 2.0
+    };
+    let start = (left + at).max(left);
+    let end = (left + at + piece).min(left + width);
+    if end > start {
+        let slider = Rect::from_x_y_ranges(start..=end, bar.y_range());
+        painter.rect_filled(slider, 2, palette.accent);
+    }
+    moving
+}
+
+/// The Scene View while its renderer is still on its way once the loading
+/// screen has gone (it waits at most `FINISHING_LIMIT`, so the rest of the
+/// editor can be used meanwhile): what the loading screen said, with its
+/// sliding bar and note, so a long first compile never looks stuck.
+pub fn paint_scene_view_wait(ui: &egui::Ui, rect: Rect) {
+    let palette = theme::palette(ui.ctx());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0, palette.app_bg);
+    let width = (rect.width() - 48.0).clamp(120.0, 320.0);
+    let left = rect.center().x - width * 0.5;
+    let mut y = rect.center().y - 28.0;
+    let doing = widgets::elided(
+        ui,
+        axcenity_locale::tr("Setting up the Scene View's shaders…").to_owned(),
+        FontId::new(type_scale::BODY, theme::medium_family()),
+        palette.text_secondary,
+        width,
+        1,
+    );
+    painter.galley(
+        egui::pos2(rect.center().x - doing.size().x * 0.5, y),
+        doing,
+        palette.text_secondary,
+    );
+    y += 24.0;
+    let bar = Rect::from_min_size(egui::pos2(left, y), vec2(width, 4.0));
+    painter.rect_filled(bar, 2, palette.inset);
+    let moving = paint_slider(ui, &painter, bar);
+    y += 16.0;
+    let note = widgets::elided(
+        ui,
+        axcenity_locale::tr(PREPARING_NOTE).to_owned(),
+        FontId::proportional(type_scale::CAPTION),
+        palette.text_muted,
+        width,
+        2,
+    );
+    painter.galley(egui::pos2(left, y), note, palette.text_muted);
+    // Smoothly while the bar slides; else often enough to see the renderer
+    // arrive.
+    if moving {
+        ui.ctx().request_repaint();
+    } else {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
+    }
+}
+
 /// Under the bar while the Scene View's renderer is made.
 const PREPARING_NOTE: &str = "Shaders are compiled for your graphics card the first time this \
      engine version runs; later opens are quicker.";
@@ -607,22 +678,7 @@ fn paint(
             );
         }
         None => {
-            // Working, with no count to show: a short piece slides along,
-            // or sits in the middle with Reduce motion on.
-            let piece = width * 0.25;
-            let moving = ui.ctx().global_style().animation_time > 0.0;
-            let at = if moving {
-                let time = ui.input(|input| input.time) as f32;
-                (time * 0.8).fract() * (width + piece) - piece
-            } else {
-                (width - piece) / 2.0
-            };
-            let start = (left + at).max(left);
-            let end = (left + at + piece).min(left + width);
-            if end > start {
-                let slider = Rect::from_x_y_ranges(start..=end, bar.y_range());
-                painter.rect_filled(slider, 2, palette.accent);
-            }
+            paint_slider(ui, &painter, bar);
         }
     }
     y += 12.0;
@@ -774,6 +830,37 @@ mod tests {
             describe(steps[3]),
             ("Reading Main.server.lua".to_owned(), Some((0, 2)))
         );
+    }
+
+    /// Paul's slow first opens (2026-12-24): once the loading screen's
+    /// 60 s were up, the Scene View said "Setting up…" in still text for
+    /// as long as the shaders took, so it looked stuck.
+    #[test]
+    fn the_scene_view_waiting_for_shaders_keeps_moving() {
+        let ctx = theme::test_context();
+        let draw = |time: f64| {
+            let input = egui::RawInput {
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                paint_scene_view_wait(
+                    ui,
+                    Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 360.0)),
+                );
+            });
+            output.textures_delta.clear();
+            let painted = format!("{:?}", output.shapes);
+            let again = output
+                .viewport_output
+                .values()
+                .any(|viewport| viewport.repaint_delay.is_zero());
+            (painted, again)
+        };
+        let (first, again) = draw(1.0);
+        assert!(again, "it asks for the next frame at once");
+        let (later, _) = draw(1.3);
+        assert_ne!(first, later, "the bar slid");
     }
 
     #[test]

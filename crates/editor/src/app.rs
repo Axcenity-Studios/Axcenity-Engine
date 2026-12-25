@@ -28,6 +28,7 @@ mod advisor;
 mod animation_list;
 mod animator_inspector;
 mod annotations;
+mod architectural_materials;
 mod asset_fixes;
 mod asset_libraries;
 mod asset_refs;
@@ -63,9 +64,11 @@ mod edits;
 mod effect_tab;
 mod engine;
 mod environment;
+mod exact;
 mod face_tools;
 mod files;
 mod find_in_scripts;
+mod fit_to_face;
 mod flip;
 mod floating;
 mod game_menu_kit;
@@ -81,7 +84,9 @@ mod layouts;
 mod levels;
 mod lip_sync;
 mod luau_checks;
+mod material_dropper;
 mod material_files;
+mod material_picker;
 mod material_tab;
 pub(crate) mod mcp;
 mod measure;
@@ -90,11 +95,19 @@ mod model_studio;
 mod movie;
 mod native_menu;
 mod nav_overlay;
+mod next_step;
 mod open;
 mod openers;
+mod opening_tops;
+#[cfg(test)]
+mod opening_tops_tests;
 mod option_pictures;
+mod organize;
+mod overlaps;
+mod panorama;
 mod people_history;
 mod plan_tool_icons;
+mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -104,6 +117,7 @@ mod project_upgrade;
 mod pull;
 mod quantities;
 mod review_kit;
+mod roadside_materials;
 mod roof_coverings;
 mod save_template;
 mod scatter_pane;
@@ -130,19 +144,33 @@ mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
 pub(crate) mod debris;
+mod export_model;
+#[cfg(test)]
+mod export_model_tests;
+mod floor_plan_panel;
+mod floor_plan_underlay;
+#[cfg(test)]
+mod floor_plan_underlay_tests;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_materials;
+mod plan_elevations;
+mod plan_gutters;
+mod plan_presets;
+mod plan_print;
 mod plan_sheet;
 mod road_panel;
+mod road_pictures;
 mod roads;
 mod sketches;
 mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod street_kit;
 mod surface_brush;
 mod tags;
 pub(crate) mod team;
@@ -161,6 +189,7 @@ mod tree_ops;
 mod trees;
 mod vehicles;
 mod wall_finishes;
+pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
 mod ui_links;
@@ -170,7 +199,9 @@ mod undo_target;
 mod update_install;
 mod updates;
 mod version_history;
+mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
@@ -331,6 +362,11 @@ pub struct EditorApp {
     palette_was_open: bool,
     find: crate::find_in_scripts::FindWindow,
     references: Option<asset_refs::ReferencesWindow>,
+    /// Move into Folders… or Put Back… for texture maps, asking first
+    /// (`app/organize.rs`), and the Assets panel generation Put Back… was
+    /// last worked out for.
+    maps_prompt: Option<organize::MapsPrompt>,
+    put_back_checked: Option<u64>,
     /// Every change made to `world` since it was opened, for undo and redo.
     /// It also knows whether the world is as saved.
     history: History,
@@ -379,7 +415,9 @@ pub struct EditorApp {
     console: Console,
     /// A line typed into the Console, run once the dock is drawn.
     pending_command: Option<String>,
-    viewport: Viewport,
+    // Boxed (52 KB), like `animation`: debug-build tests copy `EditorApp`
+    // on the stack.
+    viewport: Box<Viewport>,
     /// Original stylesheet contents for the current viewport drag; CSS edit
     /// spans remain relative to this text while the pointer moves.
     ui_drag_baselines: HashMap<String, String>,
@@ -519,6 +557,9 @@ pub struct EditorApp {
     confirm_sky: Option<String>,
     /// The Levels panel's typing and the level it acts on (`app/levels.rs`).
     levels_panel: crate::levels::LevelsPanel,
+    /// Your own floor plan presets and the tools' picks of them
+    /// (`app/plan_presets.rs`).
+    plan_presets: plan_presets::PlanPresets,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -536,6 +577,10 @@ pub struct EditorApp {
     /// File > Build Game's window (closing it leaves a build going, in the
     /// status bar).
     build_window: files::BuildWindow,
+    /// File ▸ Export as Model's window (`app/export_model.rs`).
+    export_model: export_model::ExportModelWindow,
+    /// Drawings laid under floor plans, read once (`floor_plan_underlay.rs`).
+    underlays: floor_plan_underlay::UnderlayState,
     /// The Play menu's Play in Browser: its build, then the page it serves
     /// (`app/files/play_in_browser.rs`).
     browser_play: files::BrowserPlay,
@@ -559,6 +604,9 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The road the Draw Road tool is laying as it's drawn (its
+    /// TerrainPath), while more legs may come.
+    laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// How the Draw Road tool draws: its mode and snaps (the Roads panel).
@@ -619,6 +667,8 @@ pub struct EditorApp {
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
+    /// File > Export > 360° Panorama…: asked for, and being drawn.
+    panorama: panorama::Panorama,
     /// Where the viewport was drawn last frame, to crop the thumbnail to.
     viewport_rect: Option<egui::Rect>,
     /// True while Help > About is open.
@@ -630,7 +680,8 @@ pub struct EditorApp {
     /// A Sound being listened to from the Properties panel, outside Play.
     sound_preview: Option<axcenity_audio::AudioEngine>,
     /// The Assets panel, which shares the bottom of the window with Output.
-    asset_browser: AssetBrowser,
+    // Boxed (25 KB), like `animation`.
+    asset_browser: Box<AssetBrowser>,
     /// The Depot tab's Browse list (`toolbox_panel.rs`, its actions
     /// `app/toolbox.rs`).
     toolbox: ToolboxPanel,
@@ -656,11 +707,13 @@ pub struct EditorApp {
     /// The Data Table tab.
     data_tables: DataTableStudio,
     /// The Material tab.
-    materials: crate::material_editor::MaterialStudio,
+    // Boxed (23 KB), like `animation`.
+    materials: Box<crate::material_editor::MaterialStudio>,
     /// The Sequencer tab and its preview (Phase 51).
     sequencer: crate::sequencer::Sequencer,
     /// The Model Studio tab (Phase 55).
-    model_studio: crate::model_studio::ModelStudio,
+    // Boxed (31 KB), like `animation`.
+    model_studio: Box<crate::model_studio::ModelStudio>,
     /// The Object Viewer tab's object (cohesion pass CW5).
     /// Boxed: two worlds of its own would make every `EditorApp` on the
     /// stack much bigger.
@@ -711,13 +764,19 @@ pub struct EditorApp {
     /// the ribbon's scene tools and their keys work only while one shows.
     scene_drawn_pass: Option<u64>,
     /// The UI Designer tab's view of a ScreenGui.
-    ui_designer: UiDesigner,
+    // Boxed (27 KB), like `animation`.
+    ui_designer: Box<UiDesigner>,
     /// The Terrain panel's tools, settings, previews and work under way.
     terrain: TerrainStudio,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
     surface_brush: crate::surface_brush::SurfaceBrush,
+    /// The Material tool's dropper (`material_dropper.rs`).
+    dropper: material_dropper::Dropper,
+    /// The material pickers' Favorites, Recent and searches
+    /// (`material_picker.rs`).
+    material_shelf: material_picker::MaterialShelf,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
     /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
@@ -782,6 +841,8 @@ pub struct EditorApp {
     assistant: assistant::AssistantUi,
     /// Settings > Asset libraries (`asset_libraries.rs`).
     libraries: asset_libraries::LibrariesUi,
+    /// Settings > Voices (`voice_settings.rs`).
+    voices: voice_settings::VoicesUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -814,9 +875,11 @@ pub struct EditorApp {
     pipeline_cache: Option<axcenity_render::pipeline_cache::DiskPipelineCache>,
     /// Debug › Graphics Benchmark: its window, a run, and the last report
     /// (saved between runs).
-    benchmark: crate::graphics_benchmark::GraphicsBenchmark,
+    // Boxed (25 KB), like `animation`.
+    benchmark: Box<crate::graphics_benchmark::GraphicsBenchmark>,
     /// The Render Movie window and the movie being rendered (`movie.rs`).
-    movie: crate::movie::MovieWindow,
+    // Boxed (74 KB), like `animation`.
+    movie: Box<crate::movie::MovieWindow>,
     /// Settings > Engine: rebuilding the editor when engine code changes
     /// (a debug editor run from the source tree only; see `engine.rs`).
     rebuilds: Rebuilds,
@@ -852,14 +915,20 @@ struct RibbonClicks {
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
     /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
+    /// Terrain ▸ Street kit: the piece to insert.
+    street_piece: Option<&'static str>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
     section: bool,
+    /// Shape ▸ Measure ▸ Overlaps.
+    check_overlaps: bool,
     /// Shape ▸ Measure ▸ Pin.
     pin: bool,
+    /// Model ▸ Measure ▸ Phases.
+    phases: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
     keep_dimensions: bool,
     /// Shape ▸ Measure ▸ Review Panel.
@@ -1351,6 +1420,8 @@ impl EditorApp {
             palette_was_open: false,
             find: Default::default(),
             references: None,
+            maps_prompt: None,
+            put_back_checked: None,
             history: History::new(),
             team: None,
             team_start: None,
@@ -1371,7 +1442,7 @@ impl EditorApp {
             output: Output::default(),
             console: Console::default(),
             pending_command: None,
-            viewport: Viewport::new(),
+            viewport: Box::new(Viewport::new()),
             ui_drag_baselines: HashMap::new(),
             shown_title: String::new(),
             last_active_at: None,
@@ -1428,6 +1499,7 @@ impl EditorApp {
             confirm_attach: None,
             confirm_sky: None,
             levels_panel: Default::default(),
+            plan_presets: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
@@ -1435,6 +1507,8 @@ impl EditorApp {
             probe_bake: None,
             build_job: None,
             build_window: files::BuildWindow::default(),
+            export_model: export_model::ExportModelWindow::default(),
+            underlays: Default::default(),
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
@@ -1443,6 +1517,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
@@ -1471,12 +1546,13 @@ impl EditorApp {
             start: StartScreen::default(),
             thumbnail: None,
             thumbnail_wanted: None,
+            panorama: Default::default(),
             viewport_rect: None,
             about_open: false,
             native_menu: Default::default(),
             learn_open: false,
             sound_preview: None,
-            asset_browser: AssetBrowser::default(),
+            asset_browser: Box::default(),
             toolbox: ToolboxPanel::default(),
             inventory: Default::default(),
             depot_list: inventory::DepotList::default(),
@@ -1508,10 +1584,12 @@ impl EditorApp {
             undo_memory_mb: undo_budget::DEFAULT_UNDO_MB,
             undo_budget_said: false,
             scene_drawn_pass: None,
-            ui_designer: UiDesigner::default(),
+            ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
+            dropper: Default::default(),
+            material_shelf: Default::default(),
             look_through: None,
             bookmark_state: Default::default(),
             environment_presets: Default::default(),
@@ -1537,6 +1615,7 @@ impl EditorApp {
             ai: Default::default(),
             assistant: Default::default(),
             libraries: Default::default(),
+            voices: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -2379,6 +2458,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
         // Character Studio has its own Ctrl+S (and Ctrl+Z): over it, the
@@ -2402,6 +2482,14 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Draw again when a traffic signal's lamp changes.
+        if self.play.is_none()
+            && let Some(wait) = self
+                .generators
+                .next_signal_change(&self.world, axcenity_procedural::signal_clock())
+        {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait.max(0.02)));
+        }
         self.refresh_fractures();
         // Before the editor's keys: a drop takes Enter and Escape.
         self.physics_drop_frame(ctx);
@@ -2707,6 +2795,9 @@ impl EditorApp {
             {
                 self.paint_clicked(part);
             }
+            if let Some(part) = clicked.part {
+                self.material_dropper_clicked(part);
+            }
             self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
@@ -2835,6 +2926,7 @@ impl EditorApp {
         }
         // Join Surfaces welds what the drag left touching, once it's let go.
         if output.drag_released {
+            self.note_exact_step();
             let moved = std::mem::take(&mut self.dragged_parts);
             if self.snap.join {
                 self.join_surfaces(&moved);
@@ -2861,11 +2953,15 @@ impl EditorApp {
         self.probe_bake_window(ctx);
         self.custom_material_window(ctx);
         self.group_mesh_window(ctx);
+        self.print_window(ctx);
+        self.overlaps_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
+        self.phases_window(ctx);
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
         self.update_scripts_prompt(ctx);
+        self.maps_prompt(ctx);
         self.delete_script_prompt(ctx);
         self.attach_script_prompt(ctx);
         self.sky_prompt(ctx);
@@ -2876,6 +2972,7 @@ impl EditorApp {
         self.import_prompt(ctx, render_state);
         self.ribbon_tab_editor(ctx);
         self.start_thumbnail(render_state);
+        self.start_panorama(render_state);
         if self.learn_open && self.project.is_some() {
             let folder = self.project.as_ref().map(|project| project.folder.clone());
             let playing = self.playing();
@@ -2911,6 +3008,7 @@ impl EditorApp {
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
         self.asset_libraries_frame(ctx);
+        self.voices_frame(ctx);
         self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {
@@ -2924,6 +3022,8 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
+        self.export_model_frame(ctx);
+        self.underlay_frame();
         let building = self.build_game_frame(ctx);
         let browser = self.browser_play_frame(ctx);
         let busy = building
@@ -2985,6 +3085,8 @@ mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
 #[cfg(test)]
+mod exact_tests;
+#[cfg(test)]
 mod explorer_keys_tests;
 #[cfg(test)]
 mod face_tool_tests;
@@ -2992,6 +3094,10 @@ mod face_tool_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod fit_to_face_tests;
+#[cfg(test)]
+mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]
@@ -3027,6 +3133,8 @@ mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
+mod phases_tests;
+#[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
 mod mover_tests;
@@ -3037,6 +3145,8 @@ mod multi_edit_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
+mod next_step_tests;
+#[cfg(test)]
 mod object_script_tests;
 #[cfg(test)]
 mod open_tests;
@@ -3045,11 +3155,21 @@ mod opener_tests;
 #[cfg(test)]
 mod option_picture_tests;
 #[cfg(test)]
+mod organize_tests;
+#[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_materials_tests;
+#[cfg(test)]
+mod plan_presets_tests;
+#[cfg(test)]
+mod plan_print_tests;
+#[cfg(test)]
+mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]
@@ -3080,6 +3200,8 @@ mod sketch_tests;
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod street_kit_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

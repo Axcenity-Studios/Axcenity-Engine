@@ -18,8 +18,8 @@ use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::debris::Picture;
 use axcenity_procedural::wear_decals::{
-    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, keep_off_props,
-    orientation_on, prop_parts,
+    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, curb_foot,
+    keep_off_props, orientation_on, prop_parts,
 };
 use axcenity_project::{ScatterDecal, ScatterPalette};
 use axcenity_render::glam::Vec3;
@@ -44,6 +44,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::YellowLine => icons::LINE_SEGMENTS,
         WearDecal::Crosswalk => icons::PERSON_SIMPLE_WALK,
         WearDecal::SkidMarks => icons::TIRE,
+        WearDecal::WheelRuts => icons::STEERING_WHEEL,
         WearDecal::Burnout => icons::SPIRAL,
         WearDecal::OilStain => icons::DROP,
         WearDecal::GravelDrift => icons::GRAINS,
@@ -94,8 +95,8 @@ fn ground_photo(kind: GroundKind) -> Option<Arc<GroundPhoto>> {
                 normal,
                 packed,
                 packing: GroundPacking::RoughAo,
-                // As the road lays it (`roads.rs`): 6 units a copy.
-                metres: 2.1,
+                // As the road lays it (`roads.rs`).
+                metres: super::roads::ASPHALT_COVERS * 0.35,
             }
         }
         GroundKind::Concrete => {
@@ -175,8 +176,9 @@ pub(crate) fn write_wear_decal_files(
         .chain(bank.iter())
         .all(|path| project.join(path).is_file())
     {
-        return Ok(());
+        return write_shared_maps(project, decal);
     }
+    write_shared_maps(project, decal)?;
     let maps = decal.generate(seed, grounds());
     let mut bytes: Vec<(&str, Vec<u8>)> = paths.into_iter().zip(encoded(&maps)?).collect();
     if let (Some(path), Some(glb)) = (bank, maps.bank_glb(&files)) {
@@ -192,6 +194,54 @@ pub(crate) fn write_wear_decal_files(
                 .map_err(|err| format!("{}: {err}", folder.display()))?;
         }
         std::fs::write(&file, bytes).map_err(|err| format!("{}: {err}", file.display()))?;
+    }
+    Ok(())
+}
+
+/// Writes the pictures every look of `decal` shares, if it uses them and
+/// they aren't there: the curled leaves' picture on a bank of silt, the
+/// damp band up a curb's foot.
+fn write_shared_maps(project: &Path, decal: WearDecal) -> Result<(), String> {
+    use axcenity_procedural::wear_decals::{
+        CURB_FOOT_COLOR, CURB_FOOT_NORMAL, CURB_FOOT_ROUGHNESS, LEAF_CARD_COLOR, LEAF_CARD_NORMAL,
+        curb_foot_maps, leaf_card_maps,
+    };
+    // Each set's maker and files, by their place in `encoded`'s four.
+    type Set = (fn() -> WearMaps, Vec<(&'static str, usize)>);
+    let mut sets: Vec<Set> = Vec::new();
+    if decal.has_leaf_cards() {
+        sets.push((
+            leaf_card_maps,
+            vec![(LEAF_CARD_COLOR, 0), (LEAF_CARD_NORMAL, 1)],
+        ));
+    }
+    if decal.has_curb_foot() {
+        sets.push((
+            curb_foot_maps,
+            vec![
+                (CURB_FOOT_COLOR, 0),
+                (CURB_FOOT_NORMAL, 1),
+                (CURB_FOOT_ROUGHNESS, 2),
+            ],
+        ));
+    }
+    for (make, files) in sets {
+        if files.iter().all(|(path, _)| project.join(path).is_file()) {
+            continue;
+        }
+        let bytes = encoded(&make())?;
+        for (path, index) in files {
+            let file = project.join(path);
+            if file.is_file() {
+                continue;
+            }
+            if let Some(folder) = file.parent() {
+                std::fs::create_dir_all(folder)
+                    .map_err(|err| format!("{}: {err}", folder.display()))?;
+            }
+            std::fs::write(&file, &bytes[index])
+                .map_err(|err| format!("{}: {err}", file.display()))?;
+        }
     }
     Ok(())
 }
@@ -399,6 +449,15 @@ impl EditorApp {
             let _ = self.world.set_property(id, property, value);
         }
         let _ = self.world.set_parent(id, Some(group));
+        if let Some(foot) = curb_foot(decal, 1.0, spot.point, normal, width_along)
+            && let Ok(id) = self.world.create(ClassName::ProjectedDecal)
+        {
+            let _ = self.world.set_name(id, "CurbFoot");
+            for (property, value) in foot {
+                let _ = self.world.set_property(id, property, value);
+            }
+            let _ = self.world.set_parent(id, Some(group));
+        }
         for (model, piece) in props.iter().zip(pieces) {
             let Ok(part) = self.world.create(ClassName::MeshPart) else {
                 continue;
@@ -656,7 +715,7 @@ mod tests {
         };
         let [length, depth] = decal.size();
         assert!((size.x - length).abs() < 1e-3, "{size:?}");
-        assert!(size.y > 0.1 && size.y < 0.2, "{size:?}");
+        assert!(size.y > 0.2 && size.y < 0.3, "{size:?}");
         assert!(size.z > depth * 0.4 && size.z < depth * 0.8, "{size:?}");
         assert!(
             (at.z - size.z / 2.0 - (centre.z - depth / 2.0)).abs() < 1e-3,
@@ -757,11 +816,103 @@ mod tests {
         };
         let bank = bank_of(&app);
         assert!(folder.join(&bank).is_file(), "{bank}");
+        // It loads with its silt and its curled leaves, the leaves' shared
+        // picture written beside it.
         let model = axcenity_assets::load_model_file(&folder.join(&bank)).unwrap();
-        assert!(model.size[1] > 0.1, "{:?}", model.size);
+        assert!(model.size[1] > 0.2, "{:?}", model.size);
+        let materials: Vec<&str> = model
+            .primitives
+            .iter()
+            .map(|primitive| primitive.material.name.as_str())
+            .collect();
+        assert!(
+            materials.contains(&"Silt") && materials.contains(&"Leaves"),
+            "{materials:?}"
+        );
+        // Its leaves flutter, a corner at a time (loose ones by their tips),
+        // still lit as dry leaves on the ground.
+        let leaves = model
+            .primitives
+            .iter()
+            .find(|primitive| primitive.material.name == "Leaves")
+            .unwrap();
+        assert!(leaves.material.flutter > 0.0 && leaves.material.foliage_data);
+        assert_eq!(leaves.material.translucency, 0.0);
+        assert!(leaves.material.evergreen, "the Season leaves them be");
+        assert_eq!(leaves.colors.len(), leaves.positions.len());
+        let stirring = leaves.colors.iter().filter(|c| c[2] > 0.0).count();
+        assert!(
+            stirring > 0 && stirring < leaves.colors.len() / 2,
+            "{stirring}"
+        );
+        use axcenity_procedural::wear_decals::{CURB_FOOT_COLOR, LEAF_CARD_COLOR};
+        assert!(folder.join(LEAF_CARD_COLOR).is_file());
+        // The damp band up the curb's foot comes too, its picture written.
+        let children = app.world.get(group).unwrap().children().to_vec();
+        let foot = children
+            .iter()
+            .find(|&&id| app.world.get(id).unwrap().name() == "CurbFoot")
+            .expect("a CurbFoot");
+        assert_eq!(
+            app.world
+                .get(*foot)
+                .unwrap()
+                .property("Texture")
+                .and_then(Value::as_str),
+            Some(CURB_FOOT_COLOR)
+        );
+        assert!(folder.join(CURB_FOOT_COLOR).is_file());
         app.new_wear_decal_look();
         let new = bank_of(&app);
         assert_ne!(new, bank);
+        assert!(folder.join(&new).is_file(), "{new}");
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn an_inserted_patch_stands_proud_of_the_road_and_a_new_look_brings_a_new_one() {
+        let parent = scratch("insert-patch");
+        let folder = axcenity_project::create_project(&parent, "Patch").unwrap();
+        let mut app = EditorApp::new(Some(&folder));
+        app.insert_wear_decal(WearDecal::TrenchPatch, None);
+        let group = *app.selection.first().expect("the group is selected");
+        let raised = |app: &EditorApp| {
+            let children = app.world.get(group).unwrap().children().to_vec();
+            let id = children
+                .into_iter()
+                .find(|&id| app.world.get(id).unwrap().name() == "RaisedPatch")
+                .expect("a RaisedPatch");
+            let part = app.world.get(id).unwrap();
+            let mesh = part
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned();
+            let size = match part.property("Size") {
+                Some(Value::Vector3(size)) => *size,
+                other => panic!("{other:?}"),
+            };
+            (mesh, size)
+        };
+        let (mesh, size) = raised(&app);
+        assert!(folder.join(&mesh).is_file(), "{mesh}");
+        // As big as the decal's picture, a couple of centimetres high.
+        let [w, h] = WearDecal::TrenchPatch.size();
+        assert!(
+            (size.x - w).abs() < 0.01 && (size.z - h).abs() < 0.01,
+            "{size:?}"
+        );
+        assert!(size.y > 0.05 && size.y < 0.15, "{size:?}");
+        let model = axcenity_assets::load_model_file(&folder.join(&mesh)).unwrap();
+        let surface = &model.primitives[0].material;
+        assert_eq!(surface.name, "Patch");
+        assert!(
+            surface.base_color_texture.is_some(),
+            "textured as its decal is"
+        );
+        app.new_wear_decal_look();
+        let (new, _) = raised(&app);
+        assert_ne!(new, mesh);
         assert!(folder.join(&new).is_file(), "{new}");
         let _ = std::fs::remove_dir_all(&parent);
     }

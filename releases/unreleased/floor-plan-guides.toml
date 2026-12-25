@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan guides: walls, doors and windows line up with what's already there"
+details = "While placing walls and rooms, corners now snap to the middles of walls and in line with other corners and middles, with dashed guide lines showing what they line up with, and a wall being drawn turns square to the wall before it. Doors and windows snap to their wall's middle, between their neighbours, and in line with openings in the opposite wall; a resized one matches other sills and tops, and the gaps either side are measured as you go. A label by the mouse says what it snapped to. Shift or Ctrl places freely."
+features = ["editor.floor-plans"]

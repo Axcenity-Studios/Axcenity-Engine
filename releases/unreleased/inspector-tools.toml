@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Tool panels use the same number boxes and switches as Properties"
+details = "Terrain Studio, Scatter, Tree Studio, Debris, the Material tab, the animation state machine and retarget panels, face expressions, surface paint, Weather and Climate quick controls, the build tools, the movie window and the Sequencer draw their numbers as the inspector's scrub boxes, with the unit inside, instead of round-thumb sliders, and their on/off rows as switches. Counts such as octaves and iterations step by whole numbers. The Sketch panel's lengths show in the unit chosen in Settings and take typed units such as 30cm. A ball socket's new Parts Collide Past setting has its place under Joint."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = [1414]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

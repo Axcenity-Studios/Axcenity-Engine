@@ -29,6 +29,8 @@ const GRASS_THATCH_FILL: vec2<f32> = vec2<f32>(0.3, 0.75);
 // The wetness (times how open to the sky its ground is) over which the
 // thatch narrows away as it soaks into the wet ground.
 const GRASS_THATCH_SOAKED: vec2<f32> = vec2<f32>(0.15, 0.6);
+// Grass this clumped (`form.x`) and more grows in beds with no thatch.
+const GRASS_THATCH_BEDS: vec2<f32> = vec2<f32>(0.87, 0.91);
 
 // Blades a tuft has and quads along each, near and far, by kind. Must
 // match `SHAPES` in renderer/grass.rs.
@@ -330,8 +332,13 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
             soaked = smoothstep(GRASS_THATCH_SOAKED.x, GRASS_THATCH_SOAKED.y,
                 frame.weather.x * min(open, 1.0));
         }
+        // In tight beds (clumping near 1, a marsh's reeds) the tufts stand
+        // on bare mud between the beds and the mats stuck out of them as
+        // flat, hard-edged blocks (the Swamp's engine shots, 2026-12-24),
+        // so a bed has none.
+        let bed = smoothstep(GRASS_THATCH_BEDS.x, GRASS_THATCH_BEDS.y, grass_field.form.x);
         blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed) * (1.0 - far_off) * thin
-            * (1.0 - soaked);
+            * (1.0 - soaked) * (1.0 - bed);
         blade.profile = PROFILE_LEAF;
         let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.6,
             0.3 + 0.6 * dryness);
@@ -604,7 +611,7 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     let depth = max(top - (world.y - tuft.root.y), 0.0);
     let light = grass_cover_light(depth, tuft_fill(tuft.packed));
     out.rise = light.x;
-    out.foliage = vec2<f32>(light.y, -1.0);
+    out.foliage = vec4<f32>(light.y, -1.0, -1.0, -1.0);
     return out;
 }
 

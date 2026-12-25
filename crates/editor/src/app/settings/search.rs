@@ -209,6 +209,20 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             tr_key("Download a Git repository of models and prefabs for every project."),
         ),
         setting(
+            Voices,
+            tr_key("Voice models"),
+            &[
+                "Text to speech",
+                "TTS",
+                "Speech",
+                "Voice lines",
+                "Qwen3",
+                "ZONOS3",
+                "Install voices",
+            ],
+            tr_key("Install voices that say characters' lines out loud."),
+        ),
+        setting(
             Libraries,
             tr_key("Your libraries"),
             &["Update library", "Remove library", "Update assets"],

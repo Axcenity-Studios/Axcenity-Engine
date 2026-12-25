@@ -35,6 +35,10 @@ pub(super) struct Face {
     pub reflex: (bool, bool),
     /// The wall behind it, if one runs along it.
     pub wall: Option<usize>,
+    // Shaped tops:
+    /// Each hole's shape along the face and up, when it isn't its box
+    /// (an arch, a circle), in the order of `holes`.
+    pub shapes: Vec<Option<Vec<Vec2>>>,
 }
 
 /// The faces of `inner` (the room's outline at the walls' faces) with the
@@ -74,17 +78,26 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                     let (from, to) = (along(hole.from), along(hole.to));
                     let (from, to) = (from.min(to).max(0.0), from.max(to).min(length));
                     if to - from > 0.01 {
-                        holes.push((from, to, hole.sill, hole.top, hole.trim));
+                        // Shaped tops: its shape along this face.
+                        let shape = hole.is_shaped().then(|| {
+                            hole.outline()
+                                .into_iter()
+                                .map(|p| Vec2::new(along(p.x), p.y))
+                                .collect()
+                        });
+                        holes.push(((from, to, hole.sill, hole.top, hole.trim), shape));
                     }
                 }
             }
-            holes.sort_by(|x, y| x.0.total_cmp(&y.0));
+            holes.sort_by(|x, y| x.0.0.total_cmp(&y.0.0));
+            let (holes, shapes) = holes.into_iter().unzip();
             Some(Face {
                 a,
                 b,
                 holes,
                 reflex: (corner_reflex(i), corner_reflex((i + 1) % n)),
                 wall: behind,
+                shapes,
             })
         })
         .collect()
@@ -298,7 +311,7 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
     }
     let s = &plan.settings;
     let top = finish_top(plan, room);
-    let trim = part(Material::Plastic, s.trim_color, 0.0);
+    let trim = super::trim_look(s, Material::Plastic);
     let faces = faces(plan, inner);
     let mut out = Vec::new();
     // Swept, unless a trim sheet draws them.
@@ -331,6 +344,8 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
             crown = false;
         }
     }
+    // Lying along the walls: a wood's grain runs along them.
+    let trim = super::openings::across_grain(&trim);
     for face in &faces {
         if baseboard {
             let (tall, deep) = BASEBOARD;

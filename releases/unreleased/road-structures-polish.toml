@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Open tunnel mouths, portal trim, suspension anchorages and riprap stones"
+details = "Applying a road with a tunnel now cuts the hill out of the tunnel's mouths, so you see down the lit tunnel from the road outside. Portals have a level headwall with a coping and a collar round the opening. Suspension bridge towers stand on footings, and their cables run down into anchorages set into the ground past each end. Truss bridges sit on their abutments, all at one height. Stone-sided causeways get loose boulders down the slope and along its foot."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

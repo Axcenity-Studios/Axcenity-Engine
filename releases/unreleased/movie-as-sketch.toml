@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Render Movie can save frames and stills as a sketch"
+details = "Tick As a sketch in the Render Movie window, or pass --sketch on the command line, to save every frame or still in the Sketch view's white clay and pen lines, ready for a presentation."
+features = ["editor.render-movie"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

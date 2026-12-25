@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Moving texture maps into folders no longer breaks the links to them, and Put Back mends projects it broke"
+details = "The Assets panel's Organize button (now Move into Folders…) moved each material's loose texture maps into a folder of its own but only changed the open scene, not the saved world file, and never changed tree models that name their bark themselves, so a project closed without saving reopened with missing textures. Now it lists which files go where before anything moves, changes the saved world file too, leaves Tree Studio's bark and leaves alone, and keeps a material where it is when something names its maps in a way a move can't change. Put Back… (in the Assets panel when it applies, or Ctrl+K) moves maps an earlier Organize moved back where the project still looks for them."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

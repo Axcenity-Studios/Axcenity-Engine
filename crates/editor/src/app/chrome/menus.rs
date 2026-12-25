@@ -299,6 +299,17 @@ impl EditorApp {
 
             ui.separator();
             widgets::section_label(ui, tr("Export"));
+            let model = egui::Button::new(item(ui, icons::CUBE, tr("Export as Model…")));
+            if ui
+                .add_enabled(editing, model)
+                .tip(tr(
+                    "The selection, a building or the whole world as a .glb or .obj file for Blender, SketchUp and other programs, at its real size.",
+                ))
+                .on_disabled_hover_text(not_editing)
+                .clicked()
+            {
+                self.export_model_with_dialog();
+            }
             for (format, label, icon) in [
                 (
                     super::super::quantities::QuantitiesFormat::Csv,
@@ -324,6 +335,30 @@ impl EditorApp {
                 {
                     self.export_quantities(format);
                 }
+            }
+            if ui
+                .add_enabled(
+                    self.project.is_some(),
+                    egui::Button::new(item(ui, icons::PRINTER, tr("Print Floor Plan…"))),
+                )
+                .tip(tr(
+                    "Lay the building's floor plans out on paper at a drawing scale, with a title block, north arrow, room areas and the door and window schedule, and save them as PDF or SVG.",
+                ))
+                .on_disabled_hover_text(tr("Open a project first."))
+                .clicked()
+            {
+                self.open_print_window(ui.ctx());
+            }
+            let panorama = egui::Button::new(item(ui, icons::PANORAMA, tr("Export 360° Panorama…")));
+            if ui
+                .add_enabled(editing, panorama)
+                .tip(tr(
+                    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.",
+                ))
+                .on_disabled_hover_text(not_editing)
+                .clicked()
+            {
+                self.export_panorama_with_dialog();
             }
 
             ui.separator();

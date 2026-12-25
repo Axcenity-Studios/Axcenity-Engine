@@ -150,6 +150,14 @@ BallSocketConstraint.SwingRightAngle: number
 
 While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Z axis, in degrees.
 
+#### CollideBeyond
+
+```luau
+BallSocketConstraint.CollideBeyond: number
+```
+
+Above 0, the two parts collide with each other everywhere farther than this many units from the joint, so an upper arm stays out of the chest it hangs from. Near the joint, where such parts usually overlap, they still don't. At 0 they never collide.
+
 #### AngularDamping
 
 ```luau

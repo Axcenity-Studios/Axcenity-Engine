@@ -6,14 +6,16 @@
 //! it shows the very dirt, grit and leaves the decal paints round it.
 //!
 //! The painter ([`super::litter::curb_leaves`]) heaps the canvas's `heap`
-//! (metres, pixel by pixel); [`levels`] makes the mesh of it, always the
-//! same size (so a new look fits where the old one was).
+//! (metres, pixel by pixel); [`levels`] makes the mesh of it, with curled
+//! 3D leaves lying on it ([`super::leaf_cards`]), always the same size (so
+//! a new look fits where the old one was).
 
 use glam::{Vec2, Vec3};
 
 use super::canvas::Canvas;
+use super::leaf_cards::{self, Card, LEAF_CARD_COLOR, LEAF_CARD_NORMAL};
 use super::{UNITS_A_METRE, WearDecalFiles, WearMaps};
-use axcenity_assets::{ModelMaterial, Primitive};
+use axcenity_assets::{AlphaMode, ModelMaterial, Primitive};
 use axcenity_mesh_edit::MaterialMaps;
 
 /// Metres its highest point stands above the ground.
@@ -26,35 +28,136 @@ pub(super) const SINK: f32 = 0.01;
 /// height (its top edge is the curb).
 pub(super) const REACH: f32 = 0.6;
 
+/// Metres its box reaches above the ground: [`TOP`] and room for the
+/// curled leaves on it.
+pub(super) const BOX_TOP: f32 = TOP + 0.035;
+
+/// Units the loose leaves' tips shiver in a strong wind (the material's
+/// flutter; each corner has its share).
+pub(super) const LEAF_FLUTTER: f32 = 0.12;
+
 /// Metres between its points, at each level of detail.
 const STEPS: [f32; 3] = [0.01, 0.02, 0.04];
 
-/// One level of detail of the bank, in units, in the decal's frame: X
-/// along its width (its box's X), Y up off the ground, Z toward the curb
-/// (its picture's top edge).
-#[derive(Clone, Debug, PartialEq)]
-pub struct BankLevel {
+/// A mesh in units, in the decal's frame: X along its width (its box's
+/// X), Y up off the ground, Z toward the curb (its picture's top edge).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WearMesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
-    /// Where it is on its decal's pictures.
+    /// Where it is on its pictures.
     pub uvs: Vec<[f32; 2]>,
     pub indices: Vec<u32>,
+    /// Each corner's share (0 to 1) of its material's flutter in the
+    /// wind; empty for what lies still.
+    pub flutter: Vec<f32>,
 }
 
+/// One level of detail of the bank: the silt (on its decal's pictures)
+/// and the curled leaves on it (on the leaves' shared picture), none at
+/// the coarsest.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BankLevel {
+    pub silt: WearMesh,
+    pub leaves: WearMesh,
+    /// The silt's (or the repair's) material name.
+    pub surface: &'static str,
+}
+
+/// What kind of height field a heap makes: how much of the picture it
+/// covers, how its box reaches, and what its surface is called.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Field {
+    /// The share of the picture's height it covers, from its top edge.
+    pub reach: f32,
+    /// Metres its box reaches above the ground.
+    pub top: f32,
+    /// Metres its edges reach down under the ground.
+    pub sink: f32,
+    /// Metres its highest point is lifted (or lowered) to at every level
+    /// (a coarse level's means are lower); `None` keeps the heap's own
+    /// metres (above `sink` under the ground).
+    pub peak: Option<f32>,
+    /// Its material's name.
+    pub surface: &'static str,
+    /// Whether it drops the corners no triangle uses.
+    pub compact: bool,
+    /// Metres between its points, at each level of detail.
+    pub steps: [f32; 3],
+}
+
+/// A curb's bank of silt.
+pub(super) const CURB_BANK: Field = Field {
+    reach: REACH,
+    top: BOX_TOP,
+    sink: SINK,
+    peak: Some(TOP),
+    surface: "Silt",
+    compact: false,
+    steps: STEPS,
+};
+
+/// Metres a repair's box reaches above the road: room for a cold patch's
+/// lumps.
+pub(super) const PATCH_TOP: f32 = 0.025;
+
+/// Metres a repair's edges reach down under the road: about its step, so
+/// its edge is a short wall, not a ramp.
+pub(super) const PATCH_SINK: f32 = 0.004;
+
+/// A repair standing a few millimetres proud of the road: a patch of
+/// newer asphalt or concrete, its edge a real step.
+pub(super) const PATCH: Field = Field {
+    reach: 1.0,
+    top: PATCH_TOP,
+    sink: PATCH_SINK,
+    peak: None,
+    surface: "Patch",
+    compact: true,
+    // Coarser than the bank's: a repair is flat but for its edge, where a
+    // point's height is the mean over its cell, so a straight sawn edge
+    // stays straight between points.
+    steps: [0.015, 0.03, 0.06],
+};
+
 /// The bank's levels of detail, finest first, from `canvas`'s heap (none
-/// if nothing was heaped). Its box is the same for every look: the
-/// picture's width, [`REACH`] of its height from the curb, and from
-/// [`SINK`] under the ground to [`TOP`] above it.
-pub(super) fn levels(canvas: &Canvas) -> Vec<BankLevel> {
+/// if nothing was heaped), with `cards` lying on it. Its box is the same
+/// for every look: the picture's width, `field.reach` of its height from
+/// the top edge, and from `field.sink` under the ground to `field.top`
+/// above it.
+pub(super) fn levels(canvas: &Canvas, cards: &[Card], field: Field) -> Vec<BankLevel> {
     if canvas.heap.iter().all(|&metres| metres <= 0.0) {
         return Vec::new();
     }
-    STEPS.iter().map(|&step| level(canvas, step)).collect()
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    field
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(index, &step)| {
+            let (silt, scale) = level(canvas, step, field);
+            let leaves = if index + 1 < field.steps.len() && !cards.is_empty() {
+                leaf_cards::mesh(cards, w, h, h * field.reach, field.top, index == 0, |at| {
+                    let under = mean(canvas, at, Vec2::splat(0.005));
+                    (under * scale - field.sink).max(0.0)
+                })
+            } else {
+                WearMesh::default()
+            };
+            BankLevel {
+                silt,
+                leaves,
+                surface: field.surface,
+            }
+        })
+        .collect()
 }
 
-fn level(canvas: &Canvas, step: f32) -> BankLevel {
+/// The level `step` metres between points, and the scale from the heap
+/// to metres above its bottom.
+fn level(canvas: &Canvas, step: f32, field: Field) -> (WearMesh, f32) {
     let (w, h) = (canvas.width_m(), canvas.height_m());
-    let reach = h * REACH;
+    let reach = h * field.reach;
     let nx = ((w / step).round() as usize).max(2);
     let ny = ((reach / step).round() as usize).max(2);
     let (dx, dy) = (w / nx as f32, reach / ny as f32);
@@ -69,11 +172,17 @@ fn level(canvas: &Canvas, step: f32) -> BankLevel {
             height[j * (nx + 1) + i] = mean(canvas, at, window);
         }
     }
-    // Its highest point at TOP, its bottom SINK down (each level, as the
-    // coarser ones' means are lower).
-    let highest = height.iter().copied().fold(0.0_f32, f32::max).max(1e-6);
+    // Its highest point at the peak, its bottom `sink` down (each level,
+    // as the coarser ones' means are lower), or the heap's own metres.
+    let scale = match field.peak {
+        Some(peak) => {
+            let highest = height.iter().copied().fold(0.0_f32, f32::max).max(1e-6);
+            (peak + field.sink) / highest
+        }
+        None => 1.0,
+    };
     for metres in &mut height {
-        *metres = *metres * (TOP + SINK) / highest - SINK;
+        *metres = (*metres * scale - field.sink).min(field.top);
     }
     let at = |i: usize, j: usize| height[j.min(ny) * (nx + 1) + i.min(nx)];
     let mut positions = Vec::with_capacity(height.len());
@@ -97,7 +206,7 @@ fn level(canvas: &Canvas, step: f32) -> BankLevel {
     // Two triangles a cell, facing up, but for cells all under the ground
     // (bar the corners, which keep its box the same).
     let mut indices = Vec::new();
-    let under = -SINK + 1e-4;
+    let under = -field.sink + 1e-4;
     for j in 0..ny {
         for i in 0..nx {
             let corner = (i == 0 || i == nx - 1) && (j == 0 || j == ny - 1);
@@ -114,11 +223,59 @@ fn level(canvas: &Canvas, step: f32) -> BankLevel {
             indices.extend_from_slice(&[a, c, b, b, c, d]);
         }
     }
-    BankLevel {
+    // A point at the box's top, in a triangle with no area (never drawn),
+    // so the box is the same whatever the heap does.
+    let peak = positions.len() as u32;
+    positions.push([0.0, field.top, h / 2.0 - reach / 2.0].map(|metres| metres * UNITS_A_METRE));
+    normals.push([0.0, 1.0, 0.0]);
+    uvs.push([0.5, field.reach / 2.0]);
+    indices.extend_from_slice(&[peak, peak, peak]);
+    let mut mesh = WearMesh {
         positions,
         normals,
         uvs,
         indices,
+        flutter: Vec::new(),
+    };
+    if field.compact {
+        mesh.compact();
+    }
+    (mesh, scale)
+}
+
+impl WearMesh {
+    /// Drops the corners no triangle uses, keeping the rest in order.
+    fn compact(&mut self) {
+        let mut new = vec![u32::MAX; self.positions.len()];
+        let mut kept = 0;
+        for &index in &self.indices {
+            if new[index as usize] == u32::MAX {
+                new[index as usize] = 0;
+            }
+        }
+        for slot in &mut new {
+            if *slot == 0 {
+                *slot = kept;
+                kept += 1;
+            }
+        }
+        // Generic over what each corner holds, so a fn rather than a closure.
+        fn keep<T>(list: &mut Vec<T>, new: &[u32]) {
+            let mut k = 0;
+            list.retain(|_| {
+                k += 1;
+                new[k - 1] != u32::MAX
+            });
+        }
+        keep(&mut self.positions, &new);
+        keep(&mut self.normals, &new);
+        keep(&mut self.uvs, &new);
+        if !self.flutter.is_empty() {
+            keep(&mut self.flutter, &new);
+        }
+        for index in &mut self.indices {
+            *index = new[*index as usize];
+        }
     }
 }
 
@@ -145,12 +302,49 @@ impl WearMaps {
 }
 
 fn glb(levels: &[BankLevel], files: &WearDecalFiles) -> Vec<u8> {
-    let material = ModelMaterial {
-        name: "Silt".to_owned(),
+    // The silt or the repair: textured as its decal is.
+    let surface = levels.first().map_or("Silt", |level| level.surface);
+    let silt = ModelMaterial {
+        name: surface.to_owned(),
         base_color: [1.0, 1.0, 1.0, 1.0],
         roughness: 0.9,
         metalness: 0.0,
         ..ModelMaterial::default()
+    };
+    let leaves = ModelMaterial {
+        name: "Leaves".to_owned(),
+        base_color: [1.0, 1.0, 1.0, 1.0],
+        roughness: 0.7,
+        metalness: 0.0,
+        alpha_mode: AlphaMode::Mask { cutoff: 0.5 },
+        double_sided: true,
+        // The loose ones shiver in the wind (each corner's share in its
+        // packed plant data), lit as before: dry leaves let no light
+        // through, and the Season leaves fallen leaves be.
+        flutter: LEAF_FLUTTER,
+        translucency: 0.0,
+        foliage_data: true,
+        evergreen: true,
+        ..ModelMaterial::default()
+    };
+    let primitive = |mesh: &WearMesh, material: &ModelMaterial| {
+        let mut primitive = Primitive::new(
+            mesh.positions.clone(),
+            mesh.normals.clone(),
+            mesh.uvs.clone(),
+            mesh.indices.clone(),
+            material.clone(),
+        );
+        // A plant's packed data a corner: open to the sky, no lean, its
+        // share of the flutter, no shade mask.
+        if material.foliage_data {
+            primitive.colors = mesh
+                .flutter
+                .iter()
+                .map(|&share| [1.0, 0.0, share, 0.0])
+                .collect();
+        }
+        primitive
     };
     let objects: Vec<(String, Vec<Primitive>)> = levels
         .iter()
@@ -160,21 +354,31 @@ fn glb(levels: &[BankLevel], files: &WearDecalFiles) -> Vec<u8> {
                 0 => "Bank".to_owned(),
                 _ => format!("Bank_LOD{index}"),
             };
-            let primitive = Primitive::new(
-                level.positions.clone(),
-                level.normals.clone(),
-                level.uvs.clone(),
-                level.indices.clone(),
-                material.clone(),
-            );
-            (name, vec![primitive])
+            let mut primitives = vec![primitive(&level.silt, &silt)];
+            if !level.leaves.indices.is_empty() {
+                primitives.push(primitive(&level.leaves, &leaves));
+            }
+            (name, primitives)
         })
         .collect();
     let file_name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
-    let maps = MaterialMaps {
-        base_color: Some(file_name(&files.color)),
-        normal: Some(file_name(&files.normal)),
-        ..MaterialMaps::default()
-    };
-    axcenity_mesh_edit::write_objects_glb(&objects, &[("Silt".to_owned(), maps)])
+    let maps = [
+        (
+            surface.to_owned(),
+            MaterialMaps {
+                base_color: Some(file_name(&files.color)),
+                normal: Some(file_name(&files.normal)),
+                ..MaterialMaps::default()
+            },
+        ),
+        (
+            "Leaves".to_owned(),
+            MaterialMaps {
+                base_color: Some(file_name(LEAF_CARD_COLOR)),
+                normal: Some(file_name(LEAF_CARD_NORMAL)),
+                ..MaterialMaps::default()
+            },
+        ),
+    ];
+    axcenity_mesh_edit::write_objects_glb(&objects, &maps)
 }

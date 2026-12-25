@@ -1,0 +1,68 @@
+{
+  "de": {
+    "About how many quads Quad Remesh makes": "Ungefähr wie viele Quads die Quad-Neuvernetzung erzeugt",
+    "Quad Remesh": "Quad-Neuvernetzung",
+    "Quad faces": "Quad-Flächen",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Die Oberfläche als gleichmäßige Quads neu aufbauen, etwa die obige Anzahl, auf ihrer Form: eine saubere Basis für „Level hinzufügen“ oder eine leichte Kopie zum Backen (UVs und Regionen gehen verloren)"
+  },
+  "es": {
+    "About how many quads Quad Remesh makes": "Cuántos cuads hace más o menos el remallado en cuads",
+    "Quad Remesh": "Remallado en cuads",
+    "Quad faces": "Caras cuad",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Reconstruye la superficie como cuads parejos, unos tantos como arriba, sobre su forma: una base limpia para Añadir nivel o una copia ligera sobre la que hornear (se pierden los UV y las regiones)"
+  },
+  "fr": {
+    "About how many quads Quad Remesh makes": "Environ combien de quads le remaillage en quads crée",
+    "Quad Remesh": "Remaillage en quads",
+    "Quad faces": "Faces quads",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Reconstruit la surface en quads réguliers, environ le nombre ci-dessus, sur sa forme : une base propre pour Ajouter un niveau, ou une copie légère sur laquelle cuire (les UV et les régions disparaissent)"
+  },
+  "it": {
+    "About how many quads Quad Remesh makes": "Circa quanti quad crea il rimesh a quad",
+    "Quad Remesh": "Rimesh a quad",
+    "Quad faces": "Facce quad",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Ricostruisce la superficie in quad regolari, circa il numero sopra, sulla sua forma: una base pulita per Aggiungi livello o una copia leggera su cui fare il bake (UV e regioni si perdono)"
+  },
+  "ja": {
+    "About how many quads Quad Remesh makes": "クアッドリメッシュが作るクアッドのおおよその数",
+    "Quad Remesh": "クアッドリメッシュ",
+    "Quad faces": "クアッド面数",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "形状に沿って、上の数ほどの均一なクアッドで表面を作り直します。レベル追加のきれいなベースや、ベイク先の軽いコピーに（UV とリージョンは失われます）"
+  },
+  "ko": {
+    "About how many quads Quad Remesh makes": "쿼드 리메시가 만드는 쿼드의 대략적인 수",
+    "Quad Remesh": "쿼드 리메시",
+    "Quad faces": "쿼드 면 수",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "표면을 모양에 맞춰 위의 수만큼의 고른 쿼드로 다시 만듭니다. 레벨 추가를 위한 깨끗한 기반이나 베이크할 가벼운 복사본으로 쓰세요(UV와 영역은 사라짐)"
+  },
+  "pl": {
+    "About how many quads Quad Remesh makes": "Mniej więcej ile quadów tworzy remesh na quady",
+    "Quad Remesh": "Remesh na quady",
+    "Quad faces": "Ściany quad",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Odbudowuje powierzchnię jako równe quady, mniej więcej w liczbie powyżej, na jej kształcie: czysta baza do Dodaj poziom albo lekka kopia do wypalania (UV i regiony znikają)"
+  },
+  "pt-BR": {
+    "About how many quads Quad Remesh makes": "Mais ou menos quantos quads a remalha em quads faz",
+    "Quad Remesh": "Remalha em quads",
+    "Quad faces": "Faces quad",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Reconstrói a superfície como quads uniformes, por volta da contagem acima, sobre a forma: uma base limpa para Adicionar nível ou uma cópia leve para fazer bake (UVs e regiões se perdem)"
+  },
+  "ru": {
+    "About how many quads Quad Remesh makes": "Примерно сколько квадов делает ремеш в квады",
+    "Quad Remesh": "Ремеш в квады",
+    "Quad faces": "Граней-квадов",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Перестраивает поверхность ровными квадами, примерно в указанном выше числе, по её форме: чистая основа для «Добавить уровень» или лёгкая копия для запекания (UV и области пропадают)"
+  },
+  "tr": {
+    "About how many quads Quad Remesh makes": "Dörtgen yeniden ağın yaklaşık kaç dörtgen yaptığı",
+    "Quad Remesh": "Dörtgen yeniden ağ",
+    "Quad faces": "Dörtgen yüz sayısı",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "Yüzeyi biçimi üzerinde, yukarıdaki sayı kadar düzgün dörtgenlerle yeniden kurar: Seviye Ekle için temiz bir taban ya da üzerine pişirmek için hafif bir kopya (UV'ler ve bölgeler gider)"
+  },
+  "zh-Hans": {
+    "About how many quads Quad Remesh makes": "四边形重新布线大约生成多少个四边形",
+    "Quad Remesh": "四边形重新布线",
+    "Quad faces": "四边形面数",
+    "Rebuild the surface as even quads, about the count above, on its shape: a clean base for Add Level, or a light copy to bake onto (uvs and regions go)": "按形状把表面重建为大致上面数量的均匀四边形：作为“添加层级”的干净底模，或作为烘焙用的轻量副本（UV 和区域会丢失）"
+  }
+}

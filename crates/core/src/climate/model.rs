@@ -195,7 +195,8 @@ impl ClimateConfig {
         })
     }
 
-    /// The storm that starts on whole day `day`, if one does. Each day
+    /// The storm that starts on whole day `day`, if one does (none when
+    /// the climate doesn't drive the weather). Each day
     /// rolls its own; one that would start before the last one's dry spell
     /// (`DrySpellMinHours`) ends waits for it, and is dropped if that takes
     /// it past its day. A day with no storm once the last dry spell's
@@ -203,6 +204,10 @@ impl ClimateConfig {
     /// afresh from [`STORM_LOOKBACK`] days before, so a day's storm is the
     /// same whenever and however it's asked for.
     pub fn storm_of_day(&self, day: i64) -> Option<Storm> {
+        if !self.drives_weather {
+            // No weather, no storms.
+            return None;
+        }
         let mut previous: Option<Storm> = None;
         let mut today = None;
         for at in (day - STORM_LOOKBACK)..=day {

@@ -594,6 +594,16 @@ pub enum BlockKind {
         admin_only: Option<Expression>,
         body: Vec<Block>,
     },
+    /// When the Climate's clock (Lighting's first Climate) reaches
+    /// `moment`: one of [`CLOCK_MOMENTS`] ("Sunrise", "Sunset", "Time" at
+    /// `hour`, "New Day", "New Season" or "New Year"). Runs on the server
+    /// and on each player's device.
+    WhenClock {
+        moment: String,
+        /// The hour of the day for "Time", 0 to 24 (18.5 is 6:30 PM).
+        hour: Expression,
+        body: Vec<Block>,
+    },
     /// Disconnects a signal connection (`connection:Disconnect()`).
     Disconnect {
         connection: Expression,
@@ -1603,6 +1613,37 @@ pub const EASING_STYLES: [&str; 7] = [
 /// `Enum.EasingDirection`'s items.
 pub const EASING_DIRECTIONS: [&str; 3] = ["In", "Out", "InOut"];
 /// The edges "slide in" can come from.
+/// The moments a "when the clock reaches" block waits for, as its block
+/// shows them; "Time" is a chosen hour each day.
+pub const CLOCK_MOMENTS: [&str; 6] = [
+    "Sunrise",
+    "Sunset",
+    "Time",
+    "New Day",
+    "New Season",
+    "New Year",
+];
+
+/// The Climate's signal a [`CLOCK_MOMENTS`] moment connects to (`None`
+/// for "Time", which is `Climate:AtTime`).
+pub fn clock_signal(moment: &str) -> Option<&'static str> {
+    Some(match moment {
+        "Sunrise" => "Sunrise",
+        "Sunset" => "Sunset",
+        "New Day" => "DayStarted",
+        "New Season" => "SeasonChanged",
+        "New Year" => "YearStarted",
+        _ => return None,
+    })
+}
+
+/// The [`CLOCK_MOMENTS`] moment for the Climate's `signal`.
+pub fn clock_moment(signal: &str) -> Option<&'static str> {
+    CLOCK_MOMENTS
+        .into_iter()
+        .find(|&moment| clock_signal(moment) == Some(signal))
+}
+
 pub const SLIDE_EDGES: [&str; 4] = ["Left", "Right", "Top", "Bottom"];
 /// `Enum.CameraType`'s items, which the camera type block offers.
 pub const CAMERA_TYPES: [&str; 5] = ["Scriptable", "Custom", "Follow", "Track", "Fixed"];
@@ -1954,6 +1995,7 @@ impl BlockKind {
                 | BlockKind::WhenChildAdded { .. }
                 | BlockKind::WhenChildRemoved { .. }
                 | BlockKind::WhenTagAdded { .. }
+                | BlockKind::WhenClock { .. }
                 | BlockKind::WhenTagRemoved { .. }
                 | BlockKind::WhenRemoteFires { .. }
                 | BlockKind::WhenClicked { .. }
@@ -2025,6 +2067,7 @@ impl BlockKind {
             | BlockKind::WhenChildAdded { body, .. }
             | BlockKind::WhenChildRemoved { body, .. }
             | BlockKind::WhenTagAdded { body, .. }
+            | BlockKind::WhenClock { body, .. }
             | BlockKind::WhenTagRemoved { body, .. }
             | BlockKind::WhenRemoteFires { body, .. }
             | BlockKind::WhenClicked { body, .. }
@@ -2137,6 +2180,7 @@ impl BlockKind {
             | BlockKind::CooldownGate { cooldown: e, body }
             | BlockKind::SpawnAsync { delay: e, body }
             | BlockKind::WhenTagAdded { tag: e, body }
+            | BlockKind::WhenClock { hour: e, body, .. }
             | BlockKind::WhenTagRemoved { tag: e, body }
             | BlockKind::If { condition: e, body }
             | BlockKind::OnSignal {
@@ -2493,6 +2537,7 @@ impl BlockKind {
             | BlockKind::CooldownGate { cooldown: e, .. }
             | BlockKind::SpawnAsync { delay: e, .. }
             | BlockKind::WhenTagAdded { tag: e, .. }
+            | BlockKind::WhenClock { hour: e, .. }
             | BlockKind::WhenTagRemoved { tag: e, .. }
             | BlockKind::Disconnect { connection: e }
             | BlockKind::If { condition: e, .. }
@@ -3128,6 +3173,7 @@ impl BlockKind {
             | BlockKind::CooldownGate { cooldown: e, .. }
             | BlockKind::SpawnAsync { delay: e, .. }
             | BlockKind::WhenTagAdded { tag: e, .. }
+            | BlockKind::WhenClock { hour: e, .. }
             | BlockKind::WhenTagRemoved { tag: e, .. }
             | BlockKind::Disconnect { connection: e }
             | BlockKind::If { condition: e, .. }

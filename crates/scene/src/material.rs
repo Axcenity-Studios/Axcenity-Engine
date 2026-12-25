@@ -117,6 +117,8 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
         season_shift: 0.0,
         clear_coat: standard.clear_coat.clamp(0.0, 1.0),
         clear_coat_roughness: standard.clear_coat_roughness.clamp(0.0, 1.0),
+        wire_radius: 0.0,
+        retroreflection: standard.retroreflection.clamp(0.0, 1.0),
         aging: None,
         terrain: None,
         surface_shader: standard

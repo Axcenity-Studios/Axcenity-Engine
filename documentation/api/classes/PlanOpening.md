@@ -246,6 +246,38 @@ PlanOpening.Model: string
 
 A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 
+#### Top
+
+```luau
+PlanOpening.Top: any
+```
+
+The shape of its top (`PlanOpeningTop`): Flat (the default), Segmental (a shallow arch), Round (a half round over its sides), Pointed (a Gothic arch) or Circle (the whole opening a circle, an oval when it isn't square; a door takes it as Round). An arched window's or door's glass in the arch is fixed; the window under it opens as its WindowType says. A circle window is fixed glass. Free cuts the outline `ShapePoints` draws (a door keeps its box); a free-shaped window is fixed glass.
+
+#### TopRise
+
+```luau
+PlanOpening.TopRise: number
+```
+
+Units an arched Top rises over the opening's straight sides, up to its Height (a door's to half its Height, a Segmental arch's to half its Width). 0 (the default) is the shape's own: a sixth of the Width for Segmental, half for Round, three quarters for Pointed.
+
+#### ShapePoints
+
+```luau
+PlanOpening.ShapePoints: string
+```
+
+A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0"` is a half round over straight sides.
+
+#### LeafMaterialVariant
+
+```luau
+PlanOpening.LeafMaterialVariant: string
+```
+
+A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
+
 ### Events
 
 #### Opened

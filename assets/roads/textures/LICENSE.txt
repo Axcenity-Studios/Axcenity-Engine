@@ -1,6 +1,7 @@
-Clean Asphalt, created by Dimitrios Savva
-Cobblestone Floor 03, created by Rob Tuytel
-Distributed by Poly Haven (https://polyhaven.com)
+Asphalt 015, created by Lennart Demes, distributed by ambientCG
+(https://ambientcg.com)
+Cobblestone Floor 03, created by Rob Tuytel, distributed by Poly Haven
+(https://polyhaven.com)
 
 License: Creative Commons Zero, CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
@@ -9,4 +10,5 @@ The authors have dedicated this work to the public domain by waiving all of
 their rights to it worldwide under copyright law, including all related and
 neighboring rights, to the extent allowed by law. You may copy, modify,
 distribute and use it, even for commercial purposes, without asking
-permission. Poly Haven's license page: https://polyhaven.com/license
+permission. The sites' license pages: https://ambientcg.com/license and
+https://polyhaven.com/license

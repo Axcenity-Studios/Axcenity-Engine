@@ -3,7 +3,8 @@
 //!
 //! Each stretch between two points is a cubic Bézier curve. A point's
 //! `TangentMode` decides its handles: `Auto` makes the curve pass smoothly
-//! through it (Catmull-Rom, from its neighbours), `Linear` points them at
+//! through it (Catmull-Rom, from its neighbours, each handle at most two
+//! thirds of the stretch on its side), `Linear` points them at
 //! its neighbours (two Linear points are joined by a straight line), and
 //! `Free` uses its own `InTangent` and `OutTangent`, offsets in units from
 //! the point to each handle.
@@ -471,7 +472,27 @@ fn handle(points: &[ControlPoint], i: usize, closed: bool, out: bool) -> Vector3
             };
         }
         TangentMode::Auto => match (prev, next) {
-            (Some(prev), Some(next)) => scale(sub(next, prev), 0.5),
+            (Some(prev), Some(next)) => {
+                // Catmull-Rom, but a handle no longer than two thirds of
+                // the stretch on its side (as a tangent, twice that
+                // stretch). Unclamped, a point close to one neighbour and
+                // far from the other gets a handle longer than its short
+                // stretch, and the curve swings back on itself there: a
+                // road's ramp point a few units from its end.
+                let tangent = scale(sub(next, prev), 0.5);
+                let side = length(if out {
+                    sub(next, here)
+                } else {
+                    sub(here, prev)
+                });
+                let most = 2.0 * side;
+                let long = length(tangent);
+                if long > most {
+                    scale(tangent, most / long)
+                } else {
+                    tangent
+                }
+            }
             (None, Some(next)) => sub(next, here),
             (Some(prev), None) => sub(here, prev),
             (None, None) => Vector3::default(),
@@ -509,7 +530,8 @@ pub fn facing(direction: Vector3) -> Vector3 {
 /// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanRamp, PlanColumn,
 /// PlanBeam, PlanSkylight or PlanPorch (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
-/// TerrainPath's road surface, curbs, sidewalks and lane paint: its
+/// TerrainPath's road surface, curbs, sidewalks and lane paint, or a
+/// StreetFixture's piece and lines: its
 /// children are what it made from its settings (and its spline), made
 /// again whenever they change, and never saved, sent to other devices or
 /// kept in a save slot.
@@ -519,6 +541,7 @@ pub fn is_generator(class: ClassName) -> bool {
         ClassName::SplineMesh
             | ClassName::SplineScatter
             | ClassName::BuildingGenerator
+            | ClassName::StreetFixture
             | ClassName::PlanWall
             | ClassName::PlanOpening
             | ClassName::PlanRoom
@@ -535,15 +558,21 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::Revolve
             | ClassName::Loft
             | ClassName::TerrainPath
+            | ClassName::RoadSign
+            | ClassName::TrafficSignal
+            | ClassName::PedestrianSignal
+            | ClassName::SignalCabinet
+            | ClassName::WorkZoneDevice
     )
 }
 
 /// What a generator holds that it didn't make: a SurfacePaint (scene
-/// paint), which is the user's paint on what it makes, so it's kept when
-/// the generator makes its pieces again, and saved and sent like anything
-/// else (it and everything in it).
+/// paint), which is the user's paint on what it makes, and a Sketch drawn
+/// on a floor plan's wall or floor (`procedural::plan_sketches`), whose
+/// cuts cut it. They're kept when the generator makes its pieces again,
+/// and saved and sent like anything else (each and everything in it).
 pub fn kept_in_generator(class: ClassName) -> bool {
-    class == ClassName::SurfacePaint
+    matches!(class, ClassName::SurfacePaint | ClassName::Sketch)
 }
 
 /// The children of the generator `id` that it made: all of them but those
@@ -736,6 +765,46 @@ mod tests {
         let arch = arch();
         let distance = arch.closest_distance(Vector3::new(5.0, 9.0, 0.0));
         assert!((distance - arch.length() / 2.0).abs() < 0.01);
+    }
+
+    /// A point two units from one neighbour and two hundred from the
+    /// other (a road's ramp point near its end) doesn't swing the curve
+    /// back past the near neighbour: it runs one way all along.
+    #[test]
+    fn an_auto_point_near_one_neighbour_keeps_the_curve_going_one_way() {
+        let curve = SplineCurve::new(
+            &[
+                ControlPoint::at(Vector3::new(0.0, 0.0, 0.0)),
+                ControlPoint::at(Vector3::new(0.0, 0.0, 16.0)),
+                ControlPoint::at(Vector3::new(0.0, 0.0, 384.0)),
+                ControlPoint::at(Vector3::new(0.0, 0.0, 400.0)),
+            ],
+            false,
+        )
+        .unwrap();
+        let mut last = -1.0;
+        for k in 0..=400 {
+            let z = curve
+                .position_at_distance(k as f32 * curve.length() / 400.0)
+                .z;
+            assert!(z >= last - 1e-3, "back from {last} to {z} at step {k}");
+            last = z;
+        }
+        assert!((curve.length() - 400.0).abs() < 0.5, "{}", curve.length());
+    }
+
+    /// Evenly spaced points keep plain Catmull-Rom: the clamp leaves them.
+    #[test]
+    fn evenly_spaced_auto_points_keep_their_catmull_rom_handles() {
+        let points = [
+            ControlPoint::at(Vector3::new(0.0, 0.0, 0.0)),
+            ControlPoint::at(Vector3::new(10.0, 4.0, 0.0)),
+            ControlPoint::at(Vector3::new(20.0, 0.0, 3.0)),
+        ];
+        let controls = bezier_controls(&points, false);
+        let handle = sub(controls[1][1], points[1].position);
+        let want = scale(sub(points[2].position, points[0].position), 0.5 / 3.0);
+        assert!(close(handle, want, 1e-5), "{handle:?} vs {want:?}");
     }
 
     #[test]

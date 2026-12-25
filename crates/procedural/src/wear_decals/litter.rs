@@ -4,7 +4,7 @@
 
 use std::f32::consts::TAU;
 
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 
 use super::canvas::{Canvas, GroundKind, Grounds, around, fbm, smooth, srgb};
 use super::shapes::{
@@ -339,6 +339,40 @@ pub(super) fn curb_leaves(canvas: &mut Canvas, grounds: &Grounds) {
         let length = rng.range(0.04, 0.11);
         leaf(canvas, &mut rng, at, length, color);
     }
+    // The fringe, so the pile doesn't stop at a line: crumbs of dirt,
+    // broken bits of leaf and needles out onto the bare road.
+    let fringe: Vec<f32> = amount
+        .iter()
+        .map(|&a| smooth(0.0, 0.15, a) * smooth(0.6, 0.2, a))
+        .collect();
+    let crumbs = [srgb(58, 48, 38), srgb(74, 62, 48), srgb(46, 40, 34)];
+    scatter_stones(
+        canvas,
+        &mut rng,
+        450,
+        (0.0015, 0.005),
+        &crumbs,
+        false,
+        |p| grid.read(&fringe, p, 0.0),
+    );
+    let mut bits = 0;
+    let mut tries = 0;
+    while bits < 50 && tries < 1000 {
+        tries += 1;
+        let at = Vec2::new(rng.range(0.05, w - 0.05), rng.range(0.02, h - 0.05));
+        if rng.unit() > grid.read(&fringe, at, 0.0) {
+            continue;
+        }
+        bits += 1;
+        if rng.unit() < 0.3 {
+            let (length, thickness) = (rng.range(0.02, 0.07), rng.range(0.0007, 0.0015));
+            twig(canvas, &mut rng, at, length, thickness);
+        } else {
+            let color = colors[rng.below(colors.len())] * rng.range(0.7, 1.1);
+            let length = rng.range(0.012, 0.03);
+            leaf(canvas, &mut rng, at, length, color);
+        }
+    }
 }
 
 pub(super) fn curb_litter(canvas: &mut Canvas, grounds: &Grounds) {
@@ -530,7 +564,7 @@ fn silt_bank(canvas: &mut Canvas, rng: &mut Rng, grounds: &Grounds, amount: &[f3
     for (i, cell) in heap.iter_mut().enumerate() {
         let p = canvas.at(i);
         let taper = smooth(reach * 0.85, reach * 0.55, p.y)
-            * smooth(0.0, 0.012, p.y)
+            * smooth(0.0, 0.004, p.y)
             * smooth(0.0, 0.18, p.x)
             * smooth(w, w - 0.18, p.x);
         if taper <= 0.0 {
@@ -582,6 +616,15 @@ fn silt_bank(canvas: &mut Canvas, rng: &mut Rng, grounds: &Grounds, amount: &[f3
             let under = canvas.bump[i];
             canvas.raise(i, under + dome);
         }
+    }
+    // A soft contact shadow round the bank's thin foot, where it meets the
+    // road, and the crevice against the curb in deep shade.
+    for (i, &metres) in heap.iter().enumerate() {
+        let thick = metres / 0.03;
+        let foot = smooth(0.0, 0.1, thick) * smooth(0.5, 0.12, thick);
+        let crevice = smooth(0.05, 0.0, canvas.at(i).y);
+        let shade = (0.35 * foot).max(0.5 * crevice * smooth(0.0, 0.3, amount[i]));
+        canvas.stain(i, shade, Vec3::splat(0.012));
     }
     canvas.heap = heap;
 }

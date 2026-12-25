@@ -1134,6 +1134,18 @@ impl History {
         Some(restored)
     }
 
+    /// Lets step `number` take more changes again, as if its gesture had
+    /// never ended, if it's still the newest: a number typed after a drag
+    /// (`viewport/exact.rs`) changes that drag's step instead of adding one.
+    /// False if another step is on top.
+    pub fn reopen(&mut self, number: u64) -> bool {
+        if number == 0 || self.top_number() != number {
+            return false;
+        }
+        self.open = Some(number);
+        true
+    }
+
     /// True while a gesture (a drag, typing a name) is still adding to the
     /// newest step.
     pub fn is_open(&self) -> bool {

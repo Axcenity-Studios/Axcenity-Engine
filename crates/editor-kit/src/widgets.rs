@@ -1350,17 +1350,25 @@ pub fn locked_banner(ui: &mut egui::Ui, who: &str) {
     );
 }
 
-/// A transparency from 0 to 1 as a 0–100% slider. Returns the new value.
-pub fn transparency_slider(ui: &mut egui::Ui, value: f64) -> Option<f64> {
+/// A transparency from 0 to 1 as a 0–100% scrub box, like every other
+/// number in the inspector (inspector overhaul: no round-thumb slider).
+/// `salt` tells it from the others in the same panel. Returns the new
+/// value.
+pub fn transparency_slider(
+    ui: &mut egui::Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    value: f64,
+) -> Option<f64> {
     let mut percent = (value * 100.0).clamp(0.0, 100.0);
-    ui.add(
-        egui::Slider::new(&mut percent, 0.0..=100.0)
-            .suffix("%")
-            .max_decimals(0)
-            .clamping(egui::SliderClamping::Always),
-    )
-    .changed()
-    .then_some((percent / 100.0).clamp(0.0, 1.0))
+    let spec = crate::numeric::Scrub {
+        range: [0.0, 100.0],
+        unit: "%",
+        default: None,
+        scale: crate::numeric::Scale::Linear,
+    };
+    crate::numeric::scrub_with(ui, salt, &mut percent, &spec)
+        .changed()
+        .then_some((percent / 100.0).clamp(0.0, 1.0))
 }
 
 #[cfg(test)]

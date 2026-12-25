@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "Building trims, sketch solids and roads get far-away detail levels"
+details = "Floor plan trims and swept pieces such as gutters, rails and roof edges, sketch solids (extrude, sweep, revolve and loft) and road pieces now get simpler copies to draw far away, as imported models already did. A street of detailed houses no longer draws every one of their triangles at a distance."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

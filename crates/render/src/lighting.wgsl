@@ -727,8 +727,13 @@ const CONTACT_STEPS: u32 = 16u;
 // unit. Kept small, since a thin post is taken to be as thick: at 0.5 one
 // threw a fan of streaks.
 const CONTACT_THICKENING: f32 = 0.15;
-// The farthest contact shadows search without TAA, in units.
-const STILL_CONTACT_REACH: f32 = 1.0;
+// The farthest contact shadows search without TAA, in units: about 10 cm
+// on a character, as far as the gaps the shadow maps miss (a foot on the
+// floor, a chin over the neck). At 1 unit, the still steps drew a stair of
+// bands on a shoulder under the neck, each step its own copy of the
+// neck's outline (Paul's Character Studio Face view, 2026-12-24), where
+// the shadow maps already shade it.
+const STILL_CONTACT_REACH: f32 = 0.3;
 
 // How much light from the way `toward` (normalized) reaches the solid
 // surface at `world_position`, by contact shadows: a march toward the light
@@ -763,7 +768,9 @@ fn contact_visibility(
     // came out as a sawtooth beside its sun shadow (Paul, Character Studio,
     // 2026-12-23). The steps there are kept close, where contact shadows
     // matter, and the shadow maps draw the rest.
-    let far = select(reach, min(reach, STILL_CONTACT_REACH), frame.noise.y < 0.5);
+    let still = frame.noise.y < 0.5;
+    let far = select(reach, min(reach, STILL_CONTACT_REACH), still);
+    var lit = 1.0;
     for (var i = 0u; i < steps; i++) {
         // How far along the search, 0 to 1: squared, so most steps are
         // near the surface.
@@ -779,6 +786,43 @@ fn contact_visibility(
             break;
         }
         let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        let thickness = frame.contact.z
+            + select(0.0, CONTACT_THICKENING * far * share, packed);
+        // As dark as the whole search would have it at this distance;
+        // without TAA, fading out toward its nearer end, so that end
+        // doesn't draw an outline of its own.
+        let away = far * share / reach;
+        let dark = select(away, sqrt(away), packed);
+        if still {
+            // How much of the step is behind what's on screen, between the
+            // four texels round it: the prepass's depth has one sample a
+            // pixel, so a blocker's outline in it is a staircase, and with
+            // the steps standing still its contact shadow's edge copied
+            // each stair as a row of small teeth beside a leg. Weighed
+            // between them, the edge moves smoothly across the pixel.
+            let at = uv * vec2<f32>(size) - vec2<f32>(0.5);
+            let low = vec2<i32>(floor(at));
+            let f = at - floor(at);
+            let blocked = mix(
+                mix(
+                    contact_blocked(low, size, ndc.xy, p, camera, bias, thickness),
+                    contact_blocked(low + vec2<i32>(1, 0), size, ndc.xy, p, camera, bias, thickness),
+                    f.x,
+                ),
+                mix(
+                    contact_blocked(low + vec2<i32>(0, 1), size, ndc.xy, p, camera, bias, thickness),
+                    contact_blocked(low + vec2<i32>(1, 1), size, ndc.xy, p, camera, bias, thickness),
+                    f.x,
+                ),
+                f.y,
+            );
+            let faded = mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
+            lit = min(lit, mix(1.0, faded, blocked));
+            if blocked >= 1.0 {
+                return lit;
+            }
+            continue;
+        }
         let texel = min(vec2<i32>(uv * vec2<f32>(size)), size - vec2<i32>(1));
         let depth = textureLoad(prepass_depth, texel, 0);
         if depth >= 1.0 {
@@ -787,19 +831,54 @@ fn contact_visibility(
         // What's on screen there, back in world space.
         let seen = frame.inv_view_proj * vec4<f32>(ndc.xy, depth, 1.0);
         let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
-        let thickness = frame.contact.z
-            + select(0.0, CONTACT_THICKENING * far * share, packed);
         if behind > bias && behind < thickness {
-            // As dark as the whole search would have it at this distance;
-            // without TAA, fading out toward its nearer end, so that end
-            // doesn't draw an outline of its own.
-            let away = far * share / reach;
-            let dark = select(away, sqrt(away), packed);
-            return mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
+            return dark;
         }
     }
-    return 1.0;
+    return lit;
 }
+
+// How much the contact shadow step at `p` is blocked by what the prepass
+// holds at `texel`, 0 to 1: 1 from `bias` and a ramp behind it to well
+// within `thickness`, fading to 0 at `thickness`; 0 off the screen or on
+// the sky. `ndc` is the step's place on the screen.
+fn contact_blocked(
+    texel: vec2<i32>,
+    size: vec2<i32>,
+    ndc: vec2<f32>,
+    p: vec3<f32>,
+    camera: vec3<f32>,
+    bias: f32,
+    thickness: f32,
+) -> f32 {
+    if any(texel < vec2<i32>(0)) || any(texel >= size) {
+        return 0.0;
+    }
+    let depth = textureLoad(prepass_depth, texel, 0);
+    if depth >= 1.0 {
+        return 0.0;
+    }
+    let seen = frame.inv_view_proj * vec4<f32>(ndc, depth, 1.0);
+    let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
+    // Ramped in past the bias and out before the thickness rather than all
+    // at once: with the steps standing still, where a step passes from in
+    // front of the blocker to behind it, or from behind it to beyond its
+    // taken thickness, changes from pixel to pixel, and a hard cut there
+    // came out as dark specks along a leg's shadow (Paul's Character
+    // Studio, after PR 1358). A step only just past either counts little.
+    let ramp = max(bias, STILL_CONTACT_RAMP);
+    let into = smoothstep(bias, bias + ramp, behind);
+    let within = 1.0 - smoothstep(thickness * (1.0 - STILL_CONTACT_FADE), thickness, behind);
+    return into * within;
+}
+
+// The share of a still contact shadow step's thickness over which its
+// blocking fades out toward the far end.
+const STILL_CONTACT_FADE: f32 = 0.4;
+
+// Over how much depth past the bias a still contact shadow step's blocking
+// ramps in, in units.
+const STILL_CONTACT_RAMP: f32 = 0.05;
 
 // How much ambient and sky light reaches the solid surface drawn at
 // `pixel`, by screen-space ambient occlusion: 1 in the open, less in
@@ -2937,6 +3016,19 @@ fn weather_patches(place: vec2<f32>, share: f32, edge: f32) -> f32 {
 // crown (`snow_patches`, `wet_patches`). The shaders sample a place's
 // weather just before they ask how its share lies.
 var<private> weather_crown: f32 = 0.0;
+
+// Where water gathers on the surface being shaded, from its corners
+// (shader.wgsl's `corner_lows`, a road's own marks): how low it lies (x, 0
+// on the crown to 1 at a curb's foot or round a manhole) and how worn by
+// wheels (y); below 0 not known. The scene and prepass pixels set it before
+// they ask about the weather.
+var<private> weather_lows: vec2<f32> = vec2<f32>(-1.0);
+
+// How deep a hollow the lowest corner (`weather_lows.x` 1) counts as for
+// its puddles (`water_on_lows`): deeper than `PUDDLE_HOLLOW.x`, so a gutter
+// holds the first water, and a wheel path's 0.3 holds some in its deepest
+// stretches once the road is soaked, the crown none.
+const LOWS_DEEPEST: f32 = 0.4;
 // From how much crown a partial share lies in patches, and from how much
 // wholly (`weather_crown`).
 const CROWN_PATCHES: vec2<f32> = vec2<f32>(0.05, 0.3);
@@ -3527,6 +3619,11 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     // (`weather_hollows`, the same at every distance); elsewhere, and past
     // it, in noise patches.
     var water = water_standing(place, up, wetness, cavity, -1.0, ground);
+    // A road that marks its low spots holds water there, not in noise
+    // patches over its crown (`water_on_lows`).
+    if !ground && weather_lows.x >= 0.0 {
+        water = water_on_lows(place, up, wetness, weather_lows.x);
+    }
     if ground {
         let hollows = weather_hollows(world_position);
         if hollows.y > 0.0 {
@@ -3535,6 +3632,53 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     }
     let shown = exposure * near;
     return vec3<f32>(wet, water.x * shown, water.y * min(exposure, 1.0) * near);
+}
+
+// The water on a road that marks how low it lies (`weather_lows.x`, 0 on
+// the crown to 1 at a curb's foot), as `water_standing` gives it. Marks
+// change only across the road, so a plain threshold on them would draw
+// straight edges the length of it. Instead noise anchored to the world
+// (so it stays put as you move) breaks the low spots up: along the road
+// into pools a few units long with damp road between them
+// (`LOWS_POOLED`: how many units a stretch runs, and the least share a
+// gap keeps), and at their edges by up to `LOWS_RAGGED` of the marks
+// either way. The film of gathered water thins gradually from a pool to
+// the crown (`LOWS_FILM`: the lowness it starts at and is thickest at, and
+// how thick it gets there, short of standing water), and a pool's mirror
+// edge is feathered over `LOWS_FEATHER` units of depth, inside a narrow band
+// of thicker film (`LOWS_SHORE`, units of depth) where it thins out, so no
+// pool ends at a crisp line. A pool needs a low spot `LOWS_STANDING` deep:
+// .x at the first puddles, .y when soaked through (deeper than a plain
+// hollow's `PUDDLE_HOLLOW.y`, so even then about a third of a lane is
+// under water, along the curbs and in the ruts, and the rest stays damp).
+const LOWS_POOLED: vec2<f32> = vec2<f32>(5.0, 0.2);
+const LOWS_RAGGED: f32 = 0.16;
+const LOWS_FILM: vec3<f32> = vec3<f32>(0.04, 0.4, 0.45);
+const LOWS_SHORE: f32 = 0.05;
+const LOWS_STANDING: vec2<f32> = vec2<f32>(0.3, 0.1);
+const LOWS_FEATHER: f32 = 0.035;
+fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32> {
+    let rising = smoothstep(WET_GATHER.x, WET_GATHER.y, wetness);
+    let level = smoothstep(0.75, 0.95, up);
+    if rising <= 0.0 || level <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    // Stretched along x and z alike: a road may run any way.
+    let stretch = 0.7 * cloud_noise2(place / LOWS_POOLED.x + 61.0)
+        + 0.3 * cloud_noise2(place / (0.4 * LOWS_POOLED.x) + 23.0);
+    let pooled = mix(LOWS_POOLED.y, 1.35, smoothstep(0.3, 0.7, stretch));
+    let ragged = 0.6 * cloud_noise2(place * 0.8 + 13.0) + 0.4 * cloud_noise2(place * 2.6 + 71.0) - 0.5;
+    let low = max(lows * pooled + 2.0 * LOWS_RAGGED * ragged * smoothstep(0.0, 0.15, lows), 0.0);
+    let film = level * rising * LOWS_FILM.z * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low);
+    let needed = mix(LOWS_STANDING.x, LOWS_STANDING.y, smoothstep(PUDDLE_START, 1.0, wetness));
+    let depth = puddle_depth(place, LOWS_DEEPEST * low);
+    let wet_enough = smoothstep(PUDDLE_START, 0.5, wetness);
+    let standing = smoothstep(0.93, 0.995, up) * wet_enough
+        * smoothstep(needed - LOWS_FEATHER, needed + LOWS_FEATHER, depth);
+    // (Only round a low spot: never over the crown, whatever its noise.)
+    let shore = level * wet_enough * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low)
+        * smoothstep(needed - LOWS_FEATHER - LOWS_SHORE, needed - LOWS_FEATHER, depth);
+    return vec2<f32>(standing, max(max(film, mix(film, 1.0, 0.45 * shore)), standing));
 }
 
 // The water standing on a surface at `place` facing `up`, for the ground's
@@ -4001,6 +4145,14 @@ fn weathered_lying(
     var film = weather_film(place, up, roughness, away);
     if ground {
         film = ground_film(roughness, away);
+    }
+    // A road that marks its low spots is damp, not glossy, away from its
+    // water (`weather_lows`): darker, but as rough as it is dry. A film
+    // between the pools (even one as rough as `WET_DAMP_ROUGHNESS`) mirrored
+    // the bright sky low over the street, so the damp road looked lighter
+    // than the dry road, where wet asphalt is darker.
+    if !ground && weather_lows.x >= 0.0 {
+        film = mix(roughness, film, smoothstep(0.0, 0.3, water.z));
     }
     // Gathered water in the low spots, then puddles.
     film = gathered_roughness(roughness, film, water.z);
@@ -4753,6 +4905,57 @@ fn coated(color: vec3<f32>, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: 
     return color * coat.y + coat.x * radiance;
 }
 
+// How retroreflective the surface being lit is, 0 to 1: sign sheeting,
+// lane studs and reflectors, whose glass beads or prisms send light back
+// the way it came. The item shader sets it for a standard material that
+// is (`maps.levels.z`); 0 everywhere else.
+var<private> retroreflection: f32 = 0.0;
+
+// How many times brighter than a white matte surface a fully
+// retroreflective one looks from right beside the light (high-intensity
+// sheeting is hundreds of times at a fraction of a degree; this is the
+// game's view, a camera a little behind and above the headlights).
+const RETRO_GAIN: f32 = 120.0;
+// The angle between the light and the eye, seen from the surface, at
+// which it's dimmed to a third (exp(-1)): about 3 degrees, in radians.
+const RETRO_SPREAD: f32 = 0.052;
+// The sun's share of it. The sun is rarely right behind the eye, and a
+// sign blazing in daylight when it is looks wrong in a game, so by day
+// sheeting looks almost ordinary.
+const RETRO_SUN: f32 = 0.1;
+
+// How much of a light arriving from `l` a retroreflective surface facing
+// `n` sends back to the eye at `v`, as a factor of a white matte
+// surface's (times its colour, its radiance and n·l, as `shade` takes
+// them): a narrow lobe straight back along `l`, fading as the light
+// comes in more slanting (sheeting works to about 40-50 degrees).
+fn retro_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> f32 {
+    if retroreflection <= 0.0 {
+        return 0.0;
+    }
+    let back = dot(v, l);
+    // Past four spreads it's nothing.
+    if back < 0.978 {
+        return 0.0;
+    }
+    // The angle between them, small: sqrt(2 (1 - cos)).
+    let apart = sqrt(max(2.0 * (1.0 - back), 0.0)) / RETRO_SPREAD;
+    let entrance = max(dot(n, l), 0.0);
+    return retroreflection * RETRO_GAIN * exp(-apart * apart) * sqrt(entrance) / PI;
+}
+
+// The light a retroreflective surface of `base_color` sends back to the
+// eye of one arriving from `l` with `radiance` (times how much of it is
+// `visible`): nothing on any other surface.
+fn retroreflected(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, base_color: vec3<f32>,
+    radiance: vec3<f32>) -> vec3<f32> {
+    let lobe = retro_lobe(n, v, l);
+    if lobe <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    return base_color * radiance * lobe;
+}
+
 fn shade_surface(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -4776,6 +4979,8 @@ fn shade_surface(
     let sun = coated(shade(n, v, sun_light.l, base_color, metalness, roughness, f0)
         * sun_light.radiance * sun_light.visible * bumps(bumped, geometric, n, sun_light.l)
         * micro_shadow(dot(n, sun_light.l)), geometric, v, sun_light.l,
+        sun_light.radiance * sun_light.visible)
+        + RETRO_SUN * retroreflected(geometric, v, sun_light.l, base_color,
         sun_light.radiance * sun_light.visible);
 
     // Point and spot lights: only the ones listed for this pixel's tile.
@@ -4803,6 +5008,8 @@ fn shade_surface(
                 * lamp.radiance * lamp.visible * bumps(bumped, geometric, n, lamp.l)
                 * micro_shadow(dot(n, lamp.l)), geometric, v, lamp.l, lamp.radiance * lamp.visible);
         }
+        // Sheeting sends a lamp by the eye (a car's headlights) back to it.
+        lit += retroreflected(geometric, v, lamp.l, base_color, lamp.radiance * lamp.visible);
     }
     let flash = lightning_arrival(world_position, sun_light.l, sun_parts.shadow);
     if flash.radiance.b > 0.0 {

@@ -539,7 +539,7 @@ impl MovieWindow {
                     settings.motion_blur = own.then_some(0.5);
                 }
                 if let Some(strength) = &mut settings.motion_blur {
-                    ui.add(egui::Slider::new(strength, 0.0..=1.0))
+                    axcenity_editor_kit::numeric::slider(ui, "strength", strength, 0.0..=1.0, "")
                         .on_hover_text(tr(
                             "How much of the way something moved in a frame it streaks over: \
                              0.5 is a film camera's shutter, 0 none.",
@@ -575,6 +575,11 @@ impl MovieWindow {
                 .on_hover_text(tr(
                     "Off: the world's Screens are hidden. The sequence's fades, bars and \
                      subtitles are always drawn.",
+                ));
+            ui.checkbox(&mut settings.sketch, tr("As a sketch"))
+                .on_hover_text(tr(
+                    "Drawn as the Scene view's Sketch: white clay and pen lines, like an \
+                     architect's drawing. Render one frame for a still picture.",
                 ));
         });
         ui.horizontal_wrapped(|ui| {

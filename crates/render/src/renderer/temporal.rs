@@ -424,13 +424,19 @@ fn moving_pipeline(
     let vertex_layout = wgpu::VertexBufferLayout {
         array_stride: size_of::<Vertex>() as u64,
         step_mode: wgpu::VertexStepMode::Vertex,
-        // The position, and the tangent: a hair strand's corner is spread
-        // across the strand (hair.wgsl) as the prepass spreads it.
+        // The position, the normal and the tangent: a hair strand's corner
+        // is spread across the strand (hair.wgsl) as the prepass spreads it,
+        // narrower where it's a lock seen edge on.
         attributes: &[
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Float32x3,
                 offset: std::mem::offset_of!(Vertex, position) as u64,
                 shader_location: 0,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x3,
+                offset: std::mem::offset_of!(Vertex, normal) as u64,
+                shader_location: 1,
             },
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Float32x4,

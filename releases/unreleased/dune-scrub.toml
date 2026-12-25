@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Scrub across the far dunes, clearer air in forests"
+details = "The Desert Dunes biome adds a few tufts of scrub far apart that stay drawn over the midground ridges, where the ordinary tufts are no longer drawn, so the dunes beyond the nearest aren't bare sand. A model can ask to be drawn further when painted on a terrain (axcenity_draw_distance in a glTF material's extras). Adding a Deciduous or Taiga Forest biome starts the Atmosphere's fog 60 units out if it still starts at the camera, so the trunks nearer read clear; Output says so, and undo puts it back."
+features = ["terrain.studio"]
+prs = [1406]

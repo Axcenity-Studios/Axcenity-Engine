@@ -248,6 +248,44 @@ fn taiga_swamp_and_dunes_files() {
         for file in crate::terrain_studio::ground_texture_files(textures) {
             assert!(folder.join(&file).is_file(), "{file}");
         }
+        // The taiga and the swamp lay moss in patches through their ground.
+        let patch = app
+            .world
+            .get(biome)
+            .unwrap()
+            .property("PatchLayer")
+            .cloned();
+        if let Some(patches) = preset.patches {
+            assert_eq!(
+                patch,
+                Some(Value::String("Forest Moss".into())),
+                "{}",
+                preset.name
+            );
+            assert_eq!(
+                app.world.get(biome).unwrap().property("PatchAmount"),
+                Some(&Value::Number(patches.amount))
+            );
+            for file in crate::terrain_studio::ground_texture_files("forest_moss") {
+                assert!(folder.join(&file).is_file(), "{file}");
+            }
+        } else {
+            assert_eq!(patch, Some(Value::String(String::new())), "{}", preset.name);
+        }
+        if preset.name == TAIGA_FOREST.name {
+            // The taiga's pines are its own variant, grown with darker,
+            // greyer bark than the Pine species'.
+            let text =
+                std::fs::read_to_string(folder.join("assets/trees/TaigaPine.axtree")).unwrap();
+            let taiga = axcenity_procedural::tree::TreeRecipe::from_json(&text).unwrap();
+            let pine = axcenity_procedural::tree::TreeRecipe::preset(
+                axcenity_procedural::tree::Preset::Pine,
+            );
+            let [r, g, b] = taiga.bark.color;
+            let [pr, pg, pb] = pine.bark.color;
+            assert!(r < pr * 0.6 && g < pg && b <= pb, "{:?}", taiga.bark.color);
+            assert_eq!(taiga.trunk.length, pine.trunk.length, "otherwise a pine");
+        }
         std::fs::remove_dir_all(parent).unwrap();
     }
 }
@@ -381,5 +419,99 @@ fn swamp_pools() {
     assert_ne!(clarity, Some(&Value::Number(1.5)), "and the water's look");
     assert_eq!(data.heights(), flat.as_slice());
     assert!(biomes(&app.world, terrain).is_empty());
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+#[test]
+fn a_forest_biome_starts_the_fog_further_out_only_where_it_was_the_default() {
+    crate::app::tests::with_big_stack(forest_fog_start);
+}
+
+fn forest_fog_start() {
+    use crate::terrain_studio::biomes::{FOREST_FOG_START, SWAMP, TAIGA_FOREST};
+    let fog_start = |app: &EditorApp| {
+        let lighting = app.world.get(app.world.lighting()).unwrap();
+        let atmosphere = lighting
+            .children()
+            .iter()
+            .find(|&&id| app.world.get(id).unwrap().class() == ClassName::Atmosphere)
+            .copied()
+            .expect("a new project's Atmosphere");
+        (
+            atmosphere,
+            app.world
+                .get(atmosphere)
+                .unwrap()
+                .property("FogStart")
+                .cloned(),
+        )
+    };
+    let (mut app, parent, _) = app_with_terrain("forest-fog");
+    let (atmosphere, start) = fog_start(&app);
+    assert_eq!(start, Some(Value::Number(0.0)));
+    // A swamp is open ground: its air is left as it is.
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(fog_start(&app).1, Some(Value::Number(0.0)));
+    app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
+    assert_eq!(fog_start(&app).1, Some(Value::Number(FOREST_FOG_START)));
+    assert_eq!(app.history.undo_label(), Some("Add Taiga Forest Biome"));
+    app.undo();
+    assert_eq!(
+        fog_start(&app).1,
+        Some(Value::Number(0.0)),
+        "undo puts the fog back with the biome"
+    );
+    // A world whose fog start was set by hand keeps it.
+    app.world
+        .set_property(atmosphere, "FogStart", Value::Number(5.0))
+        .unwrap();
+    app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
+    assert_eq!(fog_start(&app).1, Some(Value::Number(5.0)));
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+#[test]
+fn a_swamp_hazes_the_air_only_where_it_was_clear() {
+    crate::app::tests::with_big_stack(swamp_haze);
+}
+
+fn swamp_haze() {
+    use crate::terrain_studio::biomes::{SWAMP, SWAMP_HAZE, TAIGA_FOREST};
+    let atmosphere_of = |app: &EditorApp| {
+        let lighting = app.world.get(app.world.lighting()).unwrap();
+        lighting
+            .children()
+            .iter()
+            .copied()
+            .find(|&id| app.world.get(id).unwrap().class() == ClassName::Atmosphere)
+            .expect("a new project's Atmosphere")
+    };
+    let haze = |app: &EditorApp| {
+        app.world
+            .get(atmosphere_of(app))
+            .unwrap()
+            .property("Haze")
+            .cloned()
+    };
+    let (mut app, parent, _) = app_with_terrain("swamp-haze");
+    assert_eq!(haze(&app), Some(Value::Number(0.0)));
+    // A forest leaves the haze as it is.
+    app.terrain_action(TerrainAction::AddBiome(TAIGA_FOREST));
+    assert_eq!(haze(&app), Some(Value::Number(0.0)));
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(haze(&app), Some(Value::Number(SWAMP_HAZE)));
+    app.undo();
+    assert_eq!(
+        haze(&app),
+        Some(Value::Number(0.0)),
+        "undo clears the air again"
+    );
+    // A haze set by hand is kept.
+    let atmosphere = atmosphere_of(&app);
+    app.world
+        .set_property(atmosphere, "Haze", Value::Number(0.3))
+        .unwrap();
+    app.terrain_action(TerrainAction::AddBiome(SWAMP));
+    assert_eq!(haze(&app), Some(Value::Number(0.3)));
     std::fs::remove_dir_all(parent).unwrap();
 }

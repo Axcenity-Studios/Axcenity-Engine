@@ -22,10 +22,10 @@ pub struct Pools {
     pub depth: f32,
     /// Units across a typical pool (the mask noise's scale).
     pub size: f32,
-    /// 0 to 1: how strongly winding channels, about a third of a pool
-    /// wide, run between the pools and join them up (Paul's notes,
-    /// 2026-12-24: a swamp's open water is connected, not separate
-    /// ponds). 0 is pools alone.
+    /// 0 to 1: how strongly winding channels, about half a pool wide,
+    /// run between the pools and join them up (Paul's notes, 2026-12-24:
+    /// a swamp's open water is connected, not separate ponds). 0 is pools
+    /// alone.
     pub channels: f32,
     pub seed: u64,
 }
@@ -144,7 +144,7 @@ fn pool_mask(noise: &Noise, at: Vec2, channels: f32) -> f32 {
 }
 
 /// How near zero (in noise values) the channel noise is inside a channel.
-const CHANNEL_WIDTH: f32 = 0.08;
+const CHANNEL_WIDTH: f32 = 0.12;
 
 fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     let t = ((x - from) / (to - from).max(f32::EPSILON)).clamp(0.0, 1.0);

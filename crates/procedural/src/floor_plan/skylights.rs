@@ -192,7 +192,7 @@ fn blocks(skylight: &Skylight, roof: &Roof, top: f32, placed: &Placed) -> Vec<Bl
     // 0 and 2) run on out past the corners over the ends of the side
     // sheets' reach, so the collar closes round without two sheets lying
     // on each other.
-    let metal = part(Material::Metal, roof.color, 0.0);
+    let metal = super::roof_creases::flashing_look(roof);
     let out_at = |i: usize| match i {
         0 => FLASH_OUT[0],
         2 => FLASH_OUT[2],

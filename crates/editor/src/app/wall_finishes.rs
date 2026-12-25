@@ -65,6 +65,7 @@ pub(crate) fn built_in(finish: WallFinish) -> Option<BuiltInMaterial> {
         } else {
             1.0
         },
+        tint: [1.0; 3],
     })
 }
 
@@ -109,7 +110,7 @@ enum Pick {
 }
 
 /// A small picture of each finish for the menus, made once.
-fn thumbnail(ctx: &egui::Context, finish: WallFinish) -> Option<egui::TextureHandle> {
+pub(super) fn thumbnail(ctx: &egui::Context, finish: WallFinish) -> Option<egui::TextureHandle> {
     static THUMBS: OnceLock<Mutex<HashMap<WallFinish, Option<egui::TextureHandle>>>> =
         OnceLock::new();
     let thumbs = THUMBS.get_or_init(Default::default);
@@ -255,6 +256,10 @@ impl EditorApp {
                 let shown = match current {
                     Some(WallFinish::Default) if matches!(target, Target::House { .. }) => {
                         WallFinish::Plain.label()
+                    }
+                    // A wall's own Default takes its room's finish first.
+                    Some(WallFinish::Default) if matches!(target, Target::Walls { .. }) => {
+                        "Match room"
                     }
                     Some(finish) => finish.label(),
                     None => "Mixed",

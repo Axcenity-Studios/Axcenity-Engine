@@ -1,0 +1,1269 @@
+//! The Floor Plan panel's layout (Paul's 2026-12-24 "simpler, easier to
+//! grasp"): the work in the order a building goes up, one step at a time
+//! (Walls and rooms, Doors and windows, Stairs and levels, Roof, Porch and
+//! beams, Finishes), each showing only its own tools, the options for the
+//! tool picked or the thing selected, and one line on what to do next.
+//! The step follows what's selected and the tool the ribbon picks, so the
+//! options for a selected door or roof are always in front. What the
+//! buttons do is in `floor_plans.rs` and its neighbours; this file only
+//! lays them out.
+
+use super::floor_plans::OpeningChange;
+use super::material_picker::PickedMaterial;
+use super::plan_presets::{Row, SavedAsk, SavedKind, saved_presets_row};
+use super::*;
+use crate::viewport::floor_plan::PlanTool;
+use crate::widgets::Tip;
+use axcenity_procedural::floor_plan::{
+    Opening, OpeningKind, Plan, Preset, Roof, RoofShape, Room, STYLES, StairShape,
+};
+
+/// A step of the panel: one part of the building's work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Step {
+    #[default]
+    Walls,
+    Openings,
+    Stairs,
+    Roof,
+    Structure,
+    Finishes,
+}
+
+impl Step {
+    pub(crate) const ALL: [Step; 6] = [
+        Step::Walls,
+        Step::Openings,
+        Step::Stairs,
+        Step::Roof,
+        Step::Structure,
+        Step::Finishes,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Step::Walls => "Walls & Rooms",
+            Step::Openings => "Doors & Windows",
+            Step::Stairs => "Stairs & Levels",
+            Step::Roof => "Roof",
+            Step::Structure => "Porch & Beams",
+            Step::Finishes => "Finishes",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Step::Walls => icons::WALL,
+            Step::Openings => icons::DOOR,
+            Step::Stairs => icons::STAIRS,
+            Step::Roof => icons::HOUSE_LINE,
+            Step::Structure => icons::COLUMNS,
+            Step::Finishes => icons::PAINT_ROLLER,
+        }
+    }
+
+    fn number(self) -> usize {
+        Step::ALL.iter().position(|&s| s == self).unwrap_or(0) + 1
+    }
+
+    /// Whether the plan has what this step adds yet, for its tick.
+    fn has_any(self, plan: &Plan) -> bool {
+        match self {
+            Step::Walls => !plan.walls.is_empty(),
+            Step::Openings => !plan.openings.is_empty(),
+            Step::Stairs => !plan.stairs.is_empty() || !plan.ramps.is_empty(),
+            Step::Roof => !plan.roofs.is_empty(),
+            Step::Structure => {
+                !plan.porches.is_empty() || !plan.columns.is_empty() || !plan.beams.is_empty()
+            }
+            Step::Finishes => false,
+        }
+    }
+
+    fn tip(self) -> &'static str {
+        match self {
+            Step::Walls => "Draw the outside walls and the rooms inside them.",
+            Step::Openings => "Put doors, windows and plain openings in the walls.",
+            Step::Stairs => {
+                "Add stairs, ramps and railings, and a level above for the stairs to reach."
+            }
+            Step::Roof => {
+                "Put a roof over the walls, pick its shape and what covers it, and add skylights."
+            }
+            Step::Structure => "Add a porch along a wall, and columns and beams.",
+            Step::Finishes => {
+                "Give the whole building a style, and pick what covers the walls and floors."
+            }
+        }
+    }
+
+    /// Its tip in the list of steps: what it's for and its tools.
+    fn list_tip(self) -> String {
+        let mut names: Vec<&str> = self.tools()[1..].iter().map(|t| t.label()).collect();
+        names.extend(match self {
+            Step::Stairs => &["Add Level"][..],
+            Step::Roof => &["Roof"][..],
+            Step::Finishes => &["Style", "Wall finishes", "Floor"][..],
+            _ => &[][..],
+        });
+        format!("{} Here: {}.", self.tip(), names.join(", "))
+    }
+
+    /// The drawing tools it shows, Select first in every step.
+    pub(crate) fn tools(self) -> &'static [PlanTool] {
+        match self {
+            Step::Walls => &[PlanTool::Select, PlanTool::Wall, PlanTool::Room],
+            Step::Openings => &[
+                PlanTool::Select,
+                PlanTool::Door,
+                PlanTool::Window,
+                PlanTool::Opening,
+            ],
+            Step::Stairs => &[
+                PlanTool::Select,
+                PlanTool::Stairs,
+                PlanTool::Ramp,
+                PlanTool::Railing,
+            ],
+            Step::Roof => &[
+                PlanTool::Select,
+                PlanTool::Skylight,
+                PlanTool::Gutter,
+                PlanTool::Downspout,
+            ],
+            Step::Structure => &[
+                PlanTool::Select,
+                PlanTool::Porch,
+                PlanTool::Column,
+                PlanTool::Beam,
+            ],
+            Step::Finishes => &[PlanTool::Select],
+        }
+    }
+
+    /// The step a drawing tool belongs to (Select belongs to every one).
+    pub(crate) fn of_tool(tool: PlanTool) -> Option<Step> {
+        if tool == PlanTool::Select {
+            return None;
+        }
+        Step::ALL.into_iter().find(|s| s.tools().contains(&tool))
+    }
+
+    /// The step that edits a selected `class`, if it has one of its own.
+    pub(crate) fn of_class(class: ClassName) -> Option<Step> {
+        match class {
+            ClassName::PlanOpening => Some(Step::Openings),
+            ClassName::PlanStair | ClassName::PlanRamp | ClassName::PlanRailing => {
+                Some(Step::Stairs)
+            }
+            ClassName::PlanRoof
+            | ClassName::PlanSkylight
+            | ClassName::PlanGutter
+            | ClassName::PlanDownspout => Some(Step::Roof),
+            ClassName::PlanPorch | ClassName::PlanColumn | ClassName::PlanBeam => {
+                Some(Step::Structure)
+            }
+            ClassName::PlanWall | ClassName::PlanRoom => Some(Step::Walls),
+            _ => None,
+        }
+    }
+
+    /// What to do in it with Select picked, for the hint line.
+    fn select_hint(self, selected: bool) -> &'static str {
+        match (self, selected) {
+            (Step::Walls, false) => {
+                "Pick Wall or Room, then draw in the Scene view. With Select, drag a corner or a wall's line to move it."
+            }
+            (Step::Walls, true) => {
+                "Drag a corner or the wall's line to move it. Its height and thickness are in Properties."
+            }
+            (Step::Openings, false) => {
+                "Pick Door, Window or Opening and a style below, then click a wall. With Select, click one to change it."
+            }
+            (Step::Openings, true) => {
+                "Drag it along its wall, or drag its edges to resize it. Pick a style below to rebuild it in that style."
+            }
+            (Step::Stairs, _) => {
+                "Add a level first, so stairs have a floor to climb to. Drag the end of a flight to move it."
+            }
+            (Step::Roof, _) => {
+                "Add a roof, then pick its shape and covering below. Drag its handles in the Scene view to change the pitch."
+            }
+            (Step::Structure, _) => {
+                "Pick Porch, Column or Beam and draw in the Scene view. Sizes are in Properties."
+            }
+            (Step::Finishes, false) => {
+                "Pick a style for the whole building, or select a room or a wall to change only its finish."
+            }
+            (Step::Finishes, true) => "These change only what's selected.",
+        }
+    }
+}
+
+/// The step shown, and what was selected and picked when the panel last
+/// looked, so it can follow a new selection or tool.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct StepState {
+    step: Step,
+    seen: Option<(Option<InstanceId>, PlanTool)>,
+}
+
+fn step_id() -> egui::Id {
+    egui::Id::new("floor plan panel step")
+}
+
+/// The step the panel shows now.
+#[cfg(test)]
+pub(crate) fn shown_step(ctx: &egui::Context) -> Step {
+    ctx.data(|d| d.get_temp::<StepState>(step_id()))
+        .unwrap_or_default()
+        .step
+}
+
+/// Shows `step`, as clicking it does.
+pub(crate) fn show_step(ctx: &egui::Context, step: Step) {
+    ctx.data_mut(|d| {
+        let state = d.get_temp_mut_or_default::<StepState>(step_id());
+        state.step = step;
+    });
+}
+
+/// What the step-specific part of the panel asked for, done after it's
+/// drawn.
+#[derive(Default)]
+struct Asks {
+    dock: bool,
+    top_view: bool,
+    level_above: bool,
+    roof_click: bool,
+    style: Option<usize>,
+    /// Your own presets' rows (`plan_presets.rs`).
+    saved: Option<SavedAsk>,
+    finish: Option<(&'static str, bool)>,
+    own_roof: bool,
+    roof_shape: Option<RoofShape>,
+    roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
+    change: Option<OpeningChange>,
+    center_labels: bool,
+    floor: Option<PickedMaterial>,
+    // Gutter layout:
+    fewer_gutters: bool,
+    gutters: Option<super::plan_gutters::GutterChoice>,
+}
+
+impl EditorApp {
+    /// The Floor Plan panel's rows for `plan`, in the panel over the
+    /// viewport or in its tab (`docked`).
+    pub(super) fn floor_plan_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        plan: InstanceId,
+        docked: bool,
+    ) {
+        if !docked {
+            ui.set_max_width(560.0);
+        }
+        let read = Plan::of(&self.world, plan);
+        let selected = |id: &InstanceId| self.selection.contains(id);
+        // The selected openings, which the presets and Flip change.
+        let chosen: Vec<Opening> = read
+            .as_ref()
+            .map(|r| {
+                r.openings
+                    .iter()
+                    .filter(|o| selected(&o.id))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        // The selected rooms, whose finishes and roof the panel switches.
+        let rooms: Vec<Room> = read
+            .as_ref()
+            .map(|r| {
+                r.rooms
+                    .iter()
+                    .filter(|o| selected(&o.id))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        // The roof the Roof step changes: the selected one, else the plan's
+        // first.
+        let roofs: Vec<Roof> = read.as_ref().map(|r| r.roofs.clone()).unwrap_or_default();
+        let roof = roofs
+            .iter()
+            .find(|r| selected(&r.id))
+            .or(roofs.first())
+            .cloned();
+        let step = self.follow_step(ui.ctx());
+        // A step shown with another step's tool still picked (from the
+        // list, or by selecting) goes back to Select, so the tool lit and
+        // the hint are always this step's.
+        if !step.tools().contains(&self.viewport.plan.tool) {
+            self.viewport.plan.tool = PlanTool::Select;
+        }
+        let mut asks = Asks::default();
+
+        self.panel_header(ui, plan, docked, &mut asks);
+        ui.add_space(2.0);
+        crate::widgets::divider(ui);
+        ui.add_space(4.0);
+        // Wide: the steps listed down the left, the step beside them.
+        // Narrow (a docked tab): the steps as chips over it.
+        let done: Vec<Step> = read
+            .as_ref()
+            .map(|r| Step::ALL.into_iter().filter(|s| s.has_any(r)).collect())
+            .unwrap_or_default();
+        if ui.available_width() >= STEP_LIST_WIDTH + 300.0 {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(STEP_LIST_WIDTH);
+                    step_list(ui, step, &done);
+                });
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    self.step_contents(ui, plan, step, &chosen, &rooms, roof.as_ref(), &mut asks);
+                });
+            });
+        } else {
+            ui.add_space(4.0);
+            step_chips(ui, step);
+            ui.add_space(8.0);
+            self.step_contents(ui, plan, step, &chosen, &rooms, roof.as_ref(), &mut asks);
+        }
+
+        // The drawing, under it all.
+        self.plan_drawing(ui, plan, docked);
+        self.do_panel_asks(plan, asks, &chosen, &rooms, roof.as_ref());
+    }
+
+    /// One step's tools, its options and the line on what to do next.
+    #[allow(clippy::too_many_arguments)]
+    fn step_contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        plan: InstanceId,
+        step: Step,
+        chosen: &[Opening],
+        rooms: &[Room],
+        roof: Option<&Roof>,
+        asks: &mut Asks,
+    ) {
+        let styles = (step == Step::Finishes).then(|| self.style_menu_state(ui.ctx(), plan));
+        let older_gutters = step == Step::Roof && !self.roofs_with_every_gutter(plan).is_empty();
+        ui.label(
+            egui::RichText::new(format!("{}. {}", step.number(), step.label()))
+                .strong()
+                .color(theme::palette(ui.ctx()).text_strong),
+        )
+        .tip(step.tip());
+
+        // The step's tools, and the cards that add what it's about.
+        let input = &mut self.viewport.plan;
+        ui.horizontal_wrapped(|ui| {
+            let (select, tools) = step.tools().split_at(1);
+            let mut tool_card = |ui: &mut egui::Ui, tool: PlanTool| {
+                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool)
+                    .tip(tool.hint())
+                    .clicked()
+                {
+                    input.stop();
+                    input.tool = tool;
+                }
+            };
+            // Select, then what the step adds, then its drawing tools.
+            tool_card(ui, select[0]);
+            match step {
+                Step::Stairs => {
+                    if super::plan_tool_icons::level_button(ui)
+                        .tip("A new floor plan on top of this one, with the same walls, rooms and windows to change. Stairs here cut a stairwell in its floors.")
+                        .clicked()
+                    {
+                        asks.level_above = true;
+                    }
+                }
+                Step::Roof => {
+                    let tip = if roof.is_some() {
+                        "Select the roof, to see its handles in the Scene view and its settings in Properties."
+                    } else {
+                        "A roof over the outside of this plan's walls, whatever their shape."
+                    };
+                    if super::plan_tool_icons::roof_button(ui, roof.is_some())
+                        .tip(tip)
+                        .clicked()
+                    {
+                        asks.roof_click = true;
+                    }
+                }
+                Step::Finishes => {
+                    let style_card = super::plan_tool_icons::style_button(ui);
+                    if let Some(styles) = &styles {
+                        egui::Popup::menu(&style_card).show(|ui| {
+                            if let Some(index) = super::style_pictures::style_menu(ui, styles) {
+                                asks.style = Some(index);
+                                ui.close();
+                            }
+                        });
+                    }
+                    style_card.tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
+                }
+                _ => {}
+            }
+            for &tool in tools {
+                tool_card(ui, tool);
+            }
+        });
+
+        // What to do next: the picked tool's how-to, or the step's.
+        let anything_selected = self.selection.iter().any(|&id| {
+            id != plan
+                && self
+                    .world
+                    .get(id)
+                    .is_some_and(|i| Step::of_class(i.class()).is_some())
+        });
+        let tool = self.viewport.plan.tool;
+        let hint = if tool == PlanTool::Select && step == Step::Walls && !rooms.is_empty() {
+            "Double-click the room in the drawing to name it, and drag its name there to move the label. Its walls' and floor's finishes are in step 6."
+        } else if tool == PlanTool::Select {
+            step.select_hint(anything_selected)
+        } else {
+            tool.hint()
+        };
+        hint_line(ui, hint);
+        // Your own presets, read again if their folder changed.
+        self.refresh_plan_presets();
+        let has_project = self.project.is_some();
+
+        // The options for the tool picked or for what's selected.
+        let input = &mut self.viewport.plan;
+        match step {
+            Step::Walls => {
+                if input.tool == PlanTool::Select && !rooms.is_empty() {
+                    options(
+                        ui,
+                        &selection_title(
+                            "Room",
+                            &rooms.iter().map(|r| r.id).collect::<Vec<_>>(),
+                            &self.world,
+                        ),
+                        |ui| {
+                            room_toggles(
+                                ui,
+                                rooms,
+                                asks,
+                                &[
+                                    (
+                                        "Ceiling",
+                                        "Ceiling",
+                                        "A ceiling under the walls' tops.",
+                                        |r: &Room| r.ceiling,
+                                    ),
+                                    (
+                                        "HasRoof",
+                                        "Roof Over It",
+                                        "A roof over the room. Off leaves it open to the sky: a courtyard, a walled yard or a garden.",
+                                        |r: &Room| r.has_roof,
+                                    ),
+                                ],
+                            );
+                            let moved = rooms.iter().any(|r| label_moved(&self.world, r.id));
+                            if moved
+                                && ui
+                                    .button(theme::with_icon(icons::CROSSHAIR, "Center Label"))
+                                    .tip("Put the room's name and area back in the middle of the room in the drawing.")
+                                    .clicked()
+                            {
+                                asks.center_labels = true;
+                            }
+                        },
+                    );
+                }
+                // A DXF drawing to trace the walls over.
+                self.underlay_section(ui, plan);
+            }
+            Step::Openings => {
+                if input.tool == PlanTool::Select
+                    && let Some(first) = chosen.first()
+                {
+                    let ids: Vec<InstanceId> = chosen.iter().map(|o| o.id).collect();
+                    options(
+                        ui,
+                        &selection_title(kind_name(first.kind), &ids, &self.world),
+                        |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                for (index, preset) in Preset::of_kind(first.kind) {
+                                    let on = chosen
+                                        .iter()
+                                        .filter(|o| o.kind == first.kind)
+                                        .all(|o| preset.matches(o));
+                                    if super::option_pictures::preset_button(ui, on, preset)
+                                        .tip("Build the selected openings this way.")
+                                        .clicked()
+                                    {
+                                        asks.change = Some(OpeningChange::Preset(index));
+                                    }
+                                }
+                            });
+                            let row = Row {
+                                presets: &self.plan_presets,
+                                world: &self.world,
+                                has_project,
+                            };
+                            saved_presets_row(
+                                ui,
+                                row,
+                                SavedKind::of_opening(first.kind),
+                                &ids,
+                                Some(first.id),
+                                &mut asks.saved,
+                            );
+                            ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .button(theme::with_icon(icons::ARROWS_DOWN_UP, "Flip"))
+                                .tip("Swap inside and outside: which way a door opens, which side a window's ledge is on.")
+                                .clicked()
+                            {
+                                asks.change = Some(OpeningChange::Flip);
+                            }
+                            if first.kind == OpeningKind::Door
+                                && ui
+                                    .button(theme::with_icon(icons::ARROWS_LEFT_RIGHT, "Swap Hinge"))
+                                    .tip("Hang a single door leaf on its other side.")
+                                    .clicked()
+                            {
+                                asks.change = Some(OpeningChange::SwapHinge);
+                            }
+                        });
+                            // Shaped tops: arches, circles and free shapes.
+                            self.opening_top_row(ui, chosen);
+                            // Architectural materials: the doors' leaves.
+                            self.door_material_row(ui, chosen);
+                        },
+                    );
+                } else if let Some(kind) = input.tool.opening() {
+                    options(
+                        ui,
+                        &format!("New {}", kind_name(kind).to_lowercase()),
+                        |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                            let saved = SavedKind::of_opening(kind);
+                            let own = self.plan_presets.picked_for_new(saved).is_some();
+                            for (index, preset) in Preset::of_kind(kind) {
+                                let on = !own && std::ptr::eq(input.preset(kind), preset);
+                                if super::option_pictures::preset_button(ui, on, preset)
+                                    .tip("Doors or windows put in a wall from now on are built this way.")
+                                    .clicked()
+                                {
+                                    input.pick_preset(kind, index);
+                                    asks.saved = Some(SavedAsk::ForNew { kind: saved, file: None });
+                                }
+                            }
+                        });
+                            let row = Row {
+                                presets: &self.plan_presets,
+                                world: &self.world,
+                                has_project,
+                            };
+                            saved_presets_row(
+                                ui,
+                                row,
+                                SavedKind::of_opening(kind),
+                                &[],
+                                None,
+                                &mut asks.saved,
+                            );
+                        },
+                    );
+                }
+            }
+            Step::Stairs => {
+                let own = self
+                    .plan_presets
+                    .picked_for_new(SavedKind::Stairs)
+                    .is_some();
+                if input.tool == PlanTool::Stairs {
+                    options(ui, "New stairs", |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for shape in StairShape::ALL {
+                                let (label, tip) = match shape {
+                                    StairShape::Straight => ("Straight", "One straight flight."),
+                                    StairShape::L => ("L-Shape", "Two flights at a quarter turn, a landing between them."),
+                                    StairShape::U => ("U-Shape", "Two flights side by side, turning back (a half turn) at a landing across both."),
+                                    StairShape::Spiral => ("Spiral", "Wedge treads winding round a pole."),
+                                };
+                                let on = !own && input.stair_shape == shape;
+                                if super::option_pictures::stair_button(ui, on, shape, label, input.stair_turn_left)
+                                    .tip(tip)
+                                    .clicked()
+                                {
+                                    input.stair_shape = shape;
+                                    asks.saved = Some(SavedAsk::ForNew { kind: SavedKind::Stairs, file: None });
+                                }
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
+                            for (left, label) in [(true, "Turn Left"), (false, "Turn Right")] {
+                                if ui
+                                    .selectable_label(input.stair_turn_left == left, label)
+                                    .tip("Which way L and U stairs turn, and a spiral winds, going up.")
+                                    .clicked()
+                                {
+                                    input.stair_turn_left = left;
+                                }
+                            }
+                            ui.separator();
+                            ui.checkbox(&mut input.stair_railings, "Railings")
+                                .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a stair's railing in Properties.");
+                        });
+                        let row = Row {
+                            presets: &self.plan_presets,
+                            world: &self.world,
+                            has_project,
+                        };
+                        saved_presets_row(ui, row, SavedKind::Stairs, &[], None, &mut asks.saved);
+                    });
+                } else if input.tool == PlanTool::Select {
+                    // Selected stairs: your presets build them, and Save
+                    // as Preset keeps the first.
+                    let stairs: Vec<InstanceId> = self
+                        .selection
+                        .iter()
+                        .copied()
+                        .filter(|&id| {
+                            self.world
+                                .get(id)
+                                .is_some_and(|i| i.class() == ClassName::PlanStair)
+                        })
+                        .collect();
+                    if let Some(&first) = stairs.first() {
+                        options(ui, &selection_title("Stairs", &stairs, &self.world), |ui| {
+                            let row = Row {
+                                presets: &self.plan_presets,
+                                world: &self.world,
+                                has_project,
+                            };
+                            saved_presets_row(
+                                ui,
+                                row,
+                                SavedKind::Stairs,
+                                &stairs,
+                                Some(first),
+                                &mut asks.saved,
+                            );
+                        });
+                    }
+                }
+            }
+            Step::Roof => {
+                if let Some(roof) = roof {
+                    let title = selection_title("Roof", &[roof.id], &self.world);
+                    options(ui, &title, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for shape in RoofShape::ALL {
+                                if super::option_pictures::roof_button(
+                                    ui,
+                                    roof.shape == shape,
+                                    shape,
+                                )
+                                .tip(roof_tip(shape))
+                                .clicked()
+                                {
+                                    asks.roof_shape = Some(shape);
+                                }
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
+                            asks.roof_covering =
+                                super::roof_coverings::covering_menu(ui, roof.covering);
+                        });
+                        asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        if older_gutters {
+                            asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
+                        }
+                    });
+                }
+                if input.tool == PlanTool::Select && !rooms.is_empty() {
+                    let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
+                    options(ui, &selection_title("Room", &ids, &self.world), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .button(theme::with_icon(icons::HOUSE_LINE, "Own Roof"))
+                                .tip("A roof of their own over the selected rooms, such as a lower wing's: it stands on their walls (lower those walls' Height for a lower roof), and the main roof leaves them out.")
+                                .clicked()
+                            {
+                                asks.own_roof = true;
+                            }
+                        });
+                    });
+                }
+            }
+            Step::Structure => {}
+            Step::Finishes => {
+                if input.tool == PlanTool::Select && !rooms.is_empty() {
+                    let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
+                    options(ui, &selection_title("Room", &ids, &self.world), |ui| {
+                        room_toggles(
+                            ui,
+                            rooms,
+                            asks,
+                            &[
+                                (
+                                    "PaintWalls",
+                                    "Paint Walls",
+                                    "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own color. Paint Surfaces brushes other materials over it.",
+                                    |r: &Room| r.paint.is_some(),
+                                ),
+                                (
+                                    "Baseboard",
+                                    "Baseboards",
+                                    "A trim along the walls' feet, round the doors, in the plan's TrimColor.",
+                                    |r: &Room| r.baseboard,
+                                ),
+                                (
+                                    "Crown",
+                                    "Crown",
+                                    "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.",
+                                    |r: &Room| r.crown,
+                                ),
+                            ],
+                        );
+                        asks.floor = self.floor_picker(ui, rooms);
+                    });
+                }
+                options(ui, "Wall finishes", |ui| self.wall_finish_row(ui, plan));
+                // Architectural materials: the plan's trims.
+                options(ui, "Trim", |ui| self.trim_material_row(ui, plan));
+                options(ui, "Your styles", |ui| {
+                    let row = Row {
+                        presets: &self.plan_presets,
+                        world: &self.world,
+                        has_project,
+                    };
+                    saved_presets_row(
+                        ui,
+                        row,
+                        SavedKind::Style,
+                        &[plan],
+                        Some(plan),
+                        &mut asks.saved,
+                    );
+                });
+            }
+        }
+    }
+
+    /// The panel's top line: its name and level, the view buttons and
+    /// Dock.
+    fn panel_header(&mut self, ui: &mut egui::Ui, plan: InstanceId, docked: bool, asks: &mut Asks) {
+        let level = self
+            .world
+            .get(plan)
+            .map(|i| i.name().to_owned())
+            .unwrap_or_default();
+        let to_review = self.clearances.as_ref().map(|cache| cache.to_review());
+        let code_checks = &mut self.overlays.clearances;
+        let input = &mut self.viewport.plan;
+        ui.horizontal_wrapped(|ui| {
+            let colors = theme::palette(ui.ctx());
+            ui.label(
+                egui::RichText::new(theme::with_icon(icons::BLUEPRINT, "Floor Plan"))
+                    .strong()
+                    .color(colors.text_strong),
+            );
+            if level != "Floor Plan" {
+                ui.label(egui::RichText::new(level).color(colors.text_weak))
+                    .tip("The level being edited. Select something on another level, or pick its tab over the drawing, to edit that one.");
+            }
+            ui.separator();
+            ui.label(theme::with_icon(icons::GRID_FOUR, "Grid"))
+                .tip("The units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
+            ui.add(
+                axcenity_editor_kit::lengths::drag(
+                    egui::DragValue::new(&mut input.grid)
+                        .range(0.0..=64.0)
+                        .speed(0.05)
+                        .custom_formatter(|v, _| grid_text(v))
+                        .custom_parser(|typed| {
+                            typed
+                                .trim()
+                                .trim_end_matches("units")
+                                .trim_end_matches("unit")
+                                .trim()
+                                .parse()
+                                .ok()
+                        }),
+                ),
+            )
+            .tip("The units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
+            if ui
+                .button(theme::with_icon(icons::EYE, "Top"))
+                .tip("Look straight down at the plan.")
+                .clicked()
+            {
+                asks.top_view = true;
+            }
+            super::plan_drawing::drawing_toggle(ui);
+            super::clearances::code_checks::toggle(ui, code_checks, to_review);
+            // Over the view it can be docked; as a tab it closes from its
+            // tab, which puts it back over the view.
+            if !docked
+                && ui
+                    .button(icons::SIDEBAR_SIMPLE)
+                    .tip("Dock this panel as a tab beside Properties, to move like any panel. Drag it by its edge to move it over the view.")
+                    .clicked()
+            {
+                asks.dock = true;
+            }
+        });
+    }
+
+    /// The step shown, following the tool picked (from the ribbon or a
+    /// shortcut) and a new selection to the step that edits it.
+    fn follow_step(&self, ctx: &egui::Context) -> Step {
+        let tool = self.viewport.plan.tool;
+        let now = (self.selected, tool);
+        let class = self
+            .selected
+            .and_then(|id| self.world.get(id))
+            .map(|i| i.class());
+        ctx.data_mut(|d| {
+            let state = d.get_temp_mut_or_default::<StepState>(step_id());
+            if state.seen != Some(now) {
+                let (was_selected, was_tool) = state.seen.unwrap_or((None, PlanTool::Select));
+                if tool != was_tool
+                    && let Some(step) = Step::of_tool(tool)
+                {
+                    state.step = step;
+                } else if self.selected != was_selected
+                    && let Some(step) = class.and_then(Step::of_class)
+                {
+                    // A room or wall keeps Finishes, where its finish is.
+                    let keeps = state.step == Step::Finishes
+                        && matches!(class, Some(ClassName::PlanRoom | ClassName::PlanWall));
+                    if !keeps {
+                        state.step = step;
+                    }
+                }
+                state.seen = Some(now);
+            }
+            state.step
+        })
+    }
+
+    /// Does what the panel's buttons asked for, after it's drawn.
+    fn do_panel_asks(
+        &mut self,
+        plan: InstanceId,
+        asks: Asks,
+        chosen: &[Opening],
+        rooms: &[Room],
+        roof: Option<&Roof>,
+    ) {
+        if asks.top_view {
+            self.look_down_at_plan(plan);
+        }
+        if asks.dock {
+            self.layout.open(Pane::FloorPlan);
+        }
+        if let Some(change) = asks.change {
+            self.change_openings(chosen, change);
+        }
+        if let Some(ask) = asks.saved {
+            self.do_saved_ask(ask);
+        }
+        if asks.level_above {
+            self.add_level_above(plan);
+        }
+        if let Some(index) = asks.style {
+            self.apply_plan_style(plan, &STYLES[index]);
+        }
+        if asks.roof_click {
+            self.viewport.plan.tool = PlanTool::Select;
+            match roof {
+                Some(roof) => self.select_from_viewport(Some(roof.id)),
+                None => self.add_plan_roof(plan),
+            }
+        }
+        if let Some((key, on)) = asks.finish {
+            self.switch_rooms(rooms, key, on);
+        }
+        if asks.center_labels {
+            self.center_room_labels(rooms);
+        }
+        if let Some(pick) = asks.floor {
+            self.set_room_floors(rooms, &pick);
+        }
+        if asks.own_roof {
+            self.give_rooms_a_roof(plan, rooms);
+        }
+        if let (Some(shape), Some(roof)) = (asks.roof_shape, roof) {
+            self.change_roof_shape(roof.id, shape);
+        }
+        if let (Some(covering), Some(roof)) = (asks.roof_covering, roof) {
+            self.change_roof_covering(roof.id, covering);
+        }
+        if asks.fewer_gutters {
+            self.use_fewer_gutters(plan);
+        }
+        if let (Some(choice), Some(roof)) = (asks.gutters, roof) {
+            self.choose_gutters(plan, roof.id, choice);
+        }
+    }
+}
+
+impl EditorApp {
+    /// The rooms' floor material: its name, and a Change button that opens
+    /// the material picker under it. Gives the material picked.
+    fn floor_picker(&mut self, ui: &mut egui::Ui, rooms: &[Room]) -> Option<PickedMaterial> {
+        let floor = |room: &Room| match &room.floor_variant {
+            Some(path) => PickedMaterial::File(path.clone()),
+            None => PickedMaterial::BuiltIn(room.floor_material),
+        };
+        let current = floor(&rooms[0]);
+        let same = rooms.iter().all(|room| floor(room) == current);
+        let open_id = floor_picker_id();
+        let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+        ui.horizontal(|ui| {
+            ui.label("Floor");
+            let name = if same {
+                current.name()
+            } else {
+                "Mixed".to_owned()
+            };
+            ui.label(egui::RichText::new(name).strong());
+            // The button keeps to the row's right end, clear of the
+            // material's name.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = if open { "Done" } else { "Change…" };
+                if ui
+                    .selectable_label(open, button)
+                    .tip("Pick what the floor is made of: a built-in material, one of the project's material files, or a new one from your own pictures.")
+                    .clicked()
+                {
+                    open = !open;
+                }
+            });
+        });
+        ui.data_mut(|d| d.insert_temp(open_id, open));
+        if !open {
+            return None;
+        }
+        self.material_picker(ui, "floor plan floors", same.then_some(&current), 300.0)
+    }
+
+    /// Gives `rooms` floors of `pick`, as one undo step. A material file
+    /// draws the floor white, since the file carries its colour; a built-in
+    /// material keeps the floor's colour.
+    pub(super) fn set_room_floors(&mut self, rooms: &[Room], pick: &PickedMaterial) {
+        let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
+            .iter()
+            .map(|room| {
+                let edits = match pick {
+                    PickedMaterial::File(path) => vec![
+                        Edit::Property("FloorMaterialVariant", Value::String(path.clone())),
+                        Edit::Property(
+                            "FloorColor",
+                            Value::Color3(axcenity_core::Color3::new(1.0, 1.0, 1.0)),
+                        ),
+                    ],
+                    PickedMaterial::BuiltIn(material) => vec![
+                        Edit::Property("FloorMaterial", Value::Material(*material)),
+                        Edit::Property("FloorMaterialVariant", Value::String(String::new())),
+                    ],
+                };
+                (room.id, edits)
+            })
+            .collect();
+        if edits.is_empty() {
+            return;
+        }
+        let label = format!(
+            "{} Floor of {}",
+            pick.name(),
+            rooms_name(&self.world, rooms)
+        );
+        self.change_many(Field::Property("FloorMaterial"), label, edits);
+        self.history.seal();
+        self.generate_frame();
+    }
+
+    /// Puts the labels of `rooms` back in their middles, as one undo step.
+    fn center_room_labels(&mut self, rooms: &[Room]) {
+        let middle = Value::Vector2(axcenity_core::Vector2::new(0.0, 0.0));
+        let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
+            .iter()
+            .filter(|room| label_moved(&self.world, room.id))
+            .map(|room| (room.id, vec![Edit::Property("LabelOffset", middle.clone())]))
+            .collect();
+        if edits.is_empty() {
+            return;
+        }
+        let label = if edits.len() == 1 {
+            "Put Label in the Middle".to_owned()
+        } else {
+            format!("Put {} Labels in the Middle", edits.len())
+        };
+        self.change_many(Field::Property("LabelOffset"), label, edits);
+        self.history.seal();
+    }
+}
+
+/// Where the panel keeps whether the floor picker is open.
+fn floor_picker_id() -> egui::Id {
+    egui::Id::new("floor plan floor picker open")
+}
+
+/// Opens the floor picker, as its Change button does.
+#[cfg(test)]
+pub(super) fn open_floor_picker(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(floor_picker_id(), true));
+}
+
+/// What an undo step calls `rooms`: the room's name, or "3 Rooms".
+fn rooms_name(world: &World, rooms: &[Room]) -> String {
+    match rooms {
+        [room] => world
+            .get(room.id)
+            .map_or_else(|| "Room".to_owned(), |i| i.name().to_owned()),
+        _ => format!("{} Rooms", rooms.len()),
+    }
+}
+
+/// The grid's size as its box shows it: "1 unit", "0.5 units", or in the
+/// length unit chosen ("0.35 m").
+fn grid_text(units: f64) -> String {
+    use axcenity_core::units::LengthUnit;
+    let text = axcenity_editor_kit::lengths::text(units);
+    match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units if units == 1.0 => "1 unit".to_owned(),
+        LengthUnit::Units => format!("{text} units"),
+        _ => text,
+    }
+}
+
+/// How wide the list of steps is, beside the step.
+const STEP_LIST_WIDTH: f32 = 172.0;
+
+/// The steps down the side: a number in a circle and the step's name,
+/// the shown one lit, a tick on each the plan has something from.
+fn step_list(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
+    let colors = theme::palette(ui.ctx());
+    for step in Step::ALL {
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(STEP_LIST_WIDTH, 28.0), egui::Sense::click());
+        let on = step == shown;
+        let painter = ui.painter();
+        if on {
+            painter.rect_filled(rect, 6.0, colors.accent_soft);
+            painter.rect_stroke(
+                rect,
+                6.0,
+                egui::Stroke::new(1.0, colors.accent),
+                egui::StrokeKind::Inside,
+            );
+        } else if response.hovered() {
+            painter.rect_filled(rect, 6.0, colors.control_hover);
+        }
+        let circle = egui::pos2(rect.min.x + 14.0, rect.center().y);
+        let (fill, ink) = if on {
+            (colors.accent_solid, colors.on_accent)
+        } else {
+            (colors.control, colors.text)
+        };
+        painter.circle_filled(circle, 9.0, fill);
+        painter.circle_stroke(circle, 9.0, egui::Stroke::new(1.0, colors.border));
+        painter.text(
+            circle,
+            egui::Align2::CENTER_CENTER,
+            step.number().to_string(),
+            egui::FontId::proportional(theme::type_scale::SMALL),
+            ink,
+        );
+        painter.text(
+            egui::pos2(rect.min.x + 30.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            step.label(),
+            egui::FontId::proportional(theme::type_scale::BODY),
+            if on { colors.text_strong } else { colors.text },
+        );
+        if done.contains(&step) {
+            painter.text(
+                egui::pos2(rect.max.x - 8.0, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                icons::CHECK,
+                egui::FontId::proportional(theme::type_scale::SMALL),
+                if on {
+                    colors.text_strong
+                } else {
+                    colors.accent_text
+                },
+            );
+        }
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if response.tip(step.list_tip()).clicked() {
+            show_step(ui.ctx(), step);
+        }
+    }
+}
+
+/// The steps across the top for a narrow panel: a chip each with its
+/// number and icon (its name on hover, and over the step below), the shown
+/// one lit.
+fn step_chips(ui: &mut egui::Ui, shown: Step) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for step in Step::ALL {
+            let label = format!("{} {}", step.number(), step.icon());
+            if crate::widgets::chip(ui, &label, step == shown)
+                .tip(format!(
+                    "{}. {}: {}",
+                    step.number(),
+                    step.label(),
+                    step.list_tip()
+                ))
+                .clicked()
+            {
+                show_step(ui.ctx(), step);
+            }
+        }
+    });
+}
+
+/// One line on what to do next, with a bulb.
+fn hint_line(ui: &mut egui::Ui, hint: &str) {
+    ui.horizontal(|ui| {
+        let colors = theme::palette(ui.ctx());
+        ui.label(egui::RichText::new(icons::LIGHTBULB).color(colors.text_weak));
+        ui.add(egui::Label::new(egui::RichText::new(hint).small().color(colors.text_weak)).wrap());
+    });
+}
+
+/// A box of options under a title, such as "Room: Kitchen" or "New door".
+fn options(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let colors = theme::palette(ui.ctx());
+    ui.add_space(4.0);
+    egui::Frame::new()
+        .fill(colors.surface)
+        .stroke(egui::Stroke::new(1.0, colors.border))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::same(6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                egui::RichText::new(title)
+                    .size(theme::type_scale::SMALL)
+                    .strong()
+                    .color(colors.text_secondary),
+            );
+            add(ui);
+        });
+}
+
+/// "Room: Kitchen", or "3 rooms" when several are selected.
+fn selection_title(kind: &str, ids: &[InstanceId], world: &World) -> String {
+    match ids {
+        [one] => match world.get(*one).map(|i| i.name()) {
+            Some(name) if !name.is_empty() && name != kind => format!("{kind}: {name}"),
+            _ => kind.to_owned(),
+        },
+        many => format!("{} {}s", many.len(), kind.to_lowercase()),
+    }
+}
+
+/// On/off switches for the selected rooms: each lit when every room has
+/// it, a click sets it on them all.
+#[allow(clippy::type_complexity)]
+fn room_toggles(
+    ui: &mut egui::Ui,
+    rooms: &[Room],
+    asks: &mut Asks,
+    toggles: &[(&'static str, &str, &str, fn(&Room) -> bool)],
+) {
+    ui.horizontal_wrapped(|ui| {
+        for &(key, label, tip, on) in toggles {
+            let on = rooms.iter().all(on);
+            if toggle_pill(ui, label, on).tip(tip).clicked() {
+                asks.finish = Some((key, !on));
+            }
+        }
+    });
+}
+
+/// A switch for a room's finish or part, as a boxed button: a tick and
+/// lit while it's on, plain with an outline while it's off, so it reads as
+/// something to click either way.
+fn toggle_pill(ui: &mut egui::Ui, label: &str, on: bool) -> egui::Response {
+    let colors = theme::palette(ui.ctx());
+    let text = if on {
+        format!("{} {label}", icons::CHECK)
+    } else {
+        label.to_owned()
+    };
+    let galley = ui.painter().layout_no_wrap(
+        text,
+        egui::FontId::proportional(theme::type_scale::BODY),
+        egui::Color32::PLACEHOLDER,
+    );
+    let size = egui::vec2(galley.size().x + 18.0, 24.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
+    let hovered = response.hovered();
+    let (fill, stroke, ink) = match (on, hovered) {
+        (true, _) => (colors.accent_soft, colors.accent, colors.accent_text),
+        (false, true) => (colors.control_hover, colors.border, colors.text_strong),
+        (false, false) => (colors.control, colors.border, colors.text),
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 6.0, fill);
+    painter.rect_stroke(
+        rect,
+        6.0,
+        egui::Stroke::new(1.0, stroke),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(rect.center() - galley.size() / 2.0, galley, ink);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Whether a room's label has been moved off its middle.
+fn label_moved(world: &World, room: InstanceId) -> bool {
+    matches!(
+        world.get(room).and_then(|i| i.property("LabelOffset")),
+        Some(Value::Vector2(v)) if v.x != 0.0 || v.y != 0.0
+    )
+}
+
+fn kind_name(kind: OpeningKind) -> &'static str {
+    match kind {
+        OpeningKind::Door => "Door",
+        OpeningKind::Window => "Window",
+        OpeningKind::Opening => "Opening",
+    }
+}
+
+fn roof_tip(shape: RoofShape) -> &'static str {
+    match shape {
+        RoofShape::Flat => "One slab over the walls.",
+        RoofShape::Shed => "One slope, rising from the longest wall.",
+        RoofShape::Gable => "Slopes meeting at a ridge, with the short ends walled up.",
+        RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
+        RoofShape::Gambrel => {
+            "A barn roof: a gable whose slopes bend, steep below and shallow above. Lower pitch and Break height set the bend."
+        }
+        RoofShape::Mansard => {
+            "A hip roof whose slopes bend: steep sides (room for an attic storey) under a shallow top. Lower pitch and Break height set the bend."
+        }
+        RoofShape::Saltbox => {
+            "A gable with its ridge two sevenths of the way back: a short steep front and a long shallow back over the longest wall."
+        }
+        RoofShape::DutchGable => {
+            "A hip roof with a small gable on top at each short end. Break height sets where the gables start."
+        }
+        RoofShape::ClippedGable => {
+            "A gable whose ends' tops are cut back by small hips. Break height sets where the hips start."
+        }
+        RoofShape::Pyramid => "Every wall sloping in to one point over the middle.",
+    }
+}

@@ -912,3 +912,67 @@ fn a_stiff_ball_socket_holds_its_arm_at_its_target_orientation() {
         );
     }
 }
+
+/// An anchored capsule lying along X (a ragdoll's chest, 4 long and 2
+/// thick), and a capsule arm 3 long ball-socketed inside the end of it,
+/// at x 1.8, held out level along +X. Returns the world, the socket and
+/// the arm.
+fn arm_in_a_shoulder() -> (World, InstanceId, InstanceId) {
+    let mut world = World::new();
+    let capsule = |world: &mut World, at: Vector3, size: Vector3, anchored: bool| {
+        let id = part(world, at, size, anchored);
+        set(
+            world,
+            id,
+            "Shape",
+            Value::PartType(axcenity_core::PartType::Capsule),
+        );
+        id
+    };
+    let chest = capsule(&mut world, v(0.0, 20.0, 0.0), v(4.0, 2.0, 2.0), true);
+    let arm = capsule(&mut world, v(3.3, 20.0, 0.0), v(3.0, 0.6, 0.6), false);
+    let a0 = attachment(&mut world, chest, v(1.8, 0.0, 0.0), v(0.0, 0.0, 0.0));
+    let a1 = attachment(&mut world, arm, v(-1.5, 0.0, 0.0), v(0.0, 0.0, 0.0));
+    let socket = constraint(&mut world, ClassName::BallSocketConstraint, a0, a1);
+    (world, socket, arm)
+}
+
+/// How far (degrees) past hanging straight down toward the chest the arm
+/// swings in `seconds`, at most, and where it is at the end.
+fn swing_in(world: &mut World, arm: InstanceId, seconds: f64) -> (f32, f32) {
+    let mut physics = Physics::new();
+    let (mut most, mut now) = (f32::MIN, 0.0);
+    for _ in 0..(seconds * 60.0) as u32 {
+        run(&mut physics, world, 1.0 / 60.0);
+        let at = vector(world, arm, "Position");
+        now = (1.8 - at.x).atan2(20.0 - at.y).to_degrees();
+        most = most.max(now);
+    }
+    (most, now)
+}
+
+#[test]
+fn a_ball_socket_with_collide_beyond_keeps_its_arm_out_of_the_body_it_hangs_from() {
+    // Joined parts don't collide: released level, the arm swings down and
+    // on up through the chest, nearly level the other way.
+    let (mut world, _, arm) = arm_in_a_shoulder();
+    let (through, _) = swing_in(&mut world, arm, 1.0);
+    assert!(through > 75.0, "it swings through the chest: {through}°");
+
+    // Colliding beyond 1.1 (where an arm hanging straight down just clears
+    // the chest), it stops against the chest a little past hanging.
+    let (mut world, socket, arm) = arm_in_a_shoulder();
+    number(&mut world, socket, "CollideBeyond", 1.1);
+    let (stopped, _) = swing_in(&mut world, arm, 1.0);
+    assert!(stopped < 15.0, "it stops at the chest: {stopped}°");
+
+    // Near the joint it still doesn't collide: its top, inside the chest's
+    // end, isn't pushed out, so damped it comes to hang straight down.
+    let (mut world, socket, arm) = arm_in_a_shoulder();
+    number(&mut world, socket, "CollideBeyond", 1.1);
+    number(&mut world, socket, "AngularDamping", 2000.0);
+    let (_, hanging) = swing_in(&mut world, arm, 6.0);
+    assert!(hanging.abs() < 3.0, "it hangs straight down: {hanging}°");
+    let at = vector(&world, arm, "Position");
+    assert!((at.x - 1.8).abs() < 0.05, "from the joint: {at:?}");
+}

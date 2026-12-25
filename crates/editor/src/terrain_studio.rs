@@ -32,6 +32,7 @@ mod tool_settings;
 mod water;
 pub(crate) mod world_presets;
 
+use axcenity_editor_kit::numeric;
 use axcenity_locale::{tr, tr_args, tr_key};
 use layers::*;
 
@@ -56,6 +57,7 @@ use crate::widgets::{self, Role};
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
 pub use grass::GrassPreset;
+pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;

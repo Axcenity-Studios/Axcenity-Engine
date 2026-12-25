@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Cross street": "Querstraße",
+    "Fluorescent yellow-green": "Fluoreszierendes Gelbgrün",
+    "Plaque": "Zusatzschild",
+    "Plaque text": "Zusatzschild-Text",
+    "Points": "Zeigt nach",
+    "Post": "Pfosten",
+    "Sign": "Schild"
+  },
+  "es": {
+    "Cross street": "Calle transversal",
+    "Fluorescent yellow-green": "Amarillo verdoso fluorescente",
+    "Plaque": "Placa",
+    "Plaque text": "Texto de la placa",
+    "Points": "Apunta a",
+    "Post": "Poste",
+    "Sign": "Señal"
+  },
+  "fr": {
+    "Cross street": "Rue transversale",
+    "Fluorescent yellow-green": "Jaune-vert fluorescent",
+    "Plaque": "Panonceau",
+    "Plaque text": "Texte du panonceau",
+    "Points": "Pointe vers",
+    "Post": "Poteau",
+    "Sign": "Panneau"
+  },
+  "it": {
+    "Cross street": "Via trasversale",
+    "Fluorescent yellow-green": "Giallo-verde fluorescente",
+    "Plaque": "Pannello integrativo",
+    "Plaque text": "Testo del pannello",
+    "Points": "Punta verso",
+    "Post": "Palo",
+    "Sign": "Cartello"
+  },
+  "ja": {
+    "Cross street": "交差する通り",
+    "Fluorescent yellow-green": "蛍光黄緑",
+    "Plaque": "補助標識",
+    "Plaque text": "補助標識の文字",
+    "Points": "向き",
+    "Post": "支柱",
+    "Sign": "標識"
+  },
+  "ko": {
+    "Cross street": "교차 도로",
+    "Fluorescent yellow-green": "형광 황록색",
+    "Plaque": "보조 표지",
+    "Plaque text": "보조 표지 문구",
+    "Points": "방향",
+    "Post": "기둥",
+    "Sign": "표지판"
+  },
+  "pl": {
+    "Cross street": "Ulica poprzeczna",
+    "Fluorescent yellow-green": "Fluorescencyjny żółtozielony",
+    "Plaque": "Tabliczka",
+    "Plaque text": "Tekst tabliczki",
+    "Points": "Wskazuje",
+    "Post": "Słupek",
+    "Sign": "Znak"
+  },
+  "pt-BR": {
+    "Cross street": "Rua transversal",
+    "Fluorescent yellow-green": "Amarelo-esverdeado fluorescente",
+    "Plaque": "Placa complementar",
+    "Plaque text": "Texto da placa complementar",
+    "Points": "Aponta para",
+    "Post": "Poste",
+    "Sign": "Placa"
+  },
+  "ru": {
+    "Cross street": "Поперечная улица",
+    "Fluorescent yellow-green": "Флуоресцентный жёлто-зелёный",
+    "Plaque": "Табличка",
+    "Plaque text": "Текст таблички",
+    "Points": "Направление",
+    "Post": "Стойка",
+    "Sign": "Знак"
+  },
+  "tr": {
+    "Cross street": "Kesişen sokak",
+    "Fluorescent yellow-green": "Floresan sarı-yeşil",
+    "Plaque": "Ek levha",
+    "Plaque text": "Ek levha metni",
+    "Points": "Yönü",
+    "Post": "Direk",
+    "Sign": "Levha"
+  },
+  "zh-Hans": {
+    "Cross street": "交叉街道",
+    "Fluorescent yellow-green": "荧光黄绿色",
+    "Plaque": "辅助标志",
+    "Plaque text": "辅助标志文字",
+    "Points": "指向",
+    "Post": "立柱",
+    "Sign": "标志"
+  }
+}

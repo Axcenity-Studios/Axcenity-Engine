@@ -113,6 +113,11 @@ const CAP_COVER: f32 = 0.7;
 /// How thick a plinth's cap is, and how far it stands out all round, as
 /// shares of the plinth's width.
 const PLINTH_CAP: (f32, f32) = (0.14, 0.1);
+/// Units a plinth's foot goes on down into the slope under it.
+const FOOT_SINK: f32 = 0.01;
+/// Units a plinth's saddle reaches on past the ridge cap's edge down the
+/// slope, and stands over the cap's top.
+const SADDLE: (f32, f32) = (0.06, 0.03);
 
 /// Units the shortest a gable accent may be across.
 const SMALLEST: f32 = 0.2;
@@ -192,13 +197,18 @@ pub(super) fn gable_accent_blocks(out: &mut Vec<Block>, plan: &Plan, roof: &Roof
     }
 }
 
-/// The plinth (`FinialBase`) and its cap (`FinialCap`) for a finial at
-/// `center`, `size` big, on `peak`: square, `PLINTH_SHARE` of the finial
-/// wide but narrower than the ridge cap it sits on (`CAP_COVER`), standing
-/// `PLINTH_RISE` of its width over the roof's top and clear over the
-/// cap's crown, its foot down in both slopes; its front no farther out
-/// than the accent's (`front`), but for its cap's lip. Also gives the
-/// height of its cap's top, where the finial stands.
+/// The plinth for a finial at `center`, `size` big, on `peak`, and the
+/// height of its cap's top, where the finial stands. Square across,
+/// `PLINTH_SHARE` of the finial wide but narrower than the ridge cap it
+/// sits on (`CAP_COVER`), standing `PLINTH_RISE` of its width over the
+/// roof's top and clear over the cap's crown; its front out to the
+/// accent's (`front`), over the rake boards. Its body (`FinialBase`) stands
+/// on the roof's top at the ridge and a wedge each side (`FinialFoot`)
+/// carries it down to the boards' top along the slope, so its foot follows
+/// the pitch: square underneath, its corners stood clear of the boards'
+/// peak, which showed as a dark triangle under each from the front. Over a
+/// ridge cap, a saddle (`FinialSaddle`) down each slope covers the cap's
+/// end. A slim cap (`FinialCap`) stands out round its top.
 fn plinth(
     plan: &Plan,
     roof: &Roof,
@@ -207,7 +217,7 @@ fn plinth(
     rotation: Quat,
     center: Vec3,
     size: Vec3,
-) -> ([Block; 2], f32) {
+) -> (Vec<Block>, f32) {
     let cos = peak.pitch.cos().max(0.05);
     // The ridge cap under it: how far out from the ridge it reaches, level,
     // and how high its crown stands over the roof's top.
@@ -223,23 +233,22 @@ fn plinth(
         side = side.min(reach * 2.0 * CAP_COVER);
     }
     let top = over_rake(peak.apex.y, peak.pitch, roof.fascia, roof.thickness);
-    let foot = top - side / 2.0 * peak.pitch.tan().min(6.0) - 0.02;
     let crown = cap.map_or(0.0, |(_, stand)| stand);
     let high = top + (side * PLINTH_RISE).max(crown + side * PLINTH_CAP.0 + 0.03);
+    // From the accent's front back past the finial's middle.
     let out_of = rotation * Vec3::NEG_Z;
     let ahead = (front - center).dot(out_of).max(0.0);
-    let forward = (side / 2.0).min(ahead);
-    let depth = forward + side / 2.0;
-    let middle = center + out_of * (forward - side / 2.0) / 2.0;
+    let depth = ahead + side / 2.0;
+    let middle = center + out_of * (ahead - side / 2.0) / 2.0;
     let look = part(Material::Plastic, plan.settings.trim_color, 0.0);
     let (thick, lip) = (side * PLINTH_CAP.0, side * PLINTH_CAP.1);
     let body_top = high - thick;
-    let blocks = [
+    let mut blocks = vec![
         Block {
             name: "FinialBase",
-            center: Vec3::new(middle.x, (foot + body_top) / 2.0, middle.z),
+            center: Vec3::new(middle.x, (top + body_top) / 2.0, middle.z),
             rotation,
-            size: Vec3::new(side, body_top - foot, depth),
+            size: Vec3::new(side, body_top - top, depth),
             look: look.clone(),
         },
         Block {
@@ -247,10 +256,55 @@ fn plinth(
             center: Vec3::new(middle.x, body_top + thick / 2.0, middle.z),
             rotation,
             size: Vec3::new(side + lip * 2.0, thick, depth + lip * 2.0),
-            look,
+            look: look.clone(),
         },
     ];
+    // Each foot: a right triangle across, its square corner under the
+    // body's outer edge, its long side on the slope (a hair into it, so no
+    // line of light shows between them).
+    let fall = side / 2.0 * peak.pitch.tan().min(6.0) + FOOT_SINK;
+    let wedge = look.as_wedge();
+    for out in [-1.0, 1.0] {
+        let outward = rotation * Vec3::X * out;
+        blocks.push(Block {
+            name: "FinialFoot",
+            center: Vec3::new(middle.x, top - fall / 2.0, middle.z) + outward * side / 4.0,
+            rotation: foot_turn(outward),
+            size: Vec3::new(depth, fall, side / 2.0),
+            look: wedge.clone(),
+        });
+    }
+    // Over the ridge cap's end, a saddle each side (`FinialSaddle`): a
+    // plate down the slope, past the cap's edge and over its top, so its
+    // end doesn't show past the narrow body as a dark wing either side
+    // (head-on, on a steep roof).
+    if let Some((reach, stand)) = cap {
+        let length = reach / cos + SADDLE.0;
+        let thick = stand * cos + SADDLE.1;
+        let ridge = Vec3::new(middle.x, top, middle.z);
+        for out in [-1.0, 1.0] {
+            let outward = rotation * Vec3::X * out;
+            let down = outward * cos - Vec3::Y * peak.pitch.sin();
+            let normal = outward * peak.pitch.sin() + Vec3::Y * cos;
+            blocks.push(Block {
+                name: "FinialSaddle",
+                center: ridge + down * length / 2.0 + normal * (thick / 2.0 - FOOT_SINK),
+                rotation: Quat::from_mat3(&glam::Mat3::from_cols(down, normal, down.cross(normal))),
+                size: Vec3::new(length, thick, depth),
+                look: look.clone(),
+            });
+        }
+    }
     (blocks, high)
+}
+
+/// How a plinth's foot on the side `outward` is turned: a wedge stands
+/// tall at its back (+Z) and slopes down to its front, so turned over (its
+/// Y down) with its back outward, it's full height at the plinth's outer
+/// edge and nothing at the ridge underneath, its slope falling outward.
+fn foot_turn(outward: Vec3) -> Quat {
+    let (y, z) = (Vec3::NEG_Y, outward);
+    Quat::from_mat3(&glam::Mat3::from_cols(y.cross(z), y, z))
 }
 
 /// The height of the rake boards' underside where they meet at a peak
@@ -274,6 +328,23 @@ fn rake_drop(pitch: f32, fascia: bool, thickness: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plinths_foot_is_full_height_outside_and_slopes_down_from_the_ridge() {
+        let outward = Vec3::X;
+        let turn = foot_turn(outward);
+        // Half sizes: 1 high, 1 across.
+        let at = |y: f32, z: f32| turn * Vec3::new(0.0, y, z);
+        // The wedge's missing corner (top front) is under the ridge, low.
+        assert!((at(1.0, -1.0) - Vec3::new(-1.0, -1.0, 0.0)).length() < 1e-5);
+        // Its tall back edge is the outer side, top to bottom.
+        assert!((at(-1.0, 1.0) - Vec3::new(1.0, 1.0, 0.0)).length() < 1e-5);
+        assert!((at(1.0, 1.0) - Vec3::new(1.0, -1.0, 0.0)).length() < 1e-5);
+        // And its front bottom edge is the top at the ridge.
+        assert!((at(-1.0, -1.0) - Vec3::new(-1.0, 1.0, 0.0)).length() < 1e-5);
+        // Turned, not mirrored.
+        assert!((glam::Mat3::from_quat(turn).determinant() - 1.0).abs() < 1e-5);
+    }
 
     #[test]
     fn under_the_rake_is_the_boards_depth_down_at_the_peak_measured_upright() {

@@ -51,7 +51,8 @@ struct Maps {
     aging: vec4<f32>,
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
-    // then unused.
+    // a wire's radius in units (`wire_spread`; 0 for anything else), then
+    // how retroreflective it is (lighting.wgsl's `retroreflection`).
     levels: vec4<f32>,
 }
 
@@ -108,10 +109,42 @@ const NO_FOLIAGE: vec4<f32> = vec4<f32>(1.0, -1.0, 1.0, -1.0);
 // table (`corner_ledge`). Must match `LEDGES` in renderer/foliage.rs.
 const LEDGE_CORNERS: u32 = 4294967293u;
 
+// `skin.y` of an item at rest whose corners' lowness (where water gathers,
+// `corner_lows`) is in the table, a word a corner; and of one with both its
+// ledge widths and its lowness, two words a corner, the ledge's first. Must
+// match `LOWS` and `LEDGES_AND_LOWS` in renderer/foliage.rs.
+const LOW_CORNERS: u32 = 4294967292u;
+const LEDGE_LOW_CORNERS: u32 = 4294967291u;
+
 // Whether an instance's `skin` has it at rest: not posed (0), or at rest
 // with its corners' data in the table.
 fn at_rest(skin: vec2<u32>) -> bool {
-    return skin.y == 0u || skin.y == FOLIAGE_CORNERS || skin.y == LEDGE_CORNERS;
+    return skin.y == 0u || skin.y == FOLIAGE_CORNERS || skin.y == LEDGE_CORNERS
+        || skin.y == LOW_CORNERS || skin.y == LEDGE_LOW_CORNERS;
+}
+
+// Whether an instance's corners have their ledge widths in the table.
+fn has_ledges(skin: vec2<u32>) -> bool {
+    return skin.y == LEDGE_CORNERS || skin.y == LEDGE_LOW_CORNERS;
+}
+
+// Corner `index`'s ledge word, for an instance that `has_ledges`.
+fn ledge_word(index: u32, skin: vec2<u32>) -> u32 {
+    return foliage_corners[skin.x + index * select(1u, 2u, skin.y == LEDGE_LOW_CORNERS)];
+}
+
+// Where water gathers at corner `index` (renderer/foliage.rs's
+// `lowness_words`, from a road's own marks): how low it lies (x: 0 on the
+// crown to 1 at a curb's foot or round a manhole) and how worn by wheels
+// it is (y), or below 0 for an item without the data.
+fn corner_lows(index: u32, skin: vec2<u32>) -> vec2<f32> {
+    if skin.y == LOW_CORNERS {
+        return unpack4x8unorm(foliage_corners[skin.x + index]).xy;
+    }
+    if skin.y == LEDGE_LOW_CORNERS {
+        return unpack4x8unorm(foliage_corners[skin.x + index * 2u + 1u]).xy;
+    }
+    return vec2<f32>(-1.0);
 }
 
 // How near straight up an item's own up has to be for its ledges to be the
@@ -127,10 +160,10 @@ const UPRIGHT: f32 = 0.97;
 // 1, the top code as wide as can be.
 const LEDGE_OCTAVES: f32 = 20.0;
 fn corner_ledge(index: u32, skin: vec2<u32>) -> vec4<f32> {
-    if skin.y != LEDGE_CORNERS {
+    if !has_ledges(skin) {
         return vec4<f32>(65504.0, 65504.0, 0.0, 0.0);
     }
-    let word = foliage_corners[skin.x + index];
+    let word = ledge_word(index, skin);
     let codes = vec2<f32>(f32(word & 255u), f32((word >> 8u) & 255u));
     let wide = select(exp2(codes / 254.0 * LEDGE_OCTAVES - LEDGE_OCTAVES * 0.5),
         vec2<f32>(65504.0), codes > vec2<f32>(254.5));
@@ -144,10 +177,10 @@ fn corner_ledge(index: u32, skin: vec2<u32>) -> vec4<f32> {
 // rounded over (or an item without the data).
 const LEDGE_INWARD_MOST: f32 = 0.3;
 fn corner_inward(index: u32, skin: vec2<u32>) -> f32 {
-    if skin.y != LEDGE_CORNERS {
+    if !has_ledges(skin) {
         return -1.0;
     }
-    let code = foliage_corners[skin.x + index] >> 28u;
+    let code = ledge_word(index, skin) >> 28u;
     return select(f32(code) / 14.0 * LEDGE_INWARD_MOST, -1.0, code == 15u);
 }
 
@@ -347,8 +380,10 @@ struct VertexOut {
     // lets light through as cloth does, not as a leaf.
     @location(12) @interpolate(flat) hangs: f32,
     // A plant's baked data (`corner_foliage`): how open it is to the sky,
-    // and its shade mask (below 0 for an item without the data).
-    @location(13) foliage: vec2<f32>,
+    // and its shade mask (below 0 for an item without the data); and where
+    // water gathers on a road (zw, `corner_lows`: how low, how worn; below
+    // 0 without the data).
+    @location(13) foliage: vec4<f32>,
     // How high the top of the snow lying on the item stands over this
     // point, in units (`item_vertex`): its slab's side is `rise` of it (x).
     // And how its top leans out where it's rounded over its ledge's edge
@@ -377,6 +412,9 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     var world_position = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz,
         instance.sway, foliage), 1.0);
     let world_normal = normal_matrix * posed.normal;
+    // A wire's tube far away: spread to a pixel, faded below (`wire_spread`).
+    let wire = wire_spread(world_position.xyz, world_normal, instance.skin);
+    world_position = vec4<f32>(wire.xyz, 1.0);
 
     var out: VertexOut;
     // Painted Interior or Exterior, the item takes the weather so
@@ -393,7 +431,8 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     out.slab = vec3<f32>(0.0);
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
         && instance.surface.z <= 0.0 && !moves && at_rest(instance.skin)
-        && item_role(instance.sway.w) != ROLE_DECAL && !is_strand_corner(vertex.tangent.w) {
+        && item_role(instance.sway.w) != ROLE_DECAL && !is_strand_corner(vertex.tangent.w)
+        && maps.levels.y <= 0.0 {
         let facing = world_normal / max(length(world_normal), 1e-6);
         // No taller than the item is narrow: snow on a picket or a post top
         // stands about as high as the top is wide, not as deep as on a
@@ -418,7 +457,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // tilted item's ledges don't lie up, so its corners keep the item's
         // own limit.
         let upright = normalize(instance.model_1.xyz).y > UPRIGHT;
-        let off_ledges = instance.skin.y == LEDGE_CORNERS && upright && on.x > 65000.0;
+        let off_ledges = has_ledges(instance.skin) && upright && on.x > 65000.0;
         let room = min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y), SNOW_LEDGE_ROOM * narrow);
         out.rise = select(min(snow_cap(world_position.xyz, facing.y), room), 0.0, off_ledges);
         // How high the slab's top stands here, as a level corner here
@@ -472,10 +511,10 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         fallen_leaf(foliage.w));
     out.world_position = world_position.xyz;
     out.normal = world_normal;
-    out.foliage = foliage.xw;
+    out.foliage = vec4<f32>(foliage.xw, corner_lows(vertex.index, instance.skin));
     out.base_color = instance.base_color;
     out.emissive = instance.emissive_fade.xyz;
-    out.fade = instance.emissive_fade.w;
+    out.fade = wire_faded(instance.emissive_fade.w, wire.w);
     out.role = floor(instance.sway.w);
     out.item_middle = instance.model_3.xyz;
     out.item_half_size = 0.5 * vec3<f32>(length(instance.model_0.xyz),
@@ -497,8 +536,16 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     // A direction along the surface, so it stretches with the shape: the
     // way the placed texture's U runs, so a turned or mirrored normal map
     // still tips the surface the way its picture shows.
+    // A hairstyle's mesh under its locks marks how much darker it's drawn
+    // in its tangent's `w` (hair.wgsl's `under_layer`): its handedness is
+    // the sign alone, and the darkness goes on in `rise` (below 0, no snow).
+    let under = under_layer(vertex.tangent.w);
+    let handed = select(vertex.tangent.w, sign(vertex.tangent.w), under > 0.0);
     out.tangent = placed_tangent((model * vec4<f32>(posed.tangent, 0.0)).xyz,
-        (model * vec4<f32>(cross(posed.normal, posed.tangent), 0.0)).xyz, vertex.tangent.w);
+        (model * vec4<f32>(cross(posed.normal, posed.tangent), 0.0)).xyz, handed);
+    if under > 0.0 {
+        out.rise = under_rise(under);
+    }
     if is_strand_corner(vertex.tangent.w) {
         // A hair strand's corner, spread across it (hair.wgsl's
         // `strand_spread`): it carries the way the strand runs, and in
@@ -510,15 +557,62 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // Drawn a little nearer, over the hairstyle's own mesh.
         out.clip_position = frame.view_proj
             * vec4<f32>(strand_lifted(world_position.xyz, frame.camera_position.xyz), 1.0);
-        let spread = strand_spread(out.clip_position, along,
-            parts.x * length(instance.model_1.xyz), sign(vertex.tangent.w), frame.view_proj,
-            1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
+        let width = strand_seen_width(parts.x * length(instance.model_1.xyz),
+            (model * vec4<f32>(posed.normal, 0.0)).xyz,
+            frame.camera_position.xyz - world_position.xyz);
+        let spread = strand_spread(out.clip_position, along, width, sign(vertex.tangent.w),
+            frame.view_proj, 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
         out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
         out.tangent = vec4<f32>(along, STRAND_MARK);
         out.slab = vec3<f32>(parts.y, spread.z, strand_value(vertex.uv));
-        out.rise = 0.0;
+        out.rise = strand_rise(sign(vertex.tangent.w));
     }
     return out;
+}
+
+// A wire's tube (`Material::wire_radius`, `maps.levels.y` its radius in
+// units) is never drawn thinner than this many pixels across: thinner, its
+// triangles fall between pixels' middles and it breaks into dots.
+const WIRE_LEAST_PIXELS: f32 = 1.0;
+// Below this share of a pixel a wire covers, it isn't drawn at all.
+const WIRE_GONE: f32 = 0.04;
+
+// A corner `world` of a wire's tube, whose normal there (`normal`) points
+// out from its middle: moved out so the tube is at least
+// `WIRE_LEAST_PIXELS` across on screen (xyz), and the share of that the
+// wire really covers (w: 1 where it's wide enough, and for anything that
+// isn't a wire). A wire is drawn with the see-through items (not in the
+// prepass); the shadow pass and the moving items' motion pass, which have
+// no material, leave it as it is: a far wire's shadow is a hair thinner.
+fn wire_spread(world: vec3<f32>, normal: vec3<f32>, skin: vec2<u32>) -> vec4<f32> {
+    let radius = maps.levels.y;
+    if radius <= 0.0 || !at_rest(skin) {
+        return vec4<f32>(world, 1.0);
+    }
+    let out = normalize_or_zero(normal);
+    let middle = world - out * radius;
+    // Pixels a unit across at the middle's depth (`strand_spread`'s way).
+    let depth = abs((frame.view_proj * vec4<f32>(middle, 1.0)).w);
+    let pixels = 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6));
+    let scale = length(vec3<f32>(frame.view_proj[0].y, frame.view_proj[1].y,
+        frame.view_proj[2].y));
+    let real = 2.0 * radius * scale * 0.5 * pixels.y / max(depth, 1e-6);
+    if real >= WIRE_LEAST_PIXELS {
+        return vec4<f32>(world, 1.0);
+    }
+    return vec4<f32>(middle + out * radius * WIRE_LEAST_PIXELS / max(real, 1e-9),
+        real / WIRE_LEAST_PIXELS);
+}
+
+// An item's fade for a corner of a wire spread to `cover` of a pixel's
+// share (`wire_spread`): how much of it is drawn, which `main_pixel`
+// blends it by (none below `WIRE_GONE`). Anything else keeps its own.
+fn wire_faded(fade: f32, cover: f32) -> f32 {
+    if cover >= 1.0 {
+        return fade;
+    }
+    let shown = select(fade, 2.0 - fade, fade > 1.0);
+    return select(shown * cover, 0.0, cover < WIRE_GONE);
 }
 
 // The tangent (`xyz`, and its handedness in `w`) of the texture as the
@@ -1103,9 +1197,22 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // lighter than the next strand.
     // Its normal map isn't read (what it holds at the root is a card's).
     let strand = is_strand_pixel(in);
-    shaded.opacity = select(shaded.opacity, in.base_color.a * in.slab.y, strand);
+    shaded.opacity = select(shaded.opacity, strand_opacity(in), strand);
     shaded.normal = select(shaded.normal, normalize(in.normal) * facing, strand);
     shaded.base_color *= select(1.0, 1.0 + STRAND_SHADE_SPREAD * (in.slab.z - 0.5), strand);
+    // A lock darkens toward its edges, and the mesh under the locks is
+    // drawn darker, so neighbouring locks part with shadow between them.
+    shaded.base_color *= select(under_layer_shade(in), lock_edge_shade(in), strand);
+    // The mesh under the strands keeps less of the white highlight.
+    let under_locks = !strand && under_layer_shade(in) < 1.0;
+    hair_gloss = select(1.0, HAIR_UNDER_GLOSS, under_locks);
+    hair_rough = select(1.0, LOCK_ROUGHER, strand && in.slab.y > 0.999);
+    // It takes less of the sun, the locks over it a little more.
+    hair_sun = select(select(1.0, HAIR_UNDER_SUN, under_locks),
+        select(1.0, HAIR_LOCK_SUN, in.slab.y > 0.999), strand);
+    // Its strand lines, for `hair_surface` (in uniform control flow: they
+    // take the pixel's derivatives).
+    lock_line = select(vec2<f32>(1.0, 0.5), lock_fibres(in), strand);
     return shaded;
 }
 
@@ -1216,12 +1323,18 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     // off, any cut-out's: `cut_threshold`).
     let blur = cut_out_blur(in.uv);
     let cut = cut_threshold(in, in.surface.z, data_texel.g, blur);
-    if shaded.opacity < cut || dithered_out(in.fade, in.clip_position.xy)
-        || sectioned_out(drawn.world_position) {
+    // A wire is drawn with the see-through items, blended by how much of
+    // its pixel it covers far away (`wire_faded`, in its fade) instead of
+    // dithered: TAA keeps a dithered line a pixel wide dotted.
+    let wire = see_through && maps.levels.y > 0.0;
+    if shaded.opacity < cut || (!wire && dithered_out(in.fade, in.clip_position.xy))
+        || (wire && in.fade <= 0.0) || sectioned_out(drawn.world_position) {
         discard;
     }
-    return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint,
-        see_through);
+    let lit = lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel,
+        footprint, see_through);
+    // Blended premultiplied: the whole colour scales with the coverage.
+    return select(lit, lit * min(in.fade, 1.0), wire);
 }
 
 // How bright a section's fill is, as a share of the light falling on the
@@ -1395,7 +1508,7 @@ fn cut_out_opacity(in: VertexOut) -> f32 {
     let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
     return select(in.base_color.a * mix(texel.a, opacity_map, maps.settings.w),
-        in.base_color.a * in.slab.y, is_strand_pixel(in));
+        strand_opacity(in), is_strand_pixel(in));
 }
 
 // Draws a cut-out surface's depth before the scene is lit, with one sample
@@ -1449,6 +1562,8 @@ fn lit_pixel(
     footprint: SkinFootprint,
     see_through: bool,
 ) -> vec4<f32> {
+    // Where a road says water gathers on it, for the weather below.
+    weather_lows = in.foliage.zw;
     let metalness = clamp(shaded.metalness, 0.0, 1.0);
     // Perfectly smooth surfaces make the highlight infinitely small, so keep a minimum.
     let roughness = clamp(shaded.roughness, 0.04, 1.0);
@@ -1516,6 +1631,9 @@ fn lit_pixel(
         }
         // Its clear coat, if any (`clear_coat_uniform`).
         clear_coat = maps.toon.xw;
+        // How brightly it shines back at lamps by the eye
+        // (`retroreflection_uniform`).
+        retroreflection = maps.levels.z;
         // A tree's bark greys where its mask says it's weathered.
         var base_color = shaded.base_color;
         if foliage {
@@ -2088,6 +2206,7 @@ fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
         discard;
     }
     // As the weather leaves it: wet, it's smoother, and rain rings it.
+    weather_lows = in.foliage.zw;
     let weather = weathered_prepass(in.world_position, normalize(in.normal) * facing,
         shaded.roughness);
     var normal = prepass_normal(weather.normal);
@@ -2172,12 +2291,14 @@ fn previous_corner(index: u32, skin: vec2<u32>, rest: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>,
-    @location(13) tangent: vec4<f32>, instance: MotionIn) -> MotionOut {
+    @location(1) normal: vec3<f32>, @location(13) tangent: vec4<f32>, instance: MotionIn)
+    -> MotionOut {
     let model = mat4x4<f32>(instance.model_0, instance.model_1, instance.model_2, instance.model_3);
     let previous = mat4x4<f32>(instance.previous_0, instance.previous_1, instance.previous_2,
         instance.previous_3);
-    // Placed as `item_vertex` places it, so the depth matches the prepass's.
-    let posed = pose_corner(index, instance.skin, position, vec3<f32>(0.0), tangent.xyz);
+    // Placed as `item_vertex` places it, so the depth matches the prepass's
+    // (the normal narrows a lock seen edge on, `strand_seen_width`).
+    let posed = pose_corner(index, instance.skin, position, normal, tangent.xyz);
     let foliage = corner_foliage(index, instance.skin);
     let world = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz, instance.sway,
         foliage), 1.0);
@@ -2199,9 +2320,11 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
         // the strand's middle's).
         out.clip_position = frame.view_proj
             * vec4<f32>(strand_lifted(world.xyz, frame.camera_position.xyz), 1.0);
+        let width = strand_seen_width(strand_parts(tangent.w).x * length(instance.model_1.xyz),
+            (model * vec4<f32>(posed.normal, 0.0)).xyz, frame.camera_position.xyz - world.xyz);
         let spread = strand_spread(out.clip_position, (model * vec4<f32>(posed.tangent, 0.0)).xyz,
-            strand_parts(tangent.w).x * length(instance.model_1.xyz), sign(tangent.w),
-            frame.view_proj, 1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
+            width, sign(tangent.w), frame.view_proj,
+            1.0 / max(frame.ambient_occlusion.zw, vec2<f32>(1e-6)));
         out.clip_position = vec4<f32>(out.clip_position.xy + spread.xy, out.clip_position.zw);
     }
     out.now = motion_view.view_proj * world;

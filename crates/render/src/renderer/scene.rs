@@ -262,8 +262,12 @@ impl ScenePipeline {
         let auto_exposure = capabilities
             .compute_shaders
             .then(|| auto_exposure::AutoExposureMeter::new(&device));
-        let mut terrain =
-            terrain::TerrainPass::new(&device, &frame_layout, texture_bytes.clone(), samples);
+        let mut terrain = terrain::TerrainPass::new(
+            (&device, &queue),
+            &frame_layout,
+            texture_bytes.clone(),
+            samples,
+        );
         terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
         let sprites = sprites::SpritePass::new(&device, &white_texture.srgb, samples);
         let grid_pass = grid::GridPass::new(&device, samples);
@@ -3268,7 +3272,7 @@ impl ScenePipeline {
         let commands = encoder.finish();
         counts.command_buffers = commands.len() as u32;
         cpu.lap(CpuSection::Encode);
-        let submitted = self.queue.submit(commands);
+        let submitted = crate::gpu_lock::submit(&self.queue, commands);
         if let Some(latency) = &mut self.latency {
             latency.submitted(&self.queue);
         }
@@ -4382,6 +4386,14 @@ impl ScenePipeline {
         for &shader in &uses.surface_shaders {
             self.prepare_surface_shader(shader);
         }
+        // The ground under each terrain's grass, before its chunks bind it.
+        self.terrain.grass.prepare(
+            (&self.device, &self.queue),
+            &list.grass,
+            self.graphics.grass_detail.reach(),
+            list.season.uniform(list.weather.snow),
+            frame,
+        );
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
                 for weights in &surface.weights {
@@ -4659,6 +4671,12 @@ impl ScenePipeline {
         }
     }
 
+    /// The automatic exposure it last drew with (a multiplier), once it
+    /// has metered the scene; `None` while the world's exposure is fixed.
+    pub(super) fn auto_exposure_now(&self) -> Option<f32> {
+        self.auto_exposure.as_ref()?.current()
+    }
+
     /// How many background uploads are still on their way.
     pub(super) fn pending_uploads(&self) -> usize {
         self.uploader
@@ -4930,40 +4948,43 @@ fn scene_pipelines(
         whole,
         whole_double,
         capped,
-    ] = gpu::in_parallel([
-        &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
-        &|| pipeline(false, false),
-        &|| pipeline(true, false),
-        &|| pipeline(false, true),
-        &|| pipeline(true, true),
-        &|| {
-            create_pipeline(
-                device,
-                &shader,
-                ("vs_outline", "fs_outline"),
-                &layouts,
-                (HDR_FORMAT, samples),
-                (false, true),
-            )
-        },
-        &|| prefill(depth_fill, false, DepthUse::Fill),
-        &|| prefill(depth_fill, true, DepthUse::Fill),
-        &|| prefill("fs_prefilled", false, DepthUse::Filled),
-        &|| prefill("fs_prefilled", true, DepthUse::Filled),
-        &|| prefill("fs_prefilled", false, DepthUse::Plain),
-        &|| prefill("fs_prefilled", true, DepthUse::Plain),
-        // Drawn from both sides, so the cut shows the back faces inside.
-        &|| {
-            create_pipeline(
-                device,
-                &shader,
-                ("vs_main", "fs_capped"),
-                &layouts,
-                (HDR_FORMAT, samples),
-                (false, true),
-            )
-        },
-    ]);
+    ] = gpu::in_parallel(
+        gpu::is_software(device),
+        [
+            &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
+            &|| pipeline(false, false),
+            &|| pipeline(true, false),
+            &|| pipeline(false, true),
+            &|| pipeline(true, true),
+            &|| {
+                create_pipeline(
+                    device,
+                    &shader,
+                    ("vs_outline", "fs_outline"),
+                    &layouts,
+                    (HDR_FORMAT, samples),
+                    (false, true),
+                )
+            },
+            &|| prefill(depth_fill, false, DepthUse::Fill),
+            &|| prefill(depth_fill, true, DepthUse::Fill),
+            &|| prefill("fs_prefilled", false, DepthUse::Filled),
+            &|| prefill("fs_prefilled", true, DepthUse::Filled),
+            &|| prefill("fs_prefilled", false, DepthUse::Plain),
+            &|| prefill("fs_prefilled", true, DepthUse::Plain),
+            // Drawn from both sides, so the cut shows the back faces inside.
+            &|| {
+                create_pipeline(
+                    device,
+                    &shader,
+                    ("vs_main", "fs_capped"),
+                    &layouts,
+                    (HDR_FORMAT, samples),
+                    (false, true),
+                )
+            },
+        ],
+    );
     (
         sky,
         ItemPipelines {

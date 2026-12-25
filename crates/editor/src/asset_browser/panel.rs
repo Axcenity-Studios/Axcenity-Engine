@@ -443,6 +443,9 @@ impl AssetBrowser {
             ItemMenu::NewVariant { path } => {
                 return Some(BrowserAction::NewVariant { path });
             }
+            ItemMenu::FitsFace { path, fits } => {
+                return Some(BrowserAction::PrefabFits { path, fits });
+            }
             ItemMenu::Duplicate { path } => {
                 return Some(BrowserAction::DuplicatePrefab { path });
             }
@@ -548,6 +551,34 @@ impl AssetBrowser {
             return Some(ItemMenu::Global {
                 path: path.to_owned(),
                 global,
+            });
+        }
+        None
+    }
+
+    /// A prefab tile's **Fits the face it's dropped on** checkbox (tool
+    /// comparison stage 7b; `app/fit_to_face.rs`).
+    fn fits_face_checkbox(&self, ui: &mut egui::Ui, path: &str) -> Option<ItemMenu> {
+        let text = self
+            .folder
+            .as_ref()
+            .and_then(|folder| std::fs::read_to_string(folder.join(path)).ok())?;
+        let mut fits = crate::app::prefab_fits(&text);
+        let response = ui
+            .checkbox(
+                &mut fits,
+                theme::with_icon(icons::FRAME_CORNERS, tr("Fits the face it's dropped on")),
+            )
+            .on_hover_text(tr(
+                "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it \
+                 turns flat against the face and takes its width and height (its Width, \
+                 Height or Depth parameters when it has them), centred on it.",
+            ));
+        if response.changed() {
+            ui.close();
+            return Some(ItemMenu::FitsFace {
+                path: path.to_owned(),
+                fits,
             });
         }
         None
@@ -764,45 +795,56 @@ impl AssetBrowser {
     }
 
     /// When materials' maps lie loose in the project (a download's
-    /// `_diff`, `_nor_gl`… side by side), a row offering to put each
-    /// material's maps in a folder of their own, one tile each.
+    /// `_diff`, `_nor_gl`… side by side), a row offering to move each
+    /// material's maps into a folder of their own, one tile each; and when
+    /// an earlier Organize moved maps the project still looks for in their
+    /// old place, a row offering to put them back. Both buttons ask first,
+    /// listing what moves where.
     fn organize_row(&mut self, ui: &mut egui::Ui, can_edit: bool) -> Option<BrowserAction> {
-        if self.loose_packs == 0 || self.folder.is_none() {
-            return None;
-        }
-        let palette = theme::palette(ui.ctx());
+        self.folder.as_ref()?;
         let mut action = None;
-        responsive::toolbar(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let text = match self.loose_packs {
-                1 => tr("1 material has loose texture maps.").to_owned(),
-                n => tr_args("{n} materials have loose texture maps.", &[("n", &n)]),
+        if self.put_back > 0 {
+            let text = match self.put_back {
+                1 => tr("1 texture map was moved into a folder, but the project still looks for it in its old place.")
+                    .to_owned(),
+                n => tr_args(
+                    "{n} texture maps were moved into folders, but the project still looks for them in their old place.",
+                    &[("n", &n)],
+                ),
             };
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(theme::with_icon(icons::FOLDER_SIMPLE, &text))
-                        .color(palette.text_secondary),
-                )
-                .wrap(),
+            let hover = tr(
+                "Shows which files go back where before anything moves. Each goes back to \
+                 where the project looks for it, with its asset ID. One undo step.",
             );
-            if ui
-                .add_enabled(
-                    can_edit,
-                    widgets::button(widgets::Role::Secondary, None, tr("Organize"), &palette)
-                        .min_size(egui::vec2(0.0, 22.0)),
-                )
-                .on_hover_text(tr(
-                    "Put each material's maps in a folder of their own with a texture set, so \
-                     each shows here as one tile. Everything that uses them is pointed at the \
-                     new places, and their asset IDs stay. One undo step.",
-                ))
-                .on_disabled_hover_text(tr("Press Stop to organize assets."))
-                .clicked()
-            {
+            if map_row(ui, icons::WARNING, &text, tr("Put Back…"), hover, can_edit) {
+                action = Some(BrowserAction::PutBackTextureMaps);
+            }
+        }
+        if self.loose_packs > 0 {
+            let text = match self.loose_packs {
+                1 => tr("1 material has its texture maps loose, beside other files.").to_owned(),
+                n => tr_args(
+                    "{n} materials have their texture maps loose, beside other files.",
+                    &[("n", &n)],
+                ),
+            };
+            let hover = tr(
+                "Shows which files would move where before anything moves. Each material's \
+                 maps go into a folder of their own with a texture set, so it shows here as \
+                 one tile. Everything that uses them is changed to match, the saved world \
+                 file too. One undo step.",
+            );
+            if map_row(
+                ui,
+                icons::FOLDER_SIMPLE,
+                &text,
+                tr("Move into Folders…"),
+                hover,
+                can_edit,
+            ) {
                 action = Some(BrowserAction::OrganizeTexturePacks);
             }
-        });
-        ui.add_space(4.0);
+        }
         action
     }
 
@@ -1262,6 +1304,16 @@ impl AssetBrowser {
             None
         };
         let in_3d = look::in_3d(entry.kind);
+        // A 3D asset whose picture couldn't be drawn says why.
+        let broken = (in_3d && thumbnail.is_none() && ui.is_rect_visible(rect))
+            .then(|| self.picture_failed(entry))
+            .flatten();
+        if let Some(why) = &broken {
+            hover.push_str(&tr_args(
+                "\nIts picture couldn't be drawn: {why}",
+                &[("why", why)],
+            ));
+        }
         // Space over a 3D tile opens it in Quick Look (and closes it again).
         if in_3d
             && response.hovered()
@@ -1276,8 +1328,10 @@ impl AssetBrowser {
         let live = in_3d && !self.look.quick_open();
         let response = match (&thumbnail, self.render_state.clone(), self.look_at(entry)) {
             (_, Some(render_state), Some(shown)) if live => {
+                let fit = self.pictures.fit(&shown.root, &shown.path);
                 let look = &mut self.look;
                 response.on_hover_ui(|ui| {
+                    look.set_fit(fit);
                     look.show(ui.ctx(), &render_state, &shown);
                     if look.ready_to_draw() {
                         look.hover_view(ui, &render_state);
@@ -1333,6 +1387,9 @@ impl AssetBrowser {
         self.paint_picture(ui, picture, entry, thumbnail.as_ref());
         if global {
             global_badge(ui, picture);
+        }
+        if broken.is_some() {
+            broken_badge(ui, picture);
         }
         if !list {
             kind_badge(ui, picture, entry.kind);
@@ -1611,6 +1668,9 @@ impl AssetBrowser {
                         menu = Some(ItemMenu::NewVariant { path: path.clone() });
                         ui.close();
                     }
+                    if let Some(chosen) = self.fits_face_checkbox(ui, &path) {
+                        menu = Some(chosen);
+                    }
                 }
                 if let Some(chosen) = delete_button(ui, &name, &deletable) {
                     menu = Some(chosen);
@@ -1812,4 +1872,38 @@ fn source_tab(
         },
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// One row of the texture map rows: its words and a button that asks
+/// first. True when the button was clicked.
+fn map_row(
+    ui: &mut egui::Ui,
+    icon: &str,
+    text: &str,
+    button: &str,
+    hover: &str,
+    can_edit: bool,
+) -> bool {
+    let palette = theme::palette(ui.ctx());
+    let mut clicked = false;
+    responsive::toolbar(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(theme::with_icon(icon, text)).color(palette.text_secondary),
+            )
+            .wrap(),
+        );
+        clicked = ui
+            .add_enabled(
+                can_edit,
+                widgets::button(widgets::Role::Secondary, None, button, &palette)
+                    .min_size(egui::vec2(0.0, 22.0)),
+            )
+            .on_hover_text(hover)
+            .on_disabled_hover_text(tr("Press Stop to move assets."))
+            .clicked();
+    });
+    ui.add_space(4.0);
+    clicked
 }

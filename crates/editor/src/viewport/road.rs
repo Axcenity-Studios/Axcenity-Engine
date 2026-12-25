@@ -1,8 +1,12 @@
 //! The Draw Road tool in the Scene View (`docs/architecture/splines.md`,
-//! Drawing roads): click points on the ground and press Enter (or
-//! double-click the last one) for a road, path or trail through them. The
-//! app makes the Spline, its points and the TerrainPath, and shapes the
-//! ground under it, as one undo step (`app/roads.rs`).
+//! Drawing roads): click points on the ground for a road, path or trail
+//! through them. With the Roads panel's Lay as you go (on by default)
+//! each leg is laid as soon as its end is clicked, and drawing carries on
+//! from there until a click on another road joins it, a double-click,
+//! Enter or Escape; with it off, the whole road is laid on Enter (or a
+//! double-click on the last point). The app makes the Spline, its points
+//! and the TerrainPath, and shapes the ground under it, each leg one undo
+//! step (`app/roads.rs`).
 //!
 //! Like the Angular tool, each turn snaps to whole steps of the Rotate
 //! snap (15° unless it's set otherwise; the first leg's heading snaps
@@ -144,10 +148,16 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
 /// What the Draw Road tool did this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RoadAction {
-    /// A road through these points (two or more), in the world.
+    /// A road through these points (two or more), in the world: the last
+    /// of it, when it was laid as it was drawn.
     Finish(Vec<Vec3>),
+    /// Laying as it's drawn: the road so far (two or more points), laid
+    /// now, with more to come.
+    Lay(Vec<Vec3>),
     /// A grid of streets: a ring round it and the streets across it.
     Grid(Vec<road_draw::Street>),
+    /// A roundabout's ring through these points, round to the first again.
+    Roundabout(Vec<Vec3>),
     /// Escape with nothing drawn: put the tool away.
     Stop,
 }
@@ -162,6 +172,9 @@ pub struct RoadDrawing<'a> {
     /// About how far apart a grid's streets are (units).
     pub block: f32,
     pub roads: &'a [NearbyRoad],
+    /// Lay each leg (or curve stretch) as soon as it's clicked, carrying
+    /// on from its end, rather than all of it on Enter.
+    pub lay_as_you_go: bool,
 }
 
 /// Units between the points a curve stretch is laid through.
@@ -213,7 +226,12 @@ impl RoadToolInput {
         if let Some((point, kind)) = road_draw::snap_to_roads(at, drawing.roads, drawing.snaps) {
             return (point, Some(kind));
         }
-        if free || matches!(drawing.mode, DrawMode::Free | DrawMode::Grid) {
+        if free
+            || matches!(
+                drawing.mode,
+                DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout
+            )
+        {
             return (at, None);
         }
         // A curve's heading is its bend's.
@@ -270,7 +288,7 @@ impl RoadToolInput {
                 }
                 None
             }
-            (DrawMode::Free | DrawMode::Grid, _) => None,
+            (DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout, _) => None,
         }
     }
 
@@ -338,10 +356,19 @@ impl RoadToolInput {
             if self.points.is_empty() {
                 return Some(RoadAction::Stop);
             }
+            // What's laid stays: Escape only stops drawing more of it.
+            let laid = drawing.lay_as_you_go
+                && matches!(self.mode, DrawMode::Line | DrawMode::Curve)
+                && self.points.len() >= 2;
+            let points = std::mem::take(&mut self.points);
             self.stop();
             self.mode = drawing.mode;
+            if laid {
+                return Some(RoadAction::Finish(points));
+            }
             return None;
         }
+        let had = self.points.len();
         if back && self.bend.take().is_none() {
             self.points.pop();
         }
@@ -420,6 +447,32 @@ impl RoadToolInput {
                 // A grid is finished by its second corner.
                 finish = false;
             }
+            DrawMode::Roundabout => {
+                if response.clicked()
+                    && !alt
+                    && let Some(at) = self.hover
+                {
+                    match self.points.first().copied() {
+                        None => self.points.push(at),
+                        Some(middle) => {
+                            let ring: Vec<Vec3> = road_draw::roundabout_ring(
+                                middle,
+                                at,
+                                drawing.limits.width / 2.0,
+                                RING_STEP,
+                            )
+                            .into_iter()
+                            .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y))
+                            .collect();
+                            self.stop();
+                            self.mode = drawing.mode;
+                            return Some(RoadAction::Roundabout(ring));
+                        }
+                    }
+                }
+                // A roundabout is finished by its second click.
+                finish = false;
+            }
             DrawMode::Line | DrawMode::Curve => {
                 if response.clicked()
                     && !alt
@@ -453,6 +506,15 @@ impl RoadToolInput {
                 }
                 if response.double_clicked() && !alt {
                     finish = true;
+                }
+                // Laying as it's drawn: each leg goes down when it's
+                // clicked, and one ending on a road joins it and finishes.
+                if drawing.lay_as_you_go && !finish && self.points.len() > had.max(1) {
+                    if matches!(self.snapped, Some(Snapped::End | Snapped::Road)) {
+                        finish = true;
+                    } else {
+                        return Some(RoadAction::Lay(self.points.clone()));
+                    }
                 }
             }
         }
@@ -541,6 +603,10 @@ pub fn paint(
         paint_grid(painter, screen, input, drawing);
         return;
     }
+    if input.mode == DrawMode::Roundabout {
+        paint_roundabout(painter, screen, input, drawing);
+        return;
+    }
     let mut line: Vec<Vec3> = input.points.clone();
     if let Some(hover) = input.hover {
         match (input.bend, input.points.last()) {
@@ -603,6 +669,52 @@ pub fn paint(
     };
     let text = card_text(input, last, hover);
     paint_card(painter, at, text, input.blocked.is_some());
+}
+
+/// A roundabout's ring from its middle out to the mouse: its line and its
+/// edges, and a card with how far across it is.
+fn paint_roundabout(
+    painter: &egui::Painter,
+    screen: &Screen,
+    input: &RoadToolInput,
+    drawing: &RoadDrawing,
+) {
+    let Some(hover) = input.hover else {
+        return;
+    };
+    let Some(&middle) = input.points.first() else {
+        if let Some(at) = screen.point(hover) {
+            painter.circle_stroke(at, 6.0, Stroke::new(2.0, LINE_COLOR));
+        }
+        return;
+    };
+    let half = drawing.limits.width / 2.0;
+    let y = middle.y.max(hover.y) + 0.2;
+    let circle = |radius: f32| -> Option<Vec<egui::Pos2>> {
+        let mut ring = road_draw::roundabout_ring(middle, middle + Vec3::X * radius, 0.0, 4.0);
+        ring.push(ring[0]);
+        ring.iter()
+            .map(|p| screen.point(Vec3::new(p.x, y, p.z)))
+            .collect()
+    };
+    let radius = road_draw::roundabout_radius(middle, hover, half);
+    if let Some(line) = circle(radius) {
+        painter.add(egui::Shape::line(line, Stroke::new(3.0, LINE_COLOR)));
+    }
+    for edge in [radius - half, radius + half] {
+        if let Some(line) = circle(edge) {
+            painter.add(egui::Shape::line(line, Stroke::new(1.0, EDGE_COLOR)));
+        }
+    }
+    if let Some(at) = screen.point(middle) {
+        painter.circle_stroke(at, 4.0, Stroke::new(1.5, LINE_COLOR));
+    }
+    let Some(at) = screen.point(middle + Vec3::new(0.0, y - middle.y, 0.0)) else {
+        return;
+    };
+    let across = axcenity_editor_kit::lengths::text(f64::from(2.0 * (radius + half)));
+    let text = axcenity_locale::tr_args("Roundabout, {across} across", &[("across", &across)]);
+    paint_card(painter, at, text, false);
 }
 
 /// A grid's outline and streets from its first corner to the mouse.

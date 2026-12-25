@@ -8,8 +8,10 @@
 //! ([`elevation::shape`](crate::elevation)):
 //!
 //! - a **span**, where a bridge stands more than
-//!   [`BRIDGE_CLEAR`](crate::elevation::BRIDGE_CLEAR) over the ground,
-//!   which Apply leaves alone: the deck and what holds it up, with an
+//!   [`BRIDGE_CLEAR`](crate::elevation::BRIDGE_CLEAR) over the ground
+//!   along a run that reaches [`BRIDGE_RISE`](crate::elevation::BRIDGE_RISE)
+//!   somewhere and is [`SHORTEST_SPAN`](crate::elevation::SHORTEST_SPAN)
+//!   long, which Apply leaves alone: the deck and what holds it up, with an
 //!   abutment at each end where the ramp's fill stops;
 //! - a **bore**, where a tunnel is more than
 //!   [`TUNNEL_COVER`](crate::elevation::TUNNEL_COVER) under it: the
@@ -29,8 +31,9 @@ mod shapes;
 mod tunnels;
 
 use axcenity_core::spline::Elevation;
-use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
-use glam::{DVec2, DVec3};
+use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
+use axcenity_terrain::Placement;
+use glam::{DVec2, DVec3, Vec3};
 
 use crate::elevation::{BRIDGE_CLEAR, Held, TUNNEL_COVER};
 use crate::paths::{PathSettings, SURFACE_RISE};
@@ -212,14 +215,31 @@ pub(crate) fn stretches(
     if held.iter().all(Held::on_ground) {
         return Vec::new();
     }
-    let parts: Vec<Option<Part>> = line
+    let under: Vec<Option<f64>> = line.iter().map(|p| ground(DVec2::new(p.x, p.z))).collect();
+    let mut parts: Vec<Option<Part>> = line
         .iter()
         .enumerate()
         .map(|(i, &p)| {
             let held = held.get(i).copied().unwrap_or_default();
-            part_of(held, p, ground(DVec2::new(p.x, p.z)))
+            part_of(held, p, under[i])
         })
         .collect();
+    // Only a run high and long enough is a span, as Apply leaves it
+    // (`elevation::spans`); the rest stands on the fill Apply lays.
+    let bridged: Vec<bool> = parts.iter().map(|&p| p == Some(Part::Span)).collect();
+    let kept = crate::elevation::spans(
+        &line.iter().map(|p| p.as_vec3()).collect::<Vec<_>>(),
+        &under
+            .iter()
+            .map(|g| g.map(|g| g as f32))
+            .collect::<Vec<_>>(),
+        &bridged,
+    );
+    for (i, part) in parts.iter_mut().enumerate() {
+        if bridged[i] && !kept[i] {
+            *part = Some(Part::Fill);
+        }
+    }
     let mut out = Vec::new();
     let mut i = 0;
     while i < parts.len() {
@@ -333,6 +353,42 @@ pub(crate) fn pieces(
     Ok(out)
 }
 
+/// Holes `data`'s cells (placed by `placement`) in the mouth of each of
+/// `path`'s tunnels along `line` (held up by `held`), as Apply does: see
+/// `tunnels::hole_mouths`. The ground is read as it is under any holes,
+/// so the bores are the ones the road's pieces find. Returns how many
+/// cells it holed.
+pub(crate) fn hole_portals(
+    data: &mut TerrainData,
+    placement: &Placement,
+    path: &PathSettings,
+    line: &[Vec3],
+    held: &[Held],
+) -> usize {
+    if line.len() < 2
+        || !held
+            .iter()
+            .any(|h| !h.on_ground() && h.elevation == Elevation::Tunnel)
+    {
+        return 0;
+    }
+    let line: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();
+    let bores: Vec<Stretch> = {
+        let ground = |at: DVec2| {
+            crate::paths::solid_ground_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+        };
+        stretches(&line, held, &ground)
+            .into_iter()
+            .filter(|s| s.part == Part::Bore)
+            .collect()
+    };
+    let frames = shapes::frames(&line);
+    bores
+        .iter()
+        .map(|s| tunnels::hole_mouths(data, placement, path, &frames[s.from..=s.to]))
+        .sum()
+}
+
 /// The lights of `path`'s tunnels, as PointLights named TunnelLight in
 /// the TerrainPath `id`. Returns them.
 pub(crate) fn add_lights(
@@ -395,6 +451,7 @@ fn piece(
         variant: String::new(),
         collides: true,
         shadow: true,
+        retroreflection: 0.0,
     }
 }
 

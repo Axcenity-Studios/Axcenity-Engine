@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Curled 3D leaves and a damp curb foot for leaves against a curb"
+details = "Leaves against a curb now has curled 3D leaves, folded along the middle with their tips turned up, lying on its bank of silt and out along its edge, with soft shadows under them. Crumbs and bits of leaf fringe the pile so it doesn't stop at a line, and a damp, dirty band runs up the foot of the curb behind it. The decal now reaches right to the curb, where it used to stop a few centimetres short."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

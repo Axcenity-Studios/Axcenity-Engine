@@ -206,8 +206,7 @@ impl ControllerDoc {
             ui.end_row();
             ui.label(tr("Weight"));
             let mut weight = layer.weight;
-            if ui
-                .add(egui::Slider::new(&mut weight, 0.0..=1.0))
+            if axcenity_editor_kit::numeric::slider(ui, "weight", &mut weight, 0.0..=1.0, "")
                 .on_hover_text(tr("How much it counts when the game starts; scripts change it with animator:SetLayerWeight"))
                 .changed()
                 && let Some(open) = self.open_layer_mut()

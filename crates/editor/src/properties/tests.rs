@@ -81,7 +81,7 @@ fn ui_properties_only_appear_in_the_ui_section_for_ui_instances() {
     let frame = world.create(ClassName::Frame).unwrap();
     let sections = sections(world.get(frame).unwrap());
 
-    assert_eq!(titles(&sections), ["UI"]);
+    assert_eq!(titles(&sections), ["Layout", "Look", "Interaction"]);
     assert!(
         sections[0]
             .properties
@@ -1427,7 +1427,7 @@ mod number_rule_tests {
             assert!(!has(&shown, hidden), "{hidden}: {shown:?}");
         }
         // In stops, as Compensation is: a multiplier of 1 is 0 EV.
-        assert!(has(&shown, "0.00"), "{shown:?}");
+        assert!(has(&shown, "0"), "{shown:?}");
         assert!(has(&shown, "EV"), "{shown:?}");
         snap(&world, "properties-exposure-fixed.png");
     }
@@ -1453,8 +1453,8 @@ mod number_rule_tests {
         }
         assert_eq!(
             shown.iter().filter(|text| *text == "Lighting").count(),
-            2,
-            "the header names it once, its Name box once: {shown:?}"
+            1,
+            "the header names it once, and a service has no Name box: {shown:?}"
         );
         world
             .set_property(
@@ -2092,5 +2092,258 @@ mod water_emitter_and_joint_tests {
             titles,
             ["Joint", "Limits", "Slide Motor", "Turn Motor", "Display"]
         );
+    }
+}
+mod vehicle_controller_and_ui_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+
+    fn placed(world: &mut World, class: ClassName) -> InstanceId {
+        let id = world.create(class).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        id
+    }
+
+    /// Seats, controllers, UI elements, movers, wheels, Clickables and
+    /// Mechanisms have a section for every setting: nothing is left under
+    /// Other.
+    #[test]
+    fn batch_d_classes_leave_nothing_under_other() {
+        for class in [
+            ClassName::VehicleSeat,
+            ClassName::Seat,
+            ClassName::ThirdPersonController,
+            ClassName::TextLabel,
+            ClassName::TextButton,
+            ClassName::Frame,
+            ClassName::LinearVelocity,
+            ClassName::AngularVelocity,
+            ClassName::VectorForce,
+            ClassName::Torque,
+            ClassName::AlignPosition,
+            ClassName::AlignOrientation,
+            ClassName::ClickDetector,
+            ClassName::VehicleWheel,
+            ClassName::Mechanism,
+        ] {
+            let mut world = World::new();
+            let id = world.create(class).unwrap();
+            let titles: Vec<&str> = sections(world.get(id).unwrap())
+                .iter()
+                .map(|section| section.title)
+                .collect();
+            assert!(!titles.contains(&"Other"), "{class:?}: {titles:?}");
+        }
+    }
+
+    /// A VehicleSeat's engine speeds are one row and what it's told while
+    /// driven is folded; a controller is five sections, and turns to face
+    /// its way at a speed only while it auto-rotates.
+    #[test]
+    fn a_car_and_a_controller_show_their_main_rows() {
+        let mut world = World::new();
+        let seat = placed(&mut world, ClassName::VehicleSeat);
+        let shown = shown_with_filter(&world, seat, "");
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+        assert!(
+            has(&shown, "Engine Speed") && !has(&shown, "Redline Rpm"),
+            "{shown:?}"
+        );
+        assert!(!has(&shown, "Throttle"), "{shown:?}");
+        assert!(is_advanced(ClassName::VehicleSeat, "Throttle"));
+
+        let controller = placed(&mut world, ClassName::ThirdPersonController);
+        let titles: Vec<&str> = sections(world.get(controller).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "Movement",
+                "Jumping",
+                "Crouch and Swim",
+                "Climbing",
+                "Camera"
+            ]
+        );
+        let hidden = |world: &World, name: &str| {
+            groups::hidden_by(world, world.get(controller).unwrap(), name)
+        };
+        assert!(!hidden(&world, "TurnSpeed") && hidden(&world, "CameraMaxZoomDistance"));
+        world
+            .set_property(controller, "AutoRotate", Value::Bool(false))
+            .unwrap();
+        assert!(hidden(&world, "TurnSpeed"));
+    }
+
+    /// A UI element's transparencies are scrub boxes in percent (no
+    /// round-thumb slider), its colors under Look and its words under
+    /// Text; a one-attachment mover shows its world target, a
+    /// two-attachment one its Attachment B.
+    #[test]
+    fn ui_and_movers_show_what_they_use() {
+        let mut world = World::new();
+        let label = placed(&mut world, ClassName::TextLabel);
+        let titles: Vec<&str> = sections(world.get(label).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert_eq!(titles, ["Layout", "Look", "Text", "Interaction"]);
+        let shown = shown_with_filter(&world, label, "");
+        assert!(shown.iter().any(|t| t == "%"), "{shown:?}");
+
+        let align = placed(&mut world, ClassName::AlignPosition);
+        let has = |world: &World, text: &str| {
+            shown_with_filter(world, align, "")
+                .iter()
+                .any(|t| t == text)
+        };
+        assert!(has(&world, "Attachment B") && !has(&world, "Target"));
+        world
+            .set_property(
+                align,
+                "Mode",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PositionAlignmentMode".to_owned(),
+                    item: "OneAttachment".to_owned(),
+                }),
+            )
+            .unwrap();
+        assert!(!has(&world, "Attachment B") && has(&world, "Target"));
+    }
+}
+
+mod review_tests {
+    use super::decal_section_tests::shown_with_filter;
+    use super::*;
+    use axcenity_editor_kit::numeric;
+
+    fn placed(world: &mut World, class: ClassName) -> InstanceId {
+        let id = world.create(class).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        id
+    }
+
+    /// No box pads a number with zeros (Paul's 2026-12-24 review: Gears
+    /// 0.00, Max Jumps 1.00, Z Index 1.0 and "0" beside "0.00"), and a
+    /// button's X and Y rows sit under Scale and Offset headers.
+    #[test]
+    fn numbers_read_without_padded_zeros() {
+        let mut world = World::new();
+        let part = placed(&mut world, ClassName::Part);
+        let emitter = world.create(ClassName::ParticleEmitter).unwrap();
+        world.set_parent(emitter, Some(part)).unwrap();
+        let gui = world.create(ClassName::ScreenGui).unwrap();
+        world.set_parent(gui, Some(world.workspace())).unwrap();
+        let button = world.create(ClassName::TextButton).unwrap();
+        world.set_parent(button, Some(gui)).unwrap();
+        for id in [
+            placed(&mut world, ClassName::VehicleSeat),
+            placed(&mut world, ClassName::ThirdPersonController),
+            placed(&mut world, ClassName::WaterVolume),
+            placed(&mut world, ClassName::SpotLight),
+            part,
+            emitter,
+            button,
+            world.sound_service(),
+        ] {
+            let shown = shown_with_filter(&world, id, "");
+            assert!(
+                !shown
+                    .iter()
+                    .any(|t| t.ends_with(".00") || t.ends_with(".00°")),
+                "{:?}: {shown:?}",
+                world.get(id).unwrap().class()
+            );
+        }
+        let shown = shown_with_filter(&world, button, "");
+        for text in ["Scale", "Offset", "X "] {
+            assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
+        }
+    }
+
+    /// Every 0 to 1 share reads in percent like Transparency; open-ended
+    /// strengths have no fill to read as "nearly full"; whole counts step
+    /// by one.
+    #[test]
+    fn shares_read_in_percent_and_open_values_have_no_fill() {
+        for (class, name) in [
+            (ClassName::ClimateSeason, "StormChance"),
+            (ClassName::Climate, "SeasonProgress"),
+        ] {
+            if let Some(rule) = values::scrub_rule(class, name) {
+                assert_eq!(values::shown_as(&rule).2, "%", "{class:?} {name}");
+            }
+        }
+        for (class, name) in [
+            (ClassName::SpotLight, "Brightness"),
+            (ClassName::ParticleEmitter, "Brightness"),
+            (ClassName::ParticleEmitter, "Rate"),
+            (ClassName::Climate, "MeltRate"),
+            (ClassName::Climate, "SnowfallRate"),
+        ] {
+            let rule = values::scrub_rule(class, name).unwrap();
+            assert_eq!(rule.scale, numeric::Scale::Open, "{class:?} {name}");
+        }
+        for (class, name) in [
+            (ClassName::VehicleSeat, "Gears"),
+            (ClassName::ThirdPersonController, "MaxJumps"),
+            (ClassName::WaterVolume, "Priority"),
+        ] {
+            let rule = values::scrub_rule(class, name).unwrap();
+            assert_eq!(rule.scale, numeric::Scale::Whole, "{class:?} {name}");
+        }
+        assert_eq!(values::season_length(false).unit, "days");
+        assert_eq!(values::season_length(true).unit, "min");
+    }
+
+    /// A climate's Now rows are plain text (worked out while playing, not
+    /// set); a sound service's weather sounds are percent; a service
+    /// that can't be renamed has no Data section.
+    #[test]
+    fn readouts_and_services_look_like_what_they_are() {
+        let mut world = World::new();
+        let climate = placed(&mut world, ClassName::Climate);
+        assert!(groups::is_readout(ClassName::Climate, "Temperature"));
+        assert!(!groups::is_readout(ClassName::Climate, "MeltRate"));
+        let shown = shown_with_filter(&world, climate, "");
+        assert!(shown.iter().any(|t| t == "No"), "{shown:?}");
+
+        let service = world.sound_service();
+        let shown = shown_with_filter(&world, service, "");
+        assert!(!shown.iter().any(|t| t.ends_with(" Data")), "{shown:?}");
+        assert!(shown.iter().filter(|t| *t == "%").count() >= 6, "{shown:?}");
+        let part = placed(&mut world, ClassName::Part);
+        let shown = shown_with_filter(&world, part, "");
+        assert!(shown.iter().any(|t| t.ends_with(" Data")), "{shown:?}");
+    }
+
+    /// A water volume's own color is its Water Color plus a Tint, with no
+    /// Appearance section of settings water doesn't use; a seat says
+    /// Enabled like every other switch; a controller's gait is its Mode.
+    #[test]
+    fn water_seat_and_controller_use_plain_labels() {
+        let mut world = World::new();
+        let water = placed(&mut world, ClassName::WaterVolume);
+        let titles: Vec<&str> = sections(world.get(water).unwrap())
+            .iter()
+            .map(|section| section.title)
+            .collect();
+        assert!(!titles.contains(&"Appearance"), "{titles:?}");
+        let shown = shown_with_filter(&world, water, "");
+        assert!(shown.iter().any(|t| t == "Tint"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t == "Metalness"), "{shown:?}");
+
+        let seat = placed(&mut world, ClassName::VehicleSeat);
+        let shown = shown_with_filter(&world, seat, "");
+        assert!(
+            shown.iter().any(|t| t == "Enabled") && !shown.iter().any(|t| t == "Disabled"),
+            "{shown:?}"
+        );
+
+        let controller = placed(&mut world, ClassName::ThirdPersonController);
+        let shown = shown_with_filter(&world, controller, "");
+        assert!(shown.iter().any(|t| t == "Mode"), "{shown:?}");
     }
 }

@@ -48,6 +48,7 @@ axcenity-repo = { path = "crates/repo" }
 axcenity-cloud = { path = "crates/cloud" }
 axcenity-teamwork = { path = "crates/teamwork" }
 axcenity-updater = { path = "crates/updater", default-features = false }
+axcenity-voice = { path = "crates/voice" }
 axcenity-render = { path = "crates/render" }
 axcenity-render-types = { path = "crates/render-types" }
 axcenity-save = { path = "crates/save" }
@@ -120,6 +121,9 @@ faer = { version = "0.22", default-features = false, features = ["std", "sparse"
 # Draws text into Axcenity XR's in-headset panel (CPU, pure Rust), Apache-2.0.
 # The release egui already uses.
 ab_glyph = "0.2"
+# Fills road sign faces' shapes with smooth edges (`procedural`'s signs);
+# the coverage rasterizer ab_glyph draws glyphs with, Apache-2.0.
+ab_glyph_rasterizer = "0.1"
 glam = "0.34"
 # GPU text for the game's UI. 0.12 is the release for wgpu 30: upgrade it with wgpu.
 glyphon = "0.12"
@@ -127,6 +131,8 @@ glyphon = "0.12"
 # `import` feature reads buffers and decodes PNG and JPEG textures with the
 # `image` crate (MIT OR Apache-2.0), which eframe already uses.
 # `KHR_texture_transform` reads textures' tiling, offset and rotation.
+# DXF floor plans read as underlays to trace over (convert crate; MIT, IxMilia).
+dxf = { version = "0.6.2", default-features = false }
 gltf = { version = "1.4", features = ["KHR_texture_transform", "extras"] }
 # Decodes FBX models' textures. The same release `gltf` uses; the decoders are
 # pure Rust (MIT OR Apache-2.0). FBX files often use TGA or BMP textures.
@@ -323,7 +329,8 @@ editpe = { version = "0.2", default-features = false, features = ["std"] }
 # Unpacks the Linux update archive (`.tar.gz`) in the updater (`crates/updater`).
 # No xattr support: payloads carry plain files only. MIT OR Apache-2.0.
 tar = { version = "0.4", default-features = false }
-# gzip for that archive; already in the tree through png and zip. MIT OR Apache-2.0.
+# gzip for that archive and for the speech dictionary (`crates/anim/speech`);
+# already in the tree through png and zip. MIT OR Apache-2.0.
 flate2 = "1"
 # Compresses each file in a built game (`.axgame`, roadmap M9). Builds the
 # zstd C library with `cc`, on every desktop OS. MIT (the crate) and BSD
@@ -442,6 +449,14 @@ opt-level = 3
 
 [profile.dev.package.axcenity-anim]
 opt-level = 3
+
+# `ClassName::own_properties` is one match over every class's default
+# properties. Unoptimized, each of its thousands of values gets its own stack
+# slot: a 219 KB frame, called from `World::new` deep inside the editor, so
+# editor tests ran out of the default 2 MB test-thread stack. Optimized,
+# slots that are never live together share space.
+[profile.dev.package.axcenity-core]
+opt-level = 1
 
 # Release builds (`cargo build --release`, and the editor's
 # `bench_project_play`): thin LTO lets the engine's crates inline across one

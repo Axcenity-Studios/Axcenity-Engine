@@ -17,13 +17,14 @@
 use axcenity_core::spline;
 use axcenity_core::surface_paint::{Dab, MAX_PAINT_LAYERS, PaintMask};
 use axcenity_core::{ClassName, InstanceId, Material, Value, World};
+use axcenity_editor_kit::numeric;
 use axcenity_editor_tools::brush_stroke::{
     BrushStroke, StrokeDab, StrokeGuide, StrokeKind, StrokeStyle,
 };
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::paint_frame;
-use axcenity_render::glam::{Vec2, Vec3};
-use axcenity_scene::{CameraView, Ray, pick_surface};
+use axcenity_render::glam::Vec3;
+use axcenity_scene::{Ray, pick_surface};
 use eframe::egui;
 
 use crate::theme::{self, icons};
@@ -504,19 +505,21 @@ pub fn section(
             .show(ui, |ui| {
                 ui.label(tr("Size"))
                     .on_hover_text(tr("Units from the brush's middle to its edge ([ and ])"));
-                ui.add(
-                    egui::Slider::new(&mut brush.radius, RADIUS_RANGE.0..=RADIUS_RANGE.1)
-                        .logarithmic(true)
-                        .max_decimals(2),
-                );
+                let size = numeric::Scrub {
+                    range: [RADIUS_RANGE.0, RADIUS_RANGE.1],
+                    unit: "",
+                    default: None,
+                    scale: numeric::Scale::Log,
+                };
+                numeric::scrub_with(ui, "brush.radius", &mut brush.radius, &size);
                 ui.end_row();
                 ui.label(tr("Strength"))
                     .on_hover_text(tr("How fast a stroke covers: low builds up gently"));
-                ui.add(egui::Slider::new(&mut brush.strength, 0.05..=1.0).max_decimals(2));
+                numeric::slider(ui, "brush.strength", &mut brush.strength, 0.05..=1.0, "");
                 ui.end_row();
                 ui.label(tr("Softness"))
                     .on_hover_text(tr("How softly the paint fades at the brush's edge"));
-                ui.add(egui::Slider::new(&mut brush.softness, 0.0..=1.0).max_decimals(2));
+                numeric::slider(ui, "brush.softness", &mut brush.softness, 0.0..=1.0, "");
                 ui.end_row();
                 stroke_rows(ui, &mut brush.stroke_style);
             });
@@ -562,10 +565,9 @@ fn stroke_rows(ui: &mut egui::Ui, style: &mut StrokeStyle) {
     ui.end_row();
     if style.kind == StrokeKind::Spray {
         ui.label(tr("Scatter"));
-        ui.add(egui::Slider::new(&mut style.scatter, 0.0..=2.0))
-            .on_hover_text(tr(
-                "How far from the mouse dabs land, in brush widths (0 keeps them on the line)",
-            ));
+        numeric::slider(ui, "style.scatter", &mut style.scatter, 0.0..=2.0, "").on_hover_text(tr(
+            "How far from the mouse dabs land, in brush widths (0 keeps them on the line)",
+        ));
         ui.end_row();
     }
     if !style.kind.on_release() {
@@ -574,13 +576,20 @@ fn stroke_rows(ui: &mut egui::Ui, style: &mut StrokeStyle) {
             ui.checkbox(&mut style.steady, "").on_hover_text(tr(
                 "The brush trails behind the mouse on a string, so lines come out smooth",
             ));
-            ui.add_enabled(
-                style.steady,
-                egui::Slider::new(&mut style.steady_length, 5.0..=200.0).suffix(" pt"),
-            )
-            .on_hover_text(tr(
-                "How long the string is: longer is smoother but lags more",
-            ));
+            // The shared slider fills what's left of the row, so the row
+            // fits a narrow Properties column.
+            ui.add_enabled_ui(style.steady, |ui| {
+                numeric::slider(
+                    ui,
+                    "style.steady_length",
+                    &mut style.steady_length,
+                    5.0..=200.0,
+                    "pt",
+                )
+                .on_hover_text(tr(
+                    "How long the string is: longer is smoother but lags more",
+                ));
+            });
         });
         ui.end_row();
     }
@@ -604,7 +613,7 @@ fn look_color(look: &Look, plain: egui::Color32) -> egui::Color32 {
 pub fn overlay(
     ctx: &egui::Context,
     rect: egui::Rect,
-    camera: axcenity_render::Camera,
+    (camera, view): (axcenity_render::Camera, axcenity_render::View),
     world: &World,
     assets: &axcenity_assets::Assets,
     parts: &[InstanceId],
@@ -620,8 +629,8 @@ pub fn overlay(
         .and_then(|stroke| stroke.path.as_ref());
     // The ring is where the brush is: behind the mouse with Steady.
     let at = path.map_or(pointer, BrushStroke::brush);
-    let spot = spot_at(world, assets, camera, rect, at, parts)?;
-    let screen = axcenity_editor_kit::screen::Screen::new(camera, rect);
+    let spot = spot_at(world, assets, (camera, view), rect, at, parts)?;
+    let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
     let painter = ctx
         .layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
@@ -691,20 +700,17 @@ pub fn overlay(
 }
 
 /// What the brush is over at `at`, a position in the Scene view's
-/// `rect`.
+/// `rect`, seen by `camera` through `view` (as the Scene view draws it).
 pub fn spot_at(
     world: &World,
     assets: &axcenity_assets::Assets,
-    camera: axcenity_render::Camera,
+    (camera, view): (axcenity_render::Camera, axcenity_render::View),
     rect: egui::Rect,
     at: egui::Pos2,
     parts: &[InstanceId],
 ) -> Option<Spot> {
-    let width = rect.width().max(1.0);
-    let height = rect.height().max(1.0);
-    let view = CameraView::new(camera, width / height);
-    let uv = Vec2::new((at.x - rect.left()) / width, (at.y - rect.top()) / height);
-    spot(world, assets, view.ray(uv), parts)
+    let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
+    spot(world, assets, screen.ray(at), parts)
 }
 
 /// The dabs a stroke lays this frame, on the view: from its path as the

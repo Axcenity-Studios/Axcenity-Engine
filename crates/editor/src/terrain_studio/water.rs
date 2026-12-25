@@ -63,8 +63,7 @@ impl TerrainStudio {
                     if on {
                         field(ui, tr("Level"));
                         let mut level = number("WaterLevel", 0.0);
-                        if ui
-                            .add(egui::Slider::new(&mut level, bottom..=top).suffix(" Y"))
+                        if numeric::slider(ui, "level", &mut level, bottom..=top, "Y")
                             .on_hover_text(tr("The world height of the flood's surface at rest."))
                             .changed()
                         {
@@ -100,8 +99,7 @@ impl TerrainStudio {
                     ] {
                         field(ui, label);
                         let mut value = number(name, otherwise);
-                        if ui
-                            .add(egui::Slider::new(&mut value, range).suffix(suffix))
+                        if numeric::slider(ui, name, &mut value, range, suffix)
                             .on_hover_text(tip)
                             .changed()
                         {
@@ -116,8 +114,7 @@ impl TerrainStudio {
                     ] {
                         field(ui, label);
                         let mut value = number(name, otherwise);
-                        if ui
-                            .add(egui::Slider::new(&mut value, range))
+                        if numeric::slider(ui, name, &mut value, range, "")
                             .on_hover_text(tip)
                             .changed()
                         {

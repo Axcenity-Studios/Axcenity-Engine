@@ -329,8 +329,11 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         hangs,
         glossy_leaf,
         foliage_data,
+        lowness_data,
         evergreen,
         season_shift,
+        draw_distance,
+        wire_radius: _,
         translucency,
         shading,
         defined_normal_texture,
@@ -344,6 +347,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         surface,
         height_texture,
         parallax_depth,
+        retroreflection,
     } = material;
     out.text(name);
     out.floats(base_color);
@@ -421,7 +425,8 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     out.u8(u8::from(*hair_shell));
     out.text(surface);
     images.write_channel(out, height_texture.as_ref());
-    out.floats(&[*parallax_depth]);
+    out.floats(&[*parallax_depth, *draw_distance, *retroreflection]);
+    out.u8(u8::from(*lowness_data));
     Some(())
 }
 
@@ -965,7 +970,8 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let hair_shell = input.bool()?;
     let surface = input.text()?;
     let height_texture = channel(input)?;
-    let parallax_depth = input.f32()?;
+    let [parallax_depth, draw_distance, retroreflection] = input.floats()?;
+    let lowness_data = input.bool()?;
     Some(ModelMaterial {
         name,
         base_color,
@@ -993,8 +999,12 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         hangs,
         glossy_leaf,
         foliage_data,
+        lowness_data,
         evergreen,
         season_shift,
+        draw_distance,
+        // Only generators set it, and they cook nothing.
+        wire_radius: 0.0,
         translucency,
         shading,
         defined_normal_texture,
@@ -1008,6 +1018,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         surface,
         height_texture,
         parallax_depth,
+        retroreflection,
     })
 }
 
@@ -1475,6 +1486,39 @@ mod tests {
     }
 
     #[test]
+    fn a_cooked_model_keeps_its_retroreflection() {
+        // Sign sheeting: read from the material's extras, and the same read
+        // back from the cache.
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-retro-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&crate::model::tests::pyramid_with(
+            r#"{"axcenity_retroreflection": 0.8}"#,
+            "",
+        ))
+        .unwrap();
+        // Without its texture: a model with embedded maps isn't kept until
+        // they're cooked.
+        file["materials"][0]["pbrMetallicRoughness"]
+            .as_object_mut()
+            .unwrap()
+            .remove("baseColorTexture");
+        fs::write(folder.join("sign.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/sign.gltf";
+        let first = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(read(&project, model, "").is_some());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        for loaded in [&first, &again] {
+            assert_eq!(loaded.primitives[0].material.retroreflection, 0.8);
+        }
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
     fn a_cooked_model_keeps_a_hanging_glossy_leaf() {
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-glossy-leaf-{}",
@@ -1490,11 +1534,15 @@ mod tests {
             ),
             (
                 "drape",
-                r#"{"axcenity_flutter": 0.05, "axcenity_hang": true, "axcenity_season_shift": -0.6}"#,
+                r#"{"axcenity_flutter": 0.05, "axcenity_hang": true, "axcenity_season_shift": -0.6, "axcenity_draw_distance": 400}"#,
             ),
             (
                 "laurel",
                 r#"{"axcenity_flutter": 0.05, "axcenity_glossy_leaf": true, "axcenity_foliage": true, "axcenity_evergreen": true}"#,
+            ),
+            (
+                "road",
+                r#"{"axcenity_hang": true, "axcenity_glossy_leaf": true, "axcenity_lowness": true}"#,
             ),
         ] {
             let mut file: serde_json::Value =
@@ -1530,7 +1578,59 @@ mod tests {
             // A season shift is kept to sevenths.
             let shift = if name == "drape" { -4.0 / 7.0 } else { 0.0 };
             assert!((material.season_shift - shift).abs() < 1e-6, "{model}");
+            // And how far it's drawn painted on a terrain.
+            let reach = if name == "drape" { 400.0 } else { 0.0 };
+            assert_eq!(material.draw_distance, reach, "{model}");
+            // And whether its colours mark where water gathers.
+            assert_eq!(material.lowness_data, name == "road", "{model}");
         }
+        let _ = fs::remove_dir_all(project);
+    }
+
+    /// A model cooked before its format grew a field (as `lowness_data`
+    /// did, 2026-12-24) isn't misread: its file names the loading code that
+    /// made it (`build`, a hash of this crate's source, which a new field
+    /// changes), so with other code it isn't read, and the next load cooks
+    /// it again with the field.
+    #[test]
+    fn a_model_cooked_by_older_loading_code_is_cooked_again() {
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-older-code-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&crate::model::tests::pyramid_with(
+            r#"{"axcenity_lowness": true}"#,
+            "",
+        ))
+        .unwrap();
+        file["materials"][0]["pbrMetallicRoughness"]
+            .as_object_mut()
+            .unwrap()
+            .remove("baseColorTexture");
+        fs::write(folder.join("road.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/road.gltf";
+        Assets::new(&project).model_blocking(model).unwrap();
+        assert!(is_cooked(&project, model, ""));
+        // As older code left it: the same source, another build, and a
+        // shorter material (without the flag's byte).
+        let at = path(&project, model, "");
+        let mut older = fs::read(&at).unwrap();
+        older[CACHE.header_len()] ^= 0x5a;
+        older.pop();
+        fs::write(&at, &older).unwrap();
+        assert!(!is_cooked(&project, model, ""));
+        assert!(read(&project, model, "").is_none());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(again.primitives[0].material.lowness_data);
+        assert!(is_cooked(&project, model, ""));
+        assert!(
+            read(&project, model, "").unwrap().primitives[0]
+                .material
+                .lowness_data
+        );
         let _ = fs::remove_dir_all(project);
     }
 

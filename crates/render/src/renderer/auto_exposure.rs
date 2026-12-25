@@ -336,6 +336,12 @@ impl AutoExposureMeter {
         2f32.powf(current)
     }
 
+    /// The exposure it last drew with, as a multiplier, once it has
+    /// metered the scene.
+    pub(super) fn current(&self) -> Option<f32> {
+        self.current.map(|stops| 2f32.powf(stops))
+    }
+
     /// Whether the exposure is still on its way to the metered one.
     pub(super) fn adapting(&self) -> bool {
         self.adapting
@@ -470,15 +476,16 @@ impl AutoExposureMeter {
         let readback = &self.readbacks[index];
         readback.state.store(WAITING, Ordering::Release);
         let state = readback.state.clone();
-        readback
-            .buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
+        crate::gpu_lock::map_async(
+            readback.buffer.slice(..),
+            wgpu::MapMode::Read,
+            move |result| {
                 state.store(
                     if result.is_ok() { MAPPED } else { FAILED },
                     Ordering::Release,
                 );
-            });
+            },
+        );
     }
 }
 

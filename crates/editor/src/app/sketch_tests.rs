@@ -27,6 +27,7 @@ fn placed(app: &mut EditorApp) -> InstanceId {
         origin: Vec3::new(4.0, 0.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 8.0,
+        host: None,
     });
     app.history.seal();
     app.selected.expect("placing selects the sketch")
@@ -85,6 +86,7 @@ fn placing_a_sketch_turns_the_camera_to_face_it_and_finish_turns_it_back() {
         origin: Vec3::new(0.0, 5.0, 1.0),
         turn: wall,
         reach: 5.0,
+        host: None,
     });
     let sketch = app.selected.unwrap();
     let facing = app.viewport.swinging_to().expect("the camera swings round");
@@ -327,6 +329,7 @@ fn cut_parts_cuts_a_sketchs_holes_out_of_parts_it_reaches_as_one_step() {
         origin: Vec3::new(4.0, 1.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 8.0,
+        host: None,
     });
     let sketch = app.selected.unwrap();
     app.viewport.sketch.hole_depth = 0.9;
@@ -445,6 +448,7 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
         origin: Vec3::new(4.0, 5.0, 2.0),
         turn: Quat::IDENTITY,
         reach: 8.0,
+        host: None,
     });
     let top = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {
@@ -769,4 +773,44 @@ fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
     assert_eq!(app.selected, Some(sketch));
     let texts = panel_texts(&mut app);
     assert!(shows(&texts, "Rectangle"), "{texts:?}");
+}
+
+#[test]
+fn turning_features_off_from_the_explorer_is_one_step_and_takes_their_solids_away() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Rectangle {
+            center: DVec2::new(1.0, 0.0),
+            size: DVec2::new(1.0, 2.0),
+            corner_radius: 0.0,
+            rotation: 0.0,
+        },
+    });
+    app.history.seal();
+    app.add_sketch_feature(sketch, ClassName::Revolve);
+    app.history.seal();
+    let revolve = children_of(&app, sketch, ClassName::Revolve)[0];
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.generate_frame();
+    let made = |app: &EditorApp, id| app.world.get(id).unwrap().children().len();
+    assert_eq!((made(&app, extrude), made(&app, revolve)), (1, 1));
+
+    // Both picked, Turn Off on one of them turns both off.
+    app.selection = vec![extrude, revolve];
+    app.act(Action::SetFeatureOn(revolve, false));
+    assert_eq!(app.history.undo_label(), Some("Turn off 2 features"));
+    app.generate_frame();
+    assert_eq!((made(&app, extrude), made(&app, revolve)), (0, 0));
+    // A sketch isn't a feature: nothing to turn off.
+    app.selection = vec![sketch];
+    app.act(Action::SetFeatureOn(sketch, false));
+    assert_eq!(app.history.undo_label(), Some("Turn off 2 features"));
+
+    app.undo();
+    app.generate_frame();
+    assert_eq!((made(&app, extrude), made(&app, revolve)), (1, 1));
+    let on = |app: &EditorApp, id| app.world.get(id).unwrap().property("Enabled").cloned();
+    assert_eq!(on(&app, extrude), Some(Value::Bool(true)));
 }

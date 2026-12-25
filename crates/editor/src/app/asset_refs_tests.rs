@@ -283,6 +283,16 @@ fn organize_puts_each_materials_loose_maps_in_a_folder_and_keeps_what_uses_them(
     assert_eq!(axcenity_assets::plan_pack_folders(&folder, &loose).len(), 2);
 
     app.organize_texture_packs();
+    let Some(super::organize::MapsPrompt::Organize(plan)) = app.maps_prompt.take() else {
+        panic!("it asks first");
+    };
+    for path in &LOOSE[..6] {
+        assert!(
+            folder.join(path).is_file(),
+            "nothing moves before it's confirmed"
+        );
+    }
+    app.organize(&plan);
 
     let grass = "assets/textures/terrain/leafy_grass";
     let moss_folder = "assets/textures/terrain/Moss002";
@@ -337,7 +347,10 @@ fn organize_puts_each_materials_loose_maps_in_a_folder_and_keeps_what_uses_them(
     assert!(axcenity_assets::plan_pack_folders(&folder, &loose).is_empty());
 
     // One undo puts every map, sidecar and reference back.
-    assert_eq!(app.history.undo_label(), Some("Organize Texture Packs"));
+    assert_eq!(
+        app.history.undo_label(),
+        Some("Move Texture Maps into Folders")
+    );
     app.undo();
     for path in LOOSE {
         assert!(folder.join(path).is_file(), "{path} is back");
