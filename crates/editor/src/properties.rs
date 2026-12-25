@@ -431,6 +431,26 @@ pub fn show(
                         whole: true,
                     });
                 }
+                // And its streetlights (`procedural::road_lights`).
+                let lights = matches!(
+                    instance.property("StreetLights"),
+                    Some(Value::EnumItem(item)) if item.item != "None"
+                );
+                if lights
+                    && instance.property("StreetLightsSeparate") == Some(&Value::Bool(false))
+                    && ui
+                        .button(theme::with_icon(icons::LIGHTNING, tr("Make streetlights separate")))
+                        .tip(tr(
+                            "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.",
+                        ))
+                        .clicked()
+                {
+                    edit = Some(Edit::Properties {
+                        label: "Make streetlights separate",
+                        values: vec![("StreetLightsSeparate", Value::Bool(true))],
+                        whole: true,
+                    });
+                }
             }
             let has_mesh = instance
                 .property("MeshId")

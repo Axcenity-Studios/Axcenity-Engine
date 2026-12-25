@@ -369,6 +369,8 @@ fn plain_head(face: Vec2, out: Vec2, bottom: f32, look: &Look) -> Option<Block> 
             color: *color,
             variant: variant.clone(),
             transparency: *transparency,
+            wire: None,
+            dull: false,
         })),
     })
 }

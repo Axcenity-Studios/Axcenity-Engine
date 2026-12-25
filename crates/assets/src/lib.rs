@@ -80,7 +80,7 @@ pub use color_grading::{
 pub use cooked::{
     COOKED_EXTENSION, COOKED_FOLDER, COOKED_ONLY_FILE, CookedFormat, CookedTexture, HELD_SIZE,
     LeftOut, SourceStamp, content_hash, cooked_at_most, cooked_format, cooked_header, cooked_path,
-    cooked_relative_path, decode_cooked, decode_top_level, embedded_cooked_done,
+    cooked_relative_path, decode_bc7_level, decode_cooked, decode_top_level, embedded_cooked_done,
     embedded_cooked_files, embedded_cooked_format, embedded_cooked_path,
     embedded_cooked_relative_path, encode_cooked, has_alpha, is_cooked, mark_embedded_cooked,
     read_cooked, remove_cooked, restamp_cached, sampled_average, texture_file_size, write_cooked,
