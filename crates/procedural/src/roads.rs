@@ -44,8 +44,8 @@ use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans,
-    stop_drips, wear_along, wheel_paths,
+    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans, stop_drips,
+    wear_along, wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
@@ -107,7 +107,7 @@ const BOARDS: Color3 = Color3::new(0.62, 0.52, 0.4);
 const UNDER_BOARDS: Color3 = Color3::new(0.16, 0.13, 0.1);
 const CURB: Color3 = Color3::new(0.66, 0.65, 0.62);
 const SIDEWALK: Color3 = Color3::new(0.68, 0.68, 0.67);
-pub(crate) const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
+pub const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// One piece a road is made of, before it's a MeshPart.
 pub(crate) struct Piece {
@@ -2732,7 +2732,12 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
     let mut road_paint = 0.0;
     let mut placed = Vec::new();
     if path.wear <= 0.0 {
-        placed.extend(lane_lines::paint_wear_decals(path, line, 0.0, seed.rotate_left(59)));
+        placed.extend(lane_lines::paint_wear_decals(
+            path,
+            line,
+            0.0,
+            seed.rotate_left(59),
+        ));
         return placed;
     }
     let curbs = if path.curbs { GUTTER } else { 0.0 };

@@ -1416,6 +1416,8 @@ impl EditorApp {
         } else {
             Vec::new()
         };
+        // The selected road's lines, to pick one by one.
+        self.refresh_lane_lines();
         // The Sequencer's preview, outside Play (Phase 51): its own copy
         // of the world, posed and seen from its camera cut.
         let sequence = (!self.playing() && self.layout.is_open(Pane::Sequencer))
@@ -1606,6 +1608,7 @@ impl EditorApp {
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
+                            lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
                             plugin_mouse,

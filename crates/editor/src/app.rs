@@ -79,6 +79,7 @@ mod guides;
 mod headset_play;
 pub(crate) mod import_presets;
 mod input_settings;
+mod lane_lines;
 mod layers;
 mod layouts;
 mod levels;
@@ -615,6 +616,9 @@ pub struct EditorApp {
     road_draw: road_panel::RoadDrawSettings,
     /// The roads in the edited world that the Draw Road tool snaps to.
     road_lines: road_panel::RoadLines,
+    /// The selected road's painted lines, and the stretches of them picked
+    /// (`app/lane_lines.rs`).
+    lane_lines: lane_lines::LanePicker,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -1525,6 +1529,7 @@ impl EditorApp {
             road_options: road_panel::RoadOptions::default(),
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
+            lane_lines: lane_lines::LanePicker::default(),
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -2844,6 +2849,10 @@ impl EditorApp {
             self.road_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.lane_line.take() {
+            self.lane_line_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -3198,6 +3207,8 @@ mod ribbon_editor_tests;
 mod ribbon_picture_tests;
 #[cfg(test)]
 mod roads_tests;
+#[cfg(test)]
+mod lane_lines_tests;
 #[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]

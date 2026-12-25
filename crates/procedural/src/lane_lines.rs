@@ -13,7 +13,8 @@
 //! `LineMarkings` is a list of changes, `;` between them, each
 //! `Line [from-to]: [Style] [Colour] [Wear N]`, for example
 //! `Center 1.5-3: DoubleSolid; EdgeL: None; LaneR1: Solid White Wear 0.4`.
-//! Without `from-to` it changes the whole line. `from` and `to` are places
+//! Without `from-to` it changes the whole line; `to` may be `end`, the
+//! road's end wherever its last point is. `from` and `to` are places
 //! along the road's Spline: the whole number is the point a stretch starts
 //! after (0 the first) and the rest how far along that stretch, by length
 //! (1.5 is half way from the second point to the third), so a change stays
@@ -32,7 +33,9 @@ use axcenity_core::spline::SplineCurve;
 use axcenity_core::{Color3, InstanceId, World};
 
 use crate::paths::{GUTTER, Line, PathSettings, Surface};
-use crate::roads::{EDGE_LINE_IN, LINE_WIDTH, MEDIAN_LINE, WHITE_PAINT, bike_layout};
+/// White road paint, as the road lays it.
+pub use crate::roads::WHITE_PAINT;
+use crate::roads::{EDGE_LINE_IN, LINE_WIDTH, MEDIAN_LINE, bike_layout};
 
 /// Road yellow, `CenterLineColor`'s default.
 pub const YELLOW_PAINT: Color3 = Color3::new(0.93, 0.74, 0.12);
@@ -234,7 +237,12 @@ fn parse_one(entry: &str) -> Option<LineMark> {
                 .filter(|v| v.is_finite() && *v >= 0.0)
         };
         mark.from = Some(place(a)?);
-        mark.to = Some(place(b)?);
+        // `end` is the road's end, wherever its last point is.
+        mark.to = if b.trim().eq_ignore_ascii_case("end") {
+            None
+        } else {
+            Some(place(b)?)
+        };
     }
     let mut words = body.split_whitespace();
     while let Some(word) = words.next() {
@@ -261,8 +269,9 @@ pub fn write(marks: &[LineMark]) -> String {
         let Some(line) = mark.line else { continue };
         let mut entry = line.name();
         if !mark.is_whole() {
-            let (a, b) = (mark.from.unwrap_or(0.0), mark.to.unwrap_or(f64::MAX));
-            entry += &format!(" {}-{}", tidy(a), tidy(b));
+            let a = tidy(mark.from.unwrap_or(0.0));
+            let b = mark.to.map_or_else(|| "end".to_owned(), tidy);
+            entry += &format!(" {a}-{b}");
         }
         entry.push(':');
         if let Some(style) = mark.style {
@@ -776,9 +785,7 @@ pub fn placed_strokes(line: &RoadLine, stretches: &[(f64, f64, Look)]) -> Vec<Ve
             pair => {
                 let shift = match before {
                     // From a pair, the same places.
-                    Some(b) if b.len() == 2 => {
-                        b[0].0 - pair[0].0
-                    }
+                    Some(b) if b.len() == 2 => b[0].0 - pair[0].0,
                     // From one line, that line goes on.
                     Some(b) => shift_to(pair, b[0].0, b[0].1),
                     // From nothing, beside the line that comes after: a
@@ -835,7 +842,8 @@ pub(crate) fn paint_wear_decals(
                 continue;
             }
             let middles: Vec<f32> = strokes.iter().map(|(at, _)| *at as f32).collect();
-            let stretch_seed = seed ^ ((k as u64) << 32 | j as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let stretch_seed =
+                seed ^ ((k as u64) << 32 | j as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
             placed.extend(crate::wear_decals::paint_wear(
                 &line[first..=last],
                 &middles,

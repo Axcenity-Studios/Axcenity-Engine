@@ -535,6 +535,10 @@ impl EditorApp {
         // A count typed for a copy array (x5, /5) takes digits, Enter and
         // Escape straight after a copy is moved.
         let array_typing = !typing && !playing && scene && self.copy_array_keys(ctx);
+        // Escape lets go of a road's picked lines first (`app/lane_lines.rs`).
+        if !typing && !playing && scene && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.lane_lines.drop_picks();
+        }
         // A drag under way takes a typed number (`viewport/exact.rs`).
         let dragging = self.viewport.is_dragging();
         let pulling = dragging

@@ -117,6 +117,10 @@ fn line_markings_read_back_as_they_were_written() {
         })
     );
     assert_eq!(parse(&write(&read)), read);
+    // A change from a place to the road's end, wherever that is.
+    let to_end = parse("Center 1.2-end: Solid");
+    assert_eq!((to_end[0].from, to_end[0].to), (Some(1.2), None));
+    assert_eq!(write(&to_end), "Center 1.2-end: Solid");
     // What it can't read is left out, the rest kept.
     let rough = parse("Middle: Solid; Center: Dashed; EdgeR 2: Solid; EdgeL: Yellow");
     assert_eq!(rough.len(), 2, "{rough:?}");
@@ -247,7 +251,10 @@ fn a_stretch_of_no_passing_is_painted_between_its_places_and_moves_with_its_poin
     // edge 0.875): nothing jumps sideways.
     let (a, b) = span_at(&paint, 0.875, 0.05).expect("a double line");
     assert!((a + 30.0).abs() < 0.6 && (b - 30.0).abs() < 0.6, "{a} {b}");
-    assert!(paint.iter().all(|p| p.z > -0.2), "nothing left of the middle line");
+    assert!(
+        paint.iter().all(|p| p.z > -0.2),
+        "nothing left of the middle line"
+    );
     // Whole dashes go on outside it (the first at the start, the last
     // 102.9 units on), none inside: every corner on the middle there has
     // the right line's beside it.

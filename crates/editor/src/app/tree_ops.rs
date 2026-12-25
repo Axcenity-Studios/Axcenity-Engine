@@ -1120,6 +1120,11 @@ impl EditorApp {
     /// script still goes through the "delete its file?" question. Several
     /// scripts are left, and a note says to delete those one at a time.
     pub(super) fn delete_selected(&mut self) {
+        // With stretches of a road's lines picked, Delete takes those lines
+        // off rather than the road (`app/lane_lines.rs`).
+        if self.delete_lane_lines() {
+            return;
+        }
         let ids = self.selection_roots();
         if ids.len() == 1 && self.world.get(ids[0]).is_some_and(tree::is_file_script) {
             self.confirm_delete = Some(ids[0]);
