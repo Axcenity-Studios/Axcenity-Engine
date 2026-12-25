@@ -3,15 +3,19 @@
 //! windows or other items").
 //!
 //! - **Lining up.** A corner being placed lines up with the corners and
-//!   middles of the plan's walls and the corners of parts beside it: across
+//!   middles of the plan's walls, railings and beams, the ends of its
+//!   stairs and ramps, its columns and the corners of parts beside it: across
 //!   and along the plan, and along and square to any wall that isn't. It
 //!   goes onto such a line when it's within a few points of it on screen,
 //!   and where two cross when it's near both. A wall being drawn stops
 //!   where it crosses one, and a point on a wall goes where one crosses
 //!   the wall. A dashed line runs from each thing it lined up with.
-//! - **Turns.** A wall being drawn runs square to the wall before it, or
-//!   parallel or square to a slanted wall, within [`TURN_DEGREES`], before
-//!   its turn rounds to 15°; the wall it follows is marked.
+//! - **Turns.** A wall, railing or beam being drawn runs square to the
+//!   line before it (any wall, railing or beam ending where it starts), or
+//!   parallel or square to a slanted one, within [`TURN_DEGREES`], before
+//!   its turn rounds to 15°; the line it follows is marked and named
+//!   ("Square to railing"). Every Floor Plan tool that places points goes
+//!   through the same snap, so they all line up the same way.
 //! - **Openings.** A door or window being placed or slid goes to the
 //!   middle of its wall, to the middle of the space between the openings
 //!   either side of it, or in line with an opening in a wall parallel to
@@ -41,26 +45,99 @@ const CROSSING: f32 = 0.17;
 /// The most wall directions (other than the plan's own) lines run along.
 const MOST_DIRECTIONS: usize = 6;
 
+/// What kind of plan line a guide follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Wall,
+    Railing,
+    Beam,
+}
+
+impl Kind {
+    /// Its name in a guide's label ("Square to railing").
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Wall => "wall",
+            Kind::Railing => "railing",
+            Kind::Beam => "beam",
+        }
+    }
+}
+
+/// A straight line of the plan a new line can follow: a wall, a railing
+/// or a beam.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Segment {
+    pub id: InstanceId,
+    pub kind: Kind,
+    pub start: Vec2,
+    pub end: Vec2,
+}
+
+impl Segment {
+    fn direction(&self) -> Vec2 {
+        (self.end - self.start).normalize_or_zero()
+    }
+}
+
+/// The plan's walls, railings and beams, in that order.
+pub fn segments(plan: &Plan) -> Vec<Segment> {
+    let walls = plan
+        .walls
+        .iter()
+        .map(|w| (w.id, Kind::Wall, w.start, w.end));
+    let railings = plan
+        .railings
+        .iter()
+        .map(|r| (r.id, Kind::Railing, r.start, r.end));
+    let beams = plan
+        .beams
+        .iter()
+        .map(|b| (b.id, Kind::Beam, b.start, b.end));
+    walls
+        .chain(railings)
+        .chain(beams)
+        .map(|(id, kind, start, end)| Segment {
+            id,
+            kind,
+            start,
+            end,
+        })
+        .collect()
+}
+
 /// What a snapped point follows, drawn so it's clear why it went there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Guide {
     /// It lines up with `from` (a corner, a wall's middle, a part's
     /// corner): a dashed line from there to `to`.
     Line { from: Vec2, to: Vec2 },
-    /// The wall being drawn runs square to this wall.
-    Square(InstanceId),
-    /// The wall being drawn runs parallel to this wall.
-    Parallel(InstanceId),
+    /// The line being drawn runs square to this wall, railing or beam.
+    Square(InstanceId, Kind),
+    /// The line being drawn runs parallel to this wall, railing or beam.
+    Parallel(InstanceId, Kind),
+}
+
+impl Guide {
+    /// What a turn guide's label says ("Square to railing"), if it's one.
+    pub fn turn_text(&self) -> Option<String> {
+        match self {
+            Guide::Square(_, kind) => Some(format!("Square to {}", kind.name())),
+            Guide::Parallel(_, kind) => Some(format!("Parallel to {}", kind.name())),
+            Guide::Line { .. } => None,
+        }
+    }
 }
 
 /// Up to two guides for one point.
 pub type Guides = [Option<Guide>; 2];
 pub const NO_GUIDES: Guides = [None, None];
 
-/// The points of `plan` a point lines up with: each wall's corners and
-/// middle, and the corners of `parts` (outline edges seen from above).
-/// The wall ends in `skip` (being moved) are left out, and so are the
-/// middles of their walls.
+/// The points of `plan` a point lines up with: each wall's, railing's and
+/// beam's ends and middle, the ends of stairs and ramps, columns, and the
+/// corners of `parts` (outline edges seen from above). The wall ends in
+/// `skip` (being moved) are left out, and so are the middles of their
+/// walls.
 pub fn points(plan: &Plan, skip: &[WallEnd], parts: &[[Vec2; 2]]) -> Vec<Vec2> {
     let mut points: Vec<Vec2> = Vec::new();
     let mut add = |at: Vec2| {
@@ -80,6 +157,22 @@ pub fn points(plan: &Plan, skip: &[WallEnd], parts: &[[Vec2; 2]]) -> Vec<Vec2> {
             add((wall.start + wall.end) / 2.0);
         }
     }
+    for line in segments(plan).iter().filter(|l| l.kind != Kind::Wall) {
+        add(line.start);
+        add(line.end);
+        add((line.start + line.end) / 2.0);
+    }
+    for stair in &plan.stairs {
+        add(stair.start);
+        add(stair.end);
+    }
+    for ramp in &plan.ramps {
+        add(ramp.start);
+        add(ramp.end);
+    }
+    for column in &plan.columns {
+        add(column.at);
+    }
     for &at in parts.iter().flatten() {
         add(at);
     }
@@ -87,12 +180,12 @@ pub fn points(plan: &Plan, skip: &[WallEnd], parts: &[[Vec2; 2]]) -> Vec<Vec2> {
 }
 
 /// The ways lines run: across and along the plan, and along and square
-/// to each wall that runs some other way (the first few).
+/// to each wall, railing or beam that runs some other way (the first few).
 pub fn directions(plan: &Plan) -> Vec<Vec2> {
     // Each way and the way square to it, as one angle under 90°.
     let mut angles = vec![0.0f32];
-    for wall in &plan.walls {
-        let d = wall.direction();
+    for line in segments(plan) {
+        let d = line.direction();
         if d == Vec2::ZERO || angles.len() > MOST_DIRECTIONS {
             continue;
         }
@@ -244,11 +337,57 @@ pub fn crossing(
         .and_then(|(_, x, through)| Some((x, line_guide(through, x)?)))
 }
 
-/// The way a wall drawn from `from` along `run` goes: square to the wall
-/// ending at `from`, else parallel or square to another wall, when within
-/// [`TURN_DEGREES`] of it, else `run`'s turn rounded to `step` degrees.
-/// And the wall it runs square or parallel to, if any. The walls in
-/// `skip` don't count.
+/// A way a new line can follow: along or square to one of the lines it
+/// was given ([`follow`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Follow {
+    /// The way to run.
+    pub way: Vec2,
+    /// Which of the lines it follows.
+    pub line: usize,
+    /// Square to it (else parallel).
+    pub square: bool,
+    /// The line ends where the new one starts: it's the line before.
+    pub before: bool,
+}
+
+/// Of `lines` (each its two ends), the way within `within` radians of
+/// `run` (from `from`) that runs along or square to one: the line before
+/// (one ending at `from`) first, then the nearest way. Lines across or
+/// along the plane's own axes count only as the line before: the axes
+/// and whole turns are enough for those, and naming every line they
+/// happen to follow is noise. Every tool that draws lines by points
+/// shares this, so they line up the same way.
+pub fn follow(lines: &[[Vec2; 2]], from: Vec2, run: Vec2, within: f32) -> Option<Follow> {
+    let run = run.try_normalize()?;
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, [a, b])| a.distance(*b) > 0.01)
+        .flat_map(|(line, &[a, b])| {
+            let d = (b - a).normalize();
+            let before = a.distance(from) <= JOIN || b.distance(from) <= JOIN;
+            [(d, false), (-d, false), (d.perp(), true), (-d.perp(), true)]
+                .into_iter()
+                .filter(move |_| before || !on_axis(d))
+                .map(move |(way, square)| Follow {
+                    way,
+                    line,
+                    square,
+                    before,
+                })
+        })
+        .map(|f| (f.way.angle_to(run).abs(), f))
+        .filter(|(angle, _)| *angle <= within)
+        .min_by(|a, b| b.1.before.cmp(&a.1.before).then(a.0.total_cmp(&b.0)))
+        .map(|(_, f)| f)
+}
+
+/// The way a line drawn from `from` along `run` goes: square to a wall,
+/// railing or beam ending at `from` (the line before), else parallel or
+/// square to another, slanted one, when within [`TURN_DEGREES`] of it
+/// ([`follow`]), else `run`'s turn rounded to `step` degrees. And the line
+/// it runs square or parallel to, if any. The lines in `skip` don't count.
 pub fn turn(
     plan: &Plan,
     from: Vec2,
@@ -257,50 +396,33 @@ pub fn turn(
     skip: &[InstanceId],
 ) -> (Vec2, Option<Guide>) {
     let run = run.normalize_or_zero();
-    let follows = |way: Vec2, within: f32| -> Option<(Vec2, Guide)> {
-        plan.walls
-            .iter()
-            .filter(|wall| !skip.contains(&wall.id) && wall.length() > 0.01)
-            // Square to the wall before, and square or parallel to slanted
-            // walls: along the plan's own axes the 15° turns are enough,
-            // and naming every wall they happen to follow is noise.
-            .filter(|wall| touches(wall, from) || !on_axis(wall.direction()))
-            .flat_map(|wall| {
-                let d = wall.direction();
-                let touches = touches(wall, from);
-                [
-                    (d, Guide::Parallel(wall.id), touches),
-                    (-d, Guide::Parallel(wall.id), touches),
-                    (d.perp(), Guide::Square(wall.id), touches),
-                    (-d.perp(), Guide::Square(wall.id), touches),
-                ]
-            })
-            .map(|(d, guide, touches)| (d.angle_to(way).abs(), d, guide, touches))
-            .filter(|(angle, ..)| *angle <= within)
-            // The wall before first, then the nearest way.
-            .min_by(|a, b| b.3.cmp(&a.3).then(a.0.total_cmp(&b.0)))
-            .map(|(_, d, guide, _)| (d, guide))
+    let lines: Vec<Segment> = segments(plan)
+        .into_iter()
+        .filter(|line| !skip.contains(&line.id))
+        .collect();
+    let ends: Vec<[Vec2; 2]> = lines.iter().map(|l| [l.start, l.end]).collect();
+    let guide = |f: Follow| {
+        let line = &lines[f.line];
+        if f.square {
+            Guide::Square(line.id, line.kind)
+        } else {
+            Guide::Parallel(line.id, line.kind)
+        }
     };
-    if let Some((way, guide)) = follows(run, TURN_DEGREES.to_radians()) {
-        return (way, Some(guide));
+    if let Some(f) = follow(&ends, from, run, TURN_DEGREES.to_radians()) {
+        return (f.way, Some(guide(f)));
     }
     let step = step.to_radians();
     let turned = (run.y.atan2(run.x) / step).round() * step;
     let way = Vec2::from_angle(turned);
     // A rounded turn that happens to follow a wall says so too.
-    match follows(way, 0.05f32.to_radians()) {
-        Some((_, guide)) => (way, Some(guide)),
-        None => (way, None),
-    }
+    let followed = follow(&ends, from, way, 0.05f32.to_radians());
+    (way, followed.map(guide))
 }
 
 /// Whether `way` runs across or along the plan.
 fn on_axis(way: Vec2) -> bool {
     way.x.abs() > 0.9999 || way.y.abs() > 0.9999
-}
-
-fn touches(wall: &Wall, at: Vec2) -> bool {
-    wall.start.distance(at) <= JOIN || wall.end.distance(at) <= JOIN
 }
 
 /// Why an opening went where it did, for the label beside it.

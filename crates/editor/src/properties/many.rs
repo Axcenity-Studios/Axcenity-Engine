@@ -81,11 +81,12 @@ pub fn show_many(
     let (&(_, primary), others) = instances.split_last()?;
     let palette = theme::palette(ui.ctx());
     if playing {
-        notice(
+        play_notice(
             ui,
-            icons::INFO,
-            "Changes made during Play are undone at Stop, unless you keep them: right-click \
-             the objects in the Explorer and pick Keep changes.",
+            tr(
+                "Changes here are undone at Stop unless you keep them: right-click the objects \
+                in the Explorer and pick Keep changes.",
+            ),
         );
     }
     let count = instances.len();
