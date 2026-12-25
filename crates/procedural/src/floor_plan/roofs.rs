@@ -824,6 +824,7 @@ fn shed_edges(
         base,
         pitch: rise.atan(),
         porch: false,
+        beside: &[],
     };
     eaves.blocks(out, plan, roof);
     if !roof.fascia {
