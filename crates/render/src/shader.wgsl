@@ -1683,6 +1683,10 @@ const WET_LEAF_ROUGHNESS: f32 = 0.45;
 // sky over them (`crown_sky_share`), while an undergrowth plant's leaves,
 // and a crown's inner ones, are under the canopy's shade.
 const CROWN_SKY_HEIGHTS: vec2<f32> = vec2<f32>(8.0, 20.0);
+// How much of the sky over a leaf the crowns hide from its mirror
+// (`canopy_mirror_shade`): more than from the ground's, since a wet leaf
+// mirroring the canopy's gaps was a pale, chalky leaf.
+const LEAF_MIRROR_SHADE: f32 = 0.9;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
@@ -2002,11 +2006,13 @@ fn lit_leaf(
     let over_foot = in.world_position.y - foot;
     crown_sky_share = 1.0 - canopy.openness
         * smoothstep(CROWN_SKY_HEIGHTS.x, CROWN_SKY_HEIGHTS.y, over_foot);
+    canopy_mirror_shade = LEAF_MIRROR_SHADE;
     // `bent` leans by the crown, not by bumps: no bump shadowing.
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion * mix(open, 1.0, weather.snow), dielectric, solid, false);
     crown_sky_share = 1.0;
+    canopy_mirror_shade = CANOPY_MIRROR_SHADE;
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)

@@ -1164,9 +1164,29 @@ fn under_clouds_tinted(light: vec3<f32>, tint: f32) -> vec3<f32> {
 // arrives under the clouds.
 fn sky_diffuse(n: vec3<f32>) -> vec3<f32> {
     if frame.environment.x > 0.5 {
-        return under_clouds(sky_irradiance(n));
+        return under_clouds(sky_irradiance(n)) * falling_fill();
     }
-    return under_clouds(environment_diffuse(n));
+    return under_clouds(environment_diffuse(n)) * falling_fill();
+}
+
+// How much brighter the sky's soft light is under the clouds rain or snow
+// falls from: they're closed and thick (`Clouds::under_falling`), and what
+// of the sun's light they no longer let through comes down scattered, from
+// all round, so under them it's as bright as the sky's own light (the
+// clouds' `OVERCAST_LIGHT` made up). Only the diffuse light: what a smooth
+// surface mirrors is the clouds as drawn (`sky_mirrored`). Until 2026-12-25
+// (round 2) the rain clouds dimmed it, with the sun gone too, and Paul's
+// wet forest came out 40% darker than dry.
+fn falling_fill() -> f32 {
+    let clouds = frame.clouds;
+    let falling = saturate(max(frame.precipitation.x, frame.precipitation.y));
+    if clouds.color.w == 0.0 || falling <= 0.0 {
+        return 1.0;
+    }
+    let thick = 1.0 - exp(-clouds.shape.y * (clouds.shape.w - clouds.shape.z) * 0.25);
+    let share = smoothstep(OVERCAST_FROM.x, OVERCAST_FROM.y, clouds.shape.x) * thick;
+    let dimmed = mix(1.0, OVERCAST_LIGHT, thick);
+    return mix(1.0, 1.0 / dimmed, share * falling);
 }
 
 // What a surface of `roughness` reflects looking along `dir`: the
@@ -1738,8 +1758,17 @@ fn sky_open_along(world_position: vec3<f32>, dir: vec3<f32>, pixel: vec2<f32>) -
 // the sky. Only with a weather field.
 const CANOPY_MIRROR_STEPS: vec3<f32> = vec3<f32>(0.0, 5.0, 14.0);
 const CANOPY_MIRROR_WEIGHTS: vec3<f32> = vec3<f32>(0.4, 0.35, 0.25);
-const CANOPY_MIRROR_SHADE: f32 = 0.9;
+const CANOPY_MIRROR_SHADE: f32 = 0.6;
 var<private> crown_sky_share: f32 = 1.0;
+// How much of the sky the crowns hide from a rough surface under them: a
+// canopy has gaps, so `CANOPY_MIRROR_SHADE` (0.9 until 2026-12-25 round 2,
+// when the wet forest floor came out 40% darker than dry). A smooth one's
+// (standing water) is `CANOPY_MIRROR_SHADE_SMOOTH`, by how glossy it is:
+// water among the trees mirroring the gaps' sky shone white. A leaf
+// (`lit_leaf`) sets its own, `LEAF_MIRROR_SHADE`: wet leaves mirroring the
+// gaps' sky were the pale leaves.
+const CANOPY_MIRROR_SHADE_SMOOTH: f32 = 0.9;
+var<private> canopy_mirror_shade: f32 = CANOPY_MIRROR_SHADE;
 fn sky_open_under_crowns(world_position: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
     if frame.weather.w <= 0.5 || crown_sky_share <= 0.0 {
         return 1.0;
@@ -1754,7 +1783,8 @@ fn sky_open_under_crowns(world_position: vec3<f32>, dir: vec3<f32>, roughness: f
         }
         crowns = mix(crowns, along, glossy);
     }
-    return 1.0 - CANOPY_MIRROR_SHADE * crowns * crown_sky_share;
+    let shade = mix(canopy_mirror_shade, max(canopy_mirror_shade, CANOPY_MIRROR_SHADE_SMOOTH), glossy);
+    return 1.0 - shade * crowns * crown_sky_share;
 }
 
 // The low 16 bits of `bits` as a half float, positive and finite (as
@@ -2111,10 +2141,13 @@ fn snow_glow(snow: f32) -> vec3<f32> {
 // How much darker a soaked porous surface is: water fills its pores, so
 // less light scatters back out of it. Smooth, sealed surfaces (paint, glass,
 // glazed clay) have no pores to fill and keep WET_SEALED of that change.
-const WET_DARKENING: f32 = 0.45;
+const WET_DARKENING: f32 = 0.62;
 const WET_SEALED: f32 = 0.4;
 // How much deeper a soaked surface's colors are (its saturation, added).
-const WET_SATURATION: f32 = 0.3;
+const WET_SATURATION: f32 = 0.45;
+// A leaf's waxy skin takes in no water: a wet leaf keeps this share of
+// the darkening (`WET_DARKENING`) and is deeper green, not dark.
+const WET_LEAF_SOAKS: f32 = 0.35;
 // How rough standing water is: a puddle is smooth.
 const WET_ROUGHNESS: f32 = 0.08;
 // Out of a puddle, a soaked surface keeps this share of its own roughness
@@ -2128,7 +2161,8 @@ const WET_FILM_ROUGHNESS: f32 = 0.2;
 // the water sinks into it and stands between its grains, and at a glancing
 // angle it's the grains that are seen. With the smooth film's share the
 // open ground mirrored the whole sky and a wet yard looked iced over.
-const WET_FILM_COARSE: f32 = 0.68;
+const WET_FILM_COARSE: f32 = 0.9;
+const WET_FILM_COARSE_FROM: vec2<f32> = vec2<f32>(0.45, 0.8);
 // The film's shine is seen out to the first distance (units from the
 // camera) and gone by the second: a far hillside is rough at the size of
 // a pixel however wet its stones are, and shining it drew every ridge and
@@ -2148,7 +2182,7 @@ const WET_GATHERED_LEVEL: f32 = 0.5;
 // How rough a film of water leaves a surface `roughness` rough, `away`
 // units from the camera.
 fn weather_film(place: vec2<f32>, up: f32, roughness: f32, away: f32) -> f32 {
-    let keep = mix(WET_FILM, WET_FILM_COARSE, smoothstep(0.6, 0.95, roughness));
+    let keep = mix(WET_FILM, WET_FILM_COARSE, smoothstep(WET_FILM_COARSE_FROM.x, WET_FILM_COARSE_FROM.y, roughness));
     var film = min(roughness, max(roughness * keep, WET_FILM_ROUGHNESS));
     // Damp, not glossy, in patches of the level ground (`film_damp`).
     let damp = film_damp(place) * smoothstep(0.6, 0.9, up);
@@ -3745,7 +3779,7 @@ fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32
 // where soaked, the top of Overgrown Street's fallen log stood in noise
 // puddles that mirrored the sky (Paul, 2026-12-25: "looks like plastic").
 // The ground (terrain) keeps its own: its hollows say where water stands.
-const WET_PUDDLE_COARSE: f32 = 0.85;
+const WET_PUDDLE_COARSE: f32 = 1.0;
 fn water_standing(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f32,
     ground: bool) -> vec2<f32> {
     let coarse = smoothstep(WET_GATHER_ROUGH.x, WET_GATHER_ROUGH.y, gathering_roughness);
@@ -3776,7 +3810,7 @@ const WET_GATHER_EDGE: f32 = 0.09;
 // a smooth, pale sheet over its bark. `gathering_roughness` is the
 // surface's own (set by `weathered_lying` before it asks).
 const WET_GATHER_SPREAD: vec2<f32> = vec2<f32>(0.85, 0.2);
-const WET_GATHER_ROUGH: vec2<f32> = vec2<f32>(0.55, 0.85);
+const WET_GATHER_ROUGH: vec2<f32> = vec2<f32>(0.35, 0.7);
 var<private> gathering_roughness: f32 = 0.0;
 fn wet_gathered(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f32,
     ground: bool) -> f32 {
@@ -3850,7 +3884,7 @@ const WET_GATHER_HOLLOW: f32 = 0.12;
 // standing water). Darker still where it stands (`WET_GATHERED_DARKENING`
 // of the soaked colour on a porous surface).
 const WET_GATHERED_ROUGHNESS: vec2<f32> = vec2<f32>(0.05, 0.25);
-const WET_GATHERED_DARKENING: f32 = 0.8;
+const WET_GATHERED_DARKENING: f32 = 0.5;
 fn gathered_roughness(roughness: f32, film: f32, gathered: f32) -> f32 {
     let standing = mix(WET_GATHERED_ROUGHNESS.y, WET_GATHERED_ROUGHNESS.x, gathered);
     return mix(film, min(roughness, standing), smoothstep(0.0, 0.35, gathered));
@@ -3862,7 +3896,7 @@ fn gathered_roughness(roughness: f32, film: f32, gathered: f32) -> f32 {
 // evens out a texture's rough and smooth patches, where `weather_film`'s
 // share of each kept them apart: the smooth patches of the asphalt's map
 // shone as pale blotches.
-const WET_FILM_GROUND_SHARE: f32 = 0.6;
+const WET_FILM_GROUND_SHARE: f32 = 0.15;
 fn ground_film(roughness: f32, away: f32) -> f32 {
     let film = min(roughness, mix(roughness, WET_FILM_GROUND, WET_FILM_GROUND_SHARE));
     return mix(film, roughness, smoothstep(WET_SHEEN_REACH.x, WET_SHEEN_REACH.y, away));
@@ -4279,7 +4313,7 @@ fn weathered_lying(
     // Ground a wet shore has soaked already (`shore_soaked`) darkens no
     // further for rain where it's soaked through.
     let soaked = wet * porous * (1.0 - shore_soaked);
-    let darker = base_color * mix(1.0, WET_DARKENING, soaked)
+    let darker = base_color * mix(1.0, WET_DARKENING, soaked * select(1.0, WET_LEAF_SOAKS, crown))
         * mix(1.0, WET_GATHERED_DARKENING, water.z * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
