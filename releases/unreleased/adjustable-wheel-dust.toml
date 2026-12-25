@@ -1,6 +1,0 @@
-category = "improvement"
-subsystem = "physics"
-title = "Vehicle wheel dust looks lighter and more natural, and VehicleWheel.DustIntensity adjusts it"
-details = "Default wheel dust is now light, sunlit puffs instead of thick smoke. `VehicleWheel.DustIntensity` sets it per wheel: 0 turns it off, 1 is the natural default, and up to 3 gives heavy off-road plumes."
-features = ["physics.vehicles"]
-prs = [982]

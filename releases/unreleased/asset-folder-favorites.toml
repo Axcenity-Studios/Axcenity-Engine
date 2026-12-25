@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Favorite and hidden folders in the Assets panel"
-details = "Right-click a folder in the Assets panel (a custom folder, or a model's or character's folder tile) to add it to Favorites or hide it. Favorites sit in a row at the top of the panel in every category and open with one click. Hidden folders and what's in them leave the panel until Show hidden brings them back to unhide. It's only your view: nothing moves on disk."
-features = ["editor.asset-browser"]
-prs = [992]

@@ -1,6 +1,0 @@
-category = "performance"
-subsystem = "assets"
-title = "Models that use the same texture files load them once"
-details = "Models exported as .gltf files that point at one shared textures folder each decoded and uploaded their own copy of every texture. They now share one, as models with embedded textures already did, which cuts memory use sharply in scenes built from a kit."
-features = ["assets.model-import"]
-prs = [917]
