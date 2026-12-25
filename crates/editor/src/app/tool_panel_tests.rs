@@ -1,0 +1,419 @@
+//! The shared tool menu (`app/tool_panel.rs`): every menu over the Scene
+//! view is one, it moves by its name, docks as a tab when dropped on a
+//! panel or by its Dock button, closes and comes back, keeps its place
+//! with the layout, and its tab fits a narrow column and a short strip.
+
+use super::tests::example;
+use super::tool_panel::menu_id;
+use super::*;
+use crate::layout::{Layout, MenuPlace};
+use crate::viewport::section::SectionCut;
+
+const SCREEN: egui::Vec2 = egui::vec2(1440.0, 900.0);
+
+/// The files that draw an `egui::Area` of their own, and why it isn't a
+/// tool menu. A menu with settings for a tool over the Scene view goes
+/// through `EditorApp::tool_menu` instead, so it moves, docks and closes
+/// like the rest.
+const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
+    ("app/tool_panel.rs", 1, "the shared tool menu itself"),
+    (
+        "app/edits.rs",
+        1,
+        "the Lighting tool's panel (its own thread puts it next to the light)",
+    ),
+    (
+        "app/viewport_bar.rs",
+        1,
+        "the bar along the Scene view's top",
+    ),
+    (
+        "app/cameras.rs",
+        1,
+        "the banner while looking through a camera",
+    ),
+    ("app/photo_match.rs", 1, "the handles on a matched photo"),
+    ("app/session.rs", 1, "the loading screen"),
+    ("command_palette.rs", 1, "the command palette"),
+    ("toast.rs", 4, "notices"),
+    ("scripts.rs", 2, "the script editor's popups"),
+    ("scripts/assist.rs", 2, "completions in the script editor"),
+    (
+        "scripts/hover_docs.rs",
+        1,
+        "docs on hover in the script editor",
+    ),
+    (
+        "viewport/legend.rs",
+        1,
+        "the view mode's legend in a corner",
+    ),
+    ("viewport/wind_dial.rs", 1, "the wind dial in a corner"),
+    (
+        "viewport/probe_overlay.rs",
+        1,
+        "the light probe legend in a corner",
+    ),
+    (
+        "viewport/ray_badge.rs",
+        1,
+        "the ray tracing badge in a corner",
+    ),
+    (
+        "viewport/streaming_overlay.rs",
+        1,
+        "the streaming legend in a corner",
+    ),
+    (
+        "animation/machine_ui.rs",
+        1,
+        "the state machine's corner preview",
+    ),
+    (
+        "animation/controller_editor/wire_editor.rs",
+        1,
+        "the wire editor's popup",
+    ),
+];
+
+fn rust_files(folder: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            rust_files(&path, found);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+#[test]
+fn every_menu_over_the_scene_view_is_the_shared_tool_menu() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    let mut problems = Vec::new();
+    for path in files {
+        let name = path
+            .strip_prefix(&src)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let test_file = name.ends_with("_tests.rs") || name.ends_with("/tests.rs");
+        if test_file || name.ends_with("_tmp.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        // Spelt in two, so this file isn't one it finds.
+        let areas = text.matches(&format!("egui::{}::new(", "Area")).count();
+        let windows = text.matches(&format!("egui::{}::new(", "Window")).count();
+        let allowed = NOT_TOOL_MENUS
+            .iter()
+            .find(|(file, ..)| *file == name)
+            .map_or(0, |(_, count, _)| *count);
+        if areas + windows > allowed {
+            problems.push(format!(
+                "{name} draws {} Area or Window ({allowed} allowed): draw a tool's \
+                 menu with EditorApp::tool_menu (app/tool_panel.rs), or add the file \
+                 to NOT_TOOL_MENUS saying why it isn't a menu",
+                areas + windows
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// The Scene view's rectangle, after a frame laid out the dock.
+fn scene_rect(app: &EditorApp) -> egui::Rect {
+    app.layout
+        .dock
+        .iter_leaves()
+        .find(|(_, leaf)| leaf.tabs.contains(&Pane::Scene))
+        .map(|(_, leaf)| leaf.viewport)
+        .expect("the Scene view is open")
+}
+
+/// The panel holding `pane`, after a frame laid out the dock.
+fn panel_rect(app: &EditorApp, pane: Pane) -> egui::Rect {
+    app.layout
+        .dock
+        .iter_leaves()
+        .find(|(_, leaf)| leaf.tabs.contains(&pane))
+        .map(|(_, leaf)| leaf.rect)
+        .unwrap_or_else(|| panic!("{pane:?} is open"))
+}
+
+/// One frame of the whole editor, then the Section menu over its Scene
+/// view (with no GPU the Scene view draws nothing, menus included).
+fn frame(app: &mut EditorApp, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN)),
+        events,
+        ..Default::default()
+    };
+    crate::theme::run(ctx, input, |ui| {
+        app.frame(ui, None);
+        let ctx = ui.ctx().clone();
+        let scene = scene_rect(app);
+        app.section_panel(&ctx, scene);
+    })
+}
+
+/// Where `icon` (a button's glyph) was drawn inside `menu`.
+fn glyph(output: &egui::FullOutput, menu: egui::Rect, icon: &str) -> egui::Pos2 {
+    super::tests::drawn_texts(output)
+        .into_iter()
+        .find(|(text, at)| text == icon && menu.contains(*at))
+        .map(|(_, at)| at + egui::vec2(4.0, 4.0))
+        .unwrap_or_else(|| panic!("{icon} is drawn in the menu"))
+}
+
+/// Where the Section menu is drawn, if it was drawn last frame.
+fn menu_rect(ctx: &egui::Context) -> Option<egui::Rect> {
+    let layer = egui::LayerId::new(egui::Order::Middle, menu_id(Pane::Section));
+    ctx.memory(|memory| {
+        memory
+            .areas()
+            .visible_last_frame(&layer)
+            .then(|| memory.area_rect(layer.id))
+            .flatten()
+    })
+}
+
+fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    }
+}
+
+/// Drags from `from` to `to` in a few steps, then lets go.
+fn drag(app: &mut EditorApp, ctx: &egui::Context, from: egui::Pos2, to: egui::Pos2) {
+    frame(app, ctx, vec![egui::Event::PointerMoved(from)]);
+    frame(app, ctx, vec![button(from, true)]);
+    for step in 1..=4 {
+        let at = from.lerp(to, step as f32 / 4.0);
+        frame(app, ctx, vec![egui::Event::PointerMoved(at)]);
+    }
+    frame(app, ctx, vec![button(to, false)]);
+    frame(app, ctx, Vec::new());
+}
+
+fn click(app: &mut EditorApp, ctx: &egui::Context, at: egui::Pos2) {
+    frame(app, ctx, vec![egui::Event::PointerMoved(at)]);
+    frame(app, ctx, vec![button(at, true)]);
+    frame(app, ctx, vec![button(at, false)]);
+    frame(app, ctx, Vec::new());
+}
+
+fn sectioned() -> (EditorApp, egui::Context) {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    app.section = Some(SectionCut::Below(3.0));
+    let ctx = crate::theme::test_context();
+    for _ in 0..3 {
+        frame(&mut app, &ctx, Vec::new());
+    }
+    (app, ctx)
+}
+
+#[test]
+fn a_tool_menu_moves_by_its_name_and_docks_where_it_is_dropped() {
+    let (mut app, ctx) = sectioned();
+    let scene = scene_rect(&app);
+    let start = menu_rect(&ctx).expect("the Section menu is over the Scene view");
+    assert!(scene.contains_rect(start), "{start:?} in {scene:?}");
+    // It first opens at the bottom left.
+    assert!(start.min.x - scene.min.x < 30.0 && scene.max.y - start.max.y < 30.0);
+
+    // Dragged by its name, it moves, and its place is kept.
+    let name = start.min + egui::vec2(40.0, 14.0);
+    drag(&mut app, &ctx, name, name + egui::vec2(200.0, -150.0));
+    let moved = menu_rect(&ctx).expect("still over the Scene view");
+    let by = moved.min - start.min;
+    assert!(
+        (by.x - 200.0).abs() < 2.0 && (by.y + 150.0).abs() < 2.0,
+        "moved by {by:?}"
+    );
+    assert!(app.layout.menu_place(Pane::Section).offset.is_some());
+
+    // Let go over Properties: it's a tab there, no longer over the view.
+    assert!(!app.layout.is_open(Pane::Section));
+    let properties = panel_rect(&app, Pane::Properties);
+    let name = moved.min + egui::vec2(40.0, 14.0);
+    drag(&mut app, &ctx, name, properties.center());
+    assert!(app.layout.is_open(Pane::Section), "docked as a tab");
+    assert_eq!(
+        panel_rect(&app, Pane::Section),
+        properties,
+        "in the panel it was dropped on"
+    );
+    assert!(menu_rect(&ctx).is_none(), "docked, it isn't over the view");
+
+    // Closing its tab puts it back over the view, where it was.
+    app.layout.toggle(Pane::Section);
+    frame(&mut app, &ctx, Vec::new());
+    frame(&mut app, &ctx, Vec::new());
+    let back = menu_rect(&ctx).expect("back over the view");
+    assert!(
+        (back.min - moved.min).length() < 2.0,
+        "{back:?} vs {moved:?}"
+    );
+}
+
+#[test]
+fn a_dropped_menu_does_not_dock_over_the_scene_view() {
+    let (mut app, ctx) = sectioned();
+    let start = menu_rect(&ctx).unwrap();
+    let name = start.min + egui::vec2(40.0, 14.0);
+    let middle = scene_rect(&app).center();
+    drag(&mut app, &ctx, name, middle);
+    assert!(!app.layout.is_open(Pane::Section));
+    assert!(menu_rect(&ctx).is_some());
+}
+
+#[test]
+fn dock_and_close_are_in_every_menus_header_and_a_closed_menu_comes_back() {
+    let (mut app, ctx) = sectioned();
+    let start = menu_rect(&ctx).unwrap();
+    let drawn = frame(&mut app, &ctx, Vec::new());
+    let close = glyph(&drawn, start, icons::X);
+    let dock = glyph(&drawn, start, icons::SIDEBAR_SIMPLE);
+    assert!(
+        close.x > dock.x && (close.y - dock.y).abs() < 2.0,
+        "side by side"
+    );
+    assert!(close.y < start.min.y + 30.0, "in the header");
+    click(&mut app, &ctx, close);
+    assert!(app.layout.menu_place(Pane::Section).closed, "× closes it");
+    assert!(menu_rect(&ctx).is_none());
+    assert!(!app.layout.menu_shown(Pane::Section));
+    frame(&mut app, &ctx, Vec::new());
+    assert!(
+        menu_rect(&ctx).is_none(),
+        "it stays closed while its tool is on"
+    );
+
+    // The tool starting again brings it back.
+    app.section = None;
+    frame(&mut app, &ctx, Vec::new());
+    app.section = Some(SectionCut::Below(3.0));
+    frame(&mut app, &ctx, Vec::new());
+    frame(&mut app, &ctx, Vec::new());
+    assert!(menu_rect(&ctx).is_some(), "back when its tool starts again");
+
+    // View > Panels > Tool Menus hides and shows it.
+    app.layout.toggle_menu(Pane::Section);
+    frame(&mut app, &ctx, Vec::new());
+    assert!(menu_rect(&ctx).is_none());
+    app.layout.toggle_menu(Pane::Section);
+    frame(&mut app, &ctx, Vec::new());
+    frame(&mut app, &ctx, Vec::new());
+    assert_eq!(
+        menu_rect(&ctx),
+        Some(start),
+        "shown again from the View menu, where it was"
+    );
+
+    // Dock puts it in a tab beside Properties.
+    click(&mut app, &ctx, dock);
+    assert!(app.layout.is_open(Pane::Section), "Dock makes it a tab");
+    assert!(menu_rect(&ctx).is_none());
+}
+
+#[test]
+fn a_menus_place_width_and_closing_are_kept_with_the_layout() {
+    let mut layout = Layout::default();
+    *layout.menu_place_mut(Pane::Sketch) = MenuPlace {
+        offset: Some([120.0, 40.0]),
+        width: Some(300.0),
+        closed: false,
+    };
+    layout.menu_place_mut(Pane::Section).closed = true;
+    let again = Layout::from_text(&layout.to_text());
+    assert_eq!(
+        again.menu_place(Pane::Sketch),
+        layout.menu_place(Pane::Sketch)
+    );
+    assert!(again.menu_place(Pane::Section).closed);
+    assert_eq!(again.menu_place(Pane::FloorPlan), MenuPlace::default());
+    // A layout saved before tool menus had places still reads.
+    let text = Layout::default().to_text();
+    assert!(text.contains(",\"menus\":[]"), "{text}");
+    let old = Layout::from_text(&text.replace(",\"menus\":[]", ""));
+    assert_eq!(old.menu_place(Pane::Sketch), MenuPlace::default());
+}
+
+#[test]
+fn a_menu_stays_on_the_scene_view_however_small_it_gets() {
+    let area = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(400.0, 300.0));
+    let size = egui::vec2(200.0, 120.0);
+    let at = super::tool_panel::keep_on(area, egui::pos2(900.0, 900.0), size);
+    assert_eq!(at, egui::pos2(300.0, 230.0));
+    let at = super::tool_panel::keep_on(area, egui::pos2(-50.0, -50.0), size);
+    assert_eq!(at, area.min);
+    // Bigger than the view: its top-left corner stays on it.
+    let big = egui::vec2(800.0, 800.0);
+    assert_eq!(
+        super::tool_panel::keep_on(area, egui::pos2(0.0, 0.0), big),
+        area.min
+    );
+}
+
+/// Each tool menu's tab, with its tool in use, drawn in a column 260
+/// points wide and a strip 260 tall, keeps everything inside it.
+#[test]
+fn every_tool_menus_tab_fits_a_narrow_column_and_a_short_strip() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let pad = app
+        .world
+        .get(app.world.workspace())
+        .and_then(|workspace| workspace.children().last().copied())
+        .expect("the example has parts");
+    app.select_clicked(Some(pad), egui::Modifiers::NONE, None, false);
+    app.section = Some(SectionCut::Below(3.0));
+    for pane in Pane::TOOL_MENUS.iter().copied() {
+        if pane == Pane::FloorPlan {
+            // Its own test fits it (floor_plan_panel_tests.rs).
+            continue;
+        }
+        for tool in [Tool::Move, Tool::Paint] {
+            if pane != Pane::ToolOptions && tool != Tool::Move {
+                continue;
+            }
+            app.tool = tool;
+            for size in [egui::vec2(260.0, 900.0), egui::vec2(900.0, 260.0)] {
+                let mut fit = None;
+                let ctx = crate::theme::test_context();
+                for _ in 0..3 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    };
+                    let _ = crate::theme::run(&ctx, input, |ui| {
+                        let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6));
+                        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+                            let room = ui.max_rect();
+                            match pane {
+                                Pane::ToolOptions => app.tool_options_pane(ui),
+                                Pane::Sketch => app.sketch_pane(ui),
+                                Pane::PhysicsDrop => app.physics_drop_pane(ui),
+                                Pane::Section => app.section_pane(ui),
+                                _ => unreachable!(),
+                            }
+                            fit = Some((ui.min_rect(), room));
+                        });
+                    });
+                }
+                let (used, room) = fit.unwrap();
+                assert!(
+                    used.width() <= room.width() + 0.5 && used.height() <= room.height() + 0.5,
+                    "{pane:?} ({tool:?}) at {size:?} drew {:?} in {:?}",
+                    used.size(),
+                    room.size()
+                );
+            }
+        }
+    }
+}

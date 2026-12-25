@@ -127,7 +127,34 @@ impl PanelScene<'_> {
     }
 }
 
-/// Draws `tool`'s panel inside `ui`. Returns what it asks to be done.
+/// The heading of `tool`'s panel, in the shared tool menu header
+/// (`app/tool_panel.rs`): its picture, its name and what it acts on.
+pub fn panel_heading(ui: &mut egui::Ui, tool: Tool, scene: &PanelScene) {
+    if scene.edit_pivot {
+        let subtitle = scene
+            .pivot_target
+            .and_then(|id| scene.world.get(id))
+            .map_or(tr("select a Part or Model"), |i| i.name());
+        ribbon::picture_heading(
+            ui,
+            tr("Edit Pivot"),
+            subtitle,
+            ribbon_pictures::draw_pivot_heading,
+        );
+        return;
+    }
+    let note = match scene.parts.len() {
+        0 => tr("nothing selected").to_owned(),
+        1 => tr("1 part").to_owned(),
+        n => tr_args("{n} parts", &[("n", &n)]),
+    };
+    ribbon::picture_heading(ui, tool.label(), &note, |painter, rect| {
+        ribbon_pictures::draw_tool_heading(painter, rect, tool)
+    });
+}
+
+/// Draws `tool`'s panel inside `ui`, under its [`panel_heading`]. Returns
+/// what it asks to be done.
 pub fn panel(
     ui: &mut egui::Ui,
     tool: Tool,
@@ -141,15 +168,6 @@ pub fn panel(
         edit_pivot_panel(ui, scene, snap, &mut actions);
         return actions;
     }
-    let note = match scene.parts.len() {
-        0 => tr("nothing selected").to_owned(),
-        1 => tr("1 part").to_owned(),
-        n => tr_args("{n} parts", &[("n", &n)]),
-    };
-    ribbon::picture_heading(ui, tool.label(), &note, |painter, rect| {
-        ribbon_pictures::draw_tool_heading(painter, rect, tool)
-    });
-    ui.separator();
     match tool {
         Tool::Select => {}
         Tool::Move => {
@@ -359,17 +377,6 @@ fn edit_pivot_panel(
     snap: &mut Snap,
     actions: &mut Vec<ToolAction>,
 ) {
-    let subtitle = scene
-        .pivot_target
-        .and_then(|id| scene.world.get(id))
-        .map_or(tr("select a Part or Model"), |i| i.name());
-    ribbon::picture_heading(
-        ui,
-        tr("Edit Pivot"),
-        subtitle,
-        ribbon_pictures::draw_pivot_heading,
-    );
-    ui.separator();
     let Some(target) = scene.pivot_target else {
         ui.weak(tr(
             "Select one Part or Model to move or rotate its pivot point.",
@@ -1049,6 +1056,7 @@ mod tests {
                         pivot_target: Some(part),
                         edit_pivot: false,
                     };
+                    panel_heading(ui, tool, &scene);
                     let actions = panel(ui, tool, &scene, &mut settings, &mut modes, &mut snap);
                     assert!(actions.is_empty());
                 }
