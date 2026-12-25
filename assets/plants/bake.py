@@ -174,12 +174,17 @@ def lady_fern_maps(out: Path):
             return foot + (tip - foot) * f
 
         def half_width(f):
-            g = (f - 0.16) / 0.84
-            return 0.0 if g <= 0 else widest * math.sin(math.pi * g ** 0.75) ** 0.85
+            # Leafy nearly to the foot, the lowest pinnae a third as long
+            # (a lady fern's spread from its crown at the ground; a bare
+            # sixth read as a palm on a bundle of stalks).
+            g = (f - 0.02) / 0.98
+            if g <= 0:
+                return 0.0
+            return widest * max(math.sin(math.pi * g ** 0.75) ** 0.85, 0.34 * (1 - g) ** 2)
 
         pinnae = 21
         for i in range(pinnae):
-            f = 0.24 + 0.73 * (i + 0.5) / pinnae
+            f = 0.04 + 0.93 * (i + 0.5) / pinnae
             for side in (-1, 1):
                 g = f + (0.012 if side > 0 else 0.0)
                 reach = half_width(g) * rng.uniform(0.9, 1.0)
@@ -903,12 +908,14 @@ def fern(name, maps, rects, size, fronds, seed):
             # A shuttlecock: fronds rise steeply from the crown and arch
             # over toward their tips (the round 10 shots: lying out flat,
             # they read as a star of cards).
-            rise = math.radians(rng.uniform(60, 80) + 8 * inner)
+            rise = math.radians(rng.uniform(42, 66) + 14 * inner)
             droop = math.radians(rng.uniform(60, 100) - 35 * inner)
             roll = rng.uniform(-0.5, 0.5)
             rect = rects[rng.randrange(len(rects))]
             if i % round(fronds / count) == 0 or level == 0:
-                frond(builder, rect, length, yaw, rise, droop, roll, segments, rng)
+                # The crown sits a little into the ground, so the fronds
+                # spread from soil level instead of a bundle of stalks.
+                frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0, 0, -0.03 * UNITS_PER_METRE))
         suffix = "" if level == 0 else f"_LOD{level}"
         objects.append(builder.add_object(f"{name}{suffix}", mat))
     return objects
