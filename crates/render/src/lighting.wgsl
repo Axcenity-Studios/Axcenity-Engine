@@ -2268,7 +2268,11 @@ const DIMPLE_FILM: f32 = 0.3;
 // water gathers in patches a few units across, which spread and join as
 // it gets wetter. None below PUDDLE_START.
 fn puddle_at(place: vec2<f32>, wetness: f32) -> f32 {
-    let level = PUDDLE_COVER * smoothstep(PUDDLE_START, 1.0, wetness);
+    return puddle_at_cover(place, wetness, PUDDLE_COVER);
+}
+// `puddle_at` with `cover` of the ground under them when soaked.
+fn puddle_at_cover(place: vec2<f32>, wetness: f32, cover: f32) -> f32 {
+    let level = cover * smoothstep(PUDDLE_START, 1.0, wetness);
     if level <= 0.0 {
         return 0.0;
     }
@@ -3780,11 +3784,27 @@ fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32
 // puddles that mirrored the sky (Paul, 2026-12-25: "looks like plastic").
 // The ground (terrain) keeps its own: its hollows say where water stands.
 const WET_PUDDLE_COARSE: f32 = 1.0;
+// The ground where its hollows aren't known (past where the far field
+// hands over to noise, `weather_hollows`) holds puddles over this share
+// of it when soaked, and gathers water as far as `WET_GATHER_GROUND_NOISE`
+// spreads it: about what a road's or a yard's hollows hold. With a part's
+// share (`PUDDLE_COVER` 0.4, and half the rest under gathered water)
+// until 2026-12-25, Overgrown Street's road shone as a sheet of sky from
+// some 100 units off, past the hollows, where the road nearer the camera
+// held its few pools along the curbs (101 of 255 against 64 dry, seen
+// from high up; Paul: "everything is appearing white off in the
+// distance", and the water "super reflective like a mirror").
+const PUDDLE_GROUND_COVER: f32 = 0.15;
+const WET_GATHER_GROUND_NOISE: f32 = 0.25;
 fn water_standing(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f32,
     ground: bool) -> vec2<f32> {
     let coarse = smoothstep(WET_GATHER_ROUGH.x, WET_GATHER_ROUGH.y, gathering_roughness);
     let held = select(1.0 - WET_PUDDLE_COARSE * coarse, 1.0, ground);
-    return vec2<f32>(held * smoothstep(0.93, 0.995, up) * puddle_in(place, wetness, hollow),
+    var pooled = puddle_in(place, wetness, hollow);
+    if ground && hollow < 0.0 {
+        pooled = puddle_at_cover(place, wetness, PUDDLE_GROUND_COVER);
+    }
+    return vec2<f32>(held * smoothstep(0.93, 0.995, up) * pooled,
         wet_gathered(place, up, wetness, cavity, hollow, ground));
 }
 
@@ -3823,7 +3843,8 @@ fn wet_gathered(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f3
     var score = lows;
     // Soaked ground isn't one sheet of water: it gathers in the low half.
     let coarse = smoothstep(WET_GATHER_ROUGH.x, WET_GATHER_ROUGH.y, gathering_roughness);
-    var spread = select(mix(WET_GATHER_SPREAD.x, WET_GATHER_SPREAD.y, coarse), 0.55, ground);
+    var spread = select(mix(WET_GATHER_SPREAD.x, WET_GATHER_SPREAD.y, coarse),
+        select(0.55, WET_GATHER_GROUND_NOISE, hollow < 0.0), ground);
     if hollow >= 0.0 {
         // The ground's own hollows (`weather_hollows`) decide.
         score = mix(saturate(hollow / WET_GATHER_HOLLOW), lows, 0.3);
@@ -3857,6 +3878,7 @@ const PUDDLE_ROUGHEST: f32 = 0.2;
 const PUDDLE_STILLEST: f32 = 0.08;
 const PUDDLE_SHALLOW: f32 = 0.32;
 const PUDDLE_SHALLOW_SHARE: f32 = 0.6;
+const PUDDLE_RAINED: f32 = 0.3;
 
 // How rough the water standing on a surface of `roughness` is at `place`,
 // where `pooled` (0 to 1) of it is under water: a puddle is no pane of
@@ -3870,6 +3892,13 @@ fn puddle_roughness(place: vec2<f32>, roughness: f32, ground: bool, pooled: f32)
         still = mix(PUDDLE_STILLEST, PUDDLE_ROUGHEST,
             smoothstep(0.35, 0.75, cloud_noise2(place * 0.8 + 61.0)));
     }
+    // Falling rain rings the water, and its rings are drawn only near
+    // (`weather_dimples`, `DIMPLE_REACH`); further off, smaller than a
+    // pixel, they roughen it instead, as the puddles blur
+    // (`weather_puddle_blur`), up to `PUDDLE_RAINED`: a far puddle in the
+    // rain mirrored the sky as smoothly as a still one.
+    let rained = saturate(frame.precipitation.x) * weather_puddle_blur;
+    still = mix(still, max(still, min(roughness, PUDDLE_RAINED)), rained);
     return mix(max(still, min(roughness, PUDDLE_SHALLOW)), still,
         smoothstep(0.0, PUDDLE_SHALLOW_SHARE, pooled));
 }

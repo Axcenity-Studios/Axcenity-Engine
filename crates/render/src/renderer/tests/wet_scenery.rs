@@ -389,3 +389,69 @@ fn wet_wood_and_a_damp_road_in_the_open_are_darker_and_no_grey_sheen() {
         assert!(wet < dry, "road {view}: {wet} wet, {dry} dry");
     }
 }
+
+/// `open_road` 800 units square, seen from 80 units up as Overgrown
+/// Street's high camera sees its road, with a far field (where the
+/// ground's hollows are known, all level) as wide as the scene's (192
+/// cells of 2 units): past about 100 units its hollows hand over to noise
+/// patches (`weather_hollows`), as on the street.
+fn road_from_high(wetness: f32, rain: f32) -> DrawList {
+    let mut list = open_road(wetness, rain, Vec3::new(0.0, 80.0, 0.0));
+    list.items[0].transform = Mat4::from_scale(Vec3::new(40.0, 1.0, 40.0));
+    list.camera = Camera {
+        position: Vec3::new(0.0, 80.0, 0.0),
+        look_at: Vec3::new(0.0, 0.0, -120.0),
+        fov_y_degrees: 40.0,
+    };
+    let field = list.weather_field.as_ref().unwrap();
+    let mut field = (**field).clone();
+    field.far = Some(crate::WeatherFar {
+        origin: [-192.0, -192.0],
+        cell_size: 2.0,
+        size: 192,
+        cells: std::sync::Arc::new(vec![[-1.0e9, 0.0, 0.0, 0.0]; 192 * 192]),
+        key: 4,
+        version: 1,
+    });
+    list.weather_field = Some(std::sync::Arc::new(field));
+    list
+}
+
+#[test]
+fn a_soaked_road_far_off_is_no_sheet_of_sky() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, W, H);
+    renderer.set_graphics(&GraphicsSettings {
+        screen_space_reflections: Some(false),
+        ..msaa_default()
+    });
+    let mut frame = |list: &DrawList| {
+        renderer.render(list).unwrap();
+        renderer.render(list).unwrap();
+        renderer.read_pixels()
+    };
+    let dry = frame(&road_from_high(0.0, 0.0));
+    let wet = frame(&road_from_high(1.0, 1.0));
+    // The top fifth of the frame is the road 200 to 300 units off, past
+    // its hollows; the bottom fifth some 60 to 80 off, where they're known.
+    let (far, near) = (((0.1, 0.9), (0.0, 0.2)), ((0.1, 0.9), (0.8, 1.0)));
+    let (dry_far, _) = luma_and_saturation(&dry, far.0, far.1);
+    let (wet_far, _) = luma_and_saturation(&wet, far.0, far.1);
+    let (wet_near, _) = luma_and_saturation(&wet, near.0, near.1);
+    eprintln!("far road {dry_far:.1} dry, {wet_far:.1} wet; near road {wet_near:.1} wet");
+    // Until 2026-12-25 (round 4) the far road was twice as bright soaked
+    // as dry (54.7 against 26.6 here; 101 against 64 on Paul's street),
+    // noise puddles over 0.4 of it and smooth water over half the rest,
+    // where the road nearer held none in its level hollows.
+    assert!(
+        wet_far < 1.1 * dry_far,
+        "far road {wet_far} wet, {dry_far} dry"
+    );
+    assert!(
+        wet_far < 1.15 * wet_near,
+        "far road {wet_far}, near road {wet_near}, wet"
+    );
+}
