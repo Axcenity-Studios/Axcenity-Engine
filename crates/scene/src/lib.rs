@@ -76,6 +76,7 @@ pub use draw_list::{
     instance_box, item_id, item_ids, light_markers, mount_of,
 };
 pub use foliage::brush_color as foliage_brush_color;
+pub use foliage::foliage_items;
 pub use grass::paint_slot as grass_paint_slot;
 pub use light_probes::{LightProbePoints, light_bake_fingerprint, light_probe_points};
 pub use material::part_material_file;
