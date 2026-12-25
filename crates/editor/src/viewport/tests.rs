@@ -320,7 +320,7 @@ fn a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one()
         other => panic!("not moved: {other:?}"),
     }
     assert!(taken);
-    let (_, _, released) = spline_frame(
+    let (action, _, released) = spline_frame(
         &ctx,
         &mut viewport,
         &world,
@@ -329,6 +329,11 @@ fn a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one()
         none,
     );
     assert!(released, "letting go ends the drag's undo step");
+    assert_eq!(
+        action,
+        Some(SplineAction::Moved(points[1])),
+        "and says it moved"
+    );
 
     // Alt-dragging the first point adds one after it where it's let go.
     let alt = egui::Modifiers::ALT;

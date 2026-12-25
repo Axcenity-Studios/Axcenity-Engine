@@ -836,8 +836,21 @@ fn a_style_dresses_every_level_roof_window_and_room_in_one_undo_step() {
     for room in [plan, level].map(|p| children_of(&app, p, ClassName::PlanRoom)[0]) {
         assert_eq!(on(&app, room, "Baseboard"), Some(Value::Bool(true)));
     }
-    // Doors keep their own; a door's frame isn't a window's.
-    assert_eq!(props(&app, door), door_before);
+    // A door takes only its leaves' look; its size, swing and frame stay
+    // its own, as a door's frame isn't a window's.
+    let changed: Vec<&str> = props(&app, door)
+        .into_iter()
+        .zip(&door_before)
+        .filter(|(now, before)| now != *before)
+        .map(|((name, _), _)| name)
+        .collect();
+    assert!(changed.contains(&"LeafMaterialVariant"), "{changed:?}");
+    assert!(
+        changed
+            .iter()
+            .all(|name| matches!(*name, "LeafMaterialVariant" | "LeafColor")),
+        "{changed:?}"
+    );
 
     // One undo puts it all back.
     app.undo();
