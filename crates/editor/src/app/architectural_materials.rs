@@ -84,7 +84,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 34] = library![
+pub(crate) static LIBRARY: [Entry; 38] = library![
     (
         Floors,
         "light_oak_planks",
@@ -313,6 +313,34 @@ pub(crate) static LIBRARY: [Entry; 34] = library![
     ),
     (
         Site,
+        "formed_concrete",
+        "Formed concrete",
+        2.71,
+        "Concrete cast against plywood forms: faint panel lines, tie holes and small pits, for walls, steps and stair sides."
+    ),
+    (
+        Site,
+        "honed_granite",
+        "Honed granite",
+        1.0,
+        "Grey salt-and-pepper granite, honed smooth, for steps, sills and counters."
+    ),
+    (
+        Site,
+        "galvanized_steel",
+        "Galvanized steel",
+        0.5,
+        "Hot-dip galvanized steel, dull light grey zinc in small spangles, for stair channels, grating, rails and posts outdoors."
+    ),
+    (
+        Site,
+        "new_deck_boards",
+        "New deck boards",
+        1.8,
+        "New pressure-treated decking, light honey brown, with gaps between the boards, for decks, porches and their stairs."
+    ),
+    (
+        Site,
         "painted_lap_siding",
         "Painted lap siding",
         1.2,
@@ -361,6 +389,7 @@ impl Entry {
                 | "brushed_stainless"
                 | "butcher_block"
                 | "deck_boards"
+                | "new_deck_boards"
         )
     }
 
@@ -542,13 +571,13 @@ mod tests {
             // Metalness is the packed map's blue.
             let packed = image::load_from_memory(entry.maps[2]).unwrap().to_rgb8();
             let blue = packed.pixels().map(|p| u32::from(p[2])).sum::<u32>() / (1024 * 1024);
-            let metal = entry.stem.starts_with("brushed_");
+            let metal = entry.stem.starts_with("brushed_") || entry.stem == "galvanized_steel";
             assert_eq!(blue > 200, metal, "{}: {blue}", entry.stem);
             assert!(metal || blue < 20, "{}: {blue}", entry.stem);
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
         assert_eq!(on(Shelf::Counters).count(), 5);
-        assert_eq!(on(Shelf::Site).count(), 8);
+        assert_eq!(on(Shelf::Site).count(), 12);
     }
 
     #[test]
