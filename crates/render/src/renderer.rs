@@ -46,6 +46,7 @@ use glyphon::{
     Buffer, Cache as GlyphCache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas,
     TextBounds, TextRenderer as GlyphTextRenderer, Viewport as TextViewport,
 };
+pub use gpu::pipeline_builds;
 pub use gpu_particles::MAX_GPU_PARTICLES;
 pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, RayStep, part_label};
 #[cfg(feature = "debug-views")]
@@ -66,6 +67,7 @@ mod cluster_culling;
 mod clusters;
 mod cpu_timer;
 mod culling;
+mod cut_out_levels;
 #[cfg(feature = "debug-views")]
 mod debug_views;
 mod decals;
@@ -123,6 +125,7 @@ mod temporal;
 mod terrain;
 mod terrain_blend;
 mod terrain_grass;
+mod terrain_shore;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;
@@ -1158,6 +1161,12 @@ impl Renderer {
         self.scene.set_debug_view(view);
     }
 
+    /// The Sketch view's paper and ink, from the next frame it's shown.
+    #[cfg(feature = "debug-views")]
+    pub fn set_sketch_style(&mut self, style: crate::SketchStyle) {
+        self.scene.sketch_style = style;
+    }
+
     /// The materials' surface shaders that didn't compile since the last
     /// call, each once. Their items draw in glowing magenta checks.
     pub fn take_shader_errors(&mut self) -> Vec<ShaderError> {
@@ -1652,6 +1661,12 @@ impl TextureRenderer {
     #[cfg(feature = "debug-views")]
     pub fn set_debug_view(&mut self, view: Option<DebugView>) {
         self.scene.set_debug_view(view);
+    }
+
+    /// The Sketch view's paper and ink, from the next frame it's shown.
+    #[cfg(feature = "debug-views")]
+    pub fn set_sketch_style(&mut self, style: crate::SketchStyle) {
+        self.scene.sketch_style = style;
     }
 
     /// Draws `list` once more for its ground truth (see [`Capture`]): each

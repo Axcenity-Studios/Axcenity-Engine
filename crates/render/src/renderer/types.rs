@@ -230,7 +230,9 @@ pub(super) struct FrameUniform {
     /// its side in cells (lighting.wgsl's `weather_far_sample`).
     pub(super) weather_far: [f32; 4],
     /// Screen-space GI: x how much of its bounce the scene adds (0 while
-    /// it isn't gathered), then unused.
+    /// it isn't gathered); y how strong the sun's bounce under plants'
+    /// crowns is (lighting.wgsl's `canopy_bounce`; [`canopy_bounce_strength`](super::lighting::canopy_bounce_strength)),
+    /// then unused.
     pub(super) screen_gi: [f32; 4],
     /// What a Climate sets: x the share of the snow's thickness lying in
     /// the open, y under a whole canopy (lighting.wgsl's
@@ -379,7 +381,9 @@ pub(super) struct LightRaw {
     /// A spot light's layer of the spot shadow map, or a point light's
     /// place in the point shadow map (its six layers start at six times
     /// it), or -1 for no shadows. Then the width of one of its shadow
-    /// texels per unit from the light.
+    /// texels per unit from the light, where ray traced shadows start (0
+    /// for none), and which surfaces show its highlight
+    /// ([`crate::Highlights::code`]).
     pub(super) shadow: [f32; 4],
     /// A rect light's half width along its right (the first three, that
     /// long), and its half height in the fourth.
@@ -769,6 +773,11 @@ pub(super) struct MapsUniform {
     /// ([`crate::Material::wire_radius`]; 0 for anything else), then how
     /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`).
     pub(super) levels: [f32; 4],
+    /// What a leaf cut-out's opacity is scaled by at each of its alpha
+    /// texture's levels, from its largest on the GPU, to keep the share
+    /// its largest covers (`cut_out_levels.rs`; set by the scene's
+    /// material loop, all 1 in keys and for everything else).
+    pub(super) coverage: [[f32; 4]; 3],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -820,7 +829,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 15 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 18 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1426,6 +1435,8 @@ pub(super) struct ScenePipeline {
     pub(super) sprites: sprites::SpritePass,
     pub(super) decal_pass: decals::DecalPass,
     pub(super) grid_pass: grid::GridPass,
+    /// Whether this frame's list has a grid (uploaded to `grid_pass`).
+    pub(super) grid_shown: bool,
     pub(super) post: PostPasses,
     /// The scene's targets, remade when the scene's size, the
     /// anti-aliasing or the ambient occlusion changes.
@@ -1690,6 +1701,9 @@ pub(super) struct ScenePipeline {
     /// The editor's debug view, while one is shown (renderer/debug_views.rs).
     #[cfg(feature = "debug-views")]
     pub(super) debug_views: Option<Box<super::debug_views::DebugViews>>,
+    /// The Sketch view's paper and ink, kept while it's off.
+    #[cfg(feature = "debug-views")]
+    pub(super) sketch_style: crate::SketchStyle,
     /// Bytes of textures and of meshes on the GPU.
     pub(super) texture_bytes: GpuBytes,
     pub(super) mesh_bytes: GpuBytes,
@@ -1702,6 +1716,9 @@ pub(super) struct ScenePipeline {
     /// Textures' left-out levels being read back from their files, and
     /// those read and not yet uploaded (`texture_budget.rs`).
     pub(super) level_reads: super::texture_budget::LevelReads,
+    /// What each leaf cut-out's texture levels keep of its coverage
+    /// (`cut_out_levels.rs`).
+    pub(super) cut_out_levels: super::cut_out_levels::CutOutLevels,
     /// How many meshes and textures were freed to fit their budgets since
     /// the graphics settings last changed, for
     /// [`RenderStats::freed_for_budget`](super::RenderStats).

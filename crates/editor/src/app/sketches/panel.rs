@@ -8,6 +8,7 @@ use axcenity_procedural::sketch as sketches;
 use eframe::egui;
 
 use super::*;
+use crate::app::ribbon_pictures::{SketchPicture, draw_sketch};
 use crate::viewport::sketch::SketchInput;
 
 /// What the rows show, worked out once a frame.
@@ -72,50 +73,51 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         cuts,
     } = rows;
     ui.horizontal_wrapped(|ui| {
-        ui.label(theme::with_icon(icons::PENCIL_RULER, "Sketch"));
-        ui.separator();
         for tool in SketchTool::ALL {
-            let icon = match tool {
-                SketchTool::Select => icons::CURSOR,
-                SketchTool::Line => icons::BEZIER_CURVE,
-                SketchTool::Rectangle => icons::RECTANGLE,
-                SketchTool::Circle => icons::CIRCLE,
-                SketchTool::Polygon => icons::HEXAGON,
-                SketchTool::Slot => icons::PILL,
-                SketchTool::Arc => icons::RAINBOW,
-                SketchTool::Hole => icons::CIRCLE_DASHED,
+            let picture = match tool {
+                SketchTool::Select => SketchPicture::Select,
+                SketchTool::Line => SketchPicture::Line,
+                SketchTool::Rectangle => SketchPicture::Rectangle,
+                SketchTool::Circle => SketchPicture::Circle,
+                SketchTool::Polygon => SketchPicture::Polygon,
+                SketchTool::Slot => SketchPicture::Slot,
+                SketchTool::Arc => SketchPicture::Arc,
+                SketchTool::Hole => SketchPicture::Hole,
             };
-            if ui
-                .selectable_label(
-                    input.tool == tool,
-                    theme::with_icon(icon, tool.label()),
-                )
-                .tip(tool.hint())
+            if crate::ribbon::picture_choice(ui, input.tool == tool, tool.label(), |p, r| {
+                draw_sketch(p, r, picture)
+            })
+            .tip(tool.hint())
                 .clicked()
             {
                 input.stop();
                 input.tool = tool;
             }
         }
-        ui.menu_button(theme::with_icon(icons::PATH, "Moulding"), |ui| {
+        let moulding_button = crate::ribbon::picture_button(ui, "Moulding", |p, r| {
+            draw_sketch(p, r, SketchPicture::Moulding)
+        });
+        egui::Popup::menu(&moulding_button).show(|ui| {
             for moulding in sketches::Moulding::ALL {
                 if ui.button(moulding.label()).clicked() {
                     ask.moulding = Some(moulding);
                     ui.close();
                 }
             }
-        })
-        .response
-        .tip("Draw a built-in profile (handrail, baseboard, crown, cornice, fascia, gutter, string course, plinth) to sweep along a Spline. Its points stay editable.");
+        });
+        moulding_button.tip("Draw a built-in profile (handrail, baseboard, crown, cornice, fascia, gutter, string course, plinth) to sweep along a Spline. Its points stay editable.");
         ui.separator();
-        ui.label("Grid");
-        let mut grid = f64::from(input.grid);
-        if length_box(ui, &mut grid, 0.0..=64.0)
-            .tip("How far apart the points it snaps to are; 0 for none. Hold Shift while drawing for none.")
-            .changed()
-        {
-            input.grid = grid as f32;
-        }
+        // One piece, so a narrow docked tab can't wrap the label away from its box.
+        ui.horizontal(|ui| {
+            ui.label("Grid");
+            let mut grid = f64::from(input.grid);
+            if length_box(ui, &mut grid, 0.0..=64.0)
+                .tip("How far apart the points it snaps to are; 0 for none. Hold Shift while drawing for none.")
+                .changed()
+            {
+                input.grid = grid as f32;
+            }
+        });
         if input.tool == SketchTool::Polygon {
             ui.label("Sides");
             ui.add(egui::DragValue::new(&mut input.sides).range(3..=64));
@@ -135,19 +137,115 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
                 }
             }
         }
-        if ui
-            .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Look at"))
+        if crate::ribbon::picture_button(ui, "Look at", |p, r| draw_sketch(p, r, SketchPicture::LookAt))
             .tip("Look straight at the sketch's plane.")
             .clicked()
         {
             ask.look_at = true;
         }
-        if ui
-            .button(theme::with_icon(icons::CHECK, "Finish"))
-            .tip("Stop sketching: select the solid's Extrude, so clicks select parts again.")
+        if crate::ribbon::picture_button(ui, "Finish", |p, r| draw_sketch(p, r, SketchPicture::Finish))
+            .tip("Stop sketching. The sketch stays as it is, flat, to come back to: pick it in the Explorer or click its shapes.")
             .clicked()
         {
             ask.finish = true;
+        }
+        if crate::ribbon::picture_button(ui, "New Sketch", |p, r| draw_sketch(p, r, SketchPicture::NewSketch))
+            .tip("Finish this sketch and start another: click a face or the ground for it.")
+            .clicked()
+        {
+            ask.new_sketch = true;
+        }
+    });
+}
+
+/// What to make from the sketch once it's drawn: Extrude, Cut, Sweep,
+/// Revolve, Loft, or a Sweep round a face. Nothing is made until one is
+/// picked. With several shapes, the picked one is used.
+pub(super) fn make(ui: &mut egui::Ui, rows: Rows, ask: &mut PanelAsk) {
+    let Some(sketch) = rows.sketch else {
+        return;
+    };
+    let closed = sketches::outlines(rows.world, sketch)
+        .iter()
+        .any(|(_, o)| o.len() >= 3);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new("Make").strong())
+            .tip("Make a solid from the sketch. Nothing is made until you pick one; it stays open to adjust until you press Enter or Done.");
+        ui.add_enabled_ui(closed, |ui| {
+            for (picture, label, tip, set) in [
+                (SketchPicture::Extrude, "Extrude", "Push the shape up into a solid. Drag its arrow or type how far.", 0),
+                (SketchPicture::Cut, "Cut", "Cut the shape into what the sketch is on, as a hole or pocket. Drag its red arrow or type how deep.", 1),
+                (SketchPicture::Sweep, "Sweep", "Carry the shape along a Spline: a handrail, moulding or gutter.", 2),
+                (SketchPicture::Revolve, "Revolve", "Turn the shape round one of the sketch's axes: a vase, a column, a wheel.", 3),
+                (SketchPicture::Loft, "Loft", "Blend the shape into another sketch's.", 4),
+                (SketchPicture::AroundFace, "Around a Face", "Click a flat face next, and the shape runs all round its edge, as a moulding round a box's top.", 5),
+            ] {
+                if crate::ribbon::picture_button(ui, label, |p, r| draw_sketch(p, r, picture)).tip(tip).clicked() {
+                    match set {
+                        0 => ask.add_extrude = true,
+                        1 => ask.add_cut = true,
+                        2 => ask.add_sweep = true,
+                        3 => ask.add_revolve = true,
+                        4 => ask.add_loft = true,
+                        _ => ask.sweep_around = true,
+                    }
+                }
+            }
+        })
+        .response
+        .on_disabled_hover_text("Draw a closed shape first: a rectangle, circle, polygon, slot, or a line back to where it started.");
+    });
+}
+
+/// Which of the sketch's closed shapes the feature `feature` is made from,
+/// when there's more than one: a switch for each (all on uses them all).
+pub(super) fn shapes(ui: &mut egui::Ui, rows: Rows, feature: InstanceId, ask: &mut PanelAsk) {
+    let (Some(sketch), Some(instance)) = (rows.sketch, rows.world.get(feature)) else {
+        return;
+    };
+    let all = sketches::outlines(rows.world, sketch);
+    let closed: Vec<(InstanceId, Vec<axcenity_render::glam::DVec2>)> =
+        all.into_iter().filter(|(_, o)| o.len() >= 3).collect();
+    let outer: Vec<(InstanceId, String)> = closed
+        .iter()
+        .filter(|(id, o)| {
+            !closed.iter().any(|(other, around)| {
+                other != id && axcenity_mesh_edit::profile::contains(around, o[0])
+            })
+        })
+        .filter_map(|(id, _)| Some((*id, rows.world.get(*id)?.name().to_owned())))
+        .collect();
+    if outer.len() < 2 {
+        return;
+    }
+    let chosen = sketches::chosen_names(instance);
+    let uses = |name: &str| chosen.is_empty() || chosen.iter().any(|c| c == name);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Shapes")
+            .tip("Which of the sketch's shapes it's made from. A shape inside one goes with it, as a hole.\nIn scripts: Shapes");
+        for (_, name) in &outer {
+            let on = uses(name);
+            if ui
+                .selectable_label(on, name.as_str())
+                .tip("Use this shape, or not.")
+                .clicked()
+            {
+                let mut names: Vec<String> = outer
+                    .iter()
+                    .map(|(_, n)| n.clone())
+                    .filter(|n| if n == name { !on } else { uses(n) })
+                    .collect();
+                if names.is_empty() {
+                    // None left would make nothing: keep this one.
+                    names.push(name.clone());
+                }
+                let text = if names.len() == outer.len() {
+                    String::new()
+                } else {
+                    names.join("\n")
+                };
+                ask.edits.push((feature, "Shapes", Value::String(text)));
+            }
         }
     });
 }
@@ -174,7 +272,7 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
         cuts,
     } = rows;
     ui.horizontal_wrapped(|ui| {
-        ui.label(theme::with_icon(icons::ARROW_FAT_LINE_UP, "Extrude"));
+        picture_label(ui, "Extrude", SketchPicture::Extrude);
         match extrude.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
                 on_switch(ui, id, instance, ask);
@@ -216,6 +314,13 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
                         ask.edits.push((id, "Direction", item("ExtrudeDirection", name)));
                     }
                 }
+                if cut
+                    && crate::ribbon::picture_button(ui, "Through all", |p, r| draw_sketch(p, r, SketchPicture::Cut))
+                        .tip("Cut right through what the sketch is on.")
+                        .clicked()
+                {
+                    ask.through_all = Some(id);
+                }
                 let mut taper = read("Taper");
                 ui.label("Taper");
                 if ui
@@ -231,8 +336,7 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
                 {
                     ask.edits.push((id, "Taper", number(taper)));
                 }
-                if ui
-                    .button(theme::with_icon(icons::PLUS, "Another"))
+                if crate::ribbon::picture_button(ui, "Another", |p, r| draw_sketch(p, r, SketchPicture::Extrude))
                     .tip("Another Extrude of the same shapes, to push them another way.")
                     .clicked()
                 {
@@ -240,8 +344,7 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
                 }
             }
             None => {
-                if ui
-                    .button(theme::with_icon(icons::PLUS, "Add Extrude"))
+                if crate::ribbon::picture_button(ui, "Add Extrude", |p, r| draw_sketch(p, r, SketchPicture::Extrude))
                     .tip("Push the sketch's shapes up into a solid.")
                     .clicked()
                 {
@@ -302,7 +405,7 @@ pub(super) fn sweep(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         cuts,
     } = rows;
     ui.horizontal_wrapped(|ui| {
-        ui.label(theme::with_icon(icons::PATH, "Sweep"));
+        picture_label(ui, "Sweep", SketchPicture::Sweep);
         match sweep.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
                 on_switch(ui, id, instance, ask);
@@ -362,8 +465,7 @@ pub(super) fn sweep(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
                 }
             }
             None => {
-                if ui
-                    .button(theme::with_icon(icons::PLUS, "Add Sweep"))
+                if crate::ribbon::picture_button(ui, "Add Sweep", |p, r| draw_sketch(p, r, SketchPicture::Sweep))
                     .tip("Carry the sketch's shapes along a Spline: a handrail, moulding or gutter.")
                     .clicked()
                 {
@@ -371,8 +473,7 @@ pub(super) fn sweep(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
                 }
             }
         }
-        if ui
-            .button(theme::with_icon(icons::SELECTION, "Around a Face"))
+        if crate::ribbon::picture_button(ui, "Around a Face", |p, r| draw_sketch(p, r, SketchPicture::AroundFace))
             .tip("Click a flat face next, and the sketch's shapes run all round its edge, as a moulding round a box's top. Makes the Spline and the Sweep if there isn't one.")
             .clicked()
         {
@@ -403,7 +504,7 @@ pub(super) fn revolve(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
         cuts,
     } = rows;
     ui.horizontal_wrapped(|ui| {
-        ui.label(theme::with_icon(icons::ARROWS_CLOCKWISE, "Revolve"));
+        picture_label(ui, "Revolve", SketchPicture::Revolve);
         match revolve.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
                 on_switch(ui, id, instance, ask);
@@ -440,10 +541,13 @@ pub(super) fn revolve(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
                 }
             }
             None => {
-                if ui
-                    .button(theme::with_icon(icons::PLUS, "Add Revolve"))
-                    .tip("Turn the sketch's shapes round one of its axes: a column, a baluster, a vase.")
-                    .clicked()
+                if crate::ribbon::picture_button(ui, "Add Revolve", |p, r| {
+                    draw_sketch(p, r, SketchPicture::Revolve)
+                })
+                .tip(
+                    "Turn the sketch's shapes round one of its axes: a column, a baluster, a vase.",
+                )
+                .clicked()
                 {
                     ask.add_revolve = true;
                 }
@@ -474,7 +578,7 @@ pub(super) fn loft(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask: 
         cuts,
     } = rows;
     ui.horizontal_wrapped(|ui| {
-        ui.label(theme::with_icon(icons::STACK, "Loft"));
+        picture_label(ui, "Loft", SketchPicture::Loft);
         match loft.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
                 on_switch(ui, id, instance, ask);
@@ -502,8 +606,7 @@ pub(super) fn loft(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask: 
                     .tip("The sketch whose shape the solid goes to, from this sketch's biggest shape.");
             }
             None => {
-                if ui
-                    .button(theme::with_icon(icons::PLUS, "Add Loft"))
+                if crate::ribbon::picture_button(ui, "Add Loft", |p, r| draw_sketch(p, r, SketchPicture::Loft))
                     .tip("Make a solid from this sketch's shape to another sketch's: a square base rising into a round top.")
                     .clicked()
                 {
@@ -685,8 +788,7 @@ pub(super) fn cut_parts(
     } = rows;
     if cuts {
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button(theme::with_icon(icons::SCISSORS, "Cut Parts"))
+            if crate::ribbon::picture_button(ui, "Cut Parts", |p, r| draw_sketch(p, r, SketchPicture::Cut))
                 .tip("Cut this sketch's holes and Cut extrudes out of the ordinary parts they reach, as unions you can Separate again.")
                 .clicked()
             {
@@ -694,4 +796,16 @@ pub(super) fn cut_parts(
             }
         });
     }
+}
+
+/// A row's name with its Sketch picture before it.
+fn picture_label(ui: &mut egui::Ui, text: &str, picture: SketchPicture) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::hover());
+        if ui.is_rect_visible(rect) {
+            draw_sketch(&ui.painter_at(rect.expand(1.0)), rect, picture);
+        }
+        ui.label(text);
+    });
 }

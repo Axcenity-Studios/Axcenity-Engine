@@ -100,11 +100,51 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[
             ("WallMaterialVariant", tr_key("Wall material file")),
+            ("TrimMaterialVariant", tr_key("Frame material file")),
             ("TrimSheet", tr_key("Trim sheet")),
             ("CladdingMaterialVariant", tr_key("Cladding material file")),
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
             ("CanCollide", tr_key("Can collide")),
         ],
+    },
+    // How the game's prompts look: a template, laid out by what changes.
+    Layout {
+        class: ClassName::PromptStyle,
+        sections: &[
+            (
+                tr_key("Size and place"),
+                &[
+                    ("Size", tr_key("Size")),
+                    ("Placement", tr_key("Shows")),
+                    ("Offset", tr_key("Moved by (pixels)")),
+                ],
+            ),
+            (
+                tr_key("Background"),
+                &[
+                    ("ShowBackground", tr_key("Show background")),
+                    ("BackgroundColor", tr_key("Background color")),
+                    ("BackgroundTransparency", tr_key("Background see-through")),
+                    ("CornerRadius", tr_key("Corner rounding")),
+                ],
+            ),
+            (
+                tr_key("Text"),
+                &[
+                    ("ShowObjectText", tr_key("Name the object")),
+                    ("TextColor", tr_key("Text color")),
+                ],
+            ),
+            (
+                tr_key("Key"),
+                &[
+                    ("KeyColor", tr_key("Key color")),
+                    ("KeyTextColor", tr_key("Key letter color")),
+                    ("RingColor", tr_key("Hold ring color")),
+                ],
+            ),
+        ],
+        advanced: &[],
     },
     // A simulated rope (AP6) and its own model along it (custom mesh ropes).
     Layout {
@@ -245,8 +285,6 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Leaves", tr_key("Door leaves")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
-                    ("SwingAngle", tr_key("Swing angle")),
-                    ("Open", tr_key("Ajar while shut")),
                     ("Flip", tr_key("Flip sides")),
                     ("LeafColor", tr_key("Door color")),
                 ],
@@ -280,14 +318,21 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Play"),
                 &[
+                    // Doors and windows that open both swing by these.
                     ("IsOpen", tr_key("Is open")),
+                    ("SwingAngle", tr_key("Swing angle")),
+                    ("Open", tr_key("Ajar while shut")),
                     ("IsLocked", tr_key("Is locked")),
                     ("Interactive", tr_key("Can be opened")),
                     ("KeyItem", tr_key("Key item")),
                 ],
             ),
         ],
-        advanced: &[("Wall", tr_key("Wall")), ("Model", tr_key("Model file"))],
+        advanced: &[
+            ("Wall", tr_key("Wall")),
+            ("Model", tr_key("Model file")),
+            ("LeafMaterialVariant", tr_key("Door material file")),
+        ],
     },
     Layout {
         class: ClassName::PlanRoom,
@@ -344,17 +389,29 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Rise", tr_key("Climb")),
                     ("LandingDepth", tr_key("Landing depth")),
                     ("OpenRisers", tr_key("Open risers")),
+                    // Stair styles and undersides.
+                    ("Style", tr_key("Style")),
+                    ("Underside", tr_key("Underneath")),
                 ],
             ),
             (
                 tr_key("Railing"),
                 &[
                     ("Railing", tr_key("Railing")),
+                    ("RailingStyle", tr_key("Railing style")),
                     ("WellRailing", tr_key("Railing round the stairwell")),
                     ("WallHandrail", tr_key("Handrail on the wall")),
                 ],
             ),
-            (LOOK, &[MATERIAL, COLOR]),
+            (
+                LOOK,
+                &[
+                    MATERIAL,
+                    COLOR,
+                    ("RiserColor", tr_key("Riser color")),
+                    ("SideColor", tr_key("Side color")),
+                ],
+            ),
         ],
         advanced: &[
             ("StepHeight", tr_key("Max step height")),
@@ -367,6 +424,8 @@ pub const LAYOUTS: &[Layout] = &[
             ("Start", tr_key("Foot")),
             ("End", tr_key("End of the first flight")),
             MATERIAL_FILE,
+            ("RiserMaterialVariant", tr_key("Riser material file")),
+            ("SideMaterialVariant", tr_key("Side material file")),
         ],
     },
     Layout {
@@ -375,6 +434,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Railing"),
                 &[
+                    ("Style", tr_key("Style")),
                     ("Height", tr_key("Height")),
                     ("Spacing", tr_key("Baluster spacing")),
                     ("Rise", tr_key("Rises by")),
@@ -384,6 +444,27 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[
             ("Base", tr_key("Stands at height")),
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanFence,
+        sections: &[
+            (
+                tr_key("Fence"),
+                &[
+                    ("Style", tr_key("Style")),
+                    ("Height", tr_key("Height")),
+                    ("Slope", tr_key("On a slope")),
+                    ("Gate", tr_key("Gate")),
+                    ("GateAt", tr_key("Gate position")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
             ("Start", tr_key("Start point")),
             ("End", tr_key("End point")),
             MATERIAL_FILE,
@@ -400,12 +481,14 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Slope", tr_key("Steepest: 1 up in")),
                     ("MostRise", tr_key("Climb between landings")),
                     ("LandingLength", tr_key("Landing length")),
+                    ("Underside", tr_key("Underneath")),
                 ],
             ),
             (
                 tr_key("Railing"),
                 &[
                     ("Railing", tr_key("Railing")),
+                    ("RailingStyle", tr_key("Railing style")),
                     ("RailingHeight", tr_key("Railing height")),
                 ],
             ),
@@ -460,7 +543,11 @@ pub const LAYOUTS: &[Layout] = &[
         class: ClassName::PlanDownspout,
         sections: &[(
             tr_key("Downspout"),
-            &[("Point", tr_key("Under the gutter at"))],
+            &[
+                ("Point", tr_key("Under the gutter at")),
+                ("Head", tr_key("Head")),
+                ("HeadModel", tr_key("Head model")),
+            ],
         )],
         advanced: &[],
     },
@@ -497,7 +584,9 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Deck"),
                 &[
                     ("Deck", tr_key("Deck")),
+                    ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
+                    ("Railings", tr_key("Railings")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -505,6 +594,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Posts"),
                 &[
+                    ("Posts", tr_key("Posts")),
                     ("PostShape", tr_key("Shape")),
                     ("PostWidth", tr_key("Width")),
                     ("PostSpacing", tr_key("Most apart")),
@@ -514,7 +604,13 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             (
                 tr_key("Roof"),
-                &[("Roof", tr_key("Roof")), ("RoofPitch", tr_key("Pitch"))],
+                &[
+                    ("Roof", tr_key("Roof")),
+                    ("RoofShape", tr_key("Shape")),
+                    ("RoofPitch", tr_key("Pitch")),
+                    ("MatchHouseRoof", tr_key("Same as house")),
+                    ("RoofCovering", tr_key("Covering")),
+                ],
             ),
         ],
         advanced: &[
@@ -567,6 +663,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
                     ("ValleyFlashing", tr_key("Valley flashing")),
+                    // Roof handles.
+                    ("GableEnds", tr_key("Gable ends at")),
                 ],
             ),
             (
@@ -584,11 +682,24 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Downspout heads and straps.
+            (
+                tr_key("Downspout pieces"),
+                &[
+                    ("DownspoutHead", tr_key("Downspout head")),
+                    ("DownspoutHeadModel", tr_key("Head model")),
+                    ("DownspoutStrapModel", tr_key("Strap model")),
+                ],
+            ),
         ],
         advanced: &[
             ("Thickness", tr_key("Thickness")),
             ("Base", tr_key("Sits at height")),
             MATERIAL_FILE,
+            // Drawn roofs.
+            ("Outline", tr_key("Drawn outline")),
+            // Roof trim and flashing choices (the Roof step's rows).
+            ("Trim", tr_key("Trim and flashing")),
         ],
     },
     Layout {
@@ -678,6 +789,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             ("StartOffset", tr_key("Start offset")),
             FORMULAS,
             MATERIAL_FILE,
@@ -703,6 +815,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
@@ -725,6 +838,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
@@ -791,6 +905,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("TurnHead", tr_key("Left turn head")),
                     ("PoleHead", tr_key("Head on the pole")),
                     ("Clearance", tr_key("Clearance")),
+                    ("StreetName", tr_key("Street name sign")),
                 ],
             ),
             (
@@ -843,6 +958,25 @@ pub const LAYOUTS: &[Layout] = &[
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // An intersection: the few plain choices first, the finer ones
+    // under Advanced.
+    Layout {
+        class: ClassName::Intersection,
+        sections: &[(
+            tr_key("Intersection"),
+            &[
+                ("Crosswalks", tr_key("Crosswalks")),
+                ("StopLines", tr_key("Stop lines")),
+                ("Control", tr_key("Signs or signals")),
+            ],
+        )],
+        advanced: &[
+            ("TurnArrows", tr_key("Turn arrows")),
+            ("CornerRadius", tr_key("Corner radius")),
+            ("MainRoad", tr_key("Main road")),
+            POSITION,
+        ],
     },
     // A signal cabinet: which one, what stands beside it, its finish.
     Layout {
@@ -932,7 +1066,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FollowOffset", tr_key("Follow offset")),
                     ("FollowDamping", tr_key("Follow smoothing")),
                     ("LookAtTarget", tr_key("Look at")),
-                    ("Shake", tr_key("Shake")),
+                    ("ShakeStyle", tr_key("Shake")),
                     ("ShakeAmount", tr_key("Shake amount")),
                 ],
             ),

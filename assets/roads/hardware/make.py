@@ -40,6 +40,17 @@ kicked and dragged (commoner low down), road grime splashed up the
 image's foot to a ragged edge 100 to 230 mm up with specks higher, and
 satin, rougher where scuffed or grimy. Not metal.
 
+cast_iron: sand-cast grey iron as storm drain grates and curb boxes are
+(`crates/procedural/src/storm_drains.rs`), years in the street. Dark
+brown-grey, its skin pebbled by the sand mould and pitted, rust in
+patches (orange where fresh, dark where old) with freckles round them,
+darker grime in broad blotches, rough and a little metallic where bare.
+Its maps cover 4 units (1.4 m) a copy, not 8.
+
+cast_iron_worn: the same iron where tyres and feet run over it: rubbed
+smooth and lighter, a dull metal shine, scratched along one way, with
+only stains of rust and grime left in its pits.
+
     python3 -I assets/roads/hardware/make.py
 """
 
@@ -52,6 +63,8 @@ SIZE = 1024
 TILE_M = 8 * 0.35
 PX = TILE_M / SIZE
 TARGET = 0.62
+# The street iron's maps cover 4 units a copy.
+IRON_TILE_M = 4 * 0.35
 HERE = Path(__file__).resolve().parent
 
 
@@ -215,6 +228,10 @@ def main():
     rgb, rough, height = plastic(rng, up)
     save("moulded_plastic", rgb, rough, np.ones((SIZE, SIZE)), np.zeros((SIZE, SIZE)), height)
 
+    # Its own seed, so the maps above stay as they were.
+    for name, maps in cast_iron(np.random.default_rng(1856)).items():
+        save(name, *maps)
+
 
 def scuffs(rng, up):
     """Scuff marks, seamless: short tilted strokes 40 to 160 mm long,
@@ -258,6 +275,53 @@ def plastic(rng, up):
     rough = np.clip(0.5 + 0.04 * mottle + 0.25 * rubbed + 0.3 * grime, 0, 1)
     height = 0.00003 * peel - 0.00008 * rubbed
     return rgb, rough, height
+
+
+def cast_iron(rng):
+    """The street iron's two looks, as save()'s maps by name. One copy
+    covers IRON_TILE_M, so every size here is scaled to it."""
+    k = IRON_TILE_M / TILE_M
+    pebble = noise(rng, 0.0016 * 1 / k)
+    grain = noise(rng, 0.0006 * 1 / k)
+    pits = bug_holes(rng, 700)
+    # Rust over most of it, thicker in broad patches and freckled round
+    # them; bare dark iron shows only here and there.
+    broad = noise(rng, 0.12 / k, 0.09 / k)
+    patches = noise(rng, 0.025 / k)
+    patchy = np.clip(0.55 + 0.25 * broad + 0.2 * patches, 0, 1)
+    rust = np.clip(patchy * (0.85 + 0.15 * noise(rng, 0.003 / k)), 0, 1)
+    old = np.clip(noise(rng, 0.05 / k) * 0.35 + 0.5, 0, 1)
+    grime = np.clip(noise(rng, 0.1 / k, 0.07 / k) * 0.25 + 0.15, 0, 1)
+    grime = np.maximum(grime, 0.8 * pits)
+    shade = 1 + 0.1 * pebble + 0.05 * grain
+    iron = np.array([0.07, 0.062, 0.055])
+    fresh = np.array([0.2, 0.085, 0.035])
+    dark_rust = np.array([0.1, 0.052, 0.03])
+    dirt = np.array([0.03, 0.027, 0.022])
+    rust_rgb = fresh * (1 - old[..., None]) + dark_rust * old[..., None]
+    rgb = iron * (1 - rust[..., None]) + rust_rgb * rust[..., None]
+    rgb = rgb * shade[..., None]
+    rgb = rgb * (1 - grime[..., None]) + dirt * grime[..., None]
+    rough = np.clip(0.6 + 0.05 * pebble + 0.25 * rust + 0.1 * grime, 0, 1)
+    metal = np.clip(0.35 * (1 - rust) * (1 - grime), 0, 1)
+    ao = 1.0 - 0.45 * pits
+    # Heights in metres; normals() measures slope over TILE_M's pixels.
+    height = (0.00018 * pebble + 0.00005 * grain - 0.0008 * pits + 0.00012 * rust) / k
+    out = {"cast_iron": (rgb, rough, ao, metal, height)}
+
+    # Rubbed by tyres: smooth, lighter, scratched along the image's width,
+    # with the same rust patches as the unworn iron left in the hollows.
+    scratches = np.clip(noise(rng, 0.03 / k, 0.0004 / k) - 1.2, 0, None)
+    rub = 1 + 0.05 * noise(rng, 0.02 / k) + 0.12 * scratches
+    bare = np.array([0.21, 0.14, 0.09]) * rub[..., None]
+    patch = np.clip(2.5 * (patchy - 0.52), 0, 1) * (0.8 + 0.2 * rust)
+    stain = np.clip(patch + 0.9 * pits, 0, 1)
+    worn = bare * (1 - stain[..., None]) + rust_rgb * 1.15 * stain[..., None]
+    w_rough = np.clip(0.5 - 0.08 * scratches + 0.3 * stain, 0, 1)
+    w_metal = np.clip(0.45 * (1 - stain), 0, 1)
+    w_height = (0.00005 * pebble - 0.0006 * pits) / k
+    out["cast_iron_worn"] = (worn, w_rough, ao, w_metal, w_height)
+    return out
 
 
 if __name__ == "__main__":

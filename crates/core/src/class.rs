@@ -423,6 +423,14 @@ pub enum ClassName {
     /// button bound to its input map `Action`, and holding that for
     /// `HoldDuration` seconds fires `Triggered`.
     ProximityPrompt,
+    /// How InteractPrompts look on screen: a template a game maker adjusts
+    /// in the Properties panel instead of writing CSS. The first one in the
+    /// game styles every prompt that doesn't name its own (`PromptStyle`
+    /// on the prompt), floor plan doors' and windows' prompts included:
+    /// its `Size`, where it shows (`Placement`, `Offset`), whether it has a
+    /// background and the object's name, and its colours. A project's CSS
+    /// still wins over it.
+    PromptStyle,
     /// Makes the part it's parented to clickable (Phase 44): `MouseClick`
     /// and `RightMouseClick` fire when the mouse clicks it from within
     /// `MaxActivationDistance`, and the cursor turns to `CursorIcon` over it.
@@ -600,6 +608,15 @@ pub enum ClassName {
     /// Made again whenever it or its `LinesTo` changes and never saved;
     /// Bake keeps it.
     StreetFixture,
+    /// What a road junction does differently from what its roads ask: a
+    /// note kept inside one of the TerrainPaths that meet there, at the
+    /// junction's middle (`Position`). Everything Automatic leaves the
+    /// junction as its roads make it; each setting changes only that
+    /// junction: its crosswalks, stop lines, signs or signals, corner
+    /// size and the road that has the way. Made by clicking a junction in
+    /// the Scene view and changing something; deleting it puts the
+    /// junction back as its roads make it.
+    Intersection,
     /// A floor plan (world building): walls drawn as lines between
     /// corners, seen from above, with doors, windows and rooms. It holds
     /// PlanWalls, PlanOpenings and PlanRooms, placed on its own flat
@@ -631,6 +648,11 @@ pub enum ClassName {
     /// balcony's, a porch's, round a stairwell): posts, balusters and a
     /// handrail. Made again whenever the plan changes and never saved.
     PlanRailing,
+    /// Inside a FloorPlan: a fence from `Start` to `End` on the plan,
+    /// round its plot, standing on the ground under it: posts, rails and
+    /// pickets, boards or rails in its `Style`, with a gate if it has one.
+    /// Made again whenever the plan changes and never saved.
+    PlanFence,
     /// Inside a FloorPlan: a ramp from `Start` up to `End`, never steeper
     /// than its `Slope`, with rest landings. Made again whenever the plan
     /// changes and never saved.
@@ -867,6 +889,7 @@ impl ClassName {
         ClassName::Fracture,
         ClassName::Health,
         ClassName::ProximityPrompt,
+        ClassName::PromptStyle,
         ClassName::ClickDetector,
         ClassName::Mechanism,
         ClassName::Tool,
@@ -920,6 +943,7 @@ impl ClassName {
         ClassName::GrassLayer,
         ClassName::BuildingGenerator,
         ClassName::StreetFixture,
+        ClassName::Intersection,
         ClassName::FloorPlan,
         ClassName::PlanWall,
         ClassName::PlanOpening,
@@ -927,6 +951,7 @@ impl ClassName {
         ClassName::PlanStair,
         ClassName::PlanRoof,
         ClassName::PlanRailing,
+        ClassName::PlanFence,
         ClassName::PlanRamp,
         ClassName::PlanColumn,
         ClassName::PlanBeam,
@@ -1069,6 +1094,7 @@ impl ClassName {
             ClassName::Fracture => "Fracture",
             ClassName::Health => "Health",
             ClassName::ProximityPrompt => "InteractPrompt",
+            ClassName::PromptStyle => "PromptStyle",
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
             ClassName::Tool => "Tool",
@@ -1118,6 +1144,7 @@ impl ClassName {
             ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
             ClassName::StreetFixture => "StreetFixture",
+            ClassName::Intersection => "Intersection",
             ClassName::FloorPlan => "FloorPlan",
             ClassName::PlanWall => "PlanWall",
             ClassName::PlanOpening => "PlanOpening",
@@ -1125,6 +1152,7 @@ impl ClassName {
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
+            ClassName::PlanFence => "PlanFence",
             ClassName::PlanRamp => "PlanRamp",
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
@@ -1792,6 +1820,22 @@ impl ClassName {
                     // Its light in lumens, used when Lighting's LightUnits
                     // is Physical (in place of Brightness).
                     ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
+                    // Its color temperature in kelvin, tinting Color: 6500
+                    // is exactly white (so worlds saved without it look the
+                    // same), lower is warmer (a candle is about 1900, a
+                    // household bulb 2700), higher cooler (`photometry::
+                    // temperature_tint`).
+                    (
+                        "Temperature",
+                        Value::Number(crate::photometry::NEUTRAL_KELVIN),
+                    ),
+                    // Inside a part: true, it shines from just above the
+                    // part (a RectLight from the face it looks out of), as
+                    // lights always have; false, from its own Position and
+                    // Orientation, an offset on the part (as an
+                    // Attachment's), so it keeps its place there and moves
+                    // with it. Unused anywhere else.
+                    ("SitsOnPart", Value::Bool(true)),
                     // How far the light reaches, in units.
                     ("Range", Value::Number(16.0)),
                     // Whether parts around it cast shadows. Off, so worlds
@@ -1817,9 +1861,30 @@ impl ClassName {
                     // Its light in lumens, used when Lighting's LightUnits
                     // is Physical (in place of Brightness).
                     ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
+                    // Its color temperature in kelvin, tinting Color: 6500
+                    // is exactly white (so worlds saved without it look the
+                    // same), lower is warmer (a candle is about 1900, a
+                    // household bulb 2700), higher cooler (`photometry::
+                    // temperature_tint`).
+                    (
+                        "Temperature",
+                        Value::Number(crate::photometry::NEUTRAL_KELVIN),
+                    ),
+                    // Inside a part: true, it shines from just above the
+                    // part (a RectLight from the face it looks out of), as
+                    // lights always have; false, from its own Position and
+                    // Orientation, an offset on the part (as an
+                    // Attachment's), so it keeps its place there and moves
+                    // with it. Unused anywhere else.
+                    ("SitsOnPart", Value::Bool(true)),
                     ("Range", Value::Number(32.0)),
                     // The width of the cone in degrees.
                     ("Angle", Value::Number(60.0)),
+                    // How much of the cone, from its edge in, fades out: 0
+                    // a hard edge, 1 fading from the middle. 0.2 (the outer
+                    // fifth) is how every beam faded before it could be set.
+                    // The editor's inner cone is where the fade starts.
+                    ("ConeSoftness", Value::Number(0.2)),
                     // Where the cone points, relative to the parent part
                     // (or to its own Orientation when it isn't in one).
                     ("Direction", Value::Vector3(Vector3::new(0.0, -1.0, 0.0))),
@@ -1846,6 +1911,22 @@ impl ClassName {
                     // Its light in lumens, used when Lighting's LightUnits
                     // is Physical (in place of Brightness).
                     ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
+                    // Its color temperature in kelvin, tinting Color: 6500
+                    // is exactly white (so worlds saved without it look the
+                    // same), lower is warmer (a candle is about 1900, a
+                    // household bulb 2700), higher cooler (`photometry::
+                    // temperature_tint`).
+                    (
+                        "Temperature",
+                        Value::Number(crate::photometry::NEUTRAL_KELVIN),
+                    ),
+                    // Inside a part: true, it shines from just above the
+                    // part (a RectLight from the face it looks out of), as
+                    // lights always have; false, from its own Position and
+                    // Orientation, an offset on the part (as an
+                    // Attachment's), so it keeps its place there and moves
+                    // with it. Unused anywhere else.
+                    ("SitsOnPart", Value::Bool(true)),
                     ("Range", Value::Number(24.0)),
                     // The rectangle it shines from, in units: across (along
                     // its X) and up.
@@ -1914,6 +1995,13 @@ impl ClassName {
                 // round the horizon at night (light pollution); black adds
                 // none.
                 ("NightGlow", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
+                // How deep the sun's color and the sky round it go as the
+                // sun nears the horizon: 1 as the air makes them, 0 white,
+                // up to 2 deep red.
+                ("SunsetWarmth", Value::Number(1.0)),
+                // Tints the sun's light as it sets, fading in below about
+                // 30 degrees up; white leaves it as it is.
+                ("SunsetTint", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // Its height fog (exponential): how many times thicker than
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...
@@ -2872,6 +2960,9 @@ impl ClassName {
                         item: "Ground".to_owned(),
                     }),
                 ),
+                // On, the curve runs straight from here to the next point,
+                // and bends away along that line at both ends.
+                ("Straight", Value::Bool(false)),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its
@@ -3638,6 +3729,11 @@ impl ClassName {
                 // 0 to 1: its colour and roughness drift in large patches,
                 // so a field isn't one flat tone.
                 ("MacroVariation", Value::Number(0.3)),
+                // Units above the nearest water the ground stays damp: darker,
+                // then glossy wet mud at the waterline. 0 keeps it dry.
+                ("ShoreWetness", Value::Number(0.0)),
+                // Tints it under water (algae, silt); white leaves it as it is.
+                ("SubmergedColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
                 // Units its HeightMap's darkest sits below its lightest, seen
@@ -3871,6 +3967,10 @@ impl ClassName {
                 // On, a paved road with curbs has cast-iron manhole covers
                 // down its lanes, about every 100 m.
                 ("Manholes", Value::Bool(true)),
+                // On, a paved road with curbs has storm drains in its
+                // curbs: an iron curb box with an opening and a grate in
+                // the gutter, at each low end and about every 90 m.
+                ("StormDrains", Value::Bool(true)),
                 // Paint down the middle (None, Dashed, Solid or
                 // DoubleSolid) in CenterLineColor, white lines between
                 // lanes going the same way (LanesEachWay), and solid white
@@ -3882,6 +3982,11 @@ impl ClassName {
                 ),
                 ("LanesEachWay", Value::Number(1.0)),
                 ("EdgeLines", Value::Bool(false)),
+                // Changes to those lines one by one and stretch by stretch
+                // (procedural `lane_lines`): `;` between changes, each
+                // `Line [from-to]: [Style] [Colour] [Wear N]`, such as
+                // "Center 1.5-3: DoubleSolid". Empty: as the settings say.
+                ("LineMarkings", Value::String(String::new())),
                 // A concrete curb and gutter along each edge, CurbHeight
                 // units tall, and a sidewalk SidewalkWidth wide behind it
                 // (0 for none).
@@ -3891,6 +3996,9 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // On, a stop line is painted across its lanes where it
+                // stops at a junction (with a centre line).
+                ("StopLines", Value::Bool(true)),
                 // What it puts up where it meets a bigger road (None, Yield,
                 // Stop, AllWayStop or Signals): a junction gets the more of
                 // what its two roads ask for.
@@ -3955,6 +4063,8 @@ impl ClassName {
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
+                // Percent its surface falls from the crown to each edge.
+                ("Camber", Value::Number(2.0)),
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
@@ -3964,6 +4074,19 @@ impl ClassName {
                 ("UtilityPoles", enum_item("TerrainPathUtilityPoles", "None")),
                 ("UtilityPoleSides", enum_item("TerrainPathSides", "Right")),
                 ("UtilityPoleSpacing", Value::Number(115.0)),
+                // On, its utility poles stand as StreetFixtures inside it,
+                // each one to select, move or delete, instead of being
+                // drawn as part of it (`procedural::road_poles`). Off in a
+                // road saved before there were separate poles, so it looks
+                // as it did; the Roads panel turns it on.
+                ("UtilityPolesSeparate", Value::Bool(false)),
+                // Separate poles on one side stand on the side picked the
+                // same way whichever way it was drawn; on, on the other.
+                ("UtilityPolesOtherSide", Value::Bool(false)),
+                // The spots it has stood a separate pole on, so a pole
+                // deleted from it stays gone (kept for the road, not set
+                // by hand).
+                ("PlacedPoles", Value::String(String::new())),
                 // What stands along its edges (road_props): a Barrier
                 // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
@@ -3987,6 +4110,16 @@ impl ClassName {
                     "StreetLightColor",
                     Value::Color3(Color3::new(1.0, 0.87, 0.7)),
                 ),
+                // On, its streetlights stand as StreetFixtures inside it,
+                // each one to select, move or delete, instead of being
+                // drawn as part of it (`procedural::road_lights`). Off in a
+                // road saved before there were separate streetlights; the
+                // Roads panel turns it on.
+                ("StreetLightsSeparate", Value::Bool(false)),
+                // The spots it has stood a separate streetlight on, so one
+                // deleted from it stays gone (kept for the road, not set by
+                // hand).
+                ("PlacedLights", Value::String(String::new())),
                 // Delineators (None, WhitePosts, YellowPosts or
                 // SnowPoles) marking its edges where no barrier stands, on
                 // DelineatorSides, DelineatorSpacing units apart on the
@@ -4012,14 +4145,21 @@ impl ClassName {
                 // (structures): its bridges (Girder, Arch, Truss,
                 // Suspension or Viaduct), its tunnels (Mountain or Box),
                 // whether its tunnels have lamps and lights, and its
-                // embankments' sides (Earth, or Riprap stone).
+                // embankments' sides (Earth, Riprap stone or stepped
+                // Gabions).
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),
+                // Culverts (None or Box): a concrete box through its fill
+                // at each low point the fill crosses, for water to pass.
+                ("Culverts", enum_item("TerrainPathCulvert", "None")),
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
                 ),
+                // How much of a riprap side its loose stones cover, 0.2 to
+                // 1 (packed).
+                ("RiprapDensity", Value::Number(1.0)),
                 // How a guardrail's (or thrie-beam's) runs end: TurnedDown
                 // into the ground, or in an ExtruderHead crash terminal.
                 (
@@ -4028,6 +4168,15 @@ impl ClassName {
                 ),
                 // What shields a concrete barrier's ends facing traffic.
                 ("BarrierCushions", enum_item("TerrainPathCushions", "None")),
+                // A railway's (Surface Track, procedural rail): Tracks side
+                // by side (1 to 4), TrackSpacing units between their
+                // middles, its Ties (Concrete or Wood), and RailRust, 0 (in
+                // daily use) to 1 (long unused: rusty rails, browner
+                // ballast).
+                ("Tracks", Value::Number(1.0)),
+                ("TrackSpacing", Value::Number(4.1 / 0.35)),
+                ("Ties", enum_item("TerrainPathTies", "Concrete")),
+                ("RailRust", Value::Number(0.0)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -4082,6 +4231,41 @@ impl ClassName {
                 // strings nothing.
                 ("LinesTo", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
+                // Off, the road it stands in strings no lines to or from
+                // it: left out of the road's run of poles.
+                ("JoinsRun", Value::Bool(true)),
+                // Where the road it stands in stood it, when it did (kept
+                // for the road, not set by hand): moved or changed since,
+                // it stays where it is when the road changes.
+                ("RoadSpot", Value::String(String::new())),
+                // The colour its lights shine (a streetlight's lamp glows in
+                // it too); black keeps the piece's own.
+                ("LightColor", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
+            ],
+            ClassName::Intersection => vec![
+                // The junction's middle: it changes the junction there of
+                // the road it's in (the nearest within a few road widths).
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Zebra crossings on every way in: Automatic (as each road
+                // asks with its Crosswalks), On or Off.
+                ("Crosswalks", enum_item("IntersectionChoice", "Automatic")),
+                // Stop lines where traffic stops: Automatic (as each road
+                // asks with its StopLines), On (also on roads without a
+                // centre line) or Off.
+                ("StopLines", enum_item("IntersectionChoice", "Automatic")),
+                // Turn arrows in the lanes coming in: Automatic (where two
+                // or more lanes come in), On or Off.
+                ("TurnArrows", enum_item("IntersectionChoice", "Automatic")),
+                // What stands at it: Automatic (the more of what its roads
+                // ask with their JunctionControl), None, Yield, Stop (the
+                // smaller roads stop), AllWayStop or Signals.
+                ("Control", enum_item("IntersectionControl", "Automatic")),
+                // The radius of its corners in units, 0 for each pair of
+                // roads' own.
+                ("CornerRadius", Value::Number(0.0)),
+                // The road that has the way (the others stop for it), none
+                // for the biggest.
+                ("MainRoad", Value::Instance(None)),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
@@ -4207,10 +4391,11 @@ impl ClassName {
                 // How a door opens: swinging on hinges, sliding along its
                 // wall or rolling up into its head.
                 ("Operation", enum_item("PlanDoorOperation", "Hinged")),
-                // Whether a door is open: in Play it swings, slides or
-                // rolls there, on every device.
+                // Whether a door (or a window that opens) is open: in Play
+                // it swings, slides or rolls there, on every device.
                 ("IsOpen", Value::Bool(false)),
-                // Degrees a hinged door's leaves swing to when IsOpen.
+                // Degrees a hinged door's leaves swing to when IsOpen; a
+                // casement window's sashes up to 90, an awning's up to 45.
                 ("SwingAngle", Value::Number(90.0)),
                 // A locked door's prompt says so and won't open it; scripts
                 // can still set IsOpen. (`Locked` is the editor's lock.)
@@ -4218,7 +4403,8 @@ impl ClassName {
                 // A player holding an item or Tool of this name unlocks a
                 // locked door with its prompt. "" for none.
                 ("KeyItem", Value::String(String::new())),
-                // Players open and close a door with a prompt in Play.
+                // Players open and close a door, or a window that opens,
+                // with a prompt in Play.
                 ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
                 // which side a window's ledge is on.
@@ -4317,6 +4503,9 @@ impl ClassName {
                 // its handrail is above the steps' front edges.
                 ("Railing", enum_item("PlanStairRailing", "None")),
                 ("RailingHeight", Value::Number(3.0)),
+                // How its railings are built: Porch, Turned, Modern,
+                // Metal, Cable, Glass or Pipe.
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 // Filled in down to the floor; off, open treads on a
                 // stringer each side, and landings on posts.
                 ("Solid", Value::Bool(true)),
@@ -4342,6 +4531,17 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+                // Stair styles and undersides: how its treads, risers and
+                // sides are built (Basic is the plain look of stairs from
+                // before styles), and what's under it. Material, Color and
+                // MaterialVariant are its treads'; its risers and sides
+                // have their own (a file "" for paint in their color).
+                ("Style", enum_item("PlanStairStyle", "Basic")),
+                ("Underside", enum_item("PlanUnderside", "Solid")),
+                ("RiserColor", Value::Color3(Color3::new(0.95, 0.94, 0.91))),
+                ("RiserMaterialVariant", Value::String(String::new())),
+                ("SideColor", Value::Color3(Color3::new(0.95, 0.94, 0.91))),
+                ("SideMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRailing => vec![
                 // Its ends, on the plan.
@@ -4354,12 +4554,37 @@ impl ClassName {
                 ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
-                // The most units between balusters.
-                ("Spacing", Value::Number(0.5)),
+                // The most units between balusters' middles: 0.39 leaves
+                // gaps under 100 mm, as building codes ask of a guard.
+                ("Spacing", Value::Number(0.39)),
+                // How it's built: Porch, Turned, Modern, Metal, Cable,
+                // Glass or Pipe.
+                ("Style", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+            ],
+            ClassName::PlanFence => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
+                // How it's built: Picket, Privacy, Ranch, SplitRail or
+                // Metal.
+                ("Style", enum_item("PlanFenceStyle", "Picket")),
+                // From the ground to the top of its pickets or boards:
+                // 3.05 is 3 1/2 ft.
+                ("Height", Value::Number(3.05)),
+                // On a slope: Follow the ground, or Step down it.
+                ("Slope", enum_item("PlanFenceSlope", "Follow")),
+                // A gate in it: None, Walk (one leaf) or Drive (two).
+                ("Gate", enum_item("PlanFenceGate", "None")),
+                // Where the gate's middle is: 0 its Start, 1 its End.
+                ("GateAt", Value::Number(0.5)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.88))),
             ],
             ClassName::PlanRamp => vec![
                 // The middle of its foot and of its top, on the plan.
@@ -4380,10 +4605,13 @@ impl ClassName {
                 // Which sides have a railing, seen going up, and how high.
                 ("Railing", enum_item("PlanStairRailing", "Both")),
                 ("RailingHeight", Value::Number(2.6)),
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Concrete)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
+                // Stair styles and undersides: what's under it.
+                ("Underside", enum_item("PlanUnderside", "Solid")),
             ],
             ClassName::PlanColumn => vec![
                 // The middle of its foot, on the plan.
@@ -4416,9 +4644,15 @@ impl ClassName {
                 ("Color", Value::Color3(Color3::new(0.5, 0.36, 0.24))),
             ],
             // On the plan, by the eave (or gutter) it's on.
-            ClassName::PlanGutter | ClassName::PlanDownspout => {
-                vec![("Point", Value::Vector2(Vector2::new(0.0, 0.0)))]
-            }
+            ClassName::PlanGutter => vec![("Point", Value::Vector2(Vector2::new(0.0, 0.0)))],
+            ClassName::PlanDownspout => vec![
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Downspout heads: its own head at the top of its run down
+                // the wall, where AsRoof takes its roof's DownspoutHead.
+                ("Head", enum_item("PlanDownspoutHead", "AsRoof")),
+                // A head model of its own, over Head; "" for none.
+                ("HeadModel", Value::String(String::new())),
+            ],
             ClassName::PlanSkylight => vec![
                 // Its middle, seen from above, on the plan.
                 ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -4466,6 +4700,22 @@ impl ClassName {
                 // Degrees its roof falls; flatter where that would bring
                 // its beam lower than 6.5 over the deck.
                 ("RoofPitch", Value::Number(14.0)),
+                // Simple porches:
+                // Its floor at the rooms' floor (a deck or porch, on a
+                // skirt or piers, with steps down); off, on the ground (a
+                // patio of pavers or concrete).
+                ("Raised", Value::Bool(true)),
+                // Posts along its front carrying a beam; off, none (an open
+                // patio or deck, or a roof held out from the wall).
+                ("Posts", Value::Bool(true)),
+                // A railing round a raised floor's open sides.
+                ("Railings", Value::Bool(false)),
+                // Its roof's shape when Roof is on.
+                ("RoofShape", enum_item("PlanPorchRoof", "Shed")),
+                // Its roof covered like the house's main roof; off, in
+                // RoofCovering.
+                ("MatchHouseRoof", Value::Bool(true)),
+                ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
             ],
             ClassName::PlanUnderlay => vec![
                 // The drawing, a project file such as
@@ -4551,6 +4801,14 @@ impl ClassName {
                 // each gable's foot, where the gable's siding meets the
                 // wall's (only over a wall with an outside finish).
                 ("BellyBand", Value::Bool(true)),
+                // Trim and flashing: the materials and colours chosen for
+                // its parts, as `Part: Material r g b` with a material
+                // file's path after it where one is drawn, split by
+                // semicolons (`Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2
+                // 0.2`). Trim is the whole roof's (all but the ridge caps);
+                // Fascia, Rakes, Soffit, Gutters, Flashing and RidgeCaps
+                // set a part apart. "" for the plan's TrimColor paint.
+                ("Trim", Value::String(String::new())),
                 // Gutter layout: Automatic puts a gutter only on eaves long
                 // enough to need one and a downspout for every 34 units of
                 // it; AtEveryEnd (houses saved before this) one on every
@@ -4559,6 +4817,27 @@ impl ClassName {
                     "GutterLayout",
                     enum_item("PlanRoofGutterLayout", "Automatic"),
                 ),
+                // Drawn roofs: the outline it covers, drawn by hand (plan
+                // points `x z`, split by commas, along the walls' middles
+                // where it stands on walls; its eaves reach past it by the
+                // Overhang). "" covers the walls' outline, or its rooms'.
+                ("Outline", Value::String(String::new())),
+                // Downspout heads and straps: a hopper head where each
+                // downspout's run down the wall starts (None, or the
+                // built-in Plain one; a parapet's scupper always spills
+                // into one).
+                ("DownspoutHead", enum_item("PlanRoofDownspoutHead", "None")),
+                // A head model in place of DownspoutHead, its back on the
+                // wall's face; "" for none.
+                ("DownspoutHeadModel", Value::String(String::new())),
+                // A model for the straps holding the downspouts to the
+                // wall, in place of plain bands; "" for none.
+                ("DownspoutStrapModel", Value::String(String::new())),
+                // Roof handles: which of a gable roof's edges are gable
+                // ends, by a plan point `x z` on each (split by commas);
+                // "none" for none (a hip all round), "" for the short
+                // ends, worked out.
+                ("GableEnds", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -4649,6 +4928,7 @@ impl ClassName {
                 ("ShellOpen", enum_item("ShellOpen", "Top")),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::SketchHole => vec![
@@ -4688,6 +4968,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::Revolve => vec![
@@ -4707,6 +4988,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::RoadSign => vec![
@@ -5220,6 +5502,39 @@ impl ClassName {
                 // A `.dialogue.json` file it starts when triggered, with no
                 // script (Phase 77). Empty: none.
                 ("Dialogue", Value::String(String::new())),
+                // The PromptStyle it's drawn with. None: the game's first.
+                ("PromptStyle", Value::Instance(None)),
+            ],
+            ClassName::PromptStyle => vec![
+                // How big the whole prompt is: 1 is the standard size.
+                ("Size", Value::Number(1.0)),
+                // Where it shows: over its part (OnObject), just under the
+                // middle of the screen (BelowCenter), or near the bottom
+                // (Bottom).
+                ("Placement", enum_item("PromptPlacement", "OnObject")),
+                // Pixels it's moved from there, right and down.
+                ("Offset", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A rounded box behind its key and text.
+                ("ShowBackground", Value::Bool(true)),
+                (
+                    "BackgroundColor",
+                    Value::Color3(Color3::new(0.06, 0.06, 0.07)),
+                ),
+                ("BackgroundTransparency", Value::Number(0.1)),
+                // Pixels round its box's corners, at Size 1.
+                ("CornerRadius", Value::Number(8.0)),
+                // Its ObjectText after its ActionText ("Open · Door"), or
+                // the ActionText alone.
+                ("ShowObjectText", Value::Bool(true)),
+                ("TextColor", Value::Color3(Color3::new(0.925, 0.925, 0.937))),
+                // The round key cap, its letter, and the ring that fills
+                // as the key is held.
+                ("KeyColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                (
+                    "KeyTextColor",
+                    Value::Color3(Color3::new(0.067, 0.067, 0.078)),
+                ),
+                ("RingColor", Value::Color3(Color3::new(0.54, 0.635, 1.0))),
             ],
             ClassName::ClickDetector => vec![
                 // Units from the player character (or the camera, with no
@@ -5702,7 +6017,8 @@ impl ClassName {
                 ("LookAtTarget", Value::Instance(None)),
                 // Shaking the picture, never the Camera: a handheld camera,
                 // a dolly or a drone, by ShakeAmount, varied by ShakeSeed.
-                ("Shake", enum_item("CameraShake", "None")),
+                // Not `Shake`: that is the method that shakes the view.
+                ("ShakeStyle", enum_item("CameraShake", "None")),
                 ("ShakeAmount", Value::Number(1.0)),
                 ("ShakeSeed", Value::Number(0.0)),
             ],
@@ -5797,6 +6113,7 @@ impl ClassName {
             | ClassName::LowPassSoundEffect
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
+            | ClassName::PromptStyle
             | ClassName::GearConstraint
             | ClassName::Rope
             | ClassName::Cloth
@@ -5851,12 +6168,14 @@ impl ClassName {
             | ClassName::GrassLayer
             | ClassName::BuildingGenerator
             | ClassName::StreetFixture
+            | ClassName::Intersection
             | ClassName::FloorPlan
             | ClassName::PlanWall
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam
@@ -6245,7 +6564,7 @@ fn collision_fidelity(item: &str) -> Value {
 /// are found by (Phase 38).
 /// How water looks: a Terrain's flood and painted water, and a WaterVolume
 /// (`docs/rendering/water.md`).
-fn water_look_properties() -> [(&'static str, Value); 10] {
+fn water_look_properties() -> [(&'static str, Value); 14] {
     [
         ("WaterColor", Value::Color3(Color3::new(0.02, 0.16, 0.22))),
         ("WaterClarity", Value::Number(4.0)),
@@ -6259,6 +6578,19 @@ fn water_look_properties() -> [(&'static str, Value); 10] {
         ("SwellHeight", Value::Number(0.0)),
         ("SwellLength", Value::Number(160.0)),
         ("SwellDirection", Value::Number(0.0)),
+        // Silt, clay or algae held in the water (0 to 1): it clouds sooner
+        // and takes that colour. None by default, as before.
+        ("WaterTurbidity", Value::Number(0.0)),
+        (
+            "TurbidityColor",
+            Value::Color3(Color3::new(0.42, 0.36, 0.26)),
+        ),
+        // 0 to 1: how much what's seen through it takes the water's colour
+        // as it gets deeper (amber through tannin, cyan through the sea).
+        ("DepthTint", Value::Number(0.0)),
+        // 0 to 1: small rings now and then on calm water (insects,
+        // bubbles, drips).
+        ("Disturbance", Value::Number(0.0)),
     ]
 }
 
@@ -6396,6 +6728,16 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
         ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+    ]
+}
+
+/// Which of its sketch's closed shapes a sketch feature (Extrude, Sweep,
+/// Revolve) is made from.
+fn shapes_property() -> Vec<(&'static str, Value)> {
+    vec![
+        // The names of the sketch's shapes it uses, one per line; shapes
+        // inside one of them go with it (holes). "" uses every shape.
+        ("Shapes", Value::String(String::new())),
     ]
 }
 

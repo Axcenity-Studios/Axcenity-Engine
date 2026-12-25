@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 97] = [
+pub(super) const GROUPS: &[(&str, &[&str])] = &[
     (
         tr_key("Appearance"),
         &[
@@ -154,6 +154,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Triplanar",
             "AntiTiling",
             "MacroVariation",
+            "ShoreWetness",
+            "SubmergedColor",
             "HeightBlend",
             "ParallaxDepth",
         ],
@@ -328,6 +330,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "NightGlow",
         ],
     ),
+    // How the sun's light colors as it sets (presets in its header).
+    (tr_key("Sun Color"), &["SunsetWarmth", "SunsetTint"]),
     (
         tr_key("Height Fog"),
         &["FogDensity", "FogHeight", "FogFalloff", "FogStart"],
@@ -677,6 +681,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Dialogue",
             "Action",
             "Exclusivity",
+            "PromptStyle",
         ],
     ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
@@ -728,6 +733,9 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Color",
             "Transparency",
             "WaterClarity",
+            "WaterTurbidity",
+            "TurbidityColor",
+            "DepthTint",
             "WaterCurrent",
             "Swimmable",
             "Priority",
@@ -756,6 +764,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "WaveSpeed",
             "WaveDirection",
             "WaveVariation",
+            "Disturbance",
         ],
     ),
     (
@@ -831,10 +840,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
         &[
             "Enabled",
             "Color",
+            "Temperature",
             "Brightness",
             "Lumens",
             "Range",
             "Angle",
+            "ConeSoftness",
             "Width",
             "Height",
             "Direction",
@@ -844,8 +855,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Locked",
         ],
     ),
-    // Where a light or emitter stands when it isn't in a part.
-    (tr_key("Placement"), &["Position", "Orientation"]),
+    // Where a light or emitter stands when it isn't in a part, or where a
+    // light keeps its place on its part (SitsOnPart off).
+    (
+        tr_key("Placement"),
+        &["SitsOnPart", "Position", "Orientation"],
+    ),
     (
         tr_key("Emitter"),
         &[
@@ -1536,6 +1551,14 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
 /// bloom's while bloom is off, and tone mapping and bloom while
 /// post-processing is off. A range row's second end (MaxExposure, drawn on
 /// MinExposure's row) is always left out.
+/// True if `instance`'s parent is a part.
+fn in_part(world: &World, instance: &Instance) -> bool {
+    instance
+        .parent()
+        .and_then(|parent| world.get(parent))
+        .is_some_and(|parent| parent.class().is_base_part())
+}
+
 pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     let item = |choice: &str| match instance.property(choice) {
@@ -1705,6 +1728,12 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
             (name == "Lumens") != physical
         }
         (class, "ShadowStart") if class.is_light() => off("Shadows"),
+        // Only a light in a part sits on it or keeps a place of its own
+        // there; sitting on it, its own Position and Orientation do nothing.
+        (class, "SitsOnPart") if class.is_light() => !in_part(world, instance),
+        (class, "Position" | "Orientation") if class.is_light() => {
+            in_part(world, instance) && !off("SitsOnPart")
+        }
         // Heard the same everywhere: no place, no fading with distance; an
         // outdoor bed only when it isn't placed.
         (ClassName::Sound, "Position" | "RollOffMinDistance" | "RollOffMode") => off("Spatial"),
@@ -1712,6 +1741,26 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
+        }
+        // A road's own record of the poles it stood (`procedural::road_poles`):
+        // which spot each stands on, and the spots whose pole was deleted.
+        (ClassName::StreetFixture, "RoadSpot")
+        | (ClassName::TerrainPath, "PlacedPoles" | "PlacedLights") => true,
+        // Separate streetlights while it has streetlights; a light colour
+        // only on a piece that shines one.
+        (ClassName::TerrainPath, "StreetLightsSeparate") => item("StreetLights") == "None",
+        (ClassName::StreetFixture, "LightColor") => {
+            let piece = instance
+                .property("Piece")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            axcenity_procedural::street_kit::make(piece).is_none_or(|piece| piece.lights.is_empty())
+        }
+        // A road's pole settings while it has poles; the side flip only for
+        // separate poles, which pick their side themselves.
+        (ClassName::TerrainPath, "UtilityPolesSeparate") => item("UtilityPoles") == "None",
+        (ClassName::TerrainPath, "UtilityPolesOtherSide") => {
+            item("UtilityPoles") == "None" || off("UtilityPolesSeparate")
         }
         _ => false,
     }
@@ -1755,6 +1804,8 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Atmosphere, "Color") => tr_key("Sky Tint"),
         (ClassName::Atmosphere, "Decay") => tr_key("Away From Sun Tint"),
         (ClassName::Atmosphere, "Offset") => tr_key("Viewer Height"),
+        (ClassName::Atmosphere, "SunsetWarmth") => tr_key("Warmth"),
+        (ClassName::Atmosphere, "SunsetTint") => tr_key("Tint"),
         (ClassName::Weather, "OcclusionEnabled") => tr_key("Roof Occlusion"),
         (ClassName::Weather, "SnowCover") => tr_key("Cover"),
         (ClassName::Weather, "SnowThickness") => tr_key("Depth"),
@@ -1905,6 +1956,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::ProximityPrompt, "MaxActivationDistance") => tr_key("Reach"),
         (ClassName::ProximityPrompt, "RequiresLineOfSight") => tr_key("Line of Sight"),
         (ClassName::ProximityPrompt, "Action") => tr_key("Input Action"),
+        (ClassName::ProximityPrompt, "PromptStyle") => tr_key("Look (Prompt Style)"),
         // A character controller's rows by what they are in their sections.
         (class, name) if class.is_character_controller() && controller_label(name).is_some() => {
             controller_label(name)?
@@ -1946,6 +1998,8 @@ fn water_label(name: &str) -> Option<&'static str> {
     Some(match name {
         "WaterColor" => tr_key("Color"),
         "WaterClarity" => tr_key("Clarity"),
+        "WaterTurbidity" => tr_key("Turbidity"),
+        "TurbidityColor" => tr_key("Silt Color"),
         "WaterCurrent" => tr_key("Current"),
         "WaveHeight" | "SwellHeight" => tr_key("Height"),
         "WaveLength" | "SwellLength" => tr_key("Length"),

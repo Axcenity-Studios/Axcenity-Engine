@@ -22,6 +22,7 @@ use super::Finish;
 
 mod units;
 use crate::building::{Block, Look, Swept, TILE_SIZE};
+use crate::floor_plan::cladding::SkinEnd;
 use crate::floor_plan::finish::Face;
 pub use units::Units;
 
@@ -49,6 +50,18 @@ pub enum Relief {
     /// One rail along the wall, `section` its (height above the floor,
     /// out) corners.
     Rail { section: &'static [[f32; 2]] },
+    /// Bands running along the wall, a band's foot every `spacing` from
+    /// `phase` above the plan's ground, the `k`th band's (up from its
+    /// foot, out) corners `sections[k]`, taking them in turn (counted from
+    /// the plan's ground, so each band keeps its own as the texture
+    /// does): shiplap's boards, a log wall's logs of a few thicknesses.
+    /// Corner boards over its ends if `corner_boards`.
+    Bands {
+        phase: f32,
+        spacing: f32,
+        sections: &'static [&'static [[f32; 2]]],
+        corner_boards: bool,
+    },
     /// Each brick, stone or panel of `set` standing `out` from the face,
     /// its front `bevel` in from its foot all round (`units.rs`).
     Units { set: Units, out: f32, bevel: f32 },
@@ -58,7 +71,11 @@ impl Relief {
     /// Whether its ends want a corner board over them (boards and ribs
     /// do; masonry's units are cut flush at the corner).
     pub fn wants_corner_boards(self) -> bool {
-        matches!(self, Relief::Courses { .. } | Relief::Strips { .. })
+        match self {
+            Relief::Courses { .. } | Relief::Strips { .. } => true,
+            Relief::Bands { corner_boards, .. } => corner_boards,
+            Relief::Rail { .. } | Relief::Units { .. } => false,
+        }
     }
 
     /// How far its furthest point stands out of its skin's face.
@@ -67,6 +84,9 @@ impl Relief {
         match self {
             Relief::Courses { butt, thin, .. } => butt.max(thin),
             Relief::Strips { section, .. } | Relief::Rail { section } => furthest(section),
+            Relief::Bands { sections, .. } => {
+                sections.iter().map(|s| furthest(s)).fold(0.0, f32::max)
+            }
             Relief::Units { out, .. } => out,
         }
     }
@@ -77,6 +97,75 @@ const BATTEN: &[[f32; 2]] = &[[-0.085, 0.0], [0.085, 0.0], [0.075, 0.07], [-0.07
 
 /// A ribbed metal sheet's rib: 12.5 cm at its foot, 2 cm deep.
 const RIB: &[[f32; 2]] = &[[-0.18, 0.0], [0.18, 0.0], [0.08, 0.06], [-0.08, 0.06]];
+
+/// A shiplap board, 16 to a copy (17.5 cm a board): flat, 1.4 cm thick,
+/// its foot rabbeted back 1 cm over the board below to leave the shadow
+/// gap.
+const SHIPLAP: &[[f32; 2]] = &[[0.03, 0.0], [0.5, 0.0], [0.5, 0.04], [0.04, 0.04]];
+
+/// A tongue-and-groove board, 14 cm across and 1 cm proud, butting the
+/// next tightly with a fine V (3 mm each side) where their edges are
+/// chamfered.
+const TONGUE_AND_GROOVE: &[[f32; 2]] = &[[-0.2, 0.0], [0.2, 0.0], [0.192, 0.03], [-0.192, 0.03]];
+
+/// A log wall's logs, 9 to a copy (31 cm a course), each round in front
+/// (flattened a little, as logs laid in a wall look) and meeting the next
+/// at a tight dark joint: a thick one (29.7 cm, 10.5 cm out), a middling
+/// one (28.4 cm, 9.5 cm out) and a thin one (27 cm, 8.4 cm out).
+const LOG_THICK: &[[f32; 2]] = &[
+    [0.019, 0.000],
+    [0.869, 0.000],
+    [0.849, 0.093],
+    [0.788, 0.176],
+    [0.694, 0.243],
+    [0.576, 0.285],
+    [0.444, 0.300],
+    [0.313, 0.285],
+    [0.195, 0.243],
+    [0.101, 0.176],
+    [0.040, 0.093],
+];
+const LOG_MIDDLING: &[[f32; 2]] = &[
+    [0.039, 0.000],
+    [0.849, 0.000],
+    [0.830, 0.083],
+    [0.772, 0.159],
+    [0.682, 0.218],
+    [0.570, 0.257],
+    [0.444, 0.270],
+    [0.319, 0.257],
+    [0.206, 0.218],
+    [0.117, 0.159],
+    [0.059, 0.083],
+];
+const LOG_THIN: &[[f32; 2]] = &[
+    [0.059, 0.000],
+    [0.829, 0.000],
+    [0.811, 0.074],
+    [0.756, 0.141],
+    [0.671, 0.194],
+    [0.563, 0.228],
+    [0.444, 0.240],
+    [0.325, 0.228],
+    [0.218, 0.194],
+    [0.133, 0.141],
+    [0.078, 0.074],
+];
+
+/// The copy's 9 logs from its foot up (`bake.py` `logs` draws them the
+/// same), so no two neighbours or courses look the same thickness for
+/// long.
+const LOGS: &[&[[f32; 2]]] = &[
+    LOG_THICK,
+    LOG_MIDDLING,
+    LOG_THICK,
+    LOG_THIN,
+    LOG_MIDDLING,
+    LOG_THICK,
+    LOG_THIN,
+    LOG_THICK,
+    LOG_MIDDLING,
+];
 
 /// A chair rail over the wainscot's top rail, its top at the wainscot's
 /// (`WAINSCOT_HEIGHT`, 0.91 m): 5.6 cm tall, 3 cm out at its rounded nose.
@@ -137,13 +226,76 @@ impl Finish {
                 out: 0.012,
                 bevel: 0.006,
             },
+            // Cut stone stands 1.5 cm out of its fine joints, ledgestone's
+            // split stones 1 cm out of their narrow gaps, blocks 2 mm out
+            // of their tooled joints, painted brick 5 mm out of its filled
+            // joints, limewashed brick as the red brick's own bricks.
+            Finish::Ashlar => Relief::Units {
+                set: Units::Ashlar,
+                out: 0.045,
+                bevel: 0.012,
+            },
+            Finish::Ledgestone => Relief::Units {
+                set: Units::Ledgestone,
+                out: 0.03,
+                bevel: 0.006,
+            },
+            Finish::ConcreteBlock => Relief::Units {
+                set: Units::ConcreteBlock,
+                out: 0.006,
+                bevel: 0.003,
+            },
+            Finish::PaintedBrick => Relief::Units {
+                set: Units::PaintedBrick,
+                out: 0.015,
+                bevel: 0.01,
+            },
+            Finish::LimewashedBrick => Relief::Units {
+                set: Units::Brick,
+                out: 0.025,
+                bevel: 0.01,
+            },
+            // The wooden walls: half-timber's timbers 1 cm proud of their
+            // plaster infill, shiplap's boards over their shadow gaps,
+            // tongue and groove's V-jointed boards, fish-scale shingles'
+            // round butts 1.4 cm thick, a log wall's round logs.
+            Finish::HalfTimber => Relief::Units {
+                set: Units::HalfTimber,
+                out: 0.03,
+                bevel: 0.006,
+            },
+            Finish::Shiplap => Relief::Bands {
+                phase: 0.0,
+                spacing: 0.5,
+                sections: &[SHIPLAP],
+                corner_boards: true,
+            },
+            Finish::TongueAndGroove => Relief::Strips {
+                phase: 0.2,
+                spacing: 0.4,
+                section: TONGUE_AND_GROOVE,
+            },
+            Finish::FishScaleShingles => Relief::Units {
+                set: Units::FishScale,
+                out: 0.04,
+                bevel: 0.004,
+            },
+            Finish::Logs => Relief::Bands {
+                phase: 0.0,
+                spacing: 8.0 / 9.0,
+                sections: LOGS,
+                corner_boards: false,
+            },
             _ => return None,
         })
     }
 }
 
 /// One skin piece as relief sees it: across (`from`, `to`) along `u`, up
-/// (`low`, `high`), its face `out` along `n` from the plan's origin.
+/// (`low`, `high`), its face `out` along `n` from the plan's origin. A
+/// piece that isn't a box (a gable's triangle) has `cuts` too: the edges
+/// of its convex outline (across, up), anticlockwise, which each solid on
+/// it is cut to.
 struct Piece {
     u: Vec3,
     n: Vec3,
@@ -152,6 +304,7 @@ struct Piece {
     low: f32,
     high: f32,
     out: f32,
+    cuts: Vec<[Vec2; 2]>,
 }
 
 impl Piece {
@@ -168,7 +321,16 @@ impl Piece {
             low: block.center.y - block.size.y / 2.0,
             high: block.center.y + block.size.y / 2.0,
             out: block.center.dot(n) + block.size.z / 2.0,
+            cuts: Vec::new(),
         }
+    }
+
+    /// How far inside its `cut` (across, up) the point `p` is: 0 on its
+    /// line, negative outside it.
+    fn inside(&self, [a, b]: [Vec2; 2], p: Vec3) -> f32 {
+        (b - a)
+            .normalize_or_zero()
+            .perp_dot(Vec2::new(p.dot(self.u), p.y) - a)
     }
 
     /// The point `across` along, `up` above the ground and `out` from the
@@ -199,58 +361,82 @@ pub(in crate::floor_plan) fn relief_block(
     for piece in pieces
         .iter()
         // Boxes only: a shaped hole's fill is a mesh (`openings::shaped`).
-        .filter(|block| matches!(block.look, Look::Part { .. }))
+        // Nor on the wedges round a sharp corner.
+        .filter(|block| matches!(block.look, Look::Part { wedge: false, .. }))
         .map(Piece::of)
         .filter(|piece| piece.to - piece.from >= 0.05)
     {
-        match relief {
-            Relief::Courses {
-                phase,
-                spacing,
-                butt,
-                thin,
-            } => {
-                let first = ((piece.low - phase) / spacing).floor() as i32;
-                let last = ((piece.high - phase) / spacing).ceil() as i32;
-                for k in first..last {
-                    let foot = phase + k as f32 * spacing;
-                    let course = [
-                        Vec2::new(foot, 0.0),
-                        Vec2::new(foot + spacing, 0.0),
-                        Vec2::new(foot + spacing, thin),
-                        Vec2::new(foot, butt),
-                    ];
-                    let section = clipped(&course, piece.low, piece.high);
-                    along(&mut body, &piece, &section);
-                }
-            }
-            Relief::Strips {
-                phase,
-                spacing,
-                section,
-            } => {
-                let reach = section.iter().map(|p| p[0].abs()).fold(0.0, f32::max);
-                let first = ((piece.from - reach - phase) / spacing).ceil() as i32;
-                let last = ((piece.to + reach - phase) / spacing).floor() as i32;
-                for k in first..=last {
-                    let middle = phase + k as f32 * spacing;
-                    let strip: Vec<Vec2> = section
-                        .iter()
-                        .map(|&[x, y]| Vec2::new(middle + x, y))
-                        .collect();
-                    let section = clipped(&strip, piece.from, piece.to);
-                    up(&mut body, &piece, &section);
-                }
-            }
-            Relief::Rail { section } => {
-                let rail: Vec<Vec2> = section.iter().map(|&[y, out]| Vec2::new(y, out)).collect();
-                let section = clipped(&rail, piece.low, piece.high);
-                along(&mut body, &piece, &section);
-            }
-            Relief::Units { set, out, bevel } => units::lay(&mut body, &piece, set, out, bevel),
-        }
+        relief_on(&mut body, relief, &piece);
     }
     of_body("Relief", body, *material, *color, variant.clone())
+}
+
+/// `relief` over `piece`, added to `body`.
+fn relief_on(body: &mut Body, relief: Relief, piece: &Piece) {
+    match relief {
+        Relief::Courses {
+            phase,
+            spacing,
+            butt,
+            thin,
+        } => {
+            let first = ((piece.low - phase) / spacing).floor() as i32;
+            let last = ((piece.high - phase) / spacing).ceil() as i32;
+            for k in first..last {
+                let foot = phase + k as f32 * spacing;
+                let course = [
+                    Vec2::new(foot, 0.0),
+                    Vec2::new(foot + spacing, 0.0),
+                    Vec2::new(foot + spacing, thin),
+                    Vec2::new(foot, butt),
+                ];
+                let section = clipped(&course, piece.low, piece.high);
+                along(body, piece, &section);
+            }
+        }
+        Relief::Strips {
+            phase,
+            spacing,
+            section,
+        } => {
+            let reach = section.iter().map(|p| p[0].abs()).fold(0.0, f32::max);
+            let first = ((piece.from - reach - phase) / spacing).ceil() as i32;
+            let last = ((piece.to + reach - phase) / spacing).floor() as i32;
+            for k in first..=last {
+                let middle = phase + k as f32 * spacing;
+                let strip: Vec<Vec2> = section
+                    .iter()
+                    .map(|&[x, y]| Vec2::new(middle + x, y))
+                    .collect();
+                let section = clipped(&strip, piece.from, piece.to);
+                up(body, piece, &section);
+            }
+        }
+        Relief::Rail { section } => {
+            let rail: Vec<Vec2> = section.iter().map(|&[y, out]| Vec2::new(y, out)).collect();
+            let section = clipped(&rail, piece.low, piece.high);
+            along(body, piece, &section);
+        }
+        Relief::Bands {
+            phase,
+            spacing,
+            sections,
+            ..
+        } => {
+            let first = ((piece.low - phase) / spacing).floor() as i32 - 1;
+            let last = ((piece.high - phase) / spacing).ceil() as i32;
+            for k in first..last {
+                let foot = phase + k as f32 * spacing;
+                let band: Vec<Vec2> = sections[k.rem_euclid(sections.len() as i32) as usize]
+                    .iter()
+                    .map(|&[y, out]| Vec2::new(foot + y, out))
+                    .collect();
+                let section = clipped(&band, piece.low, piece.high);
+                along(body, piece, &section);
+            }
+        }
+        Relief::Units { set, out, bevel } => units::lay(body, piece, set, out, bevel),
+    }
 }
 
 /// The convex polygon `points` cut to where `keep` is at least 0 (a
@@ -270,6 +456,76 @@ fn cut(points: Vec<Vec2>, keep: impl Fn(Vec2) -> f32) -> Vec<Vec2> {
     out
 }
 
+/// A flat face that isn't a box finished as a wall's outside is (a
+/// gable's triangles over the wall): over the convex `outline` (across
+/// along `u`, up; anticlockwise seen from outside, out along `n`), a skin
+/// named `name` from `near` to `far` along `n` from the plan's origin in
+/// `look`, its texture lined up with the walls' skins, and `relief` over
+/// its face cut to the outline, so the bricks or siding courses carry on
+/// up from the wall's below.
+pub(in crate::floor_plan) fn face_finish(
+    name: &'static str,
+    (u, n): (Vec3, Vec3),
+    outline: &[Vec2],
+    (near, far): (f32, f32),
+    relief: Option<Relief>,
+    look: &Look,
+) -> Vec<Block> {
+    let Look::Part {
+        material,
+        color,
+        variant,
+        ..
+    } = look
+    else {
+        return Vec::new();
+    };
+    if outline.len() < 3 {
+        return Vec::new();
+    }
+    // Anticlockwise (across, up), its inside on each edge's left.
+    let mut outline = outline.to_vec();
+    let twice: f32 = (0..outline.len())
+        .map(|i| outline[i].perp_dot(outline[(i + 1) % outline.len()]))
+        .sum();
+    if twice < 0.0 {
+        outline.reverse();
+    }
+    let (lo, hi) = outline.iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(lo, hi), &p| (lo.min(p), hi.max(p)),
+    );
+    let piece = Piece {
+        u,
+        n,
+        from: lo.x,
+        to: hi.x,
+        low: lo.y,
+        high: hi.y,
+        out: far,
+        cuts: Vec::new(),
+    };
+    let mut skin = Body::default();
+    prism(
+        &mut skin,
+        &piece,
+        &outline,
+        |p, t| u * p.x + Vec3::Y * p.y + n * t,
+        (near, far),
+    );
+    let mut out: Vec<Block> = of_body(name, skin, *material, *color, variant.clone())
+        .into_iter()
+        .collect();
+    if let Some(relief) = relief {
+        let mut body = Body::default();
+        let k = outline.len();
+        let cuts = (0..k).map(|i| [outline[i], outline[(i + 1) % k]]).collect();
+        relief_on(&mut body, relief, &Piece { cuts, ..piece });
+        out.extend(of_body("Relief", body, *material, *color, variant.clone()));
+    }
+    out
+}
+
 /// The part of a skin over its rectangle under a sloping wall top (a
 /// wall with a `Rise`): from `low` (the rectangle's top) up to the line
 /// from `tops.0` at `face`'s start to `tops.1` at its end, through the
@@ -283,6 +539,7 @@ pub(in crate::floor_plan) fn sloped_top(
     low: f32,
     tops: (f32, f32),
     (near, far): (f32, f32),
+    ends: (SkinEnd, SkinEnd),
     look: &Look,
 ) -> Option<Block> {
     let Look::Part {
@@ -304,9 +561,9 @@ pub(in crate::floor_plan) fn sloped_top(
         Vec3::new(p.x, 0.0, p.y)
     });
     let origin = Vec3::new(face.a.x, 0.0, face.a.y);
-    // Stopping at the corners, as `cladding::skin` does, with its post
-    // closing an outside corner at the start carried on up.
-    let (start, end) = (0.0, length);
+    // Stopping at the corners as `cladding::skin` does (`ends`), with its
+    // post closing an outside corner at the start carried on up.
+    let (start, end) = (ends.0.at(low), length - ends.1.at(low));
     let top = |s: f32| (tops.0 + (tops.1 - tops.0) * s / length).max(low);
     let whole = vec![
         Vec2::new(start, low),
@@ -336,9 +593,10 @@ pub(in crate::floor_plan) fn sloped_top(
         low,
         high: tops.0.max(tops.1),
         out: 0.0,
+        cuts: Vec::new(),
     };
     let mut body = Body::default();
-    if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 {
+    if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 && start == 0.0 {
         let post = [
             Vec2::new(-far, low),
             Vec2::new(0.0, low),
@@ -417,16 +675,84 @@ fn prism(
     }
     let ring = |t: f32| -> Vec<Vec3> { section.iter().map(|&p| at(p, t)).collect() };
     let (near, far) = (ring(start), ring(end));
-    let middle = (near.iter().chain(&far).copied().sum::<Vec3>()) / (2 * section.len()) as f32;
     let n = section.len();
-    for i in 0..n {
-        let j = (i + 1) % n;
-        face(body, piece, &[near[i], near[j], far[j], far[i]], middle);
+    let mut faces: Vec<Vec<Vec3>> = (0..n)
+        .map(|i| {
+            let j = (i + 1) % n;
+            vec![near[i], near[j], far[j], far[i]]
+        })
+        .collect();
+    let corners = near.iter().chain(&far).copied().collect();
+    faces.push(near);
+    faces.push(far);
+    solid(body, piece, faces, corners);
+}
+
+/// The convex solid of flat `faces` (one may be left open, unseen), cut
+/// to the piece's `cuts` and closed over each cut, added to `body` (and
+/// its corners as one of its pieces).
+fn solid(body: &mut Body, piece: &Piece, mut faces: Vec<Vec<Vec3>>, mut corners: Vec<Vec3>) {
+    for &edge in &piece.cuts {
+        let keep = |p: Vec3| piece.inside(edge, p);
+        if faces.iter().flatten().all(|&p| keep(p) >= -1e-5) {
+            continue;
+        }
+        let mut cap: Vec<Vec3> = Vec::new();
+        faces = faces
+            .into_iter()
+            .filter_map(|corners| {
+                let mut kept = Vec::new();
+                for i in 0..corners.len() {
+                    let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+                    let (ka, kb) = (keep(a), keep(b));
+                    if ka >= 0.0 {
+                        kept.push(a);
+                    }
+                    if (ka >= 0.0) != (kb >= 0.0) {
+                        let p = a + (b - a) * (ka / (ka - kb));
+                        kept.push(p);
+                        cap.push(p);
+                    }
+                }
+                (kept.len() >= 3).then_some(kept)
+            })
+            .collect();
+        if faces.is_empty() {
+            return;
+        }
+        corners.clear();
+        // The cut's face: where the cut crosses the solid, round its middle.
+        if cap.len() >= 3 {
+            let centre = cap.iter().copied().sum::<Vec3>() / cap.len() as f32;
+            let along = Vec3::new(edge[1].x - edge[0].x, edge[1].y - edge[0].y, 0.0);
+            let along = (piece.u * along.x + Vec3::Y * along.y).normalize_or_zero();
+            let mut ring: Vec<(f32, Vec3)> = cap
+                .iter()
+                .map(|&p| {
+                    let d = p - centre;
+                    (d.dot(piece.n).atan2(d.dot(along)), p)
+                })
+                .collect();
+            ring.sort_by(|a, b| a.0.total_cmp(&b.0));
+            ring.dedup_by(|a, b| a.1.distance(b.1) < 1e-5);
+            if ring.len() >= 3 {
+                faces.push(ring.into_iter().map(|(_, p)| p).collect());
+            }
+        }
     }
-    face(body, piece, &near, middle);
-    face(body, piece, &far, middle);
+    if corners.is_empty() {
+        for &p in faces.iter().flatten() {
+            if corners.iter().all(|q| q.distance(p) > 1e-5) {
+                corners.push(p);
+            }
+        }
+    }
+    let middle = corners.iter().copied().sum::<Vec3>() / corners.len() as f32;
+    for corners in &faces {
+        face(body, piece, corners, middle);
+    }
     body.pieces
-        .push(near.iter().chain(&far).map(|p| p.to_array()).collect());
+        .push(corners.iter().map(|p| p.to_array()).collect());
 }
 
 /// The flat convex polygon `corners` facing away from `middle`, its
@@ -505,6 +831,8 @@ fn of_body(
             color,
             variant,
             transparency: 0.0,
+            wire: None,
+            dull: false,
         })),
     })
 }

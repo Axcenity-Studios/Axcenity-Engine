@@ -113,6 +113,10 @@ impl Elevation {
 pub struct ControlPoint {
     pub position: Vector3,
     pub mode: TangentMode,
+    /// The stretch from it to the next point is straight (`Straight`):
+    /// its handles lie along it, and the stretches either side leave its
+    /// line along it.
+    pub straight: bool,
     /// From the point to its incoming handle, in units (`Free` only).
     pub in_tangent: Vector3,
     /// From the point to its outgoing handle, in units (`Free` only).
@@ -143,6 +147,7 @@ impl ControlPoint {
             mode: mode.unwrap_or_default(),
             in_tangent: vector("InTangent").unwrap_or_default(),
             out_tangent: vector("OutTangent").unwrap_or_default(),
+            straight: point.property("Straight") == Some(&Value::Bool(true)),
         })
     }
 }
@@ -461,6 +466,18 @@ fn handle(points: &[ControlPoint], i: usize, closed: bool, out: bool) -> Vector3
     } else {
         None
     };
+    // A straight stretch's handles lie along it, a third of the way.
+    let before_straight = if i > 0 {
+        points[i - 1].straight
+    } else {
+        closed && points[n - 1].straight
+    };
+    let after_straight = point.straight && next.is_some();
+    match (out, prev, next) {
+        (true, _, Some(next)) if after_straight => return scale(sub(next, here), 1.0 / 3.0),
+        (false, Some(prev), _) if before_straight => return scale(sub(prev, here), 1.0 / 3.0),
+        _ => {}
+    }
     // The direction of travel through the point (a Hermite tangent); its
     // Bézier handle is a third of it.
     let tangent = match point.mode {
@@ -505,6 +522,13 @@ fn handle(points: &[ControlPoint], i: usize, closed: bool, out: bool) -> Vector3
             _ => Vector3::default(),
         },
     };
+    // Beside a straight stretch, a curve leaves its line along it.
+    let along = match (prev, next) {
+        (Some(prev), _) if out && before_straight => normalize(sub(here, prev)),
+        (_, Some(next)) if !out && after_straight => normalize(sub(next, here)),
+        _ => None,
+    };
+    let tangent = along.map_or(tangent, |way| scale(way, length(tangent)));
     scale(tangent, if out { 1.0 / 3.0 } else { -1.0 / 3.0 })
 }
 
@@ -527,7 +551,7 @@ pub fn facing(direction: Vector3) -> Vector3 {
 
 /// A SplineMesh or SplineScatter (Phase 74), a BuildingGenerator
 /// (procedural worlds PW6), or a FloorPlan's PlanWall, PlanOpening or
-/// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanRamp, PlanColumn,
+/// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanFence, PlanRamp, PlanColumn,
 /// PlanBeam, PlanSkylight or PlanPorch (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
 /// TerrainPath's road surface, curbs, sidewalks and lane paint, or a
@@ -548,6 +572,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam
@@ -569,10 +594,19 @@ pub fn is_generator(class: ClassName) -> bool {
 /// What a generator holds that it didn't make: a SurfacePaint (scene
 /// paint), which is the user's paint on what it makes, and a Sketch drawn
 /// on a floor plan's wall or floor (`procedural::plan_sketches`), whose
-/// cuts cut it. They're kept when the generator makes its pieces again,
-/// and saved and sent like anything else (each and everything in it).
+/// cuts cut it. And a StreetFixture a road stood as one of its utility
+/// poles (`procedural::road_poles`), which the user can move or delete,
+/// and an Intersection, the user's changes to a junction it's in.
+/// They're kept when the generator makes its pieces again, and saved and
+/// sent like anything else (each and everything in it).
 pub fn kept_in_generator(class: ClassName) -> bool {
-    matches!(class, ClassName::SurfacePaint | ClassName::Sketch)
+    matches!(
+        class,
+        ClassName::SurfacePaint
+            | ClassName::Sketch
+            | ClassName::StreetFixture
+            | ClassName::Intersection
+    )
 }
 
 /// The children of the generator `id` that it made: all of them but those
@@ -665,6 +699,40 @@ mod tests {
             false,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_straight_stretch_runs_on_its_chord_and_the_curves_beside_it_leave_along_it() {
+        let mut points = [
+            ControlPoint::at(Vector3::new(0.0, 0.0, -20.0)),
+            ControlPoint::at(Vector3::new(0.0, 0.0, 0.0)),
+            ControlPoint::at(Vector3::new(30.0, 0.0, 0.0)),
+            ControlPoint::at(Vector3::new(40.0, 0.0, 20.0)),
+        ];
+        points[1].straight = true;
+        let curve = SplineCurve::new(&points, false).unwrap();
+        let starts = curve.stretch_starts();
+        // On the line from (0, 0, 0) to (30, 0, 0) all the way.
+        for k in 0..=10 {
+            let at =
+                curve.position_at_distance(starts[1] + (starts[2] - starts[1]) * k as f32 / 10.0);
+            assert!(
+                at.z.abs() < 1e-3 && (-1e-3..=30.001).contains(&at.x),
+                "{at:?}"
+            );
+        }
+        // The curve before arrives along +X, and the one after leaves along +X.
+        let arriving = curve.direction_at_distance(starts[1] - 0.05);
+        let leaving = curve.direction_at_distance(starts[2] + 0.05);
+        assert!(
+            arriving.x > 0.99 && leaving.x > 0.99,
+            "{arriving:?} {leaving:?}"
+        );
+        // Not straight: it bends through both points.
+        points[1].straight = false;
+        let bent = SplineCurve::new(&points, false).unwrap();
+        let through = bent.direction_at_distance(bent.stretch_starts()[1] + 0.05);
+        assert!(through.z.abs() > 0.3, "{through:?}");
     }
 
     /// An arch, the same on both sides of its middle point.

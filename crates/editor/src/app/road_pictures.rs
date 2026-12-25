@@ -20,9 +20,9 @@ use super::option_pictures::Scene;
 use super::*;
 
 // The pictures' own colours: illustrations, the same in either theme.
-const GRASS: Color32 = Color32::from_rgb(104, 146, 62);
-const GRASS_DARK: Color32 = Color32::from_rgb(74, 112, 44);
-const SOIL: Color32 = Color32::from_rgb(124, 90, 60);
+pub(super) const GRASS: Color32 = Color32::from_rgb(104, 146, 62);
+pub(super) const GRASS_DARK: Color32 = Color32::from_rgb(74, 112, 44);
+pub(super) const SOIL: Color32 = Color32::from_rgb(124, 90, 60);
 const ASPHALT: Color32 = Color32::from_rgb(84, 86, 90);
 const CONCRETE: Color32 = Color32::from_rgb(192, 188, 180);
 const JOINT: Color32 = Color32::from_rgb(140, 136, 128);
@@ -46,6 +46,9 @@ const BOARDS: [Color32; 3] = [
     Color32::from_rgb(188, 148, 104),
 ];
 const UNDER_BOARDS: Color32 = Color32::from_rgb(70, 56, 42);
+const BALLAST: Color32 = Color32::from_rgb(150, 148, 142);
+const CONCRETE_TIE: Color32 = Color32::from_rgb(186, 182, 174);
+const WOOD_TIE: Color32 = Color32::from_rgb(82, 64, 48);
 const YELLOW: Color32 = Color32::from_rgb(242, 194, 42);
 const WHITE: Color32 = Color32::from_rgb(240, 240, 234);
 const STEEL: Color32 = Color32::from_rgb(172, 178, 186);
@@ -71,7 +74,7 @@ fn scene() -> Scene {
 }
 
 /// 0 to 1, the same for the same `seed`.
-fn noise(seed: u32) -> f32 {
+pub(super) fn noise(seed: u32) -> f32 {
     let mut x = seed.wrapping_mul(0x9E37_79B9);
     x ^= x >> 15;
     x = x.wrapping_mul(0x85EB_CA6B);
@@ -81,7 +84,7 @@ fn noise(seed: u32) -> f32 {
 
 /// A block of ground from `x0` to `x1` across and `z0` to `z1` along, its
 /// grass top at 0 and soil down to `-deep`.
-fn ground(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), deep: f32) {
+pub(super) fn ground(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), deep: f32) {
     scene.layer = 0.0;
     let lip = (deep * 0.14).max(0.5);
     scene.cuboid(Vec3::new(x0, -deep, z0), Vec3::new(x1, -lip, z1), SOIL);
@@ -105,7 +108,13 @@ fn mark(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), y: f32, c
 
 /// Tufts of grass over the block's top from `x0` to `x1`, kept off the
 /// road (`clear` either side of the middle).
-fn tufts(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), clear: f32, count: u32) {
+pub(super) fn tufts(
+    scene: &mut Scene,
+    (x0, x1): (f32, f32),
+    (z0, z1): (f32, f32),
+    clear: f32,
+    count: u32,
+) {
     scene.layer = 3.0;
     let stroke = Stroke::new(0.8, GRASS_DARK);
     for k in 0..count {
@@ -144,12 +153,17 @@ const WALK_TOP: f32 = 0.95;
 /// `kind` as a block of ground with the road across it.
 pub(crate) fn draw_kind(painter: &Painter, rect: Rect, kind: PathPreset) {
     let properties = kind.properties();
-    let get = |name: &str| {
+    draw_road(painter, rect, |name| {
         properties
             .iter()
             .find(|(n, _)| *n == name)
             .map(|(_, value)| value.clone())
-    };
+    });
+}
+
+/// The same card for a road with the TerrainPath settings `get` gives
+/// (by name): one of the user's own kinds.
+pub(crate) fn draw_road(painter: &Painter, rect: Rect, get: impl Fn(&str) -> Option<Value>) {
     let number = |name: &str| get(name).and_then(|v| v.as_number()).unwrap_or(0.0) as f32;
     let on = |name: &str| get(name) == Some(Value::Bool(true));
     let item = |name: &str| match get(name) {
@@ -186,6 +200,11 @@ pub(crate) fn draw_kind(painter: &Painter, rect: Rect, kind: PathPreset) {
             speckle(&mut scene, half * 0.9, 0.06, 60);
         }
         tufts(&mut scene, (-HALF, HALF), along, half, 34);
+        scene.paint(painter, rect);
+        return;
+    }
+    if surface == "Track" {
+        track(&mut scene, 2.0 * half / number("Width").max(1.0), &get);
         scene.paint(painter, rect);
         return;
     }
@@ -398,6 +417,67 @@ fn setts(scene: &mut Scene, half: f32, top: f32) {
 }
 
 /// Boards across the deck, each a little longer or shorter.
+/// A railway's ballast bed `scale` picture units a unit, its ties across
+/// it (concrete or wood, as `get` says) and the rails on them, for each
+/// of its tracks.
+fn track(scene: &mut Scene, scale: f32, get: &impl Fn(&str) -> Option<Value>) {
+    let number = |name: &str| get(name).and_then(|v| v.as_number()).unwrap_or(0.0) as f32;
+    let wood = matches!(get("Ties"), Some(Value::EnumItem(item)) if item.item == "Wood");
+    let tracks = number("Tracks").clamp(1.0, 4.0) as u32;
+    let spacing = number("TrackSpacing") * scale;
+    let middles: Vec<f32> = (0..tracks)
+        .map(|k| (k as f32 - (tracks - 1) as f32 / 2.0) * spacing)
+        .collect();
+    let outmost = middles.last().copied().unwrap_or(0.0);
+    // Real sizes in units, then drawn to the picture's scale, a little
+    // over so the rails read.
+    let tie_half = 1.3 / 0.35 * scale;
+    let gauge_half = (1.435 / 0.35 / 2.0 * scale).max(1.4);
+    let bed = (outmost + tie_half + 1.6).min(HALF - 1.0);
+    scene.layer = 1.0;
+    scene.cuboid(
+        Vec3::new(-bed, 0.0, -HALF),
+        Vec3::new(bed, RISE, HALF),
+        BALLAST,
+    );
+    speckle(scene, bed * 0.95, RISE + 0.01, 90);
+    scene.layer = 2.0;
+    let (tie, step) = if wood {
+        (WOOD_TIE, 1.75)
+    } else {
+        (CONCRETE_TIE, 2.1)
+    };
+    for &middle in &middles {
+        let mut z = -HALF + 0.6;
+        let mut k = 0u32;
+        while z + 0.8 <= HALF {
+            let shake = if wood {
+                (noise(k * 7 + 3) * 2.0 - 1.0) * 0.3
+            } else {
+                0.0
+            };
+            scene.cuboid(
+                Vec3::new(middle - tie_half + shake, RISE, z),
+                Vec3::new(middle + tie_half + shake, RISE + 0.35, z + 0.8),
+                tie,
+            );
+            z += step;
+            k += 1;
+        }
+        scene.layer = 3.0;
+        for side in [-1.0f32, 1.0] {
+            let x = middle + side * gauge_half;
+            scene.cuboid(
+                Vec3::new(x - 0.35, RISE + 0.35, -HALF),
+                Vec3::new(x + 0.35, RISE + 0.9, HALF),
+                STEEL_DARK,
+            );
+            mark(scene, (x - 0.2, x + 0.2), (-HALF, HALF), RISE + 0.92, STEEL);
+        }
+        scene.layer = 2.0;
+    }
+}
+
 fn boards(scene: &mut Scene, half: f32) {
     let (deep, gap) = (1.9, 0.55);
     let mut z = -HALF + gap / 2.0;

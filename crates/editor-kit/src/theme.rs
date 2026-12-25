@@ -2401,6 +2401,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Ability => icons::LIGHTNING,
         ClassName::Effect => icons::FLASK,
         ClassName::ProximityPrompt => icons::HAND_TAP,
+        ClassName::PromptStyle => icons::SLIDERS_HORIZONTAL,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Mechanism => icons::DOOR_OPEN,
         ClassName::Tool => icons::SWORD,
@@ -2485,6 +2486,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::SignalCabinet => icons::CIRCUITRY,
         ClassName::WorkZoneDevice => icons::TRAFFIC_CONE,
         ClassName::StreetFixture => icons::LIGHTNING,
+        ClassName::Intersection => icons::ARROWS_OUT_CARDINAL,
         ClassName::FloorPlan => icons::BLUEPRINT,
         ClassName::PlanWall => icons::WALL,
         ClassName::PlanOpening => icons::DOOR,
@@ -2492,6 +2494,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanStair => icons::LADDER,
         ClassName::PlanRoof => icons::HOUSE_LINE,
         ClassName::PlanRailing => icons::COLUMNS,
+        ClassName::PlanFence => icons::BARRICADE,
         ClassName::PlanRamp => icons::TREND_UP,
         ClassName::PlanColumn => icons::CYLINDER,
         ClassName::PlanBeam => icons::ROWS,
@@ -2653,6 +2656,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SignalCabinet
         | ClassName::WorkZoneDevice
         | ClassName::StreetFixture
+        | ClassName::Intersection
         | ClassName::FloorPlan
         | ClassName::PlanWall
         | ClassName::PlanOpening
@@ -2660,6 +2664,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanStair
         | ClassName::PlanRoof
         | ClassName::PlanRailing
+        | ClassName::PlanFence
         | ClassName::PlanRamp
         | ClassName::PlanColumn
         | ClassName::PlanBeam

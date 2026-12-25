@@ -54,6 +54,9 @@ struct Maps {
     // a wire's radius in units (`wire_spread`; 0 for anything else), then
     // how retroreflective it is (lighting.wgsl's `retroreflection`).
     levels: vec4<f32>,
+    // A leaf cut-out's opacity scale at each level of its alpha texture,
+    // 0 to 11 (`leaf_coverage`; renderer/cut_out_levels.rs).
+    coverage: array<vec4<f32>, 3>,
 }
 
 // The item's material textures. Color ones (base color, emission) are read
@@ -789,7 +792,10 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
     let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
         maps.settings.w);
-    var threshold = in.cut.y;
+    // A leaf casts the share it covers at the level its shadow map reads
+    // (`leaf_cutoff`), as it's drawn.
+    _ = cut_out_blur(in.uv);
+    var threshold = select(in.cut.y, leaf_cutoff(in.cut.y), is_leaf_cut_out());
     if maps.shading.x == SHADING_HAIR {
         threshold = clamp(in.cut.y + HAIR_HASH_BAND * (pixel_noise(in.clip_position.xy) - 0.5),
             0.002, 0.998);
@@ -1465,7 +1471,43 @@ fn cut_out_blur(uv: vec2<f32>) -> f32 {
     let across = dpdx(uv) * size;
     let down = dpdy(uv) * size;
     let level = 0.5 * log2(max(min(dot(across, across), dot(down, down)), 1e-8));
+    cut_level = level;
     return clamp((level - 2.5) / 1.5, 0.0, 1.0);
+}
+
+// The level `cut_out_blur` found this pixel reads its cut-out's alpha at,
+// for `leaf_cutoff`.
+var<private> cut_level: f32 = 0.0;
+
+// Whether this is a leaf cut-out: Standard with translucency
+// (`maps.shading.y`), cut at a fixed threshold that `leaf_cutoff` moves.
+fn is_leaf_cut_out() -> bool {
+    return maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0;
+}
+
+// What a leaf's opacity is scaled by at `level` of its alpha texture to
+// keep the share of it its largest level covers (`maps.coverage`, by level
+// from the GPU's largest: renderer/cut_out_levels.rs), between the two
+// levels the pixel reads.
+fn leaf_coverage(level: f32) -> f32 {
+    let at = clamp(level, 0.0, 11.0);
+    let below = u32(floor(at));
+    let above = min(below + 1u, 11u);
+    let low = maps.coverage[below / 4u][below % 4u];
+    let high = maps.coverage[above / 4u][above % 4u];
+    return max(mix(low, high, at - f32(below)), 0.01);
+}
+
+// A leaf cut-out's threshold at the level `cut_out_blur` found: the
+// cutoff over its level's scale, so a needle atlas read far down its mips,
+// where averaging has greyed its needles under the cutoff, still keeps as
+// much of its card as near (Castaño's coverage-preserving alpha). Fixed
+// from frame to frame, so a swaying crown holds still.
+fn leaf_cutoff(cutoff: f32) -> f32 {
+    if cutoff <= 0.0 {
+        return cutoff;
+    }
+    return clamp(cutoff / leaf_coverage(cut_level), 0.002, 0.998);
 }
 
 // The opacity under which a cut-out's pixel at `pixel` is cut: a hair
@@ -1486,15 +1528,18 @@ fn cut_threshold(in: VertexOut, cutoff: f32, strand: f32, blur: f32) -> f32 {
 }
 
 // `cut_threshold` for a Standard cut-out. A leaf (`maps.shading.y`, its
-// translucency, above 0) keeps the plain cutoff: its crown sways, so the
-// hashed threshold's pattern slid over the moving leaves and TAA, which
-// can't take history from where they were, left it as grain over every far
-// tree (Overgrown Street, 2.9 times the change frame to frame). A leaf
-// atlas's mip levels hold a crown's shape about as well (checked to 32
-// pixels across), and quiet.
+// translucency, above 0) isn't hashed: its crown sways, so the hashed
+// threshold's pattern slid over the moving leaves and TAA, which can't take
+// history from where they were, left it as grain over every far tree
+// (Overgrown Street, 2.9 times the change frame to frame). It keeps its
+// coverage with a fixed threshold for each level instead (`leaf_cutoff`),
+// with or without TAA: a pine's thin needles, averaged away by its mips,
+// had turned into sprays 10 m off.
 fn far_cut_threshold(cutoff: f32, blur: f32, pixel: vec2<f32>) -> f32 {
-    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0
-        || (maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0) {
+    if is_leaf_cut_out() {
+        return leaf_cutoff(cutoff);
+    }
+    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0 {
         return cutoff;
     }
     let noise = fract(pixel_noise(pixel) + 0.618034 * frame.noise.x);
@@ -1537,7 +1582,10 @@ fn fs_depth_only(in: VertexOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_depth_coverage(in: VertexOut) -> @location(0) vec4<f32> {
     let opacity = cut_out_opacity(in);
-    var coverage = (opacity - in.surface.z) / max(fwidth(opacity), 0.0001) + 0.5;
+    // A leaf's cutoff keeps its coverage level by level (`leaf_cutoff`).
+    _ = cut_out_blur(in.uv);
+    let cutoff = select(in.surface.z, leaf_cutoff(in.surface.z), is_leaf_cut_out());
+    var coverage = (opacity - cutoff) / max(fwidth(opacity), 0.0001) + 0.5;
     if maps.shading.x == SHADING_HAIR {
         coverage = select(opacity, 0.0, opacity < 0.002);
     }
@@ -1674,8 +1722,19 @@ fn lit_pixel(
 // How dark an ambient occlusion map must be (times this) for water to
 // gather there as in the deepest crack (`light_surface_low`).
 const WET_CAVITY_FROM_OCCLUSION: f32 = 1.6;
-// The smoothest a film of water leaves a leaf (`lit_leaf`).
-const WET_LEAF_ROUGHNESS: f32 = 0.3;
+// The smoothest a film of water leaves a leaf (`lit_leaf`). A wet leaf has
+// a sheen, not a shine: at 0.3 (until 2026-12-25) the soaked leaves and
+// grass of Paul's rainy forest mirrored the overcast sky as a chalky grey.
+const WET_LEAF_ROUGHNESS: f32 = 0.45;
+// How far over its plant's foot (units) a leaf starts to be part of the
+// canopy, and from where it wholly is: there a crown's outer leaves see the
+// sky over them (`crown_sky_share`), while an undergrowth plant's leaves,
+// and a crown's inner ones, are under the canopy's shade.
+const CROWN_SKY_HEIGHTS: vec2<f32> = vec2<f32>(8.0, 20.0);
+// How much of the sky over a leaf the crowns hide from its mirror
+// (`canopy_mirror_shade`): more than from the ground's, since a wet leaf
+// mirroring the canopy's gaps was a pale, chalky leaf.
+const LEAF_MIRROR_SHADE: f32 = 0.9;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
@@ -2011,10 +2070,18 @@ fn lit_leaf(
     }
     // A wet leaf has a sheen, never a mirror's shine.
     weather.roughness = max(weather.roughness, min(rough, WET_LEAF_ROUGHNESS));
+    // Under the canopy its leaves mirror the crowns' shade, not the sky,
+    // but for a crown's own outer leaves up in it (`sky_open_under_crowns`).
+    let over_foot = in.world_position.y - foot;
+    crown_sky_share = 1.0 - canopy.openness
+        * smoothstep(CROWN_SKY_HEIGHTS.x, CROWN_SKY_HEIGHTS.y, over_foot);
+    canopy_mirror_shade = LEAF_MIRROR_SHADE;
     // `bent` leans by the crown, not by bumps: no bump shadowing.
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion * mix(open, 1.0, weather.snow), dielectric, solid, false);
+    crown_sky_share = 1.0;
+    canopy_mirror_shade = CANOPY_MIRROR_SHADE;
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
@@ -2090,7 +2157,8 @@ fn through_thin(
         / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * toward_sun, 1e-4), 1.5));
     let from_sun = frame.sun_radiance.rgb * sun_visible * reach
         * mix(1.0 / PI, forward, light.x);
-    let from_sky = surrounding_diffuse_unseen(world_position, far, frame.sky_top.w) * open;
+    let from_sky = surrounding_diffuse_unseen_roofed(world_position, far, frame.sky_top.w,
+        surface_roofs) * open;
     let reflects = base_color * (1.0 - LEAF_REFLECTION_LOSS * amount);
     let passes = min(amount * base_color * tint, max(vec3<f32>(1.0) - reflects, vec3<f32>(0.0)));
     return passes * mix(1.0, occlusion, 0.5) * (from_sun + from_sky);

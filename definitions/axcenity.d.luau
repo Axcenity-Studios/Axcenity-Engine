@@ -1800,6 +1800,18 @@ declare extern type EnumProximityPromptExclusivityItems with
 	function GetEnumItems(self): { EnumProximityPromptExclusivity }
 end
 
+--- One choice of `Enum.PromptPlacement`.
+declare extern type EnumPromptPlacement extends EnumItem with
+end
+
+--- The choices of `Enum.PromptPlacement`.
+declare extern type EnumPromptPlacementItems with
+	OnObject: EnumPromptPlacement
+	BelowCenter: EnumPromptPlacement
+	Bottom: EnumPromptPlacement
+	function GetEnumItems(self): { EnumPromptPlacement }
+end
+
 --- One choice of `Enum.HumanoidStateType`.
 declare extern type EnumHumanoidStateType extends EnumItem with
 end
@@ -2428,6 +2440,7 @@ declare extern type EnumLibrary with
 	FractureDamageMode: EnumFractureDamageModeItems
 	CollisionFidelity: EnumCollisionFidelityItems
 	ProximityPromptExclusivity: EnumProximityPromptExclusivityItems
+	PromptPlacement: EnumPromptPlacementItems
 	HumanoidStateType: EnumHumanoidStateTypeItems
 	ReverbType: EnumReverbTypeItems
 	RollOffMode: EnumRollOffModeItems
@@ -5162,6 +5175,10 @@ declare extern type PointLight extends Instance with
 	Brightness: number
 	--- How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 	Lumens: number
+	--- Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+	Temperature: number
+	--- Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+	SitsOnPart: boolean
 	--- How far the light reaches, in units.
 	Range: number
 	--- If true, parts around the light cast shadows on every side of it. Only the few point lights nearest the camera do, as the graphics settings allow.
@@ -5189,10 +5206,16 @@ declare extern type SpotLight extends Instance with
 	Brightness: number
 	--- How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 	Lumens: number
+	--- Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+	Temperature: number
+	--- Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+	SitsOnPart: boolean
 	--- How far the light reaches, in units.
 	Range: number
 	--- The full width of the cone, in degrees.
 	Angle: number
+	--- How much of the cone, from its edge in, fades out: 0 is a hard edge, 1 fades all the way from the middle. 0.2 (the default) fades the outer fifth. The editor's inner cone handle shows where the fade starts.
+	ConeSoftness: number
 	--- The way the beam points, relative to the parent part (or to its own Orientation when it isn't in a part).
 	Direction: Vector3
 	--- If true, parts in the beam cast shadows. Only the few spot lights nearest the camera do, as the graphics settings allow.
@@ -5220,6 +5243,10 @@ declare extern type RectLight extends Instance with
 	Brightness: number
 	--- How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 	Lumens: number
+	--- Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+	Temperature: number
+	--- Inside a part: true (the default), it shines from just above the part (from the face it looks out of); false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+	SitsOnPart: boolean
 	--- How far the light reaches, in units.
 	Range: number
 	--- How wide the rectangle the light shines from is, in units.
@@ -5279,6 +5306,10 @@ declare extern type Atmosphere extends Instance with
 	AerialPerspective: number
 	--- Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm gray lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.
 	NightGlow: Color
+	--- How deep the sun's color and the sky round it go as the sun nears the horizon, from 0 (a white sun at any height) to 2 (a deep red one); 1, the default, is as the air makes them. The sun is as bright either way.
+	SunsetWarmth: number
+	--- Tints the sun's light as it sets: none while it stands over 30 degrees up, all of it from about 6 degrees down to the horizon. White (the default) leaves it as it is.
+	SunsetTint: Color
 	--- How many times thicker the height fog is than Density and Haze make it, from 0 (no fog, the sky kept) to 100, leaving the sky and the sun's color as they are. 1 by default.
 	FogDensity: number
 	--- The height in units (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 units. 0 by default.
@@ -6050,6 +6081,14 @@ declare extern type WaterVolume extends Instance with
 	SwellLength: number
 	--- Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
 	SwellDirection: number
+	--- 0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.
+	WaterTurbidity: number
+	--- The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.
+	TurbidityColor: Color
+	--- 0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.
+	DepthTint: number
+	--- 0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.
+	Disturbance: number
 	--- The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
 	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
@@ -6586,6 +6625,14 @@ declare extern type Terrain extends Instance with
 	SwellLength: number
 	--- Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
 	SwellDirection: number
+	--- 0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.
+	WaterTurbidity: number
+	--- The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.
+	TurbidityColor: Color
+	--- 0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.
+	DepthTint: number
+	--- 0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.
+	Disturbance: number
 	--- Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
 	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
@@ -6691,6 +6738,10 @@ declare extern type TerrainLayer extends Instance with
 	AntiTiling: number
 	--- 0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 	MacroVariation: number
+	--- How many units above the terrain's water (its flood and painted water) the layer stays wet, 0 by default. At 0 (with a white SubmergedColor) it is wet just at and under the water as the terrain's wettest layer is (a band of at most 0.15 units); a terrain with no layer set stays dry. Toward the water it darkens as it soaks, then turns shiny wet mud at the waterline; the edge is uneven and its hollows stay wet longest. It follows the ground and the water's level, the same from every camera.
+	ShoreWetness: number
+	--- A tint the layer takes under the terrain's water, more of it deeper (algae, silt). White (the default) leaves it as it is.
+	SubmergedColor: Color
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
 	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
@@ -7057,8 +7108,8 @@ declare extern type Camera extends Instance with
 	--- An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
 	LookAtTarget: Instance?
 	--- How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
-	Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
-	--- How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+	ShakeStyle: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+	--- How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.
 	ShakeAmount: number
 	--- Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.
 	ShakeSeed: number
@@ -7484,6 +7535,8 @@ declare extern type InteractPrompt extends Instance with
 	Exclusivity: EnumProximityPromptExclusivity | "OnePerButton" | "OneGlobally" | "AlwaysShow"
 	--- A dialogue file (`assets/dialogue/Farmer.dialogue.json`) it starts when triggered, with no script, said by the Model it's in. Empty starts none.
 	Dialogue: string
+	--- The PromptStyle it's drawn with. None (the default) uses the first PromptStyle in the game, or the standard look when there's none.
+	PromptStyle: Instance?
 	--- Fires with the Player when the action is pressed on a showing prompt (HoldDuration 0) or held for HoldDuration. Once per press: hold on and it doesn't fire again.
 	Triggered: Signal
 	--- Fires with the Player when the action that triggered it is let go, or the prompt hides.
@@ -7497,6 +7550,39 @@ declare extern type InteractPrompt extends Instance with
 	--- Fires with the Player when a hold ends: let go early, the prompt hid, or HoldDuration was reached (just before Triggered).
 	PromptButtonHoldEnded: Signal
 	[string]: any
+end
+
+--- How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it.
+declare extern type PromptStyle extends Instance with
+	--- How big the whole prompt is, its text, key and box together: 1 is the standard size, 0.5 half and 2 twice (from 0.25 to 4). Players' text size setting scales it too.
+	Size: number
+	--- `Enum.PromptPlacement`: OnObject (the default) shows each prompt over its part; BelowCenter shows it just under the middle of the screen, where the crosshair is; Bottom near the bottom of the screen. Prompts placed on the screen stack when more than one shows.
+	Placement: EnumPromptPlacement | "OnObject" | "BelowCenter" | "Bottom"
+	--- Pixels the prompt is moved from where Placement puts it: X to the right, Y down (scaled by Size). Move it off a door's middle so it doesn't cover the view.
+	Offset: Vector2
+	--- If true (the default), a rounded box is drawn behind the key and text. Off shows the key and text on their own.
+	ShowBackground: boolean
+	--- The colour of the box behind the prompt.
+	BackgroundColor: Color
+	--- How see-through the box is: 0 solid, 1 invisible.
+	BackgroundTransparency: number
+	--- Pixels the box's corners are rounded by, at Size 1.
+	CornerRadius: number
+	--- If true (the default), the prompt says its ObjectText after its ActionText ("Open · Door"); off, only the ActionText ("Open").
+	ShowObjectText: boolean
+	--- The colour of the prompt's text.
+	TextColor: Color
+	--- The colour of the round cap the key or button is shown in.
+	KeyColor: Color
+	--- The colour of the key's letter on its cap.
+	KeyTextColor: Color
+	--- The colour of the ring round the key that fills while it's held (for a prompt with a HoldDuration).
+	RingColor: Color
+	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
 --- Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count.
@@ -8708,7 +8794,7 @@ declare extern type TerrainPath extends Instance with
 	ClearFalloff: number
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
-	--- What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it.
+	--- What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it. `Track` lays a railway: a crushed stone ballast bed Width units across at its foot, and on it `Tracks` tracks of standard gauge steel rails on ties (see `Ties`). Pieces Surface (the ballast), Rails, RailHeads, and Ties, RailPads and RailClips or WoodTies, WoodTiesDark, WoodTiesOld and TiePlates.
 	Surface: any
 	--- A material file the surface is drawn with, such as "assets/materials/Asphalt.material.json" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.
 	SurfaceMaterialVariant: string
@@ -8716,6 +8802,8 @@ declare extern type TerrainPath extends Instance with
 	Roundabout: boolean
 	--- Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.
 	Manholes: boolean
+	--- Whether a paved road with curbs has storm drains: a 1 m cast-iron curb box with a low opening in its face and an iron grate in the gutter in front of it, on each side at the low end of every stretch of curb between junctions, at dips, and at least every 90 m; none on a bridge or in a tunnel. On by default.
+	StormDrains: boolean
 	--- The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.
 	CenterLine: any
 	--- The center line's color. Road yellow by default; white for roads that drive on one side without a yellow line.
@@ -8724,6 +8812,8 @@ declare extern type TerrainPath extends Instance with
 	LanesEachWay: number
 	--- If true, a solid white line runs along each edge of a paved road, half a unit in from it (or from its gutter). False by default.
 	EdgeLines: boolean
+	--- Changes to its painted lines one by one, over the whole line or a stretch of it, over what CenterLine, LanesEachWay and EdgeLines paint. Changes are separated by `;`, each `Line [from-to]: [Style] [Color] [Wear N]`: Line is `Center`, `LaneR1`, `LaneL1`... (between lanes, counted out from the middle, right and left as the road runs from its Spline's first point) or `EdgeR`/`EdgeL`; from and to are places along the Spline (1.5 is half way from its second point to its third), `to` may be `end` (the road's end), and without them it is the whole line; Style is `None`, `Dashed` (passing allowed), `Solid`, `DoubleSolid` (no passing), `SolidDashed` (traffic on the right may pass) or `DashedSolid`; Color is `Yellow`, `White` or `#RRGGBB`; Wear 0 to 1 fades the paint and, from about 0.35, chips it. What a change leaves out stays as it was, and a later change wins where two overlap. For example `Center 1-2.5: DoubleSolid; EdgeL: None`. Empty by default.
+	LineMarkings: string
 	--- If true, a concrete curb stands along each edge of a paved road with a gutter in front of it, and Apply raises the ground beyond it to the curb's top. False by default.
 	Curbs: boolean
 	--- How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.
@@ -8732,6 +8822,8 @@ declare extern type TerrainPath extends Instance with
 	SidewalkWidth: number
 	--- Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 	Crosswalks: boolean
+	--- Whether a solid white stop line is painted across its lanes coming in where it stops at a junction (a road with a centre line). True by default. An Intersection at a junction can turn them on or off there.
+	StopLines: boolean
 	--- What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.
 	JunctionControl: any
 	--- Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).
@@ -8762,13 +8854,16 @@ declare extern type TerrainPath extends Instance with
 	BikeLaneGreen: boolean
 	--- Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 	BikeLaneJunctions: boolean
-	--- What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with white reflective strips on their ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
+	--- What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall with three reflective bands and a domed cap on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with yellow reflective inserts on both sloped ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high with a yellow reflector on the end traffic reaches first, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
 	BikeLaneSeparator: any
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
+	--- How much of its Wear on asphalt is from tyres, 0 to 1: worn wheel paths down its lanes and skid marks, at Wear times this. 1 for a busy road, 0 for none; 0.5 by default.
 	TireWear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
+	--- Percent the road's surface falls from its crown (its middle, or each side of a median) down to each edge, so rain runs off, 0 to 8. Its edges stay where they are, so curbs, sidewalks and the ground beside it don't move. Where it comes into a bigger road it flattens over its last 10 units to meet that road's edge. A boardwalk has none. 2 by default.
+	Camber: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 	FollowGround: boolean
 	--- Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
@@ -8777,6 +8872,12 @@ declare extern type TerrainPath extends Instance with
 	UtilityPoleSides: any
 	--- Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
 	UtilityPoleSpacing: number
+	--- If true, its utility poles stand as StreetFixtures inside it, each one to select, move or delete, instead of being drawn as part of the road. False in a road saved before there were separate poles, so it looks as it did; the Roads panel turns it on.
+	UtilityPolesSeparate: boolean
+	--- If true, separate poles on one edge stand on the other edge from the one UtilityPoleSides picks. The side is picked the same way whichever way the road was drawn. False by default.
+	UtilityPolesOtherSide: boolean
+	--- The spots it has stood a separate pole on, so a pole deleted from it stays gone. The road keeps it; it isn't set by hand. "" by default.
+	PlacedPoles: string
 	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 	Barrier: any
 	--- Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here.
@@ -8793,6 +8894,10 @@ declare extern type TerrainPath extends Instance with
 	StreetLightBase: any
 	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
+	--- If true, its streetlights stand as StreetFixtures inside it, each one to select, move or delete and shining its own light, instead of being drawn as part of the road. False in a road saved before there were separate streetlights, so it looks as it did; the Roads panel turns it on.
+	StreetLightsSeparate: boolean
+	--- The spots it has stood a separate streetlight on, so one deleted from it stays gone. The road keeps it; it isn't set by hand. "" by default.
+	PlacedLights: string
 	--- The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.
 	Delineators: any
 	--- Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.
@@ -8811,18 +8916,30 @@ declare extern type TerrainPath extends Instance with
 	MilepostStart: number
 	--- If true, a concrete wall holds the ground back wherever it stands more than about half a metre higher than the road beside it, as tall as the ground behind. False by default.
 	RetainingWalls: boolean
-	--- What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
+	--- What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on prestressed concrete girders, on bents of round columns about 16 m apart), `SteelGirder` (steel plate girders, stiffened and braced, on hammerhead piers about 25 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Girders rest on rubber bearing pads, and columns stand on stepped pedestals. Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.
 	Bridge: any
 	--- What the road's tunnels are, where its points' `Elevation` is `Enum.RoadElevation.Tunnel` and it runs more than 18 units under the ground: `Enum.TerrainPathTunnel.Mountain` (the default: a round-topped concrete-lined bore with stone wing walls at its portals) or `Box` (a square concrete box, as under a road or a railway). Each has a walkway along each side (unless the road has sidewalks) and a portal at each end where Apply's cutting stops.
 	Tunnel: any
 	--- If true, a row of glowing lamps runs along each wall of the road's tunnels, with real lights named TunnelLight every 27 units. True by default.
 	TunnelLights: boolean
-	--- What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).
+	--- What the road lays through its fill where the fill crosses a low point of the ground (a stream's bed), for water to pass under it: `Enum.TerrainPathCulvert.None` (the default) or `Box` (a precast concrete box culvert, sized to the fill's height, with a headwall, flared wing walls and a concrete apron at each end; Apply lowers the ground to each apron and opens the box's mouths). Only where the road stands off the ground on an embankment or a ramp's fill.
+	Culverts: any
+	--- What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it), `Riprap` (rough stone, as a causeway over wetland or water has) or `Gabions` (stepped welded-wire baskets of stone, as a road over a stream or soft ground has).
 	EmbankmentSides: any
+	--- How much of a `Riprap` side's slope its loose stones cover, from 0.2 (a few stones scattered over the dark bedding) to 1 (the default: packed, no spot of the slope far from a stone). The row of bigger stones along the slope's foot is always laid, and the same stones stay as it changes.
+	RiprapDensity: number
 	--- How each run of a `Guardrail` or `ThrieBeam` ends: `Enum.TerrainPathBarrierEnds.TurnedDown` (the default: it curves down into a heap of earth on the ground and flares away from the road), `ExtruderHead` (an energy-absorbing crash terminal: a tapered steel housing on the rail's end with a rimmed yellow and black striped impact face, a striped marker on the rail behind it, and a post with a ground strut and anchor cable under it) or `Rounded` (a rounded end shoe: a flat steel sheet as tall as the rail, bolted over its end and bent round in a half turn away from the road).
 	BarrierEnds: any
 	--- What shields a `ConcreteBarrier` or `MedianBarrier` where its run begins in front of oncoming traffic: `Enum.TerrainPathCushions.None` (the default; the barrier's end flares away from the road), `SandBarrels` (an array of yellow sand-filled plastic barrels with black lids, 0.9 m across: rows of three, three, two and one before an edge barrier, two, two and one before a median's ends) or `CrashCushion` (a steel crash cushion 5.5 m long: telescoping thrie-beam side panels over steel diaphragms on a ground track, with a yellow nose striped yellow and black towards the traffic). On a road's edge only the end that traffic meets first has one; a median has one at both ends. Pieces SandBarrels and SandBarrelLids, or CrashCushionPanels, CrashCushionFrames, CrashCushionNoses and CrashCushionStripes.
 	BarrierCushions: any
+	--- With `Surface` set to `Track`: how many railway tracks lie side by side in its ballast bed, 1 to 4. 1 by default (2 for the Double Track kind).
+	Tracks: number
+	--- With `Surface` set to `Track` and two or more `Tracks`: units between the middles of two tracks side by side, from 10.3 (3.6 m, an old yard's) to 100. 11.7 by default (4.1 m, a main line's).
+	TrackSpacing: number
+	--- With `Surface` set to `Track`: what the rails are laid on, across the track: `Enum.TerrainPathTies.Concrete` (the default: precast concrete ties 2.6 m long, 0.6 m apart, the rails clipped down on rubber pads) or `Wood` (creosoted wooden ties 2.59 m long, about 0.5 m apart, each a little askew, the rails on steel tie plates spiked down).
+	Ties: any
+	--- With `Surface` set to `Track`: 0 to 1, how rusty its rails are, their running faces too at 1, as on a line no train has used in years. 0 by default (0.8 for the Siding kind).
+	RailRust: number
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
@@ -8952,6 +9069,31 @@ declare extern type StreetFixture extends Instance with
 	LinesTo: Instance?
 	--- Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.
 	CanCollide: boolean
+	--- If false, the road it stands in strings no lines to or from it, so it is left out of the road's run of poles. true by default.
+	JoinsRun: boolean
+	--- Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.
+	RoadSpot: string
+	--- The color its lights shine and its lamps glow, for a piece that shines one (a streetlight, a parking lot light). Black, the default, keeps the piece's own color; a road sets its separate streetlights' to its StreetLightColor.
+	LightColor: Color
+	[string]: any
+end
+
+--- What one road junction does differently from what its roads ask (roads): its crosswalks, stop lines, signs or signals, how round its corners are and which road has the way. It sits inside one of the TerrainPaths that meet there, at the junction's middle (Position). Each setting left Automatic is as the roads make it, so deleting it puts the junction back. In the editor, click a junction in the Scene view to change it.
+declare extern type Intersection extends Instance with
+	--- The middle of the junction it changes, in units: the junction of the TerrainPath it's in nearest it, within a few road widths. The editor sets it when you click a junction and keeps it there when you move its roads.
+	Position: Vector3
+	--- Zebra crossings on every way into the junction: `Enum.IntersectionChoice.Automatic` (the default: each road as its own Crosswalks says), `On` or `Off`.
+	Crosswalks: any
+	--- Stop lines where traffic stops at the junction: `Enum.IntersectionChoice.Automatic` (the default: each road as its own StopLines says, on roads with a centre line), `On` (also on roads without one) or `Off` (none, though traffic still stops there).
+	StopLines: any
+	--- Arrows painted in each lane coming into the junction, saying where it can go (left, straight on, right, or two of them): `Enum.IntersectionChoice.Automatic` (the default: where two or more lanes come in), `On` (every lane, one lane in too) or `Off`.
+	TurnArrows: any
+	--- What the junction is controlled by: `Enum.IntersectionControl.Automatic` (the default: the more of what its roads' JunctionControl asks for), `None` (the smaller roads give way, with nothing put up), `Yield` or `Stop` (a YIELD or STOP sign where each smaller road comes in), `AllWayStop` (every way in stops, with ALL WAY plaques) or `Signals` (a traffic signal over every way in).
+	Control: any
+	--- How round its corners are: their radius in units, or 0 (the default) for each pair of roads' own. A corner too big to fit between its roads is made as big as fits.
+	CornerRadius: number
+	--- The TerrainPath that has the way through the junction: the others stop or give way to it. Empty (the default) for the biggest road, or every way stopping where the roads are alike.
+	MainRoad: Instance?
 	[string]: any
 end
 
@@ -9007,7 +9149,7 @@ declare extern type FloorPlan extends Instance with
 	FoundationColor: Color
 	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 	Breakable: boolean
-	--- The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.
+	--- The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Ashlar, Ledgestone, ConcreteBlock, PaintedBrick, LimewashedBrick, Adobe, HalfTimber, Shiplap, TongueAndGroove, FishScaleShingles, Logs (more outside ones), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.
 	OutsideFinish: any
 	--- The color the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
 	OutsideFinishColor: Color
@@ -9083,15 +9225,15 @@ declare extern type PlanOpening extends Instance with
 	Open: number
 	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
 	Operation: any
-	--- Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.
+	--- Whether a door, or a window that opens (any WindowType but Fixed), is open. In Play it moves there over about a second on every device; set it from a server Script to open or close it for everyone. Players' prompts toggle it unless it IsLocked.
 	IsOpen: boolean
-	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).
+	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default). A casement window's sashes swing out this far (up to 90), an awning window's up to 45.
 	SwingAngle: number
 	--- A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.
 	IsLocked: boolean
 	--- The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. "" for none.
 	KeyItem: string
-	--- Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.
+	--- Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 	Interactive: boolean
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
@@ -9103,7 +9245,7 @@ declare extern type PlanOpening extends Instance with
 	DeadboltModel: string
 	--- A model file in the project stretched across the foot of each leaf's outside face, 0.12 units in from its edges and 0.03 above its foot, as tall as the model (at most a quarter of the leaf). Its `Kickplate` object is used if it has one. Empty (the default) for none.
 	KickplateModel: string
-	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.
 	WindowType: any
 	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
 	Glass: any
@@ -9201,6 +9343,8 @@ declare extern type PlanStair extends Instance with
 	Railing: any
 	--- Units its handrail is above the steps' front edges and over a landing (3).
 	RailingHeight: number
+	--- How its railings are built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.
+	RailingStyle: any
 	--- Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
 	Solid: boolean
 	--- How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.
@@ -9221,6 +9365,18 @@ declare extern type PlanStair extends Instance with
 	MaterialVariant: string
 	--- The color of its steps.
 	Color: Color
+	--- How its treads, risers and sides are built (`PlanStairStyle`): Basic (the default, the plain look of stairs from before styles), Residential (hardwood treads, painted risers and skirt boards on cut stringers), Industrial (grating treads between steel channel stringers), Concrete (cast steps with a nosing lip), Stone (stone treads and risers on a concrete core clad in the same stone), Modern (thick treads on brackets off one steel spine) or Deck (boards on sawtooth stringers). Setting it from the Floor Plan panel also sets its materials, colors, Nosing and railing look; setting it from a script changes only how it's built.
+	Style: any
+	--- What's under its flights and landings (`PlanUnderside`): Solid (the default) fills them in down to the floor, Supports stands them on posts and beams that suit its Style, Open leaves nothing under them (a finished underside), and Custom leaves room for your own PlanColumns and PlanBeams: a column under it with no Height of its own reaches up to its underside. Stairs from before undersides with Solid off are Supports.
+	Underside: any
+	--- Its risers' color (the riser boards, or a stone stair's riser faces), for styles that have them.
+	RiserColor: Color
+	--- A material file its risers are drawn with, tinted by RiserColor. Empty for paint.
+	RiserMaterialVariant: string
+	--- Its sides' color: the stringers, skirt boards, spine or core, and the supports under it.
+	SideColor: Color
+	--- A material file its sides are drawn with, tinted by SideColor. Empty for paint.
+	SideMaterialVariant: string
 	[string]: any
 end
 
@@ -9276,8 +9432,20 @@ declare extern type PlanRoof extends Instance with
 	Covering: any
 	--- If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.
 	BellyBand: boolean
+	--- The materials and colours chosen for its trim, split by semicolons, each `Part: Material r g b` with a material file's path after it where one is drawn ("Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2 0.2"). `Trim` is the whole roof's (fascia, rakes, soffit, gutters and flashing); `Fascia`, `Rakes`, `Soffit`, `Gutters`, `Flashing` and `RidgeCaps` set a part apart. Empty (the default) keeps the plan's TrimColor paint.
+	Trim: string
 	--- How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.
 	GutterLayout: any
+	--- A roof drawn by hand (the floor plan panel's Draw Roof tool): the outline it covers, as plan points `x z` split by commas ("0 0, 30 0, 30 20, 0 20"), along the walls' middles where it stands on walls; its eaves reach past it by its Overhang. It needn't follow rooms or walls: it can cover part of a house, reach past it or stand on posts, at the height of the lowest wall under its edges (or its own Base). Empty (the default) covers the outside of the plan's walls, or the rooms whose Roof names it. An outline with fewer than three corners, more than 64 or crossing itself is left empty.
+	Outline: string
+	--- What its downspouts have at the top of their run down the wall (`PlanRoofDownspoutHead`): None (the default) runs the pipe straight on from the gutter's outlet, Plain gives each a built-in sheet-metal hopper head, open on top with a band round its rim, the pipe going on down from its foot. A flat roof's parapet scupper always spills into a head, Plain unless one is set. A PlanDownspout's own Head and HeadModel win over it.
+	DownspoutHead: any
+	--- A head model for every downspout in place of DownspoutHead (a project or asset library file); "" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size, the pipe going into its top and on down from the middle of its bottom.
+	DownspoutHeadModel: string
+	--- A model drawn for each strap holding its downspouts to the wall, in place of a plain band; "" (the default) for none. Set up as a wall piece round the pipe (Y up, front -Z, back on +Z against the wall), drawn at its own size.
+	DownspoutStrapModel: string
+	--- Which edges of a gable, gambrel, saltbox, clipped gable or Dutch gable roof are gable ends, chosen by hand (the Scene view's end switches and ridge ring set it): a plan point `x z` on each end edge, split by commas ("15 0, 15 20" turns a 30 by 20 roof's ridge across). The other edges slope, so a gable roof with one end chosen is hipped at the other, and "none" slopes every edge, a hip roof. An edge is an end only if both its corners stick out and neither neighbour is already one. Empty (the default) puts them on the short ends, worked out.
+	GableEnds: string
 	[string]: any
 end
 
@@ -9293,13 +9461,40 @@ declare extern type PlanRailing extends Instance with
 	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
-	--- The most units between balusters (0.5).
+	--- The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts; styles other than Porch keep every gap under 100 mm whatever this is.
 	Spacing: number
+	--- How it's built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.
+	Style: any
 	--- What it's made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- The color of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a fence from Start to End on the plan, round its plot, standing on the ground under it (terrain, or the part it stands on): posts at its ends and evenly between, no more than its Style's bay apart, its rails and its pickets, boards or rails, following the ground or stepping down it (Slope), with a walk or drive Gate if it has one. Fences that meet share the post there. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanFence extends Instance with
+	--- One end, on the plan.
+	Start: Vector2
+	--- The other end, on the plan.
+	End: Vector2
+	--- How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal) or ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's).
+	Style: any
+	--- Units from the ground to the top of its pickets, boards or top rail (3.05: 3 1/2 ft). Its posts stand on the ground under them and reach a little into it.
+	Height: number
+	--- On sloping ground (`PlanFenceSlope`): Follow (the default: racked, its rails parallel to the ground from post to post) or Step (each bay level on the higher ground at its ends, stepping down the slope).
+	Slope: any
+	--- A gate in it (`PlanFenceGate`): None (the default), Walk (one leaf 40 inches wide) or Drive (two leaves, 12 ft across), between heavier gate posts, on strap hinges with a latch.
+	Gate: any
+	--- Where the gate's middle is along it: 0 at its Start, 1 at its End (0.5, the middle). A gate keeps clear of its end posts.
+	GateAt: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- The color of its posts, rails and pickets or boards (white paint by default).
 	Color: Color
 	[string]: any
 end
@@ -9326,12 +9521,16 @@ declare extern type PlanRamp extends Instance with
 	Railing: any
 	--- How high its handrail is above the ramp, in units (2.6).
 	RailingHeight: number
+	--- How its railings are built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.
+	RailingStyle: any
 	--- What it's made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- Its color.
 	Color: Color
+	--- What's under it (`PlanUnderside`): Solid (the default) fills it in down to the ground, Supports stands it on concrete posts and beams, Open leaves nothing under it, and Custom leaves room for your own PlanColumns and PlanBeams.
+	Underside: any
 	[string]: any
 end
 
@@ -9341,7 +9540,7 @@ declare extern type PlanColumn extends Instance with
 	Point: Vector2
 	--- How high on the plan its foot stands: 0 (the default) is the floor.
 	Base: number
-	--- How tall it is. 0 (the default) stands it as high as the plan's walls.
+	--- How tall it is. 0 (the default) reaches up to the lowest beam, stairs or ramp over it, else as high as the plan's walls.
 	Height: number
 	--- How wide its shaft is across, in units (1 by default); its base and cap are a third wider.
 	Width: number
@@ -9405,10 +9604,14 @@ end
 declare extern type PlanDownspout extends Instance with
 	--- Where it is on the plan (X across, Y deep, in units): the downspout comes down from the gutter nearest it, within 6, at the point on that gutter nearest it (at least a little in from an open gutter's ends).
 	Point: Vector2
+	--- What it has at the top of its run down the wall (`PlanDownspoutHead`): AsRoof (the default) takes its roof's DownspoutHead and DownspoutHeadModel; None leaves it without a head, Plain gives it the built-in one. HeadModel, when set, wins over both.
+	Head: any
+	--- A head model of its own (a project or asset library file), over Head and its roof's head; "" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size.
+	HeadModel: string
 	[string]: any
 end
 
---- Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. Each part can be on or off: a deck at the floor closed in by a skirt down into the ground (or on piers) with steps down from the middle of its front, or a patio laid on the ground (Raised off); a railing; posts at most PostSpacing apart carrying a beam; and a roof (RoofShape shed, flat, gable or hip) from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanPorch extends Instance with
 	--- One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.
 	Start: Vector2
@@ -9444,6 +9647,18 @@ declare extern type PlanPorch extends Instance with
 	Roof: boolean
 	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
 	RoofPitch: number
+	--- With Deck on: the deck stands at the rooms' floor, with its skirt or piers and steps. Off, the floor is a patio laid on the ground (a little above it), with no skirt, piers or steps.
+	Raised: boolean
+	--- Posts at most PostSpacing apart carrying a beam along its front. Off, it has none, and a roof hangs off the wall like an awning.
+	Posts: boolean
+	--- A railing round a raised deck's open edges (off by default), open where its steps go down.
+	Railings: boolean
+	--- Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).
+	RoofShape: any
+	--- Its roof is covered in the main roof's covering (on by default). Off, it uses RoofCovering instead.
+	MatchHouseRoof: boolean
+	--- Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).
+	RoofCovering: any
 	[string]: any
 end
 
@@ -9581,6 +9796,8 @@ declare extern type Extrude extends Instance with
 	ShellThickness: number
 	--- Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
 	ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
+	--- The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9657,6 +9874,8 @@ declare extern type Sweep extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it carries along its Path, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9694,6 +9913,8 @@ declare extern type Revolve extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it turns, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -10046,6 +10267,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Fracture") -> Fracture)
 		& ((className: "Health") -> Health)
 		& ((className: "InteractPrompt") -> InteractPrompt)
+		& ((className: "PromptStyle") -> PromptStyle)
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Tool") -> Tool)
@@ -10095,6 +10317,7 @@ declare extern type InstanceLibrary with
 		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
 		& ((className: "StreetFixture") -> StreetFixture)
+		& ((className: "Intersection") -> Intersection)
 		& ((className: "FloorPlan") -> FloorPlan)
 		& ((className: "PlanWall") -> PlanWall)
 		& ((className: "PlanOpening") -> PlanOpening)
@@ -10102,6 +10325,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "PlanFence") -> PlanFence)
 		& ((className: "PlanRamp") -> PlanRamp)
 		& ((className: "PlanColumn") -> PlanColumn)
 		& ((className: "PlanBeam") -> PlanBeam)

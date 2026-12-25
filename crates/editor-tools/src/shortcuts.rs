@@ -211,17 +211,28 @@ pub enum Action {
     Rename,
     Delete,
     Tool(Tool),
-    /// Escape: back to Select, and the Constraint tool put down.
+    /// Escape: one layer back a press (shared rule 3): the line being
+    /// drawn, then the tool picked (back to Select), then the selection.
     PutToolDown,
-    /// Enter: the Anchor tool flips Anchored, the Angular tool extends.
+    /// Enter: the Angular tool extends.
     UseTool,
-    /// Ctrl held while moving a part: no snapping (`Snap::free`).
+    /// M: anchor the selected parts, or let them go if all are anchored
+    /// (the Build tab's Anchor button; F3X's letter for its Anchor tool).
+    Anchor,
+    /// Shift held while moving a part: no snapping (`Snap::free`), the
+    /// free key of every tool (shared building-tool rule 7).
     MoveFreely,
+    /// Ctrl held as a move is let go: a copy goes there and the original
+    /// stays (`app/copy_drag.rs`).
+    CopyWhileMoving,
     /// Ctrl+1 to 9: jump the Scene view to that teleport bookmark.
     JumpToBookmark,
     /// Ctrl+Shift+1 to 9: save the view as that bookmark. The editor reads
     /// these by the key's place, as Shift changes the digit's character.
     SaveBookmark,
+    /// End: each selected thing drops straight down onto the surface
+    /// below it (`app/drop_to_surface.rs`), as Unreal's End does.
+    DropToSurface,
 
     // Explorer.
     ExplorerMove,
@@ -407,9 +418,12 @@ impl Action {
         all.extend([
             PutToolDown,
             UseTool,
+            Anchor,
             MoveFreely,
+            CopyWhileMoving,
             JumpToBookmark,
             SaveBookmark,
+            DropToSurface,
             ExplorerMove,
             ExplorerExtend,
             ExplorerClose,
@@ -626,7 +640,8 @@ impl Action {
             Tool(tool) => tool_keys(tool),
             PutToolDown => keys![NONE Escape],
             UseTool => keys![NONE Enter],
-            MoveFreely => &[],
+            Anchor => keys![NONE M],
+            MoveFreely | CopyWhileMoving => &[],
             JumpToBookmark => keys![
                 CMD Num1, CMD Num2, CMD Num3, CMD Num4, CMD Num5, CMD Num6, CMD Num7, CMD Num8,
                 CMD Num9,
@@ -642,6 +657,7 @@ impl Action {
                 CMD_SHIFT Num8,
                 CMD_SHIFT Num9,
             ],
+            DropToSurface => keys![NONE End],
 
             ExplorerMove => keys![NONE ArrowUp, NONE ArrowDown],
             ExplorerExtend => keys![
@@ -782,7 +798,8 @@ impl Action {
             Action::FlySlower => "Shift while flying",
             Action::Pan => "Middle-drag",
             Action::Orbit => "Alt + left-drag",
-            Action::MoveFreely => "Ctrl while moving a part",
+            Action::MoveFreely => "Shift while moving a part",
+            Action::CopyWhileMoving => "Ctrl while moving a part",
             Action::BoxSelectScene => "Ctrl + Alt + left-drag (Shift adds)",
             Action::FlySpeed => "Shift + wheel",
             Action::AddToSelection => "Shift or Ctrl + click",
@@ -798,12 +815,15 @@ impl Action {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
             | StepOver | StepInto | StepOut | DevConsole => Context::Everywhere,
             Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool
-            | MoveFreely | JumpToBookmark | SaveBookmark => Context::Scene,
+            | Anchor | MoveFreely | CopyWhileMoving | JumpToBookmark | SaveBookmark => {
+                Context::Scene
+            }
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
             | ExplorerRename => Context::Explorer,
             LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed | BoxSelectScene => {
                 Context::Camera
             }
+            DropToSurface => Context::Scene,
             TerrainTool(_) | PutBrushDown => Context::Terrain,
             BrushSmaller | BrushBigger => Context::Brushes,
             ConsoleRun | ConsoleComplete | ConsoleHistory => Context::Console,
@@ -859,11 +879,14 @@ impl Action {
             Rename => "Rename",
             Delete => "Delete",
             Tool(tool) => return format!("{} tool", tool.label()),
-            PutToolDown => "Back to Select, or put the Constraint tool down",
-            UseTool => "Anchor tool: flip Anchored. Angular tool: extend",
+            PutToolDown => "Step back: the line drawn, then the tool, then the selection",
+            UseTool => "Angular tool: extend",
+            Anchor => "Anchor the selected parts, or let them go",
             MoveFreely => "Move without snapping",
+            CopyWhileMoving => "Copy what's moved, leaving the original",
             JumpToBookmark => "Jump the view to bookmark 1 to 9",
             SaveBookmark => "Save the view as bookmark 1 to 9",
+            DropToSurface => "Drop the selection onto the surface below",
             ExplorerMove => "Move the selection",
             ExplorerExtend => "Extend the selection",
             ExplorerClose => "Close, or go to the parent",
@@ -983,7 +1006,7 @@ impl Action {
         use Action::*;
         Some(match self {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
-            | Undo | Redo | Duplicate | Rename | Delete => format!("{self:?}"),
+            | Undo | Redo | Duplicate | Rename | Delete | DropToSurface => format!("{self:?}"),
             Tool(tool) => format!("Tool({tool:?})"),
             TerrainTool(tool) => format!("TerrainTool({tool:?})"),
             _ => return None,
@@ -1236,9 +1259,7 @@ fn tool_keys(tool: Tool) -> &'static [KeyboardShortcut] {
         Tool::Transform => keys![NONE Num5],
         Tool::Paint => keys![NONE V],
         Tool::Material => keys![NONE N],
-        Tool::Anchor => keys![NONE M],
         Tool::Lighting => keys![NONE U],
-        Tool::Emission => keys![NONE P],
         // Not an F3X tool; R is free in F3X and in the camera keys.
         Tool::Angular => keys![NONE R],
     }
@@ -1257,7 +1278,12 @@ fn terrain_keys(tool: TerrainTool) -> &'static [KeyboardShortcut] {
         TerrainTool::Auto => keys![NONE Num8],
         TerrainTool::Generate => keys![NONE Num9],
         TerrainTool::Erode => keys![NONE Num0],
-        TerrainTool::Holes | TerrainTool::Grass | TerrainTool::Water | TerrainTool::Masks => &[],
+        TerrainTool::Grade
+        | TerrainTool::River
+        | TerrainTool::Holes
+        | TerrainTool::Grass
+        | TerrainTool::Water
+        | TerrainTool::Masks => &[],
     }
 }
 

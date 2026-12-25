@@ -3,7 +3,7 @@
 //! slope is as high as it is far in from its own wall, and the slopes
 //! cover the whole outline once.
 
-use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
+use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::Vec2;
 
 use crate::floor_plan::{Slope, gable_ends, slopes};
@@ -171,6 +171,21 @@ fn a_gable_roof_stands_still_over_the_short_ends() {
         gable_ends(&l_shape()),
         [false, true, false, false, true, false]
     );
+    // An L whose main wing's side runs only to the inside corner, shorter
+    // than the wing is wide: still a gable at that wing's end.
+    let stubby = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 11.0),
+        (5.0, 11.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+    ]
+    .map(|(x, z)| Vec2::new(x, z));
+    assert_eq!(
+        gable_ends(&stubby),
+        [false, false, true, false, false, true]
+    );
 }
 
 fn outline_of_square() -> Vec<Vec2> {
@@ -302,12 +317,18 @@ fn a_gable_roof_runs_on_past_its_ends_as_far_as_its_eaves() {
     let pitch = 30f32.to_radians();
     let expected = 0.5 * 23.0 * 23.0 / pitch.cos() - 2.0 * 0.5 * 0.5 * 0.5 * pitch.tan() * 23.0;
     assert!((roof - expected).abs() < 0.5, "{roof} of {expected}");
-    // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20).
-    for (_, center, ..) in named("Gable") {
-        assert!(
-            center.z.abs() < 0.01 || (center.z - 20.0).abs() < 0.01,
-            "{center}"
-        );
+    // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20),
+    // in two halves a wall's quarter out and in from its middle: the
+    // outside finish outside, the room's inside.
+    for (name, out) in [("Gable", 0.25), ("GableInside", -0.25)] {
+        let halves = named(name);
+        assert!(!halves.is_empty(), "{name}");
+        for (_, center, ..) in halves {
+            assert!(
+                (center.z + out).abs() < 0.01 || (center.z - 20.0 - out).abs() < 0.01,
+                "{name} {center}"
+            );
+        }
     }
 }
 
@@ -781,14 +802,16 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
                 .all(|p| (p.z + 1.5).abs() < 1e-3 || (p.z - 21.5).abs() < 1e-3),
             "{path:?}"
         );
-        // Eave to ridge to eave: down to the eaves' edge at both feet.
-        assert!(path.len() >= 3, "{path:?}");
-        let ends = [path[0], path[path.len() - 1]];
-        for end in ends {
+        // Eave to ridge to eave: down to the eaves' edge at both feet,
+        // each run on a hair level there (its foot cut level).
+        assert!(path.len() >= 5, "{path:?}");
+        let last = path.len() - 1;
+        for (end, level) in [(path[1], path[0]), (path[last - 1], path[last])] {
             assert!(
                 (end.x + 1.5).abs() < 1e-3 || (end.x - 21.5).abs() < 1e-3,
                 "{end}"
             );
+            assert!((level.y - end.y).abs() < 1e-5 && level.distance(end) < 0.01);
         }
         let high = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
         assert!((high - crest).abs() < 1e-3, "{high} {crest}");
@@ -815,13 +838,21 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
     }
     let hip = roof(&mut world, plan, "Hip");
     let flashing = swept_named(&world, plan, hip, "Flashing");
-    assert_eq!(flashing.len(), 1);
+    // One piece a wing, along one path.
+    assert_eq!(flashing.len(), 2);
+    assert_eq!(flashing[0].1, flashing[1].1);
     let path = &flashing[0].1;
-    // From the walls' inside corner (their outer faces meet at 10.5,
-    // 10.5) up and in.
+    // From where the eaves meet out past the walls' inside corner (11.5,
+    // 11.5: their outer faces meet at 10.5, 10.5, and the eaves reach 1
+    // past them), over that corner, up and in: the valley's whole length.
     let low = path.iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
     assert!(
-        (low.x - 10.5).abs() < 1e-2 && (low.z - 10.5).abs() < 1e-2,
+        (low.x - 11.5).abs() < 1e-2 && (low.z - 11.5).abs() < 1e-2,
+        "{path:?}"
+    );
+    assert!(
+        path.iter()
+            .any(|p| (p.x - 10.5).abs() < 1e-2 && (p.z - 10.5).abs() < 1e-2),
         "{path:?}"
     );
     world
@@ -895,8 +926,11 @@ fn gables_take_the_outside_walls_cladding() {
             .into_iter()
             .filter(|b| b.name == "Gable")
             .map(|b| match b.look {
+                // Over a finished wall a mesh, its texture lined up with
+                // the wall's.
                 crate::building::Look::Part { material, .. } => material,
-                other => panic!("a gable is a part: {other:?}"),
+                crate::building::Look::Swept(swept) => swept.material,
+                other => panic!("a gable is a part or a mesh: {other:?}"),
             })
             .collect()
     };
@@ -964,11 +998,84 @@ fn a_gable_takes_the_finish_of_the_wall_under_it() {
         let (x, z) = (block.center.x, block.center.z);
         let away = [z.abs(), (x - 20.0).abs(), (z - 20.0).abs(), x.abs()];
         let under = (0..4).min_by(|&a, &b| away[a].total_cmp(&away[b])).unwrap();
-        let crate::building::Look::Part { material, .. } = &block.look else {
-            panic!("a gable is a part: {:?}", block.look);
+        let material = match &block.look {
+            crate::building::Look::Part { material, .. } => *material,
+            crate::building::Look::Swept(swept) => swept.material,
+            other => panic!("a gable is a part or a mesh: {other:?}"),
         };
-        assert_eq!(*material, finishes[under].1, "{block:?}");
+        assert_eq!(material, finishes[under].1, "{}", block.name);
     }
+}
+
+/// A gable half's material, colour and material file.
+type Half = (axcenity_core::Material, Color3, Option<String>);
+
+#[test]
+fn a_gables_inside_face_looks_like_the_room_under_it_not_the_siding() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let gable = roof(&mut world, plan, "Gable");
+    let finish = |item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: "PlanWallFinish".to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    world
+        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .unwrap();
+    // (material, colour, material file) of each half.
+    let halves = |world: &World, name: &str| -> Vec<_> {
+        let read = crate::floor_plan::Plan::of(world, plan).unwrap();
+        let layout = crate::floor_plan::Layout::of(&read);
+        let made = read.roofs.iter().find(|r| r.id == gable).unwrap();
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .into_iter()
+            .filter(|b| b.name == name)
+            .map(|b| match b.look {
+                crate::building::Look::Part {
+                    material,
+                    color,
+                    variant,
+                    ..
+                } => (material, color, variant),
+                crate::building::Look::Swept(swept) => {
+                    (swept.material, swept.color, swept.variant.clone())
+                }
+                other => panic!("a gable is a part or a mesh: {other:?}"),
+            })
+            .collect()
+    };
+    let all =
+        |made: &[Half], want: &dyn Fn(&Half) -> bool| !made.is_empty() && made.iter().all(want);
+    // No room: the wall's own material inside, brick outside.
+    let brick = |h: &Half| h.0 == axcenity_core::Material::Brick;
+    assert!(all(&halves(&world, "Gable"), &brick));
+    let plain = |h: &Half| h.0 == axcenity_core::Material::Plastic && h.2.is_none();
+    assert!(all(&halves(&world, "GableInside"), &plain));
+    // A room painted: its paint, on the wall's material.
+    let room = crate::floor_plan_tests::room(&mut world, plan, (10.0, 10.0));
+    let blue = Color3::new(0.2, 0.4, 0.6);
+    world
+        .set_property(room, "PaintWalls", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(room, "WallPaint", Value::Color3(blue))
+        .unwrap();
+    let painted = |h: &Half| h.0 == axcenity_core::Material::Plastic && h.1 == blue;
+    assert!(all(&halves(&world, "GableInside"), &painted));
+    // A room finished in drywall: the drywall, still brick outside.
+    world
+        .set_property(room, "WallFinish", finish("Drywall"))
+        .unwrap();
+    let drywall = |h: &Half| {
+        h.2.as_deref()
+            .is_some_and(|file| file.contains("drywall") || file.contains("Drywall"))
+    };
+    let inside = halves(&world, "GableInside");
+    assert!(all(&inside, &drywall), "{inside:?}");
+    assert!(all(&halves(&world, "Gable"), &brick));
 }
 
 #[test]
@@ -1188,7 +1295,15 @@ fn a_drip_edge_in_the_roofs_colour_laps_over_the_fascia_into_the_gutter() {
     let crate::building::Look::Swept(swept) = &drip.look else {
         panic!("swept");
     };
-    assert_eq!(swept.color, made.color);
+    // As the flashing is: the roof's colour as dark as its covering
+    // draws it, so it doesn't read as a pale strip (`roof_trim.rs`).
+    assert!(swept.color.r < made.color.r && swept.color.r > made.color.r * 0.6);
+    let flashing = blocks
+        .iter()
+        .find(|b| b.name == "Flashing" || b.name == "ValleyFlashing");
+    if let Some(crate::building::Look::Swept(flashing)) = flashing.map(|b| &b.look) {
+        assert_eq!(flashing.color, swept.color);
+    }
     // Without a fascia, none.
     world
         .set_property(hip, "Fascia", Value::Bool(false))

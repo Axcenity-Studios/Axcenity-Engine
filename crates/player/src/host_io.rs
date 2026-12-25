@@ -269,7 +269,7 @@ impl HostIo for App {
             && let Some(settings) = self.script_graphics(change, &capabilities)
             && let Some(renderer) = &mut self.renderer
         {
-            set_graphics(renderer, &settings);
+            set_graphics(renderer, &settings, self.window.as_deref());
         }
     }
 
@@ -527,6 +527,9 @@ fn particle_surfaces(
                 position: hit.position,
                 normal: hit.normal,
                 plant: hit.plant,
+                // A crown is the weather's alone (physics marks it as not
+                // colliding): particles pass through it.
+                crown: !hit.can_collide,
                 part: Some(hit.instance),
             })
         })

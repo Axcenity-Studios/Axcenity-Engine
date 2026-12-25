@@ -5,7 +5,7 @@
 use axcenity_core::{ClassName, InstanceId, Material, Value, World};
 
 use super::style_pictures::{
-    Picture, StyleMenu, current_style, draw, sample_house, style_menu, styled_copy,
+    Picture, PreviewAssets, StyleMenu, current_style, draw, sample_house, style_menu, styled_copy,
 };
 use super::tests::{copy_of_example, inserted};
 use super::*;
@@ -123,6 +123,41 @@ fn the_style_a_building_has_is_marked_and_a_change_unmarks_it() {
     assert_eq!(current_style(&app.world, plan), None);
 }
 
+/// Paul (2026-12-25) got "Could not load the model `:runtime/swept786.glb`"
+/// over 350 times with the Style menu open: its pictures dropped their
+/// generators, and the swept pieces' models with them, before drawing.
+/// Every picture, of the sample house and of a real building, is now made
+/// with no error, and none reaches the Console. Roof coverings and wall
+/// finishes a style uses that the project hasn't got come from the
+/// editor's memory, and nothing is written into the project.
+#[test]
+fn the_style_pictures_leave_no_errors_in_the_console() {
+    let folder = copy_of_example("floor-plans", "style-pictures-errors");
+    let mut app = EditorApp::new(Some(&folder));
+    app.generate_frame();
+    let _ = app.assets.take_errors();
+    let empty = inserted(&mut app, Insertable::FloorPlan, None);
+    let mut pictures = PreviewAssets::new(Some(folder.clone()));
+    for root in [building(&app), empty] {
+        for style in STYLES {
+            let (mut world, camera) = styled_copy(&app.world, root, style).unwrap();
+            let (list, errors) = pictures.picture_list(&mut world, camera);
+            assert!(!list.items.is_empty(), "{}", style.name);
+            assert!(errors.is_empty(), "{}: {errors:?}", style.name);
+            // What the Console shows: the editor moves these into it each
+            // frame.
+            let console = app.assets.take_errors();
+            assert!(console.is_empty(), "{}: {console:?}", style.name);
+        }
+    }
+    assert!(
+        !folder
+            .join("assets/materials/roofing/Slate.material.json")
+            .exists(),
+        "the pictures write nothing into the project"
+    );
+}
+
 /// Draws the sample house in every style and the Style menu with those
 /// pictures, into `AXCENITY_SNAPSHOTS`, to look at. Nothing without a GPU;
 /// a software GPU (the cloud's lavapipe) runs out of memory building the
@@ -150,10 +185,10 @@ fn the_style_menu_shows_each_style_on_the_house() {
                     (super::style_pictures::WIDTH, super::style_pictures::HEIGHT),
                     app.graphics.without_ray_traced_effects(),
                 );
+                let mut assets = super::style_pictures::PreviewAssets::new(Some(examples.clone()));
                 for (index, style) in STYLES.iter().enumerate() {
                     let (mut world, camera) = styled_copy(&app.world, root, style).unwrap();
-                    axcenity_procedural::Generators::default().update(&mut world, &app.assets);
-                    let list = axcenity_scene::build_draw_list(&world, &app.assets, camera);
+                    let (list, _) = assets.picture_list(&mut world, camera);
                     let pixels = draw(&mut renderer, &list).unwrap();
                     let size = [
                         super::style_pictures::WIDTH as usize,
@@ -187,4 +222,59 @@ fn the_style_menu_shows_each_style_on_the_house() {
             });
         },
     );
+}
+
+#[test]
+fn the_pictures_show_each_styles_materials_without_adding_them_to_the_project() {
+    let folder = copy_of_example("part", "style-pictures-materials");
+    let mut app = EditorApp::new(Some(&folder));
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    let mut assets = super::style_pictures::PreviewAssets::new(Some(folder.clone()));
+    for style in STYLES {
+        let (mut world, camera) = styled_copy(&app.world, plan, style).unwrap();
+        let (list, _) = assets.picture_list(&mut world, camera);
+        assert!(!list.items.is_empty(), "{}", style.name);
+        // Every material file its parts are drawn with reads: the
+        // style's own, its roof's covering and its walls' finishes.
+        let mut used: Vec<String> = Vec::new();
+        for id in world.descendants(world.workspace()) {
+            if let Some(Value::String(path)) = world.get(id).unwrap().property("MaterialVariant")
+                && !path.is_empty()
+                && !used.contains(path)
+            {
+                used.push(path.clone());
+            }
+        }
+        assert!(
+            used.iter().any(|p| p.contains("/roofing/")),
+            "{}: no roof covering in {used:?}",
+            style.name
+        );
+        for path in &used {
+            assert!(
+                assets.assets().material(path).is_some(),
+                "{}: {path} isn't there to draw",
+                style.name
+            );
+        }
+        // The sample house has a front door and a porch over it.
+        let named = |name: &str| {
+            world
+                .descendants(world.workspace())
+                .into_iter()
+                .any(|id| world.get(id).unwrap().name() == name)
+        };
+        assert!(named("Leaf"), "{}: no door leaf", style.name);
+        assert!(
+            world
+                .descendants(world.workspace())
+                .into_iter()
+                .any(|id| world.get(id).unwrap().class() == ClassName::PlanPorch),
+            "{}",
+            style.name
+        );
+    }
+    // Nothing was written into the project.
+    assert!(!folder.join("assets/materials").exists());
+    assert!(!folder.join("assets/textures").exists());
 }

@@ -118,3 +118,46 @@ fn a_grid_stops_at_its_edges() {
         0
     );
 }
+
+#[cfg(feature = "debug-views")]
+#[test]
+fn the_grid_shows_in_the_sketch_view_in_the_color_it_is_given() {
+    let Some((device, queue)) = test_device() else {
+        return;
+    };
+    let sketch = |list: &DrawList| {
+        let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+        renderer.set_debug_view(Some(crate::DebugView::Sketch));
+        renderer.set_sketch_style(crate::SketchStyle::BLUEPRINT);
+        renderer.render(list).unwrap();
+        renderer.read_pixels()
+    };
+    let plain = floor_list(false);
+    let mut with_grid = plain.clone();
+    // The editor gives it the paper's ink: white on Blueprint.
+    with_grid.grid = Some(GridPlane {
+        color: [1.0; 3],
+        ..grid()
+    });
+    let (without, with) = (sketch(&plain), sketch(&with_grid));
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::Path::new(&folder);
+        std::fs::write(folder.join("sketch-grid-without.rgba"), &without).unwrap();
+        std::fs::write(folder.join("sketch-grid-with.rgba"), &with).unwrap();
+    }
+    let total = (SIZE * SIZE) as usize;
+    let changed = differing(&without, &with);
+    // Seen from above, every metre's line is a few pixels apart.
+    assert!(changed > total / 50, "only {changed} pixels show lines");
+    // The lines are lighter than the blue clay, bar the axes' own colors.
+    let sum = |p: &[u8]| p[..3].iter().map(|&c| u32::from(c)).sum::<u32>();
+    let lighter = without
+        .chunks(4)
+        .zip(with.chunks(4))
+        .filter(|(a, b)| sum(b) > sum(a) + 24)
+        .count();
+    assert!(
+        lighter * 10 > changed * 8,
+        "{lighter} of {changed} lines are lighter"
+    );
+}

@@ -7,11 +7,14 @@
 //! - [`brush`] sculpts and paints: raise, lower, smooth, flatten, sculpt,
 //!   noise, stamps, material paint and foliage, with undo records.
 //! - [`generate`] makes landscapes from settings and a seed, with presets.
+//! - [`grade`] shapes ground to a level pad or a ramp, with sloped sides.
+//! - [`river`] carves a channel along a line, with water falling downstream.
 //! - [`convert`] turns a part into ground under its top.
 //! - [`erosion`] wears them down with water and with gravity.
 //! - [`materials`] lays layers down by height and slope, blended with paint.
 //! - [`mesh`] builds chunk meshes at several levels of detail.
 //! - [`raycast`] finds where a ray meets the terrain.
+//! - [`shore`] finds how high each sample lies over its nearest water.
 //! - [`tiles`] lays several Terrains side by side as one landscape.
 //! - [`files`] reads and writes the saved PNG and JSON files.
 //! - [`job`] runs slow work on another thread, with progress and cancel.
@@ -22,12 +25,16 @@ pub mod convert;
 pub mod erosion;
 pub mod files;
 pub mod generate;
+pub mod grade;
 pub mod job;
+pub mod keep_out;
 pub mod materials;
 pub mod mesh;
 pub mod noise;
 pub mod pools;
 pub mod raycast;
+pub mod river;
+pub mod shore;
 pub mod surfaces;
 pub mod tiles;
 pub mod volume;

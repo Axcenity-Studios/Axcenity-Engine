@@ -20,6 +20,8 @@ impl EditorApp {
     pub(in crate::app) fn open_render_movie(&mut self) {
         self.movie.done = None;
         self.movie.error = None;
+        // A sketch starts on the Scene view's paper.
+        self.movie.settings.paper = self.viewport.sketch_paper;
         self.movie.show_window();
     }
 

@@ -21,9 +21,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use axcenity_render::WeatherFar;
 use axcenity_render::glam::Vec3;
 
+use super::roof_drift::{SKY_CODES, side_code, sky_code};
 use super::{
-    FIELD_CELLS_REACH, OPEN_SKY_Y, SurfaceMaskKind, Surfaces, cast_columns, field_cells,
-    field_cells_within, prints,
+    FIELD_CELLS_REACH, OPEN_SKY_Y, SHELTER_LOW, SKY_STEP, SurfaceMaskKind, Surfaces, cast_columns,
+    field_cells, field_cells_within, prints, roof_cells,
 };
 use std::collections::BTreeMap;
 
@@ -54,6 +55,17 @@ pub(super) const BLOCKS_CATCHING_UP: usize = 2;
 /// further than the near field's, for the hills and roofs further off.
 const RAY_HEIGHT: f32 = 256.0;
 const RAY_DEPTH: f32 = 192.0;
+
+/// The sky's share a far cell under a roof is taken to see toward a side
+/// where the next cell is open ground, and straight up for each such side,
+/// until the near field has looked under it ([`FarGrid::learn_sky`]): about
+/// an eave's (the small house's eaves read 44 to 75% toward the open side,
+/// 2026-12-25). A cell with roofs all round, a room's, sees none.
+const EDGE_SIDE_SKY: f32 = 0.5;
+const EDGE_UP_SKY: f32 = 0.08;
+/// The near field's looks under roofs are carried into the far field once
+/// in this many updates: each change packs the far field and sends it up.
+const LEARN_EVERY: u32 = 30;
 
 /// Tells one far field from another for the renderer's uploads.
 static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
@@ -89,6 +101,16 @@ pub(super) struct FarGrid {
     /// in clear weather, [`field`](Self::field)'s `roofs_only`), so weather
     /// that starts packs it whole again.
     roofs_only: bool,
+    /// The sky's share under each cell's roof, coded as the near field's
+    /// (`RoofDrift::sky_codes`), where the near field has looked under it
+    /// ([`learn_sky`](Self::learn_sky)); elsewhere it's guessed from the
+    /// roofs round it (`edge_sky`). Until 2026-12-25 the far field took
+    /// none under any roof, and a house's shaded walls went from grey to
+    /// dark 32 units off, where the near field ends (Paul: "The lighting in
+    /// this shot magically changes when I get close to it").
+    sky: Vec<Option<u16>>,
+    /// Updates since the near field's looks were last carried in.
+    learn_turn: u32,
 }
 
 /// The far field's corner for a camera at `camera`: the camera in its
@@ -116,7 +138,77 @@ impl FarGrid {
             packed: Vec::new(),
             cells: Arc::new(Vec::new()),
             roofs_only: false,
+            sky: vec![None; count],
+            learn_turn: 0,
         }
+    }
+
+    /// Carries in what the near field (`side` cells a side of 1 unit, its
+    /// corner at `origin`) found of the sky under its roofs: each far cell
+    /// takes the most each part of its code has in its near cells that were
+    /// looked under (`known`), once in [`LEARN_EVERY`] calls.
+    pub(super) fn learn_sky(
+        &mut self,
+        origin: [i32; 2],
+        side: usize,
+        codes: impl FnOnce() -> Vec<u16>,
+        known: &dyn Fn(usize) -> bool,
+    ) {
+        self.learn_turn += 1;
+        if self.learn_turn < LEARN_EVERY {
+            return;
+        }
+        self.learn_turn = 0;
+        let codes = codes();
+        let mut learned: BTreeMap<usize, u16> = BTreeMap::new();
+        for (index, &code) in codes.iter().enumerate() {
+            if !known(index) {
+                continue;
+            }
+            let wx = origin[0] + (index % side) as i32;
+            let wz = origin[1] + (index / side) as i32;
+            let fx = (wx - self.origin[0]).div_euclid(FAR_CELL as i32);
+            let fz = (wz - self.origin[1]).div_euclid(FAR_CELL as i32);
+            if !(0..FAR_SIZE as i32).contains(&fx) || !(0..FAR_SIZE as i32).contains(&fz) {
+                continue;
+            }
+            let cell = fz as usize * FAR_SIZE + fx as usize;
+            let most = learned.entry(cell).or_insert(0);
+            *most = most_of_each(*most, code);
+        }
+        for (cell, code) in learned {
+            if self.sky[cell] != Some(code) {
+                self.sky[cell] = Some(code);
+                self.changed = true;
+            }
+        }
+    }
+
+    /// The sky code under cell `cell`'s roof: as the near field found it,
+    /// or guessed from which of the cells beside it are open ground.
+    fn sky_code_of(&self, cell: usize) -> u16 {
+        if let Some(code) = self.sky[cell] {
+            return code;
+        }
+        let roof = self.roof_y[cell];
+        if roof <= OPEN_SKY_Y * 0.5 {
+            return 0;
+        }
+        let (x, z) = ((cell % FAR_SIZE) as i32, (cell / FAR_SIZE) as i32);
+        // East (+x), west, south (+z), north: `roof_drift::SIDES`.
+        let mut sides = 0u16;
+        let mut open = 0;
+        for (k, (dx, dz)) in [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().enumerate() {
+            let (nx, nz) = (x + dx, z + dz);
+            if !(0..FAR_SIZE as i32).contains(&nx) || !(0..FAR_SIZE as i32).contains(&nz) {
+                continue;
+            }
+            if self.roof_y[nz as usize * FAR_SIZE + nx as usize] < roof - SHELTER_LOW.0 {
+                sides |= u16::from(side_code(EDGE_SIDE_SKY)) << (3 * k);
+                open += 1;
+            }
+        }
+        u16::from(sky_code(EDGE_UP_SKY * open as f32)) + SKY_CODES * sides
     }
 
     /// How many blocks haven't been cast at their place yet.
@@ -140,6 +232,9 @@ impl FarGrid {
         };
         self.roof_y = moved(&self.roof_y, OPEN_SKY_Y);
         self.canopy = moved(&self.canopy, 0.0);
+        let mut sky = vec![None; FAR_SIZE * FAR_SIZE];
+        shifted(FAR_SIZE, shift, |new, old| sky[new] = self.sky[old]);
+        self.sky = sky;
         let mut trunk = vec![false; FAR_SIZE * FAR_SIZE];
         shifted(FAR_SIZE, shift, |new, old| trunk[new] = self.trunk[old]);
         self.trunk = trunk;
@@ -266,6 +361,10 @@ impl FarGrid {
                     self.changed = true;
                     block_changed = true;
                 }
+                if (self.roof_y[cell] - column.roof).abs() > 0.02 {
+                    // A new roof: what was learned under the old one goes.
+                    self.sky[cell] = None;
+                }
                 self.roof_y[cell] = column.roof;
                 self.canopy[cell] = column.canopy;
                 self.trunk[cell] = column.trunk;
@@ -309,11 +408,7 @@ impl FarGrid {
             self.dirty.clear();
             self.roofs_only = roofs_only;
             if roofs_only {
-                self.packed = self
-                    .roof_y
-                    .iter()
-                    .map(|&roof| [roof, 0.0, 0.0, 0.0])
-                    .collect();
+                self.packed = roof_cells(&self.roof_y, &self.canopy, (FAR_SIZE, FAR_SIZE));
             } else if rects == [whole] {
                 self.packed = field_cells(
                     &self.roof_y,
@@ -330,6 +425,11 @@ impl FarGrid {
                         &mut self.packed,
                     );
                 }
+            }
+            // The sky's share under each roof rides in channel 2, as in the
+            // near field (the far field has no prints).
+            for cell in 0..self.packed.len() {
+                self.packed[cell][2] = SKY_STEP * f32::from(self.sky_code_of(cell));
             }
             for (&(wx, wz), &kind) in mask {
                 let gx = (wx - self.origin[0]).div_euclid(FAR_CELL as i32);
@@ -356,12 +456,16 @@ impl FarGrid {
     /// of only what changed against.
     #[cfg(test)]
     pub(super) fn packed_whole(&self) -> Vec<[f32; 4]> {
-        field_cells(
+        let mut cells = field_cells(
             &self.roof_y,
             &self.canopy,
             &self.trunk,
             (FAR_SIZE, FAR_SIZE),
-        )
+        );
+        for (index, cell) in cells.iter_mut().enumerate() {
+            cell[2] = SKY_STEP * f32::from(self.sky_code_of(index));
+        }
+        cells
     }
 
     /// Whether every block is known.
@@ -375,6 +479,17 @@ impl FarGrid {
     pub(super) fn known_blocks(&self) -> usize {
         self.sampled.iter().filter(|&&done| done).count()
     }
+}
+
+/// Each of the up share's and the four sides' parts of two sky codes, the
+/// larger.
+fn most_of_each(a: u16, b: u16) -> u16 {
+    let up = (a % SKY_CODES).max(b % SKY_CODES);
+    let (a, b) = (a / SKY_CODES, b / SKY_CODES);
+    let sides = (0..4).fold(0, |packed, k| {
+        packed | ((a >> (3 * k)) & 7).max((b >> (3 * k)) & 7) << (3 * k)
+    });
+    up + SKY_CODES * sides
 }
 
 /// Calls `copy(new, old)` for each cell of a grid `side` a side that's
@@ -393,5 +508,66 @@ fn shifted(side: usize, shift: [i32; 2], mut copy: impl FnMut(usize, usize)) {
             }
             copy((z * side + x) as usize, (old_z * side + old_x) as usize);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::weather::roof_drift::sky_share;
+
+    /// The far field's guess and what it learns: a 6 by 6 roof of far
+    /// cells 8 units up on open ground.
+    #[test]
+    fn a_far_roofs_edge_sees_the_sky_beside_it_and_learns_the_near_fields() {
+        let mut far = FarGrid::new([0, 0]);
+        far.roof_y.iter_mut().for_each(|roof| *roof = 0.0);
+        let at = |x: usize, z: usize| z * FAR_SIZE + x;
+        for z in 10..16 {
+            for x in 10..16 {
+                far.roof_y[at(x, z)] = 8.0;
+            }
+        }
+        let side = |code: u16, k: u16| ((code / SKY_CODES) >> (3 * k)) & 7;
+        // At the west edge: open toward -x (side 1) only.
+        let edge = far.sky_code_of(at(10, 12));
+        assert!(side(edge, 1) > 0 && side(edge, 0) == 0, "{edge}");
+        assert!(sky_share((edge % SKY_CODES) as u8) > 0.0);
+        // In the middle, roofs all round: none.
+        assert_eq!(far.sky_code_of(at(12, 12)), 0);
+        // Open ground has no roof to be under.
+        assert_eq!(
+            far.sky_code_of(at(2, 2)),
+            0,
+            "nothing over the ground's own"
+        );
+        // The near field's look under the middle is learned, the most of
+        // its near cells (a 1-unit field 4 cells a side over far cell
+        // (12, 12) and the next).
+        let codes = vec![
+            3 + SKY_CODES * 0o7000,
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ];
+        for _ in 0..LEARN_EVERY {
+            far.learn_sky([24, 24], 4, || codes.clone(), &|cell| cell < 2);
+        }
+        assert_eq!(far.sky_code_of(at(12, 12)), 5 + SKY_CODES * 0o7000);
+        // A cast that finds a new roof there forgets it.
+        far.sky[at(12, 12)] = None;
+        assert_eq!(far.sky_code_of(at(12, 12)), 0);
     }
 }

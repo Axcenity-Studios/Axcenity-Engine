@@ -9,8 +9,8 @@ THIRD_PARTY_LICENSES.html), generated with cargo-about.
 
 Modified libraries
 ------------------
-vendor/rapier3d (Apache-2.0), vendor/egui-wgpu and vendor/wgpu-hal (MIT OR
-Apache-2.0) and vendor/mlua (MIT) are copies of those crates.io releases
+vendor/rapier3d (Apache-2.0), vendor/egui, vendor/egui-wgpu, vendor/wgpu-hal and
+vendor/accesskit_macos (MIT OR Apache-2.0) and vendor/mlua (MIT) are copies of those crates.io releases
 with small changes. Each change is marked AXCENITY PATCH in the code and
 described in vendor/README.md; each copy keeps its own license.
 
@@ -342,13 +342,15 @@ Licence of every source: CC0 1.0 Universal
 Wall finishes
 -------------
 assets/finishes/ (built into the editor and written into a project when a
-floor plan uses one) are baked by bake.py: eleven from ambientCG's 1K and 2K
-JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour, OpenGL
-normal, roughness and ambient occlusion maps; the wood shingles, subway
-tile, both wallpapers and the wainscoting drawn by the script itself, and
-the concrete's form joints and tie holes drawn over its photo. Licence of
-every set: CC0 1.0 Universal
-(https://creativecommons.org/publicdomain/zero/1.0/).
+floor plan uses one) are baked by bake.py: fourteen from ambientCG's 1K and
+2K JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour,
+OpenGL normal, roughness and ambient occlusion maps; the wood shingles,
+subway tile, both wallpapers and the wainscoting drawn by the script itself;
+the concrete's form joints and tie holes, the limewash over the brick, the
+ledgestone and concrete block faces, and the wood boards, shingles, timbers
+and logs drawn over ambientCG photos (Rock030, Concrete017, Bricks059,
+Wood026, Wood048, Wood063, Plaster003). Licence of every set: CC0 1.0
+Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 - Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
   brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
 - WoodSiding009 by Lennart Demes (https://ambientcg.com/a/WoodSiding009):
@@ -376,6 +378,34 @@ every set: CC0 1.0 Universal
 - Plaster005 by Lennart Demes (https://ambientcg.com/a/Plaster005):
   venetian_plaster_color.jpg, venetian_plaster_normal.jpg,
   venetian_plaster_rough_ao.jpg.
+- Bricks038 by Lennart Demes (https://ambientcg.com/a/Bricks038):
+  ashlar_color.jpg, ashlar_normal.jpg, ashlar_rough_ao.jpg.
+- Bricks060 by Lennart Demes (https://ambientcg.com/a/Bricks060):
+  painted_brick_color.jpg, painted_brick_normal.jpg,
+  painted_brick_rough_ao.jpg.
+- Plaster006 by Lennart Demes (https://ambientcg.com/a/Plaster006):
+  adobe_color.jpg, adobe_normal.jpg, adobe_rough_ao.jpg.
+- Rock030 by Lennart Demes (https://ambientcg.com/a/Rock030):
+  ledgestone_color.jpg, ledgestone_normal.jpg, ledgestone_rough_ao.jpg.
+- Concrete017 by Lennart Demes (https://ambientcg.com/a/Concrete017):
+  concrete_block_color.jpg, concrete_block_normal.jpg,
+  concrete_block_rough_ao.jpg.
+- Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
+  limewashed_brick_color.jpg, limewashed_brick_normal.jpg,
+  limewashed_brick_rough_ao.jpg.
+- Wood048 by Lennart Demes (https://ambientcg.com/a/Wood048):
+  shiplap_color.jpg, shiplap_normal.jpg, shiplap_rough_ao.jpg.
+- Wood026 by Lennart Demes (https://ambientcg.com/a/Wood026):
+  tongue_and_groove_color.jpg, tongue_and_groove_normal.jpg,
+  tongue_and_groove_rough_ao.jpg.
+- Wood048 by Lennart Demes (https://ambientcg.com/a/Wood048):
+  fish_scale_shingles_color.jpg, fish_scale_shingles_normal.jpg,
+  fish_scale_shingles_rough_ao.jpg.
+- Wood026 by Lennart Demes (https://ambientcg.com/a/Wood026) and Plaster003
+  by Lennart Demes (https://ambientcg.com/a/Plaster003):
+  half_timber_color.jpg, half_timber_normal.jpg, half_timber_rough_ao.jpg.
+- Wood063 by Lennart Demes (https://ambientcg.com/a/Wood063):
+  logs_color.jpg, logs_normal.jpg, logs_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   wood_shingles_color.jpg, wood_shingles_normal.jpg,
   wood_shingles_rough_ao.jpg.
@@ -494,6 +524,14 @@ Licence of every set: CC0 1.0 Universal
 - concrete_wall_006 by Dario Barresi, Charlotte Baglioni
   (https://polyhaven.com/a/concrete_wall_006): poured_concrete_color.jpg,
   poured_concrete_normal.jpg, poured_concrete_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer):
+  painted_lap_siding_color.jpg, painted_lap_siding_normal.jpg,
+  painted_lap_siding_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer):
+  painted_board_and_batten_color.jpg, painted_board_and_batten_normal.jpg,
+  painted_board_and_batten_rough_ao.jpg.
 
 Wear decals
 -----------
@@ -517,6 +555,23 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 - Cobblestone Floor 03 from Poly Haven by Rob Tuytel
   (https://polyhaven.com/a/cobblestone_floor_03): cobblestone_color.jpg,
   cobblestone_normal.jpg, cobblestone_rough_ao.jpg.
+- Concrete Wall 008 from Poly Haven by Dario Barresi, Charlotte Baglioni
+  (https://polyhaven.com/a/concrete_wall_008): bridge_concrete_color.jpg,
+  bridge_concrete_normal.jpg, bridge_concrete_rough_ao.jpg.
+- Rust Coarse 01 from Poly Haven by Dimitrios Savva, Rico Cilliers
+  (https://polyhaven.com/a/rust_coarse_01): weathering_steel_color.jpg,
+  weathering_steel_normal.jpg, weathering_steel_rough_ao.jpg.
+
+Railway ballast photographs
+---------------------------
+assets/rail/textures/ (built into the editor and written into a project with
+the material file of a railway's ballast bed) are baked by bake.py from
+ambientCG's 1K maps: the colour, the OpenGL normal map, and roughness and
+ambient occlusion packed into one. Licence: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Rocks 006 from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Rocks006): ballast_color.jpg,
+  ballast_normal.jpg, ballast_rough_ao.jpg.
 
 Footstep sounds
 ---------------

@@ -23,10 +23,69 @@
 //!
 //! Its side away from the house is found from the walls: the side of
 //! `Start`–`End` outside the building it runs along.
+//!
+//! **Simple porches** (Paul 2026-12-25: "make it something basic like
+//! laying down pavement"): every part can be left out or changed on its
+//! own. `Raised` off lays the floor on the ground instead (a **patio** of
+//! pavers or concrete, its top a little over the highest ground under
+//! it, no skirt or steps); `Posts` off leaves out the posts and beam (an
+//! open patio or deck, or a roof held out from the wall); `Railings` puts
+//! a railing round a raised floor's open sides, open where the steps go
+//! down; `RoofShape` ([`PorchRoof`]) is the roof's shape (a shed, a
+//! nearly level flat roof, a gable over its front with its ridge running
+//! out from the wall, or a hip falling to its front and both ends), and
+//! `MatchHouseRoof` off covers it in its own `RoofCovering`.
 
 use super::roof_edges::Eaves;
+use super::roof_faces::{FaceKind, RoofFace};
+use super::roofing::Covering;
 use super::roofs::{Roof, RoofShape, UnderEaves};
 use super::*;
+
+/// A porch roof's shape (`PlanPorchRoof`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PorchRoof {
+    /// One slope from the wall out over the beam.
+    #[default]
+    Shed,
+    /// Nearly level: it falls only enough to drain to its front.
+    Flat,
+    /// Two slopes falling to its ends from a ridge running out from the
+    /// wall, a gable over its front.
+    Gable,
+    /// Slopes falling to its front and to both ends.
+    Hip,
+}
+
+impl PorchRoof {
+    pub const ALL: [PorchRoof; 4] = [
+        PorchRoof::Shed,
+        PorchRoof::Flat,
+        PorchRoof::Gable,
+        PorchRoof::Hip,
+    ];
+
+    /// Its name, as `PlanPorchRoof` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            PorchRoof::Shed => "Shed",
+            PorchRoof::Flat => "Flat",
+            PorchRoof::Gable => "Gable",
+            PorchRoof::Hip => "Hip",
+        }
+    }
+
+    /// From a `PlanPorchRoof` item (Shed when it's anything else).
+    pub fn of(value: Option<&Value>) -> PorchRoof {
+        match value {
+            Some(Value::EnumItem(item)) => PorchRoof::ALL
+                .into_iter()
+                .find(|shape| shape.name() == item.item)
+                .unwrap_or_default(),
+            _ => PorchRoof::Shed,
+        }
+    }
+}
 
 /// One PlanPorch, on the plan.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +112,16 @@ pub struct Porch {
     pub roof: bool,
     /// Radians its roof falls, at most.
     pub roof_pitch: f32,
+    // Simple porches:
+    /// Its floor at the rooms' floor; off, on the ground (a patio).
+    pub raised: bool,
+    /// Posts along its front carrying a beam.
+    pub posts: bool,
+    /// A railing round a raised floor's open sides.
+    pub railings: bool,
+    pub roof_shape: PorchRoof,
+    /// What covers its roof: `None` for the house's main roof's covering.
+    pub covering: Option<Covering>,
 }
 
 /// Units: how thick the deck is, and how far its edge reaches past the
@@ -85,6 +154,19 @@ const SOFFIT_DROP: f32 = 0.68;
 /// Units its roof reaches past the deck's ends, at least: its downspouts
 /// come down past them.
 const SIDE: f32 = 0.8;
+/// The radians a flat porch roof falls to its front, to drain: about 2 %.
+const FLAT: f32 = 0.021;
+/// Units a patio's top stands over the highest ground under it, and how
+/// far it's bedded into the ground under its lowest edge.
+const PATIO_UP: f32 = 0.1;
+const PATIO_BED: f32 = 0.3;
+/// How high a porch's railing's handrail is over its floor (a
+/// PlanRailing's own Height), and how far in from the floor's open edges
+/// it runs without posts.
+const RAILING: f32 = 3.0;
+const RAILING_IN: f32 = 0.2;
+/// How thick a gable porch roof's gable over its beam is.
+const PEDIMENT: f32 = 0.3;
 
 /// Where a porch is, worked out from its plan.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,6 +188,10 @@ pub struct Placed {
     tie: f32,
     pitch: f32,
     roof: bool,
+    // Simple porches:
+    shape: PorchRoof,
+    /// Units from the wall's middle line out to its face (0 off any wall).
+    face: f32,
 }
 
 impl Placed {
@@ -149,12 +235,60 @@ impl Placed {
             && u < self.length + self.side
             && v > -0.5
             && v < self.depth + self.overhang)
-            .then(|| self.roof_top(v.max(0.0)))
+            .then(|| self.top_at(u, v.max(0.0)))
     }
 
-    /// The top of its beam, over its posts.
+    /// The height of its roof's top at its eaves' edge: a gable's along
+    /// its ends, the others' along the front (a hip's ends too).
+    fn eave_top(&self) -> f32 {
+        match self.shape {
+            PorchRoof::Gable => self.tie - (self.length / 2.0 + self.side) * self.pitch.tan(),
+            _ => self.roof_top(self.depth + self.overhang),
+        }
+    }
+
+    /// How high its roof's top is `u` along it and `v` out from the
+    /// wall.
+    fn top_at(&self, u: f32, v: f32) -> f32 {
+        let from_ends = (u + self.side).min(self.length + self.side - u).max(0.0);
+        let ends = self.eave_top() + from_ends * self.pitch.tan();
+        match self.shape {
+            PorchRoof::Shed | PorchRoof::Flat => self.roof_top(v),
+            PorchRoof::Hip => self.roof_top(v).min(ends),
+            PorchRoof::Gable => ends.min(self.tie),
+        }
+    }
+
+    /// The top of its beam, over its posts: a gable's under its slopes at
+    /// the beam's ends.
     fn beam_top(&self, width: f32) -> f32 {
-        self.underside(self.depth - width)
+        match self.shape {
+            PorchRoof::Gable => self.top_at(0.0, 0.0) - ROOF / self.pitch.cos(),
+            _ => self.underside(self.depth - width),
+        }
+    }
+
+    /// Its roof's shape.
+    pub fn shape(&self) -> PorchRoof {
+        self.shape
+    }
+
+    /// Whether it has a roof.
+    pub fn has_roof(&self) -> bool {
+        self.roof
+    }
+
+    /// Its roof's eaves' edge on the plan (anticlockwise, the wall's side
+    /// first): from a little into the wall out past the posts by the
+    /// overhang, past the floor's ends by its side reach.
+    pub fn roof_outline(&self) -> [Vec2; 4] {
+        let (l, s, far) = (self.length, self.side, self.depth + self.overhang);
+        [
+            self.at(l + s, -0.1),
+            self.at(-s, -0.1),
+            self.at(-s, far),
+            self.at(l + s, far),
+        ]
     }
 }
 
@@ -260,10 +394,16 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
     };
     let overhang = roof.map_or(1.0, |r| r.overhang.max(0.0));
     let depth = porch.depth;
-    // Flattened to keep the headroom under the beam.
+    // Flattened to keep the headroom under the beam: under a gable, at
+    // the beam's ends, half its length from the ridge.
     let room = tie - ROOF / porch.roof_pitch.cos() - BEAM - HEADROOM;
-    let flattest = (room / depth).atan();
-    let pitch = porch.roof_pitch.min(flattest).max(FLATTEST);
+    let (wanted, run) = match porch.roof_shape {
+        PorchRoof::Flat => (FLAT, depth),
+        PorchRoof::Gable => (porch.roof_pitch, (length / 2.0).max(0.5)),
+        PorchRoof::Shed | PorchRoof::Hip => (porch.roof_pitch, depth),
+    };
+    let flattest = (room / run).atan();
+    let pitch = wanted.min(flattest).max(FLATTEST);
     Some(Placed {
         origin: a + out * face,
         along,
@@ -275,6 +415,8 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
         tie,
         pitch,
         roof: porch.roof,
+        shape: porch.roof_shape,
+        face,
     })
 }
 
@@ -310,6 +452,68 @@ fn oriented(
     }
 }
 
+/// Where a porch's posts go and whether it has steps.
+struct Bays {
+    /// How far along it each post's middle is.
+    post_spots: Vec<f32>,
+    steps: bool,
+    steps_width: f32,
+    /// How far the ground under the middle of its front is below the
+    /// floor.
+    rise: f32,
+}
+
+/// The posts: an odd number of bays when there are steps, so they meet
+/// the middle one.
+fn bays(plan: &Plan, at: &Placed, porch: &Porch, w: f32) -> Bays {
+    let (l, d) = (at.length, at.depth);
+    let span = (l - w).max(0.0);
+    let mut bays = ((span / porch.post_spacing).ceil() as usize).max(1);
+    let rise = -[at.at(l / 2.0, d), at.at(l / 2.0, d + DECK_NOSE + TREAD)]
+        .iter()
+        .map(|&p| plan.ground_at(p))
+        .fold(f32::MAX, f32::min);
+    let steps = porch.deck && porch.raised && porch.steps && rise > STEP_HEIGHT;
+    if steps && bays.is_multiple_of(2) {
+        bays += 1;
+    }
+    let bay = span / bays as f32;
+    Bays {
+        post_spots: (0..=bays).map(|k| w / 2.0 + bay * k as f32).collect(),
+        steps,
+        steps_width: STEPS_WIDTH.min(bay - w - 0.4).max(1.0),
+        rise,
+    }
+}
+
+/// The stretches of the outside face from `a` to `b` (along the wall)
+/// that a raised porch's deck lies against, as from and to along it: the
+/// wall's plinth stops at the deck's top there (the floor's) and its
+/// cladding comes down to it, as a porch floor covers the foundation.
+pub(super) fn decks_along(plan: &Plan, layout: &Layout, a: Vec2, b: Vec2) -> Vec<(f32, f32)> {
+    let length = a.distance(b);
+    if length < 1e-3 {
+        return Vec::new();
+    }
+    let d = (b - a) / length;
+    plan.porches
+        .iter()
+        .filter(|porch| porch.deck && porch.raised)
+        .filter_map(|porch| place(plan, layout, porch))
+        .filter_map(|at| {
+            // Along this face, against it, and reaching out of it.
+            let close = (at.origin - a).perp_dot(d).abs() < 0.3;
+            let away = at.out.dot(d.perp()).abs() > 0.99;
+            if !(close && away && at.along.dot(d).abs() > 0.99) {
+                return None;
+            }
+            let (p, q) = ((at.origin - a).dot(d), (at.at(at.length, 0.0) - a).dot(d));
+            let (from, to) = (p.min(q).max(0.0), p.max(q).min(length));
+            (to - from > 0.05).then_some((from, to))
+        })
+        .collect()
+}
+
 /// What `porch` makes.
 pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
     let Some(at) = place(plan, layout, porch) else {
@@ -333,21 +537,42 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
             .map(|k| p.lerp(q, k as f32 / n as f32))
             .collect::<Vec<_>>()
     };
+    let raised = porch.raised;
+    let Bays {
+        post_spots,
+        steps,
+        steps_width,
+        rise,
+    } = bays(plan, &at, porch, w);
+    // What the posts stand on: the floor, a patio's top, or the ground.
+    let mut floor = 0.0;
 
-    // The posts: an odd number of bays when there are steps, so they meet
-    // the middle one.
-    let span = (l - w).max(0.0);
-    let mut bays = ((span / porch.post_spacing).ceil() as usize).max(1);
-    let middle_bay = (at.at(l / 2.0, d), at.at(l / 2.0, d + DECK_NOSE + TREAD));
-    let rise = -lowest(&[middle_bay.0, middle_bay.1]);
-    let steps = porch.deck && porch.steps && rise > STEP_HEIGHT;
-    if steps && bays.is_multiple_of(2) {
-        bays += 1;
+    if porch.deck && !raised {
+        // A patio: a level slab on the ground, its top a little over the
+        // highest ground under it (never over the rooms' floor where
+        // there's room under it), bedded into the lowest.
+        let corners = at.deck_outline();
+        let mut under = Vec::new();
+        for k in 0..4 {
+            under.extend(along_line(corners[k], corners[(k + 1) % 4]));
+        }
+        under.push(at.at(l / 2.0, (d + DECK_NOSE) / 2.0));
+        let high = under
+            .iter()
+            .map(|&p| plan.ground_at(p))
+            .fold(f32::MIN, f32::max);
+        let top = (high + PATIO_UP).min(0.0).max(high + 0.03);
+        let bottom = lowest(&under).min(top) - PATIO_BED;
+        out.push(Block {
+            name: "Patio",
+            center: lift(at.at(l / 2.0, (d + DECK_NOSE) / 2.0), (top + bottom) / 2.0),
+            rotation: turn(at.along),
+            size: Vec3::new(l, top - bottom, d + DECK_NOSE),
+            look: deck.clone(),
+        });
+        floor = top;
     }
-    let bay = span / bays as f32;
-    let post_spots: Vec<f32> = (0..=bays).map(|k| w / 2.0 + bay * k as f32).collect();
-
-    if porch.deck {
+    if porch.deck && raised {
         // Its boards run out from the wall.
         let (from, to) = (0.0, d + DECK_NOSE);
         let middle = at.at(l / 2.0, (from + to) / 2.0);
@@ -399,7 +624,7 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
                 });
             }
         } else {
-            // A pier under each post.
+            // A pier under each post (or where one would stand).
             let pier = w * 1.4;
             for &u in &post_spots {
                 let centre = at.at(u, d - w / 2.0);
@@ -424,7 +649,7 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
             // filled in down into the ground.
             let count = (rise / STEP_HEIGHT).ceil() as usize;
             let step = rise / count as f32;
-            let width = STEPS_WIDTH.min(bay - w - 0.4).max(1.0);
+            let width = steps_width;
             for k in 1..count {
                 let top = -(k as f32) * step;
                 let (v0, v1) = (
@@ -447,56 +672,413 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
                 });
             }
         }
+        if porch.railings {
+            porch_railings(&mut out, &at, porch, (w, steps.then_some(steps_width)));
+        }
     }
 
     // The posts up to the beam, and the beam along them.
-    let beam_top = at.beam_top(w);
-    let post_top = beam_top - BEAM;
-    for &u in &post_spots {
-        let column = Column {
+    if porch.posts {
+        let beam_top = at.beam_top(w);
+        let post_top = beam_top - BEAM;
+        for &u in &post_spots {
+            let column = Column {
+                id: porch.id,
+                at: at.at(u, d - w / 2.0),
+                base: floor,
+                height: (post_top - floor).max(0.5),
+                width: w,
+                shape: porch.post_shape,
+                trim: true,
+                material: porch.post_material,
+                variant: porch.post_variant.clone(),
+                color: porch.post_color,
+            };
+            out.extend(structure::column_blocks(plan, &column));
+        }
+        let beam = Beam {
             id: porch.id,
-            at: at.at(u, d - w / 2.0),
-            base: 0.0,
-            height: post_top.max(0.5),
+            start: at.at(0.0, d - w / 2.0),
+            end: at.at(l, d - w / 2.0),
+            top: beam_top,
+            depth: BEAM,
             width: w,
-            shape: porch.post_shape,
-            trim: true,
             material: porch.post_material,
             variant: porch.post_variant.clone(),
             color: porch.post_color,
         };
-        out.extend(structure::column_blocks(plan, &column));
+        out.extend(structure::beam_blocks(plan, &beam));
     }
-    let beam = Beam {
-        id: porch.id,
-        start: at.at(0.0, d - w / 2.0),
-        end: at.at(l, d - w / 2.0),
-        top: beam_top,
-        depth: BEAM,
-        width: w,
-        material: porch.post_material,
-        variant: porch.post_variant.clone(),
-        color: porch.post_color,
-    };
-    out.extend(structure::beam_blocks(plan, &beam));
 
     if porch.roof {
-        roof_blocks(&mut out, plan, &at, porch);
-        super::roof_edges::line_undersides(&mut out, plan);
+        match porch.roof_shape {
+            PorchRoof::Shed | PorchRoof::Flat => roof_blocks(&mut out, plan, &at, porch),
+            PorchRoof::Gable | PorchRoof::Hip => pitched_roof(&mut out, plan, &at, porch, w),
+        }
+        super::roof_edges::line_undersides(&mut out, &super::roof_edges::soffit_look(plan));
     }
     out.truncate(MAX_BLOCKS);
     out
 }
 
+/// A railing round a raised porch's open sides: up each end from the
+/// wall and along its front, along the posts' middle line when it has
+/// posts (the rails running between them), else a little in from the
+/// floor's edges with a post of its own at each corner and end. `steps`
+/// is how wide the gap for its steps is in the middle of its front.
+fn porch_railings(
+    out: &mut Vec<Block>,
+    at: &Placed,
+    porch: &Porch,
+    (w, steps): (f32, Option<f32>),
+) {
+    let look = part(porch.post_material, porch.post_color, 0.0)
+        .with_variant(porch.post_variant.as_deref());
+    let runs = railing_runs(at, porch, (w, steps));
+    let mut rails = super::railings::Rails::new(out, &look, RAILING);
+    for &(a, b) in &runs {
+        if !porch.posts {
+            rails.post(a, 0.0);
+            rails.post(b, 0.0);
+        }
+        rails.level(a, b, 0.0);
+    }
+}
+
+/// Where a porch's railing runs, on the plan (see [`porch_railings`]).
+fn railing_runs(at: &Placed, porch: &Porch, (w, steps): (f32, Option<f32>)) -> Vec<(Vec2, Vec2)> {
+    let (l, d) = (at.length, at.depth);
+    let inset = if porch.posts { w / 2.0 } else { RAILING_IN };
+    let front = d - inset;
+    let mut runs = vec![(at.at(inset, 0.0), at.at(inset, front))];
+    match steps {
+        Some(gap) => runs.extend([
+            (at.at(inset, front), at.at(l / 2.0 - gap / 2.0, front)),
+            (at.at(l / 2.0 + gap / 2.0, front), at.at(l - inset, front)),
+        ]),
+        None => runs.push((at.at(inset, front), at.at(l - inset, front))),
+    }
+    runs.push((at.at(l - inset, front), at.at(l - inset, 0.0)));
+    runs
+}
+
+/// What a porch is seen from above, for a plan drawing: worked out as
+/// [`porch_blocks`] builds it, on the ground the plan stands on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PorchView {
+    /// Its floor's outline, if it has one (anticlockwise, from the wall),
+    /// and whether it's a patio on the ground.
+    pub floor: Option<[Vec2; 4]>,
+    pub patio: bool,
+    /// Along the wall, and out from it.
+    pub along: Vec2,
+    pub out: Vec2,
+    /// Its posts' middles, how wide they are and their shape.
+    pub posts: Vec<Vec2>,
+    pub post_width: f32,
+    pub post_shape: ColumnShape,
+    /// Its beam along the posts, and its railings' runs.
+    pub beam: Option<(Vec2, Vec2)>,
+    pub railings: Vec<(Vec2, Vec2)>,
+    /// Its roof's eaves' edge, and the lines its slopes meet along (a
+    /// gable's ridge, a hip's hips).
+    pub roof: Option<[Vec2; 4]>,
+    pub creases: Vec<(Vec2, Vec2)>,
+}
+
+/// `porch` seen from above ([`PorchView`]), `None` where it isn't placed.
+pub fn porch_view(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<PorchView> {
+    let at = place(plan, layout, porch)?;
+    let (l, d, w) = (at.length, at.depth, porch.post_width.min(at.depth / 2.0));
+    let Bays {
+        post_spots,
+        steps,
+        steps_width,
+        ..
+    } = bays(plan, &at, porch, w);
+    let posts = if porch.posts {
+        post_spots.iter().map(|&u| at.at(u, d - w / 2.0)).collect()
+    } else {
+        Vec::new()
+    };
+    let (s, far) = (at.side, d + at.overhang);
+    let creases = match (porch.roof, at.shape) {
+        (true, PorchRoof::Gable) => vec![(at.at(l / 2.0, 0.0), at.at(l / 2.0, far))],
+        (true, PorchRoof::Hip) => {
+            // Equal slopes: in at 45° from the front corners, to the wall
+            // or to where they meet, and a ridge on to the wall from there.
+            let run = far + 0.1;
+            let half = l / 2.0 + s;
+            if half >= run {
+                vec![
+                    (at.at(-s, far), at.at(-s + run, -0.1)),
+                    (at.at(l + s, far), at.at(l + s - run, -0.1)),
+                ]
+            } else {
+                let meet = at.at(l / 2.0, far - half);
+                vec![
+                    (at.at(-s, far), meet),
+                    (at.at(l + s, far), meet),
+                    (meet, at.at(l / 2.0, 0.0)),
+                ]
+            }
+        }
+        _ => Vec::new(),
+    };
+    Some(PorchView {
+        floor: porch.deck.then(|| at.deck_outline()),
+        patio: !porch.raised,
+        along: at.along,
+        out: at.out,
+        posts,
+        post_width: w,
+        post_shape: porch.post_shape,
+        beam: porch
+            .posts
+            .then(|| (at.at(0.0, d - w / 2.0), at.at(l, d - w / 2.0))),
+        railings: if porch.deck && porch.raised && porch.railings {
+            railing_runs(&at, porch, (w, steps.then_some(steps_width)))
+        } else {
+            Vec::new()
+        },
+        roof: porch.roof.then(|| at.roof_outline()),
+        creases,
+    })
+}
+
+/// How `porch`'s roof is covered: as the house's main roof (its covering,
+/// or its own material), or in its own `RoofCovering` over the main
+/// roof's material and colour.
+fn roof_look(plan: &Plan, porch: &Porch) -> Look {
+    let main = main_roof(plan);
+    match (porch.covering, main) {
+        (Some(covering), Some(main)) => super::roofing::look(&Roof {
+            covering,
+            // A covering of its own in its own usual colour.
+            color: if covering == Covering::Plain {
+                main.color
+            } else {
+                covering.color()
+            },
+            ..main.clone()
+        }),
+        (Some(covering), None) if covering.material_file().is_some() => {
+            super::roofing::look(&Roof {
+                covering,
+                color: covering.color(),
+                ..stand_in_roof(porch.id, FLATTEST, 1.0)
+            })
+        }
+        // Roofing materials: the main roof's covering.
+        (None, Some(main)) => super::roofing::look(main),
+        _ => part(Material::Slate, Color3::new(0.32, 0.3, 0.32), 0.0),
+    }
+}
+
+/// The roof a porch's eaves copy when the plan has none of its own.
+fn stand_in_roof(id: InstanceId, pitch: f32, overhang: f32) -> Roof {
+    Roof {
+        id,
+        shape: RoofShape::Shed,
+        pitch,
+        height: 0.0,
+        lower_pitch: 0.0,
+        break_height: 0.0,
+        parapet: 0.0,
+        overhang,
+        thickness: ROOF,
+        material: Material::Slate,
+        variant: None,
+        color: Color3::new(0.32, 0.3, 0.32),
+        base: 0.0,
+        fascia: true,
+        gutters: true,
+        splash_blocks: true,
+        under_eaves: UnderEaves::Boxed,
+        ridge_caps: false,
+        flashing: false,
+        brackets: None,
+        gable_accent: None,
+        covering: Covering::Plain,
+        belly_band: false,
+        trim: Default::default(),
+        gutter_layout: super::roof_edges::GutterLayout::Automatic,
+        downspouts: Default::default(),
+        outline: Vec::new(),
+        gable_points: None,
+        against: Vec::new(),
+    }
+}
+
+/// The roof whose fascia, gutters and soffits a porch roof's eaves copy:
+/// the main roof's, without its eave brackets or gable ornaments.
+fn eaves_roof(plan: &Plan, at: &Placed, porch: &Porch) -> Roof {
+    let roof = main_roof(plan)
+        .cloned()
+        .unwrap_or_else(|| stand_in_roof(porch.id, at.pitch, at.overhang));
+    Roof {
+        brackets: None,
+        gable_accent: None,
+        // Not the main roof's hand-drawn outline or gable ends: the
+        // porch's are its own.
+        outline: Vec::new(),
+        gable_points: None,
+        against: Vec::new(),
+        ..roof
+    }
+}
+
+/// A gable or hip porch roof: its slopes over the eaves' edge, the
+/// wall's edge standing still (so they meet the wall square), mitred
+/// where they meet; flashing up the wall over their top edges; a gable
+/// over the beam and boards up its rakes; and its eaves' trims.
+fn pitched_roof(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch, w: f32) {
+    let look = roof_look(plan, porch);
+    let (l, d, s, o) = (at.length, at.depth, at.side, at.overhang);
+    let tan = at.pitch.tan();
+    let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
+    let edge = at.roof_outline();
+    let gable = at.shape == PorchRoof::Gable;
+    // Which edges slope: never the wall's; a gable's front stands still
+    // too (its gable end).
+    let speeds = if gable {
+        [0.0, 1.0, 0.0, 1.0]
+    } else {
+        [0.0, 1.0, 1.0, 1.0]
+    };
+    let eave_top = at.eave_top();
+    let height = |t: f32| eave_top + t * tan;
+    let mut tops = Vec::new();
+    let mut faces = Vec::new();
+    for (corners, i) in super::roofs::slopes(&edge, &speeds) {
+        if is_upright(&corners) {
+            continue;
+        }
+        let top = corners.map(|(p, t)| lift(p, height(t)));
+        let (a, b) = (edge[i], edge[(i + 1) % 4]);
+        let inward = (b - a).normalize_or_zero().perp();
+        let up_slope = (Vec3::new(inward.x, 0.0, inward.y) + Vec3::Y * tan).normalize_or_zero();
+        faces.push(RoofFace {
+            corners: top,
+            kind: FaceKind::Slope,
+            edge: i,
+            eave: [lift(a, eave_top), lift(b, eave_top)],
+            up_slope,
+            normal: {
+                let n = (top[1] - top[0]).cross(top[2] - top[0]).normalize_or_zero();
+                if n.y < 0.0 { -n } else { n }
+            },
+            climbed: 0.0,
+        });
+        tops.push(top);
+    }
+    let first = out.len();
+    super::roof_slabs::mitred_slabs(out, &tops, ROOF, &look);
+    // Roofing materials: its courses run from each slope's eave.
+    super::roofing::lay_all(&mut out[first..], &faces, ROOF);
+
+    let out_from = Vec3::new(at.out.x, 0.0, at.out.y);
+    let metal = part(Material::Metal, Color3::new(0.22, 0.23, 0.25), 0.0);
+    let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+    let roof = eaves_roof(plan, at, porch);
+    for face in &faces {
+        let normal = face.normal;
+        for k in 0..3 {
+            let (a, b) = (face.corners[k], face.corners[(k + 1) % 3]);
+            let along = (b - a).normalize_or_zero();
+            let length = a.distance(b);
+            if length < 0.05 {
+                continue;
+            }
+            let v = |p: Vec3| at.local(Vec2::new(p.x, p.z)).1;
+            if v(a) < 0.0 && v(b) < 0.0 {
+                // Flashing up the wall's face over the slope's top edge.
+                let mut up = along.cross(out_from);
+                if up.y < 0.0 {
+                    up = -up;
+                }
+                out.push(oriented(
+                    "Flashing",
+                    (a + b) / 2.0 + out_from * 0.13 + up * 0.15,
+                    (along, up),
+                    Vec3::new(length, 0.5, 0.04),
+                    &metal,
+                ));
+            } else if gable
+                && roof.fascia
+                && v(a) > d + o - 0.01
+                && v(b) > d + o - 0.01
+                && (a.y - b.y).abs() > 0.01
+            {
+                // A board up the rake over the gable, as deep as the
+                // eaves' fascia, which runs on to its faces.
+                let rake = oriented(
+                    "RakeBoard",
+                    (a + b) / 2.0 + out_from * 0.1 + normal * (0.05 - 0.3),
+                    (out_from, normal),
+                    Vec3::new(0.2, 0.6, length),
+                    &trim,
+                );
+                out.push(rake);
+            }
+        }
+    }
+    if gable {
+        // The gable over the beam, up to the slopes' underside, in the
+        // finish of the wall it's against.
+        let v = d - w / 2.0;
+        let foot = at.beam_top(w);
+        let peak = at.top_at(l / 2.0, v) - ROOF / at.pitch.cos();
+        if peak - foot > 0.05 {
+            let wall = super::gables::gable_look(plan, (at.at(0.0, -at.face), at.at(l, -at.face)));
+            let [a, b, c] = [
+                lift(at.at(0.0, v), foot),
+                lift(at.at(l, v), foot),
+                lift(at.at(l / 2.0, v), peak),
+            ];
+            for (center, rotation, size) in triangle_wedges(a, b, c, PEDIMENT) {
+                out.push(Block {
+                    name: "Gable",
+                    center,
+                    rotation,
+                    size,
+                    look: as_wedge(&wall),
+                });
+            }
+        }
+    }
+    // Its eaves: along the front and both ends (a hip), or along both
+    // ends (a gable), over the posts' outside and in from the roof's
+    // ends by the overhang.
+    let (near, far) = (s - o, if gable { d + o } else { d });
+    let outer = [
+        at.at(l + near, 0.0),
+        at.at(-near, 0.0),
+        at.at(-near, far),
+        at.at(l + near, far),
+    ];
+    let ends = if gable {
+        [true, false, true, false]
+    } else {
+        [true, false, false, false]
+    };
+    let eaves = Eaves {
+        outer: &outer,
+        ends: &ends,
+        overhang: o,
+        top: eave_top,
+        base: eave_top + o * tan - ROOF / at.pitch.cos(),
+        pitch: at.pitch,
+        porch: true,
+        beside: &[],
+    };
+    eaves.blocks(out, plan, &roof);
+}
+
 /// The porch's roof: its slab, flashing where it meets the wall, boards up
 /// its sides, and its eave's trims.
 fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
-    let main = main_roof(plan);
-    let look = main.map_or_else(
-        || part(Material::Slate, Color3::new(0.32, 0.3, 0.32), 0.0),
-        // Roofing materials: the main roof's covering.
-        super::roofing::look,
-    );
+    let look = roof_look(plan, porch);
     let (l, d, side, o) = (at.length, at.depth, at.side, at.overhang);
     let (cos, sin) = (at.pitch.cos(), at.pitch.sin());
     let along = Vec3::new(at.along.x, 0.0, at.along.y);
@@ -534,38 +1116,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         size: Vec3::new(l + 2.0 * side, 0.5, 0.04),
         look: metal,
     });
-    let roof = main.cloned().unwrap_or(Roof {
-        id: porch.id,
-        shape: RoofShape::Shed,
-        pitch: at.pitch,
-        height: 0.0,
-        lower_pitch: 0.0,
-        break_height: 0.0,
-        parapet: 0.0,
-        overhang: o,
-        thickness: ROOF,
-        material: Material::Slate,
-        variant: None,
-        color: Color3::new(0.32, 0.3, 0.32),
-        base: 0.0,
-        fascia: true,
-        gutters: true,
-        splash_blocks: true,
-        under_eaves: UnderEaves::Boxed,
-        ridge_caps: false,
-        flashing: false,
-        brackets: None,
-        gable_accent: None,
-        covering: super::roofing::Covering::Plain,
-        belly_band: false,
-        gutter_layout: super::roof_edges::GutterLayout::Automatic,
-    });
-    // No eave brackets or gable ornaments under a porch's own roof.
-    let roof = Roof {
-        brackets: None,
-        gable_accent: None,
-        ..roof
-    };
+    let roof = eaves_roof(plan, at, porch);
     if roof.fascia {
         // Boards up its sides, over the slab's ends, as deep out as the
         // eave's fascia, which runs on to their faces.
@@ -595,6 +1146,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         base: at.underside(d),
         pitch: at.pitch,
         porch: true,
+        beside: &[],
     };
     eaves.blocks(out, plan, &roof);
 }

@@ -36,12 +36,14 @@ The conventions, so the set stays small and alike:
 | Terrazzo | `terrazzo` | ambientCG Terrazzo005 | 0.6 m (estimated) |
 | Butcher block | `butcher_block` | Poly Haven white_maple_veneer, cut by `bake.py` into oiled maple strips 35 to 45 mm wide, each its own tone, with glue lines and staggered end joints | 0.6 m |
 | Subway tile | `subway_tile` | drawn by `bake.py` (glossy 75 × 150 mm tiles in running bond, 2 mm joints) | 0.6 m |
-| Deck boards | `deck_boards` | Poly Haven wood_floor_deck, brought to a mid brown, turned to run up | 1.8 m |
+| Deck boards | `deck_boards` | Poly Haven wood_floor_deck, evened and brought to a mid brown, each board slid along itself, one gentle tone down its length and a dark gap beside it, turned to run up | 1.8 m |
 | Stamped concrete | `stamped_concrete` | Poly Haven stone_pathway's pattern, in one warm grey, pressed shallower | 1.95 m |
 | Bluestone flagstone | `bluestone_flagstone` | Poly Haven slate_driveway, its mortar brought to grey | 2.09 m |
 | Brick pavers | `brick_pavers` | Poly Haven brick_floor_02, brought to clay red | 1.87 m |
 | Pea gravel | `pea_gravel` | Poly Haven gravel_floor_02 | 2 m |
-| Poured concrete | `poured_concrete` | Poly Haven concrete_wall_006, evened and lightened | 2 m |
+| Poured concrete | `poured_concrete` | Poly Haven concrete_wall_006, evened, lightened to a warm neutral grey, its occlusion lifted | 2 m |
+| Painted lap siding | `painted_lap_siding` | Drawn: eight 150 mm courses each lapping the one below with a shadow under its edge, painted off-white, their faint grain from the painted wood's maps turned to run along | 1.2 m |
+| Painted board and batten | `painted_board_and_batten` | Drawn: three 400 mm boards with a 64 mm batten over each joint, painted off-white, their faint grain from the painted wood's maps, each batten slid on its own | 1.2 m |
 
 Licence of every set: CC0 1.0 Universal (see `LICENSE.txt`). Remake them all with
 

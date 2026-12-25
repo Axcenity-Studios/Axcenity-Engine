@@ -91,11 +91,14 @@ impl Viewport {
         if self.terrain_stroke {
             ui.ctx().request_repaint();
         }
+        // Alt+click, let go without dragging, picks up what's there.
+        let picked = modifiers.alt && response.clicked_by(egui::PointerButton::Primary);
         TerrainPointer {
             point,
             pressed,
             down: self.terrain_stroke,
             released,
+            picked,
             modifiers,
             seconds,
         }
@@ -219,13 +222,14 @@ impl Viewport {
         world: &World,
         editing: Option<InstanceId>,
     ) -> (Option<SplineAction>, bool, bool) {
-        let (pressed, down, pointer, origin, alt) = ui.input(|input| {
+        let (pressed, down, pointer, origin, alt, adding) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
                 input.pointer.latest_pos(),
                 input.pointer.press_origin(),
                 input.modifiers.alt,
+                input.modifiers.shift || input.modifiers.command,
             )
         });
         if let Some(drag) = self.spline_drag.as_mut() {
@@ -234,9 +238,19 @@ impl Viewport {
                     (Some(pointer), Some(origin)) => pointer.distance(origin) > 3.0,
                     _ => false,
                 };
+                // Over the ground and parts under the mouse, but not the
+                // pieces the Spline's own road is built of, so a road's
+                // point slides over the ground rather than climbing onto
+                // its own road.
+                let own = editing;
                 let hit = pointer.filter(|_| moved).and_then(|pointer| {
                     let ray = screen.ray(pointer);
-                    axcenity_scene::pick_hit(world, ray, None).map(|hit| ray.at(hit.distance))
+                    axcenity_scene::pick_hit_where(world, ray, |id| {
+                        own.is_some_and(|spline| {
+                            crate::splines::built_by_road_of(world, id, spline)
+                        })
+                    })
+                    .map(|hit| ray.at(hit.distance))
                 });
                 if let Some(at) = hit {
                     drag.at = Some(at);
@@ -254,6 +268,7 @@ impl Viewport {
                     after: drag.point,
                     at,
                 }),
+                (false, Some(_)) => Some(SplineAction::Moved(drag.point)),
                 _ => None,
             };
             return (added, true, true);
@@ -286,6 +301,21 @@ impl Viewport {
             return (None, false, false);
         }
         match crate::splines::hit_curve(screen, world, pointer) {
+            // The curve of the Spline being edited: one of its stretches,
+            // to make straight or curved, or break (shared rule 7: Shift
+            // or Ctrl adds to the selection or takes from it).
+            Some(spline)
+                if Some(spline) == editing
+                    && let Some(start) =
+                        crate::splines::hit_stretch(screen, world, spline, pointer) =>
+            {
+                self.spline_press = true;
+                (
+                    Some(SplineAction::Segment { start, add: adding }),
+                    true,
+                    false,
+                )
+            }
             Some(spline) => {
                 self.spline_press = true;
                 (Some(SplineAction::Edit(spline)), true, false)
@@ -387,7 +417,7 @@ impl Viewport {
         } else {
             (Vec::new(), None)
         };
-        let (pressed, down, pointer, press_origin, alt, shift, free) = ui.input(|input| {
+        let (pressed, down, pointer, press_origin, alt, shift, copy) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
@@ -395,10 +425,15 @@ impl Viewport {
                 input.pointer.press_origin(),
                 input.modifiers.alt,
                 input.modifiers.shift,
-                // Ctrl (Cmd on a Mac) held while a part is moved: no snapping.
+                // Ctrl (Cmd on a Mac) held while a part is moved: let go
+                // and a copy goes there, the original stays (shared rule 7,
+                // as SketchUp's Move does).
                 input.modifiers.command && !input.modifiers.alt,
             )
         });
+        // Shift held while a part is moved: no snapping (shared rule 7,
+        // the same free key as every drawing tool).
+        let free = shift && !alt;
         let snap = if free && self.drag.is_some() {
             snap.free()
         } else {
@@ -606,6 +641,16 @@ impl Viewport {
             (None, _) => {}
         }
         if let Some(dragging) = &mut self.drag {
+            // Only moves copy: a body, an icon or a Move arrow.
+            let copies = copy
+                && match dragging {
+                    Dragging::Body(..) | Dragging::Icon(..) => true,
+                    Dragging::Handle(drag) => matches!(drag.handle, Handle::Move(_)),
+                    Dragging::Pivot(_) | Dragging::Ui(_) => false,
+                };
+            if copies {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Copy);
+            }
             // A number typed over a move, a resize or a turn makes it exact
             // (`exact.rs`); Enter keeps it and ends the drag.
             let measure = match dragging {
@@ -643,6 +688,7 @@ impl Viewport {
                 self.exact.typed.clear();
                 self.drag = None;
                 input.released = true;
+                input.copy = copies;
             } else if let Some(pointer) = pointer {
                 let ray = screen.ray(pointer);
                 input.edit = match dragging {
@@ -750,6 +796,7 @@ impl Viewport {
                     self.exact.typed.clear();
                     self.drag = None;
                     input.released = true;
+                    input.copy = copies;
                 }
             }
         }
@@ -803,13 +850,35 @@ impl Viewport {
         }
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
+        let mut at = None;
+        // With the box filter's "Clicks skip the kinds that are off", a
+        // click goes through those to what's behind (`box_filter.rs`).
+        let skipped = |id: InstanceId| {
+            let shown = axcenity_core::spline::generator_of(world, id).unwrap_or(id);
+            let shown = character_model_of(world, shown).unwrap_or(shown);
+            self.box_filter.skips_click(world, shown)
+        };
         Some(Clicked {
             part: ui_scene
                 .hit(pointer)
-                .or_else(|| light_at(lights, pointer).filter(|id| !self.unpickable(world, *id)))
                 .or_else(|| {
-                    self.pick_unlocked(world, screen.ray(pointer))
-                        .map(|hit| hit.part)
+                    light_at(lights, pointer)
+                        .filter(|id| !self.unpickable(world, *id) && !skipped(*id))
+                })
+                .or_else(|| {
+                    let ray = screen.ray(pointer);
+                    let hit = super::section::pick_kept(world, ray, self.section, |id| {
+                        self.unpickable(world, id) || skipped(id)
+                    });
+                    // A flat sketch's shape, on or in front of what's hit.
+                    let sketch = super::pull::flat_sketch_under(world, ray)
+                        .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
+                        .map(|(_, sketch)| sketch)
+                        .filter(|sketch| !skipped(*sketch));
+                    if sketch.is_none() {
+                        at = hit.map(|hit| ray.origin + ray.direction * hit.distance);
+                    }
+                    sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
                 .map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id))
@@ -824,6 +893,7 @@ impl Viewport {
                 }),
             modifiers,
             keep_group: false,
+            at,
         })
     }
 

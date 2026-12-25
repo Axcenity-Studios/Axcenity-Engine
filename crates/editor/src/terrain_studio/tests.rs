@@ -24,7 +24,7 @@ fn the_target_follows_the_selection_and_falls_back_to_the_first_terrain() {
 #[test]
 fn only_sculpting_and_painting_tools_brush_the_viewport() {
     let brushes: Vec<TerrainTool> = TerrainTool::all().filter(|t| t.is_brush()).collect();
-    assert_eq!(brushes.len(), 10);
+    assert_eq!(brushes.len(), 12);
     assert!(!TerrainTool::Generate.is_brush());
     let keys: Vec<_> = TerrainTool::all().filter_map(TerrainTool::key).collect();
     let mut unique = keys.clone();
@@ -709,4 +709,46 @@ fn the_tiles_section_adds_a_tile_on_a_free_side_only() {
         actions.contains(&TerrainAction::AddTile(Side::NegZ)),
         "{actions:?}"
     );
+}
+
+/// Paul 2026-12-25 ("for each setting ... a reset option"): a changed
+/// brush setting gets ↺ after its name, and a click sets it back to how
+/// the brush starts.
+#[test]
+fn a_changed_brush_setting_resets_to_how_the_brush_starts() {
+    let (world, _) = layered_terrain();
+    let mut studio = TerrainStudio::default();
+    studio.pick(Some(TerrainTool::Raise));
+    studio.brush.strength = 0.9;
+    let ctx = crate::theme::test_context();
+    let resets = |texts: &[(String, egui::Rect)]| -> Vec<egui::Rect> {
+        texts
+            .iter()
+            .filter(|(text, _)| text == crate::theme::icons::ARROW_COUNTER_CLOCKWISE)
+            .map(|(_, rect)| *rect)
+            .collect()
+    };
+    frame(&ctx, &world, None, &mut studio, 260.0, Vec::new());
+    let texts = frame(&ctx, &world, None, &mut studio, 260.0, Vec::new());
+    let shown = resets(&texts);
+    assert_eq!(shown.len(), 1, "only Strength changed: {texts:?}");
+    let at = shown[0].center();
+    let press = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(
+        &ctx,
+        &world,
+        None,
+        &mut studio,
+        260.0,
+        vec![egui::Event::PointerMoved(at), press(true)],
+    );
+    frame(&ctx, &world, None, &mut studio, 260.0, vec![press(false)]);
+    assert_eq!(studio.brush.strength, Brush::default().strength);
+    let texts = frame(&ctx, &world, None, &mut studio, 260.0, Vec::new());
+    assert!(resets(&texts).is_empty(), "no ↺ once it's back");
 }

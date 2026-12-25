@@ -40,7 +40,26 @@ impl EditorApp {
         if bigger {
             brush.radius = (brush.radius * BRUSH_STEP).min(256.0);
         }
-        if escape {
+        // The River tool: Enter digs the river clicked so far, Backspace
+        // takes back its last point.
+        if self.terrain.tool == Some(TerrainTool::River) {
+            let (enter, back) = ctx.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace),
+                )
+            });
+            if enter && let Some(terrain) = self.terrain.target {
+                self.finish_river(terrain);
+            }
+            if back {
+                self.terrain.river.points.pop();
+                self.river_view.key.clear();
+            }
+        }
+        // Esc first lets go of a half-made grade or river, then puts the
+        // tool down (shared rule 3).
+        if escape && !self.cancel_grade() && !self.cancel_river() {
             self.terrain.pick(None);
         }
     }
@@ -53,11 +72,22 @@ impl EditorApp {
         let terrain = self.terrain.target?;
         self.world.get(terrain)?;
         let brush = &self.terrain.brush;
+        // The Grade tool shows a ramp's width, or just the corner for a pad.
+        let (radius, falloff, square) = match self.terrain.tool {
+            Some(TerrainTool::Grade) => match self.terrain.grade.shape {
+                crate::terrain_studio::GradeShape::Ramp => {
+                    (self.terrain.grade.width / 2.0, 0.0, false)
+                }
+                crate::terrain_studio::GradeShape::Pad => (0.5, 0.0, true),
+            },
+            Some(TerrainTool::River) => (self.terrain.river.width / 2.0, 0.0, false),
+            _ => (brush.radius, brush.falloff, brush.shape == Shape::Square),
+        };
         Some(TerrainBrush {
             terrain,
-            radius: brush.radius,
-            falloff: brush.falloff,
-            square: brush.shape == Shape::Square,
+            radius,
+            falloff,
+            square,
             color: self
                 .terrain
                 .brush_color(&self.world, theme::palette(ctx).accent),
@@ -65,7 +95,7 @@ impl EditorApp {
     }
 
     /// The mouse over the terrain while a brush is held: starts, continues
-    /// and ends strokes, and Ctrl+click samples.
+    /// and ends strokes, and Alt+click picks up what's there.
     pub(in crate::app) fn terrain_pointer(&mut self, pointer: TerrainPointer) {
         if self.playing() {
             return;
@@ -73,10 +103,18 @@ impl EditorApp {
         let (Some(terrain), Some(tool)) = (self.terrain.target, self.terrain.tool) else {
             return;
         };
-        if pointer.pressed && pointer.modifiers.command {
+        if pointer.picked {
             if let Some(point) = pointer.point {
                 self.sample_terrain(terrain, tool, point);
             }
+            return;
+        }
+        if tool == TerrainTool::Grade {
+            self.grade_pointer(terrain, pointer);
+            return;
+        }
+        if tool == TerrainTool::River {
+            self.river_pointer(terrain, pointer);
             return;
         }
         if pointer.pressed
@@ -249,7 +287,12 @@ impl EditorApp {
                     format!("Paint {name}"),
                 )
             }
-            TerrainTool::Auto | TerrainTool::Generate | TerrainTool::Erode | TerrainTool::Masks => {
+            TerrainTool::Grade
+            | TerrainTool::River
+            | TerrainTool::Auto
+            | TerrainTool::Generate
+            | TerrainTool::Erode
+            | TerrainTool::Masks => {
                 return None;
             }
         })
@@ -294,7 +337,7 @@ impl EditorApp {
         true
     }
 
-    /// Ctrl+click: Flatten and Water take the height there, Paint the
+    /// Alt+click: Flatten and Water take the height there, Paint the
     /// layer showing, Grass the type growing most.
     pub(super) fn sample_terrain(&mut self, terrain: InstanceId, tool: TerrainTool, point: Vec3) {
         match tool {
@@ -305,6 +348,10 @@ impl EditorApp {
             TerrainTool::Water => {
                 self.terrain.water_level = point.y;
                 self.terrain.water_from_stroke = false;
+            }
+            TerrainTool::Grade => {
+                self.terrain.grade.pad_height = point.y;
+                self.terrain.grade.pad_from_click = false;
             }
             TerrainTool::Grass => self.sample_grass(terrain, point),
             TerrainTool::Paint => {

@@ -18,8 +18,8 @@ use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::debris::Picture;
 use axcenity_procedural::wear_decals::{
-    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearMaps, curb_foot,
-    keep_off_props, orientation_on, prop_parts,
+    GroundKind, GroundPacking, GroundPhoto, Grounds, WearDecal, WearGroup, WearMaps, curb_foot,
+    keep_off_props, marking_look, marking_wear, orientation_on, prop_parts,
 };
 use axcenity_project::{ScatterDecal, ScatterPalette};
 use axcenity_render::glam::Vec3;
@@ -33,6 +33,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
     use crate::theme::icons;
     match decal {
         WearDecal::AsphaltCracks => icons::LIGHTNING,
+        WearDecal::LengthwiseCracks => icons::WAVE_SAWTOOTH,
         WearDecal::AlligatorCracks => icons::GRID_FOUR,
         WearDecal::SealedCracks => icons::PAINT_BRUSH,
         WearDecal::ConcreteCracks => icons::SQUARES_FOUR,
@@ -40,19 +41,40 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::SealedPatch => icons::BANDAIDS,
         WearDecal::ColdPatch => icons::SHOVEL,
         WearDecal::TrenchPatch => icons::WRENCH,
+        WearDecal::CrumbledEdge => icons::BARRICADE,
         WearDecal::WhiteLine => icons::ROAD_HORIZON,
         WearDecal::YellowLine => icons::LINE_SEGMENTS,
         WearDecal::Crosswalk => icons::PERSON_SIMPLE_WALK,
+        WearDecal::GhostLine => icons::ERASER,
+        WearDecal::PaintWear => icons::PAINT_ROLLER,
         WearDecal::SkidMarks => icons::TIRE,
         WearDecal::WheelRuts => icons::STEERING_WHEEL,
+        WearDecal::BendSkids => icons::ARROW_BEND_UP_RIGHT,
         WearDecal::Burnout => icons::SPIRAL,
         WearDecal::OilStain => icons::DROP,
         WearDecal::GravelDrift => icons::GRAINS,
+        WearDecal::GravelFan => icons::TRACTOR,
+        WearDecal::DownspoutStain => icons::DROP_HALF_BOTTOM,
         WearDecal::VehicleDebris => icons::CAR,
         WearDecal::CurbGravel => icons::HEXAGON,
         WearDecal::CurbLeaves => icons::LEAF,
         WearDecal::CurbLitter => icons::TRASH,
         WearDecal::DirtTrail => icons::FOOTPRINTS,
+        WearDecal::ThroughArrow => icons::ARROW_UP,
+        WearDecal::LeftArrow => icons::ARROW_BEND_UP_LEFT,
+        WearDecal::RightArrow => icons::ARROW_BEND_UP_RIGHT,
+        WearDecal::ThroughLeftArrow => icons::ARROW_ELBOW_UP_LEFT,
+        WearDecal::ThroughRightArrow => icons::ARROW_ELBOW_RIGHT_UP,
+        WearDecal::LeftRightArrow => icons::ARROWS_SPLIT,
+        WearDecal::UTurnArrow => icons::ARROW_U_LEFT_DOWN,
+        WearDecal::MergeLeftArrow | WearDecal::MergeRightArrow => icons::ARROWS_MERGE,
+        WearDecal::OnlyWord => icons::TEXT_AA,
+        WearDecal::StopWord => icons::OCTAGON,
+        WearDecal::SchoolWord => icons::STUDENT,
+        WearDecal::RailroadCrossing => icons::TRAIN_SIMPLE,
+        WearDecal::Sharrow => icons::BICYCLE,
+        WearDecal::YieldTeeth => icons::TRIANGLE,
+        WearDecal::LaneDiamond => icons::DIAMOND,
     }
 }
 
@@ -137,14 +159,18 @@ fn grounds() -> &'static Grounds {
 }
 
 /// `maps`' four files, encoded: the colour as a PNG with its alpha, the
-/// rest as JPEGs.
+/// height as a PNG too (a JPEG's blocks step the parallax at a crack's
+/// edge), the normal and roughness as JPEGs.
 fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
     use image::ImageEncoder;
     let (w, h) = (maps.width, maps.height);
-    let mut color = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut color)
-        .write_image(&maps.color.concat(), w, h, image::ExtendedColorType::Rgba8)
-        .map_err(|err| err.to_string())?;
+    let png = |raw: &[u8], kind: image::ExtendedColorType| {
+        let mut out = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut out)
+            .write_image(raw, w, h, kind)
+            .map_err(|err| err.to_string())?;
+        Ok::<_, String>(out)
+    };
     let jpeg = |raw: &[u8], kind: image::ExtendedColorType| {
         let mut out = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
@@ -153,10 +179,10 @@ fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
         Ok::<_, String>(out)
     };
     Ok([
-        color,
+        png(&maps.color.concat(), image::ExtendedColorType::Rgba8)?,
         jpeg(&maps.normal.concat(), image::ExtendedColorType::Rgb8)?,
         jpeg(&maps.roughness, image::ExtendedColorType::L8)?,
-        jpeg(&maps.height_map, image::ExtendedColorType::L8)?,
+        png(&maps.height_map, image::ExtendedColorType::L8)?,
     ])
 }
 
@@ -389,7 +415,12 @@ impl EditorApp {
             );
             return;
         };
-        let seed = fresh_seed();
+        // A pavement marking starts fresh, as on a newly painted road.
+        let seed = if decal.group() == WearGroup::PavementMarkings {
+            marking_look(fresh_seed(), 0.0)
+        } else {
+            fresh_seed()
+        };
         if let Err(err) = write_wear_decal_files(&project, decal, seed) {
             self.output.error(format!(
                 "Could not write the {}'s pictures: {err}",
@@ -500,7 +531,13 @@ impl EditorApp {
                 }
                 let texture = instance.property("Texture")?.as_str()?;
                 let (decal, old) = WearDecal::from_picture(texture)?;
-                Some((id, decal, old, fresh_seed()))
+                // A pavement marking keeps its age: only its look changes.
+                let seed = if decal.group() == WearGroup::PavementMarkings {
+                    marking_look(fresh_seed(), marking_wear(old))
+                } else {
+                    fresh_seed()
+                };
+                Some((id, decal, old, seed))
             })
             .collect();
         if chosen.is_empty() {

@@ -7,8 +7,8 @@
 //! ceiling beams.
 //!
 //! A column with no height of its own stands up under the lowest beam
-//! passing over it, else up to the walls' tops, so a porch's posts carry
-//! its header.
+//! passing over it (or stairs or a ramp, `undersides::over`), else up to
+//! the walls' tops, so a porch's posts carry its header.
 //!
 //! A round column is turned (`mesh_edit::profile::revolve`) from one
 //! section: a torus-like base, a shaft narrowing a little towards its top
@@ -81,6 +81,14 @@ impl Column {
             .map(|beam| beam.top(plan) - beam.depth)
             .filter(|&bottom| bottom > self.base)
             .fold(f32::MAX, f32::min);
+        // Stair styles and undersides: or up under stairs or a ramp over
+        // it (a support placed by hand), if they're lower.
+        let under_beam = under_beam.min(super::undersides::over(
+            plan,
+            self.at,
+            self.base,
+            self.width / 2.0,
+        ));
         let top = if under_beam < f32::MAX {
             under_beam
         } else {
@@ -231,6 +239,8 @@ fn turned(name: &'static str, section: &[DVec2], foot: Vec3, look: &Look) -> Opt
             color: *color,
             variant: variant.clone(),
             transparency: 0.0,
+            wire: None,
+            dull: false,
         })),
     })
 }

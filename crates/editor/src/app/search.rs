@@ -311,6 +311,10 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::EditPivot => icons::CROSSHAIR_SIMPLE,
         Command::ResetPivot => icons::ARROW_COUNTER_CLOCKWISE,
         Command::PhysicsDrop => icons::ARROW_LINE_DOWN,
+        Command::Anchor => icons::ANCHOR,
+        Command::AddParticles(_) | Command::ParticleBurst => {
+            theme::class_icon(ClassName::ParticleEmitter)
+        }
         Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
@@ -358,6 +362,10 @@ const TOOL_PANES: &[Pane] = &[
     Pane::Material,
     Pane::Tags,
     Pane::FloorPlan,
+    Pane::ToolOptions,
+    Pane::Sketch,
+    Pane::PhysicsDrop,
+    Pane::Section,
     Pane::Roads,
     Pane::Quantities,
     Pane::Layers,
@@ -466,6 +474,17 @@ fn command_description(command: &Command) -> String {
             "Drop the selected parts with physics: they fall and settle without Play, then \
              Apply keeps where they landed or Discard puts them back.",
         ),
+        Command::Anchor => tr_key(
+            "Anchor the selected parts so they stay where they are, or let them go when they \
+             are all anchored already: unanchored parts fall and collide.",
+        ),
+        Command::AddParticles(_) => tr_key(
+            "Put a ParticleEmitter set up as this kind in each selected part. Fine-tune it in \
+             Properties.",
+        ),
+        Command::ParticleBurst => {
+            tr_key("Give off 20 particles from each of the selected parts' emitters, to see them.")
+        }
         Command::PaintSurfaces => tr_key(
             "Paint other materials onto the selected parts with a brush, blended over their own \
              look. Its layers and settings are in Properties.",
@@ -553,6 +572,9 @@ fn command_description(command: &Command) -> String {
         Command::Redo => tr_key("Make the change Undo took back again."),
         Command::Rename => tr_key("Give what's selected a new name."),
         Command::Duplicate => tr_key("Make a copy of what's selected, next to it."),
+        Command::DropToSurface => {
+            tr_key("Drop what's selected straight down onto the surface below it.")
+        }
         Command::Delete => tr_key("Remove what's selected from the world."),
         Command::Theme(_) | Command::Appearance => tr_key("Change the editor's colors and size."),
         Command::TogglePane(pane) => {
@@ -771,9 +793,7 @@ fn tool_description(tool: Tool) -> String {
         Tool::Transform => tr_key("Move, resize and rotate handles together."),
         Tool::Paint => tr_key("Click parts to paint them the picked color."),
         Tool::Material => tr_key("Click parts to give them the picked material."),
-        Tool::Anchor => tr_key("Click parts to anchor them in place, or free them."),
-        Tool::Lighting => tr_key("Click parts to add or change the light in them."),
-        Tool::Emission => tr_key("Click parts to make them glow."),
+        Tool::Lighting => tr_key("Click in the Scene view to place a light."),
         Tool::Angular => tr_key("Place copies of a part at an angle around a point."),
     };
     let text = tr(text);

@@ -113,6 +113,44 @@ fn dragging_a_corner_moves_every_wall_end_there_as_one_step() {
 }
 
 #[test]
+fn pushing_a_rooms_wall_out_is_one_move_room_wall_step_and_its_corners_follow() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    // The wall along X = 20 (its arrow points out, +X), dragged out over
+    // three frames as its arrow sends it, each from the plan as it was.
+    let read = axcenity_procedural::floor_plan::Plan::of(&app.world, plan).unwrap();
+    let east = read
+        .walls
+        .iter()
+        .find(|w| w.start.x == 20.0 && w.end.x == 20.0)
+        .unwrap()
+        .clone();
+    for by in [1.0, 3.0, 4.0] {
+        let moves = axcenity_procedural::plan_faces::side_moved(&read, &east, Vec2::X * by);
+        app.plan_action(PlanAction::MoveRoomWall(moves));
+    }
+    app.history.seal();
+    let x = |app: &EditorApp, id, name| match end(app, id, name) {
+        Some(Value::Vector2(v)) => v.x,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(x(&app, east.id, "Start"), 24.0);
+    assert_eq!(x(&app, east.id, "End"), 24.0);
+    // The walls joined at its corners stretch to meet it.
+    let stretched = walls
+        .iter()
+        .filter(|&&id| id != east.id)
+        .filter(|&&id| x(&app, id, "Start") == 24.0 || x(&app, id, "End") == 24.0)
+        .count();
+    assert_eq!(stretched, 2);
+    assert_eq!(app.history.undo_label(), Some("Move Room Wall"));
+    app.undo();
+    assert_eq!(x(&app, east.id, "Start"), 20.0, "one step undoes the drag");
+}
+
+#[test]
 fn a_door_is_cut_selected_and_the_plan_stays_edited() {
     let mut app = EditorApp::new(None);
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
@@ -713,7 +751,7 @@ fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
     let ctx = egui::Context::default();
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
-    let panel = egui::Id::new("floor plan panel");
+    let panel = super::tool_panel::menu_id(Pane::FloorPlan);
     let shown = |app: &mut EditorApp| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let ctx = ui.ctx();
@@ -836,8 +874,21 @@ fn a_style_dresses_every_level_roof_window_and_room_in_one_undo_step() {
     for room in [plan, level].map(|p| children_of(&app, p, ClassName::PlanRoom)[0]) {
         assert_eq!(on(&app, room, "Baseboard"), Some(Value::Bool(true)));
     }
-    // Doors keep their own; a door's frame isn't a window's.
-    assert_eq!(props(&app, door), door_before);
+    // A door takes only its leaves' look; its size, swing and frame stay
+    // its own, as a door's frame isn't a window's.
+    let changed: Vec<&str> = props(&app, door)
+        .into_iter()
+        .zip(&door_before)
+        .filter(|(now, before)| now != *before)
+        .map(|((name, _), _)| name)
+        .collect();
+    assert!(changed.contains(&"LeafMaterialVariant"), "{changed:?}");
+    assert!(
+        changed
+            .iter()
+            .all(|name| matches!(*name, "LeafMaterialVariant" | "LeafColor")),
+        "{changed:?}"
+    );
 
     // One undo puts it all back.
     app.undo();
@@ -1010,6 +1061,38 @@ fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under
         .fold(f32::MAX, f32::min);
     assert!(near(lowest, floor - 2.5), "{lowest}");
 
+    // Drawn on round a turn, a ramp carries on from the first's top as
+    // wide as it, in its railing style, and climbs only what's left to
+    // the floor.
+    app.world
+        .set_property(ramp, "Width", Value::Number(5.0))
+        .unwrap();
+    let glass = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "PlanRailingStyle".into(),
+        item: "Glass".into(),
+    });
+    app.world
+        .set_property(ramp, "RailingStyle", glass.clone())
+        .unwrap();
+    app.plan_action(PlanAction::AddRamp {
+        plan,
+        start: Vec2::new(25.0, 35.0),
+        end: Vec2::new(55.0, 35.0),
+    });
+    let on = children_of(&app, plan, ClassName::PlanRamp)[1];
+    assert!(near(number(&app, on, "Width"), 5.0));
+    assert_eq!(
+        app.world.get(on).unwrap().property("RailingStyle"),
+        Some(&glass)
+    );
+    let drawn = Plan::of(&app.world, plan).unwrap();
+    let pieces = axcenity_procedural::floor_plan::ramp_pieces(&drawn.ramps);
+    assert_eq!(pieces[1].before, Some(0));
+    assert!(near(pieces[1].top(), 0.0), "{:?}", pieces[1]);
+    // Backspace's step takes it away again.
+    app.plan_action(PlanAction::RemoveRamp(on));
+    assert_eq!(children_of(&app, plan, ClassName::PlanRamp).len(), 1);
+
     // Inside the walls a new column stands on the floor.
     app.plan_action(PlanAction::AddColumn {
         plan,
@@ -1026,6 +1109,8 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     square(&mut app, plan);
     app.add_plan_roof(plan);
     app.history.seal();
+    // The formal porch (the tool draws a patio first).
+    app.viewport.plan.porch_kind = 3;
     app.plan_action(PlanAction::AddPorch {
         plan,
         start: Vec2::new(4.0, 0.0),

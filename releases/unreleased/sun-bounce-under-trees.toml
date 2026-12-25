@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Shade under trees is lit by sunlight bounced off the forest floor"
+details = "With ray traced lighting off and no light probes, the shade under a forest's crowns took only the sky's blue light and looked a cold blue-grey. It now also takes the sunlight that bounces off the sunlit ground between the trees and through their leaves, a gentle, warmer lift that follows the sun: none at night, little under heavy cloud, warm at sunset. Rooms and caves beside the trees stay as they were."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

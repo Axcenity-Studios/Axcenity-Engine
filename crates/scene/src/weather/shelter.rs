@@ -307,6 +307,7 @@ pub(crate) fn wall(
                     position: Vector3::new(0.0, from.y, from.z + (to.z - from.z) * t),
                     normal: Vector3::new(from.x.signum(), 0.0, 0.0),
                     plant: None,
+                    crown: false,
                     part: None,
                 }
             })

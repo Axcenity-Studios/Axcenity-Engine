@@ -780,6 +780,10 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         Pane::Material => app.material_pane(ui, None),
                         Pane::Tags => app.tags_pane(ui),
                         Pane::FloorPlan => app.floor_plan_pane(ui),
+                        Pane::ToolOptions => app.tool_options_pane(ui),
+                        Pane::Sketch => app.sketch_pane(ui),
+                        Pane::PhysicsDrop => app.physics_drop_pane(ui),
+                        Pane::Section => app.section_pane(ui),
                         Pane::Roads => app.road_pane(ui),
                         Pane::Quantities => app.quantities_pane(ui),
                         Pane::Layers => app.layers_pane(ui),
@@ -2114,6 +2118,34 @@ fn delete_ctrl_d_and_f2_act_on_the_selection() {
     assert_eq!(app.explorer.renaming(), Some(pad));
 }
 
+#[test]
+fn escape_steps_back_one_layer_a_press_tool_then_tool_down_then_selection() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let pad = part(&app, "Pad");
+    app.select_many(vec![pad]);
+    app.tool = Tool::Move;
+    let escape = |app: &mut EditorApp| press(app, egui::Modifiers::NONE, egui::Key::Escape);
+    escape(&mut app);
+    assert_eq!(app.tool, Tool::Select, "first the tool goes back to Select");
+    assert_eq!(app.selection, [pad], "with the selection kept");
+    // A tool still picked up (Measure here, which takes its own Escape
+    // later in the frame) is put down before the selection goes.
+    app.measure_tool = Some(Default::default());
+    escape(&mut app);
+    assert_eq!(app.selection, [pad], "Measure goes first");
+    app.measure_tool = None;
+    escape(&mut app);
+    assert!(
+        app.selection.is_empty(),
+        "only then is the selection cleared"
+    );
+    assert_eq!(app.selected, None);
+    // 1 (Select's own key) never clears it.
+    app.select_many(vec![pad]);
+    press(&mut app, egui::Modifiers::NONE, egui::Key::Num1);
+    assert_eq!(app.selection, [pad]);
+}
+
 /// Runs one egui frame in which `key` is pressed with `modifiers`, and
 /// lets the app read its shortcuts. No window or GPU needed.
 pub(super) fn press(app: &mut EditorApp, modifiers: egui::Modifiers, key: egui::Key) {
@@ -2136,6 +2168,43 @@ pub(super) fn press(app: &mut EditorApp, modifiers: egui::Modifiers, key: egui::
         let ctx = &ui.ctx().clone();
         app.shortcuts(ctx)
     });
+}
+
+#[test]
+fn escape_closes_an_open_menu_and_leaves_the_tool_on() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    app.tool = Tool::Material;
+    let ctx = crate::theme::test_context();
+    let menu = egui::Id::new("a menu");
+    let escape = |modifiers| egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }],
+        ..Default::default()
+    };
+    let _ = crate::theme::run(&ctx, Default::default(), |ui| {
+        egui::Popup::open_id(ui.ctx(), menu);
+    });
+    assert!(egui::Popup::is_any_open(&ctx));
+    // The Scene view counts as shown (as in a normal frame).
+    app.scene_drawn_pass = Some(crate::theme::frame_number(&ctx));
+    let _ = crate::theme::run(&ctx, escape(egui::Modifiers::NONE), |ui| {
+        let ctx = ui.ctx().clone();
+        app.shortcuts(&ctx);
+    });
+    assert_eq!(app.tool, Tool::Material, "Escape only closed the menu");
+    // With nothing open, Escape puts the tool down.
+    egui::Popup::close_all(&ctx);
+    app.scene_drawn_pass = Some(crate::theme::frame_number(&ctx));
+    let _ = crate::theme::run(&ctx, escape(egui::Modifiers::NONE), |ui| {
+        let ctx = ui.ctx().clone();
+        app.shortcuts(&ctx);
+    });
+    assert_eq!(app.tool, Tool::Select);
 }
 
 #[test]
@@ -2333,12 +2402,7 @@ fn a_light_with_no_part_stands_free_and_one_taken_out_of_its_part_stays_put() {
 #[test]
 fn f3x_keys_pick_tools_while_editing() {
     let mut app = EditorApp::new(Some(&example("touched")));
-    for (key, tool) in [
-        (egui::Key::V, Tool::Paint),
-        (egui::Key::M, Tool::Anchor),
-        (egui::Key::U, Tool::Lighting),
-        (egui::Key::P, Tool::Emission),
-    ] {
+    for (key, tool) in [(egui::Key::V, Tool::Paint), (egui::Key::U, Tool::Lighting)] {
         press(&mut app, egui::Modifiers::NONE, key);
         assert_eq!(app.tool, tool);
     }

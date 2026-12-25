@@ -1,6 +1,7 @@
 //! A wall's two sides, each with its own finish (Paul's "inside and
-//! outside walls"): brick, siding, stone, stucco, shingles, concrete or
-//! metal on the outside; drywall, wallpaper, wainscoting, brick, paneling,
+//! outside walls"): brick, siding, stone, stucco, shingles, concrete,
+//! metal, cut stone, ledgestone, block, painted or limewashed brick or
+//! adobe on the outside; drywall, wallpaper, wainscoting, brick, paneling,
 //! tile or plaster on the inside.
 //!
 //! A finish is set for the whole plan (FloorPlan `OutsideFinish` and
@@ -22,10 +23,12 @@
 mod relief;
 
 pub use relief::Relief;
-pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
+pub(in crate::floor_plan) use relief::{face_finish, relief_block, sloped_top};
 
-use super::cladding::{Layer, TOP_LIP, skin};
-use super::finish::faces;
+use super::cladding::{
+    Layer, TOP_LIP, end_cap, foot_strip, open_ends, skin, skin_ends, wall_faces,
+};
+use super::finish::{Face, faces};
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
 
@@ -56,6 +59,19 @@ pub enum Finish {
     WoodShingles,
     Concrete,
     MetalCladding,
+    // More outside finishes (the building gap list, 2026-12-25).
+    Ashlar,
+    Ledgestone,
+    ConcreteBlock,
+    PaintedBrick,
+    LimewashedBrick,
+    Adobe,
+    // The gap list's wooden outside walls.
+    HalfTimber,
+    Shiplap,
+    TongueAndGroove,
+    FishScaleShingles,
+    Logs,
     // Inside finishes (Paul's inside sheet).
     Drywall,
     FloralWallpaper,
@@ -68,7 +84,7 @@ pub enum Finish {
 }
 
 impl Finish {
-    pub const ALL: [Finish; 18] = [
+    pub const ALL: [Finish; 29] = [
         Finish::Default,
         Finish::Plain,
         Finish::Brick,
@@ -79,6 +95,17 @@ impl Finish {
         Finish::WoodShingles,
         Finish::Concrete,
         Finish::MetalCladding,
+        Finish::Ashlar,
+        Finish::Ledgestone,
+        Finish::ConcreteBlock,
+        Finish::PaintedBrick,
+        Finish::LimewashedBrick,
+        Finish::Adobe,
+        Finish::HalfTimber,
+        Finish::Shiplap,
+        Finish::TongueAndGroove,
+        Finish::FishScaleShingles,
+        Finish::Logs,
         Finish::Drywall,
         Finish::FloralWallpaper,
         Finish::GeometricWallpaper,
@@ -107,6 +134,17 @@ impl Finish {
             Finish::WoodShingles => "WoodShingles",
             Finish::Concrete => "Concrete",
             Finish::MetalCladding => "MetalCladding",
+            Finish::Ashlar => "Ashlar",
+            Finish::Ledgestone => "Ledgestone",
+            Finish::ConcreteBlock => "ConcreteBlock",
+            Finish::PaintedBrick => "PaintedBrick",
+            Finish::LimewashedBrick => "LimewashedBrick",
+            Finish::Adobe => "Adobe",
+            Finish::HalfTimber => "HalfTimber",
+            Finish::Shiplap => "Shiplap",
+            Finish::TongueAndGroove => "TongueAndGroove",
+            Finish::FishScaleShingles => "FishScaleShingles",
+            Finish::Logs => "Logs",
             Finish::Drywall => "Drywall",
             Finish::FloralWallpaper => "FloralWallpaper",
             Finish::GeometricWallpaper => "GeometricWallpaper",
@@ -131,6 +169,17 @@ impl Finish {
             Finish::WoodShingles => "Wood shingles",
             Finish::Concrete => "Architectural concrete",
             Finish::MetalCladding => "Ribbed metal",
+            Finish::Ashlar => "Cut stone",
+            Finish::Ledgestone => "Stacked ledgestone",
+            Finish::ConcreteBlock => "Concrete block",
+            Finish::PaintedBrick => "Painted brick",
+            Finish::LimewashedBrick => "Limewashed brick",
+            Finish::Adobe => "Adobe",
+            Finish::HalfTimber => "Half-timber",
+            Finish::Shiplap => "Shiplap",
+            Finish::TongueAndGroove => "Tongue and groove",
+            Finish::FishScaleShingles => "Fish-scale shingles",
+            Finish::Logs => "Log wall",
             Finish::Drywall => "Painted drywall",
             Finish::FloralWallpaper => "Floral wallpaper",
             Finish::GeometricWallpaper => "Geometric wallpaper",
@@ -155,6 +204,21 @@ impl Finish {
             Finish::WoodShingles => "Weathered cedar shingles in staggered courses.",
             Finish::Concrete => "Smooth form panels with tie holes.",
             Finish::MetalCladding => "Dark ribbed metal panels.",
+            Finish::Ashlar => "Squared limestone blocks in level courses.",
+            Finish::Ledgestone => "Thin split stones dry-stacked in rough courses.",
+            Finish::ConcreteBlock => "Gray 16 by 8 inch blocks in running bond.",
+            Finish::PaintedBrick => "Brick painted white: tint it any color.",
+            Finish::LimewashedBrick => "Red brick under a worn chalky limewash.",
+            Finish::Adobe => "Hand-smoothed earth plaster in warm earth orange.",
+            Finish::HalfTimber => "Dark oak posts, rails and braces framing cream lime plaster.",
+            Finish::Shiplap => {
+                "Wide flat boards with a narrow shadow gap, painted white: tint it any color."
+            }
+            Finish::TongueAndGroove => "Upright cedar boards with V-grooves, clear-finished.",
+            Finish::FishScaleShingles => {
+                "Round-butt shingles in staggered courses, painted white: tint it any color."
+            }
+            Finish::Logs => "Round peeled logs of a few thicknesses, tightly joined.",
             Finish::Drywall => "Smooth painted wall, warm white: tint it any color.",
             Finish::FloralWallpaper => "Vintage roses and leaves on cream.",
             Finish::GeometricWallpaper => "Gold octagons on navy.",
@@ -178,6 +242,17 @@ impl Finish {
                 | Finish::WoodShingles
                 | Finish::Concrete
                 | Finish::MetalCladding
+                | Finish::Ashlar
+                | Finish::Ledgestone
+                | Finish::ConcreteBlock
+                | Finish::PaintedBrick
+                | Finish::LimewashedBrick
+                | Finish::Adobe
+                | Finish::HalfTimber
+                | Finish::Shiplap
+                | Finish::TongueAndGroove
+                | Finish::FishScaleShingles
+                | Finish::Logs
         )
     }
 
@@ -193,6 +268,17 @@ impl Finish {
             Finish::WoodShingles => "wood_shingles",
             Finish::Concrete => "concrete",
             Finish::MetalCladding => "metal_cladding",
+            Finish::Ashlar => "ashlar",
+            Finish::Ledgestone => "ledgestone",
+            Finish::ConcreteBlock => "concrete_block",
+            Finish::PaintedBrick => "painted_brick",
+            Finish::LimewashedBrick => "limewashed_brick",
+            Finish::Adobe => "adobe",
+            Finish::HalfTimber => "half_timber",
+            Finish::Shiplap => "shiplap",
+            Finish::TongueAndGroove => "tongue_and_groove",
+            Finish::FishScaleShingles => "fish_scale_shingles",
+            Finish::Logs => "logs",
             Finish::Drywall => "drywall",
             Finish::FloralWallpaper => "floral_wallpaper",
             Finish::GeometricWallpaper => "geometric_wallpaper",
@@ -232,6 +318,15 @@ impl Finish {
             Finish::FloralWallpaper | Finish::GeometricWallpaper => Material::Fabric,
             Finish::Concrete => Material::Concrete,
             Finish::MetalCladding => Material::Metal,
+            Finish::Ashlar => Material::Granite,
+            Finish::Ledgestone => Material::Slate,
+            Finish::ConcreteBlock => Material::Concrete,
+            Finish::PaintedBrick | Finish::LimewashedBrick => Material::Brick,
+            Finish::Adobe => Material::Sand,
+            Finish::HalfTimber | Finish::Logs => Material::Wood,
+            Finish::Shiplap | Finish::TongueAndGroove | Finish::FishScaleShingles => {
+                Material::WoodPlanks
+            }
             Finish::SubwayTile => Material::Marble,
         }
     }
@@ -247,6 +342,12 @@ impl Finish {
             Finish::Wainscoting | Finish::SubwayTile => 0.06,
             Finish::Drywall | Finish::FloralWallpaper | Finish::GeometricWallpaper => 0.04,
             Finish::VenetianPlaster => 0.05,
+            Finish::Ashlar | Finish::PaintedBrick | Finish::LimewashedBrick => 0.3,
+            Finish::Ledgestone | Finish::ConcreteBlock => 0.25,
+            Finish::Adobe => 0.15,
+            Finish::HalfTimber => 0.2,
+            Finish::Shiplap | Finish::TongueAndGroove | Finish::FishScaleShingles => 0.12,
+            Finish::Logs => 0.3,
         }
     }
 
@@ -336,7 +437,7 @@ pub(super) fn room_in<'a>(
 }
 
 /// Each space the walls close, with its PlanRoom and its outline at the
-/// walls' faces.
+/// walls' faces (each wall's own thickness in from its middle line).
 pub(super) fn rooms_and_faces<'a>(
     plan: &'a Plan,
     layout: &Layout,
@@ -347,7 +448,7 @@ pub(super) fn rooms_and_faces<'a>(
         .map(|space| {
             (
                 room_in(plan, &spaces, space),
-                shrink(space, plan.settings.wall_thickness / 2.0),
+                wall_faces(plan, space, false),
             )
         })
         .collect()
@@ -385,20 +486,40 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         return Vec::new();
     }
     let mut out = Vec::new();
+    let open = open_ends(plan, layout, index);
     for (room, inner) in rooms_and_faces(plan, layout) {
         let Some(side) = inside_finish(plan, index, room) else {
             continue;
         };
         let ceiling = room.is_some_and(|room| room.ceiling);
-        for face in faces(plan, &inner).iter().filter(|f| f.wall == Some(index)) {
-            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
-            let mut top = wall.top_at(along(face.a)).min(wall.top_at(along(face.b)));
+        // Under a ceiling, up to it; else just under the wall's own top
+        // (`cladding::TOP_LIP`).
+        let finish_top = |top: f32| {
             if ceiling {
-                top = top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0);
+                top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0)
             } else {
-                // Just under the wall's own top (`cladding::TOP_LIP`).
-                top -= TOP_LIP;
+                top - TOP_LIP
             }
+        };
+        // How high the finish on a face round the room reaches at a corner
+        // of it (`skin_ends`).
+        let cover = |face: &Face, corner: Vec2| {
+            let i = face.wall?;
+            inside_finish(plan, i, room)?;
+            let wall = &plan.walls[i];
+            Some(finish_top(
+                wall.top_at((corner - wall.start).dot(wall.direction())),
+            ))
+        };
+        let all = faces(plan, &inner);
+        for (k, face) in all
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.wall == Some(index))
+        {
+            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
+            let top = finish_top(wall.top_at(along(face.a)).min(wall.top_at(along(face.b))));
+            let ends = skin_ends(plan, layout, &all, k, PROUD, &cover);
             let d = (face.b - face.a).normalize_or_zero();
             // Each band up the face: wainscoting stops at its chair rail,
             // with painted drywall above it to the top.
@@ -417,16 +538,78 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 _ => vec![(side, 0.0, top)],
             };
             let last = bands.len() - 1;
+            // Its half of the caps on its wall's ends inside the house that
+            // show over lower walls (`cladding::open_ends`), in the top
+            // band's finish, from the middle of the end to past this face's
+            // skin.
+            let (top_band, _, _) = bands[last];
+            let top_layer = top_band.layer();
+            let top_look = part(top_layer.material, top_layer.color, 0.0)
+                .with_variant(top_layer.variant.as_deref());
+            let side_at = (face.a - wall.start).dot(wall.direction().perp());
+            let half = if side_at > 0.0 {
+                (0.0, side_at + PROUD)
+            } else {
+                (side_at - PROUD, 0.0)
+            };
+            let caps: Vec<Block> = open
+                .iter()
+                .filter(|end| {
+                    !end.outside
+                        && [face.a, face.b]
+                            .into_iter()
+                            .any(|corner| (along(corner) - end.at).abs() <= end.reach + 2e-3)
+                })
+                .flat_map(|end| {
+                    end_cap(
+                        plan,
+                        index,
+                        end,
+                        half,
+                        ("Finish", finish_top(end.top + TOP_LIP)),
+                        &top_look,
+                    )
+                })
+                .map(|(block, along)| lined_up_on_face(block, along))
+                .collect();
+            out.extend(
+                top_band
+                    .finish
+                    .relief()
+                    .and_then(|r| relief_block(r, &caps, &top_look)),
+            );
+            out.extend(caps);
+            for corner in [face.a, face.b] {
+                out.extend(
+                    foot_strip(
+                        plan,
+                        layout,
+                        index,
+                        corner,
+                        ("Finish", &finish_top),
+                        &top_look,
+                    )
+                    .into_iter()
+                    .map(|(block, along)| lined_up_on_face(block, along)),
+                );
+            }
             for (i, (band, low, high)) in bands.into_iter().enumerate() {
                 let layer = band.layer();
                 let look =
                     part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref());
                 let depth = layer.thickness.min(wall.thickness / 2.0);
-                let pieces: Vec<Block> =
-                    skin(face, "Finish", (low, high), (-depth, PROUD), false, &look)
-                        .into_iter()
-                        .map(|block| lined_up_on_face(block, d))
-                        .collect();
+                let pieces: Vec<Block> = skin(
+                    face,
+                    "Finish",
+                    (low, high),
+                    (-depth, PROUD),
+                    false,
+                    ends,
+                    &look,
+                )
+                .into_iter()
+                .map(|block| lined_up_on_face(block, d))
+                .collect();
                 out.extend(
                     band.finish
                         .relief()
@@ -446,6 +629,7 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                         top,
                         tops,
                         (-depth, PROUD),
+                        ends,
                         &look,
                     ));
                 }
@@ -475,7 +659,7 @@ mod tests {
                 finish
             );
         }
-        assert_eq!(Finish::looks().filter(|f| f.is_outside()).count(), 8);
+        assert_eq!(Finish::looks().filter(|f| f.is_outside()).count(), 19);
         assert_eq!(Finish::looks().filter(|f| !f.is_outside()).count(), 8);
     }
 

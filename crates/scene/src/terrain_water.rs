@@ -20,10 +20,13 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
+use axcenity_core::water::ground::{GROUND_SCALE, GROUND_UNKNOWN};
 use axcenity_core::{Instance, InstanceId, TerrainData, Value};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
-use axcenity_render::{DrawItem, Material, MeshSource, Shape, WATER_GRID, Water};
+use axcenity_render::{DrawItem, Material, MeshSource, Shape, WATER_GRID, Water, WaterGround};
 use axcenity_terrain::Placement;
+
+use crate::water_ground::GroundTexture;
 
 /// The water a Terrain draws: its look, and the level it floods to while
 /// its `Water` is on.
@@ -79,6 +82,15 @@ pub(crate) fn water_look(instance: &Instance) -> Water {
         swell_height: number("SwellHeight", defaults.swell_height).max(0.0),
         swell_length: number("SwellLength", defaults.swell_length).max(1.0),
         swell_direction: number("SwellDirection", defaults.swell_direction),
+        turbidity: number("WaterTurbidity", defaults.turbidity).clamp(0.0, 1.0),
+        turbidity_color: instance
+            .property("TurbidityColor")
+            .and_then(Value::as_color3)
+            .map_or(defaults.turbidity_color, |color| {
+                [color.r, color.g, color.b]
+            }),
+        depth_tint: number("DepthTint", defaults.depth_tint).clamp(0.0, 1.0),
+        disturbance: number("Disturbance", defaults.disturbance).clamp(0.0, 1.0),
         // Its flow carries its ripples.
         current: instance
             .property("WaterCurrent")
@@ -354,6 +366,18 @@ impl WaterCache {
 /// flooded (units): it isn't drawn.
 const FLOODED_OVER: f32 = 0.01;
 
+/// How much of the terrain's shore foam its painted water keeps. Painted
+/// water is a river, a stream or a pond, calm by its banks: almost no
+/// foam, a dark wet band and clear shallows (2026-12-25; a sea is the
+/// flood or a WaterVolume, which keep theirs). A white rim all round a
+/// river read as surf.
+const PAINTED_FOAM: f32 = 0.12;
+
+/// How far over a flood's level painted water may be and still meet it
+/// as one surface where they touch (units): a river coming down to a lake.
+/// Higher, it ends at its own edge, as a pond above the sea does.
+const FLOOD_JOIN: f32 = 0.5;
+
 /// Adds the terrain's water to `items`: the flood over each chunk whose
 /// ground dips below its level, and the painted water that shows.
 pub(crate) fn draw(
@@ -397,7 +421,13 @@ pub(crate) fn draw(
                 // the waves fade alike.
                 let transform =
                     Mat4::from_scale_rotation_translation(scale, Quat::IDENTITY, middle(0.0));
-                items.push(water_item(water, Shape::Mesh(mesh), transform));
+                let ground = mesh.ground.clone();
+                let mut item = water_item(water, Shape::Mesh(mesh), transform);
+                item.material.water_ground = ground;
+                if let Some(look) = &mut item.material.water {
+                    look.foam *= PAINTED_FOAM;
+                }
+                items.push(item);
             }
         }
     }
@@ -457,6 +487,16 @@ pub(crate) struct PaintedWater {
     uvs: Vec<[f32; 2]>,
     tangents: Vec<[f32; 4]>,
     indices: Vec<u32>,
+    /// How deep the water is at each of the chunk's sample corners
+    /// ([`GroundMap::texels`](axcenity_core::water::GroundMap::texels)'
+    /// way: rows along X, 0 where the ground is at or over it), and how
+    /// many corners across and along. Its waves calm by it at the bank,
+    /// as a WaterVolume's do by its ground map: by what the screen shows,
+    /// a corner the bank hid read as deep, so its waves lifted it up
+    /// through the bank in white wedges (2026-12-25). One texel a sample
+    /// corner, centred on it, so read between them it slopes as the mesh
+    /// does.
+    ground: Option<WaterGround>,
 }
 
 impl PaintedWater {
@@ -488,21 +528,48 @@ impl PaintedWater {
             }
             Some(level)
         };
-        // At sample corner (gx, gz), average the water levels of up to 4
-        // adjacent painted cells so differing stroke levels join smoothly, and
-        // compute an edge mask (0.0 at exposed unpainted borders, 1.0 inside or
-        // where terrain rises to meet the water).
-        let corner_info = |gx: usize, gz: usize, fallback_level: f32| -> (f32, f32) {
-            let mut sum = 0.0f32;
-            let mut count = 0u32;
-            for dz in [-1isize, 0] {
-                for dx in [-1isize, 0] {
-                    if let Some(lvl) = cell_water(gx as isize + dx, gz as isize + dz) {
-                        sum += lvl;
-                        count += 1;
-                    }
-                }
+        // Whether the flood stands over cell (`cx`, `cz`): it's drawn there.
+        let flooded = |cx: isize, cz: isize| -> bool {
+            let Some(flood) = flood else {
+                return false;
+            };
+            if cx < 0 || cz < 0 || (cx as usize) >= max_cell_x || (cz as usize) >= max_cell_z {
+                return false;
             }
+            let (x, z) = (cx as usize, cz as usize);
+            [(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)]
+                .iter()
+                .any(|&(x, z)| ground(x, z) < flood)
+        };
+        // The levels round sample corner (gx, gz), summed, and how many: its
+        // up to 4 painted cells', so differing stroke levels join smoothly.
+        // Where painted water comes down to the flood (a river reaching a
+        // lake), the flooded cells beside it count at the flood's level, so
+        // the two meet as one surface rather than the painted edge fading
+        // out over the flood in a seam.
+        let corner_levels = |gx: usize, gz: usize| -> (f32, u32) {
+            let around = [(-1isize, -1isize), (0, -1), (-1, 0), (0, 0)]
+                .map(|(dx, dz)| (gx as isize + dx, gz as isize + dz));
+            let painted = around.map(|(cx, cz)| cell_water(cx, cz));
+            let joins = flood.is_some_and(|flood| {
+                painted
+                    .iter()
+                    .flatten()
+                    .any(|&level| level <= flood + FLOOD_JOIN)
+            });
+            around
+                .iter()
+                .zip(painted)
+                .filter_map(|(&(cx, cz), level)| {
+                    level.or_else(|| (joins && flooded(cx, cz)).then_some(flood?))
+                })
+                .fold((0.0, 0), |(sum, count), level| (sum + level, count + 1))
+        };
+        // At sample corner (gx, gz), the averaged level and an edge mask (0.0
+        // at exposed unpainted borders, 1.0 inside or where terrain rises to
+        // meet the water).
+        let corner_info = |gx: usize, gz: usize, fallback_level: f32| -> (f32, f32) {
+            let (sum, count) = corner_levels(gx, gz);
             let avg_level = if count > 0 {
                 sum / count as f32
             } else {
@@ -529,7 +596,23 @@ impl PaintedWater {
             uvs: Vec::new(),
             tangents: Vec::new(),
             indices: Vec::new(),
+            ground: None,
         };
+        let mut depths = Vec::with_capacity((cells_x + 1) * (cells_z + 1));
+        // A shared corner is read from the same cells on both chunks, so
+        // their maps agree along the line between them.
+        for gz in rect.z0..=rect.z0 + cells_z {
+            for gx in rect.x0..=rect.x0 + cells_x {
+                let (sum, count) = corner_levels(gx, gz);
+                let depth = if count == 0 {
+                    0.0
+                } else {
+                    (sum / count as f32 - ground(gx, gz)).max(0.0)
+                };
+                let kept = (1.0 - (-depth / GROUND_SCALE).exp()) * 255.0;
+                depths.push(kept.round().clamp(0.0, f32::from(GROUND_UNKNOWN - 1)) as u8);
+            }
+        }
         for z in rect.z0..rect.z0 + cells_z {
             for x in rect.x0..rect.x0 + cells_x {
                 let Some(level) = data.water_at(x, z) else {
@@ -592,6 +675,17 @@ impl PaintedWater {
         let mut hasher = DefaultHasher::new();
         ("terrain painted water", id, cx, cz).hash(&mut hasher);
         mesh.key = hasher.finish();
+        let mut hasher = DefaultHasher::new();
+        ("terrain painted water ground", mesh.key, built).hash(&mut hasher);
+        let corners = ((cells_x + 1) as u32, (cells_z + 1) as u32);
+        let texture = GroundTexture::new(hasher.finish(), corners, &depths);
+        let cell = placement.cell_size(data);
+        let first = placement.sample_point(data, rect.x0, rect.z0);
+        mesh.ground = Some(WaterGround {
+            texture: Arc::new(texture),
+            min: [first.x - cell.x * 0.5, first.z - cell.y * 0.5],
+            size: [corners.0 as f32 * cell.x, corners.1 as f32 * cell.y],
+        });
         Some(mesh)
     }
 }

@@ -12,6 +12,7 @@ use axcenity_locale::tr;
 
 use super::*;
 use crate::gizmo::Pose;
+use crate::history::PropertyEdit;
 use crate::snapping::{self, Obb};
 use crate::widgets::Tip;
 
@@ -86,6 +87,10 @@ pub(in crate::app) fn label(piece: &str) -> &'static str {
         "CrossingSignal" => "Crossing signal, gate up",
         "CrossingSignalGateDown" => "Crossing signal, gate down",
         "RelayBungalow" => "Relay bungalow",
+        "StreetLightCobraHead" => "Cobra-head streetlight",
+        "StreetLightCobraHeadPlate" => "Cobra-head streetlight on a base plate",
+        "StreetLightHighMast" => "High mast",
+        "StreetLightLantern" => "Lantern streetlight",
         _ => "Street piece",
     }
 }
@@ -239,6 +244,9 @@ impl EditorApp {
             .and_then(|id| fixture_of(&self.world, id))
             .and_then(|id| Some((id, self.world.get(id).and_then(Standing::of)?)))
             .filter(|(_, standing)| has_lines(&standing.piece) && has_lines(piece));
+        // The pole strung on from the selected one, if any: the new one
+        // goes halfway between the two, splitting the line.
+        let mut split = None;
         let (foot_at, yaw, lines_to) = match after {
             Some((id, standing)) => {
                 let from = foot(&standing).unwrap_or(standing.position.as_dvec3());
@@ -249,15 +257,23 @@ impl EditorApp {
                     .and_then(|to| self.world.get(to).and_then(Standing::of))
                     .and_then(|to| foot(&to));
                 let turn = axcenity_procedural::rotation_from_orientation(standing.orientation);
-                let way = back
-                    .map(|back| (from - back).with_y(0.0))
-                    .and_then(DVec3::try_normalize)
-                    .unwrap_or_else(|| {
-                        (turn.as_dquat() * DVec3::Z)
-                            .with_y(0.0)
-                            .normalize_or(DVec3::Z)
-                    });
-                let mut at = from + way * POLE_SPAN;
+                let next = next_pole(&self.world, id, from);
+                split = next.map(|(next, _)| next);
+                let way = match next {
+                    Some((_, ahead)) => (ahead - from).with_y(0.0).try_normalize(),
+                    None => back
+                        .map(|back| (from - back).with_y(0.0))
+                        .and_then(DVec3::try_normalize),
+                }
+                .unwrap_or_else(|| {
+                    (turn.as_dquat() * DVec3::Z)
+                        .with_y(0.0)
+                        .normalize_or(DVec3::Z)
+                });
+                let mut at = match next {
+                    Some((_, ahead)) => (from + ahead) / 2.0,
+                    None => from + way * POLE_SPAN,
+                };
                 if let Some(ground) = ground_under(&self.world, at) {
                     at.y = ground.into();
                 }
@@ -309,13 +325,135 @@ impl EditorApp {
         let name = tree::unique_name(&self.world, parent, label(piece));
         self.world.set_name(id, &name).expect("just created");
         let end = self.world.get(parent).map_or(0, |p| p.children().len());
-        if self.place(
-            id,
-            Some(Place { parent, index: end }),
-            format!("Insert {name}"),
-        ) {
-            self.select_from_viewport(Some(id));
+        let place = Some(Place { parent, index: end });
+        if let Err(err) = history::put(&mut self.world, id, place) {
+            self.output.error(format!("Could not do that: {err}"));
+            let _ = self.world.destroy(id);
+            return;
         }
+        let moves = vec![Move {
+            id,
+            before: None,
+            after: place,
+        }];
+        let rejoined = split
+            .into_iter()
+            .filter_map(|next| restring(&mut self.world, next, Some(id)));
+        let properties = rejoined.collect();
+        self.history.record_tree_and_properties(
+            &mut self.world,
+            format!("Insert {name}"),
+            moves,
+            properties,
+        );
+        self.select_from_viewport(Some(id));
         self.generate_frame();
     }
+
+    /// Deletes the pole `id` standing on its own (not one of a road's,
+    /// which restrings itself) as one step, joining the pole strung on
+    /// from it to the one it was strung from when that span isn't too
+    /// long (`road_poles::LONGEST_SPAN`). False, with nothing done, when
+    /// `id` isn't such a pole or no pole is strung on from it.
+    pub(in crate::app) fn delete_rejoining_poles(&mut self, id: InstanceId, name: &str) -> bool {
+        let Some(instance) = self.world.get(id) else {
+            return false;
+        };
+        let in_road = instance
+            .parent()
+            .and_then(|parent| self.world.get(parent))
+            .is_some_and(|parent| parent.class() == ClassName::TerrainPath);
+        let Some(standing) = Standing::of(instance).filter(|s| has_lines(&s.piece)) else {
+            return false;
+        };
+        if in_road {
+            return false;
+        }
+        let from = foot(&standing).unwrap_or(standing.position.as_dvec3());
+        let Some((next, ahead)) = next_pole(&self.world, id, from) else {
+            return false;
+        };
+        let back = standing.lines_to.filter(|&to| {
+            self.world
+                .get(to)
+                .and_then(Standing::of)
+                .and_then(|to| foot(&to))
+                .is_some_and(|behind| {
+                    (ahead - behind).with_y(0.0).length()
+                        <= POLE_SPAN * axcenity_procedural::road_poles::LONGEST_SPAN
+                })
+        });
+        let before = history::place_of(&self.world, id);
+        if let Err(err) = history::put(&mut self.world, id, None) {
+            self.output.error(format!("Could not do that: {err}"));
+            return true;
+        }
+        let moves = vec![Move {
+            id,
+            before,
+            after: None,
+        }];
+        let properties = restring(&mut self.world, next, back).into_iter().collect();
+        self.history.record_tree_and_properties(
+            &mut self.world,
+            format!("Delete {name}"),
+            moves,
+            properties,
+        );
+        self.forget_selection_outside_tree();
+        true
+    }
+}
+
+/// The road setting that turns an older road's poles (drawn as part of
+/// it) into separate poles that can be moved one by one.
+const SEPARATE: &str = "UtilityPolesSeparate";
+
+/// `edit` of `id`, also making an older road's poles separate when it
+/// changes how they're set up: the first edit of a road's poles switches
+/// them over, as the Properties panel's Make poles separate does.
+pub(in crate::app) fn separate_poles_on_edit(world: &World, id: InstanceId, edit: Edit) -> Edit {
+    let Edit::Property(name @ ("UtilityPoles" | "UtilityPoleSides" | "UtilityPoleSpacing"), value) =
+        &edit
+    else {
+        return edit;
+    };
+    let older = world.get(id).is_some_and(|road| {
+        road.class() == ClassName::TerrainPath
+            && road.property(SEPARATE) == Some(&Value::Bool(false))
+    });
+    if !older {
+        return edit;
+    }
+    Edit::Properties {
+        label: "Change utility poles",
+        values: vec![(name, value.clone()), (SEPARATE, Value::Bool(true))],
+        whole: false,
+    }
+}
+
+/// The pole strung on from the pole `id` (whose foot is at `from`): the
+/// nearest one whose lines run to it, and its foot.
+fn next_pole(world: &World, id: InstanceId, from: DVec3) -> Option<(InstanceId, DVec3)> {
+    world
+        .descendants(world.workspace())
+        .into_iter()
+        .filter_map(|other| Some((other, Standing::of(world.get(other)?)?)))
+        .filter(|(other, standing)| *other != id && standing.lines_to == Some(id))
+        .filter_map(|(other, standing)| Some((other, foot(&standing)?)))
+        .min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from)))
+}
+
+/// Strings the pole `id`'s lines to `to` instead, done; the change, for
+/// its undo step.
+fn restring(world: &mut World, id: InstanceId, to: Option<InstanceId>) -> Option<PropertyEdit> {
+    let before = world.get(id)?.property("LinesTo")?.clone();
+    let after = Value::Instance(to);
+    world.set_property(id, "LinesTo", after.clone()).ok()?;
+    Some(PropertyEdit {
+        id,
+        field: Field::Property("LinesTo"),
+        before,
+        after,
+    })
 }

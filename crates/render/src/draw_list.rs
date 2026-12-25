@@ -1444,6 +1444,33 @@ impl Clouds {
     pub fn is_moving(&self) -> bool {
         self.is_drawn() && self.wind.is_finite() && (self.wind.x != 0.0 || self.wind.z != 0.0)
     }
+
+    /// These clouds while rain or snow falls `falling` hard (0 to 1): they
+    /// close up to an overcast as it falls harder, and thicken to at least
+    /// [`Clouds::FALLING_DENSITY`] times it, so the sun hardly gets through
+    /// and the light is the sky's, soft and from all round. Until
+    /// 2026-12-25 the rain fell from whatever clouds the world had: in
+    /// Paul's Overgrown Street (Cover 0.8, Density 0.28) the sun lit the
+    /// rainy street in bright patches and a character's shadow side was
+    /// near black. No clouds stay none (the world chose a clear sky).
+    pub fn under_falling(self, falling: f32) -> Self {
+        let falling = if falling.is_finite() {
+            falling.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if falling <= 0.0 || !self.is_drawn() {
+            return self;
+        }
+        Self {
+            cover: self.cover + (1.0 - self.cover.min(1.0)) * falling,
+            density: self.density.max(Self::FALLING_DENSITY * falling),
+            ..self
+        }
+    }
+
+    /// The least density of clouds rain or snow falls from, hardest.
+    pub const FALLING_DENSITY: f32 = 0.7;
 }
 
 impl Default for Clouds {
@@ -2242,6 +2269,43 @@ pub struct Light {
     /// the camera do, as the graphics settings allow. A spot light's
     /// shadows are its cone's.
     pub point_shadows: Option<PointShadows>,
+    /// Which surfaces show its highlight: [`Highlights::Everywhere`], as a
+    /// real lamp, unless a studio splits a face's light from the eyes'
+    /// catchlight.
+    pub highlights: Highlights,
+}
+
+/// Which surfaces show a lamp's highlight. A portrait's big softbox lights
+/// the face well but shows in each eye as a big square; a photographer
+/// gives the eyes a small round catchlight of their own. So the softbox can
+/// keep out of mirror-like surfaces, and a small lamp can light nothing but
+/// a highlight on them. Mirror-like is roughness below about 0.2
+/// (`MIRROR_ROUGHNESS` in lighting.wgsl): an eye (0.08), polished stone or
+/// glass, not skin, cloth or hair (0.45 and up). Only surfaces see the
+/// difference: fog, bounced light and the path tracer take the lamp as it
+/// is, or not at all for [`Highlights::MirrorsOnly`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Highlights {
+    /// On every surface, as a real lamp's.
+    #[default]
+    Everywhere,
+    /// Not on mirror-like surfaces: it lights them as it did, without its
+    /// reflection, and shines on rougher ones as before.
+    NotOnMirrors,
+    /// Only its reflection in mirror-like surfaces, and no other light: a
+    /// catchlight.
+    MirrorsOnly,
+}
+
+impl Highlights {
+    /// How lighting.wgsl reads it (`Light.shadow.w`).
+    pub(crate) fn code(self) -> f32 {
+        match self {
+            Highlights::Everywhere => 0.0,
+            Highlights::NotOnMirrors => 1.0,
+            Highlights::MirrorsOnly => 2.0,
+        }
+    }
 }
 
 /// The rectangle a rect light shines from, like a window or a softbox.
@@ -2272,8 +2336,13 @@ pub struct Cone {
     /// The way the beam points. Doesn't need to be normalized.
     pub direction: Vec3,
     /// The full width of the beam, in degrees, from 1 to 179. The edge
-    /// fades over the outer fifth of it.
+    /// fades over the outer `softness` of it.
     pub angle_degrees: f32,
+    /// How much of the beam's half angle, from its edge in, it fades over:
+    /// 0 a hard edge, 1 fading all the way from its middle. A SpotLight's
+    /// `ConeSoftness`; 0.2 (the outer fifth) is how every beam faded before
+    /// there was a choice. The inner edge is the editor's inner cone.
+    pub softness: f32,
     /// `Some` if the beam casts shadows (a SpotLight's `Shadows`). Only the
     /// nearest few to the camera do, as the graphics settings allow.
     pub shadows: Option<SpotShadows>,
@@ -2916,6 +2985,15 @@ pub trait TextureSource: Send + Sync {
     /// must still work.
     fn bc7_levels(&self) -> &[Vec<u8>] {
         &[]
+    }
+    /// The `level`th of [`bc7_levels`](Self::bc7_levels) decoded to RGBA
+    /// like [`rgba`](Self::rgba), and not kept: the renderer reads a leaf
+    /// cut-out's levels with it, on a thread of its own, to keep its
+    /// coverage as it's drawn smaller (`renderer/cut_out_levels.rs`).
+    /// `None` (the default) when it can't, and the renderer works the levels
+    /// out from [`rgba`](Self::rgba) instead.
+    fn bc7_level_rgba(&self, _level: usize) -> Option<Vec<u8>> {
+        None
     }
     /// A normal map's mip levels made ahead in BC5 blocks, red and green
     /// only, like [`bc7_levels`](Self::bc7_levels) otherwise. Blue is
@@ -3815,6 +3893,35 @@ pub struct TerrainLayers {
     /// is, and the place (ground, damp height, seed, what's under the
     /// paint) from the first. Empty for none, as on a terrain.
     pub aging: Vec<Aging>,
+    /// How far each of the terrain's samples is from its water, for its
+    /// layers' [`TerrainLayer::shore_wetness`]; `None` when no layer uses
+    /// it or the terrain has no water.
+    pub shore: Option<Arc<ShoreField>>,
+}
+
+/// How each sample of a terrain lies against the terrain's nearest water
+/// (its flood and painted water): its ground's height above that water's
+/// surface (below 0 under it) and how far off the water is across the
+/// ground, both in units. Samples with no water within `reach` are
+/// [`ShoreField::DRY`] above it and `reach` off.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShoreField {
+    /// Changes whenever anything here does.
+    pub key: u64,
+    pub samples_x: u32,
+    pub samples_z: u32,
+    /// The world X and Z of sample (0, 0), and units between samples.
+    pub origin: [f32; 2],
+    pub cell: [f32; 2],
+    /// How far across the ground water is looked for, in units.
+    pub reach: f32,
+    /// Row by row (X fastest): height above the water, units to it.
+    pub samples: Vec<[f32; 2]>,
+}
+
+impl ShoreField {
+    /// The height above water of a sample with none within reach.
+    pub const DRY: f32 = 1.0e4;
 }
 
 /// How a terrain is shown: shaded, or one of the editor's views of it.
@@ -3859,6 +3966,13 @@ pub struct TerrainLayer {
     /// 0 to 1: how much its colour, saturation and roughness drift in
     /// patches tens of units across, so a field isn't one flat tone (RP4).
     pub macro_variation: f32,
+    /// Units above the nearest water ([`TerrainLayers::shore`]) the ground
+    /// stays damp: darker toward the top of the band, then glossy wet mud
+    /// at the waterline, with an uneven edge. 0 keeps it dry.
+    pub shore_wetness: f32,
+    /// An sRGB tint it takes under that water (algae, silt), more with
+    /// depth; white leaves it as it is.
+    pub submerged_color: [f32; 3],
     /// 0 to 1: how sharply its height map decides where it meets others.
     pub height_blend: f32,
     /// Units its height map's darkest point sits below its lightest,
