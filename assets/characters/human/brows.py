@@ -83,7 +83,7 @@ HAIR_LIGHT, HAIR_DARK = 1.3, 0.75
 #: inner end, the shape that kept the smiles worried, where his brows are
 #: one thickness from the inner end to the arch and thin out gradually.
 #: Version 4.
-THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 1.08, 1.0, 0.22, 0.62, 0.4
+THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 1.08, 1.15, 0.22, 0.62, 0.4
 #: Each column of the painting stretched or squeezed by at most this
 #: much toward that thickness (stretched further, the tail's hairs read as
 #: smears).
@@ -95,7 +95,7 @@ KEEP_LEAST, KEEP_MOST = 0.6, 1.5
 #: Paul asked for fuller, less patchy brows, 2026-12-24 04:59Z) and faded
 #: in over this share of the brow at the inner end, so the inner end is
 #: soft instead of a blunt dark edge.
-SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.9, 0.18
+SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.85, 0.08
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin

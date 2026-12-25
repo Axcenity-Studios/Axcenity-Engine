@@ -91,6 +91,11 @@ MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: their edges showed as a thin pale line along the lower lip in Excited
 #: and Laughing (the coordinator, 2026-12-25), where Paul's show none.
 LOWER = 0.0027
+#: The lower teeth from this far out (metres, over as far again) kept
+#: this share of their height from their roots: the far side's back teeth
+#: stood up inside the open mouth in three-quarter view as a dark broken
+#: lump (the coordinator, 2026-12-25).
+LOWER_BACK_FROM, LOWER_BACK_KEPT = 0.011, 0.2
 #: How far the whole upper set then goes down (metres).
 DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
@@ -156,6 +161,10 @@ NARROWER = 0.72
 WIDTH_KEPT = 0.76
 #: The two middle upper teeth's (they stood out as wide flat blocks).
 MIDDLE_WIDTH_KEPT = 0.68
+#: The side upper teeth's, reached over `SIDE_NARROWER_FROM` to twice
+#: that out from the middle (they read as one even band, where Paul's
+#: get narrower toward the corners).
+SIDE_WIDTH_KEPT, SIDE_NARROWER_FROM = 0.64, 0.011
 #: The same for the lower teeth: at 0.93 they stood apart with a dark line
 #: down between each pair when a face bared them.
 LOWER_WIDTH_KEPT = 1.0
@@ -191,7 +200,7 @@ BITE = 0.0012
 #: `MIDDLE_DROP` lower than that. Made longer or shorter: kept only
 #: longer, the side teeth ended in square blocks below the curve, and the
 #: row's edge was a straight line where Paul's curves down in the middle.
-EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0014, 0.016, 0.0
+EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0022, 0.016, 0.0
 #: The curve's middle this far below the middle teeth's own edge (metres):
 #: Paul's open smiles show the upper teeth about half the opening's height.
 EDGE_DOWN = 0.0025
@@ -269,6 +278,9 @@ def narrower(model, teeth, moved, lower):
                 across = xz @ direction
                 kept = LOWER_WIDTH_KEPT if in_set is lower else WIDTH_KEPT
                 inward = 0.0
+                if in_set is not lower:
+                    far = smooth((abs(centres[k, 0]) - SIDE_NARROWER_FROM) / SIDE_NARROWER_FROM)
+                    kept = kept + (SIDE_WIDTH_KEPT - kept) * far
                 if in_set is not lower and abs(centres[k, 0]) < MIDDLE_HALF:
                     # Narrowed about its inner side, so no gap opens
                     # between the two middle teeth.
@@ -303,6 +315,25 @@ def round_edges(model, teeth, moved, lower):
         moved[np.nonzero(at)[0], 1] += lift
         done += 1
     return done
+
+
+def lower_back(model, teeth, moved, lower):
+    """The lower back teeth shortened from their tops toward their roots
+    (`LOWER_BACK_FROM`, `LOWER_BACK_KEPT`), in place on `moved`."""
+    piece = teeth_of(model, teeth)
+    sizes = np.bincount(piece)
+    gums = sizes.argmax()
+    for tooth in np.unique(piece):
+        at = (piece == tooth) & lower
+        if tooth == gums or at.sum() != sizes[tooth]:
+            continue
+        far = smooth((abs(teeth[at, 0].mean()) - LOWER_BACK_FROM) / LOWER_BACK_FROM)
+        if far <= 0.0:
+            continue
+        index = np.nonzero(at)[0]
+        root = moved[index, 1].min()
+        kept = 1.0 - (1.0 - LOWER_BACK_KEPT) * far
+        moved[index, 1] = root + (moved[index, 1] - root) * kept
 
 
 def square_edges(model, teeth, moved, lower):
@@ -561,6 +592,7 @@ def main():
     rounder_crowns(model, teeth, moved, lower)
     rounder_crowns(model, teeth, moved, lower, upper=False)
     moved[lower, 1] -= LOWER
+    lower_back(model, teeth, moved, lower)
     closed = closed_bite(model, teeth, moved, lower)
     square_edges(model, teeth, moved, lower)
     evened_out = even_edges(model, teeth, moved, lower)
