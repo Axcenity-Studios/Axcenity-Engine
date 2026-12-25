@@ -154,7 +154,12 @@ INNER_LASHES, INNER_LASHES_REACH = 0.4, 0.2
 #: The lashes drawn this share of their length from the lid (MakeHuman's
 #: are long separate spikes whose shadows mark the white; Paul's read as a
 #: dense dark line along the lid).
-LASH_LENGTH = 0.6
+LASH_LENGTH = 0.5
+#: The lashes' colour (sRGB share) blended in by this share, and
+#: the share of their opacity they all keep: black and dense, they read as
+#: a heavy painted line round each eye beside Paul's references (the
+#: coordinator, 2026-12-25: lighten the lashes before moving the lids).
+LASH_BROWN, LASH_BROWN_SHARE, LASH_OPACITY = (0.36, 0.26, 0.19), 0.7, 0.65
 #: The lower lashes drawn this share of their length (version 5: as long
 #: as the upper ones, they read as spider legs under the eye; real lower
 #: lashes are about half as long).
@@ -458,6 +463,8 @@ def softer_lower_lashes(model, report, assets):
     inner = across < inner_x + INNER_LASHES_REACH * (outer_x - inner_x)
     only_inner = triangle_mask(uv, triangles[inner], size) & ~triangle_mask(uv, triangles[~inner], size)
     image[..., 3] = np.where(only_inner, image[..., 3] * INNER_LASHES, image[..., 3])
+    image[..., :3] += (np.array(LASH_BROWN) - image[..., :3]) * LASH_BROWN_SHARE
+    image[..., 3] *= LASH_OPACITY
     texture = model.json["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     record = model.json["images"][model.json["textures"][texture]["source"]]
     data = io.BytesIO()

@@ -70,9 +70,9 @@ CUTOFF = 0.5
 #: base's brows have).
 PAINTING, CARDS = "eyebrow004", "eyebrow008"
 #: The painting's colour (sRGB): the Hair model's starting colour.
-COLOUR = (72, 50, 38)
+COLOUR = (100, 70, 50)
 #: The colour's share at a hair's faint edge and at its core.
-HAIR_LIGHT, HAIR_DARK = 1.3, 0.62
+HAIR_LIGHT, HAIR_DARK = 1.3, 0.75
 #: How thick each brow is drawn along its length, as a share of
 #: `THICK` (the painting's thickness over its inner half, the median):
 #: `THICK_START` at the inner end, all of it from `THICK_FULL` of the way
@@ -83,7 +83,7 @@ HAIR_LIGHT, HAIR_DARK = 1.3, 0.62
 #: inner end, the shape that kept the smiles worried, where his brows are
 #: one thickness from the inner end to the arch and thin out gradually.
 #: Version 4.
-THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.95, 1.15, 0.2, 0.62, 0.4
+THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.88, 0.75, 0.3, 0.62, 0.4
 #: Each column of the painting stretched or squeezed by at most this
 #: much toward that thickness (stretched further, the tail's hairs read as
 #: smears).
@@ -95,7 +95,7 @@ KEEP_LEAST, KEEP_MOST = 0.6, 1.5
 #: Paul asked for fuller, less patchy brows, 2026-12-24 04:59Z) and faded
 #: in over this share of the brow at the inner end, so the inner end is
 #: soft instead of a blunt dark edge.
-SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.75, 0.07
+SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.9, 0.18
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
@@ -104,11 +104,11 @@ SEAT = 0.0007
 #: How far the brows' inner ends go up (metres), fading out over how far
 #: along the brow: laid over Paul's neutral face, ours slanted down to the
 #: nose where his are level at the inner end.
-INNER_UP, INNER_FADE = 0.005, 0.028
+INNER_UP, INNER_FADE = 0.003, 0.028
 #: The whole brow up (metres): measured against Paul's Neutral (2026-12-24,
 #: brow above the eye's corners, as a share of the eye's width) ours sat
 #: 1.2 mm lower at the middle and 1.7 mm at the inner end.
-BROW_UP = 0.003
+BROW_UP = 0.0035
 #: The arch lowered (metres), most at `PEAK_AT` of the way from the inner
 #: end to the tail, over `PEAK_WIDTH` of it: beside Paul's references
 #: (2026-12-25) the cards' arch peaked sharply, with the inner half rising
