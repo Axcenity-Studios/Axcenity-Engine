@@ -115,7 +115,7 @@ fn the_door_row_is_in_doors_and_windows_and_the_trim_row_in_finishes() {
     let door = doors_of(&app, plan)[0];
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 900.0));
     let texts = |app: &mut EditorApp, step: Step, salt: &'static str| {
-        let ctx = egui::Context::default();
+        let ctx = crate::theme::test_context();
         let mut shown = Vec::new();
         for _ in 0..3 {
             let input = egui::RawInput {

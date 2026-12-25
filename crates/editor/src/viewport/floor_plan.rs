@@ -75,8 +75,9 @@ const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
 const STRUCTURE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 150, 110);
 const SKYLIGHT_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 210, 255);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
-/// Guides: what a point lined up with (the Move tool's alignment pink).
-const GUIDE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 84, 196);
+/// Guides: what a point lined up with, in the one snap colour every
+/// tool's guides are drawn in (the Move tool's too).
+const GUIDE_COLOR: egui::Color32 = crate::theme::overlay::SNAP;
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
 /// The Floor Plan panel's tools.
