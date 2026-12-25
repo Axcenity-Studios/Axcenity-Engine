@@ -29,7 +29,7 @@
 use axcenity_assets::{Assets, Model, Primitive};
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use axcenity_mesh_edit::profile::{self, Body, Sweep};
-use glam::{DVec2, DVec3, Vec3};
+use glam::{DVec2, DVec3, Vec2, Vec3};
 
 use crate::bikeways;
 use crate::junctions::{self, Cuts, Meeting, Paved, StopLine, corner_gutter, right};
@@ -1027,8 +1027,15 @@ fn junction_pieces(
 ) -> Result<(), String> {
     let mouth = &meeting.mouth;
     let major = &meeting.major;
-    let y = f64::from(meeting.height);
     let top = f64::from(SURFACE_RISE);
+    // At the road's own height nearest each point, which the whole road
+    // is then bent from to the bigger road's slope near it
+    // ([`bend_to_bigger`]), so a corner meets both roads' edges.
+    let own_line: Vec<Vec3> = line.iter().map(|p| p.as_vec3()).collect();
+    let height = |at: DVec2| -> f64 {
+        crate::elevation::nearest_on(&own_line, at.as_vec2())
+            .map_or(f64::from(meeting.height), |(_, y, ..)| f64::from(y))
+    };
     let gutter = corner_gutter(path, major);
     let curbed = path.curbs && major.curbs;
     for &(side, corner) in &mouth.corners {
@@ -1039,7 +1046,7 @@ fn junction_pieces(
         // The surface between the two roads' surfaces and the arc.
         let inner = surface_corner(mouth.out, side, &corner, gutter);
         let arc = corner.arc(gutter, 1.0);
-        let body = corner_fill(inner, &arc, y + top, y - BURY);
+        let body = corner_fill(inner, &arc, |at| height(at) + top, |at| height(at) - BURY);
         put(pieces, "Corners", body, || solid_piece(path, "Corners"));
         if curbed {
             // Round the arc with the block (the arc's middle) on the right.
@@ -1048,7 +1055,10 @@ fn junction_pieces(
             if right(ahead).dot(corner.center - round[0]) < 0.0 {
                 round.reverse();
             }
-            let round = level(&round, y);
+            let round: Vec<DVec3> = round
+                .iter()
+                .map(|&p| DVec3::new(p.x, height(p), p.y))
+                .collect();
             let curb_top = top + f64::from(path.curb_height);
             let curb = curb_profile(path, 0.0, gutter);
             let how = Sweep {
@@ -1353,21 +1363,50 @@ fn triangle(body: &mut Body, p: [DVec3; 3], normal: DVec3, uv: impl Fn(DVec3) ->
     body.indices.extend([base, base + 1, base + 2]);
 }
 
-/// A flat fan from `inner` (where the two roads' surfaces' edges meet)
-/// across to `arc`, its top at `top`, with a skirt down to `bottom` round
-/// the arc; each wedge collides as its own piece.
-fn corner_fill(inner: DVec2, arc: &[DVec2], top: f64, bottom: f64) -> Body {
+/// Units deep each strip of a junction corner's surface is, out from where
+/// the two roads' edges meet ([`corner_fill`]).
+const CORNER_STRIP: f64 = 1.0;
+
+/// The upward normal of a triangle's corners, whichever way round they are.
+fn up(corners: [DVec3; 3]) -> DVec3 {
+    let normal = (corners[1] - corners[0])
+        .cross(corners[2] - corners[0])
+        .normalize_or(DVec3::Y);
+    if normal.y < 0.0 { -normal } else { normal }
+}
+
+/// A fan from `inner` (where the two roads' surfaces' edges meet) across
+/// to `arc`, its top at `top` (the height at a point, X and Z), with a
+/// skirt down to `bottom` round the arc; each wedge collides as its own
+/// piece.
+fn corner_fill(
+    inner: DVec2,
+    arc: &[DVec2],
+    top: impl Fn(DVec2) -> f64,
+    bottom: impl Fn(DVec2) -> f64,
+) -> Body {
     let mut body = Body::default();
-    let at = |p: DVec2, y: f64| DVec3::new(p.x, y, p.y);
+    let at = |p: DVec2, y: &dyn Fn(DVec2) -> f64| DVec3::new(p.x, y(p), p.y);
     let ground = |q: DVec3| [(q.x / TILE) as f32, (q.z / TILE) as f32];
     for pair in arc.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        triangle(
-            &mut body,
-            [at(inner, top), at(a, top), at(b, top)],
-            DVec3::Y,
-            ground,
-        );
+        // In strips about a unit deep out from `inner`, so its top follows
+        // `top` where that bends (a long wedge laid flat between its
+        // corners stood up to 0.15 under the ground Apply bent to the
+        // roads' slope beside it).
+        let reach = inner.distance(a).max(inner.distance(b));
+        let strips = (reach / CORNER_STRIP).ceil().max(1.0) as usize;
+        let along = |p: DVec2, k: usize| inner + (p - inner) * (k as f64 / strips as f64);
+        for k in 1..=strips {
+            let (a0, b0, a1, b1) = (along(a, k - 1), along(b, k - 1), along(a, k), along(b, k));
+            let mut faces = vec![[at(a0, &top), at(a1, &top), at(b1, &top)]];
+            if k > 1 {
+                faces.push([at(a0, &top), at(b1, &top), at(b0, &top)]);
+            }
+            for face in faces {
+                triangle(&mut body, face, up(face), ground);
+            }
+        }
         // The skirt under the arc's edge, facing away from `inner`.
         let mut out = right(b - a).normalize_or_zero();
         if out.dot((a + b) / 2.0 - inner) < 0.0 {
@@ -1377,13 +1416,13 @@ fn corner_fill(inner: DVec2, arc: &[DVec2], top: f64, bottom: f64) -> Body {
         let side = |q: DVec3| [(q.x + q.z) as f32 / TILE as f32, q.y as f32 / TILE as f32];
         triangle(
             &mut body,
-            [at(a, top), at(b, top), at(b, bottom)],
+            [at(a, &top), at(b, &top), at(b, &bottom)],
             normal,
             side,
         );
         triangle(
             &mut body,
-            [at(a, top), at(b, bottom), at(a, bottom)],
+            [at(a, &top), at(b, &bottom), at(a, &bottom)],
             normal,
             side,
         );
@@ -1391,7 +1430,7 @@ fn corner_fill(inner: DVec2, arc: &[DVec2], top: f64, bottom: f64) -> Body {
             [inner, a, b]
                 .into_iter()
                 .flat_map(|p| {
-                    let (t, d) = (at(p, top), at(p, bottom));
+                    let (t, d) = (at(p, &top), at(p, &bottom));
                     [
                         [t.x as f32, t.y as f32, t.z as f32],
                         [d.x as f32, d.y as f32, d.z as f32],
@@ -1611,6 +1650,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     };
     let (mut results, mut models) = (Vec::new(), Vec::new());
     let marks = (path.surface != Surface::Planks).then(|| LineIndex::new(&line));
+    let bigger = (!meetings.is_empty()).then(|| Bend::new(world, id, &line, &meetings));
     let crown = Crown::of(&path, &line, &cuts.under);
     for mut piece in pieces.into_iter().flat_map(|piece| chunks(piece, &line)) {
         let mut look = material_look(piece.material, piece.color);
@@ -1630,6 +1670,9 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         // surface's edge.
         if let Some(crown) = &crown {
             crown.lay(piece.name, &mut piece.body);
+        }
+        if let Some(bend) = &bigger {
+            bend.lay(&mut piece.body);
         }
         let mut primitive = Primitive::new(
             piece.body.positions,
@@ -1749,6 +1792,86 @@ fn seen_from_above(p: DVec3) -> DVec2 {
 /// Where water gathers on the road `path` at each of `positions` (world
 /// units), for rain's puddles: red how low it lies ([`lowness`]), green how
 /// worn it is by wheels, blue and alpha 0.
+/// What bends a road where it comes out of bigger roads to their slope
+/// ([`PavedBeside::grade`](crate::paths::PavedBeside::grade)): them, its
+/// own line, and its mouths.
+struct Bend {
+    beside: crate::paths::PavedBeside,
+    line: Vec<Vec3>,
+    /// Each mouth's middle and how far from it the bending reaches.
+    mouths: Vec<(Vec2, f32)>,
+}
+
+impl Bend {
+    /// For the road `id` along `line`, coming out of bigger roads at
+    /// `meetings`.
+    fn new(world: &World, id: InstanceId, line: &[DVec3], meetings: &[Meeting]) -> Bend {
+        let beside = junctions::paved_beside(world, id);
+        let line: Vec<Vec3> = line.iter().map(|p| p.as_vec3()).collect();
+        let mouths = meetings
+            .iter()
+            .map(|meeting| {
+                // Past the bigger road's reach along its edge, with room
+                // for a long corner and this road's width.
+                let reach = meeting.major.span() + junctions::BLEND;
+                (meeting.mouth.point.as_vec2(), reach * 3.0)
+            })
+            .collect();
+        Bend {
+            beside,
+            line,
+            mouths,
+        }
+    }
+
+    /// Units to raise the road at `at` (X, Z).
+    fn rise(&self, at: Vec2) -> f32 {
+        if !self
+            .mouths
+            .iter()
+            .any(|&(mouth, reach)| mouth.distance(at) < reach)
+        {
+            return 0.0;
+        }
+        let Some((_, y, segment, t)) = crate::elevation::nearest_on(&self.line, at) else {
+            return 0.0;
+        };
+        let (a, b) = (
+            self.line[segment],
+            self.line[(segment + 1).min(self.line.len() - 1)],
+        );
+        let on_line = Vec2::new(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+        self.beside.grade(at, on_line, y)
+    }
+
+    /// Bends `body`: its corners and its collision pieces' rise, and its
+    /// upward faces tip with the slope.
+    fn lay(&self, body: &mut Body) {
+        const STEP: f32 = 0.25;
+        for (position, normal) in body.positions.iter_mut().zip(&mut body.normals) {
+            let at = Vec2::new(position[0], position[2]);
+            let rise = self.rise(at);
+            if rise == 0.0 && self.rise(at + Vec2::X * STEP) == 0.0 {
+                continue;
+            }
+            position[1] += rise;
+            if normal[1] > 0.5 {
+                let slope = Vec2::new(
+                    self.rise(at + Vec2::X * STEP) - self.rise(at - Vec2::X * STEP),
+                    self.rise(at + Vec2::Y * STEP) - self.rise(at - Vec2::Y * STEP),
+                ) / (2.0 * STEP);
+                let n = Vec3::from(*normal) - Vec3::new(slope.x, 0.0, slope.y) * normal[1];
+                *normal = n.normalize_or(Vec3::Y).to_array();
+            }
+        }
+        for piece in &mut body.pieces {
+            for corner in piece.iter_mut() {
+                corner[1] += self.rise(Vec2::new(corner[0], corner[2]));
+            }
+        }
+    }
+}
+
 fn lowness_marks(path: &PathSettings, index: &LineIndex, positions: &[[f32; 3]]) -> Vec<[f32; 4]> {
     positions
         .iter()
