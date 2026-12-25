@@ -27,6 +27,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Levels, `LevelService`, the Levels panel | [project/levels.md](project/levels.md) |
 | Cutscene sequences, the Sequence Instance, the Sequencer tab, camera cut transitions, what a sequence can key, environment presets (the sky and weather under one name), the Environment track and `Lighting:TransitionToPreset` | [project/sequences.md](project/sequences.md) |
 | Render Movie: a sequence drawn to a video file or a PNG sequence (the window, the job, `ffmpeg`, `--render-movie`) | [editor/movie.md](editor/movie.md) |
+| 360° panoramas: the scene round the editor's camera as one equirectangular JPEG or PNG with photo sphere tags | [editor/panorama.md](editor/panorama.md) |
 | Platforms or file access | [architecture/portability.md](architecture/portability.md) |
 | The user-facing system requirements (supported systems, minimum and recommended processor, memory, graphics, network, storage) | [../documentation/reference/system-requirements.md](../documentation/reference/system-requirements.md) |
 | Build speed, test commands, or nextest settings | [development.md](development.md) |
@@ -123,6 +124,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The cohesion pass (brief of 2026-11-12): audit of the editor's design system, documents and saving, scripting IRs, previews, physics, Collaborate security and game branding, phases CP1–CP9 | [research/cohesion-pass.md](research/cohesion-pass.md) |
 | The MCP server for AI clients (`axcenity-editor --mcp`, its tools, connecting Claude Code, Cursor or Codex) | [editor/mcp.md](editor/mcp.md) |
 | The Assistant panel: chatting with Claude, GPT, Gemini, Ollama, LM Studio or any OpenAI-compatible model in the editor, keys, tool sets, Allow cards | [editor/assistant.md](editor/assistant.md) |
+| Voices (optional): Settings ▸ Voices installing Qwen3 and ZONOS3 from Hugging Face, characters' voices, Speak a line out loud and saved voice lines | [editor/voices.md](editor/voices.md) |
 | Setting up an AI assistant with a project (user guide: `--mcp --check`, client configs, profiles, local models, troubleshooting) | [mcp/README.md](mcp/README.md) |
 | MCP measurements: definition tokens, result sizes, workflows, latency, S10k, small local models, the confusing-tool review | [mcp/benchmarks.md](mcp/benchmarks.md) |
 | In-game UI, the string table and languages | [ui.md](ui.md) |

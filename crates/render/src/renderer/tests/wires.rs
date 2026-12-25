@@ -112,8 +112,12 @@ fn scene(distance: f32, marked: bool) -> DrawList {
 /// Each column's light over the rows the wire crosses, the frames' last 8
 /// of 24 averaged (TAA's settled picture). One renderer draws every scene
 /// of the test: a software GPU builds a renderer's pipelines for minutes,
-/// gigabytes at a time.
+/// gigabytes at a time. So each scene starts as a camera cut does
+/// (`forget_history`): otherwise TAA settles it from the scene before, and
+/// the near plain wire, settling from the far one's dark frame, came out
+/// 3% darker than the near marked one, settling from the near plain one's.
 fn columns(renderer: &mut TextureRenderer, list: &DrawList, name: &str) -> Vec<f32> {
+    renderer.forget_history();
     let mut light = vec![0.0; SIZE as usize];
     for frame in 0..24 {
         renderer.render(list).unwrap();

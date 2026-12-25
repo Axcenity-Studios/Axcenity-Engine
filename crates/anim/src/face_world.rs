@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use axcenity_assets::{Assets, Model};
+use axcenity_assets::{Assets, LipSync, Model};
 use axcenity_core::face::{FACE_CONTROLS, FaceLayer, FaceState};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use glam::{Mat4, Vec3};
@@ -15,7 +15,7 @@ use crate::face_play::{
     BlinkSettings, FaceDetail, FaceLayers, FaceMotion, LayerValues, Procedural,
     advance_expressions, approach,
 };
-use crate::lip_sync::{CompiledVisemes, LipTiming, find_viseme_map, viseme_weights};
+use crate::lip_sync::{CompiledVisemes, LipStyle, LipTiming, find_viseme_map};
 use crate::ragdoll::{placement_with, to_vec3};
 use crate::retarget::{HumanBone, HumanoidMap};
 
@@ -96,6 +96,7 @@ pub(crate) fn face_layers(
     let timing = LipTiming {
         smoothing: number("LipSyncSmoothing", 0.06),
         anticipation: number("LipSyncAnticipation", 0.04),
+        style: LipStyle::from_name(&text("LipSyncStyle")),
     };
     let map_name = instance
         .property("VisemeMap")
@@ -169,6 +170,7 @@ pub(crate) fn face_layers(
     }
     let mut unknown = Vec::new();
     let expression = advance_expressions(state, &expressions, dt, &mut unknown);
+    keep_expression_spread(&mut dialogue, &expression);
     for missing in unknown {
         problems.push(format!(
             "The FaceControls `{name}` was given the expression `{missing}`, which isn't built in or a `*.expression.json` file in assets/faces/expressions, so it's skipped."
@@ -216,6 +218,13 @@ fn advance_lip_sync(
     let Some(play) = state.lip_sync.as_mut() else {
         return LayerValues::empty();
     };
+    // A script's typed line is made here, the first time, on every machine.
+    if play.path.starts_with(crate::speech::SAY_PREFIX)
+        && assets.lip_sync(&play.path).is_err()
+        && let Some(line) = crate::speech::said_line(&play.path)
+    {
+        assets.insert_lip_sync(&play.path, line);
+    }
     let clip = match assets.lip_sync(&play.path) {
         Ok(clip) => clip,
         Err(why) => {
@@ -261,8 +270,76 @@ fn advance_lip_sync(
     for problem in map_problems {
         problems.push(format!("The viseme map `{map_name}`: {problem}."));
     }
-    let weights = viseme_weights(&clip, play.time, timing);
-    compiled.layer(&weights, play.weight as f32)
+    let mut layer = mood_layer(&clip, play.time, &compiled, assets);
+    let speech = compiled.sample(&clip, play.time, timing, 1.0);
+    for control in 0..layer.value.len() {
+        let cover = speech.cover[control];
+        layer.value[control] = layer.value[control] * (1.0 - cover) + speech.value[control];
+        layer.cover[control] = layer.cover[control] * (1.0 - cover) + cover;
+    }
+    let weight = play.weight as f32;
+    for (value, cover) in layer.value.iter_mut().zip(&mut layer.cover) {
+        *value *= weight;
+        *cover *= weight;
+    }
+    layer
+}
+
+/// The face a line's mood (its lip sync's `mood`, an expression) wears
+/// under the mouth while it's said: everything but what speech moves,
+/// easing in over 0.4 s from the start and out over 0.6 s after the end.
+fn mood_layer(clip: &LipSync, time: f64, speech: &CompiledVisemes, assets: &Assets) -> LayerValues {
+    let mut layer = LayerValues::empty();
+    if clip.mood.trim().is_empty() {
+        return layer;
+    }
+    let expressions = assets.face_expressions();
+    let Some(expression) = crate::face_play::find_expression(&expressions, &clip.mood) else {
+        return layer;
+    };
+    let ease = |t: f64| {
+        let t = t.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let amount = (ease(time / 0.4) * ease((clip.duration + 0.6 - time) / 0.6)) as f32
+        * clip.mood_weight.clamp(0.0, 1.0);
+    if amount <= 0.0 {
+        return layer;
+    }
+    for (name, &value) in &expression.controls {
+        let Some(control) = axcenity_core::face::face_control(name) else {
+            continue;
+        };
+        if speech.controls.contains(&control) {
+            continue;
+        }
+        layer.value[control] = value * expression.intensity * amount;
+        layer.cover[control] = amount;
+    }
+    layer
+}
+
+/// A smile (or any spread of the lips) the Expression layer has stays
+/// while speech moves the mouth: speech's spreading controls take the
+/// larger of their own value and the expression's.
+fn keep_expression_spread(dialogue: &mut LayerValues, expression: &LayerValues) {
+    for name in [
+        "Lip_Corner_Pull_Left",
+        "Lip_Corner_Pull_Right",
+        "Mouth_Smile_Left",
+        "Mouth_Smile_Right",
+        "Mouth_Wide",
+    ] {
+        let Some(control) = axcenity_core::face::face_control(name) else {
+            continue;
+        };
+        let cover = dialogue.cover[control];
+        if cover > 0.0 {
+            // The expression's value under full cover, as speech's is.
+            let kept = expression.value[control] * cover;
+            dialogue.value[control] = dialogue.value[control].max(kept);
+        }
+    }
 }
 
 /// Where in the world to look at `target`: a part's or Attachment's

@@ -283,6 +283,11 @@ impl EditorApp {
                 Command::PrintFloorPlan,
                 when(project),
             )
+            .command(
+                tr_key("Export 360° Panorama…"),
+                Command::ExportPanorama,
+                when(editing),
+            )
             .separator();
         let solo = self.team.is_none();
         file.command(

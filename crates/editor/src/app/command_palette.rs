@@ -187,6 +187,9 @@ pub(super) enum Command {
     /// File > Export > Print Floor Plan…: the building's levels laid out
     /// on paper, saved as PDF or SVG (`app/plan_print.rs`).
     PrintFloorPlan,
+    /// File > Export > 360° Panorama…: the scene all round the editor's
+    /// camera as one picture (`app/panorama.rs`).
+    ExportPanorama,
     /// `None`: for this OS.
     BuildGame(Option<ExportTarget>),
     /// File ▸ Build Game's build profile, by name (R13).
@@ -675,6 +678,21 @@ impl EditorApp {
             ],
             None,
             when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::ExportPanorama,
+            tr_key("Export 360° Panorama…"),
+            tr_key("File"),
+            &[
+                "360",
+                "panorama",
+                "equirectangular",
+                "photo sphere",
+                "vr",
+                "render",
+            ],
+            None,
+            when(editing, not_editing),
         );
         add(
             Command::BuildGame(None),
@@ -2149,6 +2167,7 @@ impl EditorApp {
             Command::ExportModel => self.export_model_with_dialog(),
             Command::ExportQuantities(format) => self.export_quantities(format),
             Command::PrintFloorPlan => self.open_print_window(ctx),
+            Command::ExportPanorama => self.export_panorama_with_dialog(),
             Command::BuildGame(None) => self.export_game_with_dialog(),
             Command::BuildGame(Some(target)) => self.export_game_for_with_dialog(target),
             Command::BuildProfile(name) => self.pick_build_profile(&name),

@@ -4230,6 +4230,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "AvoidRule",
+        "The name of one ScatterRule before it whose placings AvoidRadius keeps clear of, such as saplings keeping out from under the trees but not from the moss. Empty (the default) keeps clear of every rule before it.",
+    ),
+    (
+        ClassName::ScatterRule,
+        "GatherRule",
+        "The name of one ScatterRule before it that GatherRadius keeps round, such as needles and cones under the trees of one rule. Empty (the default) gathers round every rule before it; a name no rule before it has gathers round nothing.",
+    ),
+    (
+        ClassName::ScatterRule,
         "Underwater",
         "If true, it may place under the terrain's water too. False by default.",
     ),
@@ -4359,6 +4369,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Units across the edge noise's patches. 48 by default.",
     ),
     (
+        ClassName::Biome,
+        "PatchLayer",
+        "The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchAmount",
+        "0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchScale",
+        "Units across one patch of the PatchLayer. 10 by default.",
+    ),
+    (
         ClassName::TerrainPath,
         "Enabled",
         "If false, scatter rules don't keep off it and the editor's Apply and Route do nothing. True by default.",
@@ -4486,7 +4511,32 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "TreeGrateSpacing",
-        "Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.",
+        "Units between the street trees in the planting strip (0, none, by default; at least 4.5 m apart). They keep 7.5 m clear of a junction (its corners and curb ramps) and 3 m clear of a street light. In a paver strip each stands in a cast iron grate (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch): a grate is laid only under a tree.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetTree",
+        "The kind of street tree the planting strip holds (`TreeGrateSpacing`): `Enum.TerrainPathStreetTree.Maple` (the default), `Oak`, `Birch` or `Poplar`, each the engine's own tree grown young (8.5 m tall, its limbs starting 2.7 m up). The editor writes its recipe and model into the project's assets/trees (such as StreetMaple.axtree, open it in the Tree Studio to change them). Each tree is a StreetTree MeshPart that doesn't collide, over a trunk that does.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BoardwalkRailing",
+        "What stands along each edge of a boardwalk (a `Surface` of `Planks`): `Enum.TerrainPathBoardwalkRailing.None` (the default: bare edges), `Posts` (140 mm timber posts 600 mm high over a board on edge that stops wheels) or `Railing` (a guard 1.07 m high: the posts, a flat cap rail on them, two rails between and the edge board). The posts stand every `RailingPostSpacing` units and it all collides. The Roads panel's Boardwalk starts with `Railing`.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RailingPostSpacing",
+        "Units between the posts of a boardwalk's `BoardwalkRailing` (5 by default, 1.75 m; 2 to 60). Each stretch of boardwalk is shared out evenly, so it starts and ends on a post.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlankGap",
+        "Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StripBenches",
+        "Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -5336,6 +5386,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FloorPlan,
+        "TrimMaterialVariant",
+        "A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.",
+    ),
+    (
+        ClassName::FloorPlan,
         "FloorThickness",
         "How thick its rooms' floors and ceilings are, in units. 0 lays no floors or ceilings. 1 by default.",
     ),
@@ -5629,6 +5684,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "ShapePoints",
         "A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `\"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0\"` is a half round over straight sides.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "LeafMaterialVariant",
+        "A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.",
     ),
     (
         ClassName::PlanStair,
@@ -7443,6 +7503,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FaceControls,
         "LipSyncAnticipation",
         "Seconds before its time each viseme starts, since mouths move a little before the sound comes.",
+    ),
+    (
+        ClassName::FaceControls,
+        "LipSyncStyle",
+        "How a lip sync's mouth shapes run together. `Natural`: the jaw, the lips and the tongue each follow the sounds that need them most, as a real mouth does (the lips round early for an \"oo\", and always close on an M, B or P). `Simple`: each shape cross-fades into the next over LipSyncSmoothing seconds.",
+    ),
+    (
+        ClassName::FaceControls,
+        "SpeechExpressiveness",
+        "How much the brows and head mark the stressed words of a spoken line and its questions, from 0 (not at all) through 1 (normal) to 2 (strong). The marks come from the line's lip sync: a typed line's (Say) or one made from a recording.",
     ),
     (
         ClassName::FaceControls,
