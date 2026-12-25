@@ -127,14 +127,8 @@ impl Blocked {
             Blocked::Clearance { have, need } => axcenity_locale::tr_args(
                 "Too close over or under a road: {have} apart, it needs {need}",
                 &[
-                    (
-                        "have",
-                        &axcenity_editor_kit::lengths::text(f64::from(have)),
-                    ),
-                    (
-                        "need",
-                        &axcenity_editor_kit::lengths::text(f64::from(need)),
-                    ),
+                    ("have", &axcenity_editor_kit::lengths::text(f64::from(have))),
+                    ("need", &axcenity_editor_kit::lengths::text(f64::from(need))),
                 ],
             ),
         }

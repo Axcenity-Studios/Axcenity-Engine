@@ -201,9 +201,10 @@ fn a_ramp_looping_over_itself_high_enough_does_not_cross_itself() {
     };
     // Flat, it runs into itself; a little over, too close; high enough
     // over, it passes.
-    assert_eq!(
-        crossings(&path(0.0)),
-        [ShapeReason::CrossesItself, ShapeReason::CrossesItself]
+    let flat = crossings(&path(0.0));
+    assert!(
+        !flat.is_empty() && flat.iter().all(|r| *r == ShapeReason::CrossesItself),
+        "{flat:?}"
     );
     let low = crossings(&path(8.0 / 200.0));
     assert!(

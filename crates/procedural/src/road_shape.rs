@@ -181,9 +181,7 @@ pub fn check(line: &[Vec3], limits: &ShapeLimits, roads: &[OtherRoad]) -> Vec<Sh
     // Inside another road heading along it: running along it at its
     // height; over or under it, only too close is a problem (a road on top
     // of another, as a double-deck one, is fine).
-    let inside: Vec<Option<f32>> = (0..line.len())
-        .map(|i| inside_of(line, i, roads))
-        .collect();
+    let inside: Vec<Option<f32>> = (0..line.len()).map(|i| inside_of(line, i, roads)).collect();
     let along_it: Vec<Option<()>> = inside
         .iter()
         .map(|apart| apart.filter(|&a| level(a) == Level::Same).map(|_| ()))
@@ -199,9 +197,7 @@ pub fn check(line: &[Vec3], limits: &ShapeLimits, roads: &[OtherRoad]) -> Vec<Sh
         .map(|apart| apart.filter(|&a| level(a) == Level::TooClose))
         .collect();
     for (from, to) in runs(&low) {
-        let have = (from..=to)
-            .filter_map(|i| low[i])
-            .fold(f32::MAX, f32::min);
+        let have = (from..=to).filter_map(|i| low[i]).fold(f32::MAX, f32::min);
         problems.push(stretch(
             &along,
             from,
@@ -356,7 +352,6 @@ fn crossings_of_itself(line: &[Vec3]) -> Vec<(usize, usize, f32)> {
     }
     out
 }
-
 
 /// Where `line` crosses or ends on one of `roads`: units along it, the
 /// angle between them there (degrees, from 0 along to 90 square) and how
