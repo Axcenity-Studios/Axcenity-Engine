@@ -35,9 +35,6 @@ const FLASHING: (f32, f32) = (0.45, 0.02);
 /// before the covering laps over it, and how far over the roof's top it
 /// stands on the line.
 const VALLEY_SHOWS: (f32, f32) = (0.2, 0.012);
-/// A valley's rib along its middle: how far it reaches each side, and
-/// how high it stands.
-const VALLEY_RIB: (f32, f32) = (0.03, 0.02);
 /// How far short of the ridge a valley's metal stops, so it ends under
 /// the caps there (and not in one plane with them).
 const VALLEY_TOP: f32 = 0.4;
@@ -450,22 +447,20 @@ impl Creases<'_> {
                 let (shows, lift) = (VALLEY_SHOWS.0 as f64, VALLEY_SHOWS.1 as f64);
                 let [right, left] = most(&falls, f64::min, level);
                 let (right, left) = (right - lift / shows, left - lift / shows);
-                // A W valley's rib stands up along its middle, so it
-                // reads as formed metal and splits the water.
-                let (rib, high) = (VALLEY_RIB.0 as f64, VALLEY_RIB.1 as f64);
-                let sheet = [
-                    (0.0, lift - t + high),
-                    (rib, lift - t + rib * right),
-                    (w, lift - t + w * right),
-                    (w, lift + w * right),
-                    (rib, lift + rib * right),
-                    (0.0, lift + high),
-                    (-rib, lift + rib * left),
-                    (-w, lift + w * left),
-                    (-w, lift - t + w * left),
-                    (-rib, lift - t + rib * left),
-                ]
-                .map(|(x, y)| DVec2::new(x, y));
+                // Each wing its own piece, a hair past the middle under
+                // the other, so the crease between them stays sharp (one
+                // profile turning there that gently is shaded round, as a
+                // pipe).
+                let wing = |fall: f64, side: f64| {
+                    [
+                        (-0.002, lift - t - 0.002 * fall),
+                        (w, lift - t + w * fall),
+                        (w, lift + w * fall),
+                        (-0.002, lift - 0.002 * fall),
+                    ]
+                    .map(|(x, y)| DVec2::new(x * side, y))
+                };
+                let wings = [wing(right, 1.0), wing(left, -1.0)];
                 let mut path: Vec<Vec3> = points.to_vec();
                 // Its top end stopped a wing's reach short of where the
                 // valley ends under a ridge, so its wings don't stand off
@@ -496,13 +491,15 @@ impl Creases<'_> {
                         path.remove(0);
                     }
                 }
-                out.extend(sweeps::swept(
-                    "Flashing",
-                    &sheet,
-                    &path,
-                    &how(closed),
-                    &metal,
-                ));
+                for sheet in &wings {
+                    out.extend(sweeps::swept(
+                        "Flashing",
+                        sheet,
+                        &path,
+                        &how(closed),
+                        &metal,
+                    ));
+                }
             }
             // A curb along each break in its pitch, unless the covering
             // caps it as it does its ridges (`roofing::blocks`).

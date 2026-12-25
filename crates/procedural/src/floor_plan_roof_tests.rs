@@ -838,7 +838,9 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
     }
     let hip = roof(&mut world, plan, "Hip");
     let flashing = swept_named(&world, plan, hip, "Flashing");
-    assert_eq!(flashing.len(), 1);
+    // One piece a wing, along one path.
+    assert_eq!(flashing.len(), 2);
+    assert_eq!(flashing[0].1, flashing[1].1);
     let path = &flashing[0].1;
     // From where the eaves meet out past the walls' inside corner (11.5,
     // 11.5: their outer faces meet at 10.5, 10.5, and the eaves reach 1
