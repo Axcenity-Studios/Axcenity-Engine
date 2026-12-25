@@ -62,6 +62,25 @@ const SKY_SLANT: f32 = 75.0;
 const SKY_BANDS: [f32; 5] = [0.146, 0.225, 0.258, 0.225, 0.146];
 /// A cell's sky share is kept in this many steps (`sky_of`).
 pub(super) const SKY_LEVELS: f32 = 15.0;
+/// The daylight that comes in through a room's openings and is carried on
+/// round it (2026-12-25, Paul's Overgrown Street house: with ray traced GI
+/// off, every preset, a room with two windows and an open door had a
+/// black floor and ceiling, since only the sky a floor sees straight
+/// through an opening lit it). From [`FILL_HEIGHT`] over each overhang's
+/// floor, [`WAYS`] ways round at each of [`FILL_TILTS`] (degrees from
+/// level, up positive), out to [`FILL_REACH`]: a ray that leaves through an
+/// opening sees the daylit outside ([`FILL_OUTSIDE`] of the sky's light,
+/// by its tilt: the ground below, the street and the walls level, the
+/// sky above); one that meets something sees it lit by the sky there,
+/// [`FILL_BOUNCE`] of it given back. Their mean, times [`FILL_SHARE`], is
+/// the least share of the sky's light the cell takes. A closed room's rays
+/// all meet its walls, unlit, and it stays dark.
+const FILL_HEIGHT: f32 = 1.2;
+const FILL_TILTS: [f32; 3] = [-25.0, 0.0, 25.0];
+const FILL_OUTSIDE: [f32; 3] = [0.35, 0.6, 0.9];
+const FILL_REACH: f32 = 24.0;
+const FILL_BOUNCE: f32 = 0.35;
+const FILL_SHARE: f32 = 0.6;
 /// How closely the falling snow keeps to the way it comes from: a ray's
 /// share of it is `exp(GATHERED × the cosine of its angle from that way)`.
 /// In still air that's 0.46, 0.31, 0.16 and 0.07 of the snow at the four
@@ -358,7 +377,103 @@ impl RoofDrift {
             self.sky[index] = (sky.clamp(0.0, 1.0) * SKY_LEVELS).round() as u8;
             self.code[index] = drift_code(share * (1.0 - UNDER_ROOF_KEEPS));
         }
+        self.fill_in(surfaces, &overhangs, roof_y, side, origin, middle);
     }
+
+    /// Raises each overhang's sky share to what comes in through the
+    /// openings round it and is carried on ([`FILL_SHARE`]).
+    fn fill_in(
+        &mut self,
+        surfaces: &mut Surfaces,
+        overhangs: &[(usize, f32)],
+        roof_y: &[f32],
+        side: usize,
+        origin: [i32; 2],
+        middle: impl Fn(usize) -> Vec3,
+    ) {
+        let ways = fill_ways();
+        let rays: Vec<(Vector3, Vector3)> = overhangs
+            .iter()
+            .flat_map(|&(index, floor)| {
+                let lift = FILL_HEIGHT.min((roof_y[index] - floor) * 0.5);
+                let from = middle(index) + Vec3::Y * (floor + lift);
+                ways.iter().map(move |&(way, _)| {
+                    let to = from + way * FILL_REACH;
+                    (
+                        Vector3::new(from.x, from.y, from.z),
+                        Vector3::new(to.x, to.y, to.z),
+                    )
+                })
+            })
+            .collect();
+        let back: Vec<(Vector3, Vector3)> = rays.iter().map(|&(from, to)| (to, from)).collect();
+        let hits = surfaces(None, &rays);
+        let hits_back = surfaces(None, &back);
+        // How lit by the sky what a ray meets is: the cell it's in front
+        // of, by the sky share its floor takes (or all of it in the open).
+        let lit_at = |at: Vec3| -> f32 {
+            let (x, z) = (
+                (at.x.floor() as i32) - origin[0],
+                (at.z.floor() as i32) - origin[1],
+            );
+            if x < 0 || z < 0 || x >= side as i32 || z >= side as i32 {
+                return 0.0;
+            }
+            let cell = (z * side as i32 + x) as usize;
+            if self.known[cell] == LOOKED_UNDER {
+                if self.code[cell] >= SOLID {
+                    0.0
+                } else {
+                    f32::from(self.sky[cell]) / SKY_LEVELS
+                }
+            } else if known_top(roof_y[cell]) && at.y < roof_y[cell] - 0.6 {
+                0.0
+            } else {
+                1.0
+            }
+        };
+        let per_cell = ways.len();
+        let mut fills = Vec::with_capacity(overhangs.len());
+        for (cell, _) in overhangs.iter().enumerate() {
+            let mut light = 0.0;
+            for ray in cell * per_cell..(cell + 1) * per_cell {
+                let (from, to) = rays[ray];
+                let (from, to) = (
+                    Vec3::new(from.x, from.y, from.z),
+                    Vec3::new(to.x, to.y, to.z),
+                );
+                let way = (to - from) / FILL_REACH;
+                light += match (&hits[ray], &hits_back[ray]) {
+                    (Some(hit), _) if hit.plant.is_none() => {
+                        let at = Vec3::new(hit.position.x, hit.position.y, hit.position.z);
+                        FILL_BOUNCE * lit_at(at - way * 0.5)
+                    }
+                    // Started inside a wall: it sees nothing lit.
+                    (_, Some(hit)) if hit.plant.is_none() => 0.0,
+                    _ => ways[ray - cell * per_cell].1,
+                };
+            }
+            fills.push(light / per_cell as f32);
+        }
+        for (&(index, _), fill) in overhangs.iter().zip(fills) {
+            let filled = ((fill * FILL_SHARE).clamp(0.0, 1.0) * SKY_LEVELS).round() as u8;
+            self.sky[index] = self.sky[index].max(filled);
+        }
+    }
+}
+
+/// The rays [`RoofDrift::fill_in`] casts round a room: each way, and the
+/// light it sees when it leaves through an opening ([`FILL_OUTSIDE`]).
+fn fill_ways() -> Vec<(Vec3, f32)> {
+    let mut out = Vec::with_capacity(WAYS * FILL_TILTS.len());
+    for (&tilt, &outside) in FILL_TILTS.iter().zip(&FILL_OUTSIDE) {
+        let (sin, cos) = tilt.to_radians().sin_cos();
+        for way in 0..WAYS {
+            let turn = (way as f32 + 0.5) / WAYS as f32 * std::f32::consts::TAU;
+            out.push((Vec3::new(turn.cos() * cos, sin, turn.sin() * cos), outside));
+        }
+    }
+    out
 }
 
 /// The way the falling snow comes from in `wind` (a unit long, pointing

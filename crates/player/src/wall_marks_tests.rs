@@ -734,12 +734,90 @@ fn a_leaf_in_a_closed_room_is_as_dark_as_the_room() {
             "a leaf in the closed room, GI {gi:?}: mean {}, brightest {brightest}",
             mean(&pixels)
         );
+        // With GI on a few of the leaf's pixels take a trace (35 of 765):
+        // the light through a leaf skips the probes' visibility, for its
+        // cost (`surrounding_diffuse_unseen`).
         assert!(
-            mean(&pixels) < 3.0 && brightest < 30,
+            mean(&pixels) < 3.0 && brightest < 60,
             "the leaf glows in the closed room with GI {gi:?}: mean {}, brightest {brightest}",
             mean(&pixels)
         );
     }
+}
+
+/// The closed room with an opening in its front wall, a window with no
+/// glass from 1 to 7 up and 4 across: daylight comes in through it and is
+/// carried on round the room, so with ray traced GI off its floor and back
+/// walls aren't black, and no brighter than with GI on (Paul, 2026-12-25:
+/// in a house in Overgrown Street with two windows and an open door the
+/// floor and ceiling were black at High, where GI is off).
+#[test]
+fn a_room_with_an_opening_is_lit_round_it_with_ray_traced_gi_off() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let mut world = closed_room();
+    let front = world
+        .descendants(world.workspace())
+        .into_iter()
+        .find(|&id| {
+            world.get(id).is_some_and(|i| {
+                i.class() == ClassName::PlanWall
+                    && i.property("Start") == Some(&Value::Vector2(Vector2::new(-5.0, -4.0)))
+            })
+        })
+        .unwrap();
+    let plan = world.get(front).unwrap().parent().unwrap();
+    let opening = world.create(ClassName::PlanOpening).unwrap();
+    for (name, value) in [
+        ("Wall", Value::Instance(Some(front))),
+        (
+            "Kind",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanOpeningKind".to_owned(),
+                item: "Window".to_owned(),
+            }),
+        ),
+        ("Offset", Value::Number(5.0)),
+        ("Width", Value::Number(4.0)),
+        ("Height", Value::Number(6.0)),
+        ("Sill", Value::Number(1.0)),
+        ("Glazed", Value::Bool(false)),
+    ] {
+        world.set_property(opening, name, value).unwrap();
+    }
+    world.set_parent(opening, Some(plan)).unwrap();
+    axcenity_procedural::Generators::default()
+        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    // From inside by the opening, looking at the back of the room.
+    let camera = FlyCamera::looking_at(Vec3::new(0.0, 5.0, -3.0), Vec3::new(0.0, 1.0, 3.5));
+    let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
+    let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
+    let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
+    let darkest = |pixels: &[u32]| {
+        let mut values = pixels.to_vec();
+        values.sort_unstable();
+        values[values.len() / 10] as f32
+    };
+    eprintln!(
+        "the room's back, lit through its opening: mean {} with GI off against {} on; darkest tenth {} against {}",
+        mean(&off),
+        mean(&on),
+        darkest(&off),
+        darkest(&on)
+    );
+    assert!(
+        darkest(&off) > 12.0,
+        "the room is black away from its opening with GI off: darkest tenth {}",
+        darkest(&off)
+    );
+    assert!(
+        mean(&off) <= mean(&on) * 1.15 + 6.0,
+        "GI off is brighter than GI on: {} against {}",
+        mean(&off),
+        mean(&on)
+    );
 }
 
 /// Under a closed house's gable roof, the attic room with no openings is

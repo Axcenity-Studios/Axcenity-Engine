@@ -20,6 +20,11 @@
 //!   at High).
 //! - `AXCENITY_WALK_OUT`: where the PNGs go (default the temp folder).
 //!
+//! The project is loaded once and each variant drawn on a copy of it, one
+//! renderer at a time. It stops if the machine's free memory falls under
+//! `AXCENITY_WALK_LEAST_FREE_GB` (default 6): run it in a capped scope too
+//! (`systemd-run --user --scope -p MemoryMax=8G ...`).
+//!
 //! Prints one line per point: variant, step, camera, the frame's mean
 //! brightness (0 to 255, Rec. 709) and its darkest and brightest tenths.
 
@@ -64,6 +69,24 @@ fn brightness(pixels: &[u8]) -> Vec<f32> {
         .chunks_exact(4)
         .map(|p| 0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2]))
         .collect()
+}
+
+/// The machine's free memory (MemAvailable), in GB, where Linux says.
+fn free_gb() -> Option<f32> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = text.lines().find(|l| l.starts_with("MemAvailable:"))?;
+    let kb: f32 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb / 1024.0 / 1024.0)
+}
+
+/// Stops the run if free memory is under `least` GB.
+fn enough_memory(least: f32, at: &str) {
+    if let Some(free) = free_gb() {
+        assert!(
+            free >= least,
+            "stopped {at}: {free:.1} GB free, under {least} GB"
+        );
+    }
 }
 
 fn save(path: &std::path::Path, pixels: &[u8]) {
@@ -118,11 +141,18 @@ fn a_projects_light_along_a_walk() {
     } else {
         super::tests::test_gpu().expect("a graphics adapter")
     };
+    let least: f32 = std::env::var("AXCENITY_WALK_LEAST_FREE_GB")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6.0);
+    enough_memory(least, "before loading");
     let assets = Assets::new(&folder);
+    let mut loaded = axcenity_project::load(&folder).unwrap().world;
+    axcenity_procedural::Generators::default().update(&mut loaded, &assets);
+    enough_memory(least, "after loading");
 
     for variant in variants.split(',').map(str::trim).filter(|v| !v.is_empty()) {
-        let mut world = axcenity_project::load(&folder).unwrap().world;
-        axcenity_procedural::Generators::default().update(&mut world, &assets);
+        let mut world = loaded.clone();
         let mut settings = GraphicsSettings::preset(preset);
         if ray_tracing {
             settings.ray_tracing = Some(true);
@@ -180,7 +210,10 @@ fn a_projects_light_along_a_walk() {
         // until the count of items has held for a while (at most 600 frames).
         let start = FlyCamera::looking_at(from, look);
         let (mut held, mut last) = (0, usize::MAX);
-        for _ in 0..600 {
+        for frame in 0..600 {
+            if frame % 30 == 0 {
+                enough_memory(least, "loading models");
+            }
             let items = draw(&world, &start, &mut renderer);
             held = if items == last { held + 1 } else { 0 };
             last = items;
@@ -192,6 +225,7 @@ fn a_projects_light_along_a_walk() {
             let t = step as f32 / (steps - 1) as f32;
             let at = from.lerp(to, t);
             let camera = FlyCamera::looking_at(at, look);
+            enough_memory(least, "walking");
             for _ in 0..frames {
                 draw(&world, &camera, &mut renderer);
             }
@@ -210,6 +244,9 @@ fn a_projects_light_along_a_walk() {
                 at.distance(look)
             );
             save(&out.join(format!("{variant}-{step:02}.png")), &pixels);
+        }
+        if let Some(free) = free_gb() {
+            println!("walk {variant} done: {free:.1} GB free");
         }
     }
 }
