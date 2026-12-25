@@ -677,6 +677,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Dialogue",
             "Action",
             "Exclusivity",
+            "PromptStyle",
         ],
     ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
@@ -1905,6 +1906,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::ProximityPrompt, "MaxActivationDistance") => tr_key("Reach"),
         (ClassName::ProximityPrompt, "RequiresLineOfSight") => tr_key("Line of Sight"),
         (ClassName::ProximityPrompt, "Action") => tr_key("Input Action"),
+        (ClassName::ProximityPrompt, "PromptStyle") => tr_key("Look (Prompt Style)"),
         // A character controller's rows by what they are in their sections.
         (class, name) if class.is_character_controller() && controller_label(name).is_some() => {
             controller_label(name)?

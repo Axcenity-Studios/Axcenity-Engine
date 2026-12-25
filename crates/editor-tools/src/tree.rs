@@ -183,6 +183,8 @@ pub enum Insertable {
     Seat,
     /// A prompt on the selected part or Attachment, held to do something.
     ProximityPrompt,
+    /// How the game's prompts look: one template for every one.
+    PromptStyle,
     /// Makes the selected part clickable.
     ClickDetector,
     /// Makes the selected part or Model open and close: a door, drawer,
@@ -369,10 +371,11 @@ impl Insertable {
     ];
     /// Seats, which a character that touches them sits on.
     pub const SEATS: [Insertable; 1] = [Insertable::Seat];
-    /// What the player uses things with: a prompt to hold a key at, a
-    /// part to click, and a door or drawer that opens.
-    pub const INTERACTION: [Insertable; 3] = [
+    /// What the player uses things with: a prompt to hold a key at, how
+    /// prompts look, a part to click, and a door or drawer that opens.
+    pub const INTERACTION: [Insertable; 4] = [
         Insertable::ProximityPrompt,
+        Insertable::PromptStyle,
         Insertable::ClickDetector,
         Insertable::Mechanism,
     ];
@@ -546,6 +549,7 @@ impl Insertable {
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
             Insertable::ProximityPrompt => "Prompt",
+            Insertable::PromptStyle => "Prompt Style",
             Insertable::ClickDetector => "Click Detector",
             Insertable::Mechanism => "Mechanism",
             Insertable::Tool => "Tool",
@@ -659,6 +663,7 @@ impl Insertable {
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
             Insertable::ProximityPrompt => ClassName::ProximityPrompt,
+            Insertable::PromptStyle => ClassName::PromptStyle,
             Insertable::ClickDetector => ClassName::ClickDetector,
             Insertable::Mechanism => ClassName::Mechanism,
             Insertable::Tool => ClassName::Tool,

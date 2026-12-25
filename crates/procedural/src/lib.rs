@@ -89,6 +89,8 @@ mod floor_plan_texture_tests;
 mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
+#[cfg(test)]
+mod floor_plan_window_tests;
 mod footprint;
 pub mod junctions;
 #[cfg(test)]

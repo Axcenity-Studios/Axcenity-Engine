@@ -5638,12 +5638,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "IsOpen",
-        "Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.",
+        "Whether a door, or a window that opens (any WindowType but Fixed), is open. In Play it moves there over about a second on every device; set it from a server Script to open or close it for everyone. Players' prompts toggle it unless it IsLocked.",
     ),
     (
         ClassName::PlanOpening,
         "SwingAngle",
-        "Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).",
+        "Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default). A casement window's sashes swing out this far (up to 90), an awning window's up to 45.",
     ),
     (
         ClassName::PlanOpening,
@@ -5658,7 +5658,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Interactive",
-        "Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.",
+        "Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.",
     ),
     (
         ClassName::PlanOpening,
@@ -5688,7 +5688,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "WindowType",
-        "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.",
+        "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.",
     ),
     (
         ClassName::PlanOpening,
@@ -7873,6 +7873,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ProximityPrompt,
         "Dialogue",
         "A dialogue file (`assets/dialogue/Farmer.dialogue.json`) it starts when triggered, with no script, said by the Model it's in. Empty starts none.",
+    ),
+    (
+        ClassName::ProximityPrompt,
+        "PromptStyle",
+        "The PromptStyle it's drawn with. None (the default) uses the first PromptStyle in the game, or the standard look when there's none.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "Size",
+        "How big the whole prompt is, its text, key and box together: 1 is the standard size, 0.5 half and 2 twice (from 0.25 to 4). Players' text size setting scales it too.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "Placement",
+        "`Enum.PromptPlacement`: OnObject (the default) shows each prompt over its part; BelowCenter shows it just under the middle of the screen, where the crosshair is; Bottom near the bottom of the screen. Prompts placed on the screen stack when more than one shows.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "Offset",
+        "Pixels the prompt is moved from where Placement puts it: X to the right, Y down (scaled by Size). Move it off a door's middle so it doesn't cover the view.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "ShowBackground",
+        "If true (the default), a rounded box is drawn behind the key and text. Off shows the key and text on their own.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "BackgroundColor",
+        "The colour of the box behind the prompt.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "BackgroundTransparency",
+        "How see-through the box is: 0 solid, 1 invisible.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "CornerRadius",
+        "Pixels the box's corners are rounded by, at Size 1.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "ShowObjectText",
+        "If true (the default), the prompt says its ObjectText after its ActionText (\"Open · Door\"); off, only the ActionText (\"Open\").",
+    ),
+    (
+        ClassName::PromptStyle,
+        "TextColor",
+        "The colour of the prompt's text.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "KeyColor",
+        "The colour of the round cap the key or button is shown in.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "KeyTextColor",
+        "The colour of the key's letter on its cap.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "RingColor",
+        "The colour of the ring round the key that fills while it's held (for a prompt with a HoldDuration).",
     ),
     (
         ClassName::ClickDetector,
@@ -10917,6 +10982,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::ProximityPrompt => {
             "A prompt to do something, under a part or an Attachment. When the player character is within MaxActivationDistance (and, with RequiresLineOfSight, nothing solid is between them), the nearest prompt for its Action shows ActionText · ObjectText over it with the bound key or controller button, and holding that action for HoldDuration seconds fires Triggered. Styled in CSS as `InteractPrompt`, with `::key` and `::ring`."
+        }
+        ClassName::PromptStyle => {
+            "How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it."
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."
