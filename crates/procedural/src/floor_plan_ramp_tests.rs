@@ -192,10 +192,7 @@ fn a_switchback_shares_one_railing_between_its_runs() {
         .collect();
     for (i, a) in posts.iter().enumerate() {
         for b in &posts[i + 1..] {
-            assert!(
-                Vec2::new(a.x - b.x, a.z - b.z).length() >= 1.0,
-                "{a} {b}"
-            );
+            assert!(Vec2::new(a.x - b.x, a.z - b.z).length() >= 1.0, "{a} {b}");
         }
     }
 }
