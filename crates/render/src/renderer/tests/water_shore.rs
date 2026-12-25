@@ -119,6 +119,24 @@ fn column(pixels: &[u8], list: &DrawList, x: f32) -> [f32; 3] {
     sum.map(|total| total / rows.len() as f32)
 }
 
+/// The brightest pixel within 6 of where world point (`x`, 0, 0) is drawn.
+fn brightest_near(pixels: &[u8], list: &DrawList, x: f32) -> [f32; 3] {
+    let at = on_screen(list, Vec3::new(x, 0.0, 0.0));
+    let mut best = [0.0f32; 3];
+    for y in at.y as i32 - 6..=at.y as i32 + 6 {
+        for x in at.x as i32 - 6..=at.x as i32 + 6 {
+            let i = (y.clamp(0, SIZE as i32 - 1) as usize * SIZE as usize
+                + x.clamp(0, SIZE as i32 - 1) as usize)
+                * 4;
+            let color = [0, 1, 2].map(|c| f32::from(pixels[i + c]));
+            if sum(color) > sum(best) {
+                best = color;
+            }
+        }
+    }
+    best
+}
+
 fn sum(color: [f32; 3]) -> f32 {
     color.iter().sum()
 }
@@ -165,6 +183,38 @@ fn a_wet_shore_darkens_the_ground_by_its_water_and_tints_it_under() {
     assert!(
         under[1] / under[0].max(1.0) > shore[1] / shore[0].max(1.0) + 0.1,
         "{under:?} vs {shore:?}"
+    );
+}
+
+#[test]
+fn ground_under_the_water_does_not_shine_like_a_wet_shore() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // Seen low across the ground two units under the water, where a wet
+    // film would mirror the sky.
+    let mirrored = |mut list: DrawList| {
+        list.camera = Camera {
+            position: Vec3::new(-100.0, 30.0, 150.0),
+            look_at: Vec3::new(-100.0, 0.0, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        list
+    };
+    let plain = mirrored(shore_ground(grey_layer(0.0, [1.0; 3]), true, 7130));
+    let wet = mirrored(shore_ground(grey_layer(1.0, [1.0; 3]), true, 7140));
+    let plain_under = brightest_near(&render(&mut renderer, &plain), &plain, -100.0);
+    let wet_pixels = render(&mut renderer, &wet);
+    let under = brightest_near(&wet_pixels, &wet, -100.0);
+    let shore = column(&wet_pixels, &wet, 5.0);
+    eprintln!("under {under:?} plain {plain_under:?} shore {shore:?}");
+    // Under water the ground is soaked, so darker, and as rough as it was:
+    // the water's surface shines, not the mud under it.
+    assert!(
+        sum(under) < sum(plain_under) - 10.0,
+        "{under:?} vs {plain_under:?}"
     );
 }
 
