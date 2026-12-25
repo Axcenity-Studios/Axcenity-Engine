@@ -27,6 +27,7 @@
 
 mod bridges;
 mod causeway;
+mod culverts;
 mod gabions;
 mod shapes;
 mod tunnels;
@@ -159,6 +160,8 @@ pub struct StructureSettings {
     /// How much of a riprap slope its loose stones cover, 0.2 to 1 (1:
     /// packed); the bigger stones along its foot are always laid.
     pub riprap_density: f64,
+    /// Whether it lays box culverts through its fill (`Culverts`).
+    pub culverts: bool,
 }
 
 impl Default for StructureSettings {
@@ -169,6 +172,7 @@ impl Default for StructureSettings {
             tunnel_lights: false,
             embankment: EmbankmentSides::default(),
             riprap_density: 1.0,
+            culverts: false,
         }
     }
 }
@@ -209,6 +213,7 @@ impl StructureSettings {
                 Some(Value::Number(n)) if n.is_finite() => n.clamp(LEAST_RIPRAP_DENSITY, 1.0),
                 _ => 1.0,
             },
+            culverts: item("Culverts") == "Box",
         })
     }
 }
@@ -310,7 +315,8 @@ pub(crate) fn any(settings: &StructureSettings, held: &[Held]) -> bool {
     held.iter().any(|h| {
         !h.on_ground()
             && (h.elevation != Elevation::Embankment
-                || settings.embankment != EmbankmentSides::Earth)
+                || settings.embankment != EmbankmentSides::Earth
+                || settings.culverts)
     })
 }
 
@@ -369,10 +375,12 @@ pub(crate) fn prop_gaps(
 
 /// The pieces of the structures holding up `path`'s road along `line`
 /// (world points, as the road's own pieces are; `held` says what holds
-/// each up), reading the ground through `ground`; `props` are its
-/// roadside settings, which a deck makes room for. Pieces with their own
-/// far copies (riprap's stones) go into `copied`. An error says why one
-/// can't be made.
+/// each up), reading the ground through `ground` (its cells' highest
+/// corners through `tops`, and the holed cell round a point through
+/// `hole_cell`); `props` are its roadside settings, which a deck makes
+/// room for. Pieces with their own far copies (riprap's stones) go into
+/// `copied`. An error says why one can't be made.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pieces(
     path: &PathSettings,
     settings: &StructureSettings,
@@ -380,6 +388,8 @@ pub(crate) fn pieces(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    tops: &impl Fn(DVec2) -> Option<f64>,
+    hole_cell: &impl Fn(DVec2) -> Option<[DVec2; 4]>,
     copied: &mut Vec<Copied>,
 ) -> Result<Vec<Piece>, String> {
     let mut out = Vec::new();
@@ -413,7 +423,82 @@ pub(crate) fn pieces(
             Part::Fill => {}
         }
     }
+    culverts::lay(
+        &culverts::culverts(path, shelf, line, held, ground, tops),
+        ground,
+        hole_cell,
+        &mut out,
+    );
     Ok(out)
+}
+
+/// The box culverts Apply opens along `line` (held up by `held`) of
+/// `path`, read from `data`'s ground (placed by `placement`) before it
+/// changes it: see [`lower_culverts`] and [`hole_culverts`].
+pub(crate) fn culverts_of(
+    data: &TerrainData,
+    placement: &Placement,
+    path: &PathSettings,
+    line: &[Vec3],
+    held: &[Held],
+) -> Vec<culverts::Culvert> {
+    if !path.culverts {
+        return Vec::new();
+    }
+    let line: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();
+    let ground = |at: DVec2| {
+        crate::paths::solid_ground_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+    };
+    let half = path.span();
+    let shelf = path.shelf.map(|s| f64::from(s.max(half)));
+    let tops = |at: DVec2| {
+        crate::paths::cell_top_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+    };
+    culverts::culverts(path, shelf, &line, held, &ground, &tops)
+}
+
+/// The most the ground at world (`x`, `z`) may stand beside one of
+/// `culverts`' wing walls, if it's beside one.
+pub(crate) fn cap_culverts(culverts: &[culverts::Culvert], x: f32, z: f32) -> Option<f32> {
+    culverts::capped_at(culverts, x, z)
+}
+
+/// The terrain layer, by name, Apply paints round a box culvert's walls
+/// where the terrain has one (else the road's shoulder or own layer): the
+/// culvert's soil is drawn in its maps.
+pub const CULVERT_SOIL_LAYER: &str = "Dirt";
+
+/// The material file of a box culvert's soil (`CulvertBackfill`), which
+/// the editor writes from the terrain's layer Apply paints round it
+/// ([`CULVERT_SOIL_LAYER`]), so the soil looks like the ground it meets.
+/// Its texture coordinates are world X and Z in units.
+pub const CULVERT_SOIL_MATERIAL: &str = "assets/materials/roadside/Culvert soil.material.json";
+
+/// Whether Apply paints the ground at world (`x`, `z`) in the culverts'
+/// soil layer: see `culverts::soil_at`.
+pub(crate) fn culvert_soil_at(culverts: &[culverts::Culvert], x: f32, z: f32) -> bool {
+    culverts::soil_at(culverts, x, z)
+}
+
+/// The height Apply lowers the ground at world (`x`, `z`) to near one of
+/// `culverts`: see `culverts::lowered_at`.
+pub(crate) fn lower_culverts(
+    culverts: &[culverts::Culvert],
+    x: f32,
+    z: f32,
+    step: f64,
+) -> Option<f32> {
+    culverts::lowered_at(culverts, x, z, step)
+}
+
+/// Holes `data`'s cells across `culverts`' mouths, as Apply does, so the
+/// fill over each box doesn't close it. Returns how many cells it holed.
+pub(crate) fn hole_culverts(
+    data: &mut TerrainData,
+    placement: &Placement,
+    culverts: &[culverts::Culvert],
+) -> usize {
+    culverts::hole_mouths(data, placement, culverts)
 }
 
 /// Holes `data`'s cells (placed by `placement`) in the mouth of each of

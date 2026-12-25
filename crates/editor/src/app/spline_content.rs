@@ -49,6 +49,7 @@ impl EditorApp {
         self.install_used_street_materials();
         self.install_used_street_trees();
         self.install_used_roadside_materials();
+        self.install_used_culvert_soil();
     }
 
     /// Insert > Spline Mesh or Spline Scatter: into the Spline `near` is

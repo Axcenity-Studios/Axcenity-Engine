@@ -8817,6 +8817,8 @@ declare extern type TerrainPath extends Instance with
 	Tunnel: any
 	--- If true, a row of glowing lamps runs along each wall of the road's tunnels, with real lights named TunnelLight every 27 units. True by default.
 	TunnelLights: boolean
+	--- What the road lays through its fill where the fill crosses a low point of the ground (a stream's bed), for water to pass under it: `Enum.TerrainPathCulvert.None` (the default) or `Box` (a precast concrete box culvert, sized to the fill's height, with a headwall, flared wing walls and a concrete apron at each end; Apply lowers the ground to each apron and opens the box's mouths). Only where the road stands off the ground on an embankment or a ramp's fill.
+	Culverts: any
 	--- What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it), `Riprap` (rough stone, as a causeway over wetland or water has) or `Gabions` (stepped welded-wire baskets of stone, as a road over a stream or soft ground has).
 	EmbankmentSides: any
 	--- How much of a `Riprap` side's slope its loose stones cover, from 0.2 (a few stones scattered over the dark bedding) to 1 (the default: packed, no spot of the slope far from a stone). The row of bigger stones along the slope's foot is always laid, and the same stones stay as it changes.

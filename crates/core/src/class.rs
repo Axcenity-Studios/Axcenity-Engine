@@ -4017,6 +4017,9 @@ impl ClassName {
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),
+                // Culverts (None or Box): a concrete box through its fill
+                // at each low point the fill crosses, for water to pass.
+                ("Culverts", enum_item("TerrainPathCulvert", "None")),
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),

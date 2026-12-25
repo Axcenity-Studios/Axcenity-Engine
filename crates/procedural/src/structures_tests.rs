@@ -26,6 +26,11 @@ fn item(enum_name: &str, item: &str) -> Value {
 /// A 256-unit terrain round the origin, `height` units high at each world
 /// X (the same all along Z).
 fn terrain(world: &mut World, height: impl Fn(f32) -> f32) -> InstanceId {
+    terrain_xz(world, |x, _| height(x))
+}
+
+/// As [`terrain`], its height at world (X, Z).
+fn terrain_xz(world: &mut World, height: impl Fn(f32, f32) -> f32) -> InstanceId {
     let workspace = world.workspace();
     let land = world.create(ClassName::Terrain).unwrap();
     world.set_parent(land, Some(workspace)).unwrap();
@@ -41,7 +46,7 @@ fn terrain(world: &mut World, height: impl Fn(f32) -> f32) -> InstanceId {
     let heights = data.heights_mut_in(all);
     for z in 0..129 {
         for x in 0..129 {
-            heights[z * 129 + x] = height(x as f32 * 2.0 - 128.0) / 100.0;
+            heights[z * 129 + x] = height(x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0) / 100.0;
         }
     }
     world.set_terrain(land, Arc::new(data));
@@ -137,6 +142,8 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         &line,
         &held,
         &ground_of(world),
+        &crate::road_props::cell_top_reader(world),
+        &crate::road_props::hole_cell_reader(world),
         &mut copied,
     )
     .unwrap();
@@ -161,6 +168,8 @@ fn copied(world: &World, path: InstanceId) -> Vec<Copied> {
         &line,
         &held,
         &ground_of(world),
+        &crate::road_props::cell_top_reader(world),
+        &crate::road_props::hole_cell_reader(world),
         &mut copied,
     )
     .unwrap();
@@ -403,7 +412,11 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
 /// Returns how many samples and cells it changed.
 fn apply(world: &mut World, path: InstanceId) -> usize {
     let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
-    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    // Its slopes start past its barriers, as the editor sets them, and
+    // its culverts' soil is the third layer.
+    settings.shelf = crate::road_props::shelf_sides(world.get(path).unwrap());
+    settings.soil_layer = Some(SOIL_LAYER);
     let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
     let (line, held) = road_line_held(world, path, 0.5).unwrap();
     let mut data = TerrainData::clone(world.terrain(land).unwrap());
@@ -417,6 +430,516 @@ fn apply(world: &mut World, path: InstanceId) -> usize {
         .count();
     world.set_terrain(land, Arc::new(data));
     changed
+}
+
+/// The layer [`apply`] paints round culverts.
+const SOIL_LAYER: usize = 2;
+
+/// Flat ground at 20 with a stream's bed 8 deeper across the road at X 0.
+fn stream(x: f32) -> f32 {
+    20.0 - 8.0 * (1.0 - x.abs() / 15.0).max(0.0)
+}
+
+/// A road on an embankment 10 up across the stream, laying box culverts.
+fn culverted(world: &mut World) -> InstanceId {
+    let path = road(
+        world,
+        &[(-100.0, 30.0, "Embankment"), (100.0, 30.0, "Embankment")],
+    );
+    set(world, path, "Culverts", item("TerrainPathCulvert", "Box"));
+    path
+}
+
+#[test]
+fn a_fill_over_a_stream_has_a_box_culvert_through_it_at_the_bed() {
+    let mut world = World::new();
+    terrain(&mut world, stream);
+    let path = culverted(&mut world);
+    let pieces = structure(&world, path);
+    for name in [
+        "CulvertBarrels",
+        "CulvertHeadwalls",
+        "CulvertWingWalls",
+        "CulvertAprons",
+    ] {
+        assert!(named(&pieces, name).body.volume() > 0.0, "{name}");
+    }
+    // One culvert, at the stream, square across the road (along Z) and
+    // out past the fill's foot each side.
+    let barrel: Vec<DVec3> = points(named(&pieces, "CulvertBarrels")).collect();
+    let xs = barrel
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
+    assert!(
+        barrel.iter().all(|p| p.x.abs() < 8.0),
+        "only at the stream {xs:?}"
+    );
+    let reach = barrel.iter().map(|p| p.z.abs()).fold(0.0, f64::max);
+    assert!(reach > 20.0, "{reach}");
+    // Its floor on the bed, its top under the road's buried surface.
+    let low = barrel.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+    let high = barrel.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    // (the bed is the highest corner of the toe's cell, here up to a cell
+    // up the stream's V from its bottom at 12)
+    assert!(low > 12.0 - 1.0 && low < 12.0 + 1.5, "{low}");
+    assert!(high < 30.0 - 0.8 - 1.0, "{high}");
+    // Aprons sit on the bed, beyond the headwalls.
+    let apron_top = points(named(&pieces, "CulvertAprons"))
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(apron_top > 12.0 && apron_top < 12.0 + 1.5, "{apron_top}");
+    // And the floor runs unbroken from apron to apron, under the
+    // headwalls too, so no light shows through it into the box.
+    let concrete: Vec<&Piece> = pieces
+        .iter()
+        .filter(|p| p.name.starts_with("Culvert"))
+        .collect();
+    for k in 0..=200 {
+        // (out past the box's ends, through the headwalls onto the aprons)
+        let z = (reach + 2.0) * (f64::from(k) / 100.0 - 1.0);
+        let floor = top_under(&concrete, 0.0, z, low + 2.0);
+        assert!(floor.is_some_and(|y| y > low - 0.5), "no floor at z {z}");
+    }
+    // None without Culverts, and the same road on raised earth only.
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "None"),
+    );
+    assert!(
+        structure(&world, path)
+            .iter()
+            .all(|p| !p.name.starts_with("Culvert"))
+    );
+}
+
+#[test]
+fn apply_opens_a_culverts_mouths_and_finds_the_same_culvert_after() {
+    let mut world = World::new();
+    let land = terrain(&mut world, stream);
+    let path = culverted(&mut world);
+    let before = structure(&world, path);
+    assert!(apply(&mut world, path) > 0);
+    let after = structure(&world, path);
+    let barrel =
+        |pieces: &[Piece]| -> Vec<DVec3> { points(named(pieces, "CulvertBarrels")).collect() };
+    let (b, a) = (barrel(&before), barrel(&after));
+    assert_eq!(b.len(), a.len());
+    assert!(b.iter().zip(&a).all(|(p, q)| p.distance(*q) < 0.3));
+    // Holes only round the box's two mouths, none along the rest.
+    let data = world.terrain(land).unwrap().clone();
+    let holed: Vec<(f32, f32)> = (0..128)
+        .flat_map(|z| (0..128).map(move |x| (x, z)))
+        .filter(|&(x, z)| data.is_hole(x, z))
+        .map(|(x, z)| (x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0))
+        .collect();
+    assert!(!holed.is_empty());
+    // (the mouths, and along the wing walls flaring out to 20 across).
+    assert!(
+        holed
+            .iter()
+            .all(|&(x, z)| x.abs() < 20.0 && z.abs() > 8.0 && z.abs() < 50.0),
+        "{holed:?}"
+    );
+    aprons_are_clear(&world, land, &after);
+    // Applying again changes nothing more.
+    assert_eq!(apply(&mut world, path), 0);
+}
+
+/// Checks that the ground on `pieces`' far apron is under its top, all
+/// the way from the headwall out, not only where the stream's own bed
+/// was low already.
+fn aprons_are_clear(world: &World, land: InstanceId, pieces: &[Piece]) {
+    let data = world.terrain(land).unwrap();
+    let apron = named(pieces, "CulvertAprons");
+    let top = points(apron).map(|p| p.y).fold(f64::MIN, f64::max);
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    let far = points(apron)
+        .map(|p| p.z)
+        .fold(0.0_f64, |a, z| if z.abs() > a.abs() { z } else { a });
+    let near = points(apron)
+        .map(|p| p.z.abs())
+        .fold(f64::MAX, f64::min)
+        .copysign(far);
+    for t in [0.1, 0.3, 0.6, 0.9] {
+        let z = near + (far - near) * t;
+        let on_apron = crate::paths::solid_ground_y(&placement, data, 0.0, z as f32).unwrap();
+        assert!(f64::from(on_apron) < top, "{t}: {on_apron} {top}");
+    }
+}
+
+#[test]
+fn culverts_turned_on_after_a_first_apply_still_clear_their_aprons() {
+    let mut world = World::new();
+    let land = terrain(&mut world, stream);
+    let path = culverted(&mut world);
+    // Guardrails, so its slopes start further out, as on a real road.
+    set(
+        &mut world,
+        path,
+        "Barrier",
+        item("TerrainPathBarrier", "Guardrail"),
+    );
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "None"),
+    );
+    assert!(apply(&mut world, path) > 0);
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "Box"),
+    );
+    assert!(apply(&mut world, path) > 0);
+    aprons_are_clear(&world, land, &structure(&world, path));
+    assert_eq!(apply(&mut world, path), 0);
+}
+
+/// The highest of `pieces`' triangles straight over or under world
+/// (`x`, `z`) lower than `under`, if any.
+fn top_under(pieces: &[&Piece], x: f64, z: f64, under: f64) -> Option<f64> {
+    let p = glam::DVec2::new(x, z);
+    let mut best: Option<f64> = None;
+    for piece in pieces {
+        let at = |i: u32| {
+            let v = piece.body.positions[i as usize];
+            DVec3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2]))
+        };
+        for t in piece.body.indices.chunks(3) {
+            let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+            let flat = |v: DVec3| glam::DVec2::new(v.x, v.z);
+            let (fa, fb, fc) = (flat(a), flat(b), flat(c));
+            let area = (fb - fa).perp_dot(fc - fa);
+            if area.abs() < 1e-9 {
+                continue;
+            }
+            let u = (fc - fb).perp_dot(p - fb) / area;
+            let v = (fa - fc).perp_dot(p - fc) / area;
+            let w = 1.0 - u - v;
+            if u < -1e-6 || v < -1e-6 || w < -1e-6 {
+                continue;
+            }
+            let y = a.y * u + b.y * v + c.y * w;
+            if y < under {
+                best = Some(best.map_or(y, |b: f64| b.max(y)));
+            }
+        }
+    }
+    best
+}
+
+/// The highest of `pieces`' triangles straight over or under world
+/// (`x`, `z`), if any.
+fn cover_at(pieces: &[&Piece], x: f64, z: f64) -> Option<f64> {
+    top_under(pieces, x, z, f64::INFINITY)
+}
+
+#[test]
+fn a_culverts_concrete_hides_the_ground_round_it() {
+    // A narrow stream under a high fill, and a wide shallow one under a
+    // low fill with guardrails (its slopes starting further out).
+    let wide = |x: f32| {
+        let t = ((x.abs() - 4.0) / 18.0).clamp(0.0, 1.0);
+        20.0 - 9.0 * (1.0 - t * t * (3.0 - 2.0 * t))
+    };
+    hides_the_ground(|x, _| stream(x), 30.0, false);
+    hides_the_ground(|x, z| wide(x) + 0.3 * (z / 23.0).sin(), 25.0, true);
+}
+
+/// Units under the ground the cover over a holed cell may be.
+const HOLE_STEP: f64 = 0.15;
+
+fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: bool) {
+    let mut world = World::new();
+    let land = terrain_xz(&mut world, ground);
+    let path = road(
+        &mut world,
+        &[(-100.0, high, "Embankment"), (100.0, high, "Embankment")],
+    );
+    if guardrails {
+        // And a ragged edge, as the Road kind has.
+        set(
+            &mut world,
+            path,
+            "Barrier",
+            item("TerrainPathBarrier", "Guardrail"),
+        );
+        set(&mut world, path, "EdgeNoise", Value::Number(0.5));
+        set(&mut world, path, "Falloff", Value::Number(6.0));
+        // Applied once before culverts are turned on, as when drawn.
+        assert!(apply(&mut world, path) > 0);
+    }
+    set(
+        &mut world,
+        path,
+        "Culverts",
+        item("TerrainPathCulvert", "Box"),
+    );
+    assert!(apply(&mut world, path) > 0);
+    let pieces = structure(&world, path);
+    let culvert: Vec<&Piece> = pieces
+        .iter()
+        .filter(|p| p.name.starts_with("Culvert"))
+        .collect();
+    let aprons = [named(&pieces, "CulvertAprons")];
+    let concrete: Vec<&Piece> = culvert
+        .iter()
+        .copied()
+        .filter(|p| p.name != "CulvertBackfill")
+        .collect();
+    let soil = [named(&pieces, "CulvertBackfill")];
+    let data = world.terrain(land).unwrap();
+    let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+    // The culverts the road finds on the ground as Apply left it.
+    let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    settings.shelf = crate::road_props::shelf_sides(world.get(path).unwrap());
+    let (line, held) = road_line_held(&world, path, 0.5).unwrap();
+    let culverts = structures::culverts_of(data, &placement, &settings, &line, &held);
+    // Cells 2 units, from -128; every holed one has concrete (or the
+    // backfill behind it) over all of it, so no sky shows through.
+    let mut gaps = Vec::new();
+    let mut teeth = Vec::new();
+    let mut poking = Vec::new();
+    for cz in 0..127 {
+        for cx in 0..127 {
+            let (x0, z0) = (f64::from(cx) * 2.0 - 128.0, f64::from(cz) * 2.0 - 128.0);
+            for k in 0..25 {
+                let (i, j) = (
+                    0.05 + 0.225 * f64::from(k % 5),
+                    0.05 + 0.225 * f64::from(k / 5),
+                );
+                let (x, z) = (x0 + 2.0 * i, z0 + 2.0 * j);
+                let ground = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32);
+                let ground = f64::from(ground.unwrap());
+                if data.is_hole(cx as usize, cz as usize) {
+                    // And, but on the open apron, at the ground (as near
+                    // as the ground's own drawing differs from this
+                    // reading), so the soil meets the walls with no step
+                    // and looking slantwise into the hole finds nothing:
+                    // no lower than the lowest of the cell's corners off
+                    // the apron, which the cells round it are drawn to
+                    // (a corner on the apron is lowered to the bed).
+                    let open = cover_at(&aprons, x, z).is_some();
+                    let rim = [(0.0, 0.0), (2.0, 0.0), (0.0, 2.0), (2.0, 2.0)]
+                        .iter()
+                        .map(|&(a, b)| (x0 + a, z0 + b))
+                        .filter(|&(a, b)| cover_at(&aprons, a, b).is_none())
+                        .map(|(a, b)| {
+                            let y =
+                                crate::paths::solid_ground_y(&placement, data, a as f32, b as f32);
+                            f64::from(y.unwrap())
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    let ground = if rim.is_finite() {
+                        rim.max(ground)
+                    } else {
+                        ground
+                    };
+                    // (Where Apply grades the ground down round a wing
+                    // wall, no higher than that.)
+                    let graded = structures::cap_culverts(&culverts, x as f32, z as f32);
+                    let ground = graded.map_or(ground, |cap| ground.min(f64::from(cap)));
+                    // (Concrete on top, a wall's or the headwall's, is
+                    // what shows there.)
+                    let concrete = cover_at(&concrete, x, z);
+                    let on_top = concrete.is_some() && concrete >= cover_at(&soil, x, z);
+                    if cover_at(&culvert, x, z)
+                        .is_none_or(|y| !open && !on_top && y < ground - HOLE_STEP)
+                    {
+                        gaps.push((x.round(), z.round()));
+                    }
+                } else if let Some(top) = cover_at(&aprons, x, z) {
+                    // No ground pokes up through an apron.
+                    if ground > top + 0.05 {
+                        teeth.push((x, z, ground - top));
+                    }
+                } else if cover_at(&soil, x, z).is_some_and(|y| y > ground + 0.1) {
+                    // Nor the backfill up through the ground (more than
+                    // 35 mm: the ground drawn between its corners differs
+                    // from this reading by about that).
+                    poking.push((x, z));
+                }
+            }
+        }
+    }
+    // Nothing stands in a barrel, so it's open from end to end: no ground
+    // (unholed) and no backfill between its floor and its ceiling.
+    let barrels = named(&pieces, "CulvertBarrels");
+    let (low, high) = points(barrels).fold(
+        (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN)),
+        |(l, h), p| (l.min(p), h.max(p)),
+    );
+    let mut blocked = Vec::new();
+    for k in 0..=80 {
+        let z = low.z - 2.0 + (high.z - low.z + 4.0) * f64::from(k) / 80.0;
+        for x in [-0.6, -0.3, 0.0, 0.3, 0.6] {
+            let x = (low.x + high.x) / 2.0 + x * (high.x - low.x) / 2.0;
+            let (floor, ceiling) = (low.y + 1.0, high.y - 1.5);
+            let g = placement.to_grid(data, x as f32, z as f32);
+            let holed = data.is_hole(g.x as usize, g.y as usize);
+            let ground = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32)
+                .map(f64::from)
+                .unwrap();
+            if !holed && ground > floor && ground < ceiling {
+                blocked.push(("ground", x.round(), z.round(), ground.round()));
+            }
+            if let Some(y) = cover_at(&soil, x, z).filter(|&y| y > floor && y < ceiling) {
+                blocked.push(("backfill", x.round(), z.round(), y.round()));
+            }
+        }
+    }
+    assert!(blocked.is_empty(), "in the barrel: {blocked:?}");
+    // Each wing wall's top slopes down in one straight line from the
+    // headwall, never rising again, and the ground beside it is graded
+    // down to it.
+    assert!(!culverts.is_empty());
+    for c in &culverts {
+        for tops in c.wing_tops.iter().flatten() {
+            let fall = tops[0] - tops[1];
+            assert!(fall >= 0.0, "{tops:?}");
+            for k in 1..tops.len() {
+                assert!(
+                    (tops[k - 1] - tops[k] - fall).abs() < 1e-6,
+                    "not straight {tops:?}"
+                );
+            }
+        }
+    }
+    let mut over = Vec::new();
+    for gz in 0..129 {
+        for gx in 0..129 {
+            let (x, z) = (gx as f32 * 2.0 - 128.0, gz as f32 * 2.0 - 128.0);
+            let Some(cap) = structures::cap_culverts(&culverts, x, z) else {
+                continue;
+            };
+            let ground = crate::paths::solid_ground_y(&placement, data, x, z).unwrap();
+            if ground > cap + 0.01 {
+                over.push((x, z, ground - cap));
+            }
+        }
+    }
+    assert!(over.is_empty(), "ground over the wing walls {over:?}");
+    // No soil pokes up through a wall's top.
+    // (but inside the headwall, which stands higher)
+    let walls = [named(&pieces, "CulvertWingWalls")];
+    let headwalls = [named(&pieces, "CulvertHeadwalls")];
+    let soil_over: Vec<_> = points(soil[0])
+        .filter(|p| cover_at(&walls, p.x, p.z).is_some_and(|top| p.y > top - 0.01))
+        .filter(|p| cover_at(&headwalls, p.x, p.z).is_none_or(|top| p.y > top - 0.01))
+        .map(|p| (p.x.round(), p.z.round()))
+        .collect();
+    assert!(
+        soil_over.is_empty(),
+        "soil over the wing walls {soil_over:?}"
+    );
+    // The soil is one piece: where the soil over two cells meets, it's at
+    // the same height (no card standing out over the next).
+    let mut tops: Vec<DVec3> = Vec::new();
+    let soil_at = |i: u32| {
+        let v = soil[0].body.positions[i as usize];
+        DVec3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2]))
+    };
+    for t in soil[0].body.indices.chunks(3) {
+        let (a, b, c) = (soil_at(t[0]), soil_at(t[1]), soil_at(t[2]));
+        if (b - a).cross(c - a).normalize_or_zero().y.abs() > 0.1 {
+            tops.extend([a, b, c]);
+        }
+    }
+    tops.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let mut steps = Vec::new();
+    for (i, a) in tops.iter().enumerate() {
+        for b in tops[i + 1..].iter().take_while(|b| b.x - a.x < 1e-4) {
+            if (a.z - b.z).abs() < 1e-4 && (a.y - b.y).abs() > 1e-3 {
+                steps.push((
+                    a.x.round(),
+                    a.z.round(),
+                    ((a.y - b.y) * 100.0).round() / 100.0,
+                ));
+            }
+        }
+    }
+    assert!(steps.is_empty(), "the soil steps at {steps:?}");
+    // Its texture lies as the ground's paint does, and the ground round
+    // the walls is painted in its layer (though the ground there was
+    // painted otherwise).
+    assert_eq!(soil[0].variant, structures::CULVERT_SOIL_MATERIAL);
+    for c in &culverts {
+        for side in [0, 1] {
+            let sign = if side == 0 { 1.0 } else { -1.0 };
+            let face = c.middle + c.out * (sign * c.ends[side]);
+            // Beside a wing wall's root, out from the headwall's end.
+            let across = DVec3::new(-c.out.z, 0.0, c.out.x);
+            for at in [
+                face + across * (c.width / 2.0 + 4.0),
+                face - across * (c.width / 2.0 + 4.0),
+            ] {
+                let g = placement.to_grid(data, at.x as f32, at.z as f32);
+                let index = data.index(g.x.round() as usize, g.y.round() as usize);
+                assert_eq!(
+                    data.paint()[index][SOIL_LAYER],
+                    255,
+                    "not painted at {at:?}"
+                );
+            }
+            // The fill meets the headwall's top behind it, rather than
+            // lying over it.
+            let top = c.bed[side] + c.rise + 0.25 / 0.35 + 0.3 / 0.35;
+            let back = face - c.out * (sign * (0.3 / 0.35 + 0.5));
+            let ground =
+                crate::paths::solid_ground_y(&placement, data, back.x as f32, back.z as f32)
+                    .map_or(f64::MIN, f64::from);
+            let soil_y = cover_at(&soil, back.x, back.z).unwrap_or(f64::MIN);
+            assert!(
+                ground.max(soil_y) < top + 0.3,
+                "{} over the headwall's top {top}",
+                ground.max(soil_y)
+            );
+        }
+    }
+    // And Apply again changes nothing.
+    assert_eq!(apply(&mut world, path), 0);
+    // No soil pokes out of a wall's inner face over an apron.
+    let soil_piece = soil[0];
+    let at = |i: u32| {
+        let v = soil_piece.body.positions[i as usize];
+        DVec3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2]))
+    };
+    let apron_top = points(aprons[0]).map(|p| p.y).fold(f64::MIN, f64::max);
+    let mut out_of_walls = Vec::new();
+    for t in soil_piece.body.indices.chunks(3) {
+        let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+        let middle = (a + b + c) / 3.0;
+        let seen = (b - a).cross(c - a).y.abs() / 2.0;
+        // (over the apron's top, not its cutoff wall buried past its
+        // corners)
+        if let Some(top) = cover_at(&aprons, middle.x, middle.z)
+            && top > apron_top - 0.3
+            && middle.y > top + 0.05
+            && seen > 1e-4
+        {
+            out_of_walls.push((middle.x.round(), middle.z.round()));
+        }
+    }
+    assert!(
+        out_of_walls.is_empty(),
+        "soil out of the walls at {out_of_walls:?}"
+    );
+    assert!(poking.is_empty(), "backfill over the ground {poking:?}");
+    assert!(gaps.is_empty(), "uncovered holes {gaps:?}");
+    let worst: Vec<_> = teeth
+        .iter()
+        .filter(|t| t.2 > 0.3)
+        .map(|t| (t.0.round(), t.1.round(), (t.2 * 10.0).round() / 10.0))
+        .collect();
+    assert!(
+        teeth.is_empty(),
+        "ground over the apron {} {worst:?}",
+        teeth.len()
+    );
 }
 
 #[test]

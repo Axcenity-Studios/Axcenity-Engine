@@ -1527,6 +1527,25 @@ pub(crate) fn add_lights(
         .collect()
 }
 
+/// Reads the highest corner of the terrains' cell round each point (see
+/// [`crate::paths::cell_top_at`]).
+pub(crate) fn cell_top_reader(world: &World) -> impl Fn(DVec2) -> Option<f64> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::cell_top_at(&terrains, Vec2::new(at.x as f32, at.y as f32)).map(f64::from)
+    }
+}
+
+/// The corners (world X, Z, in order round it) of the holed terrain cell
+/// in `world` round world (X, Z), if it's holed.
+pub(crate) fn hole_cell_reader(world: &World) -> impl Fn(DVec2) -> Option<[DVec2; 4]> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::holed_cell_at(&terrains, Vec2::new(at.x as f32, at.y as f32))
+            .map(|cell| cell.map(|c| c.as_dvec2()))
+    }
+}
+
 /// The height of the ground at world (X, Z) on any terrain in `world`.
 pub(crate) fn ground_reader(world: &World) -> impl Fn(DVec2) -> Option<f64> + use<> {
     let terrains = crate::paths::ground(world);

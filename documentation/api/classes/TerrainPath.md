@@ -548,6 +548,14 @@ TerrainPath.TunnelLights: boolean
 
 If true, a row of glowing lamps runs along each wall of the road's tunnels, with real lights named TunnelLight every 27 units. True by default.
 
+#### Culverts
+
+```luau
+TerrainPath.Culverts: any
+```
+
+What the road lays through its fill where the fill crosses a low point of the ground (a stream's bed), for water to pass under it: `Enum.TerrainPathCulvert.None` (the default) or `Box` (a precast concrete box culvert, sized to the fill's height, with a headwall, flared wing walls and a concrete apron at each end; Apply lowers the ground to each apron and opens the box's mouths). Only where the road stands off the ground on an embankment or a ramp's fill.
+
 #### EmbankmentSides
 
 ```luau
