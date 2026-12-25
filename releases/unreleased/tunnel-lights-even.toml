@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "terrain"
 title = "Tunnels are lit evenly from end to end"
-details = "A road tunnel's lights were far apart, so most of its walls stayed dark and at night the sky past the far end looked pale. Every lamp now gives light, brighter than a street light, so the walls are lit all the way through and the night outside the far end stays dark."
+details = "A road tunnel's lights were far apart, so most of its walls stayed dark. Every lamp now gives light, brighter than a street light, so the walls are lit all the way through, by day and at night."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

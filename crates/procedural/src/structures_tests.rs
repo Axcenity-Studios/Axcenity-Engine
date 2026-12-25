@@ -448,8 +448,7 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
             .map(|&id| world.get(id).unwrap())
             .filter(|i| i.name() == "TunnelLight")
             .collect();
-        // Brighter than a street's lights, so the lit bore outshines the
-        // night past its mouths.
+        // Brighter than a street's lights, as a road tunnel is lit.
         for light in &lights {
             assert!(
                 matches!(light.property("Brightness"), Some(Value::Number(b)) if *b >= 3.0),

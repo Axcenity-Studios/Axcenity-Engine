@@ -69,9 +69,8 @@ const HEADWALL_PAST: f64 = 2.0;
 const LAMP_SPACING: f64 = 9.0;
 const LIGHT_SPACING: f64 = LAMP_SPACING;
 /// How far (units) a tunnel's light reaches, and how bright it is:
-/// brighter than a street's (1.5, 3,000 lm), as a road tunnel is lit far
-/// brighter than the night outside, so a camera that adjusts to the lit
-/// bore sees the night past its far mouth dark, not pale.
+/// brighter than a street's (1.5, 3,000 lm), as a road tunnel is lit well
+/// over the road outside, so its walls read lit right through.
 pub(super) const LIGHT_RANGE: f64 = 22.0;
 pub(super) const LIGHT_BRIGHTNESS: f64 = 3.0;
 pub(super) const LIGHT_LUMENS: f64 = 6_000.0;
