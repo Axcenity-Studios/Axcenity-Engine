@@ -164,6 +164,13 @@ fn scale_keeping(histogram: &[u32; 256], total: u32, share: f32, cutoff: f32) ->
     1.0
 }
 
+/// Whether leaves are cut at the plain cutoff, as before their coverage
+/// was kept (`AXCENITY_NO_LEAF_COVERAGE=1`), to compare in one build.
+fn coverage_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_LEAF_COVERAGE").is_some())
+}
+
 /// Which of a material's textures holds a leaf cut-out's opacity (in
 /// [`MATERIAL_TEXTURES`](super::types::MATERIAL_TEXTURES) order: its
 /// opacity map's, or its base colour's alpha), and how it's read, for an
@@ -173,7 +180,7 @@ fn scale_keeping(histogram: &[u32; 256], total: u32, share: f32, cutoff: f32) ->
 pub(super) fn leaf_alpha(maps: &MapsUniform, item: &DrawItem) -> Option<(usize, AlphaRead)> {
     let cutoff = item.material.alpha_cutoff;
     let leaf = maps.shading[0] == SHADING_STANDARD && maps.shading[1] > 0.0;
-    if !leaf || cutoff <= 0.0 || cutoff >= 1.0 {
+    if !leaf || coverage_off() || cutoff <= 0.0 || cutoff >= 1.0 {
         return None;
     }
     let own_map = maps.settings[3] > 0.5;
