@@ -1700,6 +1700,12 @@ impl Viewport {
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();
+        // On a dense screen, built-in graphics draw fewer pixels than the
+        // screen has (`GraphicsSettings::render_scale_on`).
+        let graphics = &axcenity_render::GraphicsSettings {
+            pixels_per_point: Some(pixels_per_point),
+            ..graphics.clone()
+        };
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let pointer_pixels = pointer
             .filter(|_| response.contains_pointer())

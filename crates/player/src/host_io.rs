@@ -269,7 +269,7 @@ impl HostIo for App {
             && let Some(settings) = self.script_graphics(change, &capabilities)
             && let Some(renderer) = &mut self.renderer
         {
-            set_graphics(renderer, &settings);
+            set_graphics(renderer, &settings, self.window.as_deref());
         }
     }
 
