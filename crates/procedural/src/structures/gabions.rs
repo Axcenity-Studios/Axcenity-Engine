@@ -12,14 +12,15 @@
 //! slope, as riprap's stone does (see [`super::causeway`]), each course's
 //! baskets shifted half a basket along from the one below's.
 //!
-//! A basket is 76 mm welded mesh of 5 mm galvanized wire (in the roadside
-//! steel's material file, [`GALVANIZED_MATERIAL`]) with heavier wire round
-//! its edges and a diaphragm across its middle, packed with stone: the
-//! debris generator's rocks of 160 to 260 mm laid against its faces, over
-//! a lumpy core, all in riprap's photographed granite
-//! ([`super::causeway::RIPRAP_STONE_MATERIAL`]). The stones and wire come
-//! in sections along the road with simpler copies (fewer wires, simpler
-//! stones), as riprap's stones do.
+//! A basket is 76 mm welded mesh of 3.5 mm galvanized wire, dulled with
+//! age ([`DULL_GALVANIZED_MATERIAL`]), with 8 mm wire framing its edges
+//! and a diaphragm of mesh wire across its middle, packed with stone: the
+//! debris generator's rocks, fist- to head-sized (120 to 280 mm) and
+//! rounded, in riprap's photographed granite
+//! ([`super::causeway::RIPRAP_STONE_MATERIAL`]), laid against its faces
+//! over a near-black core, so the gaps between them read as depth. The
+//! stones and wire come in sections along the road with simpler copies
+//! (fewer wires, simpler stones), as riprap's stones do.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
@@ -32,7 +33,7 @@ use super::shapes::{Frame, add, frame_at, loft, member, rect, resample};
 use super::{piece, put};
 use crate::elevation::SKIRT_RUN;
 use crate::paths::PathSettings;
-use crate::road_props::GALVANIZED_MATERIAL;
+use crate::road_props::DULL_GALVANIZED_MATERIAL;
 use crate::roads::{Copied, Piece};
 
 /// Metres to units (a unit is 0.35 m).
@@ -46,25 +47,27 @@ const SOIL: f64 = 2.0;
 const SINK: f64 = 0.1;
 /// The least slope (units out) worth stepping in baskets.
 const SHORTEST: f64 = 2.0;
-/// The mesh: wire this thick this far apart, and its edges' and
-/// diaphragms' heavier wire.
-const WIRE: f64 = 0.005 * M;
+/// The mesh: wire this thick this far apart, and its edge frames' heavier
+/// wire.
+const WIRE: f64 = 0.0035 * M;
 const MESH: f64 = 0.0762 * M;
-const EDGE_WIRE: f64 = 0.009 * M;
-/// The stones against the faces: their longest side, and how far apart
-/// their places are on a face.
-const STONES: (f64, f64) = (0.16 * M, 0.26 * M);
-const STONE_STEP: f64 = 0.2 * M;
+const EDGE_WIRE: f64 = 0.008 * M;
+/// The stones against the faces: their longest side (fist- to
+/// head-sized), and how far apart their places are on a face.
+const STONES: (f64, f64) = (0.12 * M, 0.28 * M);
+const STONE_STEP: f64 = 0.19 * M;
 /// The most stones a road lays in baskets.
 const MOST_STONES: usize = 24_000;
 /// Units along the road a section of stones and wire covers (on one
 /// side).
 const SECTION: f64 = 28.0;
 
-/// The core's colour where the project has no photograph for it, and the
-/// wire's tint over its material file.
-const CORE: Color3 = Color3::new(0.42, 0.41, 0.38);
-const WIRE_TINT: Color3 = Color3::new(0.92, 0.93, 0.94);
+/// The core: the dark gaps between the stones and behind them, so the
+/// stones stand out with depth. The stones' colour where the project has
+/// no photograph for them, and the wire's without its material file.
+const CORE: Color3 = Color3::new(0.08, 0.075, 0.07);
+const STONE_COLOR: Color3 = Color3::new(0.5, 0.5, 0.48);
+const WIRE_TINT: Color3 = Color3::new(0.5, 0.51, 0.52);
 /// The soil strip at the top.
 const SOIL_COLOR: Color3 = Color3::new(0.29, 0.22, 0.15);
 
@@ -239,7 +242,7 @@ pub(super) fn gabions(
                 piece: Piece {
                     collides: false,
                     variant: RIPRAP_STONE_MATERIAL.to_owned(),
-                    ..piece("GabionStones", near, Material::Granite, CORE)
+                    ..piece("GabionStones", near, Material::Granite, STONE_COLOR)
                 },
                 lods: vec![middle, far],
             });
@@ -249,7 +252,7 @@ pub(super) fn gabions(
             copied.push(Copied {
                 piece: Piece {
                     collides: false,
-                    variant: GALVANIZED_MATERIAL.to_owned(),
+                    variant: DULL_GALVANIZED_MATERIAL.to_owned(),
                     ..piece("GabionWire", near, Material::Metal, WIRE_TINT)
                 },
                 lods: vec![middle, far],
@@ -291,15 +294,12 @@ fn lay_core(span: f64, frames: &[Frame], basket: &Basket, out: &mut Vec<Piece>) 
     let sections = vec![section; frames.len()];
     put(
         out,
-        Piece {
-            variant: RIPRAP_STONE_MATERIAL.to_owned(),
-            ..piece(
-                "Gabions",
-                loft(&frames, &sections, 0.06),
-                Material::Granite,
-                CORE,
-            )
-        },
+        piece(
+            "Gabions",
+            loft(&frames, &sections, 0.06),
+            Material::Slate,
+            CORE,
+        ),
     );
 }
 
@@ -400,8 +400,7 @@ fn lay_wire(span: f64, frames: &[Frame], basket: &Basket, wire: &mut Section) {
         &mut edges,
         along_wire(span, frames, sign, from, to, back, top, EDGE_WIRE),
     );
-    let middle = (from + to) / 2.0;
-    for along in [from, middle, to] {
+    for along in [from, to] {
         let (foot, lip, heel) = (
             at(along, front, bottom),
             at(along, front, top),
@@ -411,6 +410,19 @@ fn lay_wire(span: f64, frames: &[Frame], basket: &Basket, wire: &mut Section) {
         add(&mut edges, member(lip, heel, EDGE_WIRE, EDGE_WIRE));
     }
     put_level(wire, edges, true, true);
+    // The diaphragm across its middle, mesh wire like the rest.
+    let middle = (from + to) / 2.0;
+    let mut diaphragm = member(
+        at(middle, front, bottom),
+        at(middle, front, top),
+        WIRE,
+        WIRE,
+    );
+    add(
+        &mut diaphragm,
+        member(at(middle, front, top), at(middle, back, top), WIRE, WIRE),
+    );
+    put_level(wire, diaphragm, true, false);
 }
 
 /// Adds `body` to the near copy, to the middle one when `middle`, and to
@@ -512,7 +524,9 @@ fn lay_stones(
                 let (p, [u_axis, v_axis, outward]) = place(u, v);
                 // Flat side to the mesh: its thin way out of the face, its
                 // outside just behind the wire.
-                let stretch = DVec3::new(1.0, 0.55 + 0.2 * r(9), 0.7 + 0.3 * r(10));
+                // Rounded quarry stone: deep enough to stand out of the
+                // dark core between them.
+                let stretch = DVec3::new(1.0, 0.75 + 0.25 * r(9), 0.75 + 0.25 * r(10));
                 let half = 0.5 * size * stretch.y;
                 let shape = &shapes[(r(4) * shapes.len() as f64) as usize % shapes.len()];
                 let stone = Laid {

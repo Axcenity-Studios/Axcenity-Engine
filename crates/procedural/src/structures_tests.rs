@@ -646,7 +646,8 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
     let road = f64::from(line.iter().find(|p| p.x.abs() < 1.0).unwrap().y);
     let core = named(&pieces, "Gabions");
     assert!(core.collides);
-    assert_eq!(core.variant, structures::RIPRAP_STONE_MATERIAL);
+    // (dark, the gaps between the stones)
+    assert!(core.variant.is_empty());
     let middle: Vec<DVec3> = points(core).filter(|p| p.x.abs() < 3.0).collect();
     let top = middle.iter().map(|p| p.y).fold(f64::MIN, f64::max);
     assert!(top < road - 0.8 && top > road - 1.5, "{top} {road}");
@@ -720,7 +721,7 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
     }
     assert!(
         wire.iter()
-            .all(|c| c.piece.variant == road_props::GALVANIZED_MATERIAL)
+            .all(|c| c.piece.variant == road_props::DULL_GALVANIZED_MATERIAL)
     );
     assert!(
         stones

@@ -383,6 +383,7 @@ pub(super) fn slope_reach(
 /// from it, on the side `sign`), from the soil to a row of bigger ones
 /// along its foot, into `sections`, while fewer than [`MOST_STONES`] are
 /// `laid`; of the slope's (not the foot's), a `density` share.
+#[allow(clippy::too_many_arguments)]
 fn stones(
     span: f64,
     edge: f64,
