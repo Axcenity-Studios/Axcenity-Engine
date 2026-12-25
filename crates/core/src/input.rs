@@ -277,6 +277,8 @@ impl Default for InputMap {
             Action::new("Interact", false, &["E", "ButtonX"]),
             Action::new("Primary", false, &["MouseButton1", "ButtonR2"]),
             Action::new("Secondary", false, &["MouseButton2", "ButtonL2"]),
+            // Holds a Fighter's guard up (hand combat).
+            Action::new("Block", false, &["F", "ButtonL2"]),
             // Drops the Tool in hand in front of the character (Phase 45).
             Action::new("Drop", false, &["Backspace", "ButtonY"]),
             Action::new("Menu", false, &["Escape", "ButtonStart"]),

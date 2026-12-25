@@ -2404,6 +2404,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PromptStyle => icons::SLIDERS_HORIZONTAL,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Mechanism => icons::DOOR_OPEN,
+        ClassName::Fighter => icons::BOXING_GLOVE,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
         ClassName::ItemContainer => icons::BAG,

@@ -3796,6 +3796,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Fighter,
+        Function {
+            name: "Attack",
+            doc: "Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as \"Hook\"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.",
+            params: &[("name", "string?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "HeavyAttack",
+            doc: "A heavy attack: the combo's heavy finisher, or the moveset's heavy attack from rest.",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "Block",
+            doc: "Raises the guard (true, the default) or lowers it (false). A guard raised just before a blow arrives parries it.",
+            params: &[("held", "boolean?")],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Mechanism,
         Function {
             name: "Open",

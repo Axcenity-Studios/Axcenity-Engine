@@ -224,7 +224,10 @@ impl Moveset {
         hook.weight = Weight::Heavy;
         hook.impulse = 45.0;
         hook.lunge = 1.5;
-        let mut bash = Attack::new("Charge", "ShieldBash", Striker::RightFist);
+        // ShieldBash leads with the left forearm, early in its clip:
+        // played a little slower, the lunge has time to close in.
+        let mut bash = Attack::new("Charge", "ShieldBash", Striker::LeftFist);
+        bash.speed = 0.8;
         bash.damage = 12.0;
         bash.weight = Weight::Knockdown;
         bash.impulse = 70.0;

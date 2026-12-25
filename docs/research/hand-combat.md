@@ -29,9 +29,9 @@ Paul's ask of 2026-12-25: hand combat and attacks that feel as fluid as the move
 
 ## Stages
 
-1. **C1 strike paths and rules** (this PR): `anim::strike`, `gameplay::combat`, tests on the starter clips.
-2. **C2 the Fighter**: a `Fighter` Instance in a character (moveset, player control: Primary tap for a light attack, hold for heavy, Secondary to block), the server's step (bake paths per model and clip, sweep strikes against other characters' body capsules, or their root part on a host that poses nothing), damage through Health, hit stop on both Animators, reactions (flinch through the Ragdoll, `HitReact`/`HitHead` states, `Knockback`, the ragdoll for knockdowns with `GetUp`), events (`Hit`, `Blocked`, `Parried`), a sample project.
-3. **C3 with movement**: lunges and turning through `MoveRequest`, staggers and knockdowns through `interrupt`, the roll's invulnerable frames, sliding and jumping attacks, `LookTarget` and `combat_weight`.
+1. **C1 strike paths and rules** (PR 1769): `anim::strike`, `gameplay::combat`, tests on the starter clips.
+2. **C2 the Fighter** (built: `gameplay/src/combat_system.rs`, [../scripting/api-combat.md](../scripting/api-combat.md)): a `Fighter` Instance in a character (moveset, player control: Primary for a light attack, held for heavy, the Block action (F, left trigger) to block, since the right mouse button turns the camera), the server's step (bake paths per model and clip, sweep strikes against other characters' body capsules, or their root part on a host that poses nothing), damage through Health, hit stop on both Animators, reactions (flinch through the Ragdoll, `HitReact`/`HitHead` states, `Knockback`, the ragdoll for knockdowns with `GetUp`), events (`Hit`, `Blocked`, `Parried`), a sample project.
+3. **C3 with movement**: lunges and turning through `MoveRequest`, staggers and knockdowns through `interrupt`, the roll's invulnerable frames, `LookTarget` and `combat_weight` came with C2; left: sliding and jumping attacks.
 4. **C4 feel**: an upper-body layer so light attacks play over walking, camera shake and sounds on impact, hit sparks, the blocked-blow clip (`SwordBlock`), finishing moves on a downed fighter.
 5. **C5 multiplayer**: a joined player's presses through `system::send_request`, the attack played at once on their own device (predicted), hits judged on the server with Shield's rewind.
 
