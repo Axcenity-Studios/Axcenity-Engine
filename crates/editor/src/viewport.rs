@@ -1365,6 +1365,12 @@ impl Viewport {
         self.target.as_ref()?.renderer.lod_level_of(id)
     }
 
+    /// The exposure auto exposure has settled on in the Scene View now, as
+    /// a multiplier; `None` before it has drawn or with auto exposure off.
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.target.as_ref()?.renderer.auto_exposure_now()
+    }
+
     /// The editing camera, as the renderer takes it: with the lens of the
     /// Camera it looks through, if it does.
     pub fn render_camera(&self) -> axcenity_render::Camera {

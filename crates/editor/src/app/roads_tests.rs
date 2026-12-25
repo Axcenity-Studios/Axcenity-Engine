@@ -587,6 +587,24 @@ fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
     for texture in &textures {
         assert!(folder.join(texture).is_file(), "{texture}");
     }
+    // Its raised patches and silt banks stand on their looks' own meshes,
+    // written with the pictures.
+    let meshes: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let part = app.world.get(id)?;
+            matches!(part.name(), "RaisedPatch" | "DirtBank")
+                .then(|| part.property("MeshId")?.as_str().map(str::to_owned))?
+        })
+        .collect();
+    assert!(!meshes.is_empty());
+    for mesh in &meshes {
+        assert!(folder.join(mesh).is_file(), "{mesh}");
+    }
     // A road uses a few looks of each kind, not one a decal.
     let mut looks = textures.clone();
     looks.sort();
@@ -659,6 +677,43 @@ fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
         );
     }
     assert!(app.assets.material(RIPRAP_STONE_MATERIAL).is_some());
+}
+
+#[test]
+fn a_tree_lined_street_writes_its_trees_into_the_project_and_stands_them_in_their_grates() {
+    use axcenity_procedural::streetscape::VergeSurface;
+    use axcenity_procedural::strip_furniture::StreetTree;
+    let folder = super::tests::copy_of_example("part", "street-trees");
+    let mut app = EditorApp::new(Some(&folder));
+    app.toggle_road_tool(PathPreset::Street);
+    app.road_options.sidewalk = 5.0;
+    app.road_options.verge = 4.0;
+    app.road_options.verge_surface = VergeSurface::Pavers;
+    app.road_options.tree_grates = 28.0;
+    app.road_options.street_tree = StreetTree::Oak;
+    let points = [Vec3::new(-80.0, 0.0, 40.0), Vec3::new(80.0, 0.0, 40.0)];
+    let path = app.draw_road(PathPreset::Street, &points).unwrap();
+    app.generate_frame();
+    let names: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    for name in ["StreetTree", "TreeGrates", "TreeTrunks", "Benches"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // The oak's recipe and model are written, for the Tree Studio too.
+    let trees = folder.join("assets/trees");
+    assert!(trees.join("StreetOak.axtree").is_file());
+    assert!(trees.join("StreetOak.glb").is_file());
+    assert!(
+        app.assets
+            .model_blocking(&StreetTree::Oak.mesh_id())
+            .is_some()
+    );
 }
 
 #[test]

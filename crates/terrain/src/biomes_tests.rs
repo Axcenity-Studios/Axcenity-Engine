@@ -171,3 +171,78 @@ fn moisture_is_the_same_every_time_and_spreads_from_dry_to_wet() {
     assert!(low >= 0.0 && high <= 1.0);
     assert!(low < 0.3 && high > 0.7, "{low}..{high}");
 }
+
+#[test]
+fn patches_cover_about_their_amount_of_the_biomes_ground() {
+    let (mut world, terrain, _, [lowland, _]) = island();
+    world
+        .set_property(lowland, "PatchLayer", Value::String("Grass".into()))
+        .unwrap();
+    let rule = |world: &World| MaterialRules::of(world, terrain).biomes[0].unwrap();
+    // 0, the default, lays none.
+    assert_eq!(rule(&world).patch, None);
+    for amount in [0.1, 0.25, 0.5, 0.8] {
+        world
+            .set_property(lowland, "PatchAmount", Value::Number(amount))
+            .unwrap();
+        let biome = rule(&world);
+        assert_eq!(biome.patch, Some(0));
+        let (mut covered, mut samples, mut soft) = (0.0, 0, 0);
+        for z in 0..400 {
+            for x in 0..400 {
+                let cover = biome.patch_cover(0, Vec2::new(x as f32, z as f32) * 0.75);
+                assert!((0.0..=1.0).contains(&cover));
+                covered += cover;
+                samples += 1;
+                if cover > 0.05 && cover < 0.95 {
+                    soft += 1;
+                }
+            }
+        }
+        let share = covered / samples as f32;
+        assert!(
+            (share - amount as f32).abs() < 0.03,
+            "{amount}: covers {share}"
+        );
+        assert!(
+            soft > 0 && soft < samples / 3,
+            "{amount}: soft edges {soft}"
+        );
+        // The same settings lay the same patches.
+        assert_eq!(
+            biome.patch_cover(0, Vec2::new(31.5, 77.25)),
+            rule(&world).patch_cover(0, Vec2::new(31.5, 77.25))
+        );
+    }
+}
+
+#[test]
+fn patches_take_their_share_of_the_biomes_ground_only_where_it_covers() {
+    let (mut world, terrain, data, [lowland, _]) = island();
+    for (name, value) in [
+        ("PatchLayer", Value::String("Grass".into())),
+        ("PatchAmount", Value::Number(1.0)),
+    ] {
+        world.set_property(lowland, name, value).unwrap();
+    }
+    let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+    let rules = MaterialRules::of(&world, terrain);
+    // Up the slope from the Lowland (below 40) past Mud's own rule (below
+    // 10) to no biome: with PatchAmount 1 its ground is all patch.
+    let low = sample_weights(&data, &placement, &rules, 12, 32);
+    assert!(low[1] < 1e-4 && (low[0] - 1.0).abs() < 1e-3, "{low:?}");
+    let middle = sample_weights(&data, &placement, &rules, 32, 32);
+    assert!(middle[1] < 1e-4, "no Lowland, no patch: {middle:?}");
+    // The biome itself doesn't change.
+    assert!((weights_at(&world, terrain, &data, 12)[0] - 1.0).abs() < 1e-4);
+    // Its own ground or a layer that isn't there is no patch.
+    for name in ["Forest Floor", "Gone"] {
+        world
+            .set_property(lowland, "PatchLayer", Value::String(name.into()))
+            .unwrap();
+        assert_eq!(
+            MaterialRules::of(&world, terrain).biomes[0].unwrap().patch,
+            None
+        );
+    }
+}

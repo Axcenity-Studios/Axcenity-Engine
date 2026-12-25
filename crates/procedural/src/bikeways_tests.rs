@@ -184,6 +184,74 @@ fn travel_lanes_share_out_what_a_buffered_bike_lane_leaves() {
 }
 
 #[test]
+fn a_buffers_separators_stand_in_its_middle_and_stop_short_of_a_junction() {
+    use crate::bikeways::{Separator, separators};
+    let mut world = World::new();
+    let id = street(&mut world, 60.0, 1.0, "Buffered");
+    let run = [DVec3::ZERO, DVec3::new(200.0, 0.0, 0.0)];
+    for name in Separator::NAMES {
+        assert_eq!(Separator::from_name(name).name(), name);
+    }
+    // Saved roads have none, and neither does a lane with no buffer.
+    let path = settings(&world, id);
+    assert_eq!(path.bike_separator, Separator::None);
+    let lay = bike_layout(&path).unwrap();
+    assert!(separators(&path, lay, &run, [false, true], false, 0.1).is_empty());
+    let mut painted = path.clone();
+    painted.bike_lanes = BikeLane::Painted;
+    painted.bike_separator = Separator::FlexPosts;
+    let painted_lay = bike_layout(&painted).unwrap();
+    assert!(separators(&painted, painted_lay, &run, [false, true], false, 0.1).is_empty());
+    let approach = 200.0 - 15.0 / 0.35;
+    let middle = (lay.travel + lay.inner) / 2.0;
+    for (kind, names, collides) in [
+        (
+            "FlexPosts",
+            &[
+                "BikeSeparatorPosts",
+                "BikeSeparatorBands",
+                "BikeSeparatorBases",
+            ][..],
+            false,
+        ),
+        ("Armadillos", &["Armadillos", "ArmadilloStripes"][..], true),
+        ("CurbBlocks", &["CurbBlocks"][..], true),
+    ] {
+        set(
+            &mut world,
+            id,
+            "BikeLaneSeparator",
+            item("TerrainPathBikeSeparator", kind),
+        );
+        let path = settings(&world, id);
+        let pieces = separators(&path, lay, &run, [false, true], false, 0.1);
+        let got: Vec<&str> = pieces.iter().map(|p| p.name).collect();
+        assert_eq!(got, names, "{kind}");
+        // The first piece is what cars meet: only the posts let them by.
+        assert_eq!(pieces[0].collides, collides, "{kind}");
+        for piece in &pieces {
+            let xs = piece.body.positions.iter().map(|p| f64::from(p[0]));
+            let (low, high) = xs.fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(x), h.max(x)));
+            assert!(low > 0.0 && high < approach, "{kind} {low}..{high}");
+            assert!(high > approach - 15.0, "{kind} runs down the road: {high}");
+            // In the buffer, clear of both its lines, and standing on the road.
+            for p in &piece.body.positions {
+                let across = f64::from(p[2]);
+                assert!(
+                    (across.abs() - middle).abs() < (lay.inner - lay.travel).abs() / 2.0,
+                    "{kind} {across}"
+                );
+                // (A post's rubber base is sunk 20 mm into the road.)
+                assert!(
+                    f64::from(p[1]) >= 0.1 - 0.021 / 0.35,
+                    "{kind} under the road"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_road_too_narrow_for_bike_lanes_has_none_until_widened() {
     let mut world = World::new();
     let path = street(&mut world, 16.0, 1.0, "Painted");

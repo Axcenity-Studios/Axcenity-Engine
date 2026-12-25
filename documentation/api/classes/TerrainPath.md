@@ -244,7 +244,7 @@ What the planting strip is: `Enum.TerrainPathVerge.Grass` (the default: the grou
 TerrainPath.TreeGrateSpacing: number
 ```
 
-Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.
+Units between the street trees in the planting strip (0, none, by default; at least 4.5 m apart). They keep 7.5 m clear of a junction (its corners and curb ramps) and 3 m clear of a street light. In a paver strip each stands in a cast iron grate (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch): a grate is laid only under a tree.
 
 #### TreeGrateShape
 
@@ -254,6 +254,22 @@ TerrainPath.TreeGrateShape: any
 
 The shape of the tree grates in a paver planting strip: `Enum.TerrainPathTreeGrate.Square` (the default: square rings of bars) or `Round` (round rings of bars in a round frame, pavers filling round it).
 
+#### StreetTree
+
+```luau
+TerrainPath.StreetTree: any
+```
+
+The kind of street tree the planting strip holds (`TreeGrateSpacing`): `Enum.TerrainPathStreetTree.Maple` (the default), `Oak`, `Birch` or `Poplar`, each the engine's own tree grown young (8.5 m tall, its limbs starting 2.7 m up). The editor writes its recipe and model into the project's assets/trees (such as StreetMaple.axtree, open it in the Tree Studio to change them). Each tree is a StreetTree MeshPart that doesn't collide, over a trunk that does.
+
+#### StripBenches
+
+```luau
+TerrainPath.StripBenches: boolean
+```
+
+Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.
+
 #### CurbRamps
 
 ```luau
@@ -261,6 +277,30 @@ TerrainPath.CurbRamps: boolean
 ```
 
 Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
+
+#### BoardwalkRailing
+
+```luau
+TerrainPath.BoardwalkRailing: any
+```
+
+What stands along each edge of a boardwalk (a `Surface` of `Planks`): `Enum.TerrainPathBoardwalkRailing.None` (the default: bare edges), `Posts` (140 mm timber posts 600 mm high over a board on edge that stops wheels) or `Railing` (a guard 1.07 m high: the posts, a flat cap rail on them, two rails between and the edge board). The posts stand every `RailingPostSpacing` units and it all collides. The Roads panel's Boardwalk starts with `Railing`.
+
+#### RailingPostSpacing
+
+```luau
+TerrainPath.RailingPostSpacing: number
+```
+
+Units between the posts of a boardwalk's `BoardwalkRailing` (5 by default, 1.75 m; 2 to 60). Each stretch of boardwalk is shared out evenly, so it starts and ends on a post.
+
+#### PlankGap
+
+```luau
+TerrainPath.PlankGap: number
+```
+
+Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.
 
 #### BikeLanes
 
@@ -286,6 +326,14 @@ TerrainPath.BikeLaneJunctions: boolean
 
 Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 
+#### BikeLaneSeparator
+
+```luau
+TerrainPath.BikeLaneSeparator: any
+```
+
+What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with white reflective strips on their ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
+
 #### Wear
 
 ```luau
@@ -293,6 +341,12 @@ TerrainPath.Wear: number
 ```
 
 How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+
+#### TireWear
+
+```luau
+TerrainPath.TireWear: number
+```
 
 #### Dip
 
