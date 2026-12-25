@@ -574,7 +574,7 @@ impl Default for RoadDrawSettings {
 
 /// Units a press of Page Up or Page Down raises the next point at first:
 /// 1 m.
-pub(crate) const RAISE_STEP: f64 = 1.0 / axcenity_core::units::METRES_PER_UNIT as f64;
+pub(crate) const RAISE_STEP: f64 = 1.0 / axcenity_core::units::METRES_PER_UNIT;
 /// The most units the next point may be raised or lowered by the keys.
 pub(crate) const RAISE_MOST: f64 = 500.0;
 
