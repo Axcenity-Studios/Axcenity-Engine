@@ -355,6 +355,7 @@ fn an_interrupt_drops_a_hang_ignores_input_pushes_back_and_ends() {
     assert_eq!(kind(&controllers, controller), Some(MoveKind::Stagger));
 }
 
+<<<<<<< HEAD
 #[test]
 fn holding_run_builds_into_a_sprint_only_with_a_sprint_speed() {
     let speed_after = |sprint: f64, frames: usize| {
@@ -415,4 +416,53 @@ fn the_natural_preset_walks_jogs_and_sprints_at_a_persons_pace() {
     let sprint = (start - pos(&world, body).z) * 10.0;
     assert!((sprint - 17.0).abs() < 0.2, "{sprint}");
     assert_eq!(kind(&controllers, controller), Some(MoveKind::Run));
+=======
+/// Found by the combat thread with two fighters: a controller no input
+/// drives and that hasn't moved yet (an idle NPC) is stepped once combat
+/// asks it to move, so a hit staggers and pushes it and a lunge moves it.
+#[test]
+fn an_idle_character_nothing_moves_is_knocked_back_and_lunges() {
+    let (mut world, controller, body) = standing();
+    let mut controllers = Controllers::default();
+    controllers.set_headless(Default::default());
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    assert!(
+        controllers.movement(controller).is_none(),
+        "nothing moved it"
+    );
+    let start = pos(&world, body);
+    controllers.interrupt(
+        controller,
+        Interrupt {
+            kind: MoveKind::Stagger,
+            seconds: 0.4,
+            push: Vector3::new(0.0, 0.0, 8.0),
+        },
+    );
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Stagger));
+    run(&mut world, &mut controllers, MoveInput::default(), 40);
+    let pushed = pos(&world, body);
+    assert!(pushed.z > start.z + 0.5, "{start:?} -> {pushed:?}");
+
+    let (mut world, controller, body) = standing();
+    let mut controllers = Controllers::default();
+    controllers.set_headless(Default::default());
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    controllers.set_request(
+        controller,
+        MoveRequest {
+            warp: Some(Warp {
+                to: Vector3::new(3.0, 0.0, 0.0),
+                seconds: 0.25,
+                max_distance: 6.0,
+                face: None,
+            }),
+            ..MoveRequest::default()
+        },
+    );
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    let at = pos(&world, body);
+    assert!((at.x - 3.0).abs() < 0.1, "{at:?}");
+>>>>>>> claude/movement-seam
 }
