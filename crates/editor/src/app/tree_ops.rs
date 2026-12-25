@@ -1143,7 +1143,10 @@ impl EditorApp {
                 skipped_script = true;
                 continue;
             }
-            self.delete(id);
+            // A road on terrain puts its ground back in the same step.
+            if !self.delete_with_ground(id) {
+                self.delete(id);
+            }
         }
         if skipped_script {
             self.output.info(

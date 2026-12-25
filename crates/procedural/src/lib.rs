@@ -110,6 +110,7 @@ mod objects_tests;
 pub mod obstacles;
 pub mod paint_frame;
 pub mod paths;
+pub mod ground_back;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;

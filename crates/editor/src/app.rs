@@ -117,6 +117,7 @@ mod probe_fill;
 mod probes;
 mod project_materials;
 mod project_upgrade;
+mod road_ground;
 mod pull;
 mod quantities;
 mod review_kit;
@@ -599,6 +600,8 @@ pub struct EditorApp {
     constraint_tool: Option<constraint_tool::ConstraintTool>,
     /// The Measure tool, while it's on (`app/measure.rs`).
     measure_tool: Option<measure::MeasureTool>,
+    /// A road point being dragged, held as one step with its ground.
+    road_drag: Option<road_ground::RoadDrag>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
     /// A solid being made or changed from a sketch, until it's kept or
@@ -1538,6 +1541,7 @@ impl EditorApp {
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
+            road_drag: None,
             pull_tool: None,
             shaping: None,
             face_tool: None,
@@ -3242,6 +3246,8 @@ mod pull_tests;
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
+#[cfg(test)]
+mod road_ground_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
