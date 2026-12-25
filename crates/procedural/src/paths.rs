@@ -160,23 +160,83 @@ pub struct PathSettings {
 pub struct PavedBeside {
     /// Each road's line and half its width.
     pub roads: Vec<(Vec<Vec2>, f32)>,
-    /// Each corner: the middle of its arc, its radius, where the arc
-    /// starts and ends, and how far from the middle the two roads' edges
-    /// meet. Its surface is beyond the arc from the middle, between its
-    /// ends, out to where the edges meet.
-    pub corners: Vec<(Vec2, f32, Vec2, Vec2, f32)>,
+    /// Each corner rounded between it and them.
+    pub corners: Vec<PavedCorner>,
     /// The bigger roads it meets, whose surface its Apply leaves to them
     /// (their own Apply lays the ground there at their height, which this
     /// road's own height near its end would otherwise pull to a step), and
     /// whose slope it bends to near them ([`grade`](Self::grade)).
     pub bigger: Vec<Bigger>,
-    /// The smaller roads that come out of it (each one's line and how far
-    /// out its Apply levels the ground, [`PathSettings::level_span`]), and
-    /// the corners they lay: their Apply lays the ground there, bent to
-    /// this road's slope, and this road's Apply leaves it to them, so
-    /// applying either road again changes neither.
+    /// The smaller roads that come out of it (each stretch of one's line
+    /// outside this road's surface, and how far out its Apply levels the
+    /// ground, [`PathSettings::level_span`]), and the corners they lay:
+    /// their Apply lays the ground across their own strip and over the
+    /// corners, bent to this road's slope, and this road's Apply leaves it
+    /// to them, so applying either road again changes neither.
     pub smaller: Vec<(Vec<Vec2>, f32)>,
-    pub smaller_corners: Vec<(Vec2, f32, Vec2, Vec2, f32)>,
+    pub smaller_corners: Vec<PavedCorner>,
+}
+
+/// Units lower Apply lays the ground under a curbed side road's surface,
+/// curbs and sidewalks near a bigger road ([`PavedBeside::near_bigger`]).
+pub const JUNCTION_SINK: f32 = 0.15;
+
+/// Units either side of its middle that keep their height: further than
+/// the ground's cells its height is read from there.
+const SINK_CLEAR: f32 = 3.0;
+
+/// A corner rounded between two roads, seen from above (X, Z). Its
+/// surface is beyond the arc from the middle, between its ends, out to
+/// where the two roads' edges meet; its curb and sidewalk wrap inside the
+/// arc.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PavedCorner {
+    /// The middle of its arc.
+    pub middle: Vec2,
+    pub radius: f32,
+    /// Where the arc starts and ends.
+    pub from: Vec2,
+    pub to: Vec2,
+    /// How far from the middle the two roads' edges meet.
+    pub reach: f32,
+    /// How far inside the arc its curb and sidewalk reach (0 without
+    /// curbs).
+    pub behind: f32,
+}
+
+impl PavedCorner {
+    /// Whether `at` is between the arc's ends, seen from its middle, and
+    /// how far from the middle it is.
+    fn sector(&self, at: Vec2) -> Option<f32> {
+        let (from, to, v) = (
+            self.from - self.middle,
+            self.to - self.middle,
+            at - self.middle,
+        );
+        let turn = from.perp_dot(to);
+        let between = from.perp_dot(v) * turn >= 0.0 && v.perp_dot(to) * turn >= 0.0;
+        between.then(|| v.length())
+    }
+
+    /// Whether `at` is on its surface.
+    fn covers(&self, at: Vec2) -> bool {
+        self.sector(at)
+            .is_some_and(|away| away > self.radius && away <= self.reach + 0.5)
+    }
+
+    /// Whether `at` is anywhere it lays: its surface, and the curb,
+    /// sidewalk and ground inside its arc that the curb return wraps.
+    fn holds(&self, at: Vec2) -> bool {
+        self.sector(at).is_some_and(|away| away <= self.reach + 0.5)
+    }
+
+    /// Whether `at` is under its curb or sidewalk.
+    pub fn under_walk(&self, at: Vec2) -> bool {
+        self.behind > 0.0
+            && self.sector(at).is_some_and(|away| {
+                away <= self.radius + 0.01 && away >= self.radius - self.behind - 0.01
+            })
+    }
 }
 
 /// A bigger road a road meets, seen from the smaller one.
@@ -188,6 +248,10 @@ pub struct Bigger {
     pub line: Vec<Vec3>,
     /// Half its width.
     pub half: f32,
+    /// How far out its Apply levels the ground
+    /// ([`PathSettings::level_span`]): past its own strip and corners, the
+    /// smaller road leaves that to it.
+    pub span: f32,
     /// Units from its line the smaller road's height blends back to its
     /// own ([`junctions::meet_majors`](crate::junctions::meet_majors)).
     pub reach: f32,
@@ -215,7 +279,7 @@ impl PavedBeside {
             .roads
             .iter()
             .any(|(line, half)| on_line(line, *half, at));
-        on_road || self.corners.iter().any(|&corner| in_corner(corner, at))
+        on_road || self.corners.iter().any(|corner| corner.covers(at))
     }
 
     /// Whether world `at` (X, Z) is where a smaller road coming out of it
@@ -225,18 +289,46 @@ impl PavedBeside {
             && (self
                 .smaller
                 .iter()
-                .any(|(line, span)| on_line(line, *span, at))
-                || self
-                    .smaller_corners
-                    .iter()
-                    .any(|&corner| in_corner(corner, at)))
+                .any(|(line, span)| on_band(line, *span, at))
+                || self.smaller_corners.iter().any(|corner| corner.holds(at)))
     }
 
-    /// Whether world `at` (X, Z) is on a bigger road's surface (or
-    /// gutter), which Apply leaves to that road.
-    pub fn under_bigger(&self, at: Vec2) -> bool {
+    /// Whether world `at` (X, Z) is a bigger road's to lay, which this
+    /// road's Apply leaves to it: on its surface (or gutter), or within
+    /// how far out it levels the ground but off this road's own strip
+    /// (`own`, this road's line outside the bigger roads' surfaces from
+    /// [`own_strip`](Self::own_strip), out to `span`) and corners. Without
+    /// that, the ground in a circle round this road's end, which stops in
+    /// the bigger road's middle, took this road's height: over the bigger
+    /// road's curbs either side of the mouth and its sidewalk across the
+    /// way (0.37 units over one at a curbed junction on rolling ground).
+    pub fn under_bigger(&self, at: Vec2, own: &[Vec<Vec2>], span: f32) -> bool {
         self.bigger.iter().any(|bigger| {
-            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| away <= bigger.half)
+            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| {
+                away <= bigger.half
+                    || (away <= bigger.span
+                        && !own.iter().any(|stretch| on_band(stretch, span, at))
+                        && !self.corners.iter().any(|corner| corner.holds(at)))
+            })
+        })
+    }
+
+    /// Whether world `at` (X, Z) is near enough a bigger road this one
+    /// comes out of for its height to read the ground that road shapes:
+    /// within twice how far that road's height blends into this one.
+    pub fn near_bigger(&self, at: Vec2) -> bool {
+        self.bigger.iter().any(|bigger| {
+            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| away <= 2.0 * bigger.reach)
+        })
+    }
+
+    /// The stretches of `line` (X, Z) outside the bigger roads' surfaces,
+    /// each with its first point inside one, so it reaches their edge.
+    pub fn own_strip(&self, line: &[Vec2]) -> Vec<Vec<Vec2>> {
+        strips_outside(line, |p| {
+            self.bigger.iter().any(|bigger| {
+                nearest_on(&bigger.line, p).is_some_and(|(away, ..)| away <= bigger.half)
+            })
         })
     }
 
@@ -272,18 +364,50 @@ impl PavedBeside {
     }
 }
 
-/// Whether `at` is on a corner's surface (as [`PavedBeside::corners`]
-/// has it): between its arc's ends as seen from its middle, and beyond
-/// the arc.
-fn in_corner((middle, radius, from, to, reach): (Vec2, f32, Vec2, Vec2, f32), at: Vec2) -> bool {
-    let (from, to, v) = (from - middle, to - middle, at - middle);
-    let turn = from.perp_dot(to);
-    let between = from.perp_dot(v) * turn >= 0.0 && v.perp_dot(to) * turn >= 0.0;
-    between && v.length() > radius && v.length() <= reach + 0.5
+/// The stretches of `line` whose points aren't `inside`, each with the
+/// point inside next to it on either end, so it reaches the edge.
+pub(crate) fn strips_outside(line: &[Vec2], inside: impl Fn(Vec2) -> bool) -> Vec<Vec<Vec2>> {
+    let out: Vec<bool> = line.iter().map(|&p| !inside(p)).collect();
+    let keep =
+        |i: usize| out[i] || (i > 0 && out[i - 1]) || out.get(i + 1).copied().unwrap_or(false);
+    let mut strips: Vec<Vec<Vec2>> = Vec::new();
+    let mut open = false;
+    for (i, &p) in line.iter().enumerate() {
+        // A stretch goes on while it's outside, or steps in or out.
+        let joined = i > 0 && (out[i] || out[i - 1]);
+        if keep(i) {
+            if open && joined {
+                strips.last_mut().unwrap().push(p);
+            } else {
+                strips.push(vec![p]);
+            }
+            open = true;
+        } else {
+            open = false;
+        }
+    }
+    strips.retain(|strip| strip.len() > 1);
+    strips
+}
+
+/// Whether `at` is within `half` of `line` (X, Z) across it: beside its
+/// stretches, or round a bend between two, but not round its ends.
+fn on_band(line: &[Vec2], half: f32, at: Vec2) -> bool {
+    let beside = line.windows(2).any(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        let ab = b - a;
+        let t = (at - a).dot(ab) / ab.length_squared().max(1e-9);
+        (0.0..=1.0).contains(&t) && (a + ab * t).distance(at) <= half
+    });
+    beside
+        || line.len() > 2
+            && line[1..line.len() - 1]
+                .iter()
+                .any(|&bend| bend.distance(at) <= half)
 }
 
 /// Whether `at` is within `half` of `line` (X, Z), seen from above.
-fn on_line(line: &[Vec2], half: f32, at: Vec2) -> bool {
+pub(crate) fn on_line(line: &[Vec2], half: f32, at: Vec2) -> bool {
     line.windows(2).any(|pair| {
         let (a, b) = (pair[0], pair[1]);
         let ab = b - a;
@@ -1174,6 +1298,13 @@ pub fn apply_line_held(
     let skirt_reach =
         (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
     let level_reach = half + path.falloff;
+    // This road's own strip, where it comes out of a bigger road.
+    let own_strip = if path.beside.bigger.is_empty() {
+        Vec::new()
+    } else {
+        let flat: Vec<Vec2> = line.iter().map(|p| Vec2::new(p.x, p.z)).collect();
+        path.beside.own_strip(&flat)
+    };
     let reach = if paints {
         level_reach.max(path.paint_reach())
     } else {
@@ -1246,7 +1377,7 @@ pub fn apply_line_held(
                 }
             } else if away > level_reach {
                 // Only paint reaches out here.
-            } else if path.beside.under_bigger(at) {
+            } else if path.beside.under_bigger(at, &own_strip, half) {
                 // A bigger road's own Apply lays the ground under it.
             } else if path.beside.left_to_smaller(at, away, path.width / 2.0) {
                 // So does a smaller road's, bent to this one's slope.
@@ -1259,10 +1390,36 @@ pub fn apply_line_held(
                 // Where another road or a junction's corner is paved, at
                 // road level (under its gutter pan too) rather than this
                 // road's curbs' top or verge.
-                let offset = if away > path.width / 2.0 && path.beside.covers(at) {
+                let offset = if away > path.width / 2.0
+                    && (path.beside.covers(at)
+                        || path
+                            .beside
+                            .corners
+                            .iter()
+                            .any(|corner| corner.under_walk(at)))
+                {
+                    // (Under a corner's curb and sidewalk too, which reach
+                    // down: by how far this is from the side road, it was
+                    // the verge's height, over them.)
                     SURFACE_RISE - GUTTER_FALL - 0.02
                 } else {
                     path.ground_offset(away.min(half))
+                };
+                // Near a bigger road, a little lower under its surface,
+                // curbs and sidewalks (they reach down 0.8 units): its
+                // height there reads the ground other roads shape, and
+                // moves a little once its own Apply has laid it (up to 0.1
+                // at a curbed junction on rolling ground), which shouldn't
+                // stand over them. Not round its middle, where it reads the
+                // ground under itself ([`road_line`]).
+                let offset = if path.curbs
+                    && away > SINK_CLEAR
+                    && away < path.solid_behind_curb() - 0.01
+                    && path.beside.near_bigger(at)
+                {
+                    offset - JUNCTION_SINK
+                } else {
+                    offset
                 };
                 let target = y + offset;
                 height += (placement.height_of(target) - height) * amount;

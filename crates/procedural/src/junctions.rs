@@ -27,7 +27,10 @@ use axcenity_core::spline::{Elevation, SplineCurve};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use glam::{DVec2, Vec3};
 
-use crate::paths::{Bigger, GUTTER, PathSettings, PavedBeside, Surface, curve_points, spline_of};
+use crate::paths::{
+    Bigger, CURB_WIDTH, GUTTER, PathSettings, PavedBeside, PavedCorner, Surface, curve_points,
+    spline_of,
+};
 
 /// Units of curb return round a corner where both roads have curbs (about
 /// 4 m), at least the curb and sidewalk behind it and a little more.
@@ -335,26 +338,43 @@ pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
             beside.bigger.push(Bigger {
                 line,
                 half: other.settings.width / 2.0,
+                span: other.settings.level_span(),
                 reach: other.settings.span() + BLEND,
             });
         }
         let plan: Vec<_> = other.plan.iter().map(|&p| flat(p)).collect();
         let smaller = !other.outranks(&me);
         if smaller {
-            beside
-                .smaller
-                .push((plan.clone(), other.settings.level_span()));
+            // Its line outside this road's surface.
+            let mine: Vec<_> = me.plan.iter().map(|&p| flat(p)).collect();
+            let half = me.settings.width / 2.0;
+            for strip in
+                crate::paths::strips_outside(&plan, |p| crate::paths::on_line(&mine, half, p))
+            {
+                beside.smaller.push((strip, other.settings.level_span()));
+            }
         }
         beside.roads.push((plan, other.settings.width / 2.0));
         for mouth in &met {
+            // How far inside a corner's arc its curb and sidewalk reach
+            // (as `junction_pieces` lays them).
+            let walk = me.settings.walk_width().max(other.settings.walk_width());
+            let curbed = me.settings.curbs && other.settings.curbs;
             for (_, corner) in &mouth.corners {
-                let corner = (
-                    flat(corner.center),
-                    corner.radius as f32,
-                    flat(corner.minor_tangent),
-                    flat(corner.major_tangent),
-                    corner.point.distance(corner.center) as f32,
-                );
+                let radius = corner.radius as f32;
+                let behind = match (curbed, radius > CURB_WIDTH + walk && walk > 0.0) {
+                    (false, _) => 0.0,
+                    (true, true) => CURB_WIDTH + walk,
+                    (true, false) => CURB_WIDTH,
+                };
+                let corner = PavedCorner {
+                    middle: flat(corner.center),
+                    radius,
+                    from: flat(corner.minor_tangent),
+                    to: flat(corner.major_tangent),
+                    reach: corner.point.distance(corner.center) as f32,
+                    behind,
+                };
                 beside.corners.push(corner);
                 if smaller {
                     beside.smaller_corners.push(corner);

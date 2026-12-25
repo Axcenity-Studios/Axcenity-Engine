@@ -365,7 +365,7 @@ fn on_hills_the_ground_apply_lays_stays_under_a_curving_roads_surface() {
 }
 
 #[test]
-fn the_ground_stays_under_a_curbed_junctions_surface_and_corners() {
+fn the_ground_stays_under_a_curbed_junctions_paving() {
     use crate::paths::PathPreset;
     // The road check's curbed junction: rolling ground, a straight street
     // and a street bending into its middle, applied one after the other.
@@ -406,12 +406,13 @@ fn the_ground_stays_under_a_curbed_junctions_surface_and_corners() {
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let data = world.terrain(land).unwrap();
-    // Every upward face of both roads' surfaces and corners.
+    // Every upward face of both roads' surfaces, corners, curbs and
+    // sidewalks.
     let mut faces: Vec<([Vec3; 3], String)> = Vec::new();
     for path in [through, side] {
         for &child in world.get(path).unwrap().children() {
             let part = world.get(child).unwrap();
-            if !matches!(part.name(), "Surface" | "Corners") {
+            if !matches!(part.name(), "Surface" | "Corners" | "Curbs" | "Sidewalks") {
                 continue;
             }
             let Some(Value::String(mesh)) = part.property("MeshId") else {
@@ -470,10 +471,15 @@ fn the_ground_stays_under_a_curbed_junctions_surface_and_corners() {
             worst = (g - top, p, name.clone());
         }
     }
-    // (The side road reads the ground under itself near the junction and
-    // its own Apply moves that a little: up to 0.045 on a short stretch.
-    // The corner stood 0.155 under the ground when it was long flat
-    // wedges.)
+    // (On main the ground stood up to 1.2 units over them. The side road
+    // reads the ground under itself near the junction and its own Apply
+    // moves that a little: up to 0.045 round its middle. The corner stood
+    // 0.155 under the ground when it was long flat wedges; the bigger
+    // road's curbs either side of the mouth and its far sidewalk up to
+    // 0.25 when the side road's Apply reached round its end; the corners'
+    // sidewalks 0.37 when Apply laid the verge's height under them; the
+    // side road's gutters 0.09 before its paving sat a little deeper
+    // there.)
     assert!(
         worst.0 < 0.05,
         "the ground stands {} over the {} at {}",
