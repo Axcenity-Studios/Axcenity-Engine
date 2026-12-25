@@ -220,19 +220,48 @@ fn fan(mesh: &mut TreeMesh, fronds: &Fronds, frond: &Frond, parts: usize) {
         // Each segment's tip hangs a little beyond the fan's edge.
         let tip =
             |a: f32, r: f32| middle + ray(a) * radius * r - Vec3::Y * droop * radius * 0.35 * r * r;
+        // Whole out to half way, then split into a narrowing blade, every
+        // other one folded up (the pleats).
+        let fold = if k % 2 == 0 { face * pleat } else { Vec3::ZERO };
+        let narrow = (a1 - a0) * 0.3;
         let start = mesh.positions.len() as u32;
         corner(mesh, middle, face, ray(mid), frond.paint(stalk, 0.1));
-        corner(mesh, tip(a0, 1.0), face, ray(mid), frond.paint(1.0, 0.4));
         corner(
             mesh,
-            tip(mid, 1.0) + face * pleat,
+            tip(a0, 0.5) + fold * 0.5,
             face,
             ray(mid),
-            frond.paint(1.0, 0.4),
+            frond.paint(0.75, 0.25),
         );
-        corner(mesh, tip(a1, 1.0), face, ray(mid), frond.paint(1.0, 0.4));
-        corner(mesh, tip(mid, 1.25), face, ray(mid), frond.paint(1.0, 0.6));
-        for tri in [[0, 1, 2], [0, 2, 3], [1, 4, 2], [2, 4, 3]] {
+        corner(
+            mesh,
+            tip(a1, 0.5) + fold * 0.5,
+            face,
+            ray(mid),
+            frond.paint(0.75, 0.25),
+        );
+        corner(
+            mesh,
+            tip(a0 + narrow, 1.0) + fold,
+            face,
+            ray(mid),
+            frond.paint(1.0, 0.45),
+        );
+        corner(
+            mesh,
+            tip(a1 - narrow, 1.0) + fold,
+            face,
+            ray(mid),
+            frond.paint(1.0, 0.45),
+        );
+        corner(
+            mesh,
+            tip(mid, 1.35) + fold,
+            face,
+            ray(mid),
+            frond.paint(1.0, 0.65),
+        );
+        for tri in [[0, 1, 2], [1, 3, 4], [1, 4, 2], [3, 5, 4]] {
             mesh.indices.extend(tri.map(|i| start + i));
         }
     }
