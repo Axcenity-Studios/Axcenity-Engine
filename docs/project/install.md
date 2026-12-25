@@ -19,12 +19,28 @@ The editor and the player open without a terminal window. Run from a terminal (`
 
 Uninstall from **Settings > Apps > Axcenity Editor**. Project folders are never removed. The uninstaller offers to remove your editor settings and global assets (`%APPDATA%\Axcenity Editor`) too; that's off unless you tick it.
 
-## macOS (`.dmg`)
+## macOS
+
+> **Apple note:** the Mac app isn't signed by Apple (that needs a paid Apple Developer membership), so macOS blocks a `.dmg` downloaded in a browser until you allow it. Anyone who publishes their own game for Mac, iPhone or iPad needs their own [Apple Developer](https://developer.apple.com/programs/) membership to sign it.
+
+### From the Terminal (no warning)
+
+Open **Terminal** and paste:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Axcenity-Studios/Axcenity-Engine/main/packaging/macos/install.sh | bash
+```
+
+It downloads the newest release's `.dmg` with `curl`, checks it against the release's `SHA256SUMS.txt`, copies **Axcenity Editor** into `/Applications` (or `~/Applications` if you can't write there) and opens it. Run the same command again to update. `--version 0.4.0-alpha.1` installs a given release, `--dest FOLDER` another folder, `--no-open` skips opening it; pass options after `bash -s --`, for example `... | bash -s -- --version 0.4.0-alpha.1`.
+
+Why it opens without a warning: Gatekeeper only checks files carrying the quarantine mark that browsers, Mail and AirDrop add. `curl` doesn't add it, and the app is signed ad hoc (which Apple Silicon needs), so it opens like an app you built yourself. The script is [`packaging/macos/install.sh`](../../packaging/macos/install.sh); read it first if you like.
+
+### From the disk image (`.dmg`)
 
 1. Download `AxcenityEditor-*-macos-universal.dmg` (Apple Silicon and Intel).
 2. Open it. Agree to the Apache License 2.0.
 3. In the window that opens, drag **Axcenity Editor** onto **Applications**, then eject the disk image.
-4. The first open is blocked because the build is not notarized: **Control-click** the app, choose **Open**, then confirm. If it is still blocked, **System Settings > Privacy & Security > Open Anyway**.
+4. The first open is blocked because the build is not notarized: open it once so macOS shows the warning, then **System Settings > Privacy & Security > Open Anyway** and confirm. (Before macOS 15, **Control-click** the app, choose **Open**, then confirm.)
 
 ## Debian, Ubuntu and similar (`.deb`)
 
@@ -84,6 +100,7 @@ The editor looks for new releases on GitHub once a day (Settings > Updates: the 
 - **Windows setup and the Linux `.tar.gz`** update themselves: Settings > Updates > **Download and install**, then **Restart and install**. The editor asks you to save, closes, swaps its folder for the new version, checks the new version starts, and opens your project again. If the new version doesn't start, the old one is put back. **Roll back** in the same place returns to the version it replaced. Your projects, settings and saves are never touched.
 - **`.deb`, `.rpm` and Arch packages** update from the editor too (releases after 0.3.0-alpha.1): Settings > Updates > **Download and install** downloads the release's package of the same kind, checks it against the signed manifest, and hands it to your package manager (`dnf`, `zypper` or `rpm`; `apt-get`; `pacman`). Your system asks for your password, since the package is installed for the whole computer. When it's done, **Restart now** opens the new version. There's no Roll back for packages; install the older package by hand instead. Without polkit's `pkexec` or a password prompt, install the downloaded package the same way as the first time.
 - **AppImage** (releases after 0.3.0-alpha.1): **Download and install** replaces the AppImage file with the new one, then **Restart now** opens it. The folder the AppImage is in must be writable.
-- **macOS**, and copies from before these versions (an `.rpm`, `.deb`, Arch package or AppImage of 0.3.0-alpha.1 or older): Settings > Updates says a new version is out and links it; install it the same way as the first time. After that one manual update, later ones come through the editor.
+- **macOS**: Settings > Updates says a new version is out and links it. Run the Terminal command above again to update, or install the new `.dmg` the same way as the first time.
+- Copies from before these versions (an `.rpm`, `.deb`, Arch package or AppImage of 0.3.0-alpha.1 or older): Settings > Updates says a new version is out and links it; install it the same way as the first time. After that one manual update, later ones come through the editor.
 
 Opening a project from an older Axcenity asks before upgrading it, and keeps a copy of its files from before in the project's `.axcenity/previous/<format>/` folder. After the upgrade, an older Axcenity can't open it; open that copy instead.

@@ -104,7 +104,7 @@ The manifest is signed with [minisign](https://jedisct1.github.io/minisign/) (Ed
 
 Rotating the key means shipping the new public key in a release signed with the old one ([research/release-system/architecture.md](../research/release-system/architecture.md#9-security-and-integrity-d7)).
 
-Windows SmartScreen and macOS Gatekeeper still warn on first install: OS code signing and notarization need paid certificates and are deferred (known issue AX-0001).
+Windows SmartScreen and macOS Gatekeeper still warn on first install: OS code signing and notarization need certificates and are deferred (known issue AX-0001). On a Mac, the Terminal install command ([install.md](install.md#from-the-terminal-no-warning), `packaging/macos/install.sh`) downloads with `curl`, which sets no quarantine mark, so the ad hoc signed app opens without the warning. Apple signing is not planned: the Mac app stays unsigned by Apple, and developers who publish games for Apple devices sign them with their own Apple Developer membership.
 
 ### Testing the release workflow
 
