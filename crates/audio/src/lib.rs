@@ -601,6 +601,9 @@ const OUTSIDE_FROM: f32 = 0.5;
 /// What a shut room is like for the outdoors: this many plain walls in the
 /// way ([`mix::muffle`]).
 const INDOOR_WALLS: f32 = 2.0;
+/// The same for the weather (`Outside::weather_walls`): one wall, half as
+/// loud and under 2 kHz.
+const WEATHER_INDOOR_WALLS: f32 = 0.85;
 /// How many walls a window pane counts as for the rain beyond it (as
 /// `mix::wall_weight` has glass), and how much of the rain heard on glass
 /// (`sim::RainSurfaces`' windows, under a roof) makes it all heard
@@ -661,6 +664,14 @@ impl Outside {
     /// The walls the outdoors is heard through ([`mix::muffle`]).
     fn walls(self) -> f32 {
         INDOOR_WALLS * (1.0 - self.openness())
+    }
+
+    /// The walls the weather is heard through ([`mix::muffle`]): fewer
+    /// than an outdoor bed's, as the rain beats on the room's own roof and
+    /// walls, which drum with it (Paul, 2026-12-25: through two walls'
+    /// 1 kHz low-pass the rain indoors was nearly silent, a rumble).
+    fn weather_walls(self) -> f32 {
+        WEATHER_INDOOR_WALLS * (1.0 - self.openness())
     }
 
     /// Where an outdoor bed is heard from, by the listener at `listener`.
@@ -1117,7 +1128,7 @@ where
         }
         let outdoor_at = mint_vec(self.outside.position(self.listener_position));
         let glass = self.weather.surfaces.share(RainSurface::Glass);
-        let (gain, cutoff) = mix::muffle(through_windows(self.outside.walls(), glass));
+        let (gain, cutoff) = mix::muffle(through_windows(self.outside.weather_walls(), glass));
         let Some(bed) = &mut self.weather_bed else {
             return;
         };

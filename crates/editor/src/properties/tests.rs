@@ -468,17 +468,33 @@ mod decal_section_tests {
     /// first ↺ it shows, and returns the edit made, or `None` when there's
     /// no ↺.
     fn click_reset(world: &World, id: InstanceId, filter: &str, playing: bool) -> Option<Edit> {
-        fn find(shape: &egui::Shape, at: &mut Option<egui::Pos2>) {
-            match shape {
-                egui::Shape::Text(text)
-                    if at.is_none() && text.galley.text() == icons::ARROW_COUNTER_CLOCKWISE =>
-                {
-                    *at = Some(text.visual_bounding_rect().center());
+        click_reset_at(world, id, filter, playing, false)
+    }
+
+    /// [`click_reset`] on the last ↺ drawn (with `last`): a section
+    /// header's, which is drawn after its rows.
+    fn click_reset_at(
+        world: &World,
+        id: InstanceId,
+        filter: &str,
+        playing: bool,
+        last: bool,
+    ) -> Option<Edit> {
+        let find = |shape: &egui::Shape, at: &mut Option<egui::Pos2>| {
+            fn walk(shape: &egui::Shape, last: bool, at: &mut Option<egui::Pos2>) {
+                match shape {
+                    egui::Shape::Text(text)
+                        if (last || at.is_none())
+                            && text.galley.text() == icons::ARROW_COUNTER_CLOCKWISE =>
+                    {
+                        *at = Some(text.visual_bounding_rect().center());
+                    }
+                    egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, last, at)),
+                    _ => {}
                 }
-                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| find(s, at)),
-                _ => {}
             }
-        }
+            walk(shape, last, at)
+        };
         let ctx = crate::theme::test_context();
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("properties filter"), filter.to_owned()));
         let frame = |events: Vec<egui::Event>| {
@@ -522,6 +538,48 @@ mod decal_section_tests {
         frame(vec![egui::Event::PointerMoved(at)]);
         frame(vec![press(true)]);
         frame(vec![press(false)]).1
+    }
+
+    /// A new project's Lighting reads as unchanged: ↺ sets what a new
+    /// project starts with (Auto Exposure on), not the class's default, and
+    /// a section's header ↺ sets its changed settings back as one step
+    /// (Paul 2026-12-25: "go back to normal").
+    #[test]
+    fn lighting_resets_to_how_a_new_project_starts_and_sections_reset_whole() {
+        let mut world = World::new();
+        let lighting = world.lighting();
+        for (name, value) in axcenity_project::new_project_values(ClassName::Lighting, false) {
+            world.set_property(lighting, name, value.clone()).unwrap();
+        }
+        assert_eq!(click_reset(&world, lighting, "auto exposure", false), None);
+        world
+            .set_property(lighting, "AutoExposure", Value::Bool(false))
+            .unwrap();
+        assert_eq!(
+            click_reset(&world, lighting, "auto exposure", false),
+            Some(Edit::Property("AutoExposure", Value::Bool(true)))
+        );
+        assert_eq!(
+            click_reset_at(&world, lighting, "auto exposure", false, true),
+            Some(Edit::Properties {
+                label: "Reset Section",
+                values: vec![("AutoExposure", Value::Bool(true))],
+                whole: true,
+            })
+        );
+        // A range row's ↺ sets back whichever end changed.
+        world
+            .set_property(lighting, "AutoExposure", Value::Bool(true))
+            .unwrap();
+        let normal =
+            super::normal_value(&world, world.get(lighting).unwrap(), "MaxExposure").unwrap();
+        world
+            .set_property(lighting, "MaxExposure", Value::Number(12.0))
+            .unwrap();
+        assert_eq!(
+            click_reset(&world, lighting, "ev range", false),
+            Some(Edit::Property("MaxExposure", normal))
+        );
     }
 
     /// A property that differs from its class's default gets ↺, which sets
@@ -1309,7 +1367,9 @@ mod number_rule_tests {
             "Auto Exposure",
             "Compensation",
             "EV Range",
-            "Advanced (4) · 2 changed",
+            // Natural is how a new project starts, so nothing reads as
+            // changed (2 did while ↺ went to the class's defaults).
+            "Advanced (4)",
             "Natural",
             "Tone Mapping",
             "Bloom",
@@ -2345,5 +2405,77 @@ mod review_tests {
         let controller = placed(&mut world, ClassName::ThirdPersonController);
         let shown = shown_with_filter(&world, controller, "");
         assert!(shown.iter().any(|t| t == "Mode"), "{shown:?}");
+    }
+}
+
+/// During Play, Properties opens with a line that says so and a Stop
+/// button (Paul 2026-12-25: Lighting's Day and Night section looked empty
+/// in Play, and nothing said why).
+mod play_notice_tests {
+    use super::*;
+
+    #[test]
+    fn playing_shows_the_play_line_and_its_stop_button_asks_to_stop() {
+        fn find(shape: &egui::Shape, wanted: &str, at: &mut Option<egui::Pos2>) {
+            match shape {
+                egui::Shape::Text(text) if at.is_none() && text.galley.text().contains(wanted) => {
+                    *at = Some(text.visual_bounding_rect().center());
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| find(s, wanted, at)),
+                _ => {}
+            }
+        }
+        let world = World::new();
+        let lighting = world.lighting();
+        let ctx = crate::theme::test_context();
+        let frame = |playing: bool, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 1200.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let output = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = show(
+                        ui,
+                        &world,
+                        &Assets::default(),
+                        Some(lighting),
+                        playing,
+                        &[],
+                        |_| {},
+                    );
+                });
+            });
+            let (mut line, mut stop) = (None, None);
+            for clipped in &output.shapes {
+                find(&clipped.shape, "You're playing", &mut line);
+                find(&clipped.shape, "Stop", &mut stop);
+            }
+            (line, stop)
+        };
+        // While editing there's no Play line.
+        frame(false, Vec::new());
+        assert_eq!(frame(false, Vec::new()).0, None);
+        frame(true, Vec::new());
+        let (line, stop) = frame(true, Vec::new());
+        assert!(line.is_some(), "no Play line");
+        let at = stop.expect("no Stop button");
+        assert!(!take_stop(&ctx));
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(true, vec![egui::Event::PointerMoved(at)]);
+        frame(true, vec![press(true)]);
+        frame(true, vec![press(false)]);
+        assert!(take_stop(&ctx), "Stop didn't ask to stop");
+        // Asked once: taken, it's gone.
+        assert!(!take_stop(&ctx));
     }
 }

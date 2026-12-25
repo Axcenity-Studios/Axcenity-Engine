@@ -124,7 +124,7 @@ How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves i
 PlanOpening.IsOpen: boolean
 ```
 
-Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.
+Whether a door, or a window that opens (any WindowType but Fixed), is open. In Play it moves there over about a second on every device; set it from a server Script to open or close it for everyone. Players' prompts toggle it unless it IsLocked.
 
 #### SwingAngle
 
@@ -132,7 +132,7 @@ Whether a door is open. In Play it moves there over about a second on every devi
 PlanOpening.SwingAngle: number
 ```
 
-Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).
+Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default). A casement window's sashes swing out this far (up to 90), an awning window's up to 45.
 
 #### IsLocked
 
@@ -156,7 +156,7 @@ The name of the item (or Tool) that unlocks a locked door: its prompt then says 
 PlanOpening.Interactive: boolean
 ```
 
-Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.
+Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 
 #### Flip
 
@@ -204,7 +204,7 @@ A model file in the project stretched across the foot of each leaf's outside fac
 PlanOpening.WindowType: any
 ```
 
-How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.
 
 #### Glass
 

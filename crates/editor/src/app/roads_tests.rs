@@ -198,8 +198,18 @@ fn a_road_with_two_lanes_each_way_gets_a_solid_double_centre_line() {
             .find(|(name, _)| *name == "CenterLine")
             .map(|(_, value)| value)
     };
+    let item = |item: &str| {
+        Some(Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".into(),
+            item: item.into(),
+        }))
+    };
     let mut road = super::road_panel::RoadOptions::of(PathPreset::Road);
-    assert_eq!(line(&road), None, "one lane each way keeps the dashed line");
+    assert_eq!(
+        line(&road),
+        item("Dashed"),
+        "one lane each way keeps the dashed line"
+    );
     road.lanes = 2;
     assert_eq!(
         line(&road),
@@ -210,10 +220,13 @@ fn a_road_with_two_lanes_each_way_gets_a_solid_double_centre_line() {
     );
     // A kind without a dashed line keeps its own: none on a cobbled
     // street, a solid line each side of a highway's median.
-    for kind in [PathPreset::CobblestoneStreet, PathPreset::Highway] {
+    for (kind, own) in [
+        (PathPreset::CobblestoneStreet, "None"),
+        (PathPreset::Highway, "Solid"),
+    ] {
         let mut options = super::road_panel::RoadOptions::of(kind);
         options.lanes = 3;
-        assert_eq!(line(&options), None, "{kind:?}");
+        assert_eq!(line(&options), item(own), "{kind:?}");
     }
 }
 
@@ -961,7 +974,7 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
     std::fs::create_dir_all(painted.parent().unwrap()).unwrap();
     std::fs::write(&painted, b"the project's own picture").unwrap();
 
-    let replaced = super::roads::refresh_old_asphalt(&folder);
+    let replaced = super::roads::refresh_old_road_maps(&folder);
     assert_eq!(replaced, [super::roads::ASPHALT_MATERIAL]);
     // Today's: the finer photo, 1.2 m a copy.
     let today = std::fs::read_to_string(&material).unwrap();
@@ -972,25 +985,35 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
         b"the project's own picture"
     );
     // And again changes nothing.
-    assert!(super::roads::refresh_old_asphalt(&folder).is_empty());
+    assert!(super::roads::refresh_old_road_maps(&folder).is_empty());
 }
 
 #[test]
-fn todays_asphalt_maps_are_none_of_the_old_ones_they_replace() {
-    use super::roads::{ASPHALT_MAPS, OLD_ASPHALT_MAPS, fnv1a};
-    for (file, bytes) in ASPHALT_MAPS {
-        assert!(
-            !OLD_ASPHALT_MAPS
-                .iter()
-                .any(|(old, length, hash)| *old == file
-                    && *length == bytes.len()
-                    && *hash == fnv1a(bytes)),
-            "{file} would be replaced by itself every time a project opens"
-        );
-    }
-    // Every old map is one of the asphalt's own files.
-    for (old, _, _) in OLD_ASPHALT_MAPS {
-        assert!(ASPHALT_MAPS.iter().any(|(file, _)| *file == old), "{old}");
+fn todays_asphalt_and_paint_maps_are_none_of_the_old_ones_they_replace() {
+    use super::roads::{
+        ASPHALT_MAPS, OLD_ASPHALT_MAPS, OLD_ROAD_PAINT_MAPS, ROAD_PAINT_MAPS, fnv1a,
+    };
+    // Each set's maps (file and bytes) and the old maps it replaces (file,
+    // length and hash).
+    type Maps = &'static [(&'static str, &'static [u8])];
+    type Olds = &'static [(&'static str, usize, u64)];
+    let sets: [(Maps, Olds); 2] = [
+        (&ASPHALT_MAPS, &OLD_ASPHALT_MAPS),
+        (&ROAD_PAINT_MAPS, &OLD_ROAD_PAINT_MAPS),
+    ];
+    for (maps, olds) in sets {
+        for &(file, bytes) in maps {
+            assert!(
+                !olds.iter().any(|&(old, length, hash)| old == file
+                    && length == bytes.len()
+                    && hash == fnv1a(bytes)),
+                "{file} would be replaced by itself every time a project opens"
+            );
+        }
+        // Every old map is one of the set's own files.
+        for &(old, _, _) in olds {
+            assert!(maps.iter().any(|(file, _)| *file == old), "{old}");
+        }
     }
 }
 

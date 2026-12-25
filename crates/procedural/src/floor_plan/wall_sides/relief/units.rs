@@ -221,6 +221,72 @@ mod tests {
     }
 
     #[test]
+    fn the_traced_units_stand_where_the_colour_map_draws_them() {
+        // Over a grid of points on one copy of the map, the ones inside a
+        // brick or stone are darker than the mortar between them; laid a
+        // quarter turned, they'd be as light as each other.
+        let inside = |shapes: &[Vec<Vec2>], p: Vec2| {
+            shapes.iter().any(|shape| {
+                (0..shape.len()).all(|i| {
+                    (shape[(i + 1) % shape.len()] - shape[i]).perp_dot(p - shape[i]) >= 0.0
+                })
+            })
+        };
+        for (set, bytes, margin) in [
+            (
+                Units::Brick,
+                include_bytes!("../../../../../../assets/finishes/brick_color.jpg").as_slice(),
+                30.0,
+            ),
+            (
+                Units::Fieldstone,
+                include_bytes!("../../../../../../assets/finishes/fieldstone_color.jpg").as_slice(),
+                8.0,
+            ),
+        ] {
+            let map = image::load_from_memory(bytes).unwrap().to_luma8();
+            let (w, h) = map.dimensions();
+            let mean = |turned: bool| {
+                let (mut on, mut off) = ((0.0, 0), (0.0, 0));
+                for row in 0..128 {
+                    for col in 0..128 {
+                        // Across and up from the map's bottom left, its
+                        // rows running down from the top.
+                        let (x, y) = ((col as f32 + 0.5) / 16.0, (row as f32 + 0.5) / 16.0);
+                        let p = if turned {
+                            Vec2::new(y, TILE_SIZE - x)
+                        } else {
+                            Vec2::new(x, y)
+                        };
+                        let pixel = map.get_pixel(
+                            ((x / TILE_SIZE * w as f32) as u32).min(w - 1),
+                            (((TILE_SIZE - y) / TILE_SIZE * h as f32) as u32).min(h - 1),
+                        )[0] as f32;
+                        let sum = if inside(set.shapes(), p) {
+                            &mut on
+                        } else {
+                            &mut off
+                        };
+                        sum.0 += pixel;
+                        sum.1 += 1;
+                    }
+                }
+                (on.0 / on.1 as f32, off.0 / off.1 as f32)
+            };
+            let (unit, mortar) = mean(false);
+            assert!(
+                mortar - unit > margin,
+                "{set:?}: units {unit}, mortar {mortar}"
+            );
+            let (unit, mortar) = mean(true);
+            assert!(
+                (mortar - unit).abs() < margin,
+                "{set:?} turned: {unit}, {mortar}"
+            );
+        }
+    }
+
+    #[test]
     fn bricks_stand_out_of_a_piece_and_stop_at_its_edges() {
         // A piece 4 across (from 1 to 5) and 2 up (0.2 to 2.2), its face
         // 3 out along z.

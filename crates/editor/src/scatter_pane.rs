@@ -32,7 +32,9 @@ use axcenity_terrain::brush::{
 use eframe::egui;
 
 use crate::responsive;
-use crate::terrain_studio::{ActiveStroke, card, field, hint, section};
+use crate::terrain_studio::{
+    ActiveStroke, card, field, field_number, field_pair, field_reset, hint, section,
+};
 use crate::theme::{self, icons};
 use crate::widgets::{self, Role};
 
@@ -78,6 +80,9 @@ pub enum ScatterAction {
     Delete,
     /// Open the Terrain Studio (there's no terrain to paint on).
     OpenTerrain,
+    /// Take away the painted plants standing in or growing into the
+    /// selected parts (a house a tree was painted inside).
+    ClearFromSelection,
 }
 
 /// What the pane needs to know about the editor.
@@ -126,6 +131,10 @@ pub struct ScatterPane {
     pub radius: f32,
     /// Shift erases any painted foliage, not only the palette's items.
     pub erase_everything: bool,
+    /// Strokes leave out spots where an item would stand in or grow into
+    /// an anchored, colliding part (a house's walls, floor and roof);
+    /// off, they paint overgrowth anywhere, inside a ruin too.
+    pub keep_off_parts: bool,
     /// The brush is armed in the viewport.
     pub painting: bool,
     /// A click on a prop or model in Assets adds it to the palette.
@@ -163,6 +172,7 @@ impl Default for ScatterPane {
             read_for: None,
             radius: 12.0,
             erase_everything: false,
+            keep_off_parts: true,
             painting: false,
             picking: false,
             decals: false,
@@ -291,7 +301,7 @@ impl ScatterPane {
                     }
                     self.paint_row(ui, cx, &mut actions);
                     let before = self.palette().cloned();
-                    self.brush_section(ui);
+                    self.brush_section(ui, &mut actions);
                     self.items_section(ui, cx, &mut actions);
                     self.decals_section(ui, cx, &mut actions);
                     if self.palette().cloned() != before {
@@ -478,9 +488,11 @@ impl ScatterPane {
         }
     }
 
-    fn brush_section(&mut self, ui: &mut egui::Ui) {
+    fn brush_section(&mut self, ui: &mut egui::Ui, actions: &mut Vec<ScatterAction>) {
         let radius = &mut self.radius;
         let erase_everything = &mut self.erase_everything;
+        let keep_off_parts = &mut self.keep_off_parts;
+        let pane_start = ScatterPane::default();
         let Some(palette) = self
             .palettes
             .get_mut(self.current)
@@ -488,9 +500,11 @@ impl ScatterPane {
         else {
             return;
         };
+        let palette_start = ScatterPalette::new("");
         section(ui, tr("Brush"), |ui| {
             responsive::form(ui, "scatter brush", |ui| {
-                field(ui, tr("Size")).on_hover_text(tr("The brush's radius. [ and ] change it."));
+                field_number(ui, tr("Size"), radius, pane_start.radius)
+                    .on_hover_text(tr("The brush's radius. [ and ] change it."));
                 numeric::scrub_with(
                     ui,
                     "radius",
@@ -503,7 +517,13 @@ impl ScatterPane {
                     },
                 );
                 ui.end_row();
-                field(ui, tr("Density")).on_hover_text(tr(
+                field_number(
+                    ui,
+                    tr("Density"),
+                    &mut palette.density,
+                    palette_start.density,
+                )
+                .on_hover_text(tr(
                     "How many items a stroke puts on each 100 square units (a 10 × 10 unit patch).",
                 ));
                 ui.add(
@@ -514,7 +534,13 @@ impl ScatterPane {
                         .suffix(" per 100 units²"),
                 );
                 ui.end_row();
-                field(ui, tr("Spacing")).on_hover_text(tr(
+                field_number(
+                    ui,
+                    tr("Spacing"),
+                    &mut palette.spacing,
+                    palette_start.spacing,
+                )
+                .on_hover_text(tr(
                     "The least distance between a new item and any painted foliage, so strokes \
                      over the same ground don't pile items up. 0 lets them touch.",
                 ));
@@ -526,12 +552,38 @@ impl ScatterPane {
                         .suffix(" units"),
                 );
                 ui.end_row();
-                field(ui, tr("Erase")).on_hover_text(tr(
+                field_reset(
+                    ui,
+                    tr("Erase"),
+                    erase_everything,
+                    pane_start.erase_everything,
+                )
+                .on_hover_text(tr(
                     "What Shift+drag takes away: the palette's items, or any painted foliage.",
                 ));
                 ui.checkbox(erase_everything, tr("Erase everything"));
                 ui.end_row();
+                field_reset(ui, tr("Parts"), keep_off_parts, pane_start.keep_off_parts)
+                    .on_hover_text(tr(
+                        "Leaves out spots where an item would stand in or grow into an anchored, \
+                     colliding part, such as a house's walls, floor and roof, a fence or a rock, \
+                     by the item's own size, so trees and plants stay out of buildings. Turn it \
+                     off to paint overgrowth into a ruin on purpose.",
+                    ));
+                ui.checkbox(keep_off_parts, tr("Keep off parts"));
+                ui.end_row();
             });
+            if ui
+                .button(tr("Clear plants from selection"))
+                .on_hover_text(tr(
+                    "Takes away the painted plants standing in or growing into the selected \
+                     parts or models, such as a tree painted inside a house or through its \
+                     walls. One undo step.",
+                ))
+                .clicked()
+            {
+                actions.push(ScatterAction::ClearFromSelection);
+            }
         });
     }
 
@@ -619,6 +671,7 @@ impl ScatterPane {
         let armed = self.painting && self.decals;
         let on_parts = &mut self.decals_on_parts;
         let for_medium = &mut self.decals_for_medium;
+        let pane_start = ScatterPane::default();
         let Some(palette) = self
             .palettes
             .get_mut(self.current)
@@ -626,6 +679,7 @@ impl ScatterPane {
         else {
             return;
         };
+        let palette_start = ScatterPalette::new("");
         section(ui, tr("Decals"), |ui| {
             let colors = theme::palette(ui.ctx());
             hint(
@@ -710,7 +764,7 @@ impl ScatterPane {
                 hint(ui, tr("Click pictures in the Assets panel to add them."));
             }
             responsive::form(ui, "scatter decal brush", |ui| {
-                field(ui, tr("Density")).on_hover_text(
+                field_number(ui, tr("Density"), &mut palette.decal_density, palette_start.decal_density).on_hover_text(
                     tr("How many decals a stroke lays on each 100 square units (a 10 × 10 unit patch)."),
                 );
                 ui.add(
@@ -721,7 +775,13 @@ impl ScatterPane {
                         .suffix(" per 100 units²"),
                 );
                 ui.end_row();
-                field(ui, tr("Spacing")).on_hover_text(tr(
+                field_number(
+                    ui,
+                    tr("Spacing"),
+                    &mut palette.decal_spacing,
+                    palette_start.decal_spacing,
+                )
+                .on_hover_text(tr(
                     "The least distance between a new decal's middle and any other projected \
                      decal's, so strokes over the same ground don't pile them up. 0 lets them \
                      overlap freely.",
@@ -734,14 +794,17 @@ impl ScatterPane {
                         .suffix(" units"),
                 );
                 ui.end_row();
-                field(ui, tr("Surface")).on_hover_text(tr(
-                    "Off, decals lie on the terrain under the brush, even under a vehicle or a \
+                field_reset(ui, tr("Surface"), on_parts, pane_start.decals_on_parts).on_hover_text(
+                    tr(
+                        "Off, decals lie on the terrain under the brush, even under a vehicle or a \
                      porch. On, each drops from 20 units up onto the first terrain or colliding \
                      part below: porches, rocks, roofs.",
-                ));
+                    ),
+                );
                 ui.checkbox(on_parts, tr("Land on parts"));
                 ui.end_row();
-                field(ui, tr("Limit")).on_hover_text(
+                field_reset(ui, tr("Limit"), for_medium, pane_start.decals_for_medium)
+                    .on_hover_text(
                     tr("The renderer draws only the nearest projected decals: none at Low quality, \
                      128 within 150 units at Medium, 512 within 300 at High, 1,024 within 600 at \
                      Ultra. On, the brush stops where 128 already lie within 150 units of a new decal, \
@@ -836,8 +899,9 @@ pub fn decal_name(texture: &str) -> String {
 
 /// A decal's weight, size, opacity and turn.
 fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
+    let start = ScatterDecal::new(&decal.texture);
     responsive::form(ui, "scatter decal settings", |ui| {
-        field(ui, tr("Weight")).on_hover_text(tr(
+        field_number(ui, tr("Weight"), &mut decal.weight, start.weight).on_hover_text(tr(
             "Its share of the mix: a picture of weight 2 is laid twice as often as one of 1.",
         ));
         ui.add(
@@ -847,7 +911,14 @@ fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
                 .max_decimals(2),
         );
         ui.end_row();
-        field(ui, tr("Size")).on_hover_text(tr(
+        field_pair(
+            ui,
+            tr("Size"),
+            &mut decal.min_size,
+            &mut decal.max_size,
+            (start.min_size, start.max_size),
+        )
+        .on_hover_text(tr(
             "The smallest and largest its longer side is, in units, picked at random between.",
         ));
         ui.horizontal(|ui| {
@@ -862,7 +933,14 @@ fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
             ui.label(tr("units"));
         });
         ui.end_row();
-        field(ui, tr("Opacity")).on_hover_text(tr(
+        field_pair(
+            ui,
+            tr("Opacity"),
+            &mut decal.min_opacity,
+            &mut decal.max_opacity,
+            (start.min_opacity, start.max_opacity),
+        )
+        .on_hover_text(tr(
             "The faintest and strongest it's drawn, picked at random between: 0 is invisible, \
              1 solid.",
         ));
@@ -877,7 +955,7 @@ fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
             }
         });
         ui.end_row();
-        field(ui, tr("Rotation")).on_hover_text(tr(
+        field_number(ui, tr("Rotation"), &mut decal.rotation, start.rotation).on_hover_text(tr(
             "How far each copy is turned at random on the surface: 0 lays them all the same way \
              (tracks along one line), 360 any way.",
         ));
@@ -897,6 +975,7 @@ fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
 /// `heights` is the terrain's lowest and highest ground, which the height
 /// mask starts from.
 fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32, f32)>) {
+    let start = ScatterMask::default();
     // How many masks are on, in the title, so a folded item still says
     // it's masked (their names would run past a narrow pane).
     let on = [
@@ -917,14 +996,14 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
         .default_open(false)
         .show(ui, |ui| {
             responsive::form(ui, "scatter item masks grid", |ui| {
-                field(ui, tr("Noise")).on_hover_text(tr(
+                field_number(ui, tr("Noise"), &mut mask.noise, start.noise).on_hover_text(tr(
                     "Gathers it into patches: 0 spreads it evenly, 1 leaves none between the \
                      patches.",
                 ));
                 numeric::slider(ui, "mask.noise", &mut mask.noise, 0.0..=1.0, "");
                 ui.end_row();
                 if mask.has_noise() {
-                    field(ui, tr("Scale"))
+                    field_number(ui, tr("Scale"), &mut mask.noise_scale, start.noise_scale)
                         .on_hover_text(tr("How far across a patch is, in units."));
                     ui.add(
                         egui::DragValue::new(&mut mask.noise_scale)
@@ -934,7 +1013,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                             .suffix(" units"),
                     );
                     ui.end_row();
-                    field(ui, tr("Threshold")).on_hover_text(tr(
+                    field_number(ui, tr("Threshold"), &mut mask.noise_threshold, start.noise_threshold).on_hover_text(tr(
                         "How much of the ground the patches leave bare: 0.5 is about half, \
                          higher is fewer, smaller patches.",
                     ));
@@ -946,7 +1025,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                         "",
                     );
                     ui.end_row();
-                    field(ui, tr("Contrast")).on_hover_text(tr(
+                    field_number(ui, tr("Contrast"), &mut mask.noise_contrast, start.noise_contrast).on_hover_text(tr(
                         "How sharp the patches' edges are: 0 fades across the whole patch, 1 is \
                          a hard edge.",
                     ));
@@ -963,7 +1042,14 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                     ui.add(egui::DragValue::new(&mut mask.noise_seed).speed(1));
                     ui.end_row();
                 }
-                field(ui, tr("Slope")).on_hover_text(tr(
+                field_pair(
+                    ui,
+                    tr("Slope"),
+                    &mut mask.min_slope,
+                    &mut mask.max_slope,
+                    (start.min_slope, start.max_slope),
+                )
+                .on_hover_text(tr(
                     "The gentlest and steepest ground it's placed on, in degrees: 0 is flat, 90 \
                      a wall. 0 to 90 is anywhere.",
                 ));
@@ -985,7 +1071,14 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                     );
                 });
                 ui.end_row();
-                field(ui, tr("Height")).on_hover_text(tr(
+                field_pair(
+                    ui,
+                    tr("Height"),
+                    &mut mask.min_height,
+                    &mut mask.max_height,
+                    (start.min_height, start.max_height),
+                )
+                .on_hover_text(tr(
                     "Only between two heights (the ground's world Y, in units).",
                 ));
                 let mut limited = mask.height_range().is_some();
@@ -1022,7 +1115,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                     }
                 });
                 ui.end_row();
-                field(ui, tr("Moisture")).on_hover_text(tr(
+                field_number(ui, tr("Moisture"), &mut mask.moisture, start.moisture).on_hover_text(tr(
                     "Worked out from the terrain's shape: hollows (washes, ditches, the foot of \
                      a slope) are wet, rises (ridges, knolls) dry. Above 0 it gathers in the \
                      wet, below 0 on the dry; 0 doesn't look.",
@@ -1030,7 +1123,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                 numeric::slider(ui, "mask.moisture", &mut mask.moisture, -1.0..=1.0, "");
                 ui.end_row();
                 if mask.has_moisture() {
-                    field(ui, tr("Reach")).on_hover_text(tr(
+                    field_number(ui, tr("Reach"), &mut mask.moisture_reach, start.moisture_reach).on_hover_text(tr(
                         "How far round a spot the ground is compared with, in units: about half \
                          the width of the washes or ridges to pick out.",
                     ));
@@ -1118,8 +1211,9 @@ fn item_row(ui: &mut egui::Ui, item: &mut ScatterItem, share: f32) -> bool {
 
 /// An item's weight, size, collide, turn, lean and sink.
 fn item_settings(ui: &mut egui::Ui, item: &mut ScatterItem) {
+    let start = ScatterItem::new(item.source.clone());
     responsive::form(ui, "scatter item settings", |ui| {
-        field(ui, tr("Weight")).on_hover_text(tr(
+        field_number(ui, tr("Weight"), &mut item.weight, start.weight).on_hover_text(tr(
             "Its share of the mix: an item of weight 2 is placed twice as often as one of 1.",
         ));
         ui.add(
@@ -1129,7 +1223,14 @@ fn item_settings(ui: &mut egui::Ui, item: &mut ScatterItem) {
                 .max_decimals(2),
         );
         ui.end_row();
-        field(ui, tr("Size")).on_hover_text(
+        field_pair(
+            ui,
+            tr("Size"),
+            &mut item.min_scale,
+            &mut item.max_scale,
+            (start.min_scale, start.max_scale),
+        )
+        .on_hover_text(
             tr("The smallest and largest scale it's placed at, picked at random between (1 is its own size)."),
         );
         ui.horizontal(|ui| {
@@ -1150,23 +1251,29 @@ fn item_settings(ui: &mut egui::Ui, item: &mut ScatterItem) {
             );
         });
         ui.end_row();
-        field(ui, tr("Collide")).on_hover_text(tr(
+        field_reset(ui, tr("Collide"), &mut item.collide, start.collide).on_hover_text(tr(
             "Solid: parts and characters rest on it. Off, it's visual only and they pass through.",
         ));
         ui.checkbox(&mut item.collide, tr("Solid"));
         ui.end_row();
-        field(ui, tr("Shadow")).on_hover_text(tr(
+        field_reset(ui, tr("Shadow"), &mut item.shadow, start.shadow).on_hover_text(tr(
             "Off, it casts no shadow (shadow maps and ray traced): for ground cover too small \
              for its shadow to show, which contact shadows still ground.",
         ));
         ui.checkbox(&mut item.shadow, tr("Casts shadow"));
         ui.end_row();
-        field(ui, tr("Rotation")).on_hover_text(
+        field_number(ui, tr("Rotation"), &mut item.rotation, start.rotation).on_hover_text(
             tr("How far each copy is turned at random about its up axis: 0 faces them all the same way."),
         );
         numeric::slider(ui, "item.rotation", &mut item.rotation, 0.0..=360.0, "°");
         ui.end_row();
-        field(ui, tr("Align to slope")).on_hover_text(tr(
+        field_number(
+            ui,
+            tr("Align to slope"),
+            &mut item.align_to_slope,
+            start.align_to_slope,
+        )
+        .on_hover_text(tr(
             "0 stands it upright; 1 tilts it square to the ground under it.",
         ));
         numeric::slider(
@@ -1177,7 +1284,7 @@ fn item_settings(ui: &mut egui::Ui, item: &mut ScatterItem) {
             "",
         );
         ui.end_row();
-        field(ui, tr("Sink")).on_hover_text(tr(
+        field_number(ui, tr("Sink"), &mut item.sink, start.sink).on_hover_text(tr(
             "How far it's lowered into the ground, in units, so it doesn't float on slopes.",
         ));
         ui.add(

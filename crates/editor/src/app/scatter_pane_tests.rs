@@ -901,3 +901,101 @@ fn the_decal_brush_stops_at_the_renderers_limit_and_lands_on_parts_when_asked() 
     }
     std::fs::remove_dir_all(parent).unwrap();
 }
+
+#[test]
+fn strokes_keep_off_a_house_unless_told_and_clearing_takes_plants_out_of_it() {
+    // Paul's Overgrown Street room (2026-12-25): a painted oak grew inside
+    // a house. A house-sized anchored part in the middle of the terrain.
+    let (mut app, parent, _) = app_with_project("keep-off-parts");
+    let terrain = create_terrain(&mut app);
+    let placement = app
+        .world
+        .get(terrain)
+        .and_then(axcenity_terrain::Placement::of)
+        .unwrap();
+    let ground = placement
+        .ground_y(app.world.terrain(terrain).unwrap(), 0.0, 0.0)
+        .unwrap();
+    let house = app.world.create(ClassName::Part).unwrap();
+    let v = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+    app.world
+        .set_property(house, "Position", v(Vec3::new(0.0, ground + 4.0, 0.0)))
+        .unwrap();
+    app.world
+        .set_property(house, "Size", v(Vec3::new(10.0, 8.0, 10.0)))
+        .unwrap();
+    app.world
+        .set_property(house, "Anchored", Value::Bool(true))
+        .unwrap();
+    let workspace = app.world.workspace();
+    app.world.set_parent(house, Some(workspace)).unwrap();
+    app.layout.open(Pane::Scatter);
+    app.refresh_scatter_palettes();
+    let rock = FoliageSource::Prop(FoliageProp::Rock);
+    {
+        let palette = app.scatter.palette_mut().unwrap();
+        palette.density = 40.0;
+        palette.spacing = 0.5;
+        palette.items = vec![ScatterItem::new(rock.clone())];
+    }
+    app.scatter.radius = 12.0;
+    app.scatter_action(ScatterAction::Paint(true));
+    let inside = |app: &EditorApp| {
+        let data = app.world.terrain(terrain).unwrap();
+        data.foliage()
+            .iter()
+            .filter(|instance| {
+                let at = placement.to_world_xz(
+                    data,
+                    axcenity_render::glam::Vec2::new(instance.x, instance.z),
+                );
+                at.x.abs() < 5.0 && at.y.abs() < 5.0
+            })
+            .count()
+    };
+
+    assert!(app.scatter.keep_off_parts, "on by default");
+    stroke(
+        &mut app,
+        Vec3::new(-15.0, 0.0, 0.0),
+        Vec3::new(15.0, 0.0, 0.0),
+        false,
+    );
+    assert!(foliage(&app, terrain).len() > 20);
+    assert_eq!(inside(&app), 0, "nothing inside the house");
+
+    // Off, overgrowth goes in on purpose.
+    app.scatter.keep_off_parts = false;
+    stroke(
+        &mut app,
+        Vec3::new(-15.0, 0.0, 0.0),
+        Vec3::new(15.0, 0.0, 0.0),
+        false,
+    );
+    let grown_in = inside(&app);
+    assert!(grown_in > 5, "{grown_in} inside");
+    let outside = foliage(&app, terrain).len() - grown_in;
+
+    // With nothing selected, clearing only says what to do.
+    app.selection = Vec::new();
+    app.scatter_action(ScatterAction::ClearFromSelection);
+    assert_eq!(inside(&app), grown_in);
+    // With the house selected, it takes out what's in it, as one step.
+    app.selection = vec![house];
+    app.scatter_action(ScatterAction::ClearFromSelection);
+    assert_eq!(inside(&app), 0);
+    assert!(
+        foliage(&app, terrain).len() + 4 >= outside,
+        "the plants outside stay (but those at the walls)"
+    );
+    assert_eq!(
+        app.history.undo_label().map(str::to_owned),
+        Some(format!(
+            "Clear {} Plants from Buildings",
+            grown_in + outside - foliage(&app, terrain).len()
+        ))
+    );
+    app.undo();
+    assert_eq!(inside(&app), grown_in);
+    std::fs::remove_dir_all(parent).unwrap();
+}
