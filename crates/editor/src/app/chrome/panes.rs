@@ -1678,7 +1678,7 @@ impl EditorApp {
             }
             if !has_sequence {
                 self.surface_brush_viewport(&ctx, rect);
-                self.material_dropper_viewport(&ctx, rect);
+                self.material_dropper_viewport(&ctx, rect, ui.layer_id());
                 self.photo_match_viewport(&ctx, rect);
             }
             if !self.playing()
