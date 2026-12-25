@@ -748,14 +748,23 @@ pub struct Cuts {
     pub laid: Laid,
 }
 
+/// A crossing's core: its outline (seen from above), filled a little under
+/// the roads where none of their surfaces lies.
+#[derive(Clone, Debug, Default)]
+pub struct Core {
+    pub outline: Vec<DVec2>,
+    /// The roads that meet there, each with the stretches of its surface
+    /// that are cut away there (`from`, `to` along it): stubs.
+    pub roads: Vec<(InstanceId, Vec<(f64, f64)>)>,
+}
+
 /// What a road lays at the crossings it's in.
 #[derive(Clone, Debug, Default)]
 pub struct Laid {
     pub corners: Vec<LaidCorner>,
     pub stops: Vec<ArmStop>,
-    /// Each crossing's outline (seen from above), filled a little under
-    /// the roads, with the roads that meet there.
-    pub cores: Vec<(Vec<DVec2>, Vec<InstanceId>)>,
+    /// Each crossing's core, filled a little under the roads.
+    pub cores: Vec<Core>,
     /// Why a crossing can't be laid as it should.
     pub problems: Vec<String>,
 }
@@ -776,7 +785,9 @@ pub struct LaidCorner {
 /// What a road paints where one of its arms comes into a crossing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArmStop {
-    /// Its line at the crossing's outline, and the way out there.
+    /// Its line where it stops, and the way out there: where it leaves
+    /// the roads it comes out of when it gives way to them, else past its
+    /// corners.
     pub point: DVec2,
     pub out: DVec2,
     /// How far along the road that is, and whether out is along it.
@@ -887,7 +898,30 @@ pub fn layout(
     for crossing in &found {
         lay_crossing(road, &all, crossing, &mut cuts, &mut meetings);
     }
+    // A road's arms either side of a crossing cut their stretches from its
+    // middle out: one stretch each.
+    for spans in [&mut cuts.paint, &mut cuts.surface, &mut cuts.crossings]
+        .into_iter()
+        .chain(cuts.kerb.iter_mut())
+        .chain(cuts.edge.iter_mut())
+    {
+        join_touching(spans);
+    }
     (cuts, meetings)
+}
+
+/// `spans` (`from`, `to`) with those that overlap or touch made one, in
+/// order.
+fn join_touching(spans: &mut Vec<(f64, f64)>) {
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut joined: Vec<(f64, f64)> = Vec::with_capacity(spans.len());
+    for &(from, to) in spans.iter() {
+        match joined.last_mut() {
+            Some(last) if from <= last.1 + 1e-6 => last.1 = last.1.max(to),
+            _ => joined.push((from, to)),
+        }
+    }
+    *spans = joined;
 }
 
 /// What `road` leaves out and lays at `crossing` (among `all` roads):
@@ -967,8 +1001,44 @@ fn lay_crossing(
     let forward = mine.iter().find(|(_, a)| a.forward).map(|(_, a)| *a);
     let back = mine.iter().find(|(_, a)| !a.forward).map(|(_, a)| *a);
     let at = road.near(crossing.middle).map_or(0.0, |n| n.along);
-    let hi = forward.map_or(length, |arm| arm.mouth + paint_margin(stops_here(arm).1));
-    let lo = back.map_or(0.0, |arm| arm.mouth - paint_margin(stops_here(arm).1));
+    // An arm that gives way paints its stop line and crosswalk past where
+    // its line leaves the others (their edge), and its paint runs up to
+    // them; one that only stops for people crossing paints them past its
+    // corners, where the others come out; one that doesn't stop is cut
+    // back to the outline.
+    // Coming out at an angle, it stands as far further out as its sharp
+    // side's corner meets the others' edge ([`Mouth::clear`]), so neither
+    // reaches back into them.
+    let stop_base = |arm: &crate::crossings::Arm, gives: bool| {
+        if !gives {
+            return arm.mouth;
+        }
+        let Some((at, way)) = crate::crossings::point_along(road, arm.leave) else {
+            return arm.leave;
+        };
+        let out = way * arm.sign();
+        let k = crossing
+            .arms
+            .iter()
+            .position(|a| a.id == arm.id && a.forward == arm.forward);
+        let clear = crossing
+            .corners
+            .iter()
+            .filter(|cc| Some(cc.arms.0) == k || Some(cc.arms.1) == k)
+            .map(|cc| (cc.corner.point - at).dot(out))
+            .fold(0.0, f64::max);
+        arm.leave + arm.sign() * clear
+    };
+    let reach = |arm: &crate::crossings::Arm| {
+        let (kind, gives) = stops_here(arm);
+        if kind == StopKind::None {
+            arm.mouth
+        } else {
+            stop_base(arm, gives) + arm.sign() * paint_margin(gives)
+        }
+    };
+    let hi = forward.map_or(length, reach);
+    let lo = back.map_or(0.0, reach);
     let (hi_plain, lo_plain) = (
         forward.map_or(length, |arm| arm.mouth),
         back.map_or(0.0, |arm| arm.mouth),
@@ -980,7 +1050,7 @@ fn lay_crossing(
         } else if road.closed && to > length {
             cuts.push((from, length));
             cuts.push((0.0, to - length));
-        } else {
+        } else if to > from {
             cuts.push((from, to));
         }
     };
@@ -1001,21 +1071,25 @@ fn lay_crossing(
     }
     for (end_forward, arm) in [(true, forward), (false, back)] {
         if arm.is_none() && !road.closed {
-            let stretch = if end_forward { (at, length) } else { (0.0, at) };
+            let (from, to) = if end_forward { (at, length) } else { (0.0, at) };
             for own in 0..2 {
-                cuts.kerb[own].push(stretch);
-                cuts.edge[own].push(stretch);
+                wrap(&mut cuts.kerb[own], from, to);
+                wrap(&mut cuts.edge[own], from, to);
             }
         }
     }
-    // A stub too short to be an arm is cut away (the core lies under it).
+    // A stub too short to be an arm is cut away (the core lies under it),
+    // but for the widest road's when it's wider than the rest: nothing
+    // there lies over it (it may be laid along inside a narrower road to
+    // its end).
+    let widest_alone = is_biggest
+        && crossing.roads.iter().filter(|&&id| id != road.id).all(|&id| {
+            by_id(id).is_none_or(|other| other.settings.width < road.settings.width)
+        });
     for &(id, from, stub_forward) in &crossing.stubs {
-        if id == road.id && !road.closed {
-            cuts.surface.push(if stub_forward {
-                (from, length)
-            } else {
-                (0.0, from)
-            });
+        if id == road.id && !road.closed && !widest_alone {
+            let (from, to) = if stub_forward { (from, length) } else { (0.0, from) };
+            wrap(&mut cuts.surface, from, to);
         }
     }
     // Its corners: each the smaller of its two roads' to round.
@@ -1090,17 +1164,37 @@ fn lay_crossing(
     // Where each arm stops.
     for (_, arm) in &mine {
         let (paint, gives_way) = stops_here(arm);
+        let along = stop_base(arm, gives_way);
+        let (point, out) = crate::crossings::point_along(road, along)
+            .map_or((arm.point, arm.out), |(point, way)| (point, way * arm.sign()));
         cuts.laid.stops.push(ArmStop {
-            point: arm.point,
-            out: arm.out,
-            along: arm.mouth,
+            point,
+            out,
+            along,
             forward: arm.forward,
             paint,
             gives_way,
         });
     }
     if is_biggest && crossing.outline.len() >= 3 {
-        cuts.laid.cores.push((crossing.outline.clone(), crossing.roads.clone()));
+        let roads = crossing
+            .roads
+            .iter()
+            .map(|&id| {
+                let length = by_id(id).map_or(0.0, |road| road.length());
+                let cut = crossing
+                    .stubs
+                    .iter()
+                    .filter(|stub| stub.0 == id && !(id == road.id && widest_alone))
+                    .map(|&(_, from, forward)| if forward { (from, length) } else { (0.0, from) })
+                    .collect();
+                (id, cut)
+            })
+            .collect();
+        cuts.laid.cores.push(Core {
+            outline: crossing.outline.clone(),
+            roads,
+        });
     }
     if is_biggest {
         cuts.laid.problems.extend(crossing.problems.iter().cloned());

@@ -482,11 +482,11 @@ fn worn_paint(name: &'static str, color: Color3) -> Piece {
 fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
     let variant = path.surface_variant.clone();
     let (material, color, variant) = match (name, path.surface) {
-        ("Surface" | "Corners", Surface::Asphalt) => (Material::Concrete, ASPHALT, variant),
+        ("Surface" | "Corners" | "CrossingFill", Surface::Asphalt) => (Material::Concrete, ASPHALT, variant),
         // Stone, so it sounds like stone underfoot.
-        ("Surface" | "Corners", Surface::Cobblestone) => (Material::Granite, SETTS, variant),
-        ("Surface" | "Corners", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
-        ("Surface" | "Corners", _) => (Material::Concrete, CONCRETE, variant),
+        ("Surface" | "Corners" | "CrossingFill", Surface::Cobblestone) => (Material::Granite, SETTS, variant),
+        ("Surface" | "Corners" | "CrossingFill", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
+        ("Surface" | "Corners" | "CrossingFill", _) => (Material::Concrete, CONCRETE, variant),
         ("Curbs", _) => (
             Material::Concrete,
             CURB,
@@ -518,7 +518,7 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         variant,
         // Soil is only seen: the ground under it is walked on.
         collides: name != "VergeSoil",
-        shadow: !matches!(name, "Surface" | "Corners" | "VergeSoil"),
+        shadow: !matches!(name, "Surface" | "Corners" | "CrossingFill" | "VergeSoil"),
         retroreflection: 0.0,
     }
 }
@@ -1147,16 +1147,21 @@ fn arm_stop_pieces(
 /// The crossing's core: its `outline` filled a little under the roads'
 /// surfaces (laid by the biggest road there, `path`), so no gap between
 /// its arms shows the ground. Its corners are a couple of units apart, each
-/// under the lowest of the roads' lines there (`lines`, each road's at a
-/// point every unit or so).
-fn core_pieces(path: &PathSettings, outline: &[DVec2], lines: &[Vec<Vec3>], pieces: &mut Vec<Piece>) {
+/// under the lowest of the `roads`' surfaces there, and it leaves out what
+/// lies wholly on one of their surfaces, which would only flicker with it.
+fn core_pieces(
+    path: &PathSettings,
+    outline: &[DVec2],
+    roads: &[CoreRoad],
+    pieces: &mut Vec<Piece>,
+) {
     let height = |at: DVec2| -> f64 {
-        lines
+        roads
             .iter()
-            .filter_map(|line| crate::elevation::nearest_on(line, at.as_vec2()))
-            .map(|(_, y, ..)| f64::from(y))
+            .filter_map(|road| road.height(at))
             .fold(f64::MAX, f64::min)
     };
+    let indexes: Vec<LineIndex> = roads.iter().map(|road| LineIndex::new(&road.wide)).collect();
     let flat: Vec<glam::Vec2> = outline.iter().map(|p| p.as_vec2()).collect();
     let mut work: Vec<[DVec2; 3]> = crate::building::triangulate(&flat)
         .into_iter()
@@ -1178,6 +1183,13 @@ fn core_pieces(path: &PathSettings, outline: &[DVec2], lines: &[Vec<Vec3>], piec
             work.push([m, b, c]);
             continue;
         }
+        if roads
+            .iter()
+            .zip(&indexes)
+            .any(|(road, index)| t.iter().all(|&p| road.covers(index, p)))
+        {
+            continue;
+        }
         let face = t.map(|p| {
             let y = height(p);
             let y = if y == f64::MAX { 0.0 } else { y };
@@ -1186,14 +1198,91 @@ fn core_pieces(path: &PathSettings, outline: &[DVec2], lines: &[Vec<Vec3>], piec
         triangle(&mut body, face, up(face), ground);
     }
     if !body.indices.is_empty() {
-        put(pieces, "Corners", body, || solid_piece(path, "Corners"));
+        put(pieces, "CrossingFill", body, || solid_piece(path, "CrossingFill"));
+    }
+}
+
+/// A road through a crossing, as its core needs it.
+struct CoreRoad {
+    line: Vec<Vec3>,
+    /// The same line, for a [`LineIndex`] to find how far along it a
+    /// point is.
+    wide: Vec<DVec3>,
+    half: f64,
+    /// How far out its surface reaches: its edge, or its gutter's lip.
+    edge: f64,
+    /// Its surface's stretches cut away at the crossing (`from`, `to`).
+    cut: Vec<(f64, f64)>,
+    bend: Option<Bend>,
+}
+
+impl CoreRoad {
+    /// Units in from a road's surface edges and ends the core still lies.
+    const INSIDE: f64 = 0.4;
+
+    fn of(world: &World, id: InstanceId, cut: &[(f64, f64)]) -> Option<CoreRoad> {
+        let line = road_line(world, id, SPACING)?;
+        let settings = world.get(id).and_then(PathSettings::of)?;
+        let half = f64::from(settings.width) / 2.0;
+        // Its surface stops at the gutter's lip.
+        let gutter = if settings.curbs {
+            f64::from(GUTTER).min(half)
+        } else {
+            0.0
+        };
+        let wide: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();
+        let (_, meetings) = layout_of(world, id);
+        let bend = (!meetings.is_empty()).then(|| Bend::new(world, id, &wide, &meetings));
+        Some(CoreRoad {
+            line,
+            wide,
+            half,
+            edge: half - gutter,
+            cut: cut.to_vec(),
+            bend,
+        })
+    }
+
+    /// Its surface's height at `at` (X, Z) under its crown: its line's,
+    /// bent into the bigger roads it comes out of. The bend counts over its
+    /// own surface and fades out past it (else it would lean on without
+    /// end).
+    fn height(&self, at: DVec2) -> Option<f64> {
+        let at = at.as_vec2();
+        let (gap, y, ..) = crate::elevation::nearest_on(&self.line, at)?;
+        let past = ((f64::from(gap) - self.half - 0.5) / 3.0).clamp(0.0, 1.0);
+        let left = 1.0 - past * past * (3.0 - 2.0 * past);
+        let rise = match &self.bend {
+            Some(bend) if left > 0.0 => f64::from(bend.rise(at)) * left,
+            _ => 0.0,
+        };
+        Some(f64::from(y) + rise)
+    }
+
+    /// Whether its surface lies over `at` (X, Z), well in from its edges
+    /// and ends and off the stretches cut away (`index`: its line's).
+    fn covers(&self, index: &LineIndex, at: DVec2) -> bool {
+        let along = index.along(at);
+        let inside = Self::INSIDE;
+        if along < inside || along > index.length() - inside {
+            return false;
+        }
+        if self
+            .cut
+            .iter()
+            .any(|&(from, to)| along > from - inside && along < to + inside)
+        {
+            return false;
+        }
+        let (point, _) = index.point(along);
+        point.distance(at) < self.edge - inside
     }
 }
 
 /// Units apart a crossing core's corners are at most.
 const CORE_STEP: f64 = 2.0;
 /// Units a crossing's core lies under the roads' surfaces.
-const CORE_SINK: f64 = 0.16;
+const CORE_SINK: f64 = 0.08;
 
 /// The line a road has where it comes up to a junction.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1610,12 +1699,13 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             }
             pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
             if path.surface != Surface::None {
-                for (outline, roads) in &cuts.laid.cores {
-                    let lines: Vec<Vec<Vec3>> = roads
+                for core in &cuts.laid.cores {
+                    let roads: Vec<CoreRoad> = core
+                        .roads
                         .iter()
-                        .filter_map(|&road| road_line(world, road, SPACING))
+                        .filter_map(|(road, cut)| CoreRoad::of(world, *road, cut))
                         .collect();
-                    core_pieces(&path, outline, &lines, &mut pieces);
+                    core_pieces(&path, &core.outline, &roads, &mut pieces);
                 }
             }
             if let Some(ground) = &under {

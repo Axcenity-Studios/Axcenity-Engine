@@ -335,6 +335,11 @@ impl PavedBeside {
         })
     }
 
+    /// Most times its share of a point's height on its line a point beside
+    /// it keeps of its own height before it met the bigger roads, where
+    /// several blend into it.
+    const MOST_OWN: f32 = 4.0;
+
     /// Units to raise the road at world `at` (X, Z), whose own line's
     /// nearest point is `on_line` at height `line_y`, so it follows the
     /// slope of a bigger road it comes out of. Its line is brought to the
@@ -346,6 +351,15 @@ impl PavedBeside {
     /// a step either side of where the line meets it (0.7 units at a
     /// corner 16 out on an 8% slope).
     pub fn grade(&self, at: Vec2, on_line: Vec2, line_y: f32) -> f32 {
+        let several = self
+            .bigger
+            .iter()
+            .filter(|bigger| {
+                nearest_on(&bigger.line, on_line).is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
+            })
+            .count()
+            > 1;
+        let most = if several { Self::MOST_OWN } else { f32::MAX };
         self.bigger
             .iter()
             .filter_map(|bigger| {
@@ -355,13 +369,24 @@ impl PavedBeside {
                 if weight == 0.0 && line_weight == 0.0 {
                     return None;
                 }
-                // The line's height before it met the bigger road.
-                let own = if line_weight < 0.999 {
-                    (line_y - line_weight * line_there) / (1.0 - line_weight)
+                // How far the line's height before it met the bigger road
+                // stood from its height now (`line_weight` times its step
+                // over the bigger road's, over what's left of it), as much
+                // of it as is left at `at`: its share there over its share
+                // on the line. Where several bigger roads blend into the
+                // line, that share is held to [`Self::MOST_OWN`], since one
+                // alone can't take its height apart (a mouth's corner fell
+                // hundreds of units at a five-way crossing).
+                let left = 1.0 - weight;
+                let share = if left <= 0.0 {
+                    0.0
+                } else if line_weight < 1.0 {
+                    (left / (1.0 - line_weight)).min(most)
                 } else {
-                    line_y
+                    Self::MOST_OWN
                 };
-                Some(own + (there - own) * weight - line_y)
+                let own = line_weight * (line_y - line_there) * share;
+                Some(own + (there - line_y) * weight)
             })
             .sum()
     }
