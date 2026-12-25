@@ -1113,35 +1113,32 @@ fn look_options(
             "Surface",
             tr("What the road is laid in."),
         );
-        wrapped_in_cell(ui, |ui| {
-            balanced_choices(
-                ui,
-                &mut options.surface,
-                &[
-                    (
-                        Surface::Asphalt,
-                        tr("Asphalt"),
-                        tr("Asphalt, like a road or a street."),
-                    ),
-                    (
-                        Surface::Concrete,
-                        tr("Concrete"),
-                        tr("Concrete slabs, like an alley or a path."),
-                    ),
-                    (
-                        Surface::Cobblestone,
-                        tr("Cobblestone"),
-                        tr("Stone setts in rows across it, like an old town street."),
-                    ),
-                    (
-                        Surface::Planks,
-                        tr("Boards"),
-                        tr("Wooden boards laid across it, like a boardwalk (Planks in scripts)."),
-                    ),
-                ],
-            );
-        });
-        ui.end_row();
+        choices_cell(
+            ui,
+            &mut options.surface,
+            &[
+                (
+                    Surface::Asphalt,
+                    tr("Asphalt"),
+                    tr("Asphalt, like a road or a street."),
+                ),
+                (
+                    Surface::Concrete,
+                    tr("Concrete"),
+                    tr("Concrete slabs, like an alley or a path."),
+                ),
+                (
+                    Surface::Cobblestone,
+                    tr("Cobblestone"),
+                    tr("Stone setts in rows across it, like an old town street."),
+                ),
+                (
+                    Surface::Planks,
+                    tr("Boards"),
+                    tr("Wooden boards laid across it, like a boardwalk (Planks in scripts)."),
+                ),
+            ],
+        );
     } else {
         row(
             ui,
@@ -1512,39 +1509,41 @@ fn junction_options(
         tr("What stands where this road meets a bigger one. \
             A junction gets the more of what its two roads ask for."),
     );
-    ui.horizontal_wrapped(|ui| {
-        for (kind, name, tip) in [
-            (
-                JunctionControl::None,
-                tr("Nothing"),
-                tr("No signs or signals."),
-            ),
-            (
-                JunctionControl::Yield,
-                tr("Yield"),
-                tr("A YIELD sign at each corner where this road gives way."),
-            ),
-            (
-                JunctionControl::Stop,
-                tr("Stop"),
-                tr("A STOP sign at each corner where this road gives way."),
-            ),
-            (
-                JunctionControl::AllWayStop,
-                tr("All-way stop"),
-                tr("STOP signs with ALL WAY plaques on every way in, the bigger road's too."),
-            ),
-            (
-                JunctionControl::Signals,
-                tr("Signals"),
-                tr("A mast arm traffic signal over every way in. The two roads take turns."),
-            ),
-        ] {
-            ui.selectable_value(&mut options.junctions, kind, name)
-                .tip(scripted(tip, "JunctionControl"));
-        }
-    });
-    ui.end_row();
+    let tips: Vec<(JunctionControl, &str, String)> = [
+        (
+            JunctionControl::None,
+            tr("Nothing"),
+            tr("No signs or signals."),
+        ),
+        (
+            JunctionControl::Yield,
+            tr("Yield"),
+            tr("A YIELD sign at each corner where this road gives way."),
+        ),
+        (
+            JunctionControl::Stop,
+            tr("Stop"),
+            tr("A STOP sign at each corner where this road gives way."),
+        ),
+        (
+            JunctionControl::AllWayStop,
+            tr("All-way stop"),
+            tr("STOP signs with ALL WAY plaques on every way in, the bigger road's too."),
+        ),
+        (
+            JunctionControl::Signals,
+            tr("Signals"),
+            tr("A mast arm traffic signal over every way in. The two roads take turns."),
+        ),
+    ]
+    .into_iter()
+    .map(|(kind, name, tip)| (kind, name, scripted(tip, "JunctionControl")))
+    .collect();
+    let choices: Vec<(JunctionControl, &str, &str)> = tips
+        .iter()
+        .map(|(kind, name, tip)| (*kind, *name, tip.as_str()))
+        .collect();
+    choices_cell(ui, &mut options.junctions, &choices);
 }
 
 /// The rows for a road's bike lanes, widening the road to fit them.
@@ -2396,18 +2395,7 @@ fn balanced_choices<T: PartialEq + Copy>(
     let room = ui
         .available_width()
         .min(ui.clip_rect().right() - ui.cursor().left() - 2.0);
-    let widths = choice_widths(ui, choices);
-    let gap = ui.spacing().item_spacing.x;
-    let fits = |per: usize| {
-        widths
-            .chunks(per)
-            .all(|row| row.iter().sum::<f32>() + gap * (row.len() - 1) as f32 <= room)
-    };
-    let count = choices.len().max(1);
-    let per = (1..=count)
-        .map(|rows| count.div_ceil(rows))
-        .find(|&per| fits(per))
-        .unwrap_or(1);
+    let per = choices_per_row(ui, choices, room);
     ui.vertical(|ui| {
         for row in choices.chunks(per) {
             ui.horizontal(|ui| {
@@ -2417,6 +2405,42 @@ fn balanced_choices<T: PartialEq + Copy>(
             });
         }
     });
+}
+
+/// How many of `choices` go on each of `balanced_choices`' even rows in
+/// `room`.
+fn choices_per_row<T>(ui: &egui::Ui, choices: &[(T, &str, &str)], room: f32) -> usize {
+    let widths = choice_widths(ui, choices);
+    let gap = ui.spacing().item_spacing.x;
+    let fits = |per: usize| {
+        widths
+            .chunks(per)
+            .all(|row| row.iter().sum::<f32>() + gap * (row.len() - 1) as f32 <= room)
+    };
+    let count = choices.len().max(1);
+    (1..=count)
+        .map(|rows| count.div_ceil(rows))
+        .find(|&per| fits(per))
+        .unwrap_or(1)
+}
+
+/// `choices` beside the row's name when they fit there in two rows at
+/// most, else on rows of their own under it, so a narrow panel doesn't
+/// stack them one under another.
+fn choices_cell<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    choices: &[(T, &str, &str)],
+) {
+    let room = ui.clip_rect().right() - ui.cursor().left() - 2.0;
+    let rows = choices.len().div_ceil(choices_per_row(ui, choices, room));
+    if rows <= 2 {
+        wrapped_in_cell(ui, |ui| balanced_choices(ui, value, choices));
+    } else {
+        ui.end_row();
+        full_width_row(ui, |ui| balanced_choices(ui, value, choices));
+    }
+    ui.end_row();
 }
 
 /// A grid row spanning both columns, from the label column's left to the

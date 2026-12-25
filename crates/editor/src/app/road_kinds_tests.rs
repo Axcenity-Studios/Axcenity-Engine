@@ -361,9 +361,9 @@ fn the_roads_panel_shows_your_kinds() {
         }
         if let Some(out) = std::env::var_os("AXCENITY_SNAPSHOTS") {
             crate::snapshot::snapshot(
-                &PathBuf::from(out).join(format!("roads-panel-your-kinds-{width}.png")),
-                egui::vec2(width, 1900.0),
-                vec![Vec::new(); 3],
+                &PathBuf::from(out).join(format!("roads-panel-my-kinds-{width}.png")),
+                egui::vec2(width, 2300.0),
+                vec![Vec::new(); 8],
                 |ui| {
                     ui.ctx().set_pixels_per_point(2.0);
                     egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
