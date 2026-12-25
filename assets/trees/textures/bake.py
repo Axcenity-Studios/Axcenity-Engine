@@ -672,55 +672,51 @@ def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every,
                       green * v, green * v * np.array([1.3, 1.3, 1.0]))
 
 
-def spruce_spray(canvas: Canvas, rng, target):
-    """A spruce or fir spray: a flat, branching twig densely set with short
-    needles to both sides, pointing a little forward, the last fifth of
-    each shoot this year's growth, a lighter, fresher green."""
+def spruce_shoots(canvas: Canvas, rng, target, *, sides, needle_len):
+    """A spruce shoot seen from above: a straight leading shoot from the
+    card's foot and `sides` straight side shoots leaving it part way up, to
+    either side in turn, each a narrow bottle brush of short stiff needles
+    pointing forward (`needle_len` of the card's height), with sky between
+    them, the last fifth this year's lighter growth. Straight fingers keep
+    reading as needles from far off, where a branching spray read as a
+    round, leafy clump (2026-12-25 review)."""
     w, h = canvas.w, canvas.h
     base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
-    stem = curve(base, rotate(np.array([0, -1.0]), rng.normal(0, 0.1)), h * 0.9, rng.normal(0, 0.25), 24, rng)
-    shoots = [(stem, np.linspace(6.0, 2.5, len(stem)) * SUPER, 1.0)]
-    n_side = rng.integers(5, 8)
-    for k in range(n_side):
-        t = 0.15 + 0.75 * k / n_side
-        p, d = along_polyline(stem, t)
-        side = 1 if k % 2 else -1
-        sd = rotate(d, side * math.radians(rng.uniform(40, 60)))
-        length = w * rng.uniform(0.35, 0.48) * (1.1 - 0.5 * t)
-        pts = curve(p, sd, length, -side * rng.uniform(0.05, 0.3), 10, rng)
-        shoots.append((pts, np.linspace(3.5, 1.5, len(pts)) * SUPER, 0.75))
-        # Its own side shoots, shorter.
-        for j in range(rng.integers(1, 4)):
-            q, qd = along_polyline(pts, rng.uniform(0.3, 0.75))
-            s2 = 1 if j % 2 else -1
-            more = curve(q, rotate(qd, s2 * math.radians(rng.uniform(35, 55))), length * rng.uniform(0.3, 0.45),
-                         0.0, 6, rng)
-            shoots.append((more, np.linspace(2.2, 1.2, len(more)) * SUPER, 0.6))
+    up = rotate(np.array([0, -1.0]), rng.normal(0, 0.05))
+    main_len = h * 0.92
+    shoots = [(base, up, main_len, 1.0)]
+    first = int(rng.integers(0, 2))
+    for k in range(sides):
+        t = 0.2 + 0.5 * (k + rng.uniform(0.2, 0.8)) / sides
+        side = 1 if (k + first) % 2 else -1
+        p = base + up * main_len * t
+        d = rotate(up, side * math.radians(rng.uniform(24, 34)))
+        shoots.append((p, d, main_len * (1 - t) * rng.uniform(0.75, 0.9), 0.85))
     green = np.array(target, np.float32)
-    for pts, widths, scale in shoots:
-        draw_stalk(canvas, pts, widths, (0.09, 0.06, 0.035))
-    for pts, widths, scale in shoots:
-        total = np.linalg.norm(np.diff(pts, axis=0), axis=1).sum()
-        count = int(total / (1.6 * SUPER))
-        items = []
-        for i in range(count):
-            t = i / count
-            p, d = along_polyline(pts, t)
+    for p, d, length, scale in shoots:
+        draw_stalk(canvas, [p, p + d * length], [3.0 * SUPER * scale, 1.2 * SUPER], (0.09, 0.06, 0.035))
+    items = []
+    for p, d, length, scale in shoots:
+        n = int(length / (1.1 * SUPER))
+        for i in range(n):
+            t = (i + rng.uniform()) / n
+            q = p + d * length * t
+            nl = h * needle_len * scale * rng.uniform(0.75, 1.15) * (1.0 - 0.35 * t)
             for side in (-1, 1):
-                ang = side * math.radians(rng.uniform(30, 80))
-                nd = rotate(d, ang)
-                length = h * 0.05 * scale * rng.uniform(0.6, 1.25) * (1.0 - 0.3 * t)
-                items.append((rng.uniform(), p, nd, length, t))
-            if rng.uniform() < 0.5:
-                # One seen end on, pointing up out of the spray: short.
-                nd = rotate(d, rng.normal(0, 0.6))
-                items.append((rng.uniform() + 1.0, p, nd, h * 0.015, t))
-        items.sort(key=lambda x: x[0])
-        for depth, p, nd, length, t in items:
-            v = rng.uniform(0.7, 1.15) * (0.8 + 0.2 * min(depth, 1.0))
-            young = 1.0 + np.clip((t - 0.75) / 0.2, 0.0, 1.0) * np.array([0.7, 0.75, 0.3], np.float32)
-            needle(canvas, p, nd, length, rng.uniform(2.6, 3.4) * SUPER, green * v * young,
-                   green * v * young * np.array([1.2, 1.3, 1.15]), rng)
+                angle = side * math.radians(rng.uniform(35, 60))
+                items.append((rng.uniform(), q, rotate(d, angle), nl, t))
+            # Needles on the top of the shoot, foreshortened.
+            items.append((rng.uniform() + 1.0, q, rotate(d, rng.normal(0, 0.35)), nl * 0.45, t))
+        # A bud tuft at the tip.
+        tip = p + d * length
+        for _ in range(6):
+            items.append((rng.uniform() + 1.0, tip, rotate(d, rng.normal(0, 0.5)), h * 0.025, 1.0))
+    items.sort(key=lambda x: x[0])
+    for depth, q, nd, nl, t in items:
+        v = rng.uniform(0.75, 1.15) * (0.85 + 0.15 * min(depth, 1.0))
+        young = 1.0 + np.clip((t - 0.78) / 0.15, 0.0, 1.0) * np.array([0.6, 0.6, 0.45], np.float32)
+        needle(canvas, q, nd, nl, rng.uniform(2.4, 3.0) * SUPER, green * v * young,
+               green * v * young * np.array([1.2, 1.25, 1.2]), rng)
 
 
 def fit(canvas: Canvas, cw: int, ch: int) -> Canvas:
@@ -883,8 +879,9 @@ def bake_needles():
         sides = int(rng.integers(3, 5)) if i < COLUMNS else 2
         pine_shoots(c, rng, PINE, sides=sides, needle_len=0.15, width=9, every=0.0026, clumping=0.3)
     write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True)
-    write_atlas("needles_spruce", cells(lambda c, rng, i: spruce_spray(c, rng, SPRUCE), 41), (0.35, 0.6),
-                paint=True)
+    def spruce(c, rng, i):
+        spruce_shoots(c, rng, SPRUCE, sides=int(rng.integers(3, 5)), needle_len=0.058)
+    write_atlas("needles_spruce", cells(spruce, 41), (0.35, 0.6), paint=True)
 
 
 def main():

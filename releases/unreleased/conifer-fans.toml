@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: conifer boughs as fans of needle shoots"
+details = "Spruces and pines carry their needles as straight shoots fanned along each bough, pale on top with shade under each tier, up to a pointed top. The white pine is an open, tiered cone on a slender trunk."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
