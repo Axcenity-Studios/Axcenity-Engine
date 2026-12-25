@@ -171,6 +171,21 @@ fn a_gable_roof_stands_still_over_the_short_ends() {
         gable_ends(&l_shape()),
         [false, true, false, false, true, false]
     );
+    // An L whose main wing's side runs only to the inside corner, shorter
+    // than the wing is wide: still a gable at that wing's end.
+    let stubby = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 11.0),
+        (5.0, 11.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+    ]
+    .map(|(x, z)| Vec2::new(x, z));
+    assert_eq!(
+        gable_ends(&stubby),
+        [false, false, true, false, false, true]
+    );
 }
 
 fn outline_of_square() -> Vec<Vec2> {

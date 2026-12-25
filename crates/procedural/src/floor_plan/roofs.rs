@@ -254,18 +254,40 @@ pub(super) fn straightened(outline: &[Vec2]) -> Vec<Vec2> {
 }
 
 /// Which edges of `outline` (anticlockwise; edge `i` from corner `i` to
-/// the next) are a gable roof's ends.
+/// the next) are a gable roof's ends: an edge between two outside
+/// corners no longer than the wing it ends runs deep. A side beside it
+/// running on to an outside corner is that deep; one that stops at an
+/// inside corner (an L's main wing's side, running only to the inside
+/// corner) is as deep as the outline is behind the end (measured by that
+/// side alone, the main wing's end was a hip when its side was shorter
+/// than the wing is wide).
 pub fn gable_ends(outline: &[Vec2]) -> Vec<bool> {
     let n = outline.len();
     let edge = |i: usize| outline[(i + 1) % n] - outline[i % n];
     let convex = |i: usize| edge((i + n - 1) % n).perp_dot(edge(i)) > 0.0;
+    // How far the outline reaches in behind edge `i`.
+    let behind = |i: usize| {
+        let inward = edge(i).normalize_or_zero().perp();
+        outline
+            .iter()
+            .map(|p| (*p - outline[i]).dot(inward))
+            .fold(0.0f32, f32::max)
+    };
     let mut ends: Vec<bool> = (0..n)
         .map(|i| {
+            let (before, after) = ((i + n - 1) % n, (i + 1) % n);
+            let deep = |side: usize, far_corner: usize| {
+                if convex(far_corner) {
+                    edge(side).length()
+                } else {
+                    edge(side).length().max(behind(i))
+                }
+            };
             let length = edge(i).length();
             convex(i)
-                && convex((i + 1) % n)
-                && length <= edge((i + n - 1) % n).length() + 1e-3
-                && length <= edge((i + 1) % n).length() + 1e-3
+                && convex(after)
+                && length <= deep(before, before) + 1e-3
+                && length <= deep(after, (after + 1) % n) + 1e-3
         })
         .collect();
     // Two ends side by side (a square): keep the first of them.
