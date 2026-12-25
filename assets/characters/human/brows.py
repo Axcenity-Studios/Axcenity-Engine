@@ -177,6 +177,22 @@ def skin_under(body, normals, triangles, points):
     return ((points - drawn[nearest]) * normal[nearest]).sum(axis=1), normal[nearest]
 
 
+def clearing(body, normals, triangles, cards, card_triangles, margin):
+    """Each card corner's push out along the skin's normal so that the
+    corner and the middle of every card face it is on keep `margin` off
+    the skin (none pulled in). A card is flat and the skin round the
+    brow's tail curves round the temple, so a card whose corners kept
+    their distance still sank into the skin at its middle: holes of skin
+    in the brows' tails as they rose (Terrified, 2026-12-25)."""
+    off, normal = skin_under(body, normals, triangles, cards)
+    need = np.maximum(margin - off, 0.0)
+    centre_off, _ = skin_under(body, normals, triangles, cards[card_triangles].mean(axis=1))
+    centre_need = np.maximum(margin - centre_off, 0.0)
+    for k in range(3):
+        np.maximum.at(need, card_triangles[:, k], centre_need)
+    return need[:, None] * normal
+
+
 def seated_shapes(model, body, normals, triangles, seated):
     """Version 5: each of the brows' identity shapes the body has too,
     with each card corner pushed out along the skin's normal where the
@@ -192,6 +208,7 @@ def seated_shapes(model, body, normals, triangles, seated):
     body_mesh = next(m for m in model.json["meshes"] if m.get("name") == "Body")
     body_names = (body_mesh.get("extras") or {}).get("targetNames") or []
     body_targets = dict(zip(body_names, body_mesh["primitives"][0]["targets"]))
+    card_triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
     low, high = seated.min(axis=0) - 0.02, seated.max(axis=0) + 0.02
     near = np.all((body > low) & (body < high), axis=1)
     writer = Writer(model)
@@ -203,13 +220,10 @@ def seated_shapes(model, body, normals, triangles, seated):
         if np.abs(skin_moves[near]).max(initial=0.0) < 1e-5:
             continue
         moves = read(model, target["POSITION"]).astype(np.float64)
-        off, normal = skin_under(body + skin_moves, normals, triangles, seated + moves)
-        push = np.maximum(SEAT - off, 0.0)
-        if push.max() < 1e-5:
+        push = clearing(body + skin_moves, normals, triangles, seated + moves, card_triangles, SEAT)
+        if np.abs(push).max() < 1e-5:
             continue
-        if name == "Frame_Feminine":
-            print(f"Brows: {name} pushed out up to {push.max() * 1000:.2f} mm")
-        target["POSITION"] = writer.delta(moves + push[:, None] * normal, bounds=True)
+        target["POSITION"] = writer.delta(moves + push, bounds=True)
         changed += 1
     writer.done()
     return changed
@@ -392,6 +406,8 @@ def main():
         brows[:, 1] += levelled(brows, share)
     off, normal = skin_under(body, normals, triangles, brows)
     seated = brows + (SEAT - off)[:, None] * normal
+    card_triangles = read(model, brows_primitive["indices"]).reshape(-1, 3).astype(np.int64)
+    seated += clearing(body, normals, triangles, seated, card_triangles, SEAT)
     write_positions(model, brows_primitive["attributes"]["POSITION"], seated)
     kept = seated_shapes(model, body, normals, triangles, seated)
     material = model.json["materials"][brows_primitive["material"]]

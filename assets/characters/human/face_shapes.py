@@ -1212,6 +1212,7 @@ def card_shapes(model, part, body, near, shares, shapes, own):
     points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     theirs = {n: read(model, t["POSITION"]).astype(np.float64) for n, t in zip(names, primitive["targets"])}
     under, _ = nearest(body.rest, points)
+    card_triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
     if part == "Lashes":
         rooted = lash_roots(primitive, model, points, body.rest)
     if part in SMOOTH_CARDS:
@@ -1225,7 +1226,7 @@ def card_shapes(model, part, body, near, shares, shapes, own):
         made_here = own.get(control, np.zeros_like(moves))
         if part in SMOOTH_CARDS:
             made = carried(near, shares, moves)
-            made += kept_off(body, points + made, body.rest + moves)
+            made += kept_off(body, points + made, body.rest + moves, card_triangles)
         elif part == "Lashes" and control in ("Eye_Wide_Left", "Eye_Wide_Right"):
             made = carried(near, shares, moves - made_here) + made_here[under[rooted]]
         else:
@@ -1261,14 +1262,15 @@ def unpack(rows):
 KEEP_OFF = 0.0005
 
 
-def kept_off(body, points, skin):
+def kept_off(body, points, skin, card_triangles):
     """Each moved card corner's push out along the skin's normal to keep
-    `KEEP_OFF` off the moved skin: the skin bunched between lowered brows
-    stood in front of their inner ends, which showed as pale wedges of
-    skin over the brows in Angry (2026-12-24)."""
-    from brows import skin_under
-    off, normal = skin_under(skin, body.normals, body.triangles, points)
-    return np.maximum(KEEP_OFF - off, 0.0)[:, None] * normal
+    it, and the middle of each card face, `KEEP_OFF` off the moved skin:
+    the skin bunched between lowered brows stood in front of their inner
+    ends, which showed as pale wedges of skin over the brows in Angry
+    (2026-12-24), and flat cards sank into the skin round the temple at
+    their middles as the brows rose (`brows.clearing`)."""
+    from brows import clearing
+    return clearing(skin, body.normals, body.triangles, points, card_triangles, KEEP_OFF)
 
 
 def along_line(points):
