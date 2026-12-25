@@ -185,21 +185,29 @@ fn a_wet_shore_darkens_the_ground_by_its_water_and_tints_it_under() {
         "{under:?} vs {shore:?}"
     );
 
-    // Ground with no shore of its own on a terrain with one is as wet as
-    // the terrain's wettest layer: a bank's face or a patch of other ground
-    // doesn't stay dry and pale beside the wet mud.
+    // Ground with no shore of its own on a terrain with one is wet at the
+    // waterline and under the water as the terrain's wettest layer is
+    // (a bank's face or a patch of other ground doesn't stay dry and pale
+    // beside the wet mud), but takes only a narrow band above it.
     let follows = shore_ground(
         vec![grey_layer(0.0, [1.0; 3]), grey_layer(1.0, [0.6, 0.75, 0.4])],
         true,
         7125,
     );
     let pixels = render(&mut renderer, &follows);
-    let followed = column(&pixels, &follows, 5.0);
+    let followed = column(&pixels, &follows, 0.0);
+    let followed_damp = column(&pixels, &follows, 35.0);
     let followed_under = column(&pixels, &follows, -100.0);
-    eprintln!("follows: shore {followed:?} under {followed_under:?}");
+    let plain_waterline = column(&plain_pixels, &plain, 0.0);
+    let plain_damp = column(&plain_pixels, &plain, 35.0);
+    eprintln!("follows: waterline {followed:?} at 0.7 {followed_damp:?} under {followed_under:?}");
     assert!(
-        (sum(followed) - sum(shore)).abs() < 6.0,
-        "{followed:?} vs {shore:?}"
+        sum(followed) < sum(plain_waterline) - 20.0,
+        "{followed:?} vs {plain_waterline:?}"
+    );
+    assert!(
+        (sum(followed_damp) - sum(plain_damp)).abs() < 6.0,
+        "{followed_damp:?} vs {plain_damp:?}"
     );
     assert!(
         (sum(followed_under) - sum(under)).abs() < 6.0,
