@@ -1862,6 +1862,8 @@ def duckweed(name, maps, size, cards, seed):
     return objects
 
 
+# How far the needle carpet should be drawn, once the ground under the
+# taiga's trees no longer draws near-black (see needle_carpet).
 NEEDLE_CARPET_DISTANCE = 70.0
 
 
@@ -1871,11 +1873,13 @@ def needle_carpet(name, maps, cards, radius, seed):
     up, tipped a little, thickest in the middle and lower at the rim, so
     the ground under them reads as a deep, loose layer of needles (Paul's
     notes, 2026-12-24) rather than a flat texture."""
-    # Drawn 70 units out (25 m), where it stops showing against the needle
-    # ground under it: by its 1.6 m width it went some 550 units out, and
-    # its overlapping cut-out cards cost 3 ms in the taiga's wide view (the
-    # round 2 PC shots, 2026-12-25).
-    mat = material("Needles", maps, "needles", {"axcenity_draw_distance": NEEDLE_CARPET_DISTANCE})
+    # By its 1.6 m width it's drawn some 550 units out, and its overlapping
+    # cut-out cards cost 3 ms in the taiga's wide view (the round 2 PC
+    # shots, 2026-12-25). NEEDLE_CARPET_DISTANCE (its file's
+    # `axcenity_draw_distance`) would end it 25 m out, but the bare
+    # ground under the taiga's trees draws near-black for now, so past it
+    # the floor would turn dark: kept out until that's fixed.
+    mat = material("Needles", maps, "needles", {})
     metre = UNITS_PER_METRE
     objects = []
     for level, keep in enumerate([cards, cards // 2, cards // 5]):
