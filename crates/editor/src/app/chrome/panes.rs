@@ -1411,6 +1411,8 @@ impl EditorApp {
         }
         self.refresh_utility_line();
         self.update_sequence_preview();
+        // What a Floor Plan tool's click would add, see-through.
+        self.update_plan_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()

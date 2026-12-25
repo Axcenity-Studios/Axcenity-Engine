@@ -65,11 +65,10 @@ const CLICK_POINTS: f32 = 3.0;
 
 const LINE_COLOR: egui::Color32 = egui::Color32::from_rgb(120, 210, 255);
 const SELECTED_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
-const GHOST_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
+/// A piece being drawn: the shared ghost blue (`super::ghost`).
+const GHOST_COLOR: egui::Color32 = super::ghost::FITS;
 /// What a click with Select would pick.
 const HOVER_COLOR: egui::Color32 = egui::Color32::WHITE;
-/// A piece being drawn where it can't go.
-const BAD_COLOR: egui::Color32 = egui::Color32::from_rgb(235, 80, 70);
 const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
@@ -604,6 +603,9 @@ pub struct PlanInput {
     gutter_eaves: gutters::Cache,
     /// What a click with them would do.
     gutter_hover: gutters::Hover,
+    /// The piece the tool would add can't go where it is (its ghost is
+    /// red), as the app last worked it out.
+    pub ghost_blocked: bool,
     // Simple porches:
     /// The kind of porch the Porch tool makes (its place in
     /// `app::porch_options::PorchKind::ALL`): a patio first.
@@ -660,6 +662,7 @@ impl Default for PlanInput {
             spout_press: None,
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
+            ghost_blocked: false,
             porch_kind: 0,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
@@ -1225,6 +1228,66 @@ impl PlanInput {
             height: preset.sill + preset.height / 2.0,
         });
         Some((wall.id, offset.clamp(0.0, wall.length()), note))
+    }
+
+    /// What a click (or letting go of the drag) would add to the plan
+    /// `plan` now, for its ghost: the tools that place pieces. Ramps draw
+    /// their own preview.
+    pub fn proposal(&self, plan: InstanceId) -> Option<PlanAction> {
+        let hover = self.hover.map(|h| h.at);
+        match self.tool {
+            PlanTool::Door | PlanTool::Window | PlanTool::Opening => {
+                let (wall, offset) = self.hover_opening?;
+                Some(PlanAction::AddOpening {
+                    plan,
+                    wall,
+                    kind: self.tool.opening()?,
+                    offset,
+                })
+            }
+            PlanTool::Wall => {
+                let ((_, from), to) = (self.chain?, hover?);
+                (from.distance(to) >= 0.1).then(|| PlanAction::AddWalls {
+                    plan,
+                    corners: vec![from, to],
+                    closed: false,
+                })
+            }
+            PlanTool::Room => {
+                let (from, to) = (self.room_from?, hover?);
+                let size = (to - from).abs();
+                (size.x >= 0.5 && size.y >= 0.5).then(|| PlanAction::AddWalls {
+                    plan,
+                    corners: vec![from, Vec2::new(to.x, from.y), to, Vec2::new(from.x, to.y)],
+                    closed: true,
+                })
+            }
+            PlanTool::Railing => {
+                let ((_, start), end) = (self.chain?, hover?);
+                (start.distance(end) >= 0.1).then_some(PlanAction::AddRailing { plan, start, end })
+            }
+            PlanTool::Stairs => {
+                let (start, end) = (self.room_from?, hover?);
+                (start.distance(end) >= 1.0).then_some(PlanAction::AddStair { plan, start, end })
+            }
+            PlanTool::Beam | PlanTool::Porch => {
+                let (start, end) = (self.room_from?, hover?);
+                (start.distance(end) >= 0.5).then_some(if self.tool == PlanTool::Porch {
+                    PlanAction::AddPorch { plan, start, end }
+                } else {
+                    PlanAction::AddBeam { plan, start, end }
+                })
+            }
+            PlanTool::Column => Some(PlanAction::AddColumn { plan, at: hover? }),
+            PlanTool::Skylight => Some(PlanAction::AddSkylight { plan, at: hover? }),
+            // Ramps, fences and drawn roofs draw their own previews.
+            PlanTool::Select
+            | PlanTool::Ramp
+            | PlanTool::Fence
+            | PlanTool::Roof
+            | PlanTool::Gutter
+            | PlanTool::Downspout => None,
+        }
     }
 
     /// What the mouse does to the FloorPlan `editing` this frame, and
@@ -2736,7 +2799,7 @@ pub fn tidy_point(value: f32) -> f32 {
     (value * 10_000.0).round() / 10_000.0 + 0.0
 }
 
-fn length_text(length: f32) -> String {
+pub(crate) fn length_text(length: f32) -> String {
     axcenity_editor_kit::lengths::text(f64::from(length))
 }
 
@@ -2752,6 +2815,13 @@ pub fn paint(
 ) {
     let Some(plan) = editing.and_then(|id| Plan::of(world, id)) else {
         return;
+    };
+    // What the tool would add: blue, or red where it can't go (its
+    // ghost's verdict, `super::ghost`).
+    let ghost_color = if input.ghost_blocked {
+        super::ghost::BLOCKED
+    } else {
+        super::ghost::FITS
     };
     if let Some(id) = editing {
         gutters::paint(painter, screen, world, id, input);
@@ -3238,7 +3308,7 @@ pub fn paint(
             (input.chain, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
-            painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
+            painter.line_segment(segment, egui::Stroke::new(3.0, ghost_color));
             // What's being typed, or how long it is; its angle to the line
             // before (or the X axis) drawn at the corner it leaves from.
             let text = if input.typed.is_empty() {
@@ -3258,7 +3328,7 @@ pub fn paint(
                 |p, up| plan.to_world(p, up),
                 &corner,
                 lift,
-                GHOST_COLOR,
+                ghost_color,
             );
             // Past the middle, clear of the angle at its start.
             line_label(painter, segment, text, degrees);
@@ -3268,7 +3338,7 @@ pub fn paint(
             let corners = [from, Vec2::new(to.x, from.y), to, Vec2::new(from.x, to.y)];
             for i in 0..4 {
                 if let Some(segment) = line(corners[i], corners[(i + 1) % 4]) {
-                    painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
+                    painter.line_segment(segment, egui::Stroke::new(3.0, ghost_color));
                 }
             }
             if let Some(at) = screen.point(plan.to_world((from + to) / 2.0, lift)) {
@@ -3283,7 +3353,7 @@ pub fn paint(
         if let (Some(from), PlanTool::Beam | PlanTool::Porch) = (input.room_from, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
-            painter.line_segment(segment, egui::Stroke::new(5.0, GHOST_COLOR));
+            painter.line_segment(segment, egui::Stroke::new(5.0, ghost_color));
             let corner = super::angle_arc::Corner {
                 corner: from,
                 before: line_back(&plan, input.tool, from),
@@ -3296,7 +3366,7 @@ pub fn paint(
                 |p, up| plan.to_world(p, up),
                 &corner,
                 lift,
-                GHOST_COLOR,
+                ghost_color,
             );
             line_label(
                 painter,
@@ -3308,7 +3378,7 @@ pub fn paint(
         if input.tool == PlanTool::Column
             && let Some(at) = screen.point(plan.to_world(hover.at, lift))
         {
-            painter.circle_stroke(at, 7.0, egui::Stroke::new(2.5, GHOST_COLOR));
+            painter.circle_stroke(at, 7.0, egui::Stroke::new(2.5, ghost_color));
         }
         if let (Some((plan_id, from)), PlanTool::Ramp) = (input.chain, input.tool)
             && from.distance(hover.at) >= 0.1
@@ -3320,9 +3390,9 @@ pub fn paint(
                 .map_or(4.0, |r| r.width);
             let problem = ramp_problem(&plan, from, hover.at);
             let color = if problem.is_some() {
-                BAD_COLOR
+                super::ghost::BLOCKED
             } else {
-                GHOST_COLOR
+                super::ghost::FITS
             };
             let side = (hover.at - from).normalize_or_zero().perp() * width / 2.0;
             let outline = [from - side, hover.at - side, hover.at + side, from + side];
@@ -3367,9 +3437,9 @@ pub fn paint(
                 painter,
                 &line,
                 &outline,
-                egui::Stroke::new(2.5, GHOST_COLOR),
+                egui::Stroke::new(2.5, ghost_color),
             );
-            arrow(painter, &line, from, hover.at, GHOST_COLOR);
+            arrow(painter, &line, from, hover.at, ghost_color);
         }
         if let Some(at) = screen.point(plan.to_world(hover.at, lift)) {
             let color = match hover.kind {
@@ -3380,7 +3450,7 @@ pub fn paint(
                 SnapKind::Wall(_) => LINE_COLOR,
                 SnapKind::PartEdge(_) | SnapKind::DrawingEdge(_) => PART_EDGE_COLOR,
                 SnapKind::Lined => GUIDE_COLOR,
-                _ => GHOST_COLOR,
+                _ => ghost_color,
             };
             // The part's edge it's on, drawn along its length.
             if let SnapKind::PartEdge([a, b]) | SnapKind::DrawingEdge([a, b]) = hover.kind
@@ -3417,7 +3487,7 @@ pub fn paint(
         for i in 0..4 {
             let (p, q) = (outline[i], outline[(i + 1) % 4]);
             if let Some(segment) = screen.line(plan.to_world(p.0, p.1), plan.to_world(q.0, q.1)) {
-                painter.line_segment(segment, egui::Stroke::new(2.5, GHOST_COLOR));
+                painter.line_segment(segment, egui::Stroke::new(2.5, ghost_color));
             }
         }
         let span = (middle - width / 2.0, middle + width / 2.0);

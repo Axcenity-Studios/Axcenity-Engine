@@ -7,6 +7,7 @@
 
 use axcenity_locale::tr;
 
+use super::plan_ghost::NewPiece;
 use super::*;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
@@ -242,67 +243,20 @@ impl EditorApp {
                 self.change_many(Field::Property("Start"), "Move Room Wall".to_owned(), edits);
                 self.generate_frame();
             }
-            PlanAction::AddOpening {
-                plan,
-                wall,
-                kind,
-                offset,
-            } => self.add_plan_opening(plan, wall, kind, offset),
-            PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
+            action @ (PlanAction::AddOpening { .. }
+            | PlanAction::AddStair { .. }
+            | PlanAction::AddColumn { .. }
+            | PlanAction::AddSkylight { .. }
+            | PlanAction::AddBeam { .. }
+            | PlanAction::AddPorch { .. }
+            | PlanAction::AddRailing { .. }) => self.add_plan_pieces(&action),
             PlanAction::AddRamp { plan, start, end } => self.add_plan_ramp(plan, start, end),
             PlanAction::RemoveRamp(ramp) => {
                 self.delete(ramp);
                 self.generate_frame();
             }
-            PlanAction::AddColumn { plan, at } => {
-                let name = tree::unique_name(&self.world, plan, "Column");
-                let mut properties = vec![(
-                    "Point",
-                    Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
-                )];
-                properties.extend(self.base_on_ground(plan, at));
-                let column = self.new_plan_item(ClassName::PlanColumn, &name, properties);
-                self.place_in_plan(plan, vec![column], format!("Add {name}"));
-                self.select_from_viewport(Some(column));
-            }
             PlanAction::Gutter { plan, ray } => self.gutter_click(plan, ray),
             PlanAction::Downspout { plan, from, to } => self.downspout_click(plan, from, to),
-            PlanAction::AddSkylight { plan, at } => {
-                let name = tree::unique_name(&self.world, plan, "Skylight");
-                let light = self.new_plan_item(
-                    ClassName::PlanSkylight,
-                    &name,
-                    vec![(
-                        "Point",
-                        Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
-                    )],
-                );
-                self.place_in_plan(plan, vec![light], format!("Add {name}"));
-                self.select_from_viewport(Some(light));
-            }
-            PlanAction::AddBeam { plan, start, end } => {
-                let name = tree::unique_name(&self.world, plan, "Beam");
-                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let beam = self.new_plan_item(
-                    ClassName::PlanBeam,
-                    &name,
-                    vec![("Start", point(start)), ("End", point(end))],
-                );
-                self.place_in_plan(plan, vec![beam], format!("Add {name}"));
-                self.select_from_viewport(Some(beam));
-            }
-            PlanAction::AddPorch { plan, start, end } => {
-                let name = tree::unique_name(&self.world, plan, "Porch");
-                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                // Simple porches: the kind the panel's cards picked.
-                let kind =
-                    super::porch_options::PorchKind::ALL[self.viewport.plan.porch_kind.min(3)];
-                let mut properties = vec![("Start", point(start)), ("End", point(end))];
-                properties.extend(self.porch_kind_settings(kind));
-                let porch = self.new_plan_item(ClassName::PlanPorch, &name, properties);
-                self.place_in_plan(plan, vec![porch], format!("Add {name}"));
-                self.select_from_viewport(Some(porch));
-            }
             PlanAction::AddRoof {
                 plan,
                 shape,
@@ -345,22 +299,6 @@ impl EditorApp {
                     vec![Edit::Property("Outline", Value::String(outline))],
                 );
                 self.generate_frame();
-            }
-            PlanAction::AddRailing { plan, start, end } => {
-                let name = tree::unique_name(&self.world, plan, "Railing");
-                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let mut properties = vec![("Start", point(start)), ("End", point(end))];
-                // Each end on the ground under it: the rail follows a slope.
-                if let (Some(low), Some(high)) = (
-                    plan_ground_under(&self.world, plan, start),
-                    plan_ground_under(&self.world, plan, end),
-                ) {
-                    properties.push(("Base", Value::Number(f64::from(tidy(low)))));
-                    properties.push(("Rise", Value::Number(f64::from(tidy(high - low)))));
-                }
-                let railing = self.new_plan_item(ClassName::PlanRailing, &name, properties);
-                self.place_in_plan(plan, vec![railing], format!("Add {name}"));
-                self.select_from_viewport(Some(railing));
             }
             PlanAction::AddFence { plan, start, end } => self.add_plan_fence(plan, start, end),
             PlanAction::SetPoints {
@@ -612,9 +550,171 @@ impl EditorApp {
         id
     }
 
+    /// What `action` (a Floor Plan tool's click or drag) adds to its plan,
+    /// as the tool's settings and presets say: the plan, and each new
+    /// item. The click adds them ([`Self::add_plan_pieces`]); its ghost
+    /// shows them first (`plan_ghost.rs`). Walls only for `AddWalls` (the
+    /// click also adds rooms in the spaces they close).
+    pub(super) fn new_plan_pieces(
+        &self,
+        action: &PlanAction,
+    ) -> Option<(InstanceId, Vec<NewPiece>)> {
+        self.new_plan_pieces_styled(action, Vec::new())
+    }
+
+    /// [`Self::new_plan_pieces`], new stairs taking `stair_style` (their
+    /// style's settings, which may write material files: the click gets
+    /// them, a ghost doesn't).
+    fn new_plan_pieces_styled(
+        &self,
+        action: &PlanAction,
+        stair_style: Vec<(&'static str, Value)>,
+    ) -> Option<(InstanceId, Vec<NewPiece>)> {
+        let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+        let one = |plan, class, base: &str, properties| {
+            Some((
+                plan,
+                vec![NewPiece {
+                    class,
+                    base: base.to_owned(),
+                    properties,
+                }],
+            ))
+        };
+        match *action {
+            PlanAction::AddOpening {
+                plan,
+                wall,
+                kind,
+                offset,
+            } => one(
+                plan,
+                ClassName::PlanOpening,
+                kind.name(),
+                self.opening_properties(wall, kind, offset),
+            ),
+            PlanAction::AddStair { plan, start, end } => one(
+                plan,
+                ClassName::PlanStair,
+                "Stairs",
+                self.stair_properties(plan, start, end, stair_style),
+            ),
+            PlanAction::AddColumn { plan, at } => {
+                let mut properties = vec![("Point", point(at))];
+                properties.extend(self.base_on_ground(plan, at));
+                one(plan, ClassName::PlanColumn, "Column", properties)
+            }
+            PlanAction::AddSkylight { plan, at } => one(
+                plan,
+                ClassName::PlanSkylight,
+                "Skylight",
+                vec![("Point", point(at))],
+            ),
+            PlanAction::AddBeam { plan, start, end } => one(
+                plan,
+                ClassName::PlanBeam,
+                "Beam",
+                vec![("Start", point(start)), ("End", point(end))],
+            ),
+            // Its kind's settings are added with it (`add_plan_pieces`):
+            // they may write a material file, which a ghost mustn't.
+            PlanAction::AddPorch { plan, start, end } => one(
+                plan,
+                ClassName::PlanPorch,
+                "Porch",
+                vec![("Start", point(start)), ("End", point(end))],
+            ),
+            PlanAction::AddRailing { plan, start, end } => {
+                let mut properties = vec![("Start", point(start)), ("End", point(end))];
+                // Each end on the ground under it: the rail follows a slope.
+                if let (Some(low), Some(high)) = (
+                    plan_ground_under(&self.world, plan, start),
+                    plan_ground_under(&self.world, plan, end),
+                ) {
+                    properties.push(("Base", Value::Number(f64::from(tidy(low)))));
+                    properties.push(("Rise", Value::Number(f64::from(tidy(high - low)))));
+                }
+                one(plan, ClassName::PlanRailing, "Railing", properties)
+            }
+            PlanAction::AddWalls {
+                plan,
+                ref corners,
+                closed,
+            } => {
+                let count = if closed {
+                    corners.len()
+                } else {
+                    corners.len().saturating_sub(1)
+                };
+                let walls = (0..count)
+                    .map(|i| (corners[i], corners[(i + 1) % corners.len()]))
+                    .filter(|(a, b)| a.distance(*b) >= 0.1)
+                    .map(|(a, b)| NewPiece {
+                        class: ClassName::PlanWall,
+                        base: "Wall".to_owned(),
+                        properties: vec![("Start", point(a)), ("End", point(b))],
+                    })
+                    .collect::<Vec<_>>();
+                (!walls.is_empty()).then_some((plan, walls))
+            }
+            _ => None,
+        }
+    }
+
+    /// Adds what `action` adds ([`Self::new_plan_pieces`]) to its plan, as
+    /// one undo step, and selects the first; nothing where its ghost is
+    /// red ([`Self::plan_verdict`]).
+    pub(super) fn add_plan_pieces(&mut self, action: &PlanAction) {
+        let stair_style = match action {
+            // Stair styles and undersides: the style picked.
+            PlanAction::AddStair { .. } => self.stair_style_settings(self.viewport.plan.stair_style),
+            _ => Vec::new(),
+        };
+        let Some((plan, pieces)) = self.new_plan_pieces_styled(action, stair_style) else {
+            return;
+        };
+        if let Some(reason) = self.plan_verdict(plan, &pieces).reason() {
+            self.output.info(format!("Can't place it there: {reason}"));
+            return;
+        }
+        let mut pieces = pieces;
+        if matches!(action, PlanAction::AddPorch { .. }) {
+            // Simple porches: the kind the panel's cards picked.
+            let kind = super::porch_options::PorchKind::ALL[self.viewport.plan.porch_kind.min(3)];
+            let settings = self.porch_kind_settings(kind);
+            for piece in &mut pieces {
+                piece.properties.extend(settings.iter().cloned());
+            }
+        }
+        let mut items = Vec::new();
+        let mut names = Vec::new();
+        for piece in pieces {
+            let name = tree::unique_name(&self.world, plan, &piece.base);
+            let id = self.new_plan_item(piece.class, &name, piece.properties);
+            // In the tree at once, so the next name sees it.
+            let _ = self.world.set_parent(id, Some(plan));
+            items.push(id);
+            names.push(name);
+        }
+        for &item in &items {
+            let _ = self.world.set_parent(item, None);
+        }
+        let label = match names.as_slice() {
+            [name] => format!("Add {name}"),
+            _ => format!("Add {} items", names.len()),
+        };
+        let first = items.first().copied();
+        self.place_in_plan(plan, items, label);
+        self.select_from_viewport(first);
+    }
+
     /// `Base` on the ground under `at` ([`plan_ground_under`]), if it
     /// isn't the floor.
-    fn base_on_ground(&self, plan: InstanceId, at: Vec2) -> Option<(&'static str, Value)> {
+    pub(super) fn base_on_ground(
+        &self,
+        plan: InstanceId,
+        at: Vec2,
+    ) -> Option<(&'static str, Value)> {
         let up = tidy(plan_ground_under(&self.world, plan, at)?);
         (up.abs() > 0.001).then_some(("Base", Value::Number(f64::from(up))))
     }
@@ -727,18 +827,16 @@ impl EditorApp {
         self.place_in_plan(plan, items, label);
     }
 
-    /// A door, window or opening cut into `wall`, `offset` units along it,
-    /// built as the tool's preset, as one step. It's selected, so its size
-    /// can be changed.
-    pub(super) fn add_plan_opening(
-        &mut self,
-        plan: InstanceId,
+    /// A new door, window or opening's properties, cut into `wall`,
+    /// `offset` units along it, built as the tool's preset (or your own,
+    /// when one is picked for the tool).
+    fn opening_properties(
+        &self,
         wall: InstanceId,
         kind: OpeningKind,
         offset: f32,
-    ) {
+    ) -> Vec<(&'static str, Value)> {
         let preset = self.viewport.plan.preset(kind);
-        let name = tree::unique_name(&self.world, plan, kind.name());
         let mut properties = vec![
             ("Wall", Value::Instance(Some(wall))),
             ("Offset", Value::Number(f64::from(tidy(offset)))),
@@ -747,16 +845,19 @@ impl EditorApp {
         // Your own preset, when one is picked for the tool.
         let kind_of = super::plan_presets::SavedKind::of_opening(kind);
         properties.extend(self.plan_presets.for_new(kind_of));
-        let opening = self.new_plan_item(ClassName::PlanOpening, &name, properties);
-        self.place_in_plan(plan, vec![opening], format!("Add {name}"));
-        self.select_from_viewport(Some(opening));
+        properties
     }
 
-    /// New stairs in `plan` from `start` up their first flight to `end`,
-    /// shaped as the Stairs tool says, as one step. They're selected.
-    pub(super) fn add_plan_stair(&mut self, plan: InstanceId, start: Vec2, end: Vec2) {
+    /// New stairs' properties, in `plan` from `start` up their first
+    /// flight to `end`, shaped as the Stairs tool says.
+    fn stair_properties(
+        &self,
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+        style: Vec<(&'static str, Value)>,
+    ) -> Vec<(&'static str, Value)> {
         let input = &self.viewport.plan;
-        let name = tree::unique_name(&self.world, plan, "Stairs");
         let enum_value = |enum_name: &str, item: &str| {
             Value::EnumItem(axcenity_core::EnumItem {
                 enum_name: enum_name.to_owned(),
@@ -798,17 +899,15 @@ impl EditorApp {
         ];
         stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
         // Stair styles and undersides: the style picked, and what's under.
-        let (style, underside) = (input.stair_style, input.stair_underside);
-        stair_properties.extend(self.stair_style_settings(style));
+        let underside = input.stair_underside;
+        stair_properties.extend(style);
         stair_properties.push(("Underside", enum_value("PlanUnderside", underside.name())));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
                 .for_new(super::plan_presets::SavedKind::Stairs),
         );
-        let stair = self.new_plan_item(ClassName::PlanStair, &name, stair_properties);
-        self.place_in_plan(plan, vec![stair], format!("Add {name}"));
-        self.select_from_viewport(Some(stair));
+        stair_properties
     }
 
     /// A gable roof over `plan`'s walls, as one step. It's selected, so the

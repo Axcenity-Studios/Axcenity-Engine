@@ -171,6 +171,7 @@ mod plan_drawn_roofs;
 mod stair_pictures;
 mod stair_styles;
 mod plan_elevations;
+mod plan_ghost;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
