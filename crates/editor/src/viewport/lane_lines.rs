@@ -357,15 +357,15 @@ pub fn words(style: LineStyle) -> (&'static str, &'static str) {
         LineStyle::Solid => (tr("Solid"), tr("One solid line: stay in your lane.")),
         LineStyle::None => (tr("No line"), tr("No paint here.")),
         LineStyle::SolidDashed => (
-            tr("Pass on the right"),
+            tr("Right lane may pass"),
             tr(
-                "A solid line beside a dashed one: only traffic on the dashed side, the right as the road runs, may pass.",
+                "A solid line beside a dashed one: drivers on the dashed side, the right as the road runs, may pass; the others may not.",
             ),
         ),
         LineStyle::DashedSolid => (
-            tr("Pass on the left"),
+            tr("Left lane may pass"),
             tr(
-                "A dashed line beside a solid one: only traffic on the dashed side, the left as the road runs, may pass.",
+                "A dashed line beside a solid one: drivers on the dashed side, the left as the road runs, may pass; the others may not.",
             ),
         ),
     }
@@ -394,7 +394,7 @@ impl LaneState {
             .fixed_pos(middle + egui::vec2(18.0, -96.0))
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_top(|ui| {
                         for style in MAIN_STYLES {
                             if style_tile(ui, style, look, selected) {
                                 action = Some(LaneAction::Style(style));
@@ -414,7 +414,7 @@ impl LaneState {
                     }
                     ui.separator();
                     ui.label(tr("Passing from one side"));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_top(|ui| {
                         for style in ONE_SIDE_STYLES {
                             if style_tile(ui, style, look, selected) {
                                 action = Some(LaneAction::Style(style));
@@ -422,7 +422,7 @@ impl LaneState {
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label(tr("Colour"));
+                        ui.label(tr("Color"));
                         for (name, color) in [(tr("Yellow"), YELLOW_PAINT), (tr("White"), WHITE)] {
                             if ui.selectable_label(look.color == color, name).clicked() {
                                 action = Some(LaneAction::Color(color));
@@ -465,7 +465,9 @@ impl LaneState {
 /// one in use. Returns whether it was clicked.
 fn style_tile(ui: &mut egui::Ui, style: LineStyle, look: Look, selected: Color32) -> bool {
     let (name, hint) = words(style);
-    ui.vertical(|ui| {
+    // Top down and centered, so the name sits under the middle of its picture.
+    let layout = egui::Layout::top_down(egui::Align::Center);
+    ui.allocate_ui_with_layout(egui::vec2(64.0, 0.0), layout, |ui| {
         ui.set_width(64.0);
         let (rect, response) = ui.allocate_exact_size(egui::vec2(64.0, 40.0), egui::Sense::click());
         draw_style(
