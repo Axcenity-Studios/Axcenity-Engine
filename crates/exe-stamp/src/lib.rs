@@ -2,10 +2,9 @@
 //! its Properties, and what code signing checks before it signs a file.
 //!
 //! Rust's linker leaves a program with no version resource, so a release
-//! adds one after the build (`.github/workflows/release.yml`), before the
-//! programs are signed: SignPath refuses a file whose product name or
-//! version is missing or differs from the project's
-//! (`docs/project/code-signing.md`).
+//! adds one after the build (`.github/workflows/release.yml`,
+//! `docs/project/releases.md`). Code signing services check these details,
+//! and refuse a file whose product name or version is missing.
 
 use editpe::types::{VersionU16, VersionU32};
 use editpe::{Image, VersionInfo, VersionStringTable};

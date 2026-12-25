@@ -251,9 +251,9 @@ jobs:
               "target/aarch64-apple-darwin/$PROFILE/$bin" \
               "target/x86_64-apple-darwin/$PROFILE/$bin"
           done
-      # Rust leaves a Windows program with no version resource; code signing
-      # (SignPath) refuses files without the product name and version, and
-      # Explorer's Details tab shows them (docs/project/code-signing.md).
+      # Rust leaves a Windows program with no version resource, so Explorer's
+      # Details tab shows no product name or version (and code signing, if
+      # the project ever signs, checks them). docs/project/releases.md
       - name: Stamp the Windows programs' product name and version
         if: matrix.host == 'windows'
         run: |
@@ -543,6 +543,10 @@ jobs:
     environment: release
     permissions:
       contents: write
+      # Build provenance attestations (Sigstore): GitHub signs a statement
+      # that this workflow built each download from this commit.
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ needs.validate.outputs.tag }}
       VERSION: ${{ needs.validate.outputs.version }}
@@ -647,6 +651,14 @@ jobs:
           cd dist
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      # Anyone can check a download came from this workflow and commit with
+      # `gh attestation verify FILE --repo Axcenity-Studios/Axcenity-Engine`
+      # (docs/project/releases.md). It proves where a file came from; it
+      # doesn't stop the Windows or Mac "unknown publisher" warnings.
+      - name: Attest where the downloads came from
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
       - name: Create or update the draft
         env:
           GH_TOKEN: ${{ github.token }}

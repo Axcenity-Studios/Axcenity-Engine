@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "build"
+title = "The Windows setup wizard shows a privacy note"
+details = "The setup wizard's license page says what the editor sends (only GitHub update checks, which Settings > Updates turns off, unless you ask for more), and PRIVACY.md, installed beside the license, lists every network use. The release workflow is also ready to sign the Windows downloads through SignPath Foundation if the project is accepted; until then releases stay unsigned."
+features = ["build.installers"]
