@@ -10,7 +10,8 @@
 //! stretch that breaks a limit, as units along it from its start, with
 //! why ([`ShapeReason`]): climbing too steeply, bending tighter than the
 //! road is wide (its inner edge would fold back over itself), crossing
-//! itself, or running along inside another road.
+//! itself, running along inside another road, or meeting another road
+//! at too shallow an angle for a junction.
 
 use glam::{Vec2, Vec3};
 
@@ -41,6 +42,12 @@ const MEASURE: f32 = 4.0;
 /// How near another road's heading (degrees) a stretch inside it must be
 /// to run along it rather than cross it.
 const ALONG_WITHIN: f32 = 25.0;
+/// The shallowest angle (degrees) a road may meet another at: two arms of
+/// a junction nearer than this can't both be built. The same limit the
+/// junction editing refuses at (the intersections work's
+/// `crossings::SHARPEST`), so the road being drawn turns red for the same
+/// reason a junction would refuse it.
+pub const SHARPEST_MEETING: f32 = 20.0;
 
 /// Why a stretch can't be built.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,8 +59,11 @@ pub enum ShapeReason {
     Tight { radius: f32, least: f32 },
     /// Crossing its own line.
     CrossesItself,
-    /// Running along inside another road, `RunsAlong` its whole stretch.
+    /// Running along inside another road, its whole stretch.
     RunsAlong,
+    /// Meeting another road `angle` degrees from its heading, less than
+    /// `least` ([`SHARPEST_MEETING`]), where it crosses it or ends on it.
+    SharpMeeting { angle: f32, least: f32 },
 }
 
 /// A stretch of a road's line that can't be built: from `from` to `to`
@@ -156,6 +166,18 @@ pub fn check(line: &[Vec3], limits: &ShapeLimits, roads: &[OtherRoad]) -> Vec<Sh
             problems.push(stretch(&along, from, to, ShapeReason::RunsAlong));
         }
     }
+    for (at, angle) in meetings(line, &along, roads) {
+        if angle < SHARPEST_MEETING {
+            problems.push(ShapeProblem {
+                from: (at - MEASURE / 2.0).max(0.0),
+                to: (at + MEASURE / 2.0).min(along[along.len() - 1]),
+                reason: ShapeReason::SharpMeeting {
+                    angle,
+                    least: SHARPEST_MEETING,
+                },
+            });
+        }
+    }
     problems.sort_by(|a, b| a.from.total_cmp(&b.from));
     problems
 }
@@ -251,14 +273,80 @@ fn crossings_of_itself(line: &[Vec3]) -> Vec<(usize, usize)> {
 }
 
 fn crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool {
+    crossing_at(a, b, c, d).is_some()
+}
+
+/// Where `line` meets each of `roads` (units along it) and the angle
+/// between them there, degrees from 0 (along) to 90 (square): where it
+/// crosses one's middle line, and where either of its ends lies on one.
+/// Not near one's own ends: carrying a road on from its end, or ending
+/// on another's end, joins them rather than making a junction.
+fn meetings(line: &[Vec3], along: &[f32], roads: &[OtherRoad]) -> Vec<(f32, f32)> {
+    let angle = |a: Vec2, b: Vec2| {
+        let cos = a.normalize_or_zero().dot(b.normalize_or_zero()).abs();
+        cos.clamp(0.0, 1.0).acos().to_degrees()
+    };
+    let mut out = Vec::new();
+    for road in roads {
+        let (Some(&first), Some(&last)) = (road.line.first(), road.line.last()) else {
+            continue;
+        };
+        let by_an_end =
+            |at: Vec2| flat(first).distance(at) < road.half || flat(last).distance(at) < road.half;
+        for pair in road.line.windows(2) {
+            let (r, s) = (flat(pair[0]), flat(pair[1]));
+            for i in 0..line.len() - 1 {
+                let (p, q) = (flat(line[i]), flat(line[i + 1]));
+                if let Some(t) = crossing_at(p, q, r, s)
+                    && !by_an_end(p.lerp(q, t))
+                {
+                    out.push((
+                        along[i] + (along[i + 1] - along[i]) * t,
+                        angle(q - p, s - r),
+                    ));
+                }
+            }
+        }
+        // An end that stops on it, as a side road's does.
+        let last = line.len() - 1;
+        for (end, next) in [(0, 1), (last, last - 1)] {
+            let at = flat(line[end]);
+            let way = flat(line[next]) - at;
+            let on = road.line.windows(2).find(|pair| {
+                let (r, s) = (flat(pair[0]), flat(pair[1]));
+                distance_to_segment(at, r, s) < road.half
+            });
+            if let Some(pair) = on.filter(|_| !by_an_end(at)) {
+                let heading = angle(way, flat(pair[1]) - flat(pair[0]));
+                // It crossed the middle line too: counted there.
+                if !out
+                    .iter()
+                    .any(|&(spot, _)| (spot - along[end]).abs() < road.half)
+                {
+                    out.push((along[end], heading));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn distance_to_segment(at: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let step = b - a;
+    let t = ((at - a).dot(step) / step.length_squared().max(1e-9)).clamp(0.0, 1.0);
+    (a + step * t).distance(at)
+}
+
+/// How far along `a`..`b` it crosses `c`..`d` (0 to 1), if it does.
+fn crossing_at(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> Option<f32> {
     let (r, s) = (b - a, d - c);
     let across = r.perp_dot(s);
     if across.abs() < 1e-9 {
-        return false;
+        return None;
     }
     let t = (c - a).perp_dot(s) / across;
     let u = (c - a).perp_dot(r) / across;
-    (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
 }
 
 /// Whether point `i` of `line` is inside one of `roads` (over its surface,

@@ -79,6 +79,9 @@ pub enum Blocked {
     CrossesItself,
     /// Running along inside another road.
     RunsAlong,
+    /// Meeting another road `angle` degrees from its heading, less than
+    /// `least`: too shallow for a junction.
+    SharpMeeting { angle: f32, least: f32 },
 }
 
 impl Blocked {
@@ -111,6 +114,13 @@ impl Blocked {
             ),
             Blocked::CrossesItself => axcenity_locale::tr("Crosses itself").to_owned(),
             Blocked::RunsAlong => axcenity_locale::tr("Runs along inside another road").to_owned(),
+            Blocked::SharpMeeting { angle, least } => axcenity_locale::tr_args(
+                "Meets a road too shallowly: {angle}, the least is {least}",
+                &[
+                    ("angle", &format!("{angle:.0}°")),
+                    ("least", &format!("{least:.0}°")),
+                ],
+            ),
         }
     }
 }
@@ -227,6 +237,9 @@ pub fn shape_blocked(
             ShapeReason::Tight { radius, least } => Some(Blocked::Tight { radius, least }),
             ShapeReason::CrossesItself => Some(Blocked::CrossesItself),
             ShapeReason::RunsAlong => Some(Blocked::RunsAlong),
+            ShapeReason::SharpMeeting { angle, least } => {
+                Some(Blocked::SharpMeeting { angle, least })
+            }
         })
 }
 

@@ -114,3 +114,40 @@ fn running_along_inside_another_road_is_marked_but_crossing_it_is_not() {
     let into = straight(Vec3::new(0.0, 0.0, -30.0), Vec3::Z, 30, 0.0);
     assert!(check(&into, &LIMITS, &roads).is_empty());
 }
+
+#[test]
+fn meeting_another_road_at_a_shallow_angle_is_marked_but_a_square_meeting_is_not() {
+    let other = straight(Vec3::new(-50.0, 0.0, 0.0), Vec3::X, 100, 0.0);
+    let roads = [OtherRoad {
+        line: &other,
+        half: 6.0,
+    }];
+    let narrow = ShapeLimits {
+        half: 1.0,
+        ..LIMITS
+    };
+    // Crossing at about 11°.
+    let way = Vec3::new(1.0, 0.0, 0.2).normalize();
+    let slant = straight(Vec3::new(-40.0, 0.0, -8.0), way, 80, 0.0);
+    let problems = check(&slant, &narrow, &roads);
+    assert!(
+        problems.iter().any(|p| matches!(
+            p.reason,
+            ShapeReason::SharpMeeting { angle, least } if (angle - 11.3).abs() < 0.5 && least == 20.0
+        )),
+        "{problems:?}"
+    );
+    // Ending on it at the same slant.
+    let into = straight(Vec3::new(-40.0, 0.0, -8.0), way, 40, 0.0);
+    assert!(
+        check(&into, &narrow, &roads)
+            .iter()
+            .any(|p| matches!(p.reason, ShapeReason::SharpMeeting { .. }))
+    );
+    // Square across, or ending on it, is fine.
+    let across = straight(Vec3::new(0.0, 0.0, -30.0), Vec3::Z, 60, 0.0);
+    assert!(check(&across, &narrow, &roads).is_empty());
+    // Carrying on from its end, nearly straight, joins it.
+    let on = straight(Vec3::new(50.0, 0.0, 0.0), way, 30, 0.0);
+    assert!(check(&on, &narrow, &roads).is_empty());
+}
