@@ -2489,8 +2489,8 @@ def weed_maps(out: Path):
     for key in ("panicle0", "panicle1"):
         x0, y0, x1, y1 = box(key)
         mid, foot, tip = (x0 + x1) / 2, y1 - 2 * over, y0 + 6 * over
-        paint.line([(mid, foot), (mid, tip)], fill=(120, 150, 74), width=3 * over)
-        cut.line([(mid, foot), (mid, tip)], fill=255, width=3 * over)
+        paint.line([(mid, foot), (mid, tip)], fill=(120, 150, 74), width=6 * over)
+        cut.line([(mid, foot), (mid, tip)], fill=255, width=6 * over)
         nodes = rng.randint(5, 7)
         for j in range(nodes):
             t = 0.08 + 0.85 * j / nodes
@@ -2499,8 +2499,8 @@ def weed_maps(out: Path):
                 reach = (x1 - x0) * 0.47 * (1 - 0.8 * t) * rng.uniform(0.7, 1.0)
                 angle = math.radians(rng.uniform(40, 75))
                 end = (mid + side * reach, y - reach / math.tan(angle))
-                paint.line([(mid, y), end], fill=(120, 150, 74), width=2 * over)
-                cut.line([(mid, y), end], fill=255, width=2 * over)
+                paint.line([(mid, y), end], fill=(120, 150, 74), width=4 * over)
+                cut.line([(mid, y), end], fill=255, width=4 * over)
                 for s in range(rng.randint(2, 5)):
                     f = 0.35 + 0.65 * s / 4
                     cx, cy = mid + (end[0] - mid) * f, y + (end[1] - y) * f
@@ -2747,6 +2747,13 @@ def weed_maps(out: Path):
     dome = np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6)), np.float32) / 255.0
     # The ribs and puckers shade the colour a little too, so they read
     # from afar where the normal map's detail is lost to mips.
+    # The greens a little less vivid and less blue than drawn (the engine
+    # shots: emerald, too vivid in shade by a grey wall): toward grey and
+    # toward olive, the yellow and white flowers left alone.
+    green = (c[..., 1] > c[..., 0]) & (c[..., 1] > c[..., 2] * 1.2)
+    grey = c.mean(axis=-1, keepdims=True)
+    toned = (c * 0.84 + grey * 0.16) * np.array([1.06, 0.98, 0.9], np.float32)
+    c = np.where(green[..., None], np.clip(toned, 0.0, 1.0), c)
     soft = np.asarray(relief.resize((WEED_SIZE, WEED_SIZE), Image.LANCZOS).filter(ImageFilter.GaussianBlur(5)), np.float32) / 255.0 - 0.5
     c = np.clip(c * (1.0 + 0.5 * soft[..., None]), 0.0, 1.0)
     height = height * 0.7 + dome * 0.25
@@ -2796,6 +2803,33 @@ def flat_card(builder, centre, size, rect, turn, lift=(0.0, 0.0, 1.0)):
     b = (-math.sin(turn) * size / 2, math.cos(turn) * size / 2, 0.0)
     rows = [[add(add(centre, scale(a, -1)), scale(b, -1)), add(add(centre, a), scale(b, -1))], [add(add(centre, scale(a, -1)), b), add(add(centre, a), b)]]
     builder.grid(rows, lambda r, c: (u0 + (u1 - u0) * c, v0 + (v1 - v0) * r))
+
+
+def dome(builder, centre, up, radius, height, rect, turn, rings, sectors):
+    """A low dome round `up` from `centre`, `radius` across and `height`
+    high, `rect` laid over it from above (its middle at the top), so a round
+    flower picture reads round from every side."""
+    u0, u1, v0, v1 = rect
+    helper = (1.0, 0.0, 0.0) if abs(up[0]) < 0.9 else (0.0, 1.0, 0.0)
+    side = (up[1] * helper[2] - up[2] * helper[1], up[2] * helper[0] - up[0] * helper[2], up[0] * helper[1] - up[1] * helper[0])
+    side = scale(side, 1 / math.sqrt(sum(c * c for c in side)))
+    other = (up[1] * side[2] - up[2] * side[1], up[2] * side[0] - up[0] * side[2], up[0] * side[1] - up[1] * side[0])
+    rows = []
+    uvs = []
+    for r in range(rings + 1):
+        # From the rim (r = 0) to the top: the picture's edge at the rim.
+        f = 1.0 - r / rings
+        lift = height * math.sqrt(max(0.0, 1.0 - f * f))
+        row, uv_row = [], []
+        for k in range(sectors + 1):
+            a = turn + k / sectors * math.tau
+            x, y = math.cos(a) * f, math.sin(a) * f
+            row.append(add(add(centre, scale(up, lift)), add(scale(side, x * radius), scale(other, y * radius))))
+            uv_row.append((u0 + (u1 - u0) * (0.5 + 0.5 * x), v0 + (v1 - v0) * (0.5 + 0.5 * y)))
+        rows.append(row)
+        uvs.append(uv_row)
+    # Turned to face out, as the leaf cards do.
+    builder.grid(rows, lambda r, c: uvs[r][c], flip=True)
 
 
 def stalk(builder, foot, height, lean, yaw, radius, rng, rings=5, sides=3):
@@ -2900,12 +2934,13 @@ def dandelion(name, maps, seed, heads, clocks, buds):
                 turn = rng.uniform(0, math.pi)
                 if kind == "head":
                     size = rng.uniform(0.038, 0.05) * metre
-                    # A dome: three layers of florets, each smaller and
-                    # higher, over the bracts seen from the side.
-                    for layer, (s, h) in enumerate([(1.0, 0.0), (0.72, 0.16), (0.42, 0.28)]):
-                        if level < 2 or layer == 0:
-                            flat_card(builder, add(top, scale(up, size * h)), size * s, weed_rect("head_top"), turn + layer * 0.7)
-                    crossed(builder, add(top, scale(up, -size * 0.35)), up, size * 0.7, size, weed_rect("head_side"), turn)
+                    # A real dome of florets (the engine shots: stacked flat
+                    # cards read as discs and, edge on, as lines), the top
+                    # picture laid over it from above so its ragged rim of
+                    # strap florets cuts the edge, over the bracts seen
+                    # from the side.
+                    dome(builder, top, up, size / 2, size * 0.32, weed_rect("head_top"), turn, 3 if level < 2 else 2, 10 if level < 2 else 6)
+                    crossed(builder, add(top, scale(up, -size * 0.35)), up, size * 0.7, size, weed_rect("head_side"), turn, 3 if level < 2 else 2)
                 elif kind == "puff":
                     size = rng.uniform(0.04, 0.05) * metre
                     crossed(builder, add(top, scale(up, -size * 0.45)), up, size, size, weed_rect("puff"), turn, 4 if level < 2 else 2)
@@ -2936,11 +2971,14 @@ def plantain(name, maps, seed, spikes):
             inner = i / count
             length = rng.uniform(0.13, 0.21) * metre * (1.0 - 0.3 * inner)
             # Uneven: some flat on the ground, some held up.
-            rise = math.radians(rng.choice([rng.uniform(4, 14), rng.uniform(18, 40)]) + 15 * inner)
-            droop = math.radians(rng.uniform(10, 40))
+            # A low rosette (the engine shots: leaves stood up), a few
+            # held up off the ground.
+            rise = math.radians((rng.uniform(14, 26) if rng.random() < 0.25 else rng.uniform(2, 10)) + 8 * inner)
+            # Its tip bent back down to the ground, not into it.
+            droop = rise + math.radians(rng.uniform(4, 16))
             look = "plantain2" if inner < 0.15 and rng.random() < 0.4 else f"plantain{rng.randrange(2)}"
             if rng.random() <= keep:
-                leaf(builder, weed_rect(look), length, yaw, rise, droop, rng.uniform(-0.5, 0.5), segments, rng, base=(0, 0, -0.003 * metre), widen=1.75, curve=1.2, wave=0.12, waves=rng.uniform(3, 5), cup=0.22, columns=columns)
+                leaf(builder, weed_rect(look), length, yaw, rise, droop, rng.uniform(-0.5, 0.5), segments, rng, base=(0, 0, -0.003 * metre), widen=1.75, curve=1.2, wave=0.2, waves=rng.uniform(3, 5), cup=0.22, columns=columns)
         for _ in range(spikes):
             yaw = rng.uniform(0, math.tau)
             tall = rng.uniform(0.14, 0.24) * metre
@@ -3132,11 +3170,11 @@ def sow_thistle(name, maps, seed, branches):
                 if level < 2:
                     tube(builder, [top, end], [0.0012 * metre, 0.001 * metre], 3, WEED_STALK_UV, WEED_STALK_V / tall)
                 direction = tuple((end[i] - top[i]) / tall for i in range(3))
-                kind = rng.choices(["open", "bud", "puff"], [0.45, 0.4, 0.15])[0]
+                kind = rng.choices(["open", "bud", "puff"], [0.55, 0.32, 0.13])[0]
                 turn = rng.uniform(0, math.pi)
                 if kind == "open":
-                    size = rng.uniform(0.02, 0.026) * metre
-                    flat_card(builder, add(end, scale(direction, size * 0.15)), size, weed_rect("sow_top"), turn)
+                    size = rng.uniform(0.03, 0.038) * metre
+                    dome(builder, end, direction, size / 2, size * 0.22, weed_rect("sow_top"), turn, 2, 8)
                     crossed(builder, add(end, scale(direction, -size * 0.45)), direction, size * 0.75, size, weed_rect("sow_side"), turn)
                 elif kind == "bud":
                     size = rng.uniform(0.014, 0.02) * metre

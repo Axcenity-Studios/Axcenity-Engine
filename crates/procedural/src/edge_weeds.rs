@@ -58,8 +58,8 @@ pub const WEEDS: [Weed; 5] = [
     Weed {
         name: "Plantain",
         model: "assets/plants/Plantain.glb",
-        min: Vec3::new(-0.441, -0.059, -0.397),
-        max: Vec3::new(0.545, 0.819, 0.504),
+        min: Vec3::new(-0.43, -0.045, -0.504),
+        max: Vec3::new(0.548, 0.943, 0.525),
         share: 0.16,
         out: (0.4, 0.9),
     },
