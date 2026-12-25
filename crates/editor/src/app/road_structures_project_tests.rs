@@ -1,7 +1,8 @@
 //! A tool, not a test: makes a project with every kind of road structure
 //! (every kind of bridge over a valley, a girder bridge between high
-//! embankments at x = 0, both tunnels through a ridge and a causeway with
-//! stone sides), drawn with the Roads tool as a person
+//! embankments at x = 0, both tunnels through a ridge, a causeway with
+//! stone sides, and a box culvert and gabion sides over two streams),
+//! drawn with the Roads tool as a person
 //! draws them, to look at in the real renderer with the player's
 //! `shoot_project` (`AXCENITY_SHOT_GENERATE=1`).
 //!
@@ -32,7 +33,12 @@ fn ground(x: f32, z: f32) -> f32 {
     let valley = 36.0 * (1.0 - smooth(((across - 25.0) / 22.0).clamp(0.0, 1.0)))
         + 5.0 * (1.0 - (across / 14.0).min(1.0)).powi(2);
     let ridge = 45.0 * (1.0 - smooth((((z - 280.0).abs() - 50.0) / 70.0).clamp(0.0, 1.0)));
-    20.0 - valley + ridge + 0.6 * (x / 17.0).sin() + 0.5 * (z / 13.0).cos()
+    // Two streams along Z beside the causeway's ends, for a culvert
+    // (x = 400) and gabion sides (x = -400) to cross.
+    let stream = 9.0
+        * (1.0 - smooth((((x.abs() - 400.0).abs() - 4.0) / 18.0).clamp(0.0, 1.0)))
+        * (1.0 - smooth((((z - 110.0).abs() - 45.0) / 25.0).clamp(0.0, 1.0)));
+    20.0 - valley + ridge - stream + 0.6 * (x / 17.0).sin() + 0.5 * (z / 13.0).cos()
 }
 
 #[test]
@@ -168,8 +174,35 @@ fn make_road_structures_project() {
         item: "Guardrail".to_owned(),
     });
     app.world
-        .set_property(causeway, "Barrier", guardrail)
+        .set_property(causeway, "Barrier", guardrail.clone())
         .unwrap();
+    // Raised roads over the two streams, applied: one with a box culvert,
+    // one with gabion sides.
+    app.road_draw.riprap = false;
+    app.road_draw.height = 5.0;
+    let item = |e: &str, i: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: e.to_owned(),
+            item: i.to_owned(),
+        })
+    };
+    for (x, property, value) in [
+        (400.0, "Culverts", item("TerrainPathCulvert", "Box")),
+        (-400.0, "EmbankmentSides", item("TerrainPathEmbankment", "Gabions")),
+    ] {
+        let road = draw(
+            &mut app,
+            [Vec3::new(x - 90.0, 20.0, 110.0), Vec3::new(x + 90.0, 20.0, 110.0)],
+        );
+        app.world
+            .set_property(road, "Barrier", guardrail.clone())
+            .unwrap();
+        app.world.set_property(road, property, value).unwrap();
+        app.apply_terrain_path(road);
+    }
+    app.generate_frame();
+    // (Material files are written at most once a second.)
+    std::thread::sleep(std::time::Duration::from_millis(1100));
     app.generate_frame();
     let problems: Vec<&str> = app
         .output
