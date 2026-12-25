@@ -1325,7 +1325,10 @@ fn every_species_has_its_own_shape() {
         low / TreeRecipe::preset(preset).trunk.length
     };
     assert!(lowest_leaf(Preset::Spruce) < 0.15);
-    assert!(lowest_leaf(Preset::Pine) > 0.25);
+    // A Scots pine's lowest boughs, dipping, reach down to about a quarter
+    // of the way up (Paul's reference sheet).
+    let pine = lowest_leaf(Preset::Pine);
+    assert!(pine > 0.2, "a pine's lowest leaf at {pine} of its trunk");
     // A willow's whips hang its leaves far lower than an oak's crown.
     let (willow, oak) = (lowest_leaf(Preset::Willow), lowest_leaf(Preset::Oak));
     assert!(willow < 0.3 && willow < oak * 0.7, "{willow} {oak}");

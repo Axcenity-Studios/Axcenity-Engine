@@ -1302,59 +1302,43 @@ impl TreeRecipe {
                     ..Trunk::default()
                 },
                 levels: vec![
-                    // Boughs in eight loose whorls up the top three quarters,
-                    // the lowest two dead stubs; thick at the trunk, they dip
-                    // and curve up at their tips, the lower ones longest, the
-                    // top ones short so the crown is a rounded dome.
+                    // Boughs in eight loose, uneven whorls up the top three
+                    // quarters, the lowest dead stubs; thick at the trunk,
+                    // they dip a little and curve up, the middle ones
+                    // longest, the top ones short, so the crown is widest
+                    // half way up under a rounded top.
                     BranchLevel {
-                        count: 30,
+                        count: 36,
                         whorls: 8,
-                        bare_below: 0.4,
+                        bare_below: 0.32,
                         start: 0.22,
                         end: 1.06,
                         angle: 80.0,
-                        angle_spread: 6.0,
-                        length: 0.38,
+                        angle_spread: 15.0,
+                        length: 0.36,
                         length_along: Curve::new(&[
-                            [0.0, 1.0],
-                            [0.5, 0.85],
-                            [0.85, 0.55],
+                            [0.0, 0.65],
+                            [0.4, 0.85],
+                            [0.6, 1.0],
+                            [0.85, 0.6],
                             [1.0, 0.3],
                         ]),
                         radius: 0.55,
-                        gravity: 0.4,
-                        upward: 0.45,
-                        randomness: 0.35,
-                        ..level.clone()
-                    },
-                    // Each bough forks part way out, left and right, so its
-                    // orange limbs run out into the pad.
-                    BranchLevel {
-                        name: "Forks".to_owned(),
-                        count: 2,
-                        start: 0.5,
-                        end: 0.8,
-                        angle: 35.0,
-                        angle_spread: 10.0,
-                        roll: 180.0,
-                        length: 0.32,
-                        length_along: Curve::new(&[[0.0, 1.0], [1.0, 0.7]]),
-                        radius: 0.7,
                         gravity: 0.2,
                         upward: 0.3,
-                        randomness: 0.3,
-                        terminal: true,
-                        ..twigs.clone()
+                        randomness: 0.6,
+                        ..level.clone()
                     },
-                    // Twigs out level to each side of the forks (turned half
-                    // round each time, so in one plane): its needles are a
-                    // flat, wide pad with sky above and below.
+                    // Short side twigs out level to each side of a bough's
+                    // outer two thirds (turned half round each time, so in
+                    // one plane), each with its own small tufts: a pad of
+                    // many overlapping tufts with ragged edges.
                     BranchLevel {
-                        count: 24,
-                        start: 0.2,
-                        angle: 75.0,
+                        count: 22,
+                        start: 0.3,
+                        angle: 60.0,
                         roll: 180.0,
-                        length: 0.42,
+                        length: 0.3,
                         gravity: 0.0,
                         upward: 0.0,
                         terminal: true,
@@ -1384,29 +1368,32 @@ impl TreeRecipe {
                     ..BarkLook::named("Plated (pine)").bark()
                 },
                 // Tufts: each four cards of shoots (needles 5 to 7 cm, as a
-                // Scots pine's, on cards about half a metre high) fanned
-                // round its twig, so it stays spiky from every side and in
-                // the farther copies (wide cards of needles melted into
-                // leaf-shaped blobs, 2026-12-25); pads with sky between.
+                // Scots pine's, on cards about 40 cm high, give or take a
+                // third) fanned round its twig, so it stays spiky from every
+                // side and in the farther copies (wide cards of needles
+                // melted into leaf-shaped blobs, 2026-12-25), all along the
+                // twigs and the boughs' outer two thirds; light that follows
+                // the crown a little, so it is one green.
                 leaves: Leaves {
-                    clusters: 14.0,
+                    clusters: 4.5,
                     per_cluster: 4,
-                    size: 1.5,
-                    size_jitter: 0.2,
+                    size: 1.2,
+                    size_jitter: 0.35,
                     spread: 45.0,
                     droop: 0.0,
                     fold: 0.0,
                     face_out: 0.1,
-                    twig_start: 0.3,
-                    limb_start: 0.55,
-                    top_scale: 1.2,
-                    top_lift: 0.3,
+                    twig_start: 0.0,
+                    limb_start: 0.33,
+                    top_scale: 1.0,
+                    top_lift: 0.0,
                     crossed: 0.0,
-                    pockets: 0.25,
+                    pockets: 0.15,
                     pocket_size: 6.0,
                     shade_thinning: 0.6,
                     translucency: 0.55,
                     color: [0.2, 0.27, 0.12],
+                    soft_normals: 0.3,
                     ..LeafLook::named("Pine needles (any color)").leaves()
                 },
                 // Grown, its limbs looped and its crown came out a round
