@@ -64,8 +64,10 @@ const SNOW_SPEED: f32 = 5.0;
 const SNOW_SWAY: f32 = 1.5;
 /// A drop this near the camera (in units) isn't drawn, and it fades in out
 /// to the second distance: one a hand's width from the lens would cross
-/// the whole picture as a bar (rain) or a disc (snow).
-const RAIN_NEAR: (f32, f32) = (2.0, 10.0);
+/// the whole picture as a bar (rain) or a disc (snow). Rain's streak is
+/// thin enough since 2026-12-25 to come nearer: out to 10 units (until
+/// round 3) it hid the very streaks wide enough to be seen.
+const RAIN_NEAR: (f32, f32) = (1.5, 5.0);
 const SNOW_NEAR: (f32, f32) = (2.5, 9.0);
 /// The most a thing counts as standing over the ground for the snow that
 /// drifts against it (units), and how many cells round a cell are searched
@@ -110,7 +112,13 @@ const WEATHER_LIGHT: f32 = 0.75;
 /// under a whole canopy, lit by the light that gets through the crowns.
 const RAIN_LIGHT: f32 = 1.0;
 const RAIN_OPACITY: f32 = 0.3;
-const RAIN_UNDER_CROWNS: f32 = 0.7;
+const RAIN_UNDER_CROWNS: f32 = 0.45;
+/// A streak far off is thinner than a pixel, and only that share of the
+/// pixel shows it: from the first distance (units) it's drawn more solid,
+/// as a pixel-wide line as faint as it would show, up to the second times
+/// as solid. Without it (until 2026-12-25 round 3) rain on Paul's PC at
+/// 1080p was drawn but showed under one 8-bit level anywhere.
+const RAIN_INK: (f32, f32) = (4.0, 6.0);
 /// How solid a drip from a crown is at most (0.75 until 2026-12-25, with
 /// the rain's old light: white beads under every tree).
 const DRIP_OPACITY: f32 = 0.45;
@@ -2149,12 +2157,18 @@ impl WeatherState {
                 } else {
                     (1.0, WEATHER_LIGHT)
                 };
+                let ink = if look.streak {
+                    (distance / RAIN_INK.0).clamp(1.0, RAIN_INK.1)
+                } else {
+                    1.0
+                };
                 sprites.push(Sprite {
                     position,
                     size: look.size * size,
                     rotation_degrees,
                     color: look.color,
-                    opacity: look.opacity * faint * (1.0 - out * out) * near * near,
+                    opacity: (look.opacity * faint * (1.0 - out * out) * near * near * ink)
+                        .min(1.0),
                     brightness,
                     light_emission: 0.0,
                     light_influence: influence,
@@ -3548,10 +3562,17 @@ mod tests {
         assert_eq!(brightness(&|p| low(p) && (1.0..10.0).contains(&p.x)), 1.0);
         assert!(shaded < 0.85, "darker under the crown: {shaded}");
         assert!(
+            drops.iter().all(|drop| drop.light_influence == RAIN_LIGHT),
+            "rain's own light"
+        );
+        // Faint near the camera; only far off, thinner than a pixel, drawn
+        // more solid (`RAIN_INK`).
+        assert!(
             drops
                 .iter()
-                .all(|drop| drop.light_influence == RAIN_LIGHT && drop.opacity <= DRIP_OPACITY),
-            "rain's own light"
+                .filter(|drop| (drop.position - camera).length() < RAIN_INK.0)
+                .all(|drop| drop.opacity <= DRIP_OPACITY),
+            "faint near the camera"
         );
 
         // And drips fall from the crowns, landing on the ground.

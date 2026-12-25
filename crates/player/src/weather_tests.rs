@@ -549,3 +549,99 @@ fn a_rooms_back_wall_is_as_dark_seen_from_far_as_from_near() {
         );
     }
 }
+
+/// How much of the dark trees behind the rain it shows on (by more than 2
+/// of 255), at least, and the most it brightens one pixel: faint streaks,
+/// not white sticks.
+const STREAKS_SHOW_ON: f32 = 0.018;
+const STREAK_BRIGHTEST: f32 = 64.0;
+
+#[test]
+fn rain_shows_as_faint_streaks_against_dark_trees() {
+    let Some((device, queue)) = test_gpu() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Rain falling hard in front of a dark green wall (a forest's edge) 20
+    // units off, under Overgrown Street's clouds (Cover 0.8, Density
+    // 0.28), seen from a player's eyes at 960 by 540.
+    let (w, h) = (960u32, 540u32);
+    let mut renderer = TextureRenderer::new(&device, &queue, w, h);
+    let (mut world, weather) = floor_under_weather(0.0);
+    world
+        .set_property(weather, "Precipitation", falling("Rain"))
+        .unwrap();
+    let wall = world.create(ClassName::Part).unwrap();
+    world.set_parent(wall, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Size", Value::Vector3(Vector3::new(80.0, 9.0, 1.0))),
+        ("Position", Value::Vector3(Vector3::new(0.0, 4.5, -20.0))),
+        ("Anchored", Value::Bool(true)),
+        (
+            "Color",
+            Value::Color3(axcenity_core::Color3::new(0.08, 0.14, 0.06)),
+        ),
+    ] {
+        world.set_property(wall, name, value).unwrap();
+    }
+    let clouds = world.create(ClassName::Clouds).unwrap();
+    world.set_parent(clouds, Some(world.lighting())).unwrap();
+    world
+        .set_property(clouds, "Cover", Value::Number(0.8))
+        .unwrap();
+    world
+        .set_property(clouds, "Density", Value::Number(0.28))
+        .unwrap();
+    let folder =
+        std::env::temp_dir().join(format!("axcenity-rain-{}", axcenity_platform::process_id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let assets = Assets::new(&folder);
+    let mut particles = Particles::new();
+    for _ in 0..16 {
+        particles.update(&world, 0.25);
+    }
+    let camera = FlyCamera::looking_at(Vec3::new(0.0, 1.7, 0.0), Vec3::new(0.0, 4.5, -20.0));
+    let mut list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+    list.sprites = particles.sprites(&world, &assets);
+    particles.add_weather(&mut list);
+    let mut shoot = |list: &axcenity_render::DrawList| {
+        renderer.render(list).unwrap();
+        renderer.render(list).unwrap();
+        renderer.read_pixels()
+    };
+    let rain = shoot(&list);
+    let mut unseen = list.clone();
+    unseen.sprites.clear();
+    let behind = shoot(&unseen);
+    let luma =
+        |p: &[u8]| 0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2]);
+    // The wall's rows, under the horizon and over the floor.
+    let (mut shown, mut brightest, mut count) = (0, 0.0f32, 0);
+    for y in 300..500 {
+        for x in 0..w as usize {
+            let i = (y * w as usize + x) * 4;
+            let lift = luma(&rain[i..]) - luma(&behind[i..]);
+            if lift.abs() > 2.0 {
+                shown += 1;
+            }
+            brightest = brightest.max(lift);
+            count += 1;
+        }
+    }
+    let shown = shown as f32 / count as f32;
+    eprintln!(
+        "streaks over {:.2}% of the trees, brightest {brightest:.1}",
+        100.0 * shown
+    );
+    // Until 2026-12-25 (round 3) the nearest streaks, wide enough to see,
+    // were faded out to 10 units and the rest were thinner than a pixel:
+    // 1.1% here, and on Paul's PC at 1080p under one level anywhere.
+    assert!(
+        shown > STREAKS_SHOW_ON,
+        "rain shows over {shown} of the trees"
+    );
+    assert!(
+        brightest < STREAK_BRIGHTEST,
+        "no streak is a white stick: {brightest}"
+    );
+}
