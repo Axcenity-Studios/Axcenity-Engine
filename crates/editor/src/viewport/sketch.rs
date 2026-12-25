@@ -92,6 +92,9 @@ const AXIS_Z: egui::Color32 = egui::Color32::from_rgb(80, 140, 255);
 const ENDPOINT_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 220, 120);
 const MIDPOINT_COLOR: egui::Color32 = egui::Color32::from_rgb(80, 220, 235);
 const EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(235, 90, 210);
+/// Square or parallel to an edge, or in line with another corner: the
+/// floor plan's guide colour.
+const TURN_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 84, 196);
 
 /// The Sketch panel's tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1644,6 +1647,25 @@ pub fn paint(
             && let Some(at) = screen.point(plane.to_world(hover))
         {
             label(painter, at, units(last.position.distance(hover)));
+            // The angle to the line before at its corner, drawn as on
+            // a floor plan wall.
+            let before = points
+                .len()
+                .checked_sub(2)
+                .map(|i| (points[i].position - last.position).as_vec2());
+            let corner = super::angle_arc::Corner {
+                corner: last.position.as_vec2(),
+                before,
+                way: (hover - last.position).as_vec2(),
+            };
+            super::angle_arc::paint(
+                painter,
+                screen,
+                |p, _| plane.to_world(p.as_dvec2()),
+                &corner,
+                0.0,
+                GHOST_COLOR,
+            );
         }
     }
     if let (Some(from), Some(to)) = (input.from, input.hover)
@@ -1811,6 +1833,7 @@ fn hint(painter: &egui::Painter, screen: &Screen, plane: &Plane, input: &SketchI
             Hint::AlongX => AXIS_X,
             Hint::AlongZ => AXIS_Z,
             Hint::OnGuide | Hint::Crossing => super::guide_tool::GUIDE_COLOR,
+            Hint::Square | Hint::Parallel | Hint::InLine => TURN_COLOR,
         };
         if let Some(from) = snap.from
             && let Some(segment) = screen.line(plane.to_world(from), plane.to_world(snap.at))

@@ -213,8 +213,11 @@ pub enum Action {
     Tool(Tool),
     /// Escape: back to Select, and the Constraint tool put down.
     PutToolDown,
-    /// Enter: the Anchor tool flips Anchored, the Angular tool extends.
+    /// Enter: the Angular tool extends.
     UseTool,
+    /// M: anchor the selected parts, or let them go if all are anchored
+    /// (the Build tab's Anchor button; F3X's letter for its Anchor tool).
+    Anchor,
     /// Ctrl held while moving a part: no snapping (`Snap::free`).
     MoveFreely,
     /// Ctrl+1 to 9: jump the Scene view to that teleport bookmark.
@@ -407,6 +410,7 @@ impl Action {
         all.extend([
             PutToolDown,
             UseTool,
+            Anchor,
             MoveFreely,
             JumpToBookmark,
             SaveBookmark,
@@ -626,6 +630,7 @@ impl Action {
             Tool(tool) => tool_keys(tool),
             PutToolDown => keys![NONE Escape],
             UseTool => keys![NONE Enter],
+            Anchor => keys![NONE M],
             MoveFreely => &[],
             JumpToBookmark => keys![
                 CMD Num1, CMD Num2, CMD Num3, CMD Num4, CMD Num5, CMD Num6, CMD Num7, CMD Num8,
@@ -798,7 +803,7 @@ impl Action {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
             | StepOver | StepInto | StepOut | DevConsole => Context::Everywhere,
             Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool
-            | MoveFreely | JumpToBookmark | SaveBookmark => Context::Scene,
+            | Anchor | MoveFreely | JumpToBookmark | SaveBookmark => Context::Scene,
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
             | ExplorerRename => Context::Explorer,
             LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed | BoxSelectScene => {
@@ -860,7 +865,8 @@ impl Action {
             Delete => "Delete",
             Tool(tool) => return format!("{} tool", tool.label()),
             PutToolDown => "Back to Select, or put the Constraint tool down",
-            UseTool => "Anchor tool: flip Anchored. Angular tool: extend",
+            UseTool => "Angular tool: extend",
+            Anchor => "Anchor the selected parts, or let them go",
             MoveFreely => "Move without snapping",
             JumpToBookmark => "Jump the view to bookmark 1 to 9",
             SaveBookmark => "Save the view as bookmark 1 to 9",
@@ -1236,9 +1242,7 @@ fn tool_keys(tool: Tool) -> &'static [KeyboardShortcut] {
         Tool::Transform => keys![NONE Num5],
         Tool::Paint => keys![NONE V],
         Tool::Material => keys![NONE N],
-        Tool::Anchor => keys![NONE M],
         Tool::Lighting => keys![NONE U],
-        Tool::Emission => keys![NONE P],
         // Not an F3X tool; R is free in F3X and in the camera keys.
         Tool::Angular => keys![NONE R],
     }

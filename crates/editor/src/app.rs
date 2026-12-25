@@ -164,7 +164,7 @@ mod plan_materials;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
-mod ribbon_pictures;
+pub(crate) mod ribbon_pictures;
 mod road_panel;
 mod road_pictures;
 mod roads;
@@ -1320,7 +1320,9 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
-    /// Enter, which switches Anchored or CanCollide with those tools.
+    /// M: anchor the selected parts, or let them go.
+    anchor: bool,
+    /// Enter, which extends with the Angular tool.
     toggle: bool,
     rename: bool,
     duplicate: bool,
@@ -2948,7 +2950,7 @@ impl EditorApp {
         let model_errors = self.assets.take_errors();
         if !model_errors.is_empty() {
             for error in model_errors {
-                self.output.error(error);
+                self.output.error_repeating(error);
             }
             // Output was already drawn this frame.
             ctx.request_repaint();

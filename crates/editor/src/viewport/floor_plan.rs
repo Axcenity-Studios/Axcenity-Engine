@@ -371,12 +371,8 @@ impl Snapped {
             .iter()
             .flatten()
             .any(|g| matches!(g, Guide::Line { .. }));
-        let turn = self.guides.iter().flatten().find_map(|g| match g {
-            Guide::Square(_) => Some("Square to wall"),
-            Guide::Parallel(_) => Some("Parallel to wall"),
-            Guide::Line { .. } => None,
-        });
-        let parts: Vec<&str> = [on, lined.then_some("In line"), turn]
+        let turn = self.guides.iter().flatten().find_map(Guide::turn_text);
+        let parts: Vec<&str> = [on, lined.then_some("In line"), turn.as_deref()]
             .into_iter()
             .flatten()
             .collect();
@@ -967,7 +963,10 @@ impl PlanInput {
             let run = ground - from;
             if run.length() > 1e-3 {
                 let (way, turn) = guides::turn(plan, from, run, ANGLE_STEP, &walls);
-                let round = |at: Vec2| Vec2::new(round_to(at.x, 0.001), round_to(at.y, 0.001));
+                // Tidied to a ten-thousandth, as the plan keeps it: a
+                // thousandth on each axis could put a slanted wall's
+                // length snapped to 6 at 6.001.
+                let round = |at: Vec2| Vec2::new(tidy_point(at.x), tidy_point(at.y));
                 if let Some((x, guide)) = guides::crossing(
                     (from, way),
                     (0.1, f32::INFINITY),
@@ -1831,13 +1830,28 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
 /// to `corner`, for the angle a new one makes there; the plan's X axis
 /// where none ends there.
 fn line_before(plan: &Plan, tool: PlanTool, corner: Vec2) -> Vec2 {
-    let ends: Vec<(Vec2, Vec2)> = match tool {
-        PlanTool::Railing => plan.railings.iter().map(|r| (r.start, r.end)).collect(),
-        _ => plan.walls.iter().map(|w| (w.start, w.end)).collect(),
+    line_back(plan, tool, corner)
+        .and_then(Vec2::try_normalize)
+        .unwrap_or(Vec2::X)
+}
+
+/// Back along the line drawn last that ends at `corner`, its whole
+/// length, if there is one: one of the tool's own kind (a railing for the
+/// Railing tool, a beam for the Beam tool, else a wall), else any wall,
+/// railing or beam.
+fn line_back(plan: &Plan, tool: PlanTool, corner: Vec2) -> Option<Vec2> {
+    let own = match tool {
+        PlanTool::Railing => guides::Kind::Railing,
+        PlanTool::Beam => guides::Kind::Beam,
+        _ => guides::Kind::Wall,
     };
-    ends.iter()
+    let mut lines = guides::segments(plan);
+    // The tool's own kind last, so it's found first going back.
+    lines.sort_by_key(|line| line.kind == own);
+    lines
+        .iter()
         .rev()
-        .find_map(|&(start, end)| {
+        .find_map(|&guides::Segment { start, end, .. }| {
             let back = if end.distance(corner) < 1e-3 {
                 start - end
             } else if start.distance(corner) < 1e-3 {
@@ -1845,9 +1859,8 @@ fn line_before(plan: &Plan, tool: PlanTool, corner: Vec2) -> Vec2 {
             } else {
                 return None;
             };
-            back.try_normalize()
+            (back.length() > 1e-6).then_some(back)
         })
-        .unwrap_or(Vec2::X)
 }
 
 /// Where the wall ends `ends` are.
@@ -2035,16 +2048,40 @@ pub fn editing(world: &World, selected: Option<InstanceId>) -> Option<InstanceId
 fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
-    let rect = egui::Rect::from_center_size(
-        at - egui::vec2(0.0, 14.0),
-        galley.size() + egui::vec2(8.0, 4.0),
-    );
+    let rect = label_rect(at, galley.size());
     painter.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(170));
     painter.galley(
         rect.min + egui::vec2(4.0, 2.0),
         galley,
         egui::Color32::WHITE,
     );
+}
+
+/// Where [`label`] puts a box of text `size` for `at`: just above it.
+fn label_rect(at: egui::Pos2, size: egui::Vec2) -> egui::Rect {
+    egui::Rect::from_center_size(at - egui::vec2(0.0, 14.0), size + egui::vec2(8.0, 4.0))
+}
+
+/// A ghost line's [`label`], on `segment` past its middle, or further
+/// along (or back) where it would cover `clear_of` (the angle's degrees
+/// at its start).
+fn line_label(
+    painter: &egui::Painter,
+    segment: [egui::Pos2; 2],
+    text: String,
+    clear_of: Option<egui::Rect>,
+) {
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+    let size = painter
+        .layout_no_wrap(text.clone(), font, egui::Color32::WHITE)
+        .size();
+    let spots = [0.62, 0.8, 0.95, 1.1, 0.45];
+    let at = spots
+        .iter()
+        .map(|&t| segment[0].lerp(segment[1], t))
+        .find(|&at| clear_of.is_none_or(|r| !r.expand(2.0).intersects(label_rect(at, size))))
+        .unwrap_or_else(|| segment[0].lerp(segment[1], spots[0]));
+    label(painter, at, text);
 }
 
 /// The closed outline `corners`, drawn by `line`.
@@ -2168,8 +2205,9 @@ fn paint_guides(painter: &egui::Painter, screen: &Screen, plan: &Plan, guides: &
                     painter.circle_filled(at, 3.0, GUIDE_COLOR);
                 }
             }
-            Guide::Square(id) | Guide::Parallel(id) => {
-                let Some(wall) = plan.walls.iter().find(|w| w.id == id) else {
+            Guide::Square(id, _) | Guide::Parallel(id, _) => {
+                let lines = guides::segments(plan);
+                let Some(wall) = lines.iter().find(|w| w.id == id) else {
                     continue;
                 };
                 if let Some(segment) = screen.line(
@@ -2260,6 +2298,12 @@ fn slot(kind: OpeningKind) -> usize {
 }
 
 /// A length in units, in the unit lengths are shown in (Settings > Units).
+/// A plan coordinate tidied as the plan keeps it
+/// (`app::floor_plans::tidy`): to a ten-thousandth.
+pub fn tidy_point(value: f32) -> f32 {
+    (value * 10_000.0).round() / 10_000.0 + 0.0
+}
+
 fn length_text(length: f32) -> String {
     axcenity_editor_kit::lengths::text(f64::from(length))
 }
@@ -2679,11 +2723,28 @@ pub fn paint(
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
-            // What's being typed, or how long it is and its angle to the
-            // line before.
-            let reference = line_before(&plan, input.tool, from);
-            let text = typed_line::label(&input.typed, (from, hover.at), reference);
-            label(painter, segment[0].lerp(segment[1], 0.5), text);
+            // What's being typed, or how long it is; its angle to the line
+            // before (or the X axis) drawn at the corner it leaves from.
+            let text = if input.typed.is_empty() {
+                length_text(from.distance(hover.at))
+            } else {
+                typed_line::label(&input.typed, (from, hover.at), Vec2::X)
+            };
+            let corner = super::angle_arc::Corner {
+                corner: from,
+                before: line_back(&plan, input.tool, from),
+                way: hover.at - from,
+            };
+            let degrees = super::angle_arc::paint(
+                painter,
+                screen,
+                |p, up| plan.to_world(p, up),
+                &corner,
+                lift,
+                GHOST_COLOR,
+            );
+            // Past the middle, clear of the angle at its start.
+            line_label(painter, segment, text, degrees);
         }
         if let (Some(from), PlanTool::Room) = (input.room_from, input.tool) {
             let to = hover.at;
@@ -2706,10 +2767,24 @@ pub fn paint(
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(5.0, GHOST_COLOR));
-            label(
+            let corner = super::angle_arc::Corner {
+                corner: from,
+                before: line_back(&plan, input.tool, from),
+                way: hover.at - from,
+            };
+            let degrees = super::angle_arc::paint(
                 painter,
-                segment[0].lerp(segment[1], 0.5),
+                screen,
+                |p, up| plan.to_world(p, up),
+                &corner,
+                lift,
+                GHOST_COLOR,
+            );
+            line_label(
+                painter,
+                segment,
                 length_text(from.distance(hover.at)),
+                degrees,
             );
         }
         if input.tool == PlanTool::Column
@@ -3994,8 +4069,105 @@ mod tests {
         assert!(click(&ctx, &mut input, &world, plan, (10.0, 8.0)).is_empty());
         let hover = hover_at(&ctx, &mut input, &world, plan, (3.0, 8.3));
         assert!((hover.at.y - 8.0).abs() < 1e-3, "{hover:?}");
-        assert_eq!(hover.guides[0], Some(Guide::Square(second)));
+        assert_eq!(
+            hover.guides[0],
+            Some(Guide::Square(second, guides::Kind::Wall))
+        );
         assert_eq!(hover.tag().as_deref(), Some("Square to wall"));
+    }
+
+    fn add_railing(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
+        let railing = world.create(ClassName::PlanRailing).unwrap();
+        for (name, at) in [("Start", a), ("End", b)] {
+            world
+                .set_property(railing, name, Value::Vector2(Vector2::new(at.x, at.y)))
+                .unwrap();
+        }
+        world.set_parent(railing, Some(plan)).unwrap();
+        railing
+    }
+
+    /// Paul 2026-12-25: railings had no guides; a third railing round a
+    /// landing runs square to the one before and stops level with the
+    /// first one's far end, as walls do.
+    #[test]
+    fn a_railing_runs_square_to_the_railing_before_and_lines_up_with_the_first() {
+        let (ctx, mut world, plan) = setup();
+        add_railing(&mut world, plan, Vec2::new(0.0, 9.0), Vec2::ZERO);
+        let second = add_railing(&mut world, plan, Vec2::ZERO, Vec2::new(9.0, 0.0));
+        let mut input = PlanInput {
+            tool: PlanTool::Railing,
+            ..PlanInput::default()
+        };
+        input.start_run(plan, Vec2::new(9.0, 0.0));
+        let hover = hover_at(&ctx, &mut input, &world, plan, (9.3, 8.8));
+        assert!(hover.at.distance(Vec2::new(9.0, 9.0)) < 1e-3, "{hover:?}");
+        assert!(
+            hover
+                .guides
+                .contains(&Some(Guide::Square(second, guides::Kind::Railing))),
+            "{hover:?}"
+        );
+        assert_eq!(hover.tag().as_deref(), Some("In line · Square to railing"));
+    }
+
+    /// The coordinator 2026-12-25: a slanted wall whose length snapped to
+    /// 6 read "6.001", since its end was then rounded to a thousandth on
+    /// each axis. Snapped to a length, it is that long, label and wall.
+    #[test]
+    fn a_slanted_wall_snapped_to_a_length_is_that_long() {
+        let (ctx, mut world, plan) = setup();
+        add_wall(&mut world, plan, Vec2::new(31.0, 8.0), Vec2::new(31.0, 0.0));
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        input.start_run(plan, Vec2::new(31.0, 0.0));
+        let mut on_grid = 0;
+        for mouse in [
+            (27.0, 6.0),
+            (26.2, 2.9),
+            (34.1, 3.3),
+            (28.4, -3.7),
+            (35.5, -2.1),
+        ] {
+            let hover = hover_at(&ctx, &mut input, &world, plan, mouse);
+            let length = hover.at.distance(Vec2::new(31.0, 0.0));
+            eprintln!("{mouse:?} {hover:?} {length}");
+            if hover.kind != SnapKind::Grid {
+                continue;
+            }
+            on_grid += 1;
+            assert!(
+                (length - length.round()).abs() < 1e-4,
+                "{mouse:?} {hover:?} {length}"
+            );
+            assert_eq!(length_text(length), format!("{}", length.round()));
+        }
+        assert!(on_grid >= 3, "{on_grid}");
+    }
+
+    /// A slanted railing is followed by a wall drawn beside it too.
+    #[test]
+    fn a_wall_runs_parallel_to_a_slanted_railing() {
+        let (ctx, mut world, plan) = setup();
+        let way = Vec2::from_angle(30f32.to_radians());
+        let railing = add_railing(&mut world, plan, Vec2::ZERO, way * 8.0);
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        input.start_run(plan, Vec2::new(0.0, 5.0));
+        let off = Vec2::from_angle(31.5f32.to_radians()) * 6.0;
+        let hover = hover_at(&ctx, &mut input, &world, plan, (off.x, 5.0 + off.y));
+        let run = (hover.at - Vec2::new(0.0, 5.0)).normalize();
+        assert!(run.dot(way) > 0.9999, "{hover:?}");
+        assert!(
+            hover
+                .guides
+                .contains(&Some(Guide::Parallel(railing, guides::Kind::Railing))),
+            "{hover:?}"
+        );
     }
 
     fn add_window(world: &mut World, plan: InstanceId, wall: InstanceId, offset: f32) {
@@ -4066,7 +4238,36 @@ mod tests {
         // Each picture's name, tool, a run of walls started from, and
         // where the mouse is.
         type Shot = (&'static str, PlanTool, Option<Vec2>, (f32, f32));
-        let shots: [Shot; 4] = [
+        let shots: [Shot; 8] = [
+            // A third railing round a landing: square to the one before,
+            // level with the first one's far end.
+            (
+                "plan-guide-railing-square",
+                PlanTool::Railing,
+                Some(Vec2::new(32.0, 2.0)),
+                (32.3, 9.8),
+            ),
+            // A wall on from the end of a lone wall beside the house
+            // (31, 8 to 31, 0), square to it, then slanted, and a first
+            // wall from the X axis.
+            (
+                "plan-angle-square",
+                PlanTool::Wall,
+                Some(Vec2::new(31.0, 0.0)),
+                (24.0, -0.3),
+            ),
+            (
+                "plan-angle-slanted",
+                PlanTool::Wall,
+                Some(Vec2::new(31.0, 0.0)),
+                (27.0, 5.0),
+            ),
+            (
+                "plan-angle-first-wall",
+                PlanTool::Wall,
+                Some(Vec2::new(26.0, 4.0)),
+                (31.0, 9.0),
+            ),
             // A wall drawn from out front stops in line with the corner.
             (
                 "plan-guide-wall-in-line",
@@ -4093,6 +4294,18 @@ mod tests {
                 .map(|i| add_wall(&mut world, plan, corners[i], corners[(i + 1) % 4]))
                 .collect();
             add_window(&mut world, plan, walls[0], 6.0);
+            if name.starts_with("plan-angle-") && run == Some(Vec2::new(31.0, 0.0)) {
+                add_wall(&mut world, plan, Vec2::new(31.0, 8.0), Vec2::new(31.0, 0.0));
+            }
+            if tool == PlanTool::Railing {
+                add_railing(
+                    &mut world,
+                    plan,
+                    Vec2::new(25.0, 10.0),
+                    Vec2::new(24.0, 2.0),
+                );
+                add_railing(&mut world, plan, Vec2::new(24.0, 2.0), Vec2::new(32.0, 2.0));
+            }
             let mut input = PlanInput {
                 tool,
                 ..PlanInput::default()

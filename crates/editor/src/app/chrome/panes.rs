@@ -160,6 +160,7 @@ impl EditorApp {
                 self.surface_brush_action(action);
                 ui.ctx().request_repaint();
             }
+            self.stop_if_asked(ui.ctx());
             return;
         }
         let mut style_edit = None;
@@ -366,6 +367,15 @@ impl EditorApp {
         if let (Some(id), Some(action)) = (selected, row_action) {
             self.plugin_row_action(id, action);
             ui.ctx().request_repaint();
+        }
+        self.stop_if_asked(ui.ctx());
+    }
+
+    /// Stops the game when Stop was clicked on Properties' Play line.
+    fn stop_if_asked(&mut self, ctx: &egui::Context) {
+        if properties::take_stop(ctx) && self.playing() {
+            self.stop();
+            ctx.request_repaint();
         }
     }
 
