@@ -114,7 +114,8 @@ fn on_a_slope_posts_stand_in_the_ground_and_the_fence_follows_or_steps() {
                 assert!(top > ground + look.height * 0.8, "{style:?} {way:?}: short");
             }
             // Pickets and boards stand clear of the ground under them,
-            // never far above it when following it.
+            // never far above it: a stepped bay's boards reach down to
+            // it, so a step leaves no open wedge.
             for piece in ["Picket", "FenceBoard"]
                 .into_iter()
                 .flat_map(|name| named(&blocks, name))
@@ -123,19 +124,23 @@ fn on_a_slope_posts_stand_in_the_ground_and_the_fence_follows_or_steps() {
                 let ground = slope(flat(piece));
                 let foot = reach(piece).0;
                 assert!(foot > ground, "{style:?} {way:?}: in the ground");
-                if way == FenceSlope::Follow {
-                    assert!(foot < ground + 0.25, "{style:?}: {} over", foot - ground);
-                }
+                // (A stepped metal fence's panels leave their gaps.)
+                let reaches = way == FenceSlope::Follow || style != FenceStyle::Metal;
+                assert!(
+                    !reaches || foot < ground + 0.25,
+                    "{style:?} {way:?}: {} over",
+                    foot - ground
+                );
             }
             if way == FenceSlope::Step && style == FenceStyle::Picket {
-                // Each bay level: its pickets' feet at one height.
-                let mut feet: Vec<i32> = named(&blocks, "Picket")
+                // Each bay level: its pickets' tops at one height.
+                let mut tops: Vec<i32> = named(&blocks, "Picket")
                     .iter()
-                    .map(|p| (reach(p).0 * 100.0).round() as i32)
+                    .map(|p| (reach(p).1 * 100.0).round() as i32)
                     .collect();
-                feet.dedup();
+                tops.dedup();
                 let bays = (24.0 / style.bay()).ceil() as usize;
-                assert_eq!(feet.len(), bays, "{feet:?}");
+                assert_eq!(tops.len(), bays, "{tops:?}");
             }
         }
     }
@@ -235,7 +240,7 @@ fn a_fence_round_a_corner_posts_its_turn_and_shares_its_pieces_models() {
         }
     }
     assert!(named(&blocks, "Picket").len() > 50);
-    assert!(models.len() <= 3, "{}", models.len());
+    assert!(models.len() <= 5, "{}", models.len());
 }
 
 /// A PlanFence of `style` from (0, 0) to (20, 0) on a new plan, with a

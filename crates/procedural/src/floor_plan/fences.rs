@@ -45,7 +45,10 @@ const CLEAR: f32 = 50.0 * MM;
 /// Units between a gate leaf and its posts, on each side.
 const SWING_GAP: f32 = 12.0 * MM;
 /// How many tones of each repeated piece a fence has.
-const TONES: u32 = 3;
+const TONES: u32 = 5;
+/// The steps a stepped bay's boards are lengthened in, down to the
+/// ground under them.
+const REACH: f32 = 25.0 * MM;
 
 /// How a fence is built.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -523,12 +526,17 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Whether its pieces show bare or stained wood, so vary more.
+    fn grain(&self) -> bool {
+        matches!(self.material, Material::Wood | Material::WoodPlanks) && self.variant.is_none()
+    }
+
     /// A plain part's look in tone `k`, its grain up.
     fn part(&self, k: u32) -> Look {
         Look::Part {
             wedge: false,
             material: self.material,
-            color: shade(self.color, k),
+            color: shade(self.color, k, self.grain()),
             transparency: 0.0,
             place: None,
             variant: self.variant.clone(),
@@ -570,7 +578,7 @@ impl<'a> Builder<'a> {
             path: vec![Vec3::ZERO, Vec3::Y],
             closed: false,
             material: self.material,
-            color: shade(self.color, k),
+            color: shade(self.color, k, self.grain()),
             variant: self.variant.clone(),
             transparency: 0.0,
         });
@@ -755,18 +763,29 @@ impl<'a> Builder<'a> {
                     ((room - gap) / (width + gap)).floor().max(1.0) as usize
                 };
                 let step = room / count as f32;
-                let tall = h - CLEAR;
                 let name = if privacy { "FenceBoard" } else { "Picket" };
                 let z = post + thick / 2.0;
+                let stepped = self.slope == Slope::Step;
                 for i in 0..count {
                     let s = from + step * (i as f32 + 0.5);
-                    let k = tone_index(a + d * s, i as u32);
+                    let p = a + d * s;
+                    let k = tone_index(p, i as u32);
+                    // A level bay's boards reach down to the ground falling
+                    // away under them, in lengths of `REACH`, so a step
+                    // leaves no open wedge below it.
+                    let below = if stepped {
+                        let base = bases.0 + (bases.1 - bases.0) * (s / length).clamp(0.0, 1.0);
+                        ((base - (self.ground)(p)).max(0.0) / REACH).floor() * REACH
+                    } else {
+                        0.0
+                    };
+                    let tall = h - CLEAR + below;
                     let swept = self.solid(name, tall, k, || {
                         extrude(&board_outline(width, tall, !privacy), thick)
                     });
                     // Upright, as real pickets stand on a slope.
                     self.out
-                        .push(solid_block(name, &swept, at(s, CLEAR, z), turn(d)));
+                        .push(solid_block(name, &swept, at(s, CLEAR - below, z), turn(d)));
                 }
             }
             Style::Ranch => {
@@ -1275,9 +1294,25 @@ fn tone_index(at: Vec2, k: u32) -> u32 {
     (hash.finish() % u64::from(TONES)) as u32
 }
 
-/// `color` in tone `k`: a little lighter or darker, warmer or cooler.
-fn shade(color: Color3, k: u32) -> Color3 {
-    let (light, warm) = [(1.0, 0.0), (0.95, 0.015), (1.04, -0.012)][(k % TONES) as usize];
+/// `color` in tone `k`: a little lighter or darker, warmer or cooler;
+/// bare or stained wood (`grain`) more so, each board cut from another
+/// tree, as a cedar fence is.
+fn shade(color: Color3, k: u32, grain: bool) -> Color3 {
+    const PAINT: [(f32, f32); TONES as usize] = [
+        (1.0, 0.0),
+        (0.96, 0.012),
+        (1.03, -0.01),
+        (0.98, -0.006),
+        (1.015, 0.008),
+    ];
+    const WOOD: [(f32, f32); TONES as usize] = [
+        (1.0, 0.0),
+        (0.84, 0.04),
+        (1.12, -0.03),
+        (0.92, -0.02),
+        (1.06, 0.05),
+    ];
+    let (light, warm) = if grain { WOOD } else { PAINT }[(k % TONES) as usize];
     let mix = |c: f32, w: f32| (c * light * (1.0 + w)).clamp(0.0, 1.0);
     Color3::new(mix(color.r, warm), mix(color.g, 0.0), mix(color.b, -warm))
 }
