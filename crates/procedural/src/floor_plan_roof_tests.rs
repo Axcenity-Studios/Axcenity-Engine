@@ -171,6 +171,21 @@ fn a_gable_roof_stands_still_over_the_short_ends() {
         gable_ends(&l_shape()),
         [false, true, false, false, true, false]
     );
+    // An L whose main wing's side runs only to the inside corner, shorter
+    // than the wing is wide: still a gable at that wing's end.
+    let stubby = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 11.0),
+        (5.0, 11.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+    ]
+    .map(|(x, z)| Vec2::new(x, z));
+    assert_eq!(
+        gable_ends(&stubby),
+        [false, false, true, false, false, true]
+    );
 }
 
 fn outline_of_square() -> Vec<Vec2> {
@@ -901,8 +916,11 @@ fn gables_take_the_outside_walls_cladding() {
             .into_iter()
             .filter(|b| b.name == "Gable")
             .map(|b| match b.look {
+                // Over a finished wall a mesh, its texture lined up with
+                // the wall's.
                 crate::building::Look::Part { material, .. } => material,
-                other => panic!("a gable is a part: {other:?}"),
+                crate::building::Look::Swept(swept) => swept.material,
+                other => panic!("a gable is a part or a mesh: {other:?}"),
             })
             .collect()
     };
@@ -970,10 +988,12 @@ fn a_gable_takes_the_finish_of_the_wall_under_it() {
         let (x, z) = (block.center.x, block.center.z);
         let away = [z.abs(), (x - 20.0).abs(), (z - 20.0).abs(), x.abs()];
         let under = (0..4).min_by(|&a, &b| away[a].total_cmp(&away[b])).unwrap();
-        let crate::building::Look::Part { material, .. } = &block.look else {
-            panic!("a gable is a part: {:?}", block.look);
+        let material = match &block.look {
+            crate::building::Look::Part { material, .. } => *material,
+            crate::building::Look::Swept(swept) => swept.material,
+            other => panic!("a gable is a part or a mesh: {other:?}"),
         };
-        assert_eq!(*material, finishes[under].1, "{block:?}");
+        assert_eq!(material, finishes[under].1, "{}", block.name);
     }
 }
 
@@ -1010,7 +1030,10 @@ fn a_gables_inside_face_looks_like_the_room_under_it_not_the_siding() {
                     variant,
                     ..
                 } => (material, color, variant),
-                other => panic!("a gable is a part: {other:?}"),
+                crate::building::Look::Swept(swept) => {
+                    (swept.material, swept.color, swept.variant.clone())
+                }
+                other => panic!("a gable is a part or a mesh: {other:?}"),
             })
             .collect()
     };
@@ -1262,7 +1285,15 @@ fn a_drip_edge_in_the_roofs_colour_laps_over_the_fascia_into_the_gutter() {
     let crate::building::Look::Swept(swept) = &drip.look else {
         panic!("swept");
     };
-    assert_eq!(swept.color, made.color);
+    // As the flashing is: the roof's colour as dark as its covering
+    // draws it, so it doesn't read as a pale strip (`roof_trim.rs`).
+    assert!(swept.color.r < made.color.r && swept.color.r > made.color.r * 0.6);
+    let flashing = blocks
+        .iter()
+        .find(|b| b.name == "Flashing" || b.name == "ValleyFlashing");
+    if let Some(crate::building::Look::Swept(flashing)) = flashing.map(|b| &b.look) {
+        assert_eq!(flashing.color, swept.color);
+    }
     // Without a fascia, none.
     world
         .set_property(hip, "Fascia", Value::Bool(false))

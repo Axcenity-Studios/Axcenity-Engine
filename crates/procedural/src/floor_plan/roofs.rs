@@ -180,6 +180,9 @@ pub struct Roof {
     /// A trim band across each gable's foot, over the joint between the
     /// gable's finish and the wall's (`gables::belly_bands`).
     pub belly_band: bool,
+    /// The materials and colours chosen for its trim and flashing
+    /// (`roof_trim.rs`).
+    pub trim: super::roof_trim::RoofTrim,
     // Gutter layout:
     /// How its gutters and downspouts are laid out (`roof_edges.rs`).
     pub gutter_layout: super::roof_edges::GutterLayout,
@@ -260,18 +263,40 @@ pub(super) fn straightened(outline: &[Vec2]) -> Vec<Vec2> {
 }
 
 /// Which edges of `outline` (anticlockwise; edge `i` from corner `i` to
-/// the next) are a gable roof's ends.
+/// the next) are a gable roof's ends: an edge between two outside
+/// corners no longer than the wing it ends runs deep. A side beside it
+/// running on to an outside corner is that deep; one that stops at an
+/// inside corner (an L's main wing's side, running only to the inside
+/// corner) is as deep as the outline is behind the end (measured by that
+/// side alone, the main wing's end was a hip when its side was shorter
+/// than the wing is wide).
 pub fn gable_ends(outline: &[Vec2]) -> Vec<bool> {
     let n = outline.len();
     let edge = |i: usize| outline[(i + 1) % n] - outline[i % n];
     let convex = |i: usize| edge((i + n - 1) % n).perp_dot(edge(i)) > 0.0;
+    // How far the outline reaches in behind edge `i`.
+    let behind = |i: usize| {
+        let inward = edge(i).normalize_or_zero().perp();
+        outline
+            .iter()
+            .map(|p| (*p - outline[i]).dot(inward))
+            .fold(0.0f32, f32::max)
+    };
     let mut ends: Vec<bool> = (0..n)
         .map(|i| {
+            let (before, after) = ((i + n - 1) % n, (i + 1) % n);
+            let deep = |side: usize, far_corner: usize| {
+                if convex(far_corner) {
+                    edge(side).length()
+                } else {
+                    edge(side).length().max(behind(i))
+                }
+            };
             let length = edge(i).length();
             convex(i)
-                && convex((i + 1) % n)
-                && length <= edge((i + n - 1) % n).length() + 1e-3
-                && length <= edge((i + 1) % n).length() + 1e-3
+                && convex(after)
+                && length <= deep(before, before) + 1e-3
+                && length <= deep(after, (after + 1) % n) + 1e-3
         })
         .collect();
     // Two ends side by side (a square): keep the first of them.
@@ -669,19 +694,39 @@ fn parapet_blocks(
         grown(outline, &vec![half + cope; n]),
         shrink(outline, half + cope),
     );
-    let metal = part(Material::Metal, s.trim_color, 0.0);
+    let metal = super::roof_trim::dressed(
+        roof,
+        super::roof_trim::TrimPart::Flashing,
+        part(Material::Metal, s.trim_color, 0.0),
+    );
     for i in 0..n {
         let j = (i + 1) % n;
         let side = [outside[i], outside[j], inside[j], inside[i]];
         let wall = super::gables::gable_look(plan, (outline[i], outline[j]));
-        out.extend(slab_blocks(
-            "Parapet",
-            &side,
-            top,
-            crown - top,
-            is_rectangle(&side),
-            &wall,
-        ));
+        match parapet_face(plan, outline, (i, j), (top, crown), &outside) {
+            // Over a finished wall: its inner half as before, its outer
+            // half the wall's skin and relief carried on up.
+            Some(face) => {
+                let inner = [outline[i], outline[j], inside[j], inside[i]];
+                out.extend(slab_blocks(
+                    "Parapet",
+                    &inner,
+                    top,
+                    crown - top,
+                    is_rectangle(&inner),
+                    &wall,
+                ));
+                out.extend(face);
+            }
+            None => out.extend(slab_blocks(
+                "Parapet",
+                &side,
+                top,
+                crown - top,
+                is_rectangle(&side),
+                &wall,
+            )),
+        }
         let cap = [cope_out[i], cope_out[j], cope_in[j], cope_in[i]];
         out.extend(slab_blocks(
             "Coping",
@@ -714,7 +759,9 @@ fn parapet_blocks(
     let centre = at + out_dir * lip / 2.0;
     out.push(Block {
         name: "Scupper",
-        center: Vec3::new(centre.x, deck + high / 2.0, centre.y),
+        // A hair over the deck, so its foot isn't in one plane with a
+        // course's foot across the parapet's face.
+        center: Vec3::new(centre.x, deck + 0.006 + high / 2.0, centre.y),
         rotation: Quat::from_mat3(&glam::Mat3::from_cols(x, Vec3::Y, z)),
         size: Vec3::new(wide, high, s.wall_thickness + lip + 0.02),
         look: metal,
@@ -722,7 +769,15 @@ fn parapet_blocks(
     if roof.gutters {
         let face = at + out_dir * half;
         let head = lift(face + out_dir * super::roof_edges::OFF_WALL, deck);
-        super::roof_edges::downspout(out, plan, &[head], out_dir, None, roof.splash_blocks);
+        super::roof_edges::downspout(
+            out,
+            plan,
+            &super::roof_trim::gutter_look(plan, roof),
+            &[head],
+            out_dir,
+            None,
+            roof.splash_blocks,
+        );
     }
 }
 
@@ -817,7 +872,7 @@ fn shed_edges(
         ends: Some([cut, cut]),
         ..super::sweeps::open()
     };
-    let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+    let trim = super::roof_trim::rake_look(plan, roof);
     let fascia = super::sweeps::profile_of(axcenity_mesh_edit::profile::Moulding::Fascia);
     for path in paths.iter().filter(|path| path.len() >= 2) {
         out.extend(super::sweeps::swept("Rake", &fascia, path, &how, &trim));
@@ -839,16 +894,50 @@ fn gable_triangles(
 ) {
     let thick = plan.settings.wall_thickness;
     let shift = Vec3::new(inward.x, 0.0, inward.y) * (thick / 4.0);
-    let outside = super::gables::gable_look(plan, ends);
     let inside = super::gables::gable_inside_look(plan, ends, inward);
+    // A sliver with no area (a shed's wall where the roof meets its top)
+    // makes nothing.
+    let triangles: Vec<[Vec3; 3]> = triangles
+        .iter()
+        .copied()
+        .filter(|[a, b, c]| (*b - *a).cross(*c - *a).length() > 1e-5)
+        .collect();
+    let triangles = &triangles[..];
+    // Over a finished wall the gable is finished as it is: its skin as
+    // far out of the wall's face, its texture lined up with the wall's,
+    // and its bricks or siding courses carried on up to the roof.
+    match super::gables::gable_finish(plan, ends) {
+        Some((look, relief, proud)) if !triangles.is_empty() => {
+            let out_of = Vec3::new(-inward.x, 0.0, -inward.y);
+            let across = Vec3::new(-inward.y, 0.0, inward.x);
+            let middle = triangles[0][0].dot(out_of);
+            let flat = |p: Vec3| Vec2::new(p.dot(across), p.y);
+            let planes = (middle, middle + thick / 2.0 + proud);
+            for outline in gable_outlines(triangles, flat) {
+                out.extend(super::wall_sides::face_finish(
+                    "Gable",
+                    (across, out_of),
+                    &outline,
+                    planes,
+                    relief,
+                    &look,
+                ));
+            }
+        }
+        _ => {
+            let outside = super::gables::gable_look(plan, ends);
+            for corners in triangles {
+                triangle(
+                    out,
+                    "Gable",
+                    corners.map(|p| p - shift),
+                    thick / 2.0,
+                    &outside,
+                );
+            }
+        }
+    }
     for corners in triangles {
-        triangle(
-            out,
-            "Gable",
-            corners.map(|p| p - shift),
-            thick / 2.0,
-            &outside,
-        );
         triangle(
             out,
             "GableInside",
@@ -857,6 +946,116 @@ fn gable_triangles(
             &inside,
         );
     }
+}
+
+/// The outer half of a parapet's side over the outline edge `i`-`j`
+/// (along the walls' middles), from the walls' `top` to its `crown`, as
+/// the wall under it is finished: its skin as far out of the wall's face
+/// as the wall's, with the finish's bricks or courses carried on up from
+/// the wall's (a flat face there left the wall's skin and relief standing
+/// out under it as a lit ledge). None over a bare wall. Like the walls'
+/// skins at an outside corner, each runs on past its start corner over the
+/// last side's half and skin, and stops at the middle of its end corner
+/// against the next one's.
+fn parapet_face(
+    plan: &Plan,
+    outline: &[Vec2],
+    (i, j): (usize, usize),
+    (top, crown): (f32, f32),
+    outside: &[Vec2],
+) -> Option<Vec<Block>> {
+    let (look, relief, proud) = super::gables::gable_finish(plan, (outline[i], outline[j]))?;
+    let along = (outline[j] - outline[i]).normalize_or_zero();
+    // Out of the building: the outside corners lie that way.
+    let out_of = (outside[i] - outline[i]).dot(-along.perp()).signum() * -along.perp();
+    let (across, out_of) = (
+        Vec3::new(along.x, 0.0, along.y),
+        Vec3::new(out_of.x, 0.0, out_of.y),
+    );
+    let at = |p: Vec2| Vec3::new(p.x, 0.0, p.y);
+    let middle = at(outline[i]).dot(out_of);
+    let face = at(outside[i]).dot(out_of);
+    // On past an outside corner (where the outer corner is behind the
+    // middle one), not into the wall at an inside one.
+    let start = at(outside[i]).dot(across);
+    let from = if start < at(outline[i]).dot(across) {
+        start - proud
+    } else {
+        start
+    };
+    // Up to the middle corner at an outside corner, where the next side's
+    // runs on over it, its whole half (else their halves overlap there).
+    let end = at(outside[j]).dot(across);
+    let to = end.min(at(outline[j]).dot(across));
+    let corners = [
+        Vec2::new(from, top),
+        Vec2::new(to, top),
+        Vec2::new(to, crown),
+        Vec2::new(from, crown),
+    ];
+    Some(super::wall_sides::face_finish(
+        "Parapet",
+        (across, out_of),
+        &corners,
+        (middle, face + proud),
+        relief,
+        &look,
+    ))
+}
+
+/// The convex outlines (`flat`: across and up on the gable's face) that
+/// a gable's `triangles` make: one round them all where they make one
+/// convex shape (a gable, a gambrel's five sided end), else each.
+fn gable_outlines(triangles: &[[Vec3; 3]], flat: impl Fn(Vec3) -> Vec2) -> Vec<Vec<Vec2>> {
+    let each: Vec<[Vec2; 3]> = triangles.iter().map(|t| t.map(&flat)).collect();
+    let area = |p: &[Vec2]| {
+        (0..p.len())
+            .map(|i| p[i].perp_dot(p[(i + 1) % p.len()]))
+            .sum::<f32>()
+            .abs()
+            / 2.0
+    };
+    let points: Vec<Vec2> = each.iter().flatten().copied().collect();
+    let hull = convex_hull(&points);
+    let total: f32 = each.iter().map(|t| area(t)).sum();
+    if hull.len() >= 3 && (area(&hull) - total).abs() <= total * 0.002 + 1e-4 {
+        return vec![hull];
+    }
+    each.into_iter()
+        .filter(|t| area(t) > 1e-5)
+        .map(|t| t.to_vec())
+        .collect()
+}
+
+/// The convex hull of `points`, anticlockwise (Andrew's monotone chain),
+/// with no corner on a straight side.
+fn convex_hull(points: &[Vec2]) -> Vec<Vec2> {
+    let mut points = points.to_vec();
+    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    points.dedup_by(|a, b| a.distance(*b) < 1e-4);
+    if points.len() < 3 {
+        return points;
+    }
+    let turn = |o: Vec2, a: Vec2, b: Vec2| (a - o).perp_dot(b - o);
+    let mut hull: Vec<Vec2> = Vec::new();
+    for pass in 0..2 {
+        let start = hull.len();
+        let ordered: Vec<Vec2> = if pass == 0 {
+            points.clone()
+        } else {
+            points.iter().rev().copied().collect()
+        };
+        for p in ordered {
+            while hull.len() >= start + 2
+                && turn(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 1e-5
+            {
+                hull.pop();
+            }
+            hull.push(p);
+        }
+        hull.pop();
+    }
+    hull
 }
 
 /// A triangle of roof `thick` thick, as wedges named `name`, in `out`.
@@ -913,7 +1112,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 ));
                 // A fascia round its edge, over the slab's side.
                 if roof.fascia {
-                    super::roof_edges::flat_fascia(&mut out, plan, &over, top + thickness);
+                    super::roof_edges::flat_fascia(&mut out, plan, roof, &over, top + thickness);
                 }
             }
             RoofShape::Shed => {
@@ -951,17 +1150,25 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 for i in (0..n).filter(|&i| !against[i]) {
                     let (middle_a, middle_b) = (outline[i], outline[(i + 1) % n]);
                     let along = (middle_b - middle_a).normalize_or_zero();
+                    // With no overhang, a hair out past the roof's and its
+                    // lining's ends over it (at its outside corner too), so
+                    // their faces aren't in one plane.
+                    let hair = if roof.overhang <= 0.01 { 0.006 } else { 0.0 };
                     let start = corner_reach(&outline, i, half);
                     let a = middle_a - along * if start > 0.0 { -start } else { start };
-                    let b = middle_b + along * corner_reach(&outline, (i + 1) % n, half);
+                    let end = corner_reach(&outline, (i + 1) % n, half);
+                    let b = middle_b + along * (end + if end > 0.0 { hair } else { 0.0 });
+                    let outward = -along.perp() * area.signum();
+                    let (a, b) = (a + outward * hair, b + outward * hair);
                     let up = |p: Vec2| height(inwards(p)) - lift_off;
-                    let (ta, tb) = (up(a), up(b));
+                    // (Never under the walls' top, where a hair out past a
+                    // low corner the roof's underside is lower.)
+                    let (ta, tb) = (up(a).max(top), up(b).max(top));
                     if ta.max(tb) - top < 0.01 {
                         continue;
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
                     let wall = super::gables::gable_look(plan, (middle_a, middle_b));
-                    let outward = -along.perp() * area.signum();
                     // Where the roof climbs on out over the wall (the high
                     // side), a wedge on the outer half of its top meets
                     // the roof's underside at its outside face.
@@ -1010,7 +1217,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
         out.extend(super::roofing::blocks(plan, roof, &faces, &lines));
     }
     // Painted boards under it, so its covering never shows from below.
-    super::roof_edges::line_undersides(&mut out, plan);
+    super::roof_edges::line_undersides(&mut out, &super::roof_trim::soffit_look(plan, roof));
     // Roof joins: nothing inside another roof, flashing up a wall.
     super::roof_joins::wall_flashing(&mut out, plan, outlines, roof);
     super::roof_joins::trim(&mut out, plan, roof.id);
@@ -1036,7 +1243,12 @@ fn pitched_blocks(
     pitched_parts(out, &mut tops, plan, outline, roof, top, look);
     // Roof joins: what's inside another roof cut away, valleys flashed.
     super::roof_joins::clip_tops(&mut tops, out, plan, roof);
-    super::roof_slabs::mitred_slabs(out, &tops, roof.thickness.max(0.05), look);
+    let thickness = roof.thickness.max(0.05);
+    if roof.overhang <= 0.01 {
+        super::roof_slabs::plumb_eaved_slabs(out, &tops, thickness, look);
+    } else {
+        super::roof_slabs::mitred_slabs(out, &tops, thickness, look);
+    }
 }
 
 /// Everything [`pitched_blocks`] makes but its slabs, whose tops go in
@@ -1095,8 +1307,10 @@ fn pitched_parts(
             // Dutch gable's hips, standing on them).
             // (A Dutch gable's a hair out past its slopes' ends, so its
             // face and theirs, and their lining's, aren't in one plane.)
+            // With no overhang, a hair out past the slabs' and linings'
+            // ends over it too.
             let back = if ends[edge] {
-                half + rake
+                half + rake - if rake <= 0.01 { 0.006 } else { 0.0 }
             } else {
                 half - 0.006
             };

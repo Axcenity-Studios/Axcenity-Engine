@@ -307,6 +307,11 @@ impl Creases<'_> {
         };
         // Roofing materials: a covering has ridge and hip caps of its own.
         if roof.ridge_caps && !roof.covering.caps_ridges() {
+            let capped = super::roof_trim::dressed(
+                roof,
+                super::roof_trim::TrimPart::RidgeCaps,
+                look.clone(),
+            );
             // A run whose slopes change pitch along it (a mansard's hip
             // bending at its top edge) is capped in pieces, each with
             // wings as steep as its own slopes, butting plumb at the bend.
@@ -386,7 +391,7 @@ impl Creases<'_> {
                         .then(|| [plumb(path[1] - path[0]), plumb(path[last] - path[last - 1])]),
                     ..how(closed)
                 };
-                out.extend(sweeps::swept("RidgeCap", &cap, &path, &how, look));
+                out.extend(sweeps::swept("RidgeCap", &cap, &path, &how, &capped));
             }
         }
         if roof.flashing {
@@ -406,21 +411,31 @@ impl Creases<'_> {
                     (-w, w * left),
                 ]
                 .map(|(x, y)| DVec2::new(x, y));
-                let mut path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.005).collect();
+                // A little over the knee's curb (0.002 up) where it
+                // crosses a gambrel's or mansard's break, so their faces
+                // aren't in one plane.
+                let mut path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.01).collect();
                 // Its top end stopped a wing's reach short of where the
                 // valley ends under a ridge, so its wings don't stand off
                 // into the air past the ridge, where the slopes fall away.
+                // Walked back along the run, past a short last stretch
+                // (an L's valley ending at a clipped gable's hip) too, but
+                // never more than half the run.
                 if !closed && path.len() >= 2 {
-                    let last = path.len() - 1;
-                    let (top, next) = if path[0].y > path[last].y {
-                        (0, 1)
-                    } else {
-                        (last, last - 1)
-                    };
-                    let stretch = path[next] - path[top];
-                    let level = stretch.x.hypot(stretch.z);
-                    if level > 1e-3 {
-                        path[top] += stretch * (FLASHING.0.min(level / 2.0) / level);
+                    if path[0].y < path[path.len() - 1].y {
+                        path.reverse();
+                    }
+                    let level = |a: Vec3, b: Vec3| (b.x - a.x).hypot(b.z - a.z);
+                    let whole: f32 = path.windows(2).map(|w| level(w[0], w[1])).sum();
+                    let mut cut = FLASHING.0.min(whole / 2.0);
+                    while cut > 1e-4 && path.len() >= 2 {
+                        let stretch = level(path[0], path[1]);
+                        if stretch > cut {
+                            path[0] = path[0] + (path[1] - path[0]) * (cut / stretch);
+                            break;
+                        }
+                        cut -= stretch;
+                        path.remove(0);
                     }
                 }
                 out.extend(sweeps::swept(
@@ -435,7 +450,7 @@ impl Creases<'_> {
             self.break_flashing(out, &metal);
         }
         if roof.fascia {
-            self.rake_boards(out, plan, &creases);
+            self.rake_boards(out, plan, roof, &creases);
         }
         let peaks = self.gable_peaks(roof.fascia, roof.thickness);
         gable_accents::gable_accent_blocks(out, plan, roof, &peaks);
@@ -526,9 +541,9 @@ impl Creases<'_> {
     /// A board up each gable's edge and down the other side, in from the
     /// eaves' edge at each foot: the fascia's profile hung from the
     /// roof's top, out over the gable.
-    fn rake_boards(&self, out: &mut Vec<Block>, plan: &Plan, creases: &[Crease]) {
+    fn rake_boards(&self, out: &mut Vec<Block>, plan: &Plan, roof: &Roof, creases: &[Crease]) {
         let n = self.outer.len();
-        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+        let trim = super::roof_trim::rake_look(plan, roof);
         let fascia = sweeps::profile_of(Moulding::Fascia);
         let raked = |edge: usize| creases.iter().any(|c| c.kind == Kind::Rake(edge));
         for edge in (0..n).filter(|&i| raked(i)) {
@@ -651,10 +666,7 @@ impl Creases<'_> {
     }
 }
 
-/// How flashing looks (valleys, breaks, round skylights): sheet metal
-/// painted the roof's colour, so a satin painted finish (Plastic, as the
-/// gutters) rather than bare shiny Metal, which mirrors the sky and reads
-/// as a bright blue strip on a dark roof.
+/// How flashing looks (`roof_trim::flashing_look`).
 pub(super) fn flashing_look(roof: &Roof) -> Look {
-    part(Material::Plastic, roof.color, 0.0)
+    super::roof_trim::flashing_look(roof)
 }
