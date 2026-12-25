@@ -277,6 +277,12 @@ impl Covering {
         }
     }
 
+    /// How high (units) its raised seams stand over the roof's top: 0 for
+    /// a covering without any.
+    pub(super) fn seam_height(self) -> f32 {
+        self.seams().map_or(0.0, |(_, height)| height * UNITS)
+    }
+
     /// Whether it has ridge and hip caps of its own, in place of the
     /// roof's plain `RidgeCap`.
     pub fn caps_ridges(self) -> bool {

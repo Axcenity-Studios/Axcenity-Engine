@@ -86,7 +86,7 @@ pub use ramp_chains::{
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
-pub use roof_shapes::{Profile, is_upright};
+pub use roof_shapes::{Profile, is_upright, pyramid_fits};
 pub use roof_trim::{RoofTrim, TrimLook, TrimPart};
 pub use roofing::Covering as RoofCovering;
 pub use roofs::{

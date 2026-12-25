@@ -802,14 +802,16 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
                 .all(|p| (p.z + 1.5).abs() < 1e-3 || (p.z - 21.5).abs() < 1e-3),
             "{path:?}"
         );
-        // Eave to ridge to eave: down to the eaves' edge at both feet.
-        assert!(path.len() >= 3, "{path:?}");
-        let ends = [path[0], path[path.len() - 1]];
-        for end in ends {
+        // Eave to ridge to eave: down to the eaves' edge at both feet,
+        // each run on a hair level there (its foot cut level).
+        assert!(path.len() >= 5, "{path:?}");
+        let last = path.len() - 1;
+        for (end, level) in [(path[1], path[0]), (path[last - 1], path[last])] {
             assert!(
                 (end.x + 1.5).abs() < 1e-3 || (end.x - 21.5).abs() < 1e-3,
                 "{end}"
             );
+            assert!((level.y - end.y).abs() < 1e-5 && level.distance(end) < 0.01);
         }
         let high = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
         assert!((high - crest).abs() < 1e-3, "{high} {crest}");
@@ -838,11 +840,17 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
     let flashing = swept_named(&world, plan, hip, "Flashing");
     assert_eq!(flashing.len(), 1);
     let path = &flashing[0].1;
-    // From the walls' inside corner (their outer faces meet at 10.5,
-    // 10.5) up and in.
+    // From where the eaves meet out past the walls' inside corner (11.5,
+    // 11.5: their outer faces meet at 10.5, 10.5, and the eaves reach 1
+    // past them), over that corner, up and in: the valley's whole length.
     let low = path.iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
     assert!(
-        (low.x - 10.5).abs() < 1e-2 && (low.z - 10.5).abs() < 1e-2,
+        (low.x - 11.5).abs() < 1e-2 && (low.z - 11.5).abs() < 1e-2,
+        "{path:?}"
+    );
+    assert!(
+        path.iter()
+            .any(|p| (p.x - 10.5).abs() < 1e-2 && (p.z - 10.5).abs() < 1e-2),
         "{path:?}"
     );
     world
