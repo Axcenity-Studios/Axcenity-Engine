@@ -50,7 +50,9 @@ fn make_terrain_check_project() {
         for z in 0..size_z {
             for x in 0..size_x {
                 let (wx, wz) = (x as f32 - 256.0, z as f32 - 256.0);
-                heights[z * size_x + x] = placement.height_of(p.y + valley(wx, wz)).clamp(0.0, 1.0);
+                heights[z * size_x + x] = placement
+                    .height_of(p.y + bay(wx, wz, valley(wx, wz)))
+                    .clamp(0.0, 1.0);
             }
         }
     }
@@ -63,6 +65,40 @@ fn make_terrain_check_project() {
     app.world
         .set_property(sand, "RuleNoise", Value::Number(0.7))
         .unwrap();
+    // Mud and gravel in patches over the low ground, so the lake's floor
+    // is sand, mud and gravel by turns.
+    let sand_top = app
+        .world
+        .get(sand)
+        .and_then(|layer| layer.property("MaxHeight"))
+        .and_then(Value::as_number)
+        .unwrap();
+    for (preset, strength, scale) in [
+        (crate::terrain_studio::MUD, 0.8, 14.0),
+        (crate::terrain_studio::GRAVEL, 0.45, 9.0),
+    ] {
+        app.terrain_action(TerrainAction::AddLayer(preset));
+        let layer = *axcenity_terrain::materials::layers(&app.world, terrain)
+            .last()
+            .unwrap();
+        for (name, value) in [
+            ("RuleStrength", strength),
+            ("RuleNoise", 1.0),
+            ("NoiseScale", scale),
+            ("MaxHeight", sand_top),
+            ("MaxSlope", 20.0),
+        ] {
+            app.world
+                .set_property(layer, name, Value::Number(value))
+                .unwrap();
+        }
+    }
+    // Every layer wet by the water beside it, the sea's too (PR 1719).
+    for layer in axcenity_terrain::materials::layers(&app.world, terrain) {
+        app.world
+            .set_property(layer, "ShoreWetness", Value::Number(1.2))
+            .unwrap();
+    }
     let flood = p.y + 4.0;
     app.world
         .set_property(terrain, "Water", Value::Bool(true))
@@ -130,6 +166,24 @@ fn make_terrain_check_project() {
     );
     click(&mut app, 240.0, -30.0);
     assert_eq!(app.history.undo_label(), Some("Cut Tunnel Mouth"));
+    // A sea in the north-east corner made from a water box, not the
+    // terrain's own water, lying against the land (PR 1719: it wets the
+    // coast as the terrain's water does).
+    let sea_top = p.y + SEA_TOP;
+    let sea = app.world.create(ClassName::WaterVolume).unwrap();
+    app.world
+        .set_parent(sea, Some(app.world.workspace()))
+        .unwrap();
+    let _ = app.world.set_name(sea, "Sea");
+    for (name, value) in [
+        (
+            "Position",
+            Value::Vector3(Vector3::new(p.x + 250.0, sea_top - 15.0, p.z - 250.0)),
+        ),
+        ("Size", Value::Vector3(Vector3::new(260.0, 30.0, 260.0))),
+    ] {
+        app.world.set_property(sea, name, value).unwrap();
+    }
     for line in app.output.lines() {
         eprintln!("output: {}", line.text);
     }
@@ -194,6 +248,11 @@ fn make_terrain_check_project() {
             (208.0, g(&app, 240.0, -30.0) + 3.0, -30.0),
         ),
         view(
+            "sea",
+            (150.0, g(&app, 150.0, -150.0) + 10.0, -150.0),
+            (225.0, sea_top, -225.0),
+        ),
+        view(
             "mouth-high",
             (250.0, g(&app, 240.0, -30.0) + 40.0, -80.0),
             (208.0, g(&app, 240.0, -30.0), -30.0),
@@ -201,4 +260,21 @@ fn make_terrain_check_project() {
     ];
     std::fs::write(parent.join("views.txt"), views.join(";")).unwrap();
     eprintln!("made {} and views.txt", folder.display());
+}
+
+/// The sea's top over the terrain's middle height.
+const SEA_TOP: f32 = 12.0;
+
+/// The north-east corner (a plateau at the terrain's top) sunk into a
+/// bay for the sea (`height`, the valley's ground there): its shore about
+/// 85 units from the corner.
+fn bay(x: f32, z: f32, height: f32) -> f32 {
+    let from_corner = ((x - 256.0).powi(2) + (z + 256.0).powi(2)).sqrt();
+    let t = ((190.0 - from_corner) / 150.0).clamp(0.0, 1.0);
+    let sunk = t * t * (3.0 - 2.0 * t);
+    if sunk <= 0.0 {
+        return height;
+    }
+    let height = height.min(47.0);
+    height + (SEA_TOP - 9.0 - height) * sunk
 }
