@@ -78,6 +78,10 @@ pub struct AnimatorState {
     /// world beside `trajectory`, for the Skeletons overlay to draw against
     /// it. `None` unless such a state plays.
     pub matched: Option<Trajectory>,
+    /// What its character's movement did this frame (vault, hang, slide,
+    /// ...), copied from the controller by the Humanoid for animation's
+    /// post-pass (feet, hands, head) to read. `None` without a controller.
+    pub movement: Option<crate::locomotion::MoveFrame>,
 }
 
 /// One Ragdoll's live state: the hits scripts gave it with `Hit` that the

@@ -1,0 +1,363 @@
+//! The shared movement record ([`MoveFrame`]) and what other systems ask
+//! of a character ([`MoveRequest`], [`Interrupt`]), from
+//! `axcenity_core::locomotion`.
+//!
+//! [`Controllers::step`](crate::Controllers::step) records a frame for
+//! each character it steps, after it moves it; the Humanoid copies it into
+//! the Animator, and combat reads it with
+//! [`Controllers::movement`](crate::Controllers::movement). Requests and
+//! interrupts are kept per controller and applied inside the step, through
+//! the controller's own probes, so a lunge stops at a wall like a walk.
+
+use axcenity_assets::Assets;
+use axcenity_core::locomotion::{Interrupt, Ledge, MoveFrame, MoveKind, MoveRequest, Warp};
+use axcenity_core::{InstanceId, Vector3, World};
+
+use crate::climb::{Hold, HoldKind, REACH};
+use crate::{Body, Fall, SKIN, solid_hit};
+
+/// Across-the-ground speed under which a character counts as standing
+/// still, units a second (as the Humanoid's own cut-off).
+const STILL: f32 = 0.5;
+/// Seconds a landing reads as [`MoveKind::Land`].
+const LAND_TIME: f32 = 0.25;
+/// Seconds a knockback's push takes to fade.
+const PUSH_FADE: f32 = 0.4;
+/// How far behind a ledge's face a vault looks for the far side, units.
+const DEPTH_REACH: f32 = 3.0;
+
+/// One character's record between steps.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Tracked {
+    pub(crate) frame: MoveFrame,
+    /// Its feet's height when the current kind began.
+    start_feet: f32,
+    /// Whether it hung from a ledge before this mantle (a climb up).
+    from_hang: bool,
+}
+
+/// An interrupt that's running: how long it has run.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Running {
+    pub(crate) interrupt: Interrupt,
+    pub(crate) elapsed: f32,
+}
+
+impl Running {
+    pub(crate) fn new(mut interrupt: Interrupt) -> Self {
+        if !interrupt.kind.interrupted() {
+            interrupt.kind = MoveKind::Stagger;
+        }
+        if !(interrupt.seconds.is_finite() && interrupt.seconds > 0.0) {
+            interrupt.seconds = 0.0;
+        }
+        Self {
+            interrupt,
+            elapsed: 0.0,
+        }
+    }
+
+    pub(crate) fn phase(&self) -> f32 {
+        if self.interrupt.seconds > 0.0 {
+            (self.elapsed / self.interrupt.seconds).clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    }
+
+    /// This step's share of the knockback across the ground, units: the
+    /// push fades out over [`PUSH_FADE`] seconds.
+    pub(crate) fn pushed(&self, dt: f32) -> (f32, f32) {
+        let fade = (1.0 - self.elapsed / PUSH_FADE).max(0.0);
+        (
+            self.interrupt.push.x * fade * dt,
+            self.interrupt.push.z * fade * dt,
+        )
+    }
+}
+
+/// A request's speed scale, in 0..=2 (1 when it isn't a number).
+pub(crate) fn speed_scale(request: &MoveRequest) -> f32 {
+    if request.speed_scale.is_finite() {
+        request.speed_scale.clamp(0.0, 2.0)
+    } else {
+        1.0
+    }
+}
+
+/// This step of a warp: the move across the ground toward its point, and
+/// the warp as it's left (`None` once it's done).
+pub(crate) fn warp_step(warp: Warp, body: &Body, dt: f32) -> ((f32, f32), Option<Warp>) {
+    let (dx, dz) = (warp.to.x - body.pivot_x, warp.to.z - body.pivot_z);
+    let distance = dx.hypot(dz);
+    if !(warp.seconds.is_finite() && warp.seconds > 0.0)
+        || !distance.is_finite()
+        || distance < 0.05
+        || warp.max_distance <= 0.0
+    {
+        return ((0.0, 0.0), None);
+    }
+    let share = (dt / warp.seconds).min(1.0);
+    let step = (distance * share).min(warp.max_distance);
+    let (sx, sz) = (dx / distance * step, dz / distance * step);
+    let left = Warp {
+        seconds: warp.seconds - dt,
+        max_distance: warp.max_distance - step,
+        ..warp
+    };
+    ((sx, sz), (left.seconds > 0.0).then_some(left))
+}
+
+/// The facing (radians, 0 is -Z) from the body toward `point`.
+pub(crate) fn facing_toward(body: &Body, point: Vector3) -> Option<f32> {
+    let (dx, dz) = (point.x - body.pivot_x, point.z - body.pivot_z);
+    (dx.hypot(dz) > 1e-3).then(|| (-dx).atan2(-dz))
+}
+
+/// What a grounded or airborne character is doing from its fall state.
+pub(crate) struct Seen<'a> {
+    pub(crate) fall: Option<&'a Fall>,
+    pub(crate) crouched: bool,
+    pub(crate) seated: bool,
+    pub(crate) custom: bool,
+    pub(crate) down: bool,
+    pub(crate) interrupt: Option<&'a Running>,
+    pub(crate) landed: bool,
+    /// Its feet's height before this step.
+    pub(crate) feet_before: f32,
+    /// Walk and run speeds, for telling a run.
+    pub(crate) walk: f32,
+    pub(crate) run: f32,
+}
+
+/// The kind a character's state reads as, before phases.
+fn kind_of(seen: &Seen, last: &Tracked, velocity: Vector3, dt: f32) -> MoveKind {
+    if seen.seated {
+        return MoveKind::Seated;
+    }
+    if let Some(running) = seen.interrupt {
+        return running.interrupt.kind;
+    }
+    if seen.down {
+        return MoveKind::Down;
+    }
+    if seen.custom {
+        return MoveKind::Custom;
+    }
+    let Some(fall) = seen.fall else {
+        return MoveKind::Idle;
+    };
+    let across = velocity.x.hypot(velocity.z);
+    if fall.swimming {
+        return MoveKind::Swim;
+    }
+    if let Some(hold) = fall.climb {
+        return match hold.kind {
+            HoldKind::Climb => MoveKind::Climb,
+            HoldKind::Hang if across > STILL => MoveKind::Shimmy,
+            HoldKind::Hang => MoveKind::Hang,
+            HoldKind::Mantle
+                if matches!(last.frame.kind, MoveKind::Hang | MoveKind::Shimmy)
+                    || (last.frame.kind == MoveKind::ClimbUp && last.from_hang) =>
+            {
+                MoveKind::ClimbUp
+            }
+            HoldKind::Mantle => match last.frame.kind {
+                MoveKind::Vault | MoveKind::Mantle => last.frame.kind,
+                _ => MoveKind::Mantle,
+            },
+        };
+    }
+    if fall.slide.is_some() {
+        return MoveKind::Slide;
+    }
+    if !fall.grounded {
+        if !fall.airborne {
+            return MoveKind::Fall;
+        }
+        if fall.velocity > 0.0 {
+            let kicked = fall.kick[0] != 0.0 || fall.kick[1] != 0.0;
+            return if kicked || last.frame.kind == MoveKind::WallJump {
+                MoveKind::WallJump
+            } else {
+                MoveKind::Jump
+            };
+        }
+        return MoveKind::Fall;
+    }
+    // A landing reads Land for its first frame, and on for LAND_TIME while
+    // it stands still.
+    let landing = last.frame.kind == MoveKind::Land && last.frame.time + dt < LAND_TIME;
+    if seen.landed || (landing && across < STILL) {
+        return MoveKind::Land;
+    }
+    if seen.crouched {
+        return if across < STILL {
+            MoveKind::Crouch
+        } else {
+            MoveKind::CrouchWalk
+        };
+    }
+    if across < STILL {
+        MoveKind::Idle
+    } else if seen.run > seen.walk && across > (seen.walk + seen.run) * 0.5 {
+        MoveKind::Run
+    } else {
+        MoveKind::Walk
+    }
+}
+
+/// The next record for a character from what it was and what it did this
+/// step. `ledge` finds what the hands hold the first time a hold needs it.
+pub(crate) fn next(
+    seen: &Seen,
+    last: &Tracked,
+    body: &Body,
+    velocity: Vector3,
+    dt: f32,
+    ledge: impl FnOnce(&Hold) -> Option<Ledge>,
+) -> Tracked {
+    let kind = kind_of(seen, last, velocity, dt);
+    let same = kind == last.frame.kind;
+    let time = if same { last.frame.time + dt } else { 0.0 };
+    let start_feet = if same {
+        last.start_feet
+    } else {
+        seen.feet_before
+    };
+    let from_hang = if same {
+        last.from_hang
+    } else {
+        matches!(last.frame.kind, MoveKind::Hang | MoveKind::Shimmy)
+    };
+    let hold = seen.fall.and_then(|fall| fall.climb);
+    // The ledge is kept for the whole of a hold; a new hold finds it again.
+    let ledge = match hold {
+        Some(hold) if kind.holds_on() && kind != MoveKind::Climb => {
+            let kept = last
+                .frame
+                .ledge
+                .filter(|kept| last.frame.kind.holds_on() && (kept.top - hold.top).abs() < 0.01);
+            kept.or_else(|| {
+                ledge(&hold).map(|found| Ledge {
+                    height: found.top - start_feet,
+                    ..found
+                })
+            })
+        }
+        _ => None,
+    };
+    // A mantle over something too thin to stand on is a vault.
+    let kind = match (kind, ledge) {
+        (MoveKind::Mantle, Some(Ledge { depth: Some(_), .. })) => MoveKind::Vault,
+        _ => kind,
+    };
+    let phase = match kind {
+        MoveKind::Vault | MoveKind::Mantle | MoveKind::ClimbUp => hold
+            .filter(|hold| hold.kind == HoldKind::Mantle)
+            .map(|hold| {
+                let rise = hold.top - start_feet;
+                if rise > 1e-3 {
+                    ((body.feet_y - start_feet) / rise).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                }
+            }),
+        MoveKind::Land => Some((time / LAND_TIME).clamp(0.0, 1.0)),
+        MoveKind::Stagger | MoveKind::Down => seen.interrupt.map(Running::phase),
+        _ => None,
+    };
+    Tracked {
+        frame: MoveFrame {
+            kind,
+            phase,
+            time,
+            velocity,
+            grounded: seen.fall.is_some_and(|fall| fall.grounded),
+            ledge,
+        },
+        start_feet,
+        from_hang,
+    }
+}
+
+/// What the hands of a character holding `hold` hold: the face ahead of
+/// its middle at the ledge's height, its edge and how thick it is.
+pub(crate) fn find_ledge(
+    world: &World,
+    assets: &Assets,
+    body: &Body,
+    hold: &Hold,
+) -> Option<Ledge> {
+    let [nx, nz] = hold.wall;
+    let (ux, uz) = (-nx, -nz);
+    let reach = body.radius + REACH + 0.5;
+    let y = hold.top - 2.0 * SKIN - 0.05;
+    let origin = Vector3::new(body.pivot_x, y, body.pivot_z);
+    let hit = solid_hit(
+        world,
+        assets,
+        body,
+        origin,
+        Vector3::new(ux * reach, 0.0, uz * reach),
+    )?;
+    let edge = Vector3::new(hit.position.x, hold.top, hit.position.z);
+    // Thickness: the first point behind the face where the top is gone,
+    // looking down from just over it.
+    let mut depth = None;
+    let mut land = None;
+    let mut behind = 0.1;
+    while behind <= DEPTH_REACH {
+        let from = Vector3::new(
+            edge.x + ux * behind,
+            hold.top + SKIN + 0.05,
+            edge.z + uz * behind,
+        );
+        let down = solid_hit(world, assets, body, from, Vector3::new(0.0, -0.2, 0.0));
+        if down.is_none() {
+            depth = Some(behind - 0.05);
+            // Where the far side's ground is, from there.
+            let past = Vector3::new(
+                edge.x + ux * (behind + body.radius + 0.1),
+                hold.top + SKIN,
+                edge.z + uz * (behind + body.radius + 0.1),
+            );
+            land = solid_hit(world, assets, body, past, Vector3::new(0.0, -64.0, 0.0))
+                .map(|ground| ground.position);
+            break;
+        }
+        behind += 0.1;
+    }
+    // Deep enough to stand on: not a vault.
+    if depth.is_some_and(|depth| depth >= 2.0 * body.radius) {
+        depth = None;
+        land = None;
+    }
+    let normal = Vector3::new(nx, 0.0, nz);
+    Some(Ledge {
+        part: hit.instance,
+        edge,
+        normal,
+        along: Vector3::new(-nz, 0.0, nx),
+        top: hold.top,
+        height: hold.top - body.feet_y,
+        depth,
+        land,
+    })
+}
+
+/// Who asked what of whom, kept by [`Controllers`](crate::Controllers).
+#[derive(Default)]
+pub(crate) struct Asks {
+    pub(crate) requests: std::collections::BTreeMap<InstanceId, MoveRequest>,
+    pub(crate) interrupts: std::collections::BTreeMap<InstanceId, Running>,
+    pub(crate) tracked: std::collections::BTreeMap<InstanceId, Tracked>,
+}
+
+impl Asks {
+    pub(crate) fn retain(&mut self, world: &World) {
+        self.requests.retain(|id, _| world.get(*id).is_some());
+        self.interrupts.retain(|id, _| world.get(*id).is_some());
+        self.tracked.retain(|id, _| world.get(*id).is_some());
+    }
+}
