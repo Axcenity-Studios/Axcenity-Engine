@@ -581,10 +581,16 @@ fn lay_stones(
                 let grade = (r(1) + r(6)) / 2.0;
                 let size = STONES.0 + (STONES.1 - STONES.0) * grade;
                 let stagger = if j % 2 == 1 { 0.5 } else { 0.0 };
+                // Kept half a stone in from the face's edges, so none
+                // pokes out past the frame where two faces meet.
+                let (edge_u, edge_v) = (
+                    (0.5 * size).min(width / 2.0),
+                    (0.5 * size).min(height / 2.0),
+                );
                 let u = ((i as f64 + 0.5 + stagger) * du + (r(2) - 0.5) * 0.3 * du)
-                    .clamp(0.4 * size, width - 0.4 * size);
+                    .clamp(edge_u, width - edge_u);
                 let v = ((j as f64 + 0.5) * dv + (r(3) - 0.5) * 0.3 * dv)
-                    .clamp(0.4 * size, height - 0.4 * size);
+                    .clamp(edge_v, height - edge_v);
                 let (p, [u_axis, v_axis, outward]) = place(u, v);
                 // Flat side to the mesh: its thin way out of the face, its
                 // outside just behind the wire.
