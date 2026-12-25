@@ -688,6 +688,12 @@ ARCHITECTURE_MAPS = {
     "terrazzo": ("ambientcg", "Terrazzo005", "Lennart Demes"),
     "butcher_block": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
     "subway_tile": None,
+    "deck_boards": ("polyhaven", "wood_floor_deck", "Dimitrios Savva"),
+    "stamped_concrete": ("polyhaven", "stone_pathway", "Amal Kumar"),
+    "bluestone_flagstone": ("polyhaven", "slate_driveway", "Dimitrios Savva"),
+    "brick_pavers": ("polyhaven", "brick_floor_02", "Charlotte Baglioni"),
+    "pea_gravel": ("polyhaven", "gravel_floor_02", "Jenelle van Heerden, Dimitrios Savva"),
+    "poured_concrete": ("polyhaven", "concrete_wall_006", "Dario Barresi, Charlotte Baglioni"),
 }
 
 

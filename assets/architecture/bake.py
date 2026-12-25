@@ -57,6 +57,13 @@ PHOTOS = {
     "honed_quartz": ("ambientcg:Marble021", 1.2, 0.8, None, 0.35, 0.0),
     "soapstone": ("ambientcg:Marble016", 1.2, 0.6, None, 0.5, 0.0),
     "terrazzo": ("ambientcg:Terrazzo005", 0.6, 0.9, None, 0.3, 0.0),
+    # Porch & site.
+    "deck_boards": ("polyhaven:wood_floor_deck", 1.8, 0.6, (0.30, 0.18, 0.09), 0.6, 0.0),
+    "stamped_concrete": ("polyhaven:stone_pathway", 1.95, 1.0, (0.36, 0.32, 0.27), 0.7, 0.0),
+    "bluestone_flagstone": ("polyhaven:slate_driveway", 2.09, 0.5, None, 0.65, 0.0),
+    "brick_pavers": ("polyhaven:brick_floor_02", 1.87, 0.6, (0.30, 0.12, 0.07), 0.75, 0.0),
+    "pea_gravel": ("polyhaven:gravel_floor_02", 2.0, 0.8, None, 0.8, 0.0),
+    "poured_concrete": ("polyhaven:concrete_wall_006", 2.0, 0.8, (0.42, 0.41, 0.39), 0.8, 0.0),
 }
 # Drawn here: name -> metres one copy covers.
 DRAWN = {
@@ -328,7 +335,22 @@ def photo(name: str, folder: Path, out: Path) -> None:
         # cooled, its pale veins kept.
         lum = color @ LUMA
         color = (0.6 * lum + 0.012)[..., None] * np.array([0.95, 1.0, 0.98])
-    if name in ("painted_satin_wood", "dark_walnut"):
+    if name == "bluestone_flagstone":
+        # Grey mortar between the blue-grey stones, not the photo's brown.
+        lum = color @ LUMA
+        warm = np.clip((color[..., 0] - color[..., 2]) / np.maximum(lum, 1e-4) * 4.0, 0.0, 1.0)
+        grey = (1.15 * lum)[..., None] * np.array([1.0, 1.0, 0.98])
+        color = color * (1 - warm[..., None]) + grey * warm[..., None]
+    if name == "stamped_concrete":
+        # One colour poured, its joints a shade of their own: the
+        # stones' own shades mostly taken out.
+        mean = color.reshape(-1, 3).mean(axis=0)
+        color = (mean + 0.25 * (color - mean)) * (0.55 + 0.45 * ao ** 2)[..., None]
+        # Pressed into the slab, not laid: shallower than real stone.
+        n = normal * 2 - 1
+        n[..., 0:2] *= 0.6
+        normal = (n / np.linalg.norm(n, axis=-1, keepdims=True) + 1) / 2
+    if name in ("painted_satin_wood", "dark_walnut", "deck_boards"):
         # Its grain runs across the photo: turned to run up like the rest.
         color, rough, ao = (np.rot90(m) for m in (color, rough, ao))
         n = np.rot90(normal) * 2 - 1
