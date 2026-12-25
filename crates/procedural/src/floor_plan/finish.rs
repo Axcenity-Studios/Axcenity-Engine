@@ -39,6 +39,10 @@ pub(super) struct Face {
     /// Each hole's shape along the face and up, when it isn't its box
     /// (an arch, a circle), in the order of `holes`.
     pub shapes: Vec<Option<Vec<Vec2>>>,
+    // Angled corners:
+    /// Which way the outline runs into `a` and on out of `b`: the faces
+    /// beside it, whose skins its own meet at its corners.
+    pub beside: (Vec2, Vec2),
 }
 
 /// The faces of `inner` (the room's outline at the walls' faces) with the
@@ -65,6 +69,9 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             let normal = d.perp();
             let mut holes = Vec::new();
             let mut behind = None;
+            // Else one running on a little past its end (past a T-junction's
+            // stem, `floor_plan::tee_stem`).
+            let mut past_end = None;
             for (index, wall) in plan.walls.iter().enumerate() {
                 let wd = wall.direction();
                 // Along this face, with its middle half a wall behind it.
@@ -77,6 +84,10 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                 let middle = (wall.start - (a + b) / 2.0).dot(wd);
                 if behind.is_none() && middle <= 0.01 && middle >= -wall.length() - 0.01 {
                     behind = Some(index);
+                }
+                let reach = 4.0 * wall.thickness;
+                if past_end.is_none() && middle <= reach && middle >= -wall.length() - reach {
+                    past_end = Some(index);
                 }
                 for hole in plan.holes(index) {
                     let along = |s: f32| (wall.start + wd * s - a).dot(d);
@@ -99,7 +110,7 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             // A face no wall runs along can be the end of one: where a
             // wall runs on straight into a thinner one, the short face
             // the outline steps across is the thicker wall's end.
-            let behind = behind.or_else(|| end_behind(plan, a, b));
+            let behind = behind.or_else(|| end_behind(plan, a, b)).or(past_end);
             Some(Face {
                 a,
                 b,
@@ -107,6 +118,10 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                 reflex: (corner_reflex(i), corner_reflex((i + 1) % n)),
                 wall: behind,
                 shapes,
+                beside: (
+                    (a - inner[(i + n - 1) % n]).normalize_or_zero(),
+                    (inner[(i + 2) % n] - b).normalize_or_zero(),
+                ),
             })
         })
         .collect()
@@ -125,8 +140,12 @@ fn end_behind(plan: &Plan, a: Vec2, b: Vec2) -> Option<usize> {
         wd.dot(d).abs() < 1e-3
             && [0.0, wall.length()].into_iter().any(|end| {
                 let out = if end == 0.0 { -wd } else { wd };
-                (along(a) - end).abs() < 2e-3
-                    && (along(b) - end).abs() < 2e-3
+                // At its end, or past it where it runs on past a
+                // T-junction's stem (`floor_plan::tee_stem`).
+                let past = (along(a) - end) * out.dot(wd);
+                past > -2e-3
+                    && past < 4.0 * wall.thickness
+                    && (along(a) - along(b)).abs() < 2e-3
                     && d.perp().dot(out) > 0.5
             })
             && across(a) <= half

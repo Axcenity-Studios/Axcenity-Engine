@@ -457,7 +457,7 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                     !end.outside
                         && [face.a, face.b]
                             .into_iter()
-                            .any(|corner| (along(corner) - end.at).abs() < 2e-3)
+                            .any(|corner| (along(corner) - end.at).abs() <= end.reach + 2e-3)
                 })
                 .flat_map(|end| {
                     end_cap(
