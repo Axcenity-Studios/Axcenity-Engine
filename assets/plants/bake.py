@@ -1119,7 +1119,7 @@ def cushion_maps(src: Path, out: Path):
             reach = rng.uniform(26, 44) * over
             # Yellow-green where the shoot catches the light, olive inside.
             light = rng.uniform(0.0, 1.0)
-            tip = (int(132 + 36 * light), int(160 + 26 * light), int(74 + 26 * light))
+            tip = (int(124 + 30 * light), int(146 + 22 * light), int(84 + 22 * light))
             base = (int(84 + 16 * light), int(116 + 18 * light), 40)
             spikes = rng.randint(6, 9)
             turn = rng.uniform(0, math.tau)
@@ -1165,7 +1165,7 @@ def cushion_maps(src: Path, out: Path):
             nx, ny = math.cos(a), math.sin(a)
             quad = [(p0[0] - nx * w0, p0[1] - ny * w0), (p1[0] - nx * w1, p1[1] - ny * w1), (p1[0] + nx * w1, p1[1] + ny * w1), (p0[0] + nx * w0, p0[1] + ny * w0)]
             g = f1 ** 1.5
-            paint.polygon(quad, fill=(int(92 + 76 * g), int(124 + 68 * g), int(42 + 66 * g)))
+            paint.polygon(quad, fill=(int(86 + 60 * g), int(112 + 54 * g), int(52 + 50 * g)))
             cut.polygon(quad, fill=255)
     c = np.asarray(colour.resize((256, 256), Image.LANCZOS), np.float32) / 255.0
     a = np.where(np.asarray(alpha.resize((256, 256), Image.LANCZOS), np.float32) / 255.0 > 0.45, 1.0, 0.0)
@@ -2108,7 +2108,7 @@ def bilberry_maps(out: Path):
     from a tree's leaf cards read as lime cardboard)."""
     size, over = 256, 4
     big = size * over
-    colour = Image.new("RGB", (big, big), (70, 98, 40))
+    colour = Image.new("RGB", (big, big), (66, 88, 48))
     alpha = Image.new("L", (big, big), 0)
     paint, cut = ImageDraw.Draw(colour), ImageDraw.Draw(alpha)
     # The leaf fills the picture above the stem strip, its foot at the bottom.
@@ -2122,16 +2122,16 @@ def bilberry_maps(out: Path):
     outline += [(big - x, y) for x, y in reversed(outline)]
     # A mid green (a shaded bilberry leaf measures about 77, 105, 27; the
     # engine shots, 2026-12-25: 116, 166, 46 read as saturated lime).
-    paint.polygon(outline, fill=(86, 122, 36))
+    paint.polygon(outline, fill=(80, 108, 58))
     cut.polygon(outline, fill=255)
     for i in range(1, 7):
         f = i / 7
         y = foot + (top - foot) * f
         w = half * math.sin(math.pi * f) ** 0.8 * 0.8
         for sign in (-1, 1):
-            paint.line([(big / 2, y), (big / 2 + sign * w, y - 0.08 * big)], fill=(76, 108, 34), width=over)
-    paint.line([(big / 2, foot), (big / 2, top + 0.05 * big)], fill=(98, 128, 50), width=2 * over)
-    paint.rectangle([0, 0.94 * big, big, big], fill=(84, 112, 44))
+            paint.line([(big / 2, y), (big / 2 + sign * w, y - 0.08 * big)], fill=(72, 98, 52), width=over)
+    paint.line([(big / 2, foot), (big / 2, top + 0.05 * big)], fill=(98, 120, 72), width=2 * over)
+    paint.rectangle([0, 0.94 * big, big, big], fill=(82, 102, 56))
     cut.rectangle([0, 0.94 * big, big, big], fill=255)
     c = np.asarray(colour.resize((size, size), Image.LANCZOS), np.float32) / 255.0
     a = np.asarray(alpha.resize((size, size), Image.LANCZOS), np.float32) / 255.0
