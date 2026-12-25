@@ -6109,6 +6109,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.",
     ),
     (
+        ClassName::PlanPorch,
+        "Raised",
+        "With Deck on: the deck stands at the rooms' floor, with its skirt or piers and steps. Off, the floor is a patio laid on the ground (a little above it), with no skirt, piers or steps.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Posts",
+        "Posts at most PostSpacing apart carrying a beam along its front. Off, it has none, and a roof hangs off the wall like an awning.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Railings",
+        "A railing round a raised deck's open edges (off by default), open where its steps go down.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "RoofShape",
+        "Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).",
+    ),
+    (
+        ClassName::PlanPorch,
+        "MatchHouseRoof",
+        "Its roof is covered in the main roof's covering (on by default). Off, it uses RoofCovering instead.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "RoofCovering",
+        "Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).",
+    ),
+    (
         ClassName::PlanUnderlay,
         "File",
         "The drawing to trace over, a project file such as \"assets/drawings/ground-floor.dxf\" (a DXF floor plan). Empty for none.",
@@ -10905,7 +10935,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a downspout placed by hand under the gutter nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Downspout tool places them). It makes nothing itself: the roof runs the pipe down the wall to the ground."
         }
         ClassName::PlanPorch => {
-            "Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. Each part can be on or off: a deck at the floor closed in by a skirt down into the ground (or on piers) with steps down from the middle of its front, or a patio laid on the ground (Raised off); a railing; posts at most PostSpacing apart carrying a beam; and a roof (RoofShape shed, flat, gable or hip) from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."

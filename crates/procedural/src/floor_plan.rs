@@ -71,7 +71,8 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
-    HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, place as place_porch, porch_blocks,
+    HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
+    place as place_porch, porch_blocks, porch_view,
 };
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
@@ -820,6 +821,13 @@ impl Plan {
                     roof_pitch: number(item, "RoofPitch", 14.0)
                         .clamp(1.0, 60.0)
                         .to_radians(),
+                    // Simple porches:
+                    raised: flag(item, "Raised", true),
+                    posts: flag(item, "Posts", true),
+                    railings: flag(item, "Railings", false),
+                    roof_shape: PorchRoof::of(item.property("RoofShape")),
+                    covering: (!flag(item, "MatchHouseRoof", true))
+                        .then(|| roofing::Covering::of(item.property("RoofCovering"))),
                 }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,

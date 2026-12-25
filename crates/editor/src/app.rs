@@ -165,6 +165,7 @@ mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
+mod porch_options;
 mod road_panel;
 mod road_pictures;
 mod ribbon_pictures;
@@ -3192,6 +3193,8 @@ mod play_tests;
 mod plugin_api3_tests;
 #[cfg(test)]
 mod plugin_tests;
+#[cfg(test)]
+mod porch_options_tests;
 #[cfg(test)]
 mod posing_tests;
 #[cfg(test)]
