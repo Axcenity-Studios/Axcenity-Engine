@@ -13,7 +13,7 @@
 use axcenity_procedural::floor_plan::{Plan, Stair, StairPart, StairStyle, Underside};
 
 use super::architectural_materials;
-use super::plan_materials::{Finish, material_row};
+use super::plan_materials::{Finish, Row, material_row};
 use super::stair_pictures;
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
@@ -77,6 +77,16 @@ pub(super) fn new_stair_rows(
 }
 
 /// What a style or underside pick asks for.
+/// The architectural materials a stairs row offers after the project's
+/// most used: wood treads, painted boards and concrete.
+const STAIR_BASICS: [&str; 5] = [
+    "light_oak_planks",
+    "stained_oak",
+    "dark_walnut",
+    "painted_satin_wood",
+    "polished_concrete",
+];
+
 enum Ask {
     Style(StairStyle),
     Underside(Vec<InstanceId>, Underside),
@@ -126,11 +136,12 @@ impl EditorApp {
             // Each piece's material, for the style the first one has.
             let parts = first.style.parts();
             for &part in parts {
-                let (label, key, salt, current): (
+                let (label, key, salt, current, paint): (
                     &str,
                     &'static str,
                     &'static str,
                     Option<Option<String>>,
+                    axcenity_core::Color3,
                 ) = match part {
                     StairPart::Treads => {
                         let label = if parts.len() == 1 { "Stairs" } else { "Treads" };
@@ -140,6 +151,7 @@ impl EditorApp {
                             "MaterialVariant",
                             "plan stair treads",
                             all.then(|| first.variant.clone()),
+                            first.color,
                         )
                     }
                     StairPart::Risers => {
@@ -151,6 +163,7 @@ impl EditorApp {
                             "RiserMaterialVariant",
                             "plan stair risers",
                             all.then(|| first.riser_variant.clone()),
+                            first.riser_color,
                         )
                     }
                     StairPart::Sides => {
@@ -160,6 +173,7 @@ impl EditorApp {
                             "SideMaterialVariant",
                             "plan stair sides",
                             all.then(|| first.side_variant.clone()),
+                            first.side_color,
                         )
                     }
                 };
@@ -174,7 +188,15 @@ impl EditorApp {
                         "Pick what the sides are made of: the stringers, skirt boards, spine or core, and the supports under them. Paint draws them in their SideColor."
                     }
                 };
-                if let Some(finish) = material_row(self, ui, label, salt, current, tip) {
+                let row = Row {
+                    label,
+                    salt,
+                    key,
+                    paint,
+                    basic: &STAIR_BASICS,
+                    tip,
+                };
+                if let Some(finish) = material_row(self, ui, &row, current) {
                     self.set_stair_material(&ids, key, part, &finish);
                 }
             }
@@ -319,6 +341,10 @@ impl EditorApp {
         part: StairPart,
         finish: &Finish,
     ) {
+        if let Finish::File(path) = finish {
+            // A basic tile can offer one the project hasn't got yet.
+            self.install_library_file(path);
+        }
         let color_key = match part {
             StairPart::Treads => "Color",
             StairPart::Risers => "RiserColor",

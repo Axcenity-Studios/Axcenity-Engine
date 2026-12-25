@@ -126,6 +126,7 @@ mod quantities;
 mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
+mod roof_trim_rows;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -170,6 +171,7 @@ mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
 mod plan_materials;
+mod quick_tiles;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
@@ -202,6 +204,7 @@ mod tool_panel;
 mod toolbox;
 mod tree_ops;
 mod trees;
+mod utility_line;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -626,6 +629,8 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
+    utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
@@ -1568,6 +1573,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            utility_line: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             road_kinds: road_kinds::RoadKinds::default(),
@@ -2913,6 +2919,10 @@ impl EditorApp {
             self.road_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.utility_line.take() {
+            self.utility_line_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -3263,6 +3273,8 @@ mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
+mod roof_trim_rows_tests;
+#[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
 mod plan_print_tests;
@@ -3310,6 +3322,8 @@ mod spline_content_tests;
 mod spline_tests;
 #[cfg(test)]
 mod street_kit_tests;
+#[cfg(test)]
+mod utility_line_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

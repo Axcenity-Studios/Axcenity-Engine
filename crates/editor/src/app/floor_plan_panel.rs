@@ -717,10 +717,9 @@ impl EditorApp {
                                 "This plan has an inside corner, so its slopes can't all meet in one point: it's built as a hip roof.",
                             );
                         }
-                        ui.horizontal_wrapped(|ui| {
-                            asks.roof_covering =
-                                super::roof_coverings::covering_menu(ui, roof.covering);
-                        });
+                        asks.roof_covering =
+                            super::roof_coverings::covering_menu(ui, roof.covering);
+                        self.roof_trim_rows(ui, roof);
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
@@ -730,7 +729,7 @@ impl EditorApp {
                         }
                     });
                 }
-                if input.tool == PlanTool::Select && !rooms.is_empty() {
+                if tool == PlanTool::Select && !rooms.is_empty() {
                     let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
                     options(ui, &selection_title("Room", &ids, &self.world), |ui| {
                         ui.horizontal_wrapped(|ui| {
@@ -950,49 +949,75 @@ impl EditorApp {
 }
 
 impl EditorApp {
-    /// The rooms' floor material: its name, and a Change button that opens
-    /// the material picker under it. Gives the material picked.
+    /// The rooms' Floor row: what the floor is made of, then tiles (the
+    /// project's most used floors, then a basic set) and More, which opens
+    /// the material picker under them. Gives the material picked.
     fn floor_picker(&mut self, ui: &mut egui::Ui, rooms: &[Room]) -> Option<PickedMaterial> {
+        use super::quick_tiles::{self, Clicked};
         let floor = |room: &Room| match &room.floor_variant {
             Some(path) => PickedMaterial::File(path.clone()),
             None => PickedMaterial::BuiltIn(room.floor_material),
         };
         let current = floor(&rooms[0]);
         let same = rooms.iter().all(|room| floor(room) == current);
-        let open_id = floor_picker_id();
-        let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+        let ctx = ui.ctx().clone();
+        let open = quick_tiles::is_open(&ctx, FLOOR_ROW);
         ui.horizontal(|ui| {
-            ui.label("Floor");
+            ui.label("Floor").tip("Pick what the floor is made of: one of these, or under More a built-in material, one of the project's material files, or a new one from your own pictures.");
             let name = if same {
                 current.name()
             } else {
                 "Mixed".to_owned()
             };
             ui.label(egui::RichText::new(name).strong());
-            // The button keeps to the row's right end, clear of the
-            // material's name.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = if open { "Done" } else { "Change…" };
-                if ui
-                    .selectable_label(open, button)
-                    .tip("Pick what the floor is made of: a built-in material, one of the project's material files, or a new one from your own pictures.")
-                    .clicked()
-                {
-                    open = !open;
-                }
-            });
         });
-        ui.data_mut(|d| d.insert_temp(open_id, open));
-        if !open {
-            return None;
+        let basic: Vec<String> = FLOOR_BASICS
+            .iter()
+            .filter_map(|stem| super::architectural_materials::entry(stem))
+            .map(|entry| entry.material_file())
+            .collect();
+        let files = quick_tiles::first_then(
+            quick_tiles::most_used(&self.world, "FloorMaterialVariant", quick_tiles::MOST_USED),
+            basic,
+        );
+        let mut picks: Vec<PickedMaterial> = files.into_iter().map(PickedMaterial::File).collect();
+        if same && !picks.contains(&current) {
+            picks.insert(0, current.clone());
         }
-        self.material_picker(ui, "floor plan floors", same.then_some(&current), 300.0)
+        let tiles: Vec<_> = picks
+            .into_iter()
+            .map(|pick| match pick.clone() {
+                PickedMaterial::File(path) => self.file_tile(&ctx, &path, pick),
+                PickedMaterial::BuiltIn(material) => quick_tiles::QuickTile {
+                    name: pick.name(),
+                    hover: "Built in: the floor's color tints it.".to_owned(),
+                    picture: super::material_picker::built_in_tile_picture(&ctx, material),
+                    key: pick,
+                },
+            })
+            .collect();
+        let mut picked = None;
+        match quick_tiles::tile_row(ui, &tiles, same.then_some(&current), Some(open)) {
+            Some(Clicked::Pick(pick)) => picked = Some(pick),
+            Some(Clicked::More) => quick_tiles::set_open(&ctx, FLOOR_ROW, !open),
+            None => {}
+        }
+        if open
+            && let Some(pick) =
+                self.material_picker(ui, "floor plan floors", same.then_some(&current), 300.0)
+        {
+            picked = Some(pick);
+        }
+        picked
     }
 
     /// Gives `rooms` floors of `pick`, as one undo step. A material file
     /// draws the floor white, since the file carries its colour; a built-in
     /// material keeps the floor's colour.
     pub(super) fn set_room_floors(&mut self, rooms: &[Room], pick: &PickedMaterial) {
+        if let PickedMaterial::File(path) = pick {
+            self.install_library_file(path);
+        }
         let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
             .iter()
             .map(|room| {
@@ -1046,15 +1071,23 @@ impl EditorApp {
     }
 }
 
-/// Where the panel keeps whether the floor picker is open.
-fn floor_picker_id() -> egui::Id {
-    egui::Id::new("floor plan floor picker open")
-}
+/// The Floor row's name for whether its picker is open.
+const FLOOR_ROW: &str = "floor plan floors";
 
-/// Opens the floor picker, as its Change button does.
+/// The architectural floors the Floor row offers after the most used.
+const FLOOR_BASICS: [&str; 6] = [
+    "light_oak_planks",
+    "dark_walnut_planks",
+    "herringbone_parquet",
+    "large_porcelain_tile",
+    "low_pile_carpet",
+    "polished_concrete",
+];
+
+/// Opens the floor picker, as its More tile does.
 #[cfg(test)]
 pub(super) fn open_floor_picker(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(floor_picker_id(), true));
+    super::quick_tiles::set_open(ctx, FLOOR_ROW, true);
 }
 
 /// What an undo step calls `rooms`: the room's name, or "3 Rooms".
