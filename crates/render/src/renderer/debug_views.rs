@@ -370,7 +370,7 @@ impl DebugViews {
                     depth_compare: Some(if overdraw {
                         wgpu::CompareFunction::Always
                     } else {
-                        wgpu::CompareFunction::Less
+                        super::NEARER
                     }),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -430,7 +430,7 @@ impl DebugViews {
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
                     depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    depth_compare: Some(super::NEARER),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -648,7 +648,7 @@ impl DebugViews {
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: wgpu::LoadOp::Clear(super::DEPTH_CLEAR),
                     store: wgpu::StoreOp::Discard,
                 }),
                 stencil_ops: None,
@@ -734,7 +734,7 @@ impl DebugViews {
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &targets.depth_stencil,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: wgpu::LoadOp::Clear(super::DEPTH_CLEAR),
                     store: wgpu::StoreOp::Discard,
                 }),
                 stencil_ops: None,

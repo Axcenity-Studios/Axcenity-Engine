@@ -224,6 +224,7 @@ fn draw_pane(app: &mut EditorApp, ui: &mut egui::Ui, pane: Pane) {
         Pane::Sketch => app.sketch_pane(ui),
         Pane::PhysicsDrop => app.physics_drop_pane(ui),
         Pane::Section => app.section_pane(ui),
+        Pane::LaneLines => app.lane_lines_pane(ui),
         Pane::Roads => app.road_pane(ui),
         Pane::Lines => app.lines_pane(ui),
         Pane::Quantities => app.quantities_pane(ui),

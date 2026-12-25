@@ -381,7 +381,7 @@ const FREE_STEP: f32 = 6.0;
 const GRID_STEP: f32 = 30.0;
 const RING_STEP: f32 = 8.0;
 /// How many steps Page Up or Page Down moves with Shift held.
-const RAISE_SHIFT_STEPS: f64 = 5.0;
+pub(crate) const RAISE_SHIFT_STEPS: f64 = 5.0;
 
 /// The road being drawn and where the next point would go.
 #[derive(Default)]
@@ -1052,18 +1052,16 @@ pub struct Reshaping {
     pub blocked: Option<Blocked>,
 }
 
-/// The road being reshaped fits.
-const RESHAPE_FITS: Color32 = Color32::from_rgb(90, 170, 255);
-const RESHAPE_FITS_EDGE: Color32 = Color32::from_rgba_premultiplied(50, 100, 160, 170);
-
-/// Draws `reshaping`: the strip its road will have, and why not.
+/// Draws `reshaping`: the strip its road will have, and why not, in the
+/// colours every ghost of what a tool would make shares (`ghost::FITS`
+/// and `ghost::BLOCKED`), its edges fainter.
 pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
-    let red = reshaping.blocked.is_some();
-    let (line_color, edge_color) = if red {
-        (BLOCKED_COLOR, BLOCKED_EDGE)
+    let line_color = if reshaping.blocked.is_some() {
+        super::ghost::BLOCKED
     } else {
-        (RESHAPE_FITS, RESHAPE_FITS_EDGE)
+        super::ghost::FITS
     };
+    let edge_color = line_color.gamma_multiply(0.65);
     for pair in reshaping.line.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let along = Vec2::new(b.x - a.x, b.z - a.z).normalize_or_zero();

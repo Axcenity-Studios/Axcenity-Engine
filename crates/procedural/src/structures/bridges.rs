@@ -130,7 +130,11 @@ pub(super) fn bridge(
         end,
         below,
     };
-    let kind = if kind == BridgeKind::Suspension && end - start < 40.0 {
+    // (A suspension bridge whose towers can't stand clear of the roads
+    // under it is a girder bridge, its piers moved or left out.)
+    let kind = if kind == BridgeKind::Suspension
+        && (end - start < 40.0 || suspension_towers(&span).is_none())
+    {
         BridgeKind::Girder
     } else {
         kind
@@ -292,6 +296,21 @@ fn on_road_below(span: &Span, along: f64) -> bool {
             span.below.iter().any(|road| road.reaches(p))
         })
     })
+}
+
+/// Where a suspension bridge's two towers stand along `span`: a fifth of
+/// the way in from each end, or moved off the roads under it as piers are
+/// ([`clear_of_roads`]); `None` when one can't be.
+fn suspension_towers(span: &Span) -> Option<[f64; 2]> {
+    let length = span.length();
+    match clear_of_roads(
+        span,
+        vec![span.start + length * 0.2, span.start + length * 0.8],
+    )[..]
+    {
+        [a, b] => Some([a, b]),
+        _ => None,
+    }
 }
 
 /// The longest stretch between `span`'s ends and its supports `at`.
@@ -778,8 +797,9 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
             piece("BridgeGirders", body, Material::Concrete, PIER_CONCRETE),
         );
     }
-    let length = span.length();
-    let towers = [span.start + length * 0.2, span.start + length * 0.8];
+    let Some(towers) = suspension_towers(span) else {
+        return;
+    };
     let main = towers[1] - towers[0];
     let height = (main / 7.0).clamp(20.0, 160.0);
     let xs = [r + 2.8, -(l + 2.8)];

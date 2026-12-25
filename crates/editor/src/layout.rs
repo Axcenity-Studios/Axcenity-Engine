@@ -107,6 +107,9 @@ pub enum Pane {
     PhysicsDrop,
     /// The Section's settings as a tab (`app/sections.rs`). A tool menu.
     Section,
+    /// The picked lane lines' settings as a tab (`app/lane_lines.rs`). A
+    /// tool menu.
+    LaneLines,
     /// The Roads panel (`app/road_panel.rs`): the kinds of road to draw,
     /// as pictures, and the next road's options. Starts closed; the Draw
     /// Road tool opens it.
@@ -302,6 +305,7 @@ impl Pane {
         Pane::Sketch,
         Pane::PhysicsDrop,
         Pane::Section,
+        Pane::LaneLines,
         Pane::Roads,
         Pane::Lines,
         Pane::Quantities,
@@ -330,6 +334,7 @@ impl Pane {
         Pane::FloorPlan,
         Pane::PhysicsDrop,
         Pane::Section,
+        Pane::LaneLines,
     ];
 
     /// One of [`Self::TOOL_MENUS`].
@@ -365,6 +370,7 @@ impl Pane {
             Pane::Sketch => tr("Sketch"),
             Pane::PhysicsDrop => tr("Physics Drop"),
             Pane::Section => tr("Section"),
+            Pane::LaneLines => tr("Lane Lines"),
             Pane::Roads => tr("Roads"),
             Pane::Lines => tr("Lines"),
             Pane::Quantities => tr("Quantities"),
@@ -417,6 +423,7 @@ impl Pane {
             Pane::Sketch => icons::PENCIL_RULER,
             Pane::PhysicsDrop => icons::ARROW_LINE_DOWN,
             Pane::Section => icons::SCISSORS,
+            Pane::LaneLines => icons::ROAD_HORIZON,
             Pane::Roads => icons::PATH,
             Pane::Lines => icons::TRAIN,
             Pane::Quantities => icons::CALCULATOR,
@@ -745,6 +752,7 @@ impl Layout {
             | Pane::Sketch
             | Pane::PhysicsDrop
             | Pane::Section
+            | Pane::LaneLines
             | Pane::Roads
             | Pane::Lines
             | Pane::Quantities
@@ -795,6 +803,7 @@ impl Layout {
                 | Pane::Sketch
                 | Pane::PhysicsDrop
                 | Pane::Section
+                | Pane::LaneLines
                 | Pane::Roads
                 | Pane::Lines
                 | Pane::Quantities
@@ -1268,6 +1277,7 @@ mod tests {
                     | Pane::Sketch
                     | Pane::PhysicsDrop
                     | Pane::Section
+                    | Pane::LaneLines
                     | Pane::Roads
                     | Pane::Lines
                     | Pane::Quantities

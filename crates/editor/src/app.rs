@@ -1110,6 +1110,7 @@ impl DockViewer<'_> {
             Pane::Sketch => self.app.sketch_pane(ui),
             Pane::PhysicsDrop => self.app.physics_drop_pane(ui),
             Pane::Section => self.app.section_pane(ui),
+            Pane::LaneLines => self.app.lane_lines_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
             Pane::Lines => self.app.lines_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
@@ -3098,6 +3099,7 @@ impl EditorApp {
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
+            self.lane_lines_panel(ctx, rect);
             self.copy_array_label(ctx, rect);
         }
 
