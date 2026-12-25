@@ -3,7 +3,7 @@
 //! slope is as high as it is far in from its own wall, and the slopes
 //! cover the whole outline once.
 
-use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
+use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::Vec2;
 
 use crate::floor_plan::{Slope, gable_ends, slopes};
@@ -302,12 +302,18 @@ fn a_gable_roof_runs_on_past_its_ends_as_far_as_its_eaves() {
     let pitch = 30f32.to_radians();
     let expected = 0.5 * 23.0 * 23.0 / pitch.cos() - 2.0 * 0.5 * 0.5 * 0.5 * pitch.tan() * 23.0;
     assert!((roof - expected).abs() < 0.5, "{roof} of {expected}");
-    // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20).
-    for (_, center, ..) in named("Gable") {
-        assert!(
-            center.z.abs() < 0.01 || (center.z - 20.0).abs() < 0.01,
-            "{center}"
-        );
+    // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20),
+    // in two halves a wall's quarter out and in from its middle: the
+    // outside finish outside, the room's inside.
+    for (name, out) in [("Gable", 0.25), ("GableInside", -0.25)] {
+        let halves = named(name);
+        assert!(!halves.is_empty(), "{name}");
+        for (_, center, ..) in halves {
+            assert!(
+                (center.z + out).abs() < 0.01 || (center.z - 20.0 - out).abs() < 0.01,
+                "{name} {center}"
+            );
+        }
     }
 }
 
@@ -969,6 +975,74 @@ fn a_gable_takes_the_finish_of_the_wall_under_it() {
         };
         assert_eq!(*material, finishes[under].1, "{block:?}");
     }
+}
+
+/// A gable half's material, colour and material file.
+type Half = (axcenity_core::Material, Color3, Option<String>);
+
+#[test]
+fn a_gables_inside_face_looks_like_the_room_under_it_not_the_siding() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let gable = roof(&mut world, plan, "Gable");
+    let finish = |item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: "PlanWallFinish".to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    world
+        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .unwrap();
+    // (material, colour, material file) of each half.
+    let halves = |world: &World, name: &str| -> Vec<_> {
+        let read = crate::floor_plan::Plan::of(world, plan).unwrap();
+        let layout = crate::floor_plan::Layout::of(&read);
+        let made = read.roofs.iter().find(|r| r.id == gable).unwrap();
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .into_iter()
+            .filter(|b| b.name == name)
+            .map(|b| match b.look {
+                crate::building::Look::Part {
+                    material,
+                    color,
+                    variant,
+                    ..
+                } => (material, color, variant),
+                other => panic!("a gable is a part: {other:?}"),
+            })
+            .collect()
+    };
+    let all =
+        |made: &[Half], want: &dyn Fn(&Half) -> bool| !made.is_empty() && made.iter().all(want);
+    // No room: the wall's own material inside, brick outside.
+    let brick = |h: &Half| h.0 == axcenity_core::Material::Brick;
+    assert!(all(&halves(&world, "Gable"), &brick));
+    let plain = |h: &Half| h.0 == axcenity_core::Material::Plastic && h.2.is_none();
+    assert!(all(&halves(&world, "GableInside"), &plain));
+    // A room painted: its paint, on the wall's material.
+    let room = crate::floor_plan_tests::room(&mut world, plan, (10.0, 10.0));
+    let blue = Color3::new(0.2, 0.4, 0.6);
+    world
+        .set_property(room, "PaintWalls", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(room, "WallPaint", Value::Color3(blue))
+        .unwrap();
+    let painted = |h: &Half| h.0 == axcenity_core::Material::Plastic && h.1 == blue;
+    assert!(all(&halves(&world, "GableInside"), &painted));
+    // A room finished in drywall: the drywall, still brick outside.
+    world
+        .set_property(room, "WallFinish", finish("Drywall"))
+        .unwrap();
+    let drywall = |h: &Half| {
+        h.2.as_deref()
+            .is_some_and(|file| file.contains("drywall") || file.contains("Drywall"))
+    };
+    let inside = halves(&world, "GableInside");
+    assert!(all(&inside, &drywall), "{inside:?}");
+    assert!(all(&halves(&world, "Gable"), &brick));
 }
 
 #[test]
