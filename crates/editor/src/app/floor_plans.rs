@@ -310,6 +310,7 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            PlanAction::AddFence { plan, start, end } => self.add_plan_fence(plan, start, end),
             PlanAction::SetPoints {
                 walls,
                 others,
@@ -331,6 +332,8 @@ impl EditorApp {
                 };
                 let label = if all(ClassName::PlanRailing) {
                     "Move Railing Point"
+                } else if all(ClassName::PlanFence) {
+                    "Move Fence Point"
                 } else if all(ClassName::PlanRamp) {
                     "Move Ramp Point"
                 } else if all(ClassName::PlanColumn) {
@@ -443,6 +446,45 @@ impl EditorApp {
         }
     }
 
+    /// A fence from `start` to `end` on `plan`, as one step: built as the
+    /// fence ending at `start` is (its style, height, slope and look, but
+    /// not its gate), so a run of fences drawn click to click is one kind.
+    fn add_plan_fence(&mut self, plan: InstanceId, start: Vec2, end: Vec2) {
+        let Some(drawn) = Plan::of(&self.world, plan) else {
+            return;
+        };
+        let name = tree::unique_name(&self.world, plan, "Fence");
+        let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+        let mut properties = vec![("Start", point(start)), ("End", point(end))];
+        let before = drawn
+            .fences
+            .iter()
+            .find(|f| f.end.distance(start) <= axcenity_procedural::floor_plan::JOIN)
+            .map(|f| f.id);
+        if let Some(before) = before {
+            for property in [
+                "Style",
+                "Height",
+                "Slope",
+                "Material",
+                "MaterialVariant",
+                "Color",
+            ] {
+                if let Some(value) = self
+                    .world
+                    .get(before)
+                    .and_then(|i| i.property(property))
+                    .cloned()
+                {
+                    properties.push((property, value));
+                }
+            }
+        }
+        let fence = self.new_plan_item(ClassName::PlanFence, &name, properties);
+        self.place_in_plan(plan, vec![fence], format!("Add {name}"));
+        self.select_from_viewport(Some(fence));
+    }
+
     /// A ramp from `start` up to `end` on `plan`, as one step: carrying
     /// on from a ramp ending at `start` (shaped as that one is), else on
     /// the ground there; climbing what fits, but stopping level with the
@@ -470,6 +512,7 @@ impl EditorApp {
                     "LandingLength",
                     "Railing",
                     "RailingHeight",
+                    "RailingStyle",
                     "Material",
                     "MaterialVariant",
                     "Color",
@@ -1555,7 +1598,7 @@ enum ArchitectureButton {
 }
 
 impl ArchitectureButton {
-    const ALL: [ArchitectureButton; 12] = [
+    const ALL: [ArchitectureButton; 13] = [
         ArchitectureButton::Tool(PlanTool::Wall),
         ArchitectureButton::Tool(PlanTool::Room),
         ArchitectureButton::Tool(PlanTool::Door),
@@ -1564,6 +1607,7 @@ impl ArchitectureButton {
         ArchitectureButton::Roof,
         ArchitectureButton::Tool(PlanTool::Ramp),
         ArchitectureButton::Tool(PlanTool::Railing),
+        ArchitectureButton::Tool(PlanTool::Fence),
         ArchitectureButton::Tool(PlanTool::Column),
         ArchitectureButton::Tool(PlanTool::Beam),
         ArchitectureButton::Tool(PlanTool::Porch),

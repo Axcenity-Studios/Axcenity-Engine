@@ -238,11 +238,12 @@ fn dragging(dragged: Dragged) -> &'static str {
 
 fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
     match tool {
-        PlanTool::Wall | PlanTool::Railing if drawing => tr(
+        PlanTool::Wall | PlanTool::Railing | PlanTool::Fence if drawing => tr(
             "Click the next corner, or type a length and press Enter. Enter, Escape or a double-click stops. Shift: free angles.",
         ),
         PlanTool::Wall => tr("Click where the first wall starts."),
         PlanTool::Railing => tr("Click where the railing starts."),
+        PlanTool::Fence => tr("Click where the fence starts."),
         PlanTool::Select => tr(
             "Drag a corner, a wall or an opening to move it, or click one to change it in Properties.",
         ),
@@ -312,9 +313,8 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
         Tool::Material => {
             tr("Pick a material, then click a surface to apply it. Alt+click picks one up.")
         }
-        Tool::Lighting if none => tr("Click a part to give it a light."),
         Tool::Lighting => {
-            tr("Add a PointLight, SpotLight or RectLight to the selected parts in the panel.")
+            tr("Click where the light should go, then drag its handles. Escape puts the tool down.")
         }
         Tool::Angular if none => tr("Click a part to place copies of it round a bend."),
         Tool::Angular => {

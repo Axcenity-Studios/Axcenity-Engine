@@ -1,0 +1,90 @@
+{
+  "de": {
+    "A road's own points, the middle between two, and where roads cross.": "Die eigenen Punkte einer Straße, die Mitte zwischen zweien und wo sich Straßen kreuzen.",
+    "Beside road": "Neben der Straße",
+    "Junction": "Kreuzung",
+    "Middle": "Mitte",
+    "On road": "Auf der Straße",
+    "Road points": "Straßenpunkte"
+  },
+  "es": {
+    "A road's own points, the middle between two, and where roads cross.": "Los puntos propios de una carretera, el centro entre dos y donde se cruzan las carreteras.",
+    "Beside road": "Junto a la carretera",
+    "Junction": "Cruce",
+    "Middle": "Centro",
+    "On road": "En la carretera",
+    "Road points": "Puntos de carretera"
+  },
+  "fr": {
+    "A road's own points, the middle between two, and where roads cross.": "Les points d'une route, le milieu entre deux, et là où les routes se croisent.",
+    "Beside road": "Le long de la route",
+    "Junction": "Carrefour",
+    "Middle": "Milieu",
+    "On road": "Sur la route",
+    "Road points": "Points de route"
+  },
+  "it": {
+    "A road's own points, the middle between two, and where roads cross.": "I punti di una strada, la metà tra due e dove le strade si incrociano.",
+    "Beside road": "Accanto alla strada",
+    "Junction": "Incrocio",
+    "Middle": "Metà",
+    "On road": "Sulla strada",
+    "Road points": "Punti della strada"
+  },
+  "ja": {
+    "A road's own points, the middle between two, and where roads cross.": "道路自身のポイント、2点の中点、道路が交差する場所。",
+    "Beside road": "道路に平行",
+    "Junction": "交差点",
+    "Middle": "中点",
+    "On road": "道路上",
+    "Road points": "道路のポイント"
+  },
+  "ko": {
+    "A road's own points, the middle between two, and where roads cross.": "도로의 점, 두 점 사이의 중간, 도로가 교차하는 곳.",
+    "Beside road": "도로 옆",
+    "Junction": "교차로",
+    "Middle": "중간",
+    "On road": "도로 위",
+    "Road points": "도로 점"
+  },
+  "pl": {
+    "A road's own points, the middle between two, and where roads cross.": "Punkty drogi, środek między dwoma i miejsca, gdzie drogi się krzyżują.",
+    "Beside road": "Obok drogi",
+    "Junction": "Skrzyżowanie",
+    "Middle": "Środek",
+    "On road": "Na drodze",
+    "Road points": "Punkty drogi"
+  },
+  "pt-BR": {
+    "A road's own points, the middle between two, and where roads cross.": "Os pontos de uma estrada, o meio entre dois e onde as estradas se cruzam.",
+    "Beside road": "Ao lado da estrada",
+    "Junction": "Cruzamento",
+    "Middle": "Meio",
+    "On road": "Na estrada",
+    "Road points": "Pontos da estrada"
+  },
+  "ru": {
+    "A road's own points, the middle between two, and where roads cross.": "Точки самой дороги, середина между двумя и места пересечения дорог.",
+    "Beside road": "Вдоль дороги",
+    "Junction": "Перекрёсток",
+    "Middle": "Середина",
+    "On road": "На дороге",
+    "Road points": "Точки дороги"
+  },
+  "tr": {
+    "A road's own points, the middle between two, and where roads cross.": "Bir yolun kendi noktaları, iki nokta arasının ortası ve yolların kesiştiği yerler.",
+    "Beside road": "Yolun yanında",
+    "Junction": "Kavşak",
+    "Middle": "Orta",
+    "On road": "Yolda",
+    "Road points": "Yol noktaları"
+  },
+  "zh-Hans": {
+    "A road's own points, the middle between two, and where roads cross.": "道路自身的点、两点之间的中点，以及道路交叉处。",
+    "Beside road": "沿道路",
+    "Junction": "路口",
+    "Middle": "中点",
+    "On road": "在道路上",
+    "Road points": "道路点"
+  }
+}

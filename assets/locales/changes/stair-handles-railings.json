@@ -1,46 +1,35 @@
 {
   "de": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Klicke auf die nächste Wendung oder gib eine Länge ein und drücke die Eingabetaste. Rücktaste nimmt ein Stück zurück; Eingabe, Escape oder ein Doppelklick beendet.",
-    "Railing style": "Geländerstil"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Klicke auf die nächste Wendung oder gib eine Länge ein und drücke die Eingabetaste. Rücktaste nimmt ein Stück zurück; Eingabe, Escape oder ein Doppelklick beendet."
   },
   "es": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Haz clic en el siguiente giro o escribe una longitud y pulsa Intro. Retroceso deshace un tramo; Intro, Escape o un doble clic termina.",
-    "Railing style": "Estilo de barandilla"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Haz clic en el siguiente giro o escribe una longitud y pulsa Intro. Retroceso deshace un tramo; Intro, Escape o un doble clic termina."
   },
   "fr": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Cliquez sur le virage suivant, ou tapez une longueur et appuyez sur Entrée. Retour arrière retire un tronçon ; Entrée, Échap ou un double-clic arrête.",
-    "Railing style": "Style de garde-corps"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Cliquez sur le virage suivant, ou tapez une longueur et appuyez sur Entrée. Retour arrière retire un tronçon ; Entrée, Échap ou un double-clic arrête."
   },
   "it": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Fai clic sulla svolta successiva, oppure digita una lunghezza e premi Invio. Backspace toglie un tratto; Invio, Esc o un doppio clic termina.",
-    "Railing style": "Stile della ringhiera"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Fai clic sulla svolta successiva, oppure digita una lunghezza e premi Invio. Backspace toglie un tratto; Invio, Esc o un doppio clic termina."
   },
   "ja": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "次の曲がり角をクリックするか、長さを入力して Enter を押します。Backspace で区間を戻し、Enter、Escape またはダブルクリックで終了します。",
-    "Railing style": "手すりのスタイル"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "次の曲がり角をクリックするか、長さを入力して Enter を押します。Backspace で区間を戻し、Enter、Escape またはダブルクリックで終了します。"
   },
   "ko": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "다음 꺾이는 곳을 클릭하거나 길이를 입력하고 Enter를 누르세요. Backspace는 구간을 되돌리고, Enter, Escape 또는 더블클릭으로 끝냅니다.",
-    "Railing style": "난간 스타일"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "다음 꺾이는 곳을 클릭하거나 길이를 입력하고 Enter를 누르세요. Backspace는 구간을 되돌리고, Enter, Escape 또는 더블클릭으로 끝냅니다."
   },
   "pl": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Kliknij następny zakręt albo wpisz długość i naciśnij Enter. Backspace cofa odcinek; Enter, Escape lub dwuklik kończy.",
-    "Railing style": "Styl balustrady"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Kliknij następny zakręt albo wpisz długość i naciśnij Enter. Backspace cofa odcinek; Enter, Escape lub dwuklik kończy."
   },
   "pt-BR": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Clique na próxima curva ou digite um comprimento e pressione Enter. Backspace desfaz um trecho; Enter, Escape ou um clique duplo termina.",
-    "Railing style": "Estilo do corrimão"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Clique na próxima curva ou digite um comprimento e pressione Enter. Backspace desfaz um trecho; Enter, Escape ou um clique duplo termina."
   },
   "ru": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Щёлкните следующий поворот или введите длину и нажмите Enter. Backspace убирает участок; Enter, Escape или двойной щелчок завершает.",
-    "Railing style": "Стиль перил"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Щёлкните следующий поворот или введите длину и нажмите Enter. Backspace убирает участок; Enter, Escape или двойной щелчок завершает."
   },
   "tr": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Sonraki dönüşe tıklayın ya da bir uzunluk yazıp Enter'a basın. Geri tuşu bir parçayı geri alır; Enter, Escape veya çift tıklama bitirir.",
-    "Railing style": "Korkuluk stili"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "Sonraki dönüşe tıklayın ya da bir uzunluk yazıp Enter'a basın. Geri tuşu bir parçayı geri alır; Enter, Escape veya çift tıklama bitirir."
   },
   "zh-Hans": {
-    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "点击下一个转弯处，或输入长度并按 Enter。Backspace 撤回一段；Enter、Escape 或双击结束。",
-    "Railing style": "栏杆样式"
+    "Click the next turn, or type a length and press Enter. Backspace takes back a piece; Enter, Escape or a double-click stops.": "点击下一个转弯处，或输入长度并按 Enter。Backspace 撤回一段；Enter、Escape 或双击结束。"
   }
 }
