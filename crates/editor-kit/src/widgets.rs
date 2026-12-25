@@ -1209,6 +1209,9 @@ pub struct ToolWindow {
     title: String,
     sizing: Sizing,
     min_width: Option<f32>,
+    /// Where it first opens, by which of its corners or edges, instead
+    /// of the screen's middle.
+    placed: Option<(egui::Align2, egui::Pos2)>,
 }
 
 /// A tool window titled `title` with `icon` in front. Its id comes from the
@@ -1219,6 +1222,7 @@ pub fn tool_window(icon: &str, title: &str) -> ToolWindow {
         title: theme::with_icon(icon, title),
         sizing: Sizing::Resizable(vec2(420.0, 0.0)),
         min_width: None,
+        placed: None,
     }
 }
 
@@ -1249,6 +1253,13 @@ impl ToolWindow {
 
     pub fn min_width(mut self, width: f32) -> Self {
         self.min_width = Some(width);
+        self
+    }
+
+    /// Opens the first time with its `pivot` (a corner or edge) at `at`,
+    /// for a window that mustn't cover the middle of the screen.
+    pub fn placed(mut self, pivot: egui::Align2, at: egui::Pos2) -> Self {
+        self.placed = Some((pivot, at));
         self
     }
 
@@ -1284,8 +1295,8 @@ impl ToolWindow {
             .open(open)
             .collapsible(false)
             .constrain(true)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(screen.center());
+            .pivot(self.placed.map_or(egui::Align2::CENTER_CENTER, |(pivot, _)| pivot))
+            .default_pos(self.placed.map_or(screen.center(), |(_, at)| at));
         window = match self.sizing {
             Sizing::Resizable(size) => {
                 let size = clamp(size);

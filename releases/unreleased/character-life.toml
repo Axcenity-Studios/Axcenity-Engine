@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Characters that look alive: blinks, glances, breathing and natural expression changes"
+details = "A FaceControls' new Liveliness setting makes a character look alive by itself: blinks that vary, a face that is never quite still, glances away from what it looks at and back, the head following the eyes and breathing. Expressions now come in with the brows and eyes a moment ahead of the mouth, as real faces do. Character Studio's character is alive by default: it looks at you and the pointer and reacts to new clothes, hair and body changes, and the new Life menu under the viewport turns it down or holds it still for posing and pictures."
+features = ["animation.facial", "gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

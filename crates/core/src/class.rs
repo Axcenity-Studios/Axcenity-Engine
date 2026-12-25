@@ -3643,6 +3643,19 @@ impl ClassName {
                 // Units its HeightMap's darkest sits below its lightest, seen
                 // as depth (parallax occlusion mapping); 0 keeps it flat.
                 ("ParallaxDepth", Value::Number(0.0)),
+                // Wind ripples drawn over its maps (sand, snow, a beach): 0
+                // to 1 how deep (0 none); RippleScale units from crest to
+                // crest; RippleDirection the degrees the wind blew toward
+                // (0 +X, 90 +Z), which the Workspace's GlobalWind takes over
+                // while it blows unless RippleFollowWind is off; 0 to 1 how
+                // broken up, bent and forking; none steeper than
+                // RippleMaxSlope degrees.
+                ("RippleStrength", Value::Number(0.0)),
+                ("RippleScale", Value::Number(0.4)),
+                ("RippleDirection", Value::Number(0.0)),
+                ("RippleFollowWind", Value::Bool(true)),
+                ("RippleBreakup", Value::Number(0.5)),
+                ("RippleMaxSlope", Value::Number(28.0)),
                 // The automatic rule: where this layer covers the layers
                 // before it. Heights are units above the terrain's bottom,
                 // slopes degrees from flat. The fades soften each edge.
@@ -3696,6 +3709,10 @@ impl ClassName {
                 // Units round what the rules before it placed that it
                 // keeps within (pebbles round a tuft); 0 for anywhere.
                 ("GatherRadius", Value::Number(0.0)),
+                // The rule above it (by name) AvoidRadius keeps clear of and
+                // GatherRadius gathers round; empty for every rule above it.
+                ("AvoidRule", Value::String(String::new())),
+                ("GatherRule", Value::String(String::new())),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
                 // Whether it floats: it places only on water (the
@@ -3750,6 +3767,12 @@ impl ClassName {
                 // 0 to 1: breaks its edges up with noise NoiseScale units across.
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
+                // A second TerrainLayer (by name) laid in patches over
+                // PatchAmount (0 to 1) of its automatic ground, each about
+                // PatchScale units across. Empty or 0: none.
+                ("PatchLayer", Value::String(String::new())),
+                ("PatchAmount", Value::Number(0.0)),
+                ("PatchScale", Value::Number(10.0)),
             ],
             ClassName::GrassLayer => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3914,6 +3937,12 @@ impl ClassName {
                 ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
                 ("BikeLaneGreen", Value::Bool(false)),
                 ("BikeLaneJunctions", Value::Bool(true)),
+                // What stands in a Buffered lane's buffer: None,
+                // FlexPosts, Armadillos or CurbBlocks.
+                (
+                    "BikeLaneSeparator",
+                    enum_item("TerrainPathBikeSeparator", "None"),
+                ),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
@@ -4123,6 +4152,11 @@ impl ClassName {
                     "InsideFinishColor",
                     Value::Color3(Color3::new(1.0, 1.0, 1.0)),
                 ),
+                // Architectural materials: a material file the trims round
+                // its openings and rooms (frames, casings, sills,
+                // baseboards and crown) are drawn with, as pictured, its
+                // grain along each piece. "" for TrimColor's paint.
+                ("TrimMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -4220,6 +4254,10 @@ impl ClassName {
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
                 ("ShapePoints", Value::String(String::new())),
+                // Architectural materials: a material file a door's leaves
+                // are drawn with, as pictured, its grain up the leaf. ""
+                // for LeafColor's paint.
+                ("LeafMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space
@@ -5035,6 +5073,20 @@ impl ClassName {
                     // Small idle movements (eye darts, brow drift), 0 (none)
                     // to 1.
                     ("IdleMotion", Value::Number(0.5)),
+                    // How alive the face and body look by themselves (0:
+                    // none, the default; 1: fully): varied blinks, the
+                    // mouth and lids never quite still, and its three
+                    // shares (0 to 1): glances away from what the eyes look
+                    // at, the head following the eyes and drifting, and
+                    // breathing with the upper body's sway.
+                    ("Liveliness", Value::Number(0.0)),
+                    ("GlanceAway", Value::Number(1.0)),
+                    ("HeadMotion", Value::Number(1.0)),
+                    ("Breathing", Value::Number(1.0)),
+                    // The share of an expression's transition the mouth
+                    // trails the brows and eyes by (0 to 0.5; 0: all
+                    // together).
+                    ("ExpressionStagger", Value::Number(0.25)),
                     // Lip sync (F5): the viseme map (a name or
                     // `*.visemes.json` path; empty: the built-in one), the
                     // seconds each viseme takes to blend in and out, and
@@ -5042,6 +5094,12 @@ impl ClassName {
                     ("VisemeMap", Value::String(String::new())),
                     ("LipSyncSmoothing", Value::Number(0.06)),
                     ("LipSyncAnticipation", Value::Number(0.04)),
+                    // Speech: how mouth shapes run together (Natural or
+                    // Simple, the cross-fade lip syncs had before), and how
+                    // much the brows and head mark a line's stressed words
+                    // (0 none, 1 normal, 2 strong).
+                    ("LipSyncStyle", Value::String("Natural".to_owned())),
+                    ("SpeechExpressiveness", Value::Number(1.0)),
                     // Blinking, gaze and idle motion together (F7): off,
                     // the face shows only what's set and played on it.
                     ("ProceduralEnabled", Value::Bool(true)),

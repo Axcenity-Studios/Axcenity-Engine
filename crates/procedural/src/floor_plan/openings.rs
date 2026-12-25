@@ -479,7 +479,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         x: d,
         z: n,
     };
-    let trim = part(Material::Wood, plan.settings.trim_color, 0.0);
+    let trim = super::trim_look(&plan.settings, Material::Wood);
     let (glass_material, tint, see_through) = opening.glass.look();
     let glass = part(glass_material, tint, see_through);
     let door = opening.kind == OpeningKind::Door;
@@ -633,7 +633,12 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             shutters::shutter_blocks(&mut out, opening, &hole, wall, side);
         }
         OpeningKind::Door => {
-            let look = part(Material::Wood, opening.leaf_color, 0.0);
+            let look = match &opening.leaf_variant {
+                Some(path) => {
+                    part(Material::Wood, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path))
+                }
+                None => part(Material::Wood, opening.leaf_color, 0.0),
+            };
             let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
             let leaves = opening.leaves.min(2);
             if leaves > 0 || opening.operation == DoorOperation::RollUp {
@@ -1300,7 +1305,7 @@ fn boxed_casing(
 
 /// `look` with its texture turned a quarter, so wood's grain runs along a
 /// piece lying across (a rail, a head, a sill) instead of up.
-fn across_grain(look: &Look) -> Look {
+pub(super) fn across_grain(look: &Look) -> Look {
     let mut look = look.clone();
     if let Look::Part { place, .. } = &mut look {
         *place = Some(crate::building::TexturePlace {
