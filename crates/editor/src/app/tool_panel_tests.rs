@@ -49,6 +49,14 @@ const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
         "the box a light handle's value is typed into, at the handle",
     ),
     (
+        "viewport/segment_bar.rs",
+        1,
+        // Three buttons (Curve, Straight, Break segment) for the road
+        // stretches just clicked: it sits under the last one so the choice
+        // is next to what it changes, and goes when they're let go.
+        "the road segment bar, under the picked stretch",
+    ),
+    (
         "viewport/legend.rs",
         1,
         "the view mode's legend in a corner",
