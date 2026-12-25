@@ -780,6 +780,12 @@ fn backfill(
                             if !(on_outline(p) && on_outline(q) && on_outline((p + q) / 2.0)) {
                                 continue;
                             }
+                            // (only past the headwall's face: never across
+                            // the mouth)
+                            let middle = (p + q) / 2.0 - at;
+                            if middle.dot(way) < HEADWALL {
+                                continue;
+                            }
                             let (p, q) = (lifted[k], lifted[(k + 1) % part.len()]);
                             let low =
                                 |v: DVec3| DVec3::new(v.x, v.y.min(at.y) - BACKFILL_THICK, v.z);
