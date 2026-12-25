@@ -27,6 +27,7 @@ use crate::street_kit;
 mod cables;
 mod cushions;
 mod gantries;
+mod gantry_signs;
 mod guardrails;
 mod jersey;
 mod lights;
@@ -34,6 +35,7 @@ mod mileposts;
 mod water;
 pub use cushions::Cushions;
 pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
+pub use gantry_signs::{DEFAULT_MESSAGE as DEFAULT_GANTRY_MESSAGE, board_lines};
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub use mileposts::Mileposts;
 pub(crate) use mileposts::dress;
@@ -211,6 +213,12 @@ pub struct PropSettings {
     pub gantries: Gantries,
     pub gantry_spacing: f64,
     pub gantry_catwalk: bool,
+    /// Whether each gantry carries a lane control signal over each lane,
+    /// and a message board over each way's lanes showing `gantry_message`
+    /// ([`gantry_signs`]).
+    pub gantry_lane_signals: bool,
+    pub gantry_message_board: bool,
+    pub gantry_message: String,
     pub walls: bool,
     /// Utility poles beside the road, strung with their lines
     /// ([`street_kit`](crate::street_kit)), on which sides and how far
@@ -318,6 +326,13 @@ impl PropSettings {
                 .unwrap_or(400.0)
                 .clamp(60.0, 5000.0),
             gantry_catwalk: on("GantryCatwalk"),
+            gantry_lane_signals: on("GantryLaneSignals"),
+            gantry_message_board: on("GantryMessageBoard"),
+            gantry_message: instance
+                .property("GantryMessage")
+                .and_then(Value::as_str)
+                .unwrap_or(gantry_signs::DEFAULT_MESSAGE)
+                .to_owned(),
             walls: on("RetainingWalls"),
             poles: match item("UtilityPoles") {
                 "Wood" => Poles::Wood,
@@ -871,6 +886,7 @@ pub(crate) fn pieces(
         light_pieces(props, light, &mut out)?;
     }
     gantries::pieces(path, props, line, ring, cuts, &mut out);
+    gantry_signs::pieces(path, props, line, ring, cuts, &mut out);
     let mut gaps = props.light_gaps.clone();
     gaps.extend(gantry_gaps(props, length, cuts));
     delineators::delineators(

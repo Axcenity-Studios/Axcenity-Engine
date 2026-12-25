@@ -4031,6 +4031,16 @@ impl ClassName {
                 ("Gantries", enum_item("TerrainPathGantries", "None")),
                 ("GantrySpacing", Value::Number(400.0)),
                 ("GantryCatwalk", Value::Bool(false)),
+                // With GantryLaneSignals, a lane control signal hangs over
+                // each lane from each gantry; with GantryMessageBoard, a
+                // message board over each way's lanes shows GantryMessage
+                // ("/" starts a new line).
+                ("GantryLaneSignals", Value::Bool(false)),
+                ("GantryMessageBoard", Value::Bool(false)),
+                (
+                    "GantryMessage",
+                    Value::String("ROAD WORK AHEAD/EXPECT DELAYS".into()),
+                ),
                 // Mileposts (None, Miles or Tenths) along its right edge,
                 // counting from MilepostStart miles at its line's start.
                 ("Mileposts", enum_item("TerrainPathMileposts", "None")),
