@@ -398,6 +398,24 @@ TerrainPath.UtilityPoleSpacing: number
 
 Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
 
+#### UtilityPolesSeparate
+
+```luau
+TerrainPath.UtilityPolesSeparate: boolean
+```
+
+#### UtilityPolesOtherSide
+
+```luau
+TerrainPath.UtilityPolesOtherSide: boolean
+```
+
+#### PlacedPoles
+
+```luau
+TerrainPath.PlacedPoles: string
+```
+
 #### Barrier
 
 ```luau
