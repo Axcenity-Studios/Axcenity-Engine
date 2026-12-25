@@ -198,8 +198,12 @@ LID_TURN = 13.0
 LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: How far the upper lid turns up round the eyeball's middle at 1, on top
 #: of MakeHuman's wide-open eye, and its reach (as `LID_NEAR`, `LID_FAR`).
+#: The fade's middle is the lid crease's reach (about 24 mm, `eyes.py`
+#: `lid_crease`), so the skin folds on the crease drawn in the normal map:
+#: from 14.5 to 30 mm it folded 2 mm below it, two lines over the
+#: wide-open eyes in the engine's sidelight (2026-12-25 capture).
 UPPER_TURN = 26.0
-UPPER_NEAR, UPPER_FAR = 0.0145, 0.03
+UPPER_NEAR, UPPER_FAR = 0.0175, 0.031
 #: The share of `UPPER_TURN` kept toward the eye's corners: all of it to
 #: (`UPPER_ACROSS` - 1) x 12 mm either side of the ball's middle, none
 #: past `UPPER_ACROSS` x 12 mm.

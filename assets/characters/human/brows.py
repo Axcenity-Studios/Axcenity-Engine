@@ -62,7 +62,7 @@ from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_brows"
-VERSION = 4
+VERSION = 5
 #: The brows' alpha cut-off: where the painting's faint hairs still count
 #: (0.35 with `eyebrow008`, whose hairs are fainter).
 CUTOFF = 0.5
@@ -175,6 +175,44 @@ def skin_under(body, normals, triangles, points):
     normal = np.repeat(normal, SAMPLES, axis=0)
     _, nearest = cKDTree(drawn).query(points)
     return ((points - drawn[nearest]) * normal[nearest]).sum(axis=1), normal[nearest]
+
+
+def seated_shapes(model, body, normals, triangles, seated):
+    """Version 5: each of the brows' identity shapes the body has too,
+    with each card corner pushed out along the skin's normal where the
+    shaped skin comes nearer than `SEAT` to the shaped card (none pulled
+    in). The cards carry the body's shapes by their MakeHuman binding,
+    which doesn't follow the skin seated here: on the feminine frame the
+    skin stood in front of both brows' inner ends at rest, pale patches
+    over the hair (2026-12-25 engine capture, Disgusted). How many shapes
+    it changed."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Brows")
+    primitive = mesh["primitives"][0]
+    names = (mesh.get("extras") or {}).get("targetNames") or []
+    body_mesh = next(m for m in model.json["meshes"] if m.get("name") == "Body")
+    body_names = (body_mesh.get("extras") or {}).get("targetNames") or []
+    body_targets = dict(zip(body_names, body_mesh["primitives"][0]["targets"]))
+    low, high = seated.min(axis=0) - 0.02, seated.max(axis=0) + 0.02
+    near = np.all((body > low) & (body < high), axis=1)
+    writer = Writer(model)
+    changed = 0
+    for name, target in zip(names, primitive["targets"]):
+        if name not in body_targets:
+            continue
+        skin_moves = read(model, body_targets[name]["POSITION"]).astype(np.float64)
+        if np.abs(skin_moves[near]).max(initial=0.0) < 1e-5:
+            continue
+        moves = read(model, target["POSITION"]).astype(np.float64)
+        off, normal = skin_under(body + skin_moves, normals, triangles, seated + moves)
+        push = np.maximum(SEAT - off, 0.0)
+        if push.max() < 1e-5:
+            continue
+        if name == "Frame_Feminine":
+            print(f"Brows: {name} pushed out up to {push.max() * 1000:.2f} mm")
+        target["POSITION"] = writer.delta(moves + push[:, None] * normal, bounds=True)
+        changed += 1
+    writer.done()
+    return changed
 
 
 def layout(path):
@@ -355,6 +393,7 @@ def main():
     off, normal = skin_under(body, normals, triangles, brows)
     seated = brows + (SEAT - off)[:, None] * normal
     write_positions(model, brows_primitive["attributes"]["POSITION"], seated)
+    kept = seated_shapes(model, body, normals, triangles, seated)
     material = model.json["materials"][brows_primitive["material"]]
     material["alphaCutoff"] = CUTOFF
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
@@ -368,7 +407,7 @@ def main():
     writer.done()
     print(f"Brows: {len(brows)} corners from {off.min() * 1000:.2f} to {off.max() * 1000:.2f} mm off the skin "
           f"(median {np.median(off) * 1000:.2f}) seated at {SEAT * 1000:.2f} mm; cut-off {CUTOFF}; "
-          f"{PAINTING} painted on {CARDS}'s cards at {size}")
+          f"{PAINTING} painted on {CARDS}'s cards at {size}; kept off the skin in {kept} of their shapes")
     armature(model).setdefault("extras", {})[MARK] = VERSION
     model.write(path)
 
