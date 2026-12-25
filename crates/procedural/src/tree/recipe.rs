@@ -42,8 +42,9 @@ pub struct TreeRecipe {
     pub mesh: MeshDetail,
     pub bark: Bark,
     pub leaves: Leaves,
-    /// A palm's or a tree fern's great leaves, in a crown at the trunk's
-    /// top (its own `Fronds` material); none when `None`.
+    /// A palm's or a tree fern's great leaves, in a crown at the tip of
+    /// every limb that bears no other (the trunk's top, on a palm), in
+    /// its own `Fronds` material; none when `None`.
     pub fronds: Option<Fronds>,
 }
 
@@ -55,6 +56,9 @@ pub enum FrondKind {
     Feather,
     /// Fan-shaped (a fan palm's): a stalk ending in a pleated fan.
     Fan,
+    /// Stiff, narrow blades in a ball (a Joshua tree's or a yucca's
+    /// rosette); `width` is a blade's, as a share of its length.
+    Blades,
 }
 
 /// A crown of fronds at the top of the trunk ([`TreeRecipe::fronds`]),
@@ -960,12 +964,15 @@ pub enum Preset {
     /// A tree fern: a short, thick trunk under a wide, flat crown of lacy
     /// fronds.
     TreeFern,
+    /// A Joshua tree: a shaggy trunk forking into a few stout arms, each
+    /// ending in a ball of spiky blades.
+    JoshuaTree,
     /// A bare, broken tree.
     Dead,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 24] = [
+    pub const ALL: [Preset; 25] = [
         Preset::Oak,
         Preset::Maple,
         Preset::Birch,
@@ -989,6 +996,7 @@ impl Preset {
         Preset::CoconutPalm,
         Preset::FanPalm,
         Preset::TreeFern,
+        Preset::JoshuaTree,
         Preset::Dead,
     ];
 
@@ -1017,6 +1025,7 @@ impl Preset {
             Preset::CoconutPalm => "Coconut Palm",
             Preset::FanPalm => "Fan Palm",
             Preset::TreeFern => "Tree Fern",
+            Preset::JoshuaTree => "Joshua Tree",
             Preset::Dead => "Dead Tree",
         }
     }
@@ -1059,6 +1068,9 @@ impl Preset {
             }
             Preset::FanPalm => "A fan palm: a stout trunk under a round crown of stiff fans.",
             Preset::TreeFern => "A tree fern: a short, thick trunk under wide, lacy fronds.",
+            Preset::JoshuaTree => {
+                "A Joshua tree: a shaggy trunk forking into stout arms tipped with spiky balls."
+            }
             Preset::Dead => "A bare, broken, weathered tree.",
         }
     }
@@ -2283,6 +2295,82 @@ impl TreeRecipe {
                 },
                 [0.12, 0.2, 0.04],
             ),
+            // The desert sheet's Joshua tree: a trunk forking twice or
+            // three times into stout, crooked arms, a rosette of blades on
+            // every arm's end.
+            Preset::JoshuaTree => {
+                let mut recipe = TreeRecipe::palm(
+                    preset,
+                    Trunk {
+                        length: 3.2,
+                        radius: 0.32,
+                        tip_radius: 0.75,
+                        flare: 0.5,
+                        lean: 5.0,
+                        wobble: 0.3,
+                        ..Trunk::default()
+                    },
+                    [0.38, 0.32, 0.25],
+                    Fronds {
+                        kind: FrondKind::Blades,
+                        count: 96,
+                        length: 0.95,
+                        rise: 90.0,
+                        droop: 0.45,
+                        width: 0.08,
+                        leaflets: 4,
+                    },
+                    [0.1, 0.13, 0.05],
+                );
+                recipe.bark = Bark {
+                    color: [0.52, 0.45, 0.36],
+                    ..BarkLook::named("Rough (oak)").bark()
+                };
+                let arm = BranchLevel {
+                    name: "Arms".to_owned(),
+                    count: 2,
+                    // Forks at the limb's end, as a Joshua tree's do.
+                    start: 1.0,
+                    end: 1.0,
+                    angle: 34.0,
+                    angle_spread: 12.0,
+                    length: 0.7,
+                    length_along: Curve::new(&[[0.0, 1.0], [1.0, 1.0]]),
+                    radius: 0.9,
+                    tip_radius: 0.8,
+                    gravity: 0.0,
+                    upward: 0.5,
+                    randomness: 0.45,
+                    ..BranchLevel::default()
+                };
+                // Each arm about as thick as the limb it forks from, with
+                // no lip where they meet.
+                recipe.pipe = 0.0;
+                // Stout, round arms, finely ringed, at a small tree's budget.
+                recipe.mesh = MeshDetail {
+                    segment_length: 0.3,
+                    radial_per_stud: 12.0,
+                    radial_min: 8,
+                    base_height: 1.5,
+                    triangles: 20_000,
+                    ..MeshDetail::default()
+                };
+                recipe.levels = vec![
+                    // Two arms and the trunk carried on: a three-way fork.
+                    BranchLevel {
+                        count: 2,
+                        length: 0.6,
+                        terminal: true,
+                        ..arm.clone()
+                    },
+                    BranchLevel {
+                        count: 1,
+                        terminal: true,
+                        ..arm
+                    },
+                ];
+                recipe
+            }
             Preset::Dead => TreeRecipe {
                 trunk: Trunk {
                     length: 22.0,

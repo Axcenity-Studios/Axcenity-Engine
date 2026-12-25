@@ -1,6 +1,7 @@
 //! A palm's or a tree fern's crown of great leaves ([`Fronds`]) at the top
-//! of its trunk: feather fronds (leaflets in two rows along an arching
-//! midrib) or fan fronds (a stalk ending in a pleated fan), each of real
+//! of its trunk, or a Joshua tree's rosette at the end of every arm:
+//! feather fronds (leaflets in two rows along an arching midrib), fan
+//! fronds (a stalk ending in a pleated fan) or stiff blades, each of real
 //! triangles. The youngest stand up at the top, the oldest hang below, as
 //! a palm sheds its leaves from the bottom of its crown.
 //!
@@ -10,6 +11,7 @@
 use glam::Vec3;
 
 use super::mesher::TreeMesh;
+use super::paint::Sway;
 use super::recipe::{FrondKind, Fronds, TreeRecipe};
 use super::skeleton::{Skeleton, variant_seed};
 use crate::rng::Rng;
@@ -18,34 +20,80 @@ use crate::rng::Rng;
 /// one before, so the crown is even from every side.
 const GOLDEN: f32 = 2.399_963;
 
-/// The crown of fronds of `recipe`'s tree number `variant` on
-/// `skeleton`'s trunk, at `detail` (1
-/// for the most detailed copy, less for a simpler one: fewer leaflets or
-/// fan segments a frond, the same fronds). `sway` is the trunk top's sway
-/// weight. Empty when the recipe has no fronds.
+/// The fronds of `recipe`'s tree number `variant`: a crown at the tip of
+/// every limb of `skeleton` that bears no other (a palm's one trunk, a
+/// Joshua tree's every arm), at `detail` (1 for the most detailed copy,
+/// less for a simpler one: fewer leaflets or fan segments a frond, fewer
+/// blades a rosette). `sway` gives each limb's sway weight. Empty when
+/// the recipe has no fronds.
 pub(super) fn mesh(
     recipe: &TreeRecipe,
     variant: u32,
     skeleton: &Skeleton,
-    sway: f32,
+    sway: &Sway,
     detail: f32,
 ) -> TreeMesh {
     let mut mesh = TreeMesh::default();
     let Some(fronds) = &recipe.fronds else {
         return mesh;
     };
-    let Some(trunk) = skeleton.stems.first() else {
-        return mesh;
-    };
-    let Some(&top) = trunk.points.last() else {
-        return mesh;
-    };
-    let count = fronds.count.clamp(1, 64) as usize;
-    let parts =
-        ((fronds.leaflets.clamp(4, 200) as f32 * detail.clamp(0.0, 1.0)).round() as usize).max(4);
+    let stems = &skeleton.stems;
+    let mut bears = vec![false; stems.len()];
+    for stem in stems {
+        if let Some((parent, _)) = stem.parent {
+            bears[parent] = true;
+        }
+    }
+    let detail = detail.clamp(0.0, 1.0);
     let seed = variant_seed(recipe.seed, variant);
-    let mut rng = Rng::new(seed, 0xF20D);
+    for (index, stem) in stems.iter().enumerate() {
+        if bears[index] || stem.broken || stem.points.len() < 2 {
+            continue;
+        }
+        let top = *stem.points.last().unwrap_or(&Vec3::ZERO);
+        // A crown stands up, leant a little the way its limb grows.
+        let axis = (stem.direction(stem.points.len() - 1) + Vec3::Y).normalize_or(Vec3::Y);
+        let mut rng = Rng::new(seed, 0xF20D ^ ((index as u64) << 24));
+        crown(
+            &mut mesh,
+            fronds,
+            top,
+            axis,
+            sway.at(stems, index, 1.0),
+            detail,
+            &mut rng,
+        );
+    }
+    mesh
+}
+
+/// One crown of `fronds` at `top`, standing along `axis`.
+fn crown(
+    mesh: &mut TreeMesh,
+    fronds: &Fronds,
+    top: Vec3,
+    axis: Vec3,
+    sway: f32,
+    detail: f32,
+    rng: &mut Rng,
+) {
+    let mut count = fronds.count.clamp(1, 96) as usize;
+    if fronds.kind == FrondKind::Blades {
+        // A rosette of many blades loses some on a simpler copy.
+        count = ((count as f32 * detail).round() as usize).max(6.min(count));
+    }
+    let parts = ((fronds.leaflets.clamp(4, 200) as f32 * detail).round() as usize).max(4);
+    let across = axis.any_orthonormal_vector();
+    let across2 = axis.cross(across);
     let turn = rng.range(0.0, std::f32::consts::TAU);
+    let droop = fronds.droop.clamp(0.0, 1.0);
+    // Young fronds rise, old ones hang; fans and blades stand all round,
+    // in a ball.
+    let fall = match fronds.kind {
+        FrondKind::Feather => 40.0 + 80.0 * droop,
+        FrondKind::Fan => 70.0 + 60.0 * droop,
+        FrondKind::Blades => 60.0 + 100.0 * droop,
+    };
     for i in 0..count {
         // 0 the youngest, at the top, 1 the oldest.
         let age = if count > 1 {
@@ -53,23 +101,15 @@ pub(super) fn mesh(
         } else {
             0.5
         };
-        let mut rng = Rng::new(seed, 0xF20D_0000 + i as u64);
         let azimuth = turn + i as f32 * GOLDEN + rng.range(-0.15, 0.15);
-        let out = Vec3::new(azimuth.cos(), 0.0, azimuth.sin());
-        // Young fronds rise, old ones hang; fans stand all round, in a
-        // ball.
-        let droop = fronds.droop.clamp(0.0, 1.0);
-        let fall = match fronds.kind {
-            FrondKind::Feather => 40.0 + 80.0 * droop,
-            FrondKind::Fan => 70.0 + 60.0 * droop,
-        };
+        let out = across * azimuth.cos() + across2 * azimuth.sin();
         let rise = (fronds.rise - age * fall + rng.range(-8.0, 8.0)).to_radians();
         let length =
             fronds.length.max(0.1) * (0.55 + 0.45 * (age * 1.8).min(1.0)) * rng.range(0.9, 1.1);
-        let base = top - Vec3::Y * length * 0.04 * age;
+        let base = top - axis * length * 0.04 * age;
         let frond = Frond {
             base,
-            heading: (out * rise.cos() + Vec3::Y * rise.sin()).normalize_or(Vec3::Y),
+            heading: (out * rise.cos() + axis * rise.sin()).normalize_or(axis),
             length,
             arch: droop * (0.3 + 0.4 * age),
             sway,
@@ -77,11 +117,11 @@ pub(super) fn mesh(
             light: 1.0 - 0.35 * age,
         };
         match fronds.kind {
-            FrondKind::Feather => feather(&mut mesh, fronds, &frond, parts, &mut rng),
-            FrondKind::Fan => fan(&mut mesh, fronds, &frond, parts),
+            FrondKind::Feather => feather(mesh, fronds, &frond, parts, rng),
+            FrondKind::Fan => fan(mesh, fronds, &frond, parts),
+            FrondKind::Blades => blade(mesh, fronds, &frond),
         }
     }
-    mesh
 }
 
 /// One frond's start, way, length and how much its tip arches down.
@@ -90,7 +130,7 @@ struct Frond {
     heading: Vec3,
     length: f32,
     arch: f32,
-    /// The trunk top's sway weight.
+    /// The sway weight of the limb it grows on, at its tip.
     sway: f32,
     /// Its own shade of the leaves' colour, 0 to 1.
     shade: f32,
@@ -264,5 +304,52 @@ fn fan(mesh: &mut TreeMesh, fronds: &Fronds, frond: &Frond, parts: usize) {
         for tri in [[0, 1, 2], [1, 3, 4], [1, 4, 2], [3, 5, 4]] {
             mesh.indices.extend(tri.map(|i| start + i));
         }
+    }
+}
+
+/// A stiff, narrow blade (a yucca's leaf): wide at its foot, tapering
+/// to a point, its sides folded up a little along its middle.
+fn blade(mesh: &mut TreeMesh, fronds: &Fronds, frond: &Frond) {
+    let wide = fronds.width.max(0.005) * frond.length;
+    let t0 = frond.tangent(0.0);
+    let side = side_of(t0);
+    let up = side.cross(t0).normalize_or(Vec3::Y);
+    let up = if up.y < 0.0 { -up } else { up };
+    let start = mesh.positions.len() as u32;
+    let fold = up * wide * 0.3;
+    for (t, half) in [(0.0, 0.5), (0.5, 0.4)] {
+        let p = frond.at(t);
+        corner(
+            mesh,
+            p - side * wide * half,
+            up,
+            t0,
+            frond.paint(t, 0.1 + 0.3 * t),
+        );
+        corner(
+            mesh,
+            p + fold * (1.0 - t),
+            up,
+            t0,
+            frond.paint(t, 0.1 + 0.3 * t),
+        );
+        corner(
+            mesh,
+            p + side * wide * half,
+            up,
+            t0,
+            frond.paint(t, 0.1 + 0.3 * t),
+        );
+    }
+    corner(mesh, frond.at(1.0), up, t0, frond.paint(1.0, 0.6));
+    for tri in [
+        [0, 1, 4],
+        [0, 4, 3],
+        [1, 2, 5],
+        [1, 5, 4],
+        [3, 4, 6],
+        [4, 5, 6],
+    ] {
+        mesh.indices.extend(tri.map(|i| start + i));
     }
 }

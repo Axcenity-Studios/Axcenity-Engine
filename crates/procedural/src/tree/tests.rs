@@ -275,8 +275,14 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
         // The trunk's length and sunk foot, give or take its lean and the
         // limbs that reach above it.
         let tall = recipe.trunk.length + recipe.trunk.sink;
+        // (A Joshua tree's arms reach far above its short trunk.)
+        let most = if recipe.fronds.is_some() && !recipe.levels.is_empty() {
+            2.6
+        } else {
+            1.6
+        };
         assert!(
-            model.size[1] > tall * 0.85 && model.size[1] < tall * 1.6,
+            model.size[1] > tall * 0.85 && model.size[1] < tall * most,
             "{}: {:?}",
             recipe.name,
             model.size
@@ -1920,7 +1926,11 @@ fn a_palms_fronds_crown_its_trunk_in_their_own_material() {
         let mut sides = [false; 4];
         for p in &fronds.positions {
             let p = glam::Vec3::from(*p);
-            assert!((p - top).length() < reach * 1.5, "{} {p} {top}", recipe.name);
+            assert!(
+                (p - top).length() < reach * 1.6,
+                "{} {p} {top}",
+                recipe.name
+            );
             let out = p - top;
             if out.x.abs().max(out.z.abs()) > reach * 0.3 {
                 let side = if out.x.abs() > out.z.abs() {
@@ -1953,4 +1963,37 @@ fn a_palms_fronds_crown_its_trunk_in_their_own_material() {
         assert_eq!(last.name, "Fronds");
         assert!(last.double_sided && last.evergreen && last.foliage_data);
     }
+}
+
+#[test]
+fn a_joshua_tree_has_a_ball_of_blades_on_every_arm() {
+    let recipe = TreeRecipe::preset(Preset::JoshuaTree);
+    let tree = generate(&recipe, 0);
+    let stems = &tree.skeleton.stems;
+    let tips: Vec<glam::Vec3> = (0..stems.len())
+        .filter(|&i| !stems.iter().any(|s| s.parent.is_some_and(|(p, _)| p == i)))
+        .map(|i| *stems[i].points.last().unwrap())
+        .collect();
+    assert!((3..=12).contains(&tips.len()), "{} arms", tips.len());
+    let fronds = &tree.full().fronds;
+    let reach = recipe.fronds.as_ref().unwrap().length * 1.5;
+    // Every blade is near an arm's end, and every arm's end has blades.
+    for p in &fronds.positions {
+        let p = glam::Vec3::from(*p);
+        assert!(tips.iter().any(|t| (p - *t).length() < reach), "{p}");
+    }
+    for tip in &tips {
+        let near = fronds
+            .positions
+            .iter()
+            .filter(|p| (glam::Vec3::from(**p) - *tip).length() < reach)
+            .count();
+        assert!(near > 200, "{tip} {near}");
+    }
+    // A simpler copy has fewer blades, never none.
+    let counts: Vec<usize> = tree.levels.iter().map(|l| l.fronds.triangles()).collect();
+    assert!(
+        counts.windows(2).all(|w| w[1] <= w[0] && w[1] > 0),
+        "{counts:?}"
+    );
 }

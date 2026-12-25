@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 20;
+pub const TREE_GENERATOR_VERSION: u32 = 21;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -116,7 +116,6 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     } else {
         leaf_anchors(&skeleton, &recipe.leaves, &sway)
     };
-    let top_sway = sway.at(&skeleton.stems, 0, 1.0);
     let (clusters, crown) = leaves::clusters(recipe, &leaf_anchors);
     // A leafy tree's bark keeps room for its leaves: a big tree's many
     // limbs would otherwise take the whole budget and leave it bare.
@@ -125,7 +124,7 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     // The stand-in: its bark, and a few big cards on the crown's shell.
     let mut proxy = mesher::proxy_level(recipe, &skeleton);
     if let (Some(level), Some(detail)) = (&mut proxy, &recipe.mesh.proxy) {
-        level.fronds = fronds::mesh(recipe, variant, &skeleton, top_sway, 0.15);
+        level.fronds = fronds::mesh(recipe, variant, &skeleton, &sway, 0.15);
         let room = (detail.triangles as usize).saturating_sub(level.triangles());
         let copy = leaves::CopyLeaves::proxy(detail.leaves, detail.shell, room);
         level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
@@ -158,7 +157,7 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
         // A palm's fronds, simpler on each copy (as many leaflets as its
         // leaves' share).
         let detail = if index == 0 { 1.0 } else { keep };
-        level.fronds = fronds::mesh(recipe, variant, &skeleton, top_sway, detail);
+        level.fronds = fronds::mesh(recipe, variant, &skeleton, &sway, detail);
         let room = (budget as usize).saturating_sub(level.triangles());
         // Flowers or berries first, at most a tenth of the room: few, but
         // what the plant is known by.
