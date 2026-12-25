@@ -46,6 +46,22 @@ RectLight.Lumens: number
 
 How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 
+#### Temperature
+
+```luau
+RectLight.Temperature: number
+```
+
+Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+
+#### SitsOnPart
+
+```luau
+RectLight.SitsOnPart: boolean
+```
+
+Inside a part: true (the default), it shines from just above the part (from the face it looks out of); false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+
 #### Range
 
 ```luau

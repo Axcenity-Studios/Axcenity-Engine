@@ -1200,7 +1200,10 @@ const FREE_EMITTER_SIZE: f32 = 0.1;
 fn parent_transform(world: &World, emitter: &Instance) -> Option<Mat4> {
     Some(match crate::mount_of(world, emitter)? {
         crate::Mount::Part { transform, .. } => transform,
-        crate::Mount::Free { position, rotation } => Mat4::from_scale_rotation_translation(
+        crate::Mount::Free { position, rotation }
+        | crate::Mount::Offset {
+            position, rotation, ..
+        } => Mat4::from_scale_rotation_translation(
             Vec3::splat(FREE_EMITTER_SIZE),
             rotation,
             position,

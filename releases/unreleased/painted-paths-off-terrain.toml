@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Footpaths, trails and gravel or dirt roads show where there is no terrain"
+details = "A Footpath, Trail, Gravel Road or Dirt Road is paint on the terrain, so drawn on a part or past a terrain's edge it did not show at all. There it now lays a thin strip of its own gravel or earth, in the same textures the terrain uses. On the terrain it is still only paint."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
