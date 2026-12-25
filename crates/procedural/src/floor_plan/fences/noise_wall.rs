@@ -28,15 +28,17 @@ const SEATED: f32 = 90.0 * MM;
 /// The chamfer along a panel's top and bottom edges on each face.
 const CHAMFER: f32 = 25.0 * MM;
 /// The form liner's ribs: apart, wide at the panel and at their face,
-/// proud of the panel, and how far in from its ends (clear of the posts'
-/// flanges). They run the panel's height, their ends sloped at 45° down
-/// into its joints, so a joint stays one chamfered line (square ends cast
-/// a notch of shadow each into it).
+/// proud of the panel, how far in from its ends (clear of the posts'
+/// flanges), and the plain border they leave along its top and bottom,
+/// so each joint is a straight, even groove between two flat bands (ribs
+/// run into it cast a notch of shadow each into it). Their ends slope at
+/// 45° down to the border.
 const RIB_PITCH: f32 = 305.0 * MM;
 const RIB_BASE: f32 = 130.0 * MM;
 const RIB_FACE: f32 = 70.0 * MM;
 const RIB_DEEP: f32 = 38.0 * MM;
 const RIB_END: f32 = 150.0 * MM;
+const RIB_BORDER: f32 = 100.0 * MM;
 /// A post's cap plate: its thickness and how far it overhangs.
 const CAP: (f32, f32) = (10.0 * MM, 8.0 * MM);
 /// How far panels reach down into the ground.
@@ -163,16 +165,19 @@ impl Builder<'_> {
         let middle = a.lerp(b, 0.5);
         let k = tone_index(a, 3);
         for c in 0..courses {
+            // The bottom course is sunk into the ground; its ribs start
+            // at the ground, so a model of its own.
+            let buried = if c == 0 { SUNK } else { 0.0 };
             let key = (
                 "NoisePanel",
                 (long / MM).round() as i32,
-                (course / MM).round() as u32 * 8 + k,
+                ((course / MM).round() as u32 * 8 + k) * 2 + u32::from(c == 0),
             );
             let swept = match self.shared.get(&key) {
                 Some(found) => found.clone(),
                 None => {
                     let swept = Arc::new(Swept {
-                        body: panel(long, course, PANEL, CHAMFER, k as f32 * 2.9),
+                        body: panel(long, course, PANEL, CHAMFER, buried, k as f32 * 2.9),
                         path: vec![Vec3::ZERO, Vec3::X],
                         closed: false,
                         material: self.material,
@@ -199,9 +204,10 @@ impl Builder<'_> {
 /// A precast panel `long` along X, `tall` up Y from its foot, `thick`
 /// across Z, round its box's middle: its top and bottom edges chamfered
 /// on both faces by `chamfer`, so stacked panels show their joints, and
-/// ribbed on both faces ([`ribs`]). Its texture runs along it from
-/// `shift` units and down it from its top (V down the picture).
-fn panel(long: f32, tall: f32, thick: f32, chamfer: f32, shift: f32) -> Body {
+/// ribbed on both faces ([`ribs`]) from `buried` up (a bottom course's
+/// ribs start at the ground). Its texture runs along it from `shift`
+/// units and down it from its top (V down the picture).
+fn panel(long: f32, tall: f32, thick: f32, chamfer: f32, buried: f32, shift: f32) -> Body {
     let (h, t, c) = (tall, thick / 2.0, chamfer.min(tall / 4.0).min(thick / 4.0));
     // Its section, anticlockwise seen from +X: (z, y).
     let section = [
@@ -237,7 +243,7 @@ fn panel(long: f32, tall: f32, thick: f32, chamfer: f32, shift: f32) -> Body {
         outward(&mut body, [at(p, -x), at(q, -x), at(r, -x)], -Vec3::X, uv);
     }
     for side in [1.0, -1.0] {
-        ribs(&mut body, long, h, t, side, shift);
+        ribs(&mut body, long, buried, h, t, side, shift);
     }
     body.pieces.push(
         section
@@ -249,12 +255,12 @@ fn panel(long: f32, tall: f32, thick: f32, chamfer: f32, shift: f32) -> Body {
 }
 
 /// The form liner's ribs on a panel's face at `z = side * face` (`side`
-/// 1 or -1), `long` along X round 0 and `tall` up from 0: each a
-/// tapering bar up the face, its ends sloped into the joints.
+/// 1 or -1), `long` along X round 0 and from `from` to `tall` up: each a
+/// tapering bar up the face between the plain borders, its ends sloped.
 /// Five faces a rib (its back is on the panel), ten triangles.
-fn ribs(body: &mut Body, long: f32, tall: f32, face: f32, side: f32, shift: f32) {
+fn ribs(body: &mut Body, long: f32, from: f32, tall: f32, face: f32, side: f32, shift: f32) {
     let room = long - 2.0 * RIB_END - RIB_BASE;
-    let (low, high) = (0.0, tall);
+    let (low, high) = (from + RIB_BORDER, tall - RIB_BORDER);
     if room < 0.0 || high - low < 2.0 * RIB_DEEP + 0.05 {
         return;
     }
