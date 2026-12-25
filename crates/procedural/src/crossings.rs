@@ -15,12 +15,17 @@
 //!   edges meet at a point, as two roads merging); round the outside of a
 //!   bend (more than a half turn) the edges meet at a point.
 //! - **Mouths**: each arm's outline crosses it where the farther of its
-//!   corners ends. No road's own paint runs inside: centre, lane and edge
-//!   lines stop at the mouths, and each arm's stop line stands out from
-//!   its mouth.
+//!   corners ends. Edge lines and curbs stop where the corners begin; an
+//!   arm that gives way paints its stop line (and crosswalk) just past the
+//!   others' edge, where its line leaves them, and its centre and lane
+//!   lines stop before that; any other arm's paint stops at its mouth.
+//!   Where every road is alike, every arm gives way (an all-way stop).
 //! - **Core** ([`Crossing::outline`]): the outline, filled a little under
-//!   the roads' surfaces by the biggest road, so no gap between arms
-//!   shows the ground.
+//!   the roads' surfaces by the biggest road where none of them lies, so
+//!   no gap between arms shows the ground.
+//! - **Refused**: arms closer than [`SHARPEST`], and a road laid along
+//!   inside another ([`Arm::inside`]), are laid as well as they can be and
+//!   named in [`Crossing::problems`], which the road reports.
 //!
 //! Heights, which road's surface goes on through and Apply are worked
 //! out pair by pair as before (`junctions::layout`, `meet_majors`): the
@@ -73,6 +78,9 @@ pub struct Arm {
     /// far along its road its edge (lines, curbs, sidewalks) is cut from
     /// the middle, or `None` where the edge runs on straight.
     pub edge_to: [Option<f64>; 2],
+    /// Whether its road runs on inside another past the crossing (laid one
+    /// over the other): it's never taken for a stub and cut away.
+    pub inside: bool,
 }
 
 /// The sides of an arm, as [`Arm::edge_to`] has them: 1 is right of its
@@ -140,7 +148,10 @@ pub struct Crossing {
 impl Crossing {
     /// The arms of the road `id`.
     pub fn arms_of(&self, id: InstanceId) -> impl Iterator<Item = (usize, &Arm)> {
-        self.arms.iter().enumerate().filter(move |(_, a)| a.id == id)
+        self.arms
+            .iter()
+            .enumerate()
+            .filter(move |(_, a)| a.id == id)
     }
 
     pub fn has(&self, id: InstanceId) -> bool {
@@ -203,11 +214,18 @@ pub fn point_along(road: &Paved, along: f64) -> Option<(DVec2, DVec2)> {
     } else {
         along.clamp(0.0, length)
     };
-    let i = road.along.partition_point(|&a| a <= along).clamp(1, road.plan.len() - 1);
+    let i = road
+        .along
+        .partition_point(|&a| a <= along)
+        .clamp(1, road.plan.len() - 1);
     let (a0, a1) = (road.along[i - 1], road.along[i]);
     let (p0, p1) = (road.plan[i - 1], road.plan[i]);
     let way = (p1 - p0).try_normalize()?;
-    let t = if a1 > a0 { (along - a0) / (a1 - a0) } else { 0.0 };
+    let t = if a1 > a0 {
+        (along - a0) / (a1 - a0)
+    } else {
+        0.0
+    };
     Some((p0.lerp(p1, t), way))
 }
 
@@ -392,7 +410,11 @@ fn leaving(road: &Paved, at: f64, sign: f64, others: &[&Paved], reach: f64, near
 
 fn leaving_within(road: &Paved, at: f64, sign: f64, others: &[&Paved], reach: f64) -> Option<f64> {
     let length = road.length();
-    let limit = if road.closed { (length / 2.0).min(reach) } else { reach };
+    let limit = if road.closed {
+        (length / 2.0).min(reach)
+    } else {
+        reach
+    };
     let step = 0.5;
     let mut d = 0.0;
     loop {
@@ -432,7 +454,10 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
     let mut problems: Vec<String> = Vec::new();
     // How far from the middle any arm can be inside the others: past
     // that, two roads lie one along the other.
-    let widest = ids.iter().map(|&r| road_half(&roads[r])).fold(0.0, f64::max);
+    let widest = ids
+        .iter()
+        .map(|&r| road_half(&roads[r]))
+        .fold(0.0, f64::max);
     let reach = 4.0 * widest + 20.0;
     // How far from the middle a road's end still stops in the crossing.
     let near_end = 2.0 * widest + 4.0;
@@ -446,6 +471,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
         let near: Near = road.near(middle)?;
         for forward in [true, false] {
             let sign = if forward { 1.0 } else { -1.0 };
+            let mut inside = false;
             let leave = match leaving(road, near.along, sign, &others, reach, near_end) {
                 Leaving::Left(leave) => leave,
                 Leaving::Ends => {
@@ -455,10 +481,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
                 Leaving::Along(past) => {
                     let along: Vec<&str> = others
                         .iter()
-                        .filter(|o| {
-                            point_along(road, past)
-                                .is_some_and(|(p, _)| on_any(p, &[o]))
-                        })
+                        .filter(|o| point_along(road, past).is_some_and(|(p, _)| on_any(p, &[o])))
                         .map(|o| o.name())
                         .collect();
                     let problem = format!(
@@ -469,6 +492,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
                     if !problems.contains(&problem) {
                         problems.push(problem);
                     }
+                    inside = true;
                     past
                 }
             };
@@ -486,6 +510,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
                 half: road_half(road),
                 angle: out.y.atan2(out.x),
                 edge_to: [None, None],
+                inside,
             });
         }
     }
@@ -502,7 +527,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
         let (corners, gaps, mut sharp) = round(roads, &mut arms, reach);
         let short = arms.iter().enumerate().position(|(k, arm)| {
             let road = &roads[arm.road];
-            if road.closed {
+            if road.closed || arm.inside {
                 return false;
             }
             let left = |along: f64| {
@@ -521,7 +546,11 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
                     None
                 }
             });
-            left(arm.leave) < SHORTEST_ARM || corner_ends.into_iter().any(|to| left(to) < 0.5)
+            // A stub ends in the crossing: one inside the others further
+            // than that is a road laid along inside them, kept.
+            left(arm.at) <= near_end
+                && (left(arm.leave) < SHORTEST_ARM
+                    || corner_ends.into_iter().any(|to| left(to) < 0.5))
         });
         if let Some(k) = short
             && arms.len() > 2
@@ -567,9 +596,14 @@ fn round(
     for i in 0..n {
         let j = (i + 1) % n;
         let (a, b) = (&arms[i], &arms[j]);
-        let gap = (b.angle - a.angle).rem_euclid(std::f64::consts::TAU).to_degrees();
+        let gap = (b.angle - a.angle)
+            .rem_euclid(std::f64::consts::TAU)
+            .to_degrees();
         let gap = if n == 2 && i == 1 {
-            360.0 - (arms[0].angle - arms[1].angle).rem_euclid(std::f64::consts::TAU).to_degrees()
+            360.0
+                - (arms[0].angle - arms[1].angle)
+                    .rem_euclid(std::f64::consts::TAU)
+                    .to_degrees()
         } else {
             gap
         };
@@ -716,8 +750,10 @@ fn arm_corner(a: &Arm, ra: &Paved, b: &Arm, rb: &Paved, gap: f64) -> Option<Corn
             if f.length() < 1e-5 {
                 break;
             }
-            let (Some(fx), Some(fy)) = (miss(center + DVec2::X * step), miss(center + DVec2::Y * step))
-            else {
+            let (Some(fx), Some(fy)) = (
+                miss(center + DVec2::X * step),
+                miss(center + DVec2::Y * step),
+            ) else {
                 break;
             };
             let (dx, dy) = ((fx - f) / step, (fy - f) / step);

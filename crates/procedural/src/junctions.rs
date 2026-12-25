@@ -17,6 +17,13 @@
 //!   the two roads' edges with an arc ([`CURB_RETURN`] units with curbs on
 //!   both, [`ROAD_CORNER`] without), which the smaller road fills with
 //!   surface and, with curbs, a curb and sidewalk round the arc.
+//! - **Crossings** (`crate::crossings`): what's cut and laid is worked out
+//!   for the whole place where roads meet at once, from all its arms sorted
+//!   round by angle, so any number of roads from two up gets one corner
+//!   between each two neighbouring arms, and one outline every road's
+//!   paint, edges and curbs stop at ([`Laid`], laid by `lay_crossing`).
+//!   Only the heights and the cut under the bigger road's surface are still
+//!   worked out pair by pair.
 //!
 //! Everything is worked out seen from above, along each road's line every
 //! unit (`roads::SPACING`), the same on every
@@ -1056,7 +1063,11 @@ fn lay_crossing(
     };
     wrap(&mut cuts.paint, lo.min(hi), hi.max(lo));
     if road.settings.crosswalks {
-        wrap(&mut cuts.crossings, lo_plain.min(hi_plain), hi_plain.max(lo_plain));
+        wrap(
+            &mut cuts.crossings,
+            lo_plain.min(hi_plain),
+            hi_plain.max(lo_plain),
+        );
     }
     // Its edges, side by side: to each corner, or to its end.
     for (_, arm) in &mine {
@@ -1083,12 +1094,18 @@ fn lay_crossing(
     // there lies over it (it may be laid along inside a narrower road to
     // its end).
     let widest_alone = is_biggest
-        && crossing.roads.iter().filter(|&&id| id != road.id).all(|&id| {
-            by_id(id).is_none_or(|other| other.settings.width < road.settings.width)
-        });
+        && crossing
+            .roads
+            .iter()
+            .filter(|&&id| id != road.id)
+            .all(|&id| by_id(id).is_none_or(|other| other.settings.width < road.settings.width));
     for &(id, from, stub_forward) in &crossing.stubs {
         if id == road.id && !road.closed && !widest_alone {
-            let (from, to) = if stub_forward { (from, length) } else { (0.0, from) };
+            let (from, to) = if stub_forward {
+                (from, length)
+            } else {
+                (0.0, from)
+            };
             wrap(&mut cuts.surface, from, to);
         }
     }
@@ -1166,7 +1183,9 @@ fn lay_crossing(
         let (paint, gives_way) = stops_here(arm);
         let along = stop_base(arm, gives_way);
         let (point, out) = crate::crossings::point_along(road, along)
-            .map_or((arm.point, arm.out), |(point, way)| (point, way * arm.sign()));
+            .map_or((arm.point, arm.out), |(point, way)| {
+                (point, way * arm.sign())
+            });
         cuts.laid.stops.push(ArmStop {
             point,
             out,

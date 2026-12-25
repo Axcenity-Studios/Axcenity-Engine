@@ -482,10 +482,16 @@ fn worn_paint(name: &'static str, color: Color3) -> Piece {
 fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
     let variant = path.surface_variant.clone();
     let (material, color, variant) = match (name, path.surface) {
-        ("Surface" | "Corners" | "CrossingFill", Surface::Asphalt) => (Material::Concrete, ASPHALT, variant),
+        ("Surface" | "Corners" | "CrossingFill", Surface::Asphalt) => {
+            (Material::Concrete, ASPHALT, variant)
+        }
         // Stone, so it sounds like stone underfoot.
-        ("Surface" | "Corners" | "CrossingFill", Surface::Cobblestone) => (Material::Granite, SETTS, variant),
-        ("Surface" | "Corners" | "CrossingFill", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
+        ("Surface" | "Corners" | "CrossingFill", Surface::Cobblestone) => {
+            (Material::Granite, SETTS, variant)
+        }
+        ("Surface" | "Corners" | "CrossingFill", Surface::Planks) => {
+            (Material::Wood, UNDER_BOARDS, String::new())
+        }
         ("Surface" | "Corners" | "CrossingFill", _) => (Material::Concrete, CONCRETE, variant),
         ("Curbs", _) => (
             Material::Concrete,
@@ -1031,8 +1037,7 @@ fn corner_pieces(
     // ([`bend_to_bigger`]), so a corner meets both roads' edges.
     let own_line: Vec<Vec3> = line.iter().map(|p| p.as_vec3()).collect();
     let height = |at: DVec2| -> f64 {
-        crate::elevation::nearest_on(&own_line, at.as_vec2())
-            .map_or(0.0, |(_, y, ..)| f64::from(y))
+        crate::elevation::nearest_on(&own_line, at.as_vec2()).map_or(0.0, |(_, y, ..)| f64::from(y))
     };
     let gutter = corner_gutter(path, major);
     let curbed = path.curbs && major.curbs;
@@ -1161,7 +1166,10 @@ fn core_pieces(
             .filter_map(|road| road.height(at))
             .fold(f64::MAX, f64::min)
     };
-    let indexes: Vec<LineIndex> = roads.iter().map(|road| LineIndex::new(&road.wide)).collect();
+    let indexes: Vec<LineIndex> = roads
+        .iter()
+        .map(|road| LineIndex::new(&road.wide))
+        .collect();
     let flat: Vec<glam::Vec2> = outline.iter().map(|p| p.as_vec2()).collect();
     let mut work: Vec<[DVec2; 3]> = crate::building::triangulate(&flat)
         .into_iter()
@@ -1198,7 +1206,9 @@ fn core_pieces(
         triangle(&mut body, face, up(face), ground);
     }
     if !body.indices.is_empty() {
-        put(pieces, "CrossingFill", body, || solid_piece(path, "CrossingFill"));
+        put(pieces, "CrossingFill", body, || {
+            solid_piece(path, "CrossingFill")
+        });
     }
 }
 
@@ -2505,9 +2515,12 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
         }
         // Its longest side, halved if too long.
         let length = |k: usize| {
-            flat(body.positions[t[k] as usize]).distance(flat(body.positions[t[(k + 1) % 3] as usize]))
+            flat(body.positions[t[k] as usize])
+                .distance(flat(body.positions[t[(k + 1) % 3] as usize]))
         };
-        let k = (0..3).max_by(|&a, &b| length(a).total_cmp(&length(b))).unwrap_or(0);
+        let k = (0..3)
+            .max_by(|&a, &b| length(a).total_cmp(&length(b)))
+            .unwrap_or(0);
         if length(k) <= CUT_PIECE {
             pieces.push(t);
             continue;

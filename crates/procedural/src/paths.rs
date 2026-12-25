@@ -355,7 +355,8 @@ impl PavedBeside {
             .bigger
             .iter()
             .filter(|bigger| {
-                nearest_on(&bigger.line, on_line).is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
+                nearest_on(&bigger.line, on_line)
+                    .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
             })
             .count()
             > 1;

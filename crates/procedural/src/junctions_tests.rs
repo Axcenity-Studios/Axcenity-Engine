@@ -1096,9 +1096,14 @@ fn folds(outline: &[DVec2]) -> bool {
         side(a, b, c) * side(a, b, d) < -1e-9 && side(c, d, a) * side(c, d, b) < -1e-9
     };
     (0..n).any(|i| {
-        (i + 2..n)
-            .filter(|&j| (j + 1) % n != i)
-            .any(|j| crosses(outline[i], outline[(i + 1) % n], outline[j], outline[(j + 1) % n]))
+        (i + 2..n).filter(|&j| (j + 1) % n != i).any(|j| {
+            crosses(
+                outline[i],
+                outline[(i + 1) % n],
+                outline[j],
+                outline[(j + 1) % n],
+            )
+        })
     })
 }
 
@@ -1113,7 +1118,11 @@ fn every_pair_of_neighbouring_arms_gets_one_corner_from_three_to_eight_arms() {
         let found = crate::crossings::crossings(&all, None, |_, _, _| true);
         assert_eq!(found.len(), 1, "{count} arms: {found:?}");
         let crossing = &found[0];
-        assert!(crossing.problems.is_empty(), "{count}: {:?}", crossing.problems);
+        assert!(
+            crossing.problems.is_empty(),
+            "{count}: {:?}",
+            crossing.problems
+        );
         assert_eq!(crossing.arms.len(), count, "{count}");
         assert_eq!(crossing.corners.len(), count, "{count}");
         assert!(!folds(&crossing.outline), "{count}: {:?}", crossing.outline);
@@ -1163,8 +1172,18 @@ fn where_seven_roads_end_at_one_spot_no_paint_lies_on_another_road() {
 #[test]
 fn two_equal_roads_crossing_stop_every_way() {
     let mut world = World::new();
-    let a = road(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)], 20.0, false);
-    let b = road(&mut world, &[(0.0, 0.0, -100.0), (0.0, 0.0, 100.0)], 20.0, false);
+    let a = road(
+        &mut world,
+        &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+        20.0,
+        false,
+    );
+    let b = road(
+        &mut world,
+        &[(0.0, 0.0, -100.0), (0.0, 0.0, 100.0)],
+        20.0,
+        false,
+    );
     for id in [a, b] {
         let stops = junctions::stop_lines(&world, id);
         assert_eq!(stops.len(), 2, "{stops:?}");
@@ -1194,10 +1213,20 @@ fn a_road_ending_just_past_a_crossing_is_cut_back_to_its_outline() {
     for past in [0.5_f32, 3.0, 5.0] {
         let mut world = World::new();
         let assets = Assets::new(std::env::temp_dir());
-        road(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)], 20.0, false);
-        let stub = road(&mut world, &[(0.0, 0.0, -100.0), (0.0, 0.0, 10.0 + past)], 20.0, false);
+        road(
+            &mut world,
+            &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+            20.0,
+            false,
+        );
+        let stub = road(
+            &mut world,
+            &[(0.0, 0.0, -100.0), (0.0, 0.0, 10.0 + past)],
+            20.0,
+            false,
+        );
         let mut generators = Generators::default();
-    let problems = generators.update(&mut world, &assets);
+        let problems = generators.update(&mut world, &assets);
         assert!(problems.is_empty(), "{past}: {problems:?}");
         // Nothing of the stub's lies past the far road's edge.
         for name in ["Surface", "CenterLine", "WhiteLines", "Corners"] {
