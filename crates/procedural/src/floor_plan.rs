@@ -48,15 +48,18 @@ mod roof_edges;
 mod roof_faces;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
+mod roof_trim;
 mod roofing;
 mod roofs;
 mod shutters;
 mod skylights;
+mod stair_styles;
 mod stairs;
 mod structure;
 mod styles;
 mod sweeps;
 mod trims;
+mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
 pub(crate) use cladding::wall_faces;
@@ -75,26 +78,32 @@ pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
     place as place_porch, porch_blocks, porch_view,
 };
-pub use railings::{Railing, Sides as RailingSides, railing_blocks};
+pub use railings::{
+    Railing, RailingLook, Sides as RailingSides, Style as RailingStyle, railing_along,
+    railing_blocks,
+};
 pub use ramp_chains::{
     Drawn as DrawnRamp, RampPiece, draw_on as draw_ramp_on, ramp_pieces, ramp_run,
 };
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
-pub use roof_shapes::{Profile, is_upright};
+pub use roof_shapes::{Profile, is_upright, pyramid_fits};
+pub use roof_trim::{RoofTrim, TrimLook, TrimPart};
 pub use roofing::Covering as RoofCovering;
 pub use roofs::{
     Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
 };
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
+pub use stair_styles::{StairPart, StairStyle, StyleFile};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
-pub use styles::{STYLES, Style};
+pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
+pub use undersides::{Underside, first_above};
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,
@@ -757,6 +766,8 @@ impl Plan {
                     covering: roofing::Covering::of(item.property("Covering")),
                     // Belly band:
                     belly_band: flag(item, "BellyBand", true),
+                    // Roof trim and flashing:
+                    trim: roof_trim::RoofTrim::of(&path(item, "Trim").unwrap_or_default()),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                     // Drawn roofs:
@@ -774,9 +785,12 @@ impl Plan {
                     landing: number(item, "LandingLength", 4.4).clamp(0.5, 100.0),
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 2.6).clamp(0.5, 20.0),
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                     material: material(item, "Material", Material::Concrete),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
+                    // Stair styles and undersides:
+                    underside: Underside::of(item.property("Underside")),
                 }),
                 ClassName::PlanColumn => columns.push(Column {
                     id: child,
@@ -852,6 +866,7 @@ impl Plan {
                     rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
                     spacing: number(item, "Spacing", 0.39).clamp(0.1, 20.0),
+                    style: railings::Style::of(item.property("Style")),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
@@ -878,7 +893,8 @@ impl Plan {
                     own_rise: number(item, "Rise", 0.0) > 0.0,
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
-                    solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
+                    solid: stair_underside(item) == Underside::Solid,
                     nosing: number(item, "Nosing", 0.1).clamp(0.0, 0.5),
                     open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
                     landing_depth: number(item, "LandingDepth", 0.0).clamp(0.0, 100.0),
@@ -894,6 +910,15 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
                     flight: Flight::default(),
+                    // Stair styles and undersides:
+                    style: StairStyle::of(item.property("Style")),
+                    underside: stair_underside(item),
+                    legacy_open: matches!(item.property("Solid"), Some(Value::Bool(false)))
+                        && Underside::of(item.property("Underside")) == Underside::Solid,
+                    riser_color: color(item, "RiserColor", Color3::new(0.95, 0.94, 0.91)),
+                    riser_variant: path(item, "RiserMaterialVariant"),
+                    side_color: color(item, "SideColor", Color3::new(0.95, 0.94, 0.91)),
+                    side_variant: path(item, "SideMaterialVariant"),
                 }),
                 _ => {}
             }
@@ -1184,6 +1209,19 @@ pub(crate) fn trim_look(settings: &PlanSettings, material: Material) -> Look {
     match &settings.trim_variant {
         Some(path) => part(material, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path)),
         None => part(material, settings.trim_color, 0.0),
+    }
+}
+
+/// What's under a PlanStair: its Underside, but open stairs saved
+/// before Underside (Solid off) stand on posts under their landings,
+/// as Supports.
+fn stair_underside(item: &axcenity_core::Instance) -> Underside {
+    let underside = Underside::of(item.property("Underside"));
+    let open = matches!(item.property("Solid"), Some(Value::Bool(false)));
+    if open && underside == Underside::Solid {
+        Underside::Supports
+    } else {
+        underside
     }
 }
 
@@ -1968,6 +2006,7 @@ fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
         let on_floor = |k: usize| inside(inner, at(k) + guard.out * BESIDE);
         let look = part(guard.material, guard.color, 0.0).with_variant(guard.variant.as_deref());
         let mut rails = railings::Rails::new(out, &look, guard.height);
+        rails.style = guard.style;
         let mut k = 0;
         while k <= n {
             if !on_floor(k) {

@@ -432,6 +432,7 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
                                 position: hit.position,
                                 normal: hit.normal,
                                 plant: hit.plant,
+                                crown: false,
                                 part: Some(hit.instance),
                             })
                         })
@@ -494,6 +495,7 @@ fn lit_pixels_with_walls(
                         position: hit.position,
                         normal: hit.normal,
                         plant: hit.plant,
+                        crown: false,
                         part: Some(hit.instance),
                     })
                 })

@@ -200,6 +200,16 @@ ROAD_MAPS = {
         "https://polyhaven.com/a/cobblestone_floor_03",
         "Rob Tuytel",
     ),
+    "bridge_concrete": (
+        "Concrete Wall 008 from Poly Haven",
+        "https://polyhaven.com/a/concrete_wall_008",
+        "Dario Barresi, Charlotte Baglioni",
+    ),
+    "weathering_steel": (
+        "Rust Coarse 01 from Poly Haven",
+        "https://polyhaven.com/a/rust_coarse_01",
+        "Dimitrios Savva, Rico Cilliers",
+    ),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -695,6 +705,8 @@ ARCHITECTURE_MAPS = {
     "brick_pavers": ("polyhaven", "brick_floor_02", "Charlotte Baglioni"),
     "pea_gravel": ("polyhaven", "gravel_floor_02", "Jenelle van Heerden, Dimitrios Savva"),
     "poured_concrete": ("polyhaven", "concrete_wall_006", "Dario Barresi, Charlotte Baglioni"),
+    "painted_lap_siding": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
+    "painted_board_and_batten": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
 }
 
 

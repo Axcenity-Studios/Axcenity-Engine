@@ -14,6 +14,7 @@
 
 use super::railings::{self, Sides};
 use super::ramp_chains;
+use super::undersides::{self, Kit, Span, SupportKind, Underside};
 use super::*;
 
 /// One PlanRamp, on the plan.
@@ -33,10 +34,14 @@ pub struct Ramp {
     pub landing: f32,
     pub railing: Sides,
     pub railing_height: f32,
+    pub railing_style: railings::Style,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
     pub color: Color3,
+    // Stair styles and undersides:
+    /// What's under it: filled in (the default), on posts, or nothing.
+    pub underside: Underside,
 }
 
 /// One stretch of a ramp: from `from` to `to` units along its line, from
@@ -67,9 +72,11 @@ impl Ramp {
                 right: true,
             },
             railing_height: 2.6,
+            railing_style: railings::Style::Porch,
             material: Material::Concrete,
             variant: None,
             color: Color3::new(0.62, 0.62, 0.6),
+            underside: Underside::Solid,
         }
     }
 
@@ -167,6 +174,10 @@ impl Ramp {
     }
 }
 
+/// Units thick, square to its slope: a ramp's or landing's slab when
+/// it isn't filled in underneath (a 6-inch concrete slab).
+const RAMP_SLAB: f32 = 0.44;
+
 /// Units a ramp's landings sit lower than the one before's, where the
 /// two overlap round a turn: one top face seen, not two fighting.
 const UNDER: f32 = 0.003;
@@ -203,6 +214,36 @@ pub fn ramp_blocks(plan: &Plan, ramp: &Ramp) -> Vec<Block> {
         let landing = high - low < 0.01;
         let name = if landing { "Landing" } else { "Ramp" };
         let top = if landing { low - lower } else { low };
+        // Stair styles and undersides: a slab on posts, or on nothing.
+        if ramp.underside != Underside::Solid {
+            let at = |x: f32, up: f32| {
+                let p = ramp.start + d * x;
+                Vec3::new(p.x, up, p.y)
+            };
+            let (top_low, top_high) = if landing { (top, top) } else { (low, high) };
+            out.extend(undersides::slab(
+                name,
+                at(s.from, top_low),
+                at(s.to, top_high),
+                w,
+                RAMP_SLAB,
+                &look,
+            ));
+            let span = Span {
+                from: ramp.start + d * s.from,
+                to: ramp.start + d * s.to,
+                width: w,
+                under: (top_low - RAMP_SLAB, top_high - RAMP_SLAB),
+                ground: bottom,
+            };
+            let kit = Kit {
+                kind: SupportKind::Concrete,
+                look: look.clone(),
+                middle: false,
+            };
+            undersides::under(&mut out, &span, ramp.underside, &kit);
+            continue;
+        }
         out.extend(ramp_underside(
             &frame,
             name,
@@ -230,6 +271,7 @@ pub fn ramp_blocks(plan: &Plan, ramp: &Ramp) -> Vec<Block> {
         let paths = ramp_chains::side_paths(&plan.ramps, &pieces, &run);
         let mut railing = Vec::new();
         let mut rails = railings::Rails::new(&mut railing, &look, ramp.railing_height);
+        rails.style = ramp.railing_style;
         for path in ramp_chains::share_rails(&paths) {
             ramp_chains::edge_railing(&mut rails, &path);
         }
