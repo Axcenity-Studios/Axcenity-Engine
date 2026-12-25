@@ -1784,6 +1784,43 @@ fn face_controls_play_and_stop_lip_syncs() {
 }
 
 #[test]
+fn face_controls_say_a_typed_line() {
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-lua-say-{}",
+        axcenity_platform::process_id()
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut world = World::new();
+    let face = world.create(ClassName::FaceControls).unwrap();
+    world.set_parent(face, Some(world.workspace())).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_assets(axcenity_assets::Assets::new(&folder));
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/say.server.lua",
+        "local face = world.FaceControls
+         local seconds = face:Say('I *told* you so. Go home!', { Mood = 'Angry', Rate = 1.2, Weight = 0.8 })
+         print(seconds > 1 and seconds < 4)
+         local playing = face:GetLipSync()
+         print(playing.Weight)
+         print(face:Say('   '))
+         print(pcall(face.Say, face, 'Hi.', { Rate = 9 }))
+         print(pcall(face.Say, face, 'Hi.', { Mood = 3 }))",
+    );
+    let output = lines(&mut runtime);
+    assert_eq!(output[0], "true", "a line of about two seconds");
+    assert_eq!(output[1], "0.8");
+    assert_eq!(output[2], "0", "an empty line says nothing");
+    assert!(output[3].starts_with("false"), "{}", output[3]);
+    assert!(output[4].contains("expression's name"), "{}", output[4]);
+    let play = world.face(face).unwrap().lip_sync.clone().unwrap();
+    assert!(play.path.starts_with("say:Angry|1.2|"), "{}", play.path);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn animators_take_play_requests_and_report_their_state() {
     let mut world = World::new();
     let animator = world.create(ClassName::Animator).unwrap();

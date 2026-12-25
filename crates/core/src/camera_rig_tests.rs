@@ -118,7 +118,7 @@ fn a_shake_is_the_same_at_the_same_time_and_differs_by_seed_and_profile() {
     world
         .set_property(
             camera,
-            "Shake",
+            "ShakeStyle",
             Value::EnumItem(EnumItem {
                 enum_name: "CameraShake".to_owned(),
                 item: "Handheld".to_owned(),

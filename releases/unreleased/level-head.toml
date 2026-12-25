@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Characters hold their heads level instead of looking at the floor"
+details = "Every starter animation tilted the head 9 to 21 degrees down, so standing characters looked tired, their eyes up under their lids. The head is raised in every animation and each keeps its own movement. Character Studio's Face view now looks at the face straight on from the eyes' height."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

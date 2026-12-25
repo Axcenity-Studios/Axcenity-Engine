@@ -6,7 +6,7 @@
 //!     --out <file or folder> [--size WxH] [--fps N] [--quality Low|Medium|High|Ultra]
 //!     [--format h264|av1|ffv1|png] [--range FROM:TO] [--warm-up N]
 //!     [--motion-blur 0..1] [--no-ray-tracing] [--no-letterbox] [--no-ui]
-//!     [--passes depth,normals,ids[,exr]]
+//!     [--sketch] [--passes depth,normals,ids[,exr]]
 //! ```
 //!
 //! `--passes` also writes each frame's ground truth: depth, world normals
@@ -36,7 +36,7 @@ pub const FLAG: &str = "--render-movie";
 pub const USAGE: &str = "usage: axcenity-editor --render-movie <project folder> --sequence <path \
      or name> --out <file or folder> [--size WxH] [--fps N] [--quality Low|Medium|High|Ultra] \
      [--format h264|av1|ffv1|png] [--range FROM:TO] [--warm-up N] [--motion-blur 0..1] \
-     [--no-ray-tracing] [--no-letterbox] [--no-ui] [--passes depth,normals,ids[,exr]]";
+     [--no-ray-tracing] [--no-letterbox] [--no-ui] [--sketch] [--passes depth,normals,ids[,exr]]";
 
 /// What the command line asked for.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +70,10 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Options, String
             }
             "--no-ui" => {
                 settings.game_ui = false;
+                continue;
+            }
+            "--sketch" => {
+                settings.sketch = true;
                 continue;
             }
             _ => {}

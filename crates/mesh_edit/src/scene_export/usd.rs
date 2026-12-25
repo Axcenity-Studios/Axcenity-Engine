@@ -103,7 +103,7 @@ pub fn export_usda(
         }
     }
 
-    let mut materials = Materials::new();
+    let mut materials = Materials::spelled(prim_name);
     let mut looks: Vec<Look> = Vec::new();
     let mut looks_text = String::new();
     let mut texture_of: HashMap<u64, String> = HashMap::new();
@@ -126,8 +126,7 @@ pub fn export_usda(
             &mut body,
             &mut |look: &GroupLook, notes: &mut Vec<String>| match materials.find(look) {
                 Ok(index) => looks[index].path.clone(),
-                Err(name) => {
-                    let prim = prim_name(&name);
+                Err(prim) => {
                     let path = format!("/{root}/Looks/{prim}");
                     let embedded = images.embedded(look, notes);
                     write_material(
@@ -140,7 +139,7 @@ pub fn export_usda(
                         &mut texture_of,
                         &mut out.textures,
                     );
-                    materials.add(look, name);
+                    materials.add(look, prim);
                     looks.push(Look { path: path.clone() });
                     path
                 }

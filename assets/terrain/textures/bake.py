@@ -35,19 +35,40 @@ SETS = {
     "leaf_litter": "dry_decay_leaves",
     "needle_litter": "forrest_ground_03",
     "swamp_mud": "mud_forest",
-    "dune_sand": "aerial_beach_01",
+    "dune_sand": "sand_02",
+    "forest_moss": "forrest_ground_01",
 }
 # Sets whose colour is regraded to a measured albedo (linear-light mean,
-# as sRGB): Aerial Beach 01 is a wet, grey beach, and dry desert sand is
+# as sRGB): Sand 02 is a dark, grey beach sand, and dry desert sand is
 # a warm golden tan; Forest Ground 03's needles are greyed, and a pine
 # floor's are warm brown (Paul's notes, 2026-12-24; less red after the
-# engine shots against his target); Mud Forest read
-# near black in a swamp, lifted to a wet olive brown (his next notes).
+# engine shots against his target, and darker, greyer soil brown after
+# the round 7 shots, where it read as one even orange); Mud Forest read
+# near black in a swamp, lifted to a wet olive brown (his next notes),
+# then a little darker again with its pale grit toned down (the engine
+# shots against his target, 2026-12-24: the bank read as pale gravel).
+# Forest Ground 01's grass and needles are graded to a muted moss olive,
+# the moss patches through a taiga's needles (Paul's target, 2026-12-24),
+# and the needles darker and less red again after the round 10 "before"
+# shots, where the floor between the trees read as pale salmon soil, then
+# cooler still after the "after" ones (salmon in the sun), with the moss a
+# little greener and lighter so its patches show against them, in the shade
+# too.
 GRADES = {
     "dune_sand": (198, 166, 126),
-    "needle_litter": (112, 86, 58),
-    "swamp_mud": (84, 68, 46),
+    "needle_litter": (80, 69, 58),
+    "forest_moss": (84, 100, 42),
+    "swamp_mud": (70, 56, 40),
 }
+# Sets whose colour's fine contrast is kept to this share (in linear
+# light, round each pixel's neighbourhood): Mud Forest's light grit and
+# twigs read as gravel on a swamp bank.
+SOFTEN = {"swamp_mud": 0.7}
+# Sets whose colour's light and dark broader than its grain (wider than
+# about 6 texels) is kept to this share, the grain itself left: the dune
+# sand's broader dry and damp patches would line up where it
+# repeats.
+EVEN = {"dune_sand": 0.4}
 # Sets whose colour is shaded by their own height, darker in the hollows
 # and lighter on the rises, by this much (0 to 1): Aerial Beach 01's wind
 # ripples are all in its height and normal maps, its colour nearly flat, so
@@ -55,7 +76,28 @@ GRADES = {
 # Paul's target). Only the fine relief is used, so the colour's broad
 # patches stay flattened, and far off the mipmaps average it away, so the
 # ripples don't stripe a distant dune.
-TROUGHS = {"dune_sand": 0.3}
+# Forest Ground 03's needles too: flattened, the floor between the litter
+# read smooth and even (the round 6 shots), so the gaps between its
+# needles darken.
+# The dune sand was Aerial Beach 01, wind ripples and all, shaded and
+# steepened here (2026-12-24 rounds 8 to 10); the engine now draws ripples
+# itself (a TerrainLayer's RippleStrength), so it was Aerial Beach 02, the
+# same beach's flat sand: grain the drawn ripples lie on, no photographed
+# ones at odds with them or repeating with the tile. Aerial Beach 02 left
+# footprints and a patch of its own ripples that repeated with the tile
+# (the round 10 ripple shots), so it's Poly Haven's Sand 02, plain sand
+# with its relief kept to the grain (GRAIN_ONLY).
+TROUGHS = {"needle_litter": 0.4}
+# Sets whose relief (height, normal map and ambient occlusion) is made from
+# their colour's grain, finer than about this many texels, not their own
+# relief maps: Sand 02's are pressed with footprints (its colour isn't).
+GRAIN_ONLY = {"dune_sand": 3.0}
+# Sets whose normal map's slopes are scaled by this factor (above 1
+# steepened, below flattened).
+STEEPEN = {}
+# Sets whose relief (troughs and normal slopes) is broken up by this much,
+# 0 to 1: it fades in and out in patches a sixth of the map across.
+BREAK = {}
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024
@@ -65,6 +107,10 @@ AGENT = {"User-Agent": "axcenity-terrain-bake/1.0"}
 # of stripes where the map repeats across a field. The engine's own
 # variation (MacroVariation, AntiTiling) puts patches back that don't repeat.
 FLATTEN = 0.9
+# Sets whose normal map Poly Haven stores sRGB-encoded: Gravel Ground 01's
+# averages about (184, 183, 244), not (128, 128, 250), so read as it is
+# every stone leans 0.44 toward one corner. It is decoded to linear first.
+SRGB_NORMALS = {"gravel_ground_01"}
 
 
 def fetch(folder: Path, names: list[str]) -> None:
@@ -83,7 +129,23 @@ def fetch(folder: Path, names: list[str]) -> None:
 
 def load(folder: Path, set_id: str, suffix: str, mode: str) -> Image.Image:
     image = Image.open(folder / f"{set_id}_{suffix}_1k.jpg").convert(mode)
-    return image.resize((SIZE, SIZE), Image.LANCZOS) if image.size != (SIZE, SIZE) else image
+    image = image.resize((SIZE, SIZE), Image.LANCZOS) if image.size != (SIZE, SIZE) else image
+    return levelled(image, set_id in SRGB_NORMALS) if suffix == "nor_gl" else image
+
+
+def levelled(normal: Image.Image, srgb: bool) -> Image.Image:
+    """`normal` (an OpenGL normal map; `srgb` if it was stored sRGB-encoded)
+    with its average tilt taken out, renormalised. The engine turns each
+    hexagon of a ground's anti-tiling a quarter turn its own way, so a map
+    that leans as a whole lights one hexagon and shades the next: a
+    honeycomb across the field (Paul's first road, 2026-12-24, on Gravel)."""
+    values = np.asarray(normal, dtype=np.float32) / 255.0
+    if srgb:
+        values = np.where(values <= 0.04045, values / 12.92, ((values + 0.055) / 1.055) ** 2.4)
+    n = values * 2.0 - 1.0
+    n[..., :2] -= n[..., :2].reshape(-1, 2).mean(0)
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    return Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
 def flattened(image: Image.Image) -> Image.Image:
@@ -117,9 +179,10 @@ def graded(image: Image.Image, mean_srgb) -> Image.Image:
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
-def shaded(image: Image.Image, height: Image.Image, amount: float) -> Image.Image:
+def shaded(image: Image.Image, height: Image.Image, amount) -> Image.Image:
     """`image` darkened in `height`'s fine hollows and lightened on its
-    rises by up to `amount` (in linear light). The blur wraps round."""
+    rises by up to `amount` (in linear light; a number, or a mask the
+    map's size). The blur wraps round."""
     h = np.asarray(height, dtype=np.float32) / 255.0
     f = np.fft.fftfreq(SIZE)
     sigma = SIZE / 48.0
@@ -133,25 +196,112 @@ def shaded(image: Image.Image, height: Image.Image, amount: float) -> Image.Imag
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
+def softened(image: Image.Image, keep: float) -> Image.Image:
+    """`image` with its detail finer than about a 48th of the map kept to
+    `keep` of its strength, in linear light. The blur wraps round."""
+    srgb = np.asarray(image, dtype=np.float32) / 255.0
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    f = np.fft.fftfreq(SIZE)
+    sigma = SIZE / 48.0
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    for channel in range(3):
+        values = linear[..., channel]
+        local = np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+        linear[..., channel] = local + (values - local) * keep
+    linear = np.clip(linear, 0.0, 1.0)
+    out = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
+    return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
+def evened(image: Image.Image, keep: float) -> Image.Image:
+    """`image` with its light and dark broader than about 6 texels kept to
+    `keep` of their strength round its mean, its finer grain left, in
+    linear light. The blur wraps round."""
+    srgb = np.asarray(image, dtype=np.float32) / 255.0
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    f = np.fft.fftfreq(SIZE)
+    kernel = np.exp(-2.0 * (np.pi * 6.0) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    for channel in range(3):
+        values = linear[..., channel]
+        local = np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+        linear[..., channel] = values.mean() + (local - values.mean()) * keep + (values - local)
+    linear = np.clip(linear, 0.0, 1.0)
+    out = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
+    return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
+def high_passed(values: np.ndarray, sigma: float) -> np.ndarray:
+    """`values` (one channel) less its blur `sigma` texels wide, round its
+    mean: only what's finer is left. The blur wraps round."""
+    f = np.fft.fftfreq(SIZE)
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    return values - np.real(np.fft.ifft2(np.fft.fft2(values) * kernel)) + values.mean()
+
+
+def grain_relief(color: Image.Image, sigma: float):
+    """Height, normal map (OpenGL style) and ambient occlusion made from
+    `color`'s grain finer than `sigma` texels: lighter grains stand a
+    little proud, darker ones sit in the gaps."""
+    luma = np.asarray(color.convert("L"), dtype=np.float32) / 255.0
+    grain = high_passed(luma, sigma) - luma.mean()
+    grain /= max(grain.std() * 3.0, 1e-4)
+    grain = np.clip(grain, -1.0, 1.0)
+    height = Image.fromarray(np.clip(128.0 + grain * 24.0 + 0.5, 0, 255).astype(np.uint8), "L")
+    # Slopes across a texel, wrapping round: about 8 degrees at most.
+    dx = (np.roll(grain, -1, axis=1) - np.roll(grain, 1, axis=1)) * 0.07
+    dy = (np.roll(grain, -1, axis=0) - np.roll(grain, 1, axis=0)) * 0.07
+    n = np.stack([-dx, dy, np.ones_like(grain)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    normal = Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
+    ao = Image.fromarray(np.clip(240.0 + np.minimum(grain, 0.0) * 30.0 + 0.5, 0, 255).astype(np.uint8), "L")
+    return height, normal, ao
+
+
+def patches(amount: float, seed: int = 7) -> np.ndarray:
+    """A wrapping mask, 1 - `amount` to 1, that rises and falls in soft
+    patches about a sixth of the map across."""
+    rng = np.random.default_rng(seed)
+    f = np.fft.fftfreq(SIZE)
+    sigma = SIZE / 24.0
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    noise = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((SIZE, SIZE))) * kernel))
+    noise = np.clip(0.5 + noise / max(noise.std() * 3.0, 1e-6), 0.0, 1.0)
+    return (1.0 - amount + amount * noise).astype(np.float32)
+
+
+def steepened(normal: Image.Image, factor) -> Image.Image:
+    """`normal` (a tangent-space map, OpenGL style) with its slopes times
+    `factor` (a number, or a mask the map's size), renormalised."""
+    n = np.asarray(normal, dtype=np.float32) / 127.5 - 1.0
+    n[..., :2] *= np.asarray(factor, dtype=np.float32)[..., None] if np.ndim(factor) else factor
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    return Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
 def bake(folder: Path, out: Path, names: list[str]) -> None:
     for name, set_id in SETS.items():
         if names and name not in names:
             continue
         color = flattened(load(folder, set_id, "diff", "RGB"))
+        relief = patches(BREAK[name]) if name in BREAK else 1.0
         if name in TROUGHS:
-            color = shaded(color, load(folder, set_id, "disp", "L"), TROUGHS[name])
+            color = shaded(color, load(folder, set_id, "disp", "L"), TROUGHS[name] * relief)
+        if name in SOFTEN:
+            color = softened(color, SOFTEN[name])
+        if name in EVEN:
+            color = evened(color, EVEN[name])
         if name in GRADES:
             color = graded(color, GRADES[name])
         color.save(out / f"{name}_color.jpg", quality=90)
-        load(folder, set_id, "nor_gl", "RGB").save(out / f"{name}_normal.jpg", quality=92)
-        packed = Image.merge(
-            "RGB",
-            (
-                load(folder, set_id, "disp", "L"),
-                load(folder, set_id, "rough", "L"),
-                load(folder, set_id, "ao", "L"),
-            ),
-        )
+        normal = load(folder, set_id, "nor_gl", "RGB")
+        height = load(folder, set_id, "disp", "L")
+        ao = load(folder, set_id, "ao", "L")
+        if name in GRAIN_ONLY:
+            height, normal, ao = grain_relief(color, GRAIN_ONLY[name])
+        if name in STEEPEN:
+            normal = steepened(normal, STEEPEN[name] * relief)
+        normal.save(out / f"{name}_normal.jpg", quality=92)
+        packed = Image.merge("RGB", (height, load(folder, set_id, "rough", "L"), ao))
         packed.save(out / f"{name}_height_rough_ao.jpg", quality=92)
 
 

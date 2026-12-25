@@ -34,14 +34,15 @@ use glam::{DVec2, DVec3, Vec3};
 use crate::bikeways;
 use crate::junctions::{self, Cuts, Meeting, Paved, StopLine, corner_gutter, right};
 use crate::paths::{
-    CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, SURFACE_RISE, Surface, road_line,
+    CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, Railing, SURFACE_RISE, Surface, road_line,
     road_line_held,
 };
 use crate::road_props;
 use crate::sketch::material_look;
 use crate::streetscape::{self, VergeSurface};
+use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
-use crate::wear_decals::{PlacedWear, Wear, wear_along, wheel_paths};
+use crate::wear_decals::{PlacedWear, Wear, fewer_skids, wear_along, wheel_paths};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
@@ -83,11 +84,10 @@ const SHORTEST_LINE: f64 = 8.0;
 const STRIPE: f64 = 0.6 / 0.35;
 
 /// A boardwalk's boards: how far along the road each is across (about
-/// 14 cm), the gap between two, how thick each is, how far its top stands
+/// 14 cm; the gap between two is its `PlankGap`), how thick each is, how far its top stands
 /// above the road's surface and how far below that the dark deck under
 /// the gaps lies (it's what's walked on, so it's close).
 const PLANK_ALONG: f64 = 0.4;
-const PLANK_GAP: f64 = 0.05;
 const PLANK_THICK: f64 = 0.12;
 const PLANK_RISE: f64 = 0.12;
 const PLANK_GAP_DEPTH: f64 = 0.03;
@@ -254,6 +254,30 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
         lines.push((-edge, false, WHITE_PAINT, true));
     }
     lines
+}
+
+/// Units from the line to the middle of each lane going one way, from
+/// the middle of the road out (the same both ways): the lanes between
+/// the centre line (or the median's lines) and the edge line (or a bike
+/// lane), as [`painted_lines`] divides them.
+pub(crate) fn lane_centres(path: &PathSettings) -> Vec<f64> {
+    let half = f64::from(path.width) / 2.0;
+    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
+    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
+    let edge = if path.edge_lines {
+        usable - EDGE_LINE_IN
+    } else {
+        usable
+    };
+    // Inside any bike lane, as the lane lines are.
+    let edge = bike_layout(path).map_or(edge, |b| b.travel);
+    if edge <= inner {
+        return Vec::new();
+    }
+    let lanes = path.lanes_each_way.max(1);
+    (0..lanes)
+        .map(|k| inner + (edge - inner) * (f64::from(k) + 0.5) / f64::from(lanes))
+        .collect()
 }
 
 /// Where `path`'s bike lanes lie (alike each side), if it has them and
@@ -463,7 +487,11 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         ("Surface" | "Corners", Surface::Cobblestone) => (Material::Granite, SETTS, variant),
         ("Surface" | "Corners", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
         ("Surface" | "Corners", _) => (Material::Concrete, CONCRETE, variant),
-        ("Curbs", _) => (Material::Concrete, CURB, String::new()),
+        ("Curbs", _) => (
+            Material::Concrete,
+            CURB,
+            streetscape::CURB_MATERIAL.to_owned(),
+        ),
         ("Verge", _) => {
             let (material, color) = streetscape::verge_look(path.verge_surface)
                 .unwrap_or((Material::Concrete, SIDEWALK));
@@ -515,11 +543,12 @@ fn boards(
         tile: TILE,
         ..Sweep::default()
     };
-    let pitch = PLANK_ALONG + PLANK_GAP;
+    let gap = f64::from(path.plank_gap);
+    let pitch = PLANK_ALONG + gap;
     for (a, b) in kept(length, &[surface_cut]) {
-        let count = ((b - a + PLANK_GAP) / pitch).floor() as usize;
+        let count = ((b - a + gap) / pitch).floor() as usize;
         // Centred in the run, so its ends have the same margin.
-        let start = a + (b - a - (count as f64 * pitch - PLANK_GAP)) / 2.0;
+        let start = a + (b - a - (count as f64 * pitch - gap)) / 2.0;
         for k in 0..count {
             let from = start + k as f64 * pitch;
             let run = cut(open, from, from + PLANK_ALONG);
@@ -553,8 +582,112 @@ fn boards(
     Ok(())
 }
 
+/// A boardwalk's railing timbers (units): its posts (140 mm square), how
+/// high a railing's and a post edge's posts stand over the boards (1.07 m,
+/// a guard's height; 600 mm), the flat cap rail on a railing's posts (a
+/// 38 by 160 mm board, a little wider than them), the two rails between
+/// (38 by 89 mm, a third and two thirds of the way up) and the edge board
+/// on edge inside the posts (38 by 140 mm, a wheel stop).
+const POST: f64 = 0.14 / 0.35;
+const RAILING_HIGH: f64 = 1.07 / 0.35;
+const EDGE_POST_HIGH: f64 = 0.6 / 0.35;
+const CAP: (f64, f64) = (0.16 / 0.35, 0.038 / 0.35);
+const RAIL: (f64, f64) = (0.038 / 0.35, 0.089 / 0.35);
+const EDGE_BOARD: (f64, f64) = (0.038 / 0.35, 0.14 / 0.35);
+/// Weathered timber, a little darker than the boards.
+const RAILING_WOOD: Color3 = Color3::new(0.5, 0.42, 0.33);
+
+/// A boardwalk's railing along each edge of `open` (`length` units long)
+/// where its surface is (not where `surface_cut` takes it away): posts
+/// every `RailingPostSpacing` or a little less (so each run starts and
+/// ends on one), standing on the deck with their outer faces at its edge,
+/// and the rails and edge board along each run between its end posts. It
+/// all collides, so it keeps people on the boards.
+fn railings(
+    path: &PathSettings,
+    open: &[DVec3],
+    length: f64,
+    surface_cut: &[(f64, f64)],
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let high = match path.railing {
+        Railing::None => return Ok(()),
+        Railing::Posts => EDGE_POST_HIGH,
+        Railing::Railing => RAILING_HIGH,
+    };
+    let half = f64::from(path.width) / 2.0;
+    if half <= POST * 2.0 + EDGE_BOARD.0 {
+        return Ok(());
+    }
+    let deck = f64::from(SURFACE_RISE) + PLANK_RISE;
+    // Down into the deck under the boards, so no gap shows.
+    let foot = deck - PLANK_THICK;
+    let how = Sweep {
+        tile: TILE,
+        ..Sweep::default()
+    };
+    let spacing = f64::from(path.railing_posts).max(POST * 2.0);
+    let look = |name: &'static str| Piece {
+        name,
+        body: Body::default(),
+        material: Material::Wood,
+        color: RAILING_WOOD,
+        variant: String::new(),
+        collides: true,
+        shadow: true,
+        retroreflection: 0.0,
+    };
+    // A timber `across` wide, centred `middle` out, from `bottom` to `top`.
+    let timber = |middle: f64, across: f64, bottom: f64, top: f64| {
+        rectangle(middle - across / 2.0, middle + across / 2.0, bottom, top)
+    };
+    for (a, b) in kept(length, &[surface_cut]) {
+        if b - a < POST * 2.0 {
+            continue;
+        }
+        let gaps = ((b - a - POST) / spacing).ceil().max(1.0) as usize;
+        let step = (b - a - POST) / gaps as f64;
+        let between = cut(open, a + POST / 2.0, b - POST / 2.0);
+        for side in [-1.0, 1.0] {
+            let post_middle = side * (half - POST / 2.0);
+            for k in 0..=gaps {
+                let at = a + POST / 2.0 + k as f64 * step;
+                let run = cut(open, at - POST / 2.0, at + POST / 2.0);
+                if run.len() < 2 {
+                    continue;
+                }
+                let outline = timber(post_middle, POST, foot, deck + high);
+                let post = profile::sweep(&outline, &run, &how)?;
+                put(pieces, "BoardwalkPosts", post, || look("BoardwalkPosts"));
+            }
+            if between.len() < 2 {
+                continue;
+            }
+            let inside = side * (half - POST - EDGE_BOARD.0 / 2.0);
+            let mut rails = vec![timber(inside, EDGE_BOARD.0, foot, deck + EDGE_BOARD.1)];
+            if path.railing == Railing::Railing {
+                rails.push(timber(post_middle, CAP.0, deck + high, deck + high + CAP.1));
+                for third in [1.0, 2.0] {
+                    let middle = deck + high * third / 3.0;
+                    rails.push(timber(
+                        post_middle,
+                        RAIL.0,
+                        middle - RAIL.1 / 2.0,
+                        middle + RAIL.1 / 2.0,
+                    ));
+                }
+            }
+            for outline in rails {
+                let rail = profile::sweep(&outline, &between, &how)?;
+                put(pieces, "BoardwalkRails", rail, || look("BoardwalkRails"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// 0 to 1, the same for the same `seed`.
-fn plank_noise(seed: u64) -> f64 {
+pub(crate) fn plank_noise(seed: u64) -> f64 {
     let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     x ^= x >> 31;
     x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -565,12 +698,17 @@ fn plank_noise(seed: u64) -> f64 {
 /// The pieces `path` lays along `line` (world points), less what `cuts`
 /// leaves out where it meets other roads, with the corners, stop lines and
 /// crossings of the mouths it gives way at; or why it can't.
+///
+/// The street trees its planting strips hold go into `trees`, kept clear
+/// of the street lights at `lights` (along the line, right side first).
 fn pieces(
     path: &PathSettings,
     line: &[DVec3],
     ring: bool,
     cuts: &Cuts,
     meetings: &[Meeting],
+    lights: &[Vec<f64>; 2],
+    trees: &mut Vec<TreeSpot>,
 ) -> Result<Vec<Piece>, String> {
     // Cut anywhere, a ring is laid as a line from its first point round
     // to it again.
@@ -619,17 +757,24 @@ fn pieces(
         }
         let side = usize::from(flip);
         if name == "Verge" || name == "VergeSoil" {
-            // Open where its tree grates stand.
+            // Its trees and benches, and a grate under each tree in a
+            // paver strip, which is left open there.
             let stretches = kept(length, &[&cuts.kerb[side]]);
-            let grates = name == "Verge"
-                && path.verge_surface == VergeSurface::Pavers
-                && path.tree_grates > 0.0;
-            let holes = if grates {
-                let (inner, outer, top) = verge_box(&outline);
+            let pavers = name == "Verge" && path.verge_surface == VergeSurface::Pavers;
+            let (inner, outer, top) = verge_box(&outline);
+            let plan = strip_furniture::plan(
+                length,
+                &stretches,
+                outer - inner,
+                f64::from(path.tree_grates),
+                pavers && path.strip_benches,
+                &lights[side],
+            );
+            let middle = (inner + outer) / 2.0 * if flip { -1.0 } else { 1.0 };
+            let holes = if pavers {
                 streetscape::tree_grates(
                     &open,
-                    &stretches,
-                    f64::from(path.tree_grates),
+                    &plan.trees,
                     (inner, outer),
                     top,
                     -BURY,
@@ -640,6 +785,20 @@ fn pieces(
             } else {
                 Vec::new()
             };
+            // In a grate, a tree stands on the pit's mulch.
+            let foot = if pavers {
+                top - streetscape::PIT_DEPTH
+            } else {
+                top
+            };
+            trees.extend(strip_furniture::trees(
+                &open,
+                &plan.trees,
+                middle,
+                foot,
+                &mut pieces,
+            ));
+            strip_furniture::benches(&open, &plan.benches, middle, top, &mut pieces);
             for (a, b) in streetscape::less(&stretches, &holes) {
                 let run = cut(&open, a, b);
                 if run.len() < 2 {
@@ -677,6 +836,7 @@ fn pieces(
     }
     if path.surface == Surface::Planks {
         boards(path, &open, length, &cuts.surface, &mut pieces)?;
+        railings(path, &open, length, &cuts.surface, &mut pieces)?;
     }
     // Paint: one piece per colour, each line (or dash) its own sweep.
     let top = f64::from(SURFACE_RISE);
@@ -770,6 +930,12 @@ fn pieces(
                 let meets = [!closed && a > 0.05, !closed && b < length - 0.05];
                 let marks = bikeways::marks(path, lay, &run, meets, left, marks_top);
                 put_paint(&mut pieces, "BikeLaneMarks", marks, WHITE_PAINT);
+                for piece in bikeways::separators(path, lay, &run, meets, left, marks_top) {
+                    match pieces.iter_mut().find(|p| p.name == piece.name) {
+                        Some(have) => add(&mut have.body, piece.body),
+                        None => pieces.push(piece),
+                    }
+                }
             }
             // Through each junction on this side.
             let mut zones: Vec<(f64, f64)> = cuts.edge[side]
@@ -1388,7 +1554,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         // Only its wear (a worn trail).
         let results = wear
             .iter()
-            .filter_map(|placed| add_wear(world, id, placed))
+            .flat_map(|placed| add_wear(world, id, placed))
             .collect();
         return (results, Vec::new(), None);
     }
@@ -1398,31 +1564,41 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
     }
     let (cuts, meetings) = layout_of(world, id);
-    let made = pieces(&path, &line, closed, &cuts, &meetings).and_then(|mut pieces| {
-        if let Some(props) = &props {
-            let ground = road_props::ground_reader(world);
-            pieces.extend(road_props::pieces(
-                &path, props, &line, closed, &cuts, ground,
-            )?);
-        }
-        // As laid: a ring as a line from its first point round to it again.
-        let mut round = line.clone();
-        if closed && let Some(&first) = round.first() {
-            round.push(first);
-        }
-        pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
-        if let Some(ground) = &under {
-            pieces.extend(structures::pieces(
-                &path,
-                &structure,
-                props.as_ref(),
-                &line,
-                &held,
-                ground,
-            )?);
-        }
-        Ok(pieces)
+    let lights = props.as_ref().map_or_else(Default::default, |props| {
+        light_alongs(
+            &line,
+            closed,
+            &road_props::streetlights(&path, props, &line, closed, &cuts),
+        )
     });
+    let mut trees = Vec::new();
+    let made = pieces(&path, &line, closed, &cuts, &meetings, &lights, &mut trees).and_then(
+        |mut pieces| {
+            if let Some(props) = &props {
+                let ground = road_props::ground_reader(world);
+                pieces.extend(road_props::pieces(
+                    &path, props, &line, closed, &cuts, ground,
+                )?);
+            }
+            // As laid: a ring as a line from its first point round to it again.
+            let mut round = line.clone();
+            if closed && let Some(&first) = round.first() {
+                round.push(first);
+            }
+            pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
+            if let Some(ground) = &under {
+                pieces.extend(structures::pieces(
+                    &path,
+                    &structure,
+                    props.as_ref(),
+                    &line,
+                    &held,
+                    ground,
+                )?);
+            }
+            Ok(pieces)
+        },
+    );
     let pieces = match made {
         Ok(pieces) => pieces,
         Err(why) => {
@@ -1441,6 +1617,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         look.retroreflection = piece.retroreflection;
         // A street kit's wires stay smooth far away.
         look.wire_radius = crate::street_kit::wires::radius_of(piece.name);
+        // A milepost's faces show their plates' picture.
+        road_props::dress(piece.name, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;
@@ -1498,13 +1676,64 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             world, id, &path, props, &line, closed, &cuts,
         ));
     }
+    results.extend(
+        trees
+            .iter()
+            .filter_map(|spot| add_street_tree(world, id, path.street_tree, spot)),
+    );
     if let Some(ground) = &under {
         results.extend(structures::add_lights(
             world, id, &path, &structure, &line, &held, ground,
         ));
     }
-    results.extend(wear.iter().filter_map(|placed| add_wear(world, id, placed)));
+    results.extend(crate::junction_control::add(world, id, &path));
+    results.extend(wear.iter().flat_map(|placed| add_wear(world, id, placed)));
     (results, models, None)
+}
+
+/// A StreetTree MeshPart of `kind` at `spot` under `generator`: the
+/// engine's own tree (the editor writes its recipe and model into the
+/// project), not colliding, as its trunk's collider does that.
+fn add_street_tree(
+    world: &mut World,
+    generator: InstanceId,
+    kind: strip_furniture::StreetTree,
+    spot: &TreeSpot,
+) -> Option<InstanceId> {
+    let (mesh, middle, size, turn) = strip_furniture::tree_part(kind, spot)?;
+    let vector = |v: DVec3| Value::Vector3(vector3(v.as_vec3()));
+    add_instance(
+        world,
+        generator,
+        ClassName::MeshPart,
+        "StreetTree",
+        vec![
+            ("Anchored", Value::Bool(true)),
+            ("MeshId", Value::String(mesh)),
+            ("Position", vector(middle)),
+            ("Size", vector(size)),
+            ("Orientation", vector(DVec3::new(0.0, turn, 0.0))),
+            ("CanCollide", Value::Bool(false)),
+            ("CastShadow", Value::Bool(true)),
+        ],
+    )
+}
+
+/// How far along `line` (a ring's from its first point round) each street
+/// light's foot in `lights` stands, by side: right first, then left.
+fn light_alongs(line: &[DVec3], ring: bool, lights: &[road_props::StreetLight]) -> [Vec<f64>; 2] {
+    let mut open = line.to_vec();
+    if ring && let Some(&first) = line.first() {
+        open.push(first);
+    }
+    let mut sides: [Vec<f64>; 2] = Default::default();
+    for light in lights {
+        let along = streetscape::along_nearest(&open, light.foot);
+        let (at, way) = streetscape::at_along(&open, along);
+        let side = usize::from((light.foot - at).dot(streetscape::right_of(way)) < 0.0);
+        sides[side].push(along);
+    }
+    sides
 }
 
 /// Units along the road its pieces are cut at, at the least (about 22 m):
@@ -2333,12 +2562,18 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
     let mut placed = Vec::new();
     match path.surface {
         Surface::Asphalt => {
-            placed.extend(wear_along(
-                line,
-                path.width - 2.0 * curbs,
-                Wear::Asphalt,
-                path.wear,
-                seed,
+            // Tyres leave their share of its wear.
+            let tires = path.wear * path.tire_wear;
+            placed.extend(fewer_skids(
+                wear_along(
+                    line,
+                    path.width - 2.0 * curbs,
+                    Wear::Asphalt,
+                    path.wear,
+                    seed,
+                ),
+                path.tire_wear,
+                seed.rotate_left(13),
             ));
             // Each lane's wheel paths, worn darker and into ruts.
             let (lanes, lane_width) = lane_middles(path);
@@ -2346,7 +2581,7 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
                 line,
                 &lanes,
                 lane_width,
-                path.wear,
+                tires,
                 seed.rotate_left(29),
             ));
         }
@@ -2371,12 +2606,36 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
 }
 
 /// A wear decal in the road `generator`.
-fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Option<InstanceId> {
-    add_instance(
+/// A wear decal and what comes with it: its look's own mesh standing up
+/// off the road (a curb's silt bank, a patch's raised fill,
+/// [`PlacedWear::road_parts`]) and the damp band up a curb's foot.
+fn add_wear(world: &mut World, generator: InstanceId, placed: &PlacedWear) -> Vec<InstanceId> {
+    let mut added: Vec<InstanceId> = add_instance(
         world,
         generator,
         ClassName::ProjectedDecal,
         "Wear",
         placed.properties(),
     )
+    .into_iter()
+    .collect();
+    for (name, properties) in placed.road_parts() {
+        added.extend(add_instance(
+            world,
+            generator,
+            ClassName::MeshPart,
+            name,
+            properties,
+        ));
+    }
+    if let Some(properties) = placed.curb_foot() {
+        added.extend(add_instance(
+            world,
+            generator,
+            ClassName::ProjectedDecal,
+            "CurbFoot",
+            properties,
+        ));
+    }
+    added
 }

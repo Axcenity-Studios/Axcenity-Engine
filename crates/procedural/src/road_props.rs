@@ -26,12 +26,17 @@ use crate::street_kit;
 
 mod cables;
 mod cushions;
+mod gantries;
 mod guardrails;
 mod jersey;
 mod lights;
+mod mileposts;
 mod water;
 pub use cushions::Cushions;
+pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
+pub use mileposts::Mileposts;
+pub(crate) use mileposts::dress;
 pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
 pub use guardrails::Ends;
@@ -82,6 +87,7 @@ pub const DEFAULT_LIGHT_COLOR: Color3 = Color3::new(1.0, 0.87, 0.7);
 
 mod delineators;
 pub use delineators::Delineators;
+pub(crate) use delineators::{flexible_post, flexible_post_cap};
 
 /// What runs along a road's edges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -200,6 +206,11 @@ pub struct PropSettings {
     pub light_color: Color3,
     /// What a cobra head's pole stands on.
     pub light_base: LightBase,
+    /// The sign gantries over the road, units apart along it, and
+    /// whether each has a catwalk along its front.
+    pub gantries: Gantries,
+    pub gantry_spacing: f64,
+    pub gantry_catwalk: bool,
     pub walls: bool,
     /// Utility poles beside the road, strung with their lines
     /// ([`street_kit`](crate::street_kit)), on which sides and how far
@@ -212,6 +223,10 @@ pub struct PropSettings {
     pub delineators: Delineators,
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
+    /// The mileposts along its right edge, and the mile its line starts
+    /// at.
+    pub mileposts: Mileposts,
+    pub milepost_start: f64,
     /// Stretches along the road (as units along its line, seen from
     /// above) its retaining walls and its streetlights leave out: over
     /// bridges and through tunnels ([`structures::prop_gaps`]).
@@ -285,6 +300,18 @@ impl PropSettings {
                 "Plate" => LightBase::Plate,
                 _ => LightBase::Cover,
             },
+            gantries: match item("Gantries") {
+                "SignBridge" => Gantries::SignBridge,
+                "Cantilever" => Gantries::Cantilever,
+                _ => Gantries::None,
+            },
+            gantry_spacing: instance
+                .property("GantrySpacing")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(400.0)
+                .clamp(60.0, 5000.0),
+            gantry_catwalk: on("GantryCatwalk"),
             walls: on("RetainingWalls"),
             poles: match item("UtilityPoles") {
                 "Wood" => Poles::Wood,
@@ -315,6 +342,17 @@ impl PropSettings {
                 .filter(|n| n.is_finite())
                 .unwrap_or(140.0)
                 .clamp(10.0, 1000.0),
+            mileposts: match item("Mileposts") {
+                "Miles" => Mileposts::Miles,
+                "Tenths" => Mileposts::Tenths,
+                _ => Mileposts::None,
+            },
+            milepost_start: instance
+                .property("MilepostStart")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(0.0)
+                .clamp(0.0, mileposts::LAST_MILE),
             wall_gaps: Vec::new(),
             light_gaps: Vec::new(),
         })
@@ -327,7 +365,9 @@ impl PropSettings {
             || self.lights != Lights::None
             || self.walls
             || self.delineators != Delineators::None
+            || self.gantries != Gantries::None
             || self.poles != Poles::None
+            || self.mileposts != Mileposts::None
     }
 
     /// Whether utility poles stand on `side` (0 right, 1 left).
@@ -357,6 +397,9 @@ pub(crate) fn reach(path: &PathSettings, props: &PropSettings, side: usize) -> f
     if props.lights != Lights::None && on_side(props.light_sides, side) {
         out = out.max(pole_anchor(path, props, side) + 0.6);
     }
+    if gantries::has_leg(props.gantries, side) {
+        out = out.max(gantries::reach(path, props, side));
+    }
     if props.poles_on(side) {
         out = out.max(utility_anchor(path, props, side) + 0.8);
     }
@@ -376,7 +419,9 @@ fn on_side(sides: Sides, side: usize) -> bool {
 pub(crate) fn reads_ground(instance: &Instance) -> bool {
     PropSettings::of(instance).is_some_and(|props| {
         let guardrail = matches!(props.barrier, Barrier::Guardrail | Barrier::ThrieBeam);
-        props.walls || (guardrail && props.barrier_ends == Ends::TurnedDown)
+        props.walls
+            || (guardrail && props.barrier_ends == Ends::TurnedDown)
+            || props.mileposts != Mileposts::None
     })
 }
 
@@ -787,6 +832,9 @@ pub(crate) fn pieces(
     for light in &lights {
         light_pieces(props, light, &mut out)?;
     }
+    gantries::pieces(path, props, line, ring, cuts, &mut out);
+    let mut gaps = props.light_gaps.clone();
+    gaps.extend(gantry_gaps(props, length, cuts));
     delineators::delineators(
         path,
         props.delineators,
@@ -796,9 +844,12 @@ pub(crate) fn pieces(
         &open,
         length,
         cuts,
-        &props.light_gaps,
+        &gaps,
         &lights,
         &mut out,
+    );
+    mileposts::mileposts(
+        path, props, &open, length, cuts, &gaps, &lights, &ground, &mut out,
     );
     let kind = match props.poles {
         Poles::Concrete => street_kit::poles::PoleKind::Concrete,
@@ -814,6 +865,15 @@ pub(crate) fn pieces(
         }
     }
     Ok(out)
+}
+
+/// The stretches along the line streetlights and edge posts keep clear
+/// of, round each gantry.
+fn gantry_gaps(props: &PropSettings, length: f64, cuts: &Cuts) -> Vec<(f64, f64)> {
+    gantries::spots(props, length, cuts)
+        .into_iter()
+        .map(|at| (at - gantries::CLEAR, at + gantries::CLEAR))
+        .collect()
 }
 
 /// A row of poles' seed: its first foot, so the same road always hangs
@@ -1291,6 +1351,7 @@ pub(crate) fn streetlights(
         }
         let mut gone = side_cuts(cuts, side);
         gone.extend_from_slice(&props.light_gaps);
+        gone.extend(gantry_gaps(props, length, cuts));
         let out_x = pole_anchor(path, props, side);
         let foot_y = base(path, out_x);
         let sign = if side == 1 { -1.0 } else { 1.0 };

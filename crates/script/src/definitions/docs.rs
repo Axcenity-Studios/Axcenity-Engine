@@ -4090,6 +4090,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainLayer,
+        "RippleStrength",
+        "How deep the wind ripples drawn over the layer are, 0 to 1 (0, the default, draws none). Small crests across the way the wind blew, gentle on its side and steeper away from it, at three sizes, bent, forking and broken up; none on faces steeper than RippleMaxSlope or sheltered from the wind. They fade out smoothly as they get too small to see. Suits sand, snow and beaches; about 0.3 to 0.5 for dry sand.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleScale",
+        "Units from one ripple crest to the next (0.02 to 50; 0.4, about 14 cm, by default). Finer ripples ride on them and broad swells under them.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleDirection",
+        "The way the wind that made the ripples blew, in degrees around the up axis: 0 toward +X, 90 toward +Z (as the landscape generator's dune direction). The crests run across it. While the Workspace's GlobalWind blows and RippleFollowWind is on, the wind's own direction is used instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleFollowWind",
+        "Whether the ripples turn to the way the Workspace's GlobalWind blows (on by default). Off, or in still air, RippleDirection sets their way.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleBreakup",
+        "How irregular the ripples are, 0 to 1: at 0 they run in even rows; higher, their crests wander, fork and end, and they fade away in patches.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleMaxSlope",
+        "Degrees from flat past which the ground holds no ripples (they thin out over the last 10 degrees): sand on a slip face slides instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
         "AutoEnabled",
         "Whether the layer lays itself down by its height and slope rule.",
     ),
@@ -4230,6 +4260,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "AvoidRule",
+        "The name of one ScatterRule before it whose placings AvoidRadius keeps clear of, such as saplings keeping out from under the trees but not from the moss. Empty (the default) keeps clear of every rule before it.",
+    ),
+    (
+        ClassName::ScatterRule,
+        "GatherRule",
+        "The name of one ScatterRule before it that GatherRadius keeps round, such as needles and cones under the trees of one rule. Empty (the default) gathers round every rule before it; a name no rule before it has gathers round nothing.",
+    ),
+    (
+        ClassName::ScatterRule,
         "Underwater",
         "If true, it may place under the terrain's water too. False by default.",
     ),
@@ -4359,6 +4399,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Units across the edge noise's patches. 48 by default.",
     ),
     (
+        ClassName::Biome,
+        "PatchLayer",
+        "The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchAmount",
+        "0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchScale",
+        "Units across one patch of the PatchLayer. 10 by default.",
+    ),
+    (
         ClassName::TerrainPath,
         "Enabled",
         "If false, scatter rules don't keep off it and the editor's Apply and Route do nothing. True by default.",
@@ -4486,7 +4541,32 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "TreeGrateSpacing",
-        "Units between cast iron tree grates (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch) in a paver planting strip. 0, none, by default.",
+        "Units between the street trees in the planting strip (0, none, by default; at least 4.5 m apart). They keep 7.5 m clear of a junction (its corners and curb ramps) and 3 m clear of a street light. In a paver strip each stands in a cast iron grate (1.2 m across, in a steel angle frame flush with the pavers, over a pit of mulch): a grate is laid only under a tree.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetTree",
+        "The kind of street tree the planting strip holds (`TreeGrateSpacing`): `Enum.TerrainPathStreetTree.Maple` (the default), `Oak`, `Birch` or `Poplar`, each the engine's own tree grown young (8.5 m tall, its limbs starting 2.7 m up). The editor writes its recipe and model into the project's assets/trees (such as StreetMaple.axtree, open it in the Tree Studio to change them). Each tree is a StreetTree MeshPart that doesn't collide, over a trunk that does.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BoardwalkRailing",
+        "What stands along each edge of a boardwalk (a `Surface` of `Planks`): `Enum.TerrainPathBoardwalkRailing.None` (the default: bare edges), `Posts` (140 mm timber posts 600 mm high over a board on edge that stops wheels) or `Railing` (a guard 1.07 m high: the posts, a flat cap rail on them, two rails between and the edge board). The posts stand every `RailingPostSpacing` units and it all collides. The Roads panel's Boardwalk starts with `Railing`.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RailingPostSpacing",
+        "Units between the posts of a boardwalk's `BoardwalkRailing` (5 by default, 1.75 m; 2 to 60). Each stretch of boardwalk is shared out evenly, so it starts and ends on a post.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlankGap",
+        "Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StripBenches",
+        "Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4515,13 +4595,33 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "BikeLaneSeparator",
+        "What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall with three reflective bands and a domed cap on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with yellow reflective inserts on both sloped ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high with a yellow reflector on the end traffic reaches first, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Crosswalks",
         "Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).",
     ),
     (
         ClassName::TerrainPath,
+        "JunctionControl",
+        "What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetName",
+        "Its name on the street name signs hung on the signals' mast arms where it's crossed: what traffic crossing it reads. Empty by default, when its Spline's name is used once you've renamed it (a drawn road's own name, such as Street2, isn't shown).",
+    ),
+    (
+        ClassName::TerrainPath,
         "Wear",
         "How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TireWear",
+        "How much of its Wear on asphalt is from tyres, 0 to 1: worn wheel paths down its lanes and skid marks, at Wear times this. 1 for a busy road, 0 for none; 0.5 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4592,6 +4692,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "DelineatorSpacing",
         "Units between one delineator and the next on the straight, 10 to 1000. 140 (about 50 m) by default. On a curve they stand closer, as highway rules space them (3√(R − 50) feet for a radius of R feet), so a bend shows ahead.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Gantries",
+        "The overhead sign gantries over the road: `Enum.TerrainPathGantries.None` (the default), `SignBridge` (a galvanized box truss 1.5 m deep and 1.2 m front to back across the whole road, its bottom chord 6.4 m over the road, on a braced two-column frame each side on a concrete pedestal, behind any barrier) or `Cantilever` (the same truss on one frame on the right-hand side, reaching over that side's lanes to the middle). Streetlights and edge posts keep clear of them. Pieces GantryFrames, GantryBases, GantryBolts and GantryCatwalks.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantrySpacing",
+        "Units between one sign gantry and the next along the road, 60 to 5000, the first half a spacing in. 400 (140 m) by default. None stands at a junction or on a bridge.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantryCatwalk",
+        "On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Mileposts",
+        "The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "MilepostStart",
+        "The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -5050,6 +5175,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TrafficSignal,
+        "StreetName",
+        "On a mast arm, a green street name sign (18 in high, white words 10 in tall, 4 to 12 ft long) hung level under the arm by the pole, saying this; the heads move out along the arm past it. Empty (no sign) by default. Signals a road puts up at its junctions name the street they cross.",
+    ),
+    (
+        ClassName::TrafficSignal,
         "Mode",
         "What it does (Enum.TrafficSignalMode): Cycle (green for GreenTime, yellow for YellowTime, red for RedTime, round and round), FlashingYellow or FlashingRed (once a second), Dark (off), or Manual (it shows Light, for a script to change). Cycle by default.",
     ),
@@ -5298,6 +5428,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FloorPlan,
         "TrimSheet",
         "A trim layout (`.trim.json`, as the Hub's Trim Sheet Maker saves beside its texture) to draw its trims with: baseboards, crowns, door and window frames and window ledges each take their role's strip (baseboard, crown, casing, sill) of the sheet, running along them. Roles the sheet lacks keep TrimColor. Empty (the default) for none.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "TrimMaterialVariant",
+        "A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.",
     ),
     (
         ClassName::FloorPlan,
@@ -5594,6 +5729,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "ShapePoints",
         "A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `\"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0\"` is a half round over straight sides.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "LeafMaterialVariant",
+        "A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.",
     ),
     (
         ClassName::PlanStair,
@@ -6548,6 +6688,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
     ),
     (
+        ClassName::Extrude,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Sweep,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Revolve,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::Loft,
+        "Enabled",
+        "Off, it's as if it weren't there: its solid goes until it's turned on again, and its settings are kept.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Enabled",
+        "Off, it's as if it weren't there: its hole goes until it's turned on again, and its settings are kept.",
+    ),
+    (
         ClassName::SketchPoint,
         "Lock",
         "None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.",
@@ -7371,6 +7536,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FaceControls,
+        "Liveliness",
+        "How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.",
+    ),
+    (
+        ClassName::FaceControls,
+        "GlanceAway",
+        "The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.",
+    ),
+    (
+        ClassName::FaceControls,
+        "HeadMotion",
+        "The share of Liveliness, 0 to 1, that goes to the head: turning part of the way toward what the eyes look at (a little after them) and drifting by itself. It turns the Neck and Head bones of a humanoid skeleton.",
+    ),
+    (
+        ClassName::FaceControls,
+        "Breathing",
+        "The share of Liveliness, 0 to 1, that goes to breathing: the chest rising and falling 12 to 17 times a minute, the shoulders with it, and the upper body's small sway. Left alone while the character is a ragdoll.",
+    ),
+    (
+        ClassName::FaceControls,
+        "ExpressionStagger",
+        "How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.",
+    ),
+    (
+        ClassName::FaceControls,
         "VisemeMap",
         "Which viseme map lip sync uses: what each of the 12 visemes (Silence, AI, E, O, U, FV, L, MBP, WQ, TH, TDN, KG) does to the controls, and how much of the opening the jaw carries. A `*.visemes.json` file's name or path in assets/faces/visemes, or empty for the built-in one.",
     ),
@@ -7383,6 +7573,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FaceControls,
         "LipSyncAnticipation",
         "Seconds before its time each viseme starts, since mouths move a little before the sound comes.",
+    ),
+    (
+        ClassName::FaceControls,
+        "LipSyncStyle",
+        "How a lip sync's mouth shapes run together. `Natural`: the jaw, the lips and the tongue each follow the sounds that need them most, as a real mouth does (the lips round early for an \"oo\", and always close on an M, B or P). `Simple`: each shape cross-fades into the next over LipSyncSmoothing seconds.",
+    ),
+    (
+        ClassName::FaceControls,
+        "SpeechExpressiveness",
+        "How much the brows and head mark the stressed words of a spoken line and its questions, from 0 (not at all) through 1 (normal) to 2 (strong). The marks come from the line's lip sync: a typed line's (Say) or one made from a recording.",
     ),
     (
         ClassName::FaceControls,
@@ -9164,13 +9364,13 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Camera,
-        "Shake",
+        "ShakeStyle",
         "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
     ),
     (
         ClassName::Camera,
         "ShakeAmount",
-        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+        "How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.",
     ),
     (
         ClassName::Camera,

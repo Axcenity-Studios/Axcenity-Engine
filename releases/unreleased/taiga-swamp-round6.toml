@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Rounder pine cones, open swamp water, straw dune grass, clear desert air"
+details = "The Taiga Forest biome's pine cones are open and egg-shaped, lying at every angle, with bark slabs, pale raised moss cushions with stones in them, fewer fallen logs, more varied ferns, pines set further apart, more and lighter seedlings, and a darker soil under longer needles. The Swamp biome has more, calmer open water and hazier air, tan and olive tussocks of marsh grass on its banks, cattails with brown heads in small clumps at the water's edge, old leaves on darker mud, a few stumps and small mossy logs half sunk at the bank. The Desert Dunes grass is fine straw with dead stems, drawn further out, the scrub small, round, twiggy dry bushes, and the Desert world preset thins the fog where it's still at its default, so far dunes keep their sand colour."
+features = ["terrain.studio"]
+prs = [1415]

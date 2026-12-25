@@ -58,6 +58,8 @@ mod floor_plan_free_shape_tests;
 #[cfg(test)]
 mod floor_plan_gutter_layout_tests;
 #[cfg(test)]
+mod floor_plan_material_file_tests;
+#[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
@@ -91,6 +93,9 @@ mod footprint;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
+mod junction_control;
+#[cfg(test)]
+mod junction_control_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
@@ -132,8 +137,11 @@ pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
 pub mod streetscape;
+pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
+#[cfg(test)]
+mod strip_furniture_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;
@@ -768,7 +776,16 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        let swept = swept.clone();
+        let mut swept = swept.clone();
+        // A material file's grain runs up its maps; the sweep lays its
+        // maps across the profile, so turn them to run along the path,
+        // along the moulding or rail (a turn, not a flip, so the normal
+        // map stays right-handed).
+        if swept.variant.is_some() {
+            for uv in &mut std::sync::Arc::make_mut(&mut swept).body.uvs {
+                *uv = [uv[1], -uv[0]];
+            }
+        }
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";

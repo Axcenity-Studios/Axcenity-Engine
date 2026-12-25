@@ -394,6 +394,43 @@ fn a_top_bar_sits_below_a_phones_notch_with_device_safe_insets() {
 }
 
 #[test]
+fn a_game_on_a_phone_keeps_a_device_safe_screen_gui_clear_of_its_camera_cut_out() {
+    let mut world = World::new();
+    let gui = screen_gui(&mut world);
+    world
+        .set_property(
+            gui,
+            "ScreenInsets",
+            Value::String("DeviceSafeInsets".into()),
+        )
+        .unwrap();
+    let button = element(
+        &mut world,
+        gui,
+        ClassName::TextButton,
+        "Menu",
+        [16.0, 16.0, 100.0, 40.0],
+    );
+    // A phone held sideways, its camera cut-out on the left (top, right,
+    // bottom, left).
+    let phone = [0.0, 0.0, 63.0, 177.0];
+    let input = UiInput::default();
+    let laid_out = layout_ui_interactive_inset(&world, (2796, 1290, phone), &[], input, None);
+    let rect = laid_out.element(button).unwrap().rect;
+    assert_eq!((rect.x, rect.y), (177.0 + 16.0, 16.0));
+    // As the game's frames lay it out, once the host has said where the
+    // unsafe edges are.
+    let mut ui = UiInteraction::default();
+    let at = |ui: &mut UiInteraction| {
+        let layout = ui.layout(&world, (2796, 1290), &[], input, None, 0.0);
+        layout.element(button).unwrap().rect.x
+    };
+    assert_eq!(at(&mut ui), 16.0);
+    ui.set_safe_insets(phone);
+    assert_eq!(at(&mut ui), 177.0 + 16.0);
+}
+
+#[test]
 fn the_designer_can_hide_elements_pick_pages_and_show_only_an_enabled_screen_gui() {
     let mut world = World::new();
     let gui = screen_gui(&mut world);

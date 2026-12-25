@@ -3643,6 +3643,19 @@ impl ClassName {
                 // Units its HeightMap's darkest sits below its lightest, seen
                 // as depth (parallax occlusion mapping); 0 keeps it flat.
                 ("ParallaxDepth", Value::Number(0.0)),
+                // Wind ripples drawn over its maps (sand, snow, a beach): 0
+                // to 1 how deep (0 none); RippleScale units from crest to
+                // crest; RippleDirection the degrees the wind blew toward
+                // (0 +X, 90 +Z), which the Workspace's GlobalWind takes over
+                // while it blows unless RippleFollowWind is off; 0 to 1 how
+                // broken up, bent and forking; none steeper than
+                // RippleMaxSlope degrees.
+                ("RippleStrength", Value::Number(0.0)),
+                ("RippleScale", Value::Number(0.4)),
+                ("RippleDirection", Value::Number(0.0)),
+                ("RippleFollowWind", Value::Bool(true)),
+                ("RippleBreakup", Value::Number(0.5)),
+                ("RippleMaxSlope", Value::Number(28.0)),
                 // The automatic rule: where this layer covers the layers
                 // before it. Heights are units above the terrain's bottom,
                 // slopes degrees from flat. The fades soften each edge.
@@ -3696,6 +3709,10 @@ impl ClassName {
                 // Units round what the rules before it placed that it
                 // keeps within (pebbles round a tuft); 0 for anywhere.
                 ("GatherRadius", Value::Number(0.0)),
+                // The rule above it (by name) AvoidRadius keeps clear of and
+                // GatherRadius gathers round; empty for every rule above it.
+                ("AvoidRule", Value::String(String::new())),
+                ("GatherRule", Value::String(String::new())),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
                 // Whether it floats: it places only on water (the
@@ -3750,6 +3767,12 @@ impl ClassName {
                 // 0 to 1: breaks its edges up with noise NoiseScale units across.
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
+                // A second TerrainLayer (by name) laid in patches over
+                // PatchAmount (0 to 1) of its automatic ground, each about
+                // PatchScale units across. Empty or 0: none.
+                ("PatchLayer", Value::String(String::new())),
+                ("PatchAmount", Value::Number(0.0)),
+                ("PatchScale", Value::Number(10.0)),
             ],
             ClassName::GrassLayer => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3868,13 +3891,24 @@ impl ClassName {
                 // On, zebra crossings are painted across it where it meets
                 // a bigger road.
                 ("Crosswalks", Value::Bool(false)),
+                // What it puts up where it meets a bigger road (None, Yield,
+                // Stop, AllWayStop or Signals): a junction gets the more of
+                // what its two roads ask for.
+                (
+                    "JunctionControl",
+                    enum_item("TerrainPathJunctionControl", "None"),
+                ),
+                // Its name on the street name signs over the signals where
+                // it's crossed (when empty, its Spline's name, once renamed).
+                ("StreetName", Value::String(String::new())),
                 // A planting strip Verge units wide between the curb and
                 // the sidewalk (only with a sidewalk): Grass (the ground),
-                // Mulch or Pavers; cast iron tree grates every
-                // TreeGrateSpacing units in a paver strip (0 for none),
-                // Square or Round (TreeGrateShape);
-                // and, on, curb ramps with yellow tactile pads at its
-                // curbed corners.
+                // Mulch or Pavers; street trees (StreetTree: Maple, Oak,
+                // Birch or Poplar) every TreeGrateSpacing units in it (0
+                // for none), in a paver strip each in a cast iron grate,
+                // Square or Round (TreeGrateShape), and with StripBenches
+                // benches between them; and, on, curb ramps with yellow
+                // tactile pads at its curbed corners.
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
@@ -3882,7 +3916,19 @@ impl ClassName {
                     "TreeGrateShape",
                     enum_item("TerrainPathTreeGrate", "Square"),
                 ),
+                ("StreetTree", enum_item("TerrainPathStreetTree", "Maple")),
+                ("StripBenches", Value::Bool(true)),
                 ("CurbRamps", Value::Bool(true)),
+                // A boardwalk's (Surface Planks) edges: None, Posts (low
+                // posts over an edge board) or Railing (a 1.07 m guard),
+                // RailingPostSpacing units between their posts; and
+                // PlankGap units between its boards.
+                (
+                    "BoardwalkRailing",
+                    enum_item("TerrainPathBoardwalkRailing", "None"),
+                ),
+                ("RailingPostSpacing", Value::Number(5.0)),
+                ("PlankGap", Value::Number(0.05)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
                 // hatched 600 mm buffer); BikeLaneGreen paints them green;
@@ -3891,11 +3937,21 @@ impl ClassName {
                 ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
                 ("BikeLaneGreen", Value::Bool(false)),
                 ("BikeLaneJunctions", Value::Bool(true)),
+                // What stands in a Buffered lane's buffer: None,
+                // FlexPosts, Armadillos or CurbBlocks.
+                (
+                    "BikeLaneSeparator",
+                    enum_item("TerrainPathBikeSeparator", "None"),
+                ),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
                 // an unpaved path.
                 ("Wear", Value::Number(0.0)),
+                // 0 to 1: how much of that wear tyres leave on asphalt:
+                // worn wheel paths down its lanes and skid marks (1 is
+                // a busy road's, 0 none).
+                ("TireWear", Value::Number(0.5)),
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
@@ -3940,6 +3996,17 @@ impl ClassName {
                 ("Delineators", enum_item("TerrainPathDelineators", "None")),
                 ("DelineatorSides", enum_item("TerrainPathSides", "Both")),
                 ("DelineatorSpacing", Value::Number(140.0)),
+                // Sign gantries (None, SignBridge across the road or
+                // Cantilever over its right side) GantrySpacing units
+                // apart, each with a catwalk along its front when
+                // GantryCatwalk is on.
+                ("Gantries", enum_item("TerrainPathGantries", "None")),
+                ("GantrySpacing", Value::Number(400.0)),
+                ("GantryCatwalk", Value::Bool(false)),
+                // Mileposts (None, Miles or Tenths) along its right edge,
+                // counting from MilepostStart miles at its line's start.
+                ("Mileposts", enum_item("TerrainPathMileposts", "None")),
+                ("MilepostStart", Value::Number(0.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
@@ -4087,6 +4154,11 @@ impl ClassName {
                     "InsideFinishColor",
                     Value::Color3(Color3::new(1.0, 1.0, 1.0)),
                 ),
+                // Architectural materials: a material file the trims round
+                // its openings and rooms (frames, casings, sills,
+                // baseboards and crown) are drawn with, as pictured, its
+                // grain along each piece. "" for TrimColor's paint.
+                ("TrimMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -4184,6 +4256,10 @@ impl ClassName {
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
                 ("ShapePoints", Value::String(String::new())),
+                // Architectural materials: a material file a door's leaves
+                // are drawn with, as pictured, its grain up the leaf. ""
+                // for LeafColor's paint.
+                ("LeafMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space
@@ -4685,6 +4761,9 @@ impl ClassName {
                 ("Backplates", Value::Bool(true)),
                 ("HousingColor", Value::Color3(Color3::new(0.06, 0.06, 0.06))),
                 ("PreemptionDetector", Value::Bool(false)),
+                // A street name sign under the mast arm, by the pole, saying
+                // this (none when empty); the heads hang past it.
+                ("StreetName", Value::String(String::new())),
                 // Cycle lights them in turn; the rest flash, go dark or show
                 // Light.
                 ("Mode", enum_item("TrafficSignalMode", "Cycle")),
@@ -4996,6 +5075,20 @@ impl ClassName {
                     // Small idle movements (eye darts, brow drift), 0 (none)
                     // to 1.
                     ("IdleMotion", Value::Number(0.5)),
+                    // How alive the face and body look by themselves (0:
+                    // none, the default; 1: fully): varied blinks, the
+                    // mouth and lids never quite still, and its three
+                    // shares (0 to 1): glances away from what the eyes look
+                    // at, the head following the eyes and drifting, and
+                    // breathing with the upper body's sway.
+                    ("Liveliness", Value::Number(0.0)),
+                    ("GlanceAway", Value::Number(1.0)),
+                    ("HeadMotion", Value::Number(1.0)),
+                    ("Breathing", Value::Number(1.0)),
+                    // The share of an expression's transition the mouth
+                    // trails the brows and eyes by (0 to 0.5; 0: all
+                    // together).
+                    ("ExpressionStagger", Value::Number(0.25)),
                     // Lip sync (F5): the viseme map (a name or
                     // `*.visemes.json` path; empty: the built-in one), the
                     // seconds each viseme takes to blend in and out, and
@@ -5003,6 +5096,12 @@ impl ClassName {
                     ("VisemeMap", Value::String(String::new())),
                     ("LipSyncSmoothing", Value::Number(0.06)),
                     ("LipSyncAnticipation", Value::Number(0.04)),
+                    // Speech: how mouth shapes run together (Natural or
+                    // Simple, the cross-fade lip syncs had before), and how
+                    // much the brows and head mark a line's stressed words
+                    // (0 none, 1 normal, 2 strong).
+                    ("LipSyncStyle", Value::String("Natural".to_owned())),
+                    ("SpeechExpressiveness", Value::Number(1.0)),
                     // Blinking, gaze and idle motion together (F7): off,
                     // the face shows only what's set and played on it.
                     ("ProceduralEnabled", Value::Bool(true)),
@@ -5605,7 +5704,8 @@ impl ClassName {
                 ("LookAtTarget", Value::Instance(None)),
                 // Shaking the picture, never the Camera: a handheld camera,
                 // a dolly or a drone, by ShakeAmount, varied by ShakeSeed.
-                ("Shake", enum_item("CameraShake", "None")),
+                // Not `Shake`: that is the method that shakes the view.
+                ("ShakeStyle", enum_item("CameraShake", "None")),
                 ("ShakeAmount", Value::Number(1.0)),
                 ("ShakeSeed", Value::Number(0.0)),
             ],
@@ -6302,8 +6402,9 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// The settings a sketch feature or hole sets out copies of itself with
-/// (sketch modeling, stage 4).
+/// The settings every sketch feature and hole shares: the copies it sets
+/// out of itself (sketch modeling, stage 4), its formulas, and whether
+/// it's on (tool comparison stage 9).
 fn pattern_properties() -> Vec<(&'static str, Value)> {
     vec![
         // None, or copies in a Row (each PatternSpacing on from the last),
@@ -6320,6 +6421,9 @@ fn pattern_properties() -> Vec<(&'static str, Value)> {
         // attributes of this or any ancestor): `Distance = Height * 2`,
         // `Size.X = Width`. "" for none.
         ("Formulas", Value::String(String::new())),
+        // Off, it makes nothing and cuts nothing, as if it weren't there,
+        // and keeps its settings for when it's turned on again.
+        ("Enabled", Value::Bool(true)),
     ]
 }
 

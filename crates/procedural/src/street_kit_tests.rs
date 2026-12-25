@@ -933,6 +933,48 @@ fn a_crossing_gate_reaches_across_the_road_when_down_and_stands_up_when_raised()
 }
 
 #[test]
+fn a_crossing_signals_crossbuck_is_the_road_signs_own_face_on_the_mast() {
+    for name in ["CrossingSignal", "CrossingSignalGateDown"] {
+        let fixture = street_kit::make(name).unwrap();
+        let faces: Vec<_> = fixture
+            .parts
+            .iter()
+            .filter(|p| p.name == "CrossbuckFaces")
+            .collect();
+        // RAILROAD and CROSSING, each its own printed blade.
+        assert_eq!(faces.len(), 2, "{name}: two blades");
+        for part in &faces {
+            let look = part.look();
+            assert!(look.base_color_texture.is_some(), "{name}: printed");
+            assert_eq!(look.retroreflection, 1.0, "{name}: sheeting");
+            let (mut low, mut high) = (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN));
+            for p in corners(&part.body) {
+                low = low.min(p * 0.35);
+                high = high.max(p * 0.35);
+            }
+            // Crossed square, 1.22 m blades: 0.98 m across each way.
+            assert!(
+                (high.x - low.x - 1.02).abs() < 0.05 && (high.y - low.y - 1.02).abs() < 0.05,
+                "{name}: a blade spans {low:.2} to {high:.2}"
+            );
+            assert!(
+                (low.y + high.y) / 2.0 > 3.9 && (low.y + high.y) / 2.0 < 4.2,
+                "{name}: crossed at {:.2} m up",
+                (low.y + high.y) / 2.0
+            );
+            // In front of the mast, facing the road.
+            assert!(high.z < -0.06, "{name}: in front of the mast at {high:.3}");
+            let n = part.body.normals[0];
+            assert!(n[2] < -0.99, "{name}: faces -Z ({n:?})");
+        }
+        assert!(
+            fixture.parts.iter().any(|p| p.name == "CrossbuckBacks"),
+            "{name}: aluminium backs"
+        );
+    }
+}
+
+#[test]
 fn a_pad_mount_is_green_with_a_yellow_label_on_its_front() {
     let fixture = street_kit::make("PadMountTransformer").unwrap();
     let cabinet = fixture
