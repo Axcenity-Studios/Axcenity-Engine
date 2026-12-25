@@ -492,6 +492,28 @@ pub const LAYOUTS: &[Layout] = &[
         advanced: &[("Point", tr_key("Stands at"))],
     },
     Layout {
+        class: ClassName::PlanChimney,
+        sections: &[
+            (
+                tr_key("Chimney"),
+                &[
+                    ("Width", tr_key("Width across its face")),
+                    ("Depth", tr_key("Depth")),
+                    ("ExtraHeight", tr_key("Taller by")),
+                    ("Pots", tr_key("Pots")),
+                    ("Corbel", tr_key("Corbelled top")),
+                    ("Cap", tr_key("Rain cap")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Point", tr_key("Stands at")),
+            MATERIAL_FILE,
+            ("Model", tr_key("Model above the roof")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanGutter,
         sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
         advanced: &[],

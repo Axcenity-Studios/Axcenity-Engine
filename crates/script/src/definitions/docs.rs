@@ -6024,6 +6024,57 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanSkylight, "Color", "Its curb's color."),
     (
+        ClassName::PlanChimney,
+        "Point",
+        "Its middle, seen from above, on the plan (X across, Y deep, in units). Outside the building it stands against the outside of the nearest wall, from the ground up; inside, it comes up through the roof.",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Width",
+        "How wide it is across its face, along the wall, in units (2.6, about 0.9 m, by default). An outside chimney's base is wider, for a fireplace.",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Depth",
+        "How deep it is from front to back, in units (1.8, about 0.6 m, by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "ExtraHeight",
+        "Units its top stands above the least it may: 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft of it (0 by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Material",
+        "What it's built of: Brick by default (Slate, Cobblestone or Concrete for stone or stucco).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanChimney, "Color", "Its color."),
+    (
+        ClassName::PlanChimney,
+        "Corbel",
+        "Brick courses stepping out under its crown (on by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Pots",
+        "How many clay chimney pots stand on its crown, 0 to 4 (2 by default). With none, the top of its flue tile shows.",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Cap",
+        "A metal rain cap over each flue (off by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Model",
+        "A model drawn as the part above the roof in place of its own stack (its flashing is still made). Empty for none.",
+    ),
+    (
         ClassName::PlanGutter,
         "Point",
         "Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.",
@@ -10957,6 +11008,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanSkylight => {
             "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanChimney => {
+            "Inside a FloorPlan: a chimney at Point, up through the roof inside the walls or against the nearest wall outside them; outside the building it stands against the nearest wall from below the ground, wide at its base for a fireplace, with sloped shoulders narrowing to its stack. Its top stands 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft (plus ExtraHeight), with step flashing round it, a cricket on the high side of a wide one, a crown, Corbel courses and Pots or a Cap. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."

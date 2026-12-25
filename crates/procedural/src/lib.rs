@@ -44,9 +44,13 @@ mod floor_plan_belly_band_tests;
 #[cfg(test)]
 mod floor_plan_bracket_tests;
 #[cfg(test)]
+mod floor_plan_chimney_tests;
+#[cfg(test)]
 mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
+#[cfg(test)]
+mod floor_plan_drawn_roof_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
@@ -67,8 +71,6 @@ mod floor_plan_open_rooms_tests;
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
-#[cfg(test)]
-mod floor_plan_drawn_roof_tests;
 #[cfg(test)]
 mod floor_plan_railing_style_tests;
 #[cfg(test)]
@@ -569,6 +571,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanPorch
     )
 }
@@ -628,8 +631,14 @@ fn plan_entry(
                         name.hash(&mut hasher);
                         format!("{value:?}").hash(&mut hasher);
                     }
+                    // An outside chimney keeps clear of the windows below.
+                    let chimney = instance.children().iter().any(|&id| {
+                        world.get(id).map(|i| i.class()) == Some(ClassName::PlanChimney)
+                    });
                     for stair in below.children().iter().filter_map(|&id| world.get(id)) {
-                        if stair.class() == ClassName::PlanStair {
+                        if stair.class() == ClassName::PlanStair
+                            || (chimney && stair.class() == ClassName::PlanOpening)
+                        {
                             for (name, value) in stair.properties() {
                                 name.hash(&mut hasher);
                                 format!("{value:?}").hash(&mut hasher);
@@ -764,6 +773,11 @@ fn make_plan_item(
                 layout,
                 plan.skylights.iter().find(|s| s.id == item)?,
             ),
+            ClassName::PlanChimney => floor_plan::chimney_blocks(
+                &plan,
+                layout,
+                plan.chimneys.iter().find(|c| c.id == item)?,
+            ),
             _ => return None,
         };
         Some((
@@ -814,7 +828,10 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
+        if let Some((_, id)) = shared
+            .iter()
+            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
+        {
             block.look = Look::Model(id.clone());
             continue;
         }
