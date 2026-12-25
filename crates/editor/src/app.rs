@@ -178,6 +178,7 @@ mod plan_sheet;
 mod porch_options;
 mod road_kinds;
 mod road_panel;
+mod road_pick;
 mod road_pictures;
 pub(crate) mod ribbon_pictures;
 mod roads;
@@ -637,6 +638,9 @@ pub struct EditorApp {
     /// whose roads may be updated after a change.
     road_kinds: road_kinds::RoadKinds,
     road_kind: Option<String>,
+    /// The surface look of the road whose options were copied (or picked
+    /// with Alt+click), for roads drawn while the options are still those.
+    road_variant: Option<(road_panel::RoadOptions, String)>,
     road_kind_draft: Option<road_kinds::KindDraft>,
     road_kind_deleting: Option<String>,
     road_kind_update: Option<String>,
@@ -1568,6 +1572,7 @@ impl EditorApp {
             road_options: road_panel::RoadOptions::default(),
             road_kinds: road_kinds::RoadKinds::default(),
             road_kind: None,
+            road_variant: None,
             road_kind_draft: None,
             road_kind_deleting: None,
             road_kind_update: None,
@@ -3297,6 +3302,8 @@ mod ribbon_editor_tests;
 mod ribbon_picture_tests;
 #[cfg(test)]
 mod road_structures_project_tests;
+#[cfg(test)]
+mod road_pick_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

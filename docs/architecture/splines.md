@@ -218,6 +218,8 @@ The Roads panel's **My kinds**, under the built-in cards (`editor/src/app/road_k
 - **Keep my options** (a switch under the built-in cards, on by default: `RoadDrawSettings::keep_options`): picking another built-in kind keeps each option changed from the last kind's own and takes the rest from the new kind, its surface and ground layer always the new kind's (`RoadOptions::carried_to`); off, another kind starts from its own options. An own kind always starts from its saved options. Test: `picking_another_kind_keeps_the_options_changed_unless_asked_not_to` (`app/roads_tests.rs`).
 - Tests: `app/road_kinds_tests.rs`.
 
+Alt+click with the Draw Road tool, before a road is started, picks up the road under the mouse (`app/road_pick.rs`; shared building-tool rule 17): its kind and options become the next road's, as **Use the selected road's options** does (`copy_road_options`), and its surface's look (`SurfaceMaterialVariant`, which `set_up_path` would set from the kind) is kept for roads drawn while the options stay those (`EditorApp::road_variant`). Alt+drag still orbits. Test `alt_click_on_a_road_draws_the_next_one_like_it`.
+
 ## Buildings
 
 Procedural worlds PW6 (plan: [../research/procedural-worlds.md](../research/procedural-worlds.md), D7). `procedural/src/building.rs`; Insert in `editor/src/app/buildings.rs`.
