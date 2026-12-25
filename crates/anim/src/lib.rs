@@ -60,6 +60,7 @@ mod face_world;
 mod feet;
 pub mod files;
 pub mod garment_cloth;
+mod head_turn;
 pub mod hit_reaction;
 pub mod ik;
 mod ik_control;
@@ -142,10 +143,15 @@ pub use threads::{MAX_THREADS as ANIM_MAX_THREADS, ThreadTimes};
 // requests that add to that list don't conflict with this one.
 pub use animators::FaceStats;
 
+// Face capture's head turn (`head_turn.rs`), also kept apart.
+pub use head_turn::HeadTurn;
+
 #[cfg(test)]
 mod body_capsules_tests;
 #[cfg(test)]
 mod body_reach_tests;
+#[cfg(test)]
+mod face_capture_tests;
 #[cfg(test)]
 mod face_tests;
 #[cfg(test)]

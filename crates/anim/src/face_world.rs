@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use axcenity_assets::{Assets, CueKind, LipSync, Model};
-use axcenity_core::face::{FACE_CONTROLS, FaceLayer, FaceState};
+use axcenity_core::face::{CaptureMask, FACE_CONTROLS, FaceLayer, FaceState};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use glam::{Mat4, Vec3};
 
@@ -176,6 +176,8 @@ pub(crate) fn face_layers(
 
     let expressions = assets.face_expressions();
     let state = world.face_mut(face)?;
+    // What a performance playing on the face holds of it (face capture).
+    let held = motion.hold_capture(state.captured, dt);
     let (mut dialogue, spoken) = advance_lip_sync(
         state,
         assets,
@@ -185,6 +187,7 @@ pub(crate) fn face_layers(
         &name,
         problems,
     );
+    leave_to_capture(&mut dialogue, &held);
     if !detail.dialogue {
         // Kept in time, but not shown.
         dialogue = LayerValues::empty();
@@ -218,26 +221,42 @@ pub(crate) fn face_layers(
     let life = motion.life.step(&life, gaze, dt);
     // (After the life's step: a big glance may ask for a blink now.)
     let blink = motion.blink(&blink, dt);
+    let mut procedural = Procedural {
+        blink,
+        gaze,
+        saccade: saccade + life.away,
+        brow,
+        life,
+        accent: if detail.procedural {
+            spoken.accent
+        } else {
+            Accent::default()
+        },
+    };
+    procedural.leave_to(&held);
     Some(FaceLayers {
         base,
         expression,
         dialogue,
-        procedural: Procedural {
-            blink,
-            gaze,
-            saccade: saccade + life.away,
-            brow,
-            life,
-            accent: if detail.procedural {
-                spoken.accent
-            } else {
-                Accent::default()
-            },
-        },
+        procedural,
         overrides,
         order,
         settings,
     })
+}
+
+/// The Dialogue layer `dialogue` without what a performance holds
+/// (`held`): its mouth, and the mood's brows and eyes, give way, while the
+/// lip sync keeps time underneath so it comes back in step.
+fn leave_to_capture(dialogue: &mut LayerValues, held: &CaptureMask) {
+    if held.is_empty() {
+        return;
+    }
+    for control in 0..dialogue.value.len() {
+        let keep = 1.0 - held.of_control(control);
+        dialogue.value[control] *= keep;
+        dialogue.cover[control] *= keep;
+    }
 }
 
 /// What a line being said does this frame beyond the mouth: the brows'
