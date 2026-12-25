@@ -1,0 +1,674 @@
+//! The Lines panel (`docs/editor/transit-lines.md`): metro, train and bus
+//! lines (`TransitLine`) and the selected one's stops (`TransitStop`, its
+//! children in the order it calls at them), in numbered steps: its name
+//! and look, its stops (Add stops clicks stations in the Scene view,
+//! `viewport/line_tool.rs`), and how it runs. Its route, found along the
+//! railways (`procedural::transit`), is drawn in the Scene view in the
+//! line's colour while the line or one of its stops is selected, and
+//! what keeps it from running is said beside the stop it's about.
+
+use axcenity_core::{Color3, EnumItem};
+use axcenity_procedural::transit::{self, LineRoute, LineSettings, Mode};
+use axcenity_render::glam::Vec3;
+use eframe::egui::{self, Color32};
+
+use axcenity_locale::{tr, tr_args};
+
+use super::*;
+use crate::history::Place;
+use crate::viewport::line_tool::{LineToolAction, LineView, StationSpot, StopMark};
+use crate::widgets::Tip;
+
+/// Made-up lines a new one starts as, in turn: a name, its badge and its
+/// colour (sRGB). None is a real system's.
+const NEW_LINES: [(&str, &str, [u8; 3]); 8] = [
+    ("Copper Line", "C", [200, 115, 50]),
+    ("Teal Line", "T", [0, 150, 150]),
+    ("Plum Line", "P", [130, 60, 140]),
+    ("Amber Line", "A", [240, 170, 20]),
+    ("Slate Line", "S", [95, 110, 125]),
+    ("Fern Line", "F", [70, 150, 60]),
+    ("Coral Line", "R", [235, 100, 90]),
+    ("Indigo Line", "I", [60, 70, 170]),
+];
+
+/// The Lines panel's state between frames.
+#[derive(Default)]
+pub(in crate::app) struct TransitLines {
+    /// Clicks in the Scene view add stops to the edited line.
+    pub adding: bool,
+    /// The edited line's route, kept while the world doesn't change.
+    found: Option<(u64, InstanceId, LineRoute)>,
+    /// What the Scene view draws for the edited line.
+    pub view: Option<LineView>,
+    /// The world revision, line and Add stops `view` was made for.
+    view_for: Option<(u64, InstanceId, bool)>,
+}
+
+fn enum_item(enum_name: &str, item: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: enum_name.to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+fn bytes(color: Color3) -> [u8; 3] {
+    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    [b(color.r), b(color.g), b(color.b)]
+}
+
+fn color3(bytes: [u8; 3]) -> Color3 {
+    Color3::new(
+        f32::from(bytes[0]) / 255.0,
+        f32::from(bytes[1]) / 255.0,
+        f32::from(bytes[2]) / 255.0,
+    )
+}
+
+fn color32(color: Color3) -> Color32 {
+    let [r, g, b] = bytes(color);
+    Color32::from_rgb(r, g, b)
+}
+
+/// A line's round badge: its colour with its letter or number in white
+/// (dark on a light colour), `size` points across.
+pub(in crate::app) fn badge(
+    ui: &mut egui::Ui,
+    color: Color3,
+    text: &str,
+    size: f32,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
+    let fill = color32(color);
+    let light = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b > 0.62;
+    let ink = if light {
+        Color32::from_gray(20)
+    } else {
+        Color32::WHITE
+    };
+    let painter = ui.painter_at(rect.expand(1.0));
+    painter.circle_filled(rect.center(), size / 2.0, fill);
+    painter.circle_stroke(
+        rect.center(),
+        size / 2.0,
+        egui::Stroke::new(1.0, Color32::from_black_alpha(90)),
+    );
+    let shown: String = text.chars().take(3).collect();
+    let scale = if shown.chars().count() > 1 {
+        0.42
+    } else {
+        0.58
+    };
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        shown,
+        egui::FontId::proportional(size * scale),
+        ink,
+    );
+    response
+}
+
+/// Every TransitLine in the world.
+pub(in crate::app) fn lines(world: &World) -> Vec<InstanceId> {
+    world.all_below(world.workspace(), |class| class == ClassName::TransitLine)
+}
+
+impl EditorApp {
+    /// The line the panel edits: the one selected, or the line of the
+    /// stop selected.
+    pub(in crate::app) fn edited_line(&self) -> Option<InstanceId> {
+        let id = self.selected?;
+        let instance = self.world.get(id)?;
+        match instance.class() {
+            ClassName::TransitLine => Some(id),
+            ClassName::TransitStop => instance.parent().filter(|&p| {
+                self.world
+                    .get(p)
+                    .is_some_and(|i| i.class() == ClassName::TransitLine)
+            }),
+            _ => None,
+        }
+    }
+
+    /// The edited line's route, found again when the world changes.
+    fn edited_route(&mut self) -> Option<(InstanceId, &LineRoute)> {
+        let line = self.edited_line()?;
+        let revision = self.world.revision_version();
+        let fresh = self
+            .transit
+            .found
+            .as_ref()
+            .is_some_and(|(r, l, _)| *r == revision && *l == line);
+        if !fresh {
+            let found = transit::line_route(&self.world, line);
+            self.transit.found = Some((revision, line, found));
+        }
+        self.transit.found.as_ref().map(|(_, l, found)| (*l, found))
+    }
+
+    /// What the Scene view draws for the edited line this frame (nothing
+    /// with no line selected, or in Play).
+    pub(in crate::app) fn refresh_transit_view(&mut self) {
+        if self.playing() {
+            self.transit.view = None;
+            self.transit.adding = false;
+            return;
+        }
+        let adding = self.transit.adding;
+        let Some(line) = self.edited_line() else {
+            self.transit.view = None;
+            self.transit.view_for = None;
+            self.transit.adding = false;
+            return;
+        };
+        let key = (self.world.revision_version(), line, adding);
+        if self.transit.view_for == Some(key) {
+            return;
+        }
+        self.transit.view_for = Some(key);
+        let Some((line, found)) = self.edited_route() else {
+            return;
+        };
+        let found = found.clone();
+        let Some(settings) = LineSettings::of(&self.world, line) else {
+            return;
+        };
+        let mut view = LineView {
+            color: color32(settings.color),
+            badge: settings.badge.clone(),
+            adding: adding && settings.mode.on_rails(),
+            ..LineView::default()
+        };
+        let rails = if settings.mode.on_rails() {
+            transit::railways(&self.world)
+        } else {
+            Vec::new()
+        };
+        // Where each stop is: where its train's middle stops, or where it
+        // was put when it's at no railway.
+        let place_of = |k: usize| -> Vec3 {
+            let info = &found.stops[k];
+            if let Some(on) = info.on
+                && let Some((_, piece, _)) = rails.get(on.railway)
+            {
+                let alongs = transit::route::alongs_of(&piece.line);
+                let p = transit::route::point_at(&piece.line, &alongs, on.along);
+                return p.as_vec3() + Vec3::Y * piece.rail_top as f32;
+            }
+            self.world
+                .get(info.id)
+                .and_then(|i| i.property("Position"))
+                .and_then(Value::as_vector3)
+                .map_or(Vec3::ZERO, |v| Vec3::new(v.x, v.y, v.z))
+        };
+        for (k, info) in found.stops.iter().enumerate() {
+            view.stops.push(StopMark {
+                at: place_of(k),
+                name: info.name.clone(),
+                problem: found.problems.iter().any(|p| p.stop == Some(info.id)),
+            });
+        }
+        if let Some(route) = &found.route {
+            view.legs = route
+                .legs
+                .iter()
+                .map(|leg| leg.line.iter().map(|p| p.as_vec3()).collect())
+                .collect();
+        } else if found
+            .problems
+            .iter()
+            .any(|p| p.text.starts_with("No railway joins"))
+        {
+            // The first stop nothing joins to the one before it.
+            for (k, info) in found.stops.iter().enumerate().skip(1) {
+                if found.problems.iter().any(|p| p.stop == Some(info.id)) {
+                    view.gaps.push((view.stops[k - 1].at, view.stops[k].at));
+                }
+            }
+        }
+        if view.adding {
+            for (_, piece, path) in &rails {
+                view.tracks
+                    .push(piece.line.iter().map(|p| p.as_vec3()).collect());
+                let alongs = transit::route::alongs_of(&piece.line);
+                let length = alongs.last().copied().unwrap_or(0.0);
+                if let Some((from, to)) =
+                    axcenity_procedural::rail::platforms::stretch(path, length)
+                {
+                    let p = transit::route::point_at(&piece.line, &alongs, (from + to) / 2.0);
+                    view.stations.push(StationSpot {
+                        at: p.as_vec3() + Vec3::Y * piece.rail_top as f32,
+                        name: path.station_name.clone(),
+                    });
+                }
+            }
+        }
+        self.transit.view = Some(view);
+    }
+
+    /// A new line of `mode`, made up (the next of [`NEW_LINES`] not yet
+    /// used), in the Workspace, selected, with the Lines panel open and
+    /// Add stops on.
+    pub(in crate::app) fn insert_transit_line(&mut self, mode: Mode) {
+        if self.playing() {
+            return;
+        }
+        let taken: Vec<String> = lines(&self.world)
+            .iter()
+            .filter_map(|&l| LineSettings::of(&self.world, l).map(|s| s.name))
+            .collect();
+        let count = taken.len();
+        let (name, letter, color) = NEW_LINES
+            .iter()
+            .copied()
+            .find(|(n, ..)| !taken.iter().any(|t| t == n))
+            .unwrap_or(NEW_LINES[count % NEW_LINES.len()]);
+        let route_number = (40 + 2 * count).to_string();
+        let (badge, every, cars, speed, stop_time) = match mode {
+            Mode::Metro => (letter.to_owned(), 6.0, 6.0, 90.0, 20.0),
+            Mode::Train => (letter.to_owned(), 20.0, 4.0, 120.0, 40.0),
+            Mode::Bus => (route_number.clone(), 10.0, 1.0, 50.0, 15.0),
+        };
+        let line_name = match mode {
+            Mode::Bus => format!("Route {route_number}"),
+            _ => name.to_owned(),
+        };
+        let properties = vec![
+            ("LineName", Value::String(line_name.clone())),
+            ("Badge", Value::String(badge)),
+            ("LineColor", Value::Color3(color3(color))),
+            ("Mode", enum_item("TransitMode", mode.name())),
+            ("Every", Value::Number(every)),
+            ("Cars", Value::Number(cars)),
+            ("Speed", Value::Number(speed)),
+            ("StopTime", Value::Number(stop_time)),
+        ];
+        let workspace = self.world.workspace();
+        self.insert_named(
+            crate::tree::Insertable::TransitLine,
+            Some(workspace),
+            &line_name.replace(' ', ""),
+            properties,
+        );
+        self.layout.open(crate::layout::Pane::Lines);
+        self.transit.adding = mode.on_rails();
+    }
+
+    /// A stop at `at` added to the edited line as its last, as one undo
+    /// step; the line stays selected so the next click adds the next.
+    pub(in crate::app) fn add_transit_stop(&mut self, at: Vec3) -> Option<InstanceId> {
+        if self.playing() {
+            return None;
+        }
+        let line = self.edited_line()?;
+        let index = transit::stops_of(&self.world, line).len();
+        let id = self.world.create(ClassName::TransitStop).ok()?;
+        self.world
+            .set_property(
+                id,
+                "Position",
+                Value::Vector3(Vector3::new(at.x, at.y, at.z)),
+            )
+            .ok()?;
+        let name = crate::tree::unique_name(&self.world, line, &format!("Stop{}", index + 1));
+        self.world.set_name(id, &name).ok()?;
+        let end = self.world.get(line).map_or(0, |l| l.children().len());
+        let place = Place {
+            parent: line,
+            index: end,
+        };
+        if !self.place(id, Some(place), tr("Add stop").to_owned()) {
+            return None;
+        }
+        self.selected = Some(line);
+        Some(id)
+    }
+
+    pub(in crate::app) fn line_tool_action(&mut self, action: LineToolAction) {
+        match action {
+            LineToolAction::AddStop(at) => {
+                self.add_transit_stop(at);
+                self.generate_frame();
+            }
+            LineToolAction::Done => self.transit.adding = false,
+        }
+        self.refresh_transit_view();
+    }
+
+    /// The stop `stop` of `line` moved `by` places along its order (-1
+    /// earlier, 1 later), as one undo step.
+    pub(in crate::app) fn move_transit_stop(
+        &mut self,
+        line: InstanceId,
+        stop: InstanceId,
+        by: isize,
+    ) {
+        let stops = transit::stops_of(&self.world, line);
+        let Some(k) = stops.iter().position(|&s| s == stop) else {
+            return;
+        };
+        let to = k as isize + by;
+        if to < 0 || to as usize >= stops.len() {
+            return;
+        }
+        // Where the stop it trades places with is among all the line's
+        // children.
+        let other = stops[to as usize];
+        let Some(index) = crate::history::place_of(&self.world, other).map(|p| p.index) else {
+            return;
+        };
+        self.place(
+            stop,
+            Some(Place {
+                parent: line,
+                index,
+            }),
+            tr("Move stop").to_owned(),
+        );
+    }
+
+    /// Sets the edited line's or stop's `name` to `value`, merged with
+    /// the edits of the same row just before it (a drag).
+    fn set_line_property(&mut self, id: InstanceId, name: &'static str, value: Value, label: &str) {
+        if self.world.get(id).and_then(|i| i.property(name)) == Some(&value) {
+            return;
+        }
+        self.change(
+            id,
+            Field::Property(name),
+            label.to_owned(),
+            vec![Edit::Property(name, value)],
+        );
+    }
+
+    /// The Lines panel.
+    pub(in crate::app) fn lines_pane(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let playing = self.playing();
+            crate::widgets::section_label(ui, tr("Lines"));
+            let all = lines(&self.world);
+            let edited = self.edited_line();
+            if all.is_empty() {
+                ui.label(tr(
+                    "No lines yet. A line is a metro, train or bus route: pick one below, then click its stations in the order it calls at them.",
+                ));
+            }
+            for &line in &all {
+                let Some(settings) = LineSettings::of(&self.world, line) else {
+                    continue;
+                };
+                let stops = transit::stops_of(&self.world, line).len();
+                let picked = ui
+                    .horizontal(|ui| {
+                        badge(ui, settings.color, &settings.badge, 22.0);
+                        let text = tr_args(
+                            "{name} · {count} stops",
+                            &[("name", &settings.name), ("count", &stops)],
+                        );
+                        ui.add(egui::Button::selectable(edited == Some(line), text))
+                            .clicked()
+                    })
+                    .inner;
+                if picked {
+                    self.select_from_viewport(Some(line));
+                }
+            }
+            ui.add_space(4.0);
+            ui.add_enabled_ui(!playing, |ui| {
+                crate::responsive::toolbar(ui, |ui| {
+                    if ui
+                        .button(theme::with_icon(icons::TRAIN_SIMPLE, tr("New metro line")))
+                        .tip(tr(
+                            "A metro line: trains every few minutes calling at every station, turning back at each end.",
+                        ))
+                        .clicked()
+                    {
+                        self.insert_transit_line(Mode::Metro);
+                    }
+                    if ui
+                        .button(theme::with_icon(icons::TRAIN_REGIONAL, tr("New train line")))
+                        .tip(tr(
+                            "A train line: fewer, longer runs between towns, waiting longer at each station.",
+                        ))
+                        .clicked()
+                    {
+                        self.insert_transit_line(Mode::Train);
+                    }
+                    ui.add_enabled(
+                        false,
+                        egui::Button::new(theme::with_icon(icons::BUS, tr("New bus line"))),
+                    )
+                    .tip(tr("Bus lines come with the city bus: stops at the curb, buses along the roads."));
+                });
+            });
+            let Some(line) = edited else {
+                return;
+            };
+            ui.add_space(10.0);
+            self.line_look_section(ui, line, playing);
+            ui.add_space(10.0);
+            self.line_stops_section(ui, line, playing);
+            ui.add_space(10.0);
+            self.line_service_section(ui, line, playing);
+        });
+    }
+
+    fn line_look_section(&mut self, ui: &mut egui::Ui, line: InstanceId, playing: bool) {
+        let Some(settings) = LineSettings::of(&self.world, line) else {
+            return;
+        };
+        crate::widgets::section_label(ui, tr("1  Name and colour"));
+        ui.add_enabled_ui(!playing, |ui| {
+            ui.horizontal(|ui| {
+                badge(ui, settings.color, &settings.badge, 40.0);
+                ui.vertical(|ui| {
+                    let mut name = settings.name.clone();
+                    let edit = ui
+                        .add(egui::TextEdit::singleline(&mut name).hint_text(tr("Line name")))
+                        .tip(tr("What its signs say and its announcements read, such as \"Copper Line\"."));
+                    if edit.changed() {
+                        self.set_line_property(line, "LineName", Value::String(name), tr("Rename line"));
+                    }
+                    if edit.lost_focus() {
+                        self.history.seal();
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Badge"));
+                        let mut text = settings.badge.clone();
+                        let edit = ui
+                            .add(egui::TextEdit::singleline(&mut text).desired_width(44.0).char_limit(3))
+                            .tip(tr("The letter or number on its round badge, on maps, signs and its trains."));
+                        if edit.changed() {
+                            self.set_line_property(line, "Badge", Value::String(text), tr("Change badge"));
+                        }
+                        if edit.lost_focus() {
+                            self.history.seal();
+                        }
+                        let mut rgb = bytes(settings.color);
+                        if crate::color_palette::edit_srgb(ui, &mut rgb)
+                            .tip(tr("Its colour on badges, signs, maps and its route."))
+                            .changed()
+                        {
+                            self.set_line_property(
+                                line,
+                                "LineColor",
+                                Value::Color3(color3(rgb)),
+                                tr("Change line colour"),
+                            );
+                        }
+                    });
+                });
+            });
+            let mut mode = settings.mode;
+            if crate::widgets::segmented_tips(
+                ui,
+                &mut mode,
+                &[
+                    (Mode::Metro, Some(icons::TRAIN_SIMPLE), tr("Metro")),
+                    (Mode::Train, Some(icons::TRAIN_REGIONAL), tr("Train")),
+                ],
+                &[
+                    tr("Metro cars with doors on both sides and room to stand."),
+                    tr("Regional train cars with rows of seats."),
+                ],
+            )
+            .0
+            {
+                self.history.seal();
+                self.set_line_property(line, "Mode", enum_item("TransitMode", mode.name()), tr("Change line kind"));
+                self.history.seal();
+            }
+        });
+    }
+
+    fn line_stops_section(&mut self, ui: &mut egui::Ui, line: InstanceId, playing: bool) {
+        crate::widgets::section_label(ui, tr("2  Stops"));
+        let found = self
+            .edited_route()
+            .map(|(_, found)| found.clone())
+            .unwrap_or_default();
+        ui.add_enabled_ui(!playing, |ui| {
+            let on = self.transit.adding;
+            if ui
+                .add(egui::Button::selectable(
+                    on,
+                    theme::with_icon(icons::MAP_PIN_PLUS, tr("Add stops")),
+                ))
+                .tip(tr(
+                    "Click stations in the Scene view, in the order the line calls at them. Each click adds the next stop. Esc stops adding.",
+                ))
+                .clicked()
+            {
+                self.transit.adding = !on;
+            }
+            if self.transit.adding {
+                ui.label(tr(
+                    "Click stations in the Scene view in order: each white ring is one. Press Esc when you're done.",
+                ));
+            }
+            if found.stops.is_empty() {
+                ui.label(tr("No stops yet."));
+            }
+            let count = found.stops.len();
+            for (k, stop) in found.stops.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(format!("{}", k + 1)).strong());
+                    let mut name = stop.name.clone();
+                    let edit = ui
+                        .add(egui::TextEdit::singleline(&mut name).desired_width(120.0))
+                        .tip(tr("The stop's name on signs and in announcements. Empty takes the station's."));
+                    if edit.changed() {
+                        self.set_line_property(stop.id, "StopName", Value::String(name), tr("Rename stop"));
+                    }
+                    if edit.lost_focus() {
+                        self.history.seal();
+                    }
+                    if ui
+                        .add_enabled(k > 0, egui::Button::new(icons::ARROW_UP).small())
+                        .tip(tr("Call here one stop earlier."))
+                        .clicked()
+                    {
+                        self.move_transit_stop(line, stop.id, -1);
+                    }
+                    if ui
+                        .add_enabled(k + 1 < count, egui::Button::new(icons::ARROW_DOWN).small())
+                        .tip(tr("Call here one stop later."))
+                        .clicked()
+                    {
+                        self.move_transit_stop(line, stop.id, 1);
+                    }
+                    if ui
+                        .add(egui::Button::new(icons::X).small())
+                        .tip(tr("Take this stop off the line."))
+                        .clicked()
+                    {
+                        self.delete(stop.id);
+                        self.selected = Some(line);
+                    }
+                });
+                if stop.on.is_some_and(|on| !on.left && !on.right && !on.island) {
+                    ui.label(
+                        egui::RichText::new(tr("No platform here, so trains stop but no doors open."))
+                            .weak(),
+                    );
+                }
+                for problem in found.problems.iter().filter(|p| p.stop == Some(stop.id)) {
+                    ui.colored_label(theme::palette(ui.ctx()).error, &problem.text);
+                }
+            }
+            for problem in found.problems.iter().filter(|p| p.stop.is_none()) {
+                ui.colored_label(theme::palette(ui.ctx()).error, &problem.text);
+            }
+        });
+    }
+
+    fn line_service_section(&mut self, ui: &mut egui::Ui, line: InstanceId, playing: bool) {
+        let Some(settings) = LineSettings::of(&self.world, line) else {
+            return;
+        };
+        crate::widgets::section_label(ui, tr("3  How it runs"));
+        ui.add_enabled_ui(!playing, |ui| {
+            let mut ends_loop = settings.looped;
+            if crate::widgets::segmented_tips(
+                ui,
+                &mut ends_loop,
+                &[(false, None, tr("Turn back at each end")), (true, None, tr("Loop"))],
+                &[
+                    tr("Trains run to the last stop, then back to the first, for good."),
+                    tr("A ring: from the last stop trains go on round to the first. The railways must join up."),
+                ],
+            )
+            .0
+            {
+                let item = if ends_loop { "Loop" } else { "TurnBack" };
+                self.history.seal();
+                self.set_line_property(line, "Ends", enum_item("TransitLineEnds", item), tr("Change line ends"));
+                self.history.seal();
+            }
+            let rows = [
+                ("Every", tr("Every"), settings.every, [1.0, 60.0], " min", tr("Minutes between one train and the next at each stop.")),
+                ("Cars", tr("Cars"), settings.cars as f64, [1.0, 8.0], "", tr("Cars in each train.")),
+                ("Speed", tr("Top speed"), settings.speed_kmh, [20.0, 160.0], " km/h", tr("The fastest its trains go, where the railway allows.")),
+                ("StopTime", tr("Wait at stops"), settings.stop_secs, [5.0, 120.0], " s", tr("Seconds the doors stay open at each stop.")),
+            ];
+            for (name, label, value, range, suffix, tip) in rows {
+                ui.horizontal(|ui| {
+                    ui.label(label).tip(tip);
+                    let mut v = value;
+                    let response = axcenity_editor_kit::numeric::slider(ui, ("line", name), &mut v, range[0]..=range[1], suffix);
+                    if response.changed() {
+                        let v = if name == "Cars" { v.round() } else { v };
+                        self.set_line_property(line, name, Value::Number(v), tr("Change line service"));
+                    }
+                    if response.drag_stopped() || response.lost_focus() {
+                        self.history.seal();
+                    }
+                });
+            }
+        });
+        let found = self.edited_route().map(|(_, f)| f.clone());
+        if let Some(route) = found.and_then(|f| f.route) {
+            let seconds =
+                transit::round_trip_seconds(&route, settings.speed_kmh, settings.stop_secs);
+            let trains = if route.single_track {
+                1
+            } else {
+                transit::vehicles_needed(seconds, settings.every)
+            };
+            let minutes = (seconds / 60.0).round().max(1.0);
+            ui.label(tr_args(
+                "A round trip takes about {minutes} minutes, so {trains} trains run it.",
+                &[("minutes", &minutes), ("trains", &trains)],
+            ));
+            if route.single_track {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "It runs on a single track, so only one train fits. Use Double Track railways for more.",
+                    ))
+                    .weak(),
+                );
+            }
+        }
+    }
+}

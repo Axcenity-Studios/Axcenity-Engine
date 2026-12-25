@@ -785,6 +785,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         Pane::PhysicsDrop => app.physics_drop_pane(ui),
                         Pane::Section => app.section_pane(ui),
                         Pane::Roads => app.road_pane(ui),
+                        Pane::Lines => app.lines_pane(ui),
                         Pane::Quantities => app.quantities_pane(ui),
                         Pane::Layers => app.layers_pane(ui),
                         Pane::Levels => app.levels_pane(ui),

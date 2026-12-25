@@ -99,6 +99,7 @@ pub mod sun_path;
 pub mod typed_line;
 pub mod underlay;
 pub mod utility_line;
+pub mod line_tool;
 pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
 pub use light_handles::{LightAim, LightEdit};
@@ -290,6 +291,9 @@ pub struct ViewportOutput {
     /// With the Utility line tool on: runs laid along roads, a run's side
     /// flipped, or the tool put away (`utility_line.rs`).
     pub utility_line: Option<utility_line::UtilityLineAction>,
+    /// With a transit line's Add stops on: a stop clicked, or adding
+    /// stopped (`line_tool.rs`).
+    pub line_tool: Option<line_tool::LineToolAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// With a road selected: one of its painted lines picked, or changed
@@ -592,6 +596,9 @@ pub struct ViewportScene<'a> {
     /// With the Utility line tool on, the roads it can lay runs along. The
     /// left button lays them.
     pub utility_line: Option<&'a [utility_line::RoadSide]>,
+    /// The selected transit line's route and stops, drawn in its colour;
+    /// with its Add stops on, the left button adds stops.
+    pub transit_line: Option<&'a line_tool::LineView>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -1149,6 +1156,8 @@ pub struct Viewport {
     pub lane_lines: lane_lines::LaneState,
     /// The Utility line tool: the road side pointed at, the drag's roads.
     pub utility_line: utility_line::UtilityLineInput,
+    /// A transit line's Add stops: the station or track pointed at.
+    pub line_tool: line_tool::LineToolInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag, or a plain drag
     /// from empty space with the Select tool).
     box_drag: Option<box_select::BoxDrag>,
@@ -1333,6 +1342,7 @@ impl Viewport {
             junction_outline: Vec::new(),
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
+            line_tool: line_tool::LineToolInput::default(),
             box_drag: None,
             box_preview: None,
             box_press_taken: false,
@@ -1823,6 +1833,7 @@ impl Viewport {
             guide_tool: guide_tool_kind,
             road_tool: road_width,
             utility_line: utility_roads,
+            transit_line,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1865,6 +1876,11 @@ impl Viewport {
         let utility_roads =
             utility_roads.filter(|_| tool.is_some() && !game_playing && picking.is_none());
         let picking = picking.or(utility_roads.map(|_| None));
+        // And a transit line's Add stops.
+        let transit_line = transit_line.filter(|_| !game_playing);
+        let line_adding = transit_line
+            .filter(|view| view.adding && tool.is_some() && picking.is_none());
+        let picking = picking.or(line_adding.map(|_| None));
         // And the Lighting tool, which places lights.
         let light_place =
             light_place.filter(|_| tool.is_some() && !game_playing && picking.is_none());
@@ -2985,7 +3001,8 @@ impl Viewport {
                 || face_tool_kind.is_some()
                 || guide_tool_kind.is_some()
                 || road_width.is_some()
-                || utility_roads.is_some() =>
+                || utility_roads.is_some()
+                || line_adding.is_some() =>
             {
                 None
             }
@@ -3074,6 +3091,19 @@ impl Viewport {
             self.utility_line.stop();
             None
         };
+        let line_action = if let Some(view) = line_adding {
+            if box_taken {
+                None
+            } else {
+                self.line_tool.input(ui, &response, &screen, view)
+            }
+        } else {
+            self.line_tool.stop();
+            None
+        };
+        if let Some(view) = transit_line {
+            line_tool::paint(&ui.painter_at(rect), &screen, &self.line_tool, view);
+        }
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
@@ -3110,6 +3140,7 @@ impl Viewport {
             guide_tool: guide_action,
             road_tool: road_action,
             utility_line: utility_action,
+            line_tool: line_action,
             spline: spline.or(segment_bar),
             lane_line: lane_line_from_bar.or(lane_line),
             plan,

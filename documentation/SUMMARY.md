@@ -285,6 +285,8 @@
     * [SignalCabinet](api/classes/SignalCabinet.md)
     * [WorkZoneDevice](api/classes/WorkZoneDevice.md)
     * [Train](api/classes/Train.md)
+    * [TransitLine](api/classes/TransitLine.md)
+    * [TransitStop](api/classes/TransitStop.md)
   * [Data types](api/types.md)
     * [Vector3](api/types/Vector3.md)
     * [Vector2](api/types/Vector2.md)

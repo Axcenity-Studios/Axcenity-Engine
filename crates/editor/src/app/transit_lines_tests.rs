@@ -1,0 +1,125 @@
+//! The Lines panel: a new line opens the panel with Add stops on, each
+//! click in the Scene view adds the next stop as one undo step, and the
+//! Scene view draws the line's route in its colour once its stops join.
+
+use crate::history::Place;
+use crate::viewport::line_tool::LineToolAction;
+use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3};
+use axcenity_procedural::PathPreset;
+use axcenity_procedural::transit::{self, Mode};
+use axcenity_render::glam::Vec3;
+
+use super::*;
+
+fn railway(app: &mut EditorApp, from: f32, to: f32, station: &str) -> InstanceId {
+    let workspace = app.world.workspace();
+    let spline = app.world.create(ClassName::Spline).unwrap();
+    app.world.set_parent(spline, Some(workspace)).unwrap();
+    for x in [from, to] {
+        let point = app.world.create(ClassName::SplinePoint).unwrap();
+        app.world
+            .set_property(point, "Position", Value::Vector3(Vector3::new(x, 0.0, 0.0)))
+            .unwrap();
+        app.world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = app.world.create(ClassName::TerrainPath).unwrap();
+    app.world.set_parent(path, Some(spline)).unwrap();
+    for (name, value) in PathPreset::DoubleTrack.properties() {
+        app.world.set_property(path, name, value).unwrap();
+    }
+    let both = Value::EnumItem(EnumItem {
+        enum_name: "TerrainPathPlatforms".to_owned(),
+        item: "Both".to_owned(),
+    });
+    app.world.set_property(path, "Platforms", both).unwrap();
+    app.world
+        .set_property(path, "PlatformAt", Value::Number(0.5))
+        .unwrap();
+    app.world
+        .set_property(path, "StationName", Value::String(station.to_owned()))
+        .unwrap();
+    path
+}
+
+fn stop_names(app: &EditorApp, line: InstanceId) -> Vec<String> {
+    transit::line_route(&app.world, line)
+        .stops
+        .into_iter()
+        .map(|s| s.name)
+        .collect()
+}
+
+#[test]
+fn a_new_line_takes_its_stops_from_clicks_and_draws_its_route() {
+    let mut app = EditorApp::new(None);
+    railway(&mut app, 0.0, 1000.0, "Elm Park");
+    railway(&mut app, 1000.0, 2000.0, "Harbor Point");
+    app.insert_transit_line(Mode::Metro);
+    let line = app.edited_line().expect("the new line is selected");
+    assert!(app.layout.is_open(crate::layout::Pane::Lines));
+    assert!(app.transit.adding, "Add stops is on");
+    let settings = transit::LineSettings::of(&app.world, line).unwrap();
+    assert_eq!(settings.name, "Copper Line");
+    assert_eq!(settings.mode, Mode::Metro);
+
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(500.0, 0.0, 20.0)));
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(1500.0, 0.0, -20.0)));
+    assert_eq!(app.edited_line(), Some(line), "the line stays selected");
+    assert_eq!(stop_names(&app, line), ["Elm Park", "Harbor Point"]);
+    let view = app.transit.view.clone().expect("the route is drawn");
+    assert!(view.adding);
+    assert_eq!(view.stops.len(), 2);
+    assert_eq!(view.legs.len(), 2, "out and back");
+    assert!(view.gaps.is_empty());
+    assert_eq!(
+        view.stations.len(),
+        2,
+        "each station is ringed while adding"
+    );
+
+    // Each stop was one undo step.
+    app.undo();
+    assert_eq!(stop_names(&app, line), ["Elm Park"]);
+    app.redo();
+    assert_eq!(stop_names(&app, line), ["Elm Park", "Harbor Point"]);
+
+    // A second line gets the next made-up name; Esc puts Add stops away.
+    app.line_tool_action(LineToolAction::Done);
+    assert!(!app.transit.adding);
+    app.insert_transit_line(Mode::Train);
+    let second = app.edited_line().unwrap();
+    assert_ne!(second, line);
+    assert_eq!(
+        transit::LineSettings::of(&app.world, second).unwrap().name,
+        "Teal Line"
+    );
+}
+
+#[test]
+fn stops_trade_places_and_gaps_are_drawn_where_no_railway_joins() {
+    let mut app = EditorApp::new(None);
+    railway(&mut app, 0.0, 1000.0, "Elm Park");
+    // Not joined to the first: a gap of 200 units.
+    railway(&mut app, 1200.0, 2000.0, "Harbor Point");
+    app.insert_transit_line(Mode::Metro);
+    let line = app.edited_line().unwrap();
+    let a = app.add_transit_stop(Vec3::new(500.0, 0.0, 20.0)).unwrap();
+    app.add_transit_stop(Vec3::new(1600.0, 0.0, 20.0)).unwrap();
+    app.refresh_transit_view();
+    let view = app.transit.view.clone().unwrap();
+    assert!(view.legs.is_empty());
+    assert_eq!(view.gaps.len(), 1);
+    assert!(view.stops[1].problem);
+
+    app.move_transit_stop(line, a, 1);
+    assert_eq!(stop_names(&app, line), ["Harbor Point", "Elm Park"]);
+    assert_eq!(
+        crate::history::place_of(&app.world, a),
+        Some(Place {
+            parent: line,
+            index: 1
+        })
+    );
+    app.undo();
+    assert_eq!(stop_names(&app, line), ["Elm Park", "Harbor Point"]);
+}

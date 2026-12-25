@@ -243,6 +243,11 @@ fn joins(pieces: &[RailPiece]) -> Vec<[Vec<(usize, usize)>; 2]> {
     joined
 }
 
+/// The best run found so far to a stop: its length, the railway end it
+/// came into the stop's railway from (none when it stays on one
+/// railway), and the end of the stop's railway it came in by.
+type Best = (f64, Option<(usize, usize)>, usize);
+
 /// The shortest run from `a` to `b` over the railways, or `None` when
 /// nothing joins them. `facing` is the way (along `a`'s railway, forward
 /// or not) a train must leave `a`, when it must keep going the way it
@@ -258,7 +263,7 @@ fn run(
     let ends: Vec<[(DVec3, DVec3); 2]> = pieces.iter().map(RailPiece::ends).collect();
     // The best run found to `b`: its length, and the railway end it came
     // into `b`'s railway from (none when it stays on `a`'s).
-    let mut found: Option<(f64, Option<(usize, usize)>, usize)> = None;
+    let mut found: Option<Best> = None;
     if a.railway == b.railway {
         let forward = b.along >= a.along;
         if facing.is_none_or(|f| f == forward) {

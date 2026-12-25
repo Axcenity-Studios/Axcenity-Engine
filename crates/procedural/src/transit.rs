@@ -232,11 +232,11 @@ fn stop_on(
             crate::rail::Platforms::Both => (true, true),
         };
         let mut at_station = false;
-        if let Some((from, to)) = station {
-            if chosen.is_some() || (along >= from - STOP_REACH && along <= to + STOP_REACH) {
-                along = (from + to) / 2.0;
-                at_station = true;
-            }
+        if let Some((from, to)) = station
+            && (chosen.is_some() || (along >= from - STOP_REACH && along <= to + STOP_REACH))
+        {
+            along = (from + to) / 2.0;
+            at_station = true;
         }
         let on = StopOn {
             railway: k,
@@ -346,6 +346,27 @@ pub fn vehicles_needed(round_trip: f64, every_minutes: f64) -> usize {
 
 /// The most trains or buses one line runs.
 pub const MOST_VEHICLES: usize = 24;
+
+/// Metres per second a train gains or loses each second, starting and
+/// stopping.
+const EASE: f64 = 0.9;
+
+/// Seconds a train takes once round `route` at `speed_kmh` at most,
+/// waiting `stop_secs` at each stop: the running time at full speed, plus
+/// what slowing for and leaving each stop costs, plus the waits.
+pub fn round_trip_seconds(route: &Route, speed_kmh: f64, stop_secs: f64) -> f64 {
+    let speed = (speed_kmh / 3.6).max(0.5);
+    let metres = route.length() * 0.35;
+    // A turn-back leg's last stop is the next leg's first.
+    let ends = usize::from(!route.looped);
+    let stops: usize = route
+        .legs
+        .iter()
+        .map(|leg| leg.stops.len().saturating_sub(ends))
+        .sum();
+    let stops = stops.max(1) as f64;
+    metres / speed + stops * (speed / EASE + stop_secs)
+}
 
 #[cfg(test)]
 #[path = "transit_tests.rs"]

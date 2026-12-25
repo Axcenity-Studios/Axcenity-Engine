@@ -1432,6 +1432,7 @@ impl EditorApp {
             self.road_lines.refresh(&self.world, self.laying_road);
         }
         self.refresh_utility_line();
+        self.refresh_transit_view();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {
@@ -1670,6 +1671,7 @@ impl EditorApp {
                                 .utility_line
                                 .as_deref()
                                 .filter(|_| self.road_tool.is_none()),
+                            transit_line: self.transit.view.as_ref(),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
