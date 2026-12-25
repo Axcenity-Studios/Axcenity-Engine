@@ -78,14 +78,6 @@ impl Segment {
     fn direction(&self) -> Vec2 {
         (self.end - self.start).normalize_or_zero()
     }
-
-    fn length(&self) -> f32 {
-        self.start.distance(self.end)
-    }
-
-    fn touches(&self, at: Vec2) -> bool {
-        self.start.distance(at) <= JOIN || self.end.distance(at) <= JOIN
-    }
 }
 
 /// The plan's walls, railings and beams, in that order.
@@ -345,11 +337,57 @@ pub fn crossing(
         .and_then(|(_, x, through)| Some((x, line_guide(through, x)?)))
 }
 
+/// A way a new line can follow: along or square to one of the lines it
+/// was given ([`follow`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Follow {
+    /// The way to run.
+    pub way: Vec2,
+    /// Which of the lines it follows.
+    pub line: usize,
+    /// Square to it (else parallel).
+    pub square: bool,
+    /// The line ends where the new one starts: it's the line before.
+    pub before: bool,
+}
+
+/// Of `lines` (each its two ends), the way within `within` radians of
+/// `run` (from `from`) that runs along or square to one: the line before
+/// (one ending at `from`) first, then the nearest way. Lines across or
+/// along the plane's own axes count only as the line before: the axes
+/// and whole turns are enough for those, and naming every line they
+/// happen to follow is noise. Every tool that draws lines by points
+/// shares this, so they line up the same way.
+pub fn follow(lines: &[[Vec2; 2]], from: Vec2, run: Vec2, within: f32) -> Option<Follow> {
+    let run = run.try_normalize()?;
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, [a, b])| a.distance(*b) > 0.01)
+        .flat_map(|(line, &[a, b])| {
+            let d = (b - a).normalize();
+            let before = a.distance(from) <= JOIN || b.distance(from) <= JOIN;
+            [(d, false), (-d, false), (d.perp(), true), (-d.perp(), true)]
+                .into_iter()
+                .filter(move |_| before || !on_axis(d))
+                .map(move |(way, square)| Follow {
+                    way,
+                    line,
+                    square,
+                    before,
+                })
+        })
+        .map(|f| (f.way.angle_to(run).abs(), f))
+        .filter(|(angle, _)| *angle <= within)
+        .min_by(|a, b| b.1.before.cmp(&a.1.before).then(a.0.total_cmp(&b.0)))
+        .map(|(_, f)| f)
+}
+
 /// The way a line drawn from `from` along `run` goes: square to a wall,
 /// railing or beam ending at `from` (the line before), else parallel or
-/// square to another, slanted one, when within [`TURN_DEGREES`] of it,
-/// else `run`'s turn rounded to `step` degrees. And the line it runs
-/// square or parallel to, if any. The lines in `skip` don't count.
+/// square to another, slanted one, when within [`TURN_DEGREES`] of it
+/// ([`follow`]), else `run`'s turn rounded to `step` degrees. And the line
+/// it runs square or parallel to, if any. The lines in `skip` don't count.
 pub fn turn(
     plan: &Plan,
     from: Vec2,
@@ -358,46 +396,28 @@ pub fn turn(
     skip: &[InstanceId],
 ) -> (Vec2, Option<Guide>) {
     let run = run.normalize_or_zero();
-    let lines = segments(plan);
-    let follows = |way: Vec2, within: f32| -> Option<(Vec2, Guide)> {
-        lines
-            .iter()
-            .filter(|line| !skip.contains(&line.id) && line.length() > 0.01)
-            // Square to the line before, and square or parallel to slanted
-            // lines: along the plan's own axes the 15° turns are enough,
-            // and naming every line they happen to follow is noise.
-            .filter(|line| line.touches(from) || !on_axis(line.direction()))
-            .flat_map(|line| {
-                let d = line.direction();
-                let touches = line.touches(from);
-                let (parallel, square) = (
-                    Guide::Parallel(line.id, line.kind),
-                    Guide::Square(line.id, line.kind),
-                );
-                [
-                    (d, parallel, touches),
-                    (-d, parallel, touches),
-                    (d.perp(), square, touches),
-                    (-d.perp(), square, touches),
-                ]
-            })
-            .map(|(d, guide, touches)| (d.angle_to(way).abs(), d, guide, touches))
-            .filter(|(angle, ..)| *angle <= within)
-            // The wall before first, then the nearest way.
-            .min_by(|a, b| b.3.cmp(&a.3).then(a.0.total_cmp(&b.0)))
-            .map(|(_, d, guide, _)| (d, guide))
+    let lines: Vec<Segment> = segments(plan)
+        .into_iter()
+        .filter(|line| !skip.contains(&line.id))
+        .collect();
+    let ends: Vec<[Vec2; 2]> = lines.iter().map(|l| [l.start, l.end]).collect();
+    let guide = |f: Follow| {
+        let line = &lines[f.line];
+        if f.square {
+            Guide::Square(line.id, line.kind)
+        } else {
+            Guide::Parallel(line.id, line.kind)
+        }
     };
-    if let Some((way, guide)) = follows(run, TURN_DEGREES.to_radians()) {
-        return (way, Some(guide));
+    if let Some(f) = follow(&ends, from, run, TURN_DEGREES.to_radians()) {
+        return (f.way, Some(guide(f)));
     }
     let step = step.to_radians();
     let turned = (run.y.atan2(run.x) / step).round() * step;
     let way = Vec2::from_angle(turned);
     // A rounded turn that happens to follow a wall says so too.
-    match follows(way, 0.05f32.to_radians()) {
-        Some((_, guide)) => (way, Some(guide)),
-        None => (way, None),
-    }
+    let followed = follow(&ends, from, way, 0.05f32.to_radians());
+    (way, followed.map(guide))
 }
 
 /// Whether `way` runs across or along the plan.
