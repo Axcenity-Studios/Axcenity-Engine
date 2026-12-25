@@ -204,6 +204,59 @@ impl Timetable {
         })
     }
 
+    /// Where it is `t` seconds into its round trip, which way it's facing
+    /// (toward the line's end), and, while it waits, where, how long it
+    /// has waited and how long it waits there. Waiting, it faces the way
+    /// it came for the first half of its wait and the way it'll go for
+    /// the second, as a driver changes ends.
+    fn state(&self, t: f64) -> State {
+        let mut t = if self.period > 0.0 {
+            t.rem_euclid(self.period)
+        } else {
+            0.0
+        };
+        let heading = |k: usize| match self.legs.get(k % self.legs.len().max(1)) {
+            Some(&Leg::Run { from, to, .. }) => to > from,
+            _ => true,
+        };
+        let n = self.legs.len();
+        for (k, leg) in self.legs.iter().enumerate() {
+            match *leg {
+                Leg::Wait { at, seconds } => {
+                    if t < seconds {
+                        let forward = if t < seconds / 2.0 {
+                            heading(k + n - 1)
+                        } else {
+                            heading(k + 1)
+                        };
+                        return State {
+                            middle: at,
+                            forward,
+                            wait: Some((at, t, seconds)),
+                        };
+                    }
+                    t -= seconds;
+                }
+                Leg::Run { from, to, seconds } => {
+                    if t < seconds {
+                        let gone = self.run_distance((to - from).abs(), seconds, t);
+                        return State {
+                            middle: from + (to - from).signum() * gone,
+                            forward: to > from,
+                            wait: None,
+                        };
+                    }
+                    t -= seconds;
+                }
+            }
+        }
+        State {
+            middle: self.at(0.0),
+            forward: true,
+            wait: None,
+        }
+    }
+
     /// Seconds into its round trip it gets to `stop` going `forward`.
     fn arrival(&self, stop: f64, forward: bool) -> f64 {
         let mut t = 0.0;
@@ -223,9 +276,51 @@ impl Timetable {
     }
 }
 
+/// What there's a model of: a car (with a cab or not), a door's leaf, or
+/// a cab's lamps lit for leading or trailing.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Kind {
+    Car(bool),
+    Leaf,
+    Lamps(bool),
+}
+
+/// A model made: its id, middle and size.
+#[derive(Clone)]
+struct Made {
+    id: String,
+    center: Vec3,
+    size: Vec3,
+}
+
+/// A car a Train made: its MeshPart and its model's middle, whether it's
+/// turned (its cab toward the line's start), its doors' leaves and, with
+/// a cab, its lamps.
+struct Car {
+    part: InstanceId,
+    center: Vec3,
+    turned: bool,
+    leaves: Vec<Leaf>,
+    lamps: Option<(InstanceId, Vec3)>,
+}
+
+/// One leaf of a car's doors: its MeshPart, which doorway (its middle
+/// along the car, metres), which way it slides (+1 toward the car's
+/// front) and on which side (+1 is the car's +Z).
+struct Leaf {
+    part: InstanceId,
+    center: Vec3,
+    doorway: f64,
+    way: f64,
+    side: f64,
+}
+
 /// What a Train made, and how it runs.
 struct Rig {
-    cars: Vec<(InstanceId, Vec3, bool)>,
+    cars: Vec<Car>,
+    /// The sides of the line its station's platforms stand on (seen from
+    /// its start): left, right.
+    platforms: (bool, bool),
     track: Track,
     /// Units between car middles, and where its middle was put.
     spacing: f64,
@@ -234,8 +329,9 @@ struct Rig {
     stops: Vec<f64>,
     /// Its railway's LineSpeed, km/h (no limit when it has none).
     line_speed: f64,
-    /// The middle it's shown at now.
-    shown: Option<f64>,
+    /// What's shown now: its middle, which way it faces, how far open
+    /// its doors are.
+    shown: Option<(f64, bool, f64)>,
 }
 
 /// Every Train's cars, and the car models they share.
@@ -243,8 +339,8 @@ struct Rig {
 pub(crate) struct Trains {
     rigs: HashMap<InstanceId, Rig>,
     assets: Option<Assets>,
-    /// The cab car's model and the middle car's: id, middle, size.
-    models: HashMap<bool, (String, Vec3, Vec3)>,
+    /// The models its cars, doors and lamps share.
+    models: HashMap<Kind, Made>,
 }
 
 impl Trains {
@@ -260,23 +356,32 @@ impl Trains {
     }
 
     pub(crate) fn models(&self) -> impl Iterator<Item = &String> {
-        self.models.values().map(|(id, _, _)| id)
+        self.models.values().map(|made| &made.id)
     }
 
-    /// The model of a car (with a cab or without), made the first time.
-    fn model(&mut self, cab: bool) -> Option<(String, Vec3, Vec3)> {
-        if let Some(made) = self.models.get(&cab) {
+    /// The model of `kind`, made the first time.
+    fn model(&mut self, kind: Kind) -> Option<Made> {
+        if let Some(made) = self.models.get(&kind) {
             return Some(made.clone());
         }
         let assets = self.assets.as_ref()?;
-        let model = stock::regional_car(cab).model()?;
+        let fixture = match kind {
+            Kind::Car(cab) => stock::regional_car(cab),
+            Kind::Leaf => stock::door_leaf(),
+            Kind::Lamps(leads) => stock::cab_lamps(leads),
+        };
+        let model = fixture.model()?;
         let id = format!(
             ":runtime/train{}.glb",
             NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        let made = (id.clone(), Vec3::from(model.center), Vec3::from(model.size));
+        let made = Made {
+            id: id.clone(),
+            center: Vec3::from(model.center),
+            size: Vec3::from(model.size),
+        };
         assets.insert(&id, model);
-        self.models.insert(cab, made.clone());
+        self.models.insert(kind, made.clone());
         Some(made)
     }
 
@@ -307,7 +412,7 @@ impl Trains {
             } else {
                 departed
             };
-            let middle = if playing && departed > 0.0 {
+            let state = if playing && departed > 0.0 {
                 let kmh = speed.clamp(5.0, 300.0).min(rig.line_speed);
                 let table = Timetable::new(
                     &rig.stops,
@@ -315,7 +420,7 @@ impl Trains {
                     u(kmh / 3.6),
                     u(ACCELERATION),
                 );
-                where_at(
+                state_at(
                     &table,
                     &rig.stops,
                     rig.start,
@@ -323,23 +428,84 @@ impl Trains {
                     now - departed - delay.max(0.0),
                 )
             } else {
-                rig.start
+                State {
+                    middle: rig.start,
+                    forward: rig.forward,
+                    wait: None,
+                }
             };
-            if rig.shown.is_some_and(|shown| (shown - middle).abs() < 1e-4) {
+            // Its doors open at a station, never at the ends of the line.
+            let station = |stop: f64| {
+                rig.stops.len() > 2
+                    && rig.stops[1..rig.stops.len() - 1]
+                        .iter()
+                        .any(|&s| (s - stop).abs() < 1e-6)
+            };
+            let open = match state.wait {
+                Some((stop, into, seconds)) if station(stop) => doors_open(into, seconds),
+                _ => 0.0,
+            };
+            let shown = (state.middle, state.forward, open);
+            if let Some((middle, forward, doors)) = rig.shown
+                && (middle - shown.0).abs() < 1e-4
+                && forward == shown.1
+                && (doors - shown.2).abs() < 1e-4
+            {
                 continue;
             }
-            rig.shown = Some(middle);
+            let lamps_changed = rig.shown.is_none_or(|(_, forward, _)| forward != shown.1);
+            rig.shown = Some(shown);
             let n = rig.cars.len();
-            for (k, &(car, center, turned)) in rig.cars.iter().enumerate() {
-                let along = middle + ((n as f64 - 1.0) / 2.0 - k as f64) * rig.spacing;
-                let (place, turn) = car_at(&rig.track, along, turned);
-                let position = place.as_vec3() + turn * center;
-                let _ = world.set_property(car, "Position", Value::Vector3(vector3(position)));
-                let _ = world.set_property(
-                    car,
-                    "Orientation",
-                    Value::Vector3(orientation_from_rotation(turn)),
-                );
+            let (left, right) = rig.platforms;
+            for (k, car) in rig.cars.iter().enumerate() {
+                let along = state.middle + ((n as f64 - 1.0) / 2.0 - k as f64) * rig.spacing;
+                let (place, turn) = car_at(&rig.track, along, car.turned);
+                let put = |world: &mut World,
+                           part: InstanceId,
+                           offset: DVec3,
+                           turn: Quat,
+                           center: Vec3| {
+                    let origin = place.as_vec3() + turn * (offset / 0.35).as_vec3();
+                    let _ = world.set_property(
+                        part,
+                        "Position",
+                        Value::Vector3(vector3(origin + turn * center)),
+                    );
+                    let _ = world.set_property(
+                        part,
+                        "Orientation",
+                        Value::Vector3(orientation_from_rotation(turn)),
+                    );
+                };
+                put(world, car.part, DVec3::ZERO, turn, car.center);
+                // The doors on a platform's side: the car's +Z is the
+                // line's right, or its left when the car is turned.
+                for leaf in &car.leaves {
+                    let on_right = (leaf.side > 0.0) != car.turned;
+                    let opens = if on_right { right } else { left };
+                    let offset = leaf_offset(
+                        leaf.doorway,
+                        leaf.way,
+                        leaf.side,
+                        if opens { open } else { 0.0 },
+                    );
+                    let leaf_turn = if leaf.side > 0.0 {
+                        turn
+                    } else {
+                        turn * Quat::from_rotation_y(std::f32::consts::PI)
+                    };
+                    put(world, leaf.part, offset, leaf_turn, leaf.center);
+                }
+                if let Some((lamps, center)) = car.lamps {
+                    put(world, lamps, DVec3::ZERO, turn, center);
+                    if lamps_changed {
+                        let leads = state.forward != car.turned;
+                        if let Some(made) = self.models.get(&Kind::Lamps(leads)) {
+                            let _ =
+                                world.set_property(lamps, "MeshId", Value::String(made.id.clone()));
+                        }
+                    }
+                }
             }
         }
     }
@@ -367,12 +533,35 @@ fn car_at(track: &Track, along: f64, turned: bool) -> (DVec3, Quat) {
     (place, turn)
 }
 
+/// Where a train is at a moment, and what it's doing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct State {
+    /// Where its middle is along its track.
+    middle: f64,
+    /// Whether it faces (and runs, or last ran) toward the line's end.
+    forward: bool,
+    /// While it waits at a stop: the stop, how long it's waited there,
+    /// and how long it waits.
+    wait: Option<(f64, f64, f64)>,
+}
+
 /// Where its middle is `t` seconds after it set off from `start`, going
 /// `forward` (toward the line's end) first, between `stops` (the ends of
 /// the line and the stations, in order along it).
+#[cfg(test)]
 fn where_at(table: &Timetable, stops: &[f64], start: f64, forward: bool, t: f64) -> f64 {
+    state_at(table, stops, start, forward, t).middle
+}
+
+/// [`where_at`], with which way it faces and whether it waits.
+fn state_at(table: &Timetable, stops: &[f64], start: f64, forward: bool, t: f64) -> State {
+    let standing = State {
+        middle: start,
+        forward,
+        wait: None,
+    };
     if stops.len() < 2 || t <= 0.0 {
-        return start;
+        return standing;
     }
     // First on to the next stop the way it's going.
     let ahead = |forward: bool| {
@@ -386,15 +575,42 @@ fn where_at(table: &Timetable, stops: &[f64], start: f64, forward: bool, t: f64)
         Some(stop) => (stop, forward),
         None => match ahead(!forward) {
             Some(stop) => (stop, !forward),
-            None => return start,
+            None => return standing,
         },
     };
     let seconds = table.run_seconds((first - start).abs());
     if t < seconds {
         let gone = table.run_distance((first - start).abs(), seconds, t);
-        return start + (first - start).signum() * gone;
+        return State {
+            middle: start + (first - start).signum() * gone,
+            forward,
+            wait: None,
+        };
     }
-    table.at(table.arrival(first, forward) + t - seconds)
+    table.state(table.arrival(first, forward) + t - seconds)
+}
+
+/// How far open a station's doors are, 0 to 1, `into` seconds into a
+/// wait of `seconds`: opening over 2.5 s from a second after it stops,
+/// shut 1 s before it leaves.
+fn doors_open(into: f64, seconds: f64) -> f64 {
+    let opening = ((into - 1.0) / 2.5).clamp(0.0, 1.0);
+    let closing = ((seconds - 1.0 - into) / 2.5).clamp(0.0, 1.0);
+    opening.min(closing)
+}
+
+fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Where a door leaf is, `open` (0 to 1) of the way open, in its car's
+/// space (metres): first out from the side, then along it away from the
+/// doorway's middle, over the side beside it.
+fn leaf_offset(doorway: f64, way: f64, side: f64, open: f64) -> DVec3 {
+    let out = 0.06 * smoothstep(0.0, 0.3, open);
+    let slide = (2.0 * stock::LEAF_HALF + 0.02) * smoothstep(0.25, 1.0, open);
+    DVec3::new(doorway + way * (stock::LEAF_HALF + slide), 0.0, side * out)
 }
 
 /// Feeds what `train` is made from into `hasher`: its own settings but
@@ -549,30 +765,85 @@ pub(crate) fn make_train(
         }
     }
     stops.push(high);
-    // The cars: a cab at each end, the first facing the line's end.
+    // The cars: a cab at each end, the first facing the line's end; each
+    // with its doors' leaves, and each cab its lamps.
+    let (Some(leaf), Some(_), Some(_)) = (
+        trains.model(Kind::Leaf),
+        trains.model(Kind::Lamps(true)),
+        trains.model(Kind::Lamps(false)),
+    ) else {
+        return nothing(None);
+    };
     let mut made = Vec::new();
     let mut results = Vec::new();
     for k in 0..cars {
         let cab = k == 0 || k == cars - 1;
-        let Some((model, center, size)) = trains.model(cab) else {
+        let Some(model) = trains.model(Kind::Car(cab)) else {
             return nothing(None);
         };
         let turned = k == cars - 1 && cars > 1;
-        let properties = vec![
-            ("Anchored", Value::Bool(true)),
-            ("MeshId", Value::String(model)),
-            ("Size", Value::Vector3(vector3(size))),
-            ("CanCollide", can_collide.clone()),
-        ];
-        if let Some(car) = add_result(world, id, &format!("Car{}", k + 1), properties) {
-            made.push((car, center, turned));
-            results.push(car);
+        let part = |world: &mut World, name: String, made: &Made| {
+            add_result(
+                world,
+                id,
+                &name,
+                vec![
+                    ("Anchored", Value::Bool(true)),
+                    ("MeshId", Value::String(made.id.clone())),
+                    ("Size", Value::Vector3(vector3(made.size))),
+                    ("CanCollide", can_collide.clone()),
+                ],
+            )
+        };
+        let Some(car) = part(world, format!("Car{}", k + 1), &model) else {
+            continue;
+        };
+        results.push(car);
+        let mut leaves = Vec::new();
+        for doorway in stock::DOORWAYS {
+            for side in [-1.0, 1.0] {
+                for way in [-1.0, 1.0] {
+                    if let Some(part) = part(world, format!("Car{}Door", k + 1), &leaf) {
+                        results.push(part);
+                        leaves.push(Leaf {
+                            part,
+                            center: leaf.center,
+                            doorway,
+                            way,
+                            side,
+                        });
+                    }
+                }
+            }
         }
+        let lamps = if cab {
+            let leads = forward != turned;
+            trains.model(Kind::Lamps(leads)).and_then(|lit| {
+                let lamps = part(world, format!("Car{}Lamps", k + 1), &lit)?;
+                results.push(lamps);
+                Some((lamps, lit.center))
+            })
+        } else {
+            None
+        };
+        made.push(Car {
+            part: car,
+            center: model.center,
+            turned,
+            leaves,
+            lamps,
+        });
     }
     trains.rigs.insert(
         id,
         Rig {
             cars: made,
+            platforms: match path.platforms {
+                super::Platforms::None => (false, false),
+                super::Platforms::Left => (true, false),
+                super::Platforms::Right => (false, true),
+                super::Platforms::Both => (true, true),
+            },
             track,
             spacing,
             start,

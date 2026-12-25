@@ -22,10 +22,24 @@ const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
 const VENTS: Color3 = Color3::new(0.45, 0.46, 0.47);
 const HEADLIGHT: Color3 = Color3::new(0.92, 0.92, 0.88);
 const TAIL_LIGHT: Color3 = Color3::new(0.55, 0.04, 0.03);
+const HEADLIGHT_LIT: Color3 = Color3::new(1.0, 0.97, 0.88);
+const TAIL_LIGHT_LIT: Color3 = Color3::new(1.0, 0.06, 0.03);
+const STEP: Color3 = Color3::new(0.45, 0.46, 0.47);
+const NOSING: Color3 = Color3::new(0.95, 0.78, 0.1);
 
 /// The middles of the two doors on each side, from the car's middle.
 pub const DOOR_AT: f64 = BODY_LENGTH / 2.0 - 3.1;
 pub const DOOR_HALF: f64 = 0.65;
+/// The doorways' sill and head, metres over the rails.
+pub const DOOR_BOTTOM: f64 = 1.12;
+pub const DOOR_TOP: f64 = 3.0;
+/// The step under each doorway: its tread's height and how far out from
+/// the middle it reaches, metres (a platform's edge is 1.65 m out, 0.76
+/// m up, and the floor 1.15 m up).
+pub const STEP_AT: f64 = 0.95;
+pub const STEP_OUT: f64 = 1.52;
+/// How far a door's leaf stands out from the side when shut, metres.
+const LEAF_PROUD: f64 = 0.015;
 
 /// The side's distance out from the middle at height `y`, metres: the
 /// section's sides between its rounded foot and its cant rail.
@@ -55,8 +69,13 @@ fn spans(y0: f64, y1: f64, bends: &[f64]) -> Vec<(f64, f64)> {
 /// A panel standing `proud` metres off both of the car's sides, from
 /// `x0` to `x1` along it and `y0` to `y1` up it.
 fn side_panel(body: &mut Body, x: (f64, f64), y: (f64, f64), proud: f64) {
+    side_panel_on(body, x, y, proud, &[-1.0, 1.0]);
+}
+
+/// [`side_panel`] on the given sides only (1 is +Z).
+fn side_panel_on(body: &mut Body, x: (f64, f64), y: (f64, f64), proud: f64, sides: &[f64]) {
     let thick = proud + 0.02;
-    for s in [-1.0, 1.0] {
+    for &s in sides {
         for (ya, yb) in spans(y.0, y.1, &[1.1, 1.22, WAIST, 2.6]) {
             let (za, zb) = (side_at(ya), side_at(yb));
             let up = DVec3::new(0.0, yb - ya, s * (zb - za)).normalize();
@@ -202,13 +221,13 @@ fn clear_runs(cab: bool, gangway_margin: f64) -> [(f64, f64); 3] {
 /// The parts a car's shell carries, its cab at +X when `cab`.
 pub fn dress(cab: bool) -> Vec<Part> {
     let half = BODY_LENGTH / 2.0;
-    let (mut glass, mut trim, mut doors, mut line) = (
+    let (mut glass, mut trim, mut doors_dark, mut line) = (
         Body::default(),
         Body::default(),
         Body::default(),
         Body::default(),
     );
-    let mut dark = Body::default();
+    let (mut dark, mut step, mut nosing) = (Body::default(), Body::default(), Body::default());
     // A side window: see-through glass over the shell's opening in a
     // black rubber frame round its edge.
     for (x0, x1) in side_windows() {
@@ -254,19 +273,60 @@ pub fn dress(cab: bool) -> Vec<Part> {
     for run in clear_runs(cab, 0.12) {
         side_panel(&mut line, run, (1.3, 1.36), 0.006);
     }
-    // The doors, each two leaves with a window in each and a dark seam
-    // where they meet.
+    // Each doorway (its leaves are their own models, [`door_leaf`]): a
+    // dark reveal round it from the skin in to the saloon's wall, and a
+    // step under it.
     for c in [-DOOR_AT, DOOR_AT] {
-        side_panel(
-            &mut doors,
-            (c - DOOR_HALF, c + DOOR_HALF),
-            (1.12, 3.0),
-            0.015,
-        );
-        side_panel(&mut trim, (c - 0.012, c + 0.012), (1.12, 3.0), 0.02);
-        for leaf in [-1.0, 1.0] {
-            let x = c + leaf * 0.33;
-            framed(&mut dark, &mut trim, (x - 0.2, x + 0.2), (2.05, 2.8), 0.028);
+        let (x0, x1) = (c - DOOR_HALF, c + DOOR_HALF);
+        for s in [-1.0, 1.0] {
+            let z = |y: f64| s * side_at(y);
+            for x in [x0, x1] {
+                for (ya, yb) in spans(DOOR_BOTTOM, DOOR_TOP, &[1.22, WAIST, 2.6]) {
+                    let (za, zb) = (z(ya), z(yb));
+                    let inner = s * 1.22;
+                    shapes::add(
+                        &mut doors_dark,
+                        shapes::mbox(
+                            [x - 0.02, ya, za.min(zb).min(inner)],
+                            [x + 0.02, yb, za.max(zb).max(inner)],
+                            0.0,
+                            false,
+                        ),
+                    );
+                }
+            }
+            let inner = s * 1.22;
+            let head = z(DOOR_TOP);
+            shapes::add(
+                &mut doors_dark,
+                shapes::mbox(
+                    [x0, DOOR_TOP - 0.02, head.min(inner)],
+                    [x1, DOOR_TOP + 0.02, head.max(inner)],
+                    0.0,
+                    false,
+                ),
+            );
+            let (za, zb) = (s * (super::HALF_WIDTH - 0.05), s * STEP_OUT);
+            shapes::add(
+                &mut step,
+                shapes::mbox(
+                    [x0 + 0.05, STEP_AT - 0.06, za.min(zb)],
+                    [x1 - 0.05, STEP_AT, za.max(zb)],
+                    0.01,
+                    false,
+                ),
+            );
+            // Its yellow nosing.
+            let edge = s * (STEP_OUT - 0.04);
+            shapes::add(
+                &mut nosing,
+                shapes::mbox(
+                    [x0 + 0.05, STEP_AT - 0.005, edge.min(s * STEP_OUT)],
+                    [x1 - 0.05, STEP_AT + 0.004, edge.max(s * STEP_OUT)],
+                    0.0,
+                    false,
+                ),
+            );
         }
     }
     let mut parts = Vec::new();
@@ -313,34 +373,6 @@ pub fn dress(cab: bool) -> Vec<Part> {
         }
         face_panel(&mut trim, (-1.08, -0.76), (2.93, 3.07), 0.014);
         parts.push(Part::new("CarWipers", wipers, Material::Plastic, TRIM));
-        let (mut white, mut red) = (Body::default(), Body::default());
-        for s in [-1.0, 1.0] {
-            for (z, lens) in [(0.83, &mut white), (1.02, &mut red)] {
-                let base = DVec3::new(m(face_at(1.5) + 0.005), m(1.5), m(s * z));
-                shapes::add(
-                    lens,
-                    shapes::lathe(
-                        base,
-                        DVec3::X,
-                        &[(0.0, m(0.075)), (m(0.025), m(0.075)), (m(0.03), 0.0)],
-                        20,
-                        false,
-                    ),
-                );
-            }
-        }
-        parts.push(Part::new(
-            "CarHeadlights",
-            white,
-            Material::SmoothPlastic,
-            HEADLIGHT,
-        ));
-        parts.push(Part::new(
-            "CarTailLights",
-            red,
-            Material::SmoothPlastic,
-            TAIL_LIGHT,
-        ));
         // The skirt under the cab, down round the coupler.
         let mut skirt = Body::default();
         shapes::add(
@@ -393,11 +425,114 @@ pub fn dress(cab: bool) -> Vec<Part> {
     parts.extend([
         Part::new("CarWindows", glass, Material::Glass, GLASS),
         Part::new("CarDarkGlass", dark, Material::SmoothPlastic, DARK_GLASS),
-        Part::new("CarDoors", doors, Material::SmoothPlastic, DOORS),
+        Part::new("CarDoorways", doors_dark, Material::SmoothPlastic, TRIM),
+        Part::new("CarSteps", step, Material::Metal, STEP),
+        Part::new("CarStepEdges", nosing, Material::SmoothPlastic, NOSING),
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarTrim", trim, Material::Plastic, TRIM),
         Part::new("CarBellows", bellows, Material::Rubber, RUBBER),
         Part::new("CarRoofVents", vents, Material::Plastic, VENTS),
     ]);
     parts
+}
+
+/// Half a door's width: each doorway is shut by two leaves.
+pub const LEAF_HALF: f64 = DOOR_HALF / 2.0;
+
+/// One leaf of a sliding plug door, shut, on the car's +Z side with its
+/// middle at X = 0: a panel following the side's lean, a dark window in
+/// a black frame, and a rubber edge down each side where it meets the
+/// other leaf or the doorway. It collides, so a shut door shuts its
+/// doorway. Every leaf is this one moved (and turned half round for the
+/// car's other side).
+pub fn door_leaf() -> Vec<Part> {
+    let (mut panel, mut dark, mut rubber) = (Body::default(), Body::default(), Body::default());
+    let x = (-LEAF_HALF, LEAF_HALF);
+    let y = (DOOR_BOTTOM, DOOR_TOP);
+    side_panel_on(&mut panel, x, y, LEAF_PROUD, &[1.0]);
+    side_panel_on(
+        &mut rubber,
+        (x.0, x.0 + 0.014),
+        y,
+        LEAF_PROUD + 0.005,
+        &[1.0],
+    );
+    side_panel_on(
+        &mut rubber,
+        (x.1 - 0.014, x.1),
+        y,
+        LEAF_PROUD + 0.005,
+        &[1.0],
+    );
+    side_panel_on(
+        &mut rubber,
+        (-0.24, 0.24),
+        (2.01, 2.84),
+        LEAF_PROUD + 0.007,
+        &[1.0],
+    );
+    side_panel_on(
+        &mut dark,
+        (-0.2, 0.2),
+        (2.05, 2.8),
+        LEAF_PROUD + 0.013,
+        &[1.0],
+    );
+    // A grab handle by its inner edge.
+    side_panel_on(
+        &mut rubber,
+        (-0.27, -0.25),
+        (1.55, 1.85),
+        LEAF_PROUD + 0.02,
+        &[1.0],
+    );
+    let mut solid = Body::default();
+    solid.pieces.extend(
+        shapes::mbox(
+            [x.0, y.0, side_at(WAIST) - 0.12],
+            [x.1, y.1, side_at(WAIST) + LEAF_PROUD],
+            0.0,
+            true,
+        )
+        .pieces,
+    );
+    vec![
+        Part::new("CarDoors", panel, Material::SmoothPlastic, DOORS),
+        Part::new("CarDoorGlass", dark, Material::SmoothPlastic, DARK_GLASS),
+        Part::new("CarDoorRubber", rubber, Material::Rubber, RUBBER),
+        Part::new("CarDoorLeaf", solid, Material::SmoothPlastic, DOORS).colliding(),
+    ]
+}
+
+/// A cab's lamps, in the car's own space: its two white headlights, lit
+/// when `head` (its end leads), and its two red tail lights, lit when
+/// `tail` (its end is last).
+pub fn lamps(head: bool, tail: bool) -> Vec<Part> {
+    let (mut white, mut red) = (Body::default(), Body::default());
+    for s in [-1.0, 1.0] {
+        for (z, lens) in [(0.83, &mut white), (1.02, &mut red)] {
+            let base = DVec3::new(m(face_at(1.5) + 0.005), m(1.5), m(s * z));
+            shapes::add(
+                lens,
+                shapes::lathe(
+                    base,
+                    DVec3::X,
+                    &[(0.0, m(0.075)), (m(0.025), m(0.075)), (m(0.03), 0.0)],
+                    20,
+                    false,
+                ),
+            );
+        }
+    }
+    let lens = |name, body, lit: bool, dark: Color3, glow: Color3| {
+        if lit {
+            Part::new(name, body, Material::Neon, glow)
+        } else {
+            Part::new(name, body, Material::SmoothPlastic, dark)
+        }
+    };
+    vec![
+        lens("CarHeadlights", white, head, HEADLIGHT, HEADLIGHT_LIT),
+        lens("CarTailLights", red, tail, TAIL_LIGHT, TAIL_LIGHT_LIT),
+    ]
 }

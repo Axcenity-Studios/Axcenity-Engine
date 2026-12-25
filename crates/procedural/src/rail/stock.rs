@@ -68,6 +68,8 @@ fn section() -> Vec<DVec2> {
         DVec2::new(1.18, SOLE),
         DVec2::new(1.29, SOLE + 0.03),
         DVec2::new(1.34, SOLE + 0.1),
+        // The doorways' sills.
+        DVec2::new(1.3417, trim::DOOR_BOTTOM),
         DVec2::new(HALF_WIDTH, SOLE + 0.22),
         DVec2::new(HALF_WIDTH, WAIST),
         // The window openings' bottom and top edges.
@@ -77,6 +79,8 @@ fn section() -> Vec<DVec2> {
         ),
         DVec2::new(1.33, 2.6),
         DVec2::new(1.33 - 0.09 * (WINDOW_TOP - 2.6) / 0.6, WINDOW_TOP),
+        // The doorways' heads.
+        DVec2::new(1.33 - 0.09 * (trim::DOOR_TOP - 2.6) / 0.6, trim::DOOR_TOP),
         DVec2::new(1.24, CANT_RAIL),
     ];
     // The roof: an arc from the cant rail to the middle.
@@ -184,29 +188,43 @@ pub fn regional_car(cab: bool) -> Fixture {
     // its own part for its warning yellow.
     let split: Vec<DVec3> = section.iter().map(|&p| at(half - CAB_WRAP, p)).collect();
     let mut rings: Vec<Vec<DVec3>> = end(-1.0, false).into_iter().rev().collect();
-    // A ring at each side window's ends, and the skin left open between
-    // a window's two over its opening, for the glass and the seats
-    // behind it.
+    // A ring at each side window's and doorway's ends, and the skin left
+    // open between the two over its opening: for the glass and the seats
+    // behind it, and for the doors to slide away from.
     let first_window = rings.len();
-    for (x0, x1) in trim::side_windows() {
+    let mut openings: Vec<(f64, f64, (f64, f64))> = trim::side_windows()
+        .into_iter()
+        .map(|(x0, x1)| (x0, x1, (WINDOW_BOTTOM, WINDOW_TOP)))
+        .collect();
+    for c in [-trim::DOOR_AT, trim::DOOR_AT] {
+        openings.push((
+            c - trim::DOOR_HALF,
+            c + trim::DOOR_HALF,
+            (trim::DOOR_BOTTOM, trim::DOOR_TOP),
+        ));
+    }
+    openings.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for &(x0, x1, _) in &openings {
         rings.push(section.iter().map(|&p| at(x0, p)).collect());
         rings.push(section.iter().map(|&p| at(x1, p)).collect());
     }
-    let windows_end = rings.len();
     rings.push(split.clone());
-    let opening = |i: usize| {
+    let opening = |r: usize, i: usize| {
+        let Some(k) = r.checked_sub(first_window).filter(|k| k.is_multiple_of(2)) else {
+            return false;
+        };
+        let Some(&(_, _, (y0, y1))) = openings.get(k / 2) else {
+            return false;
+        };
         let (a, b) = (section[i], section[(i + 1) % n]);
-        a.x.abs() > 1.2
-            && b.x.abs() > 1.2
-            && a.y.min(b.y) >= WINDOW_BOTTOM - 1e-9
-            && a.y.max(b.y) <= WINDOW_TOP + 1e-9
+        a.x.abs() > 1.2 && b.x.abs() > 1.2 && a.y.min(b.y) >= y0 - 1e-9 && a.y.max(b.y) <= y1 + 1e-9
     };
     let mut shell = Body::default();
     skin(
         &mut shell,
         &rings,
         |r, _| (r < CAP_RINGS).then_some(-DVec3::X),
-        |r, i| r >= first_window && r < windows_end && (r - first_window).is_multiple_of(2) && opening(i),
+        opening,
     );
     let mut cab_rings = vec![split];
     cab_rings.extend(end(1.0, cab));
@@ -236,11 +254,91 @@ pub fn regional_car(cab: bool) -> Fixture {
     parts.extend(trim::dress(cab));
     parts.extend(interior::fit(cab));
     parts.extend(running_gear::under(cab));
+    parts.push(collision(cab));
     Fixture {
         parts,
         points: Vec::new(),
         lights: Vec::new(),
     }
+}
+
+/// One leaf of a car's sliding plug doors, shut, on its +Z side with its
+/// middle at X = 0 (see [`trim::door_leaf`]).
+pub fn door_leaf() -> Fixture {
+    Fixture {
+        parts: trim::door_leaf(),
+        points: Vec::new(),
+        lights: Vec::new(),
+    }
+}
+
+/// Half a door leaf's width, metres.
+pub const LEAF_HALF: f64 = trim::LEAF_HALF;
+/// The middles of a car's doorways along it, metres from its middle.
+pub const DOORWAYS: [f64; 2] = [-trim::DOOR_AT, trim::DOOR_AT];
+
+/// A cab's lamps in the car's own space: white headlights lit when its
+/// end `leads`, red tail lights lit when it doesn't.
+pub fn cab_lamps(leads: bool) -> Fixture {
+    Fixture {
+        parts: trim::lamps(leads, !leads),
+        points: Vec::new(),
+        lights: Vec::new(),
+    }
+}
+
+/// What a car collides as, inside and out: a floor to stand on, side
+/// walls open at the doorways, the roof, each end (the cab shut off) and
+/// the frame under the floor; drawn not at all. Its doors' leaves collide
+/// on their own, so a closed door shuts its doorway.
+fn collision(cab: bool) -> Part {
+    let half = BODY_LENGTH / 2.0;
+    let mut body = Body::default();
+    let mut solid = |a: [f64; 3], b: [f64; 3]| {
+        body.pieces.extend(shapes::mbox(a, b, 0.0, true).pieces);
+    };
+    let (x0, x1) = (-half + 0.05, half - 0.05);
+    solid(
+        [x0, 0.85, -HALF_WIDTH],
+        [x1, interior::FLOOR_AT, HALF_WIDTH],
+    );
+    solid([x0 + 1.5, 0.35, -1.2], [x1 - 1.5, 0.85, 1.2]);
+    let mut from = x0;
+    let mut doorways = vec![-trim::DOOR_AT, trim::DOOR_AT];
+    doorways.push(f64::INFINITY);
+    for c in doorways {
+        let to = (c - trim::DOOR_HALF).min(x1);
+        for s in [-1.0, 1.0] {
+            let (z0, z1) = (s * 1.22, s * HALF_WIDTH);
+            solid(
+                [from, interior::FLOOR_AT, z0.min(z1)],
+                [to, CANT_RAIL, z0.max(z1)],
+            );
+            if c.is_finite() {
+                // Over the doorway.
+                solid(
+                    [to, trim::DOOR_TOP, z0.min(z1)],
+                    [c + trim::DOOR_HALF, CANT_RAIL, z0.max(z1)],
+                );
+            }
+        }
+        from = c + trim::DOOR_HALF;
+    }
+    // The step under each doorway.
+    for c in [-trim::DOOR_AT, trim::DOOR_AT] {
+        for s in [-1.0, 1.0] {
+            let (z0, z1) = (s * (HALF_WIDTH - 0.05), s * trim::STEP_OUT);
+            solid(
+                [c - trim::DOOR_HALF + 0.05, trim::STEP_AT - 0.06, z0.min(z1)],
+                [c + trim::DOOR_HALF - 0.05, trim::STEP_AT, z0.max(z1)],
+            );
+        }
+    }
+    solid([x0, interior::CEILING, -1.3], [x1, HEIGHT - 0.1, 1.3]);
+    solid([x0, interior::FLOOR_AT, -1.3], [x0 + 0.25, CANT_RAIL, 1.3]);
+    let cab_wall = if cab { half - 1.5 } else { x1 - 0.25 };
+    solid([cab_wall, interior::FLOOR_AT, -1.3], [x1, CANT_RAIL, 1.3]);
+    Part::new("CarCollision", body, Material::SmoothPlastic, BODY).colliding()
 }
 
 /// The roof: a darker sheet over the shell from one cant rail to the

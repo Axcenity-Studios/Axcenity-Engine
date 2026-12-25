@@ -8,7 +8,7 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
-use super::trim::{DOOR_AT, DOOR_HALF, side_windows};
+use super::trim::{DOOR_AT, DOOR_HALF, DOOR_TOP, side_windows};
 use super::{BODY_LENGTH, WINDOW_BOTTOM, WINDOW_TOP};
 use crate::street_kit::{Part, shapes};
 
@@ -16,8 +16,8 @@ const WALLS: Color3 = Color3::new(0.78, 0.77, 0.74);
 const FLOOR: Color3 = Color3::new(0.22, 0.23, 0.26);
 const SEATS: Color3 = Color3::new(0.16, 0.22, 0.42);
 /// The saloon's floor, ceiling and walls, metres.
-const FLOOR_AT: f64 = 1.15;
-const CEILING: f64 = 3.0;
+pub(super) const FLOOR_AT: f64 = 1.15;
+pub(super) const CEILING: f64 = 3.0;
 const WALL: f64 = 1.24;
 
 /// A flat four-cornered face (metres) facing `normal`.
@@ -64,10 +64,21 @@ pub fn fit(cab: bool) -> Vec<Part> {
     // Its side walls: whole below and above the windows, and between
     // them only where there's no window.
     let (low, high) = (WINDOW_BOTTOM - 0.04, WINDOW_TOP + 0.04);
-    wall(&mut room, (x0, x1), (FLOOR_AT, low));
-    wall(&mut room, (x0, x1), (high, CEILING));
+    // Below the windows and above them, open at the doorways.
+    let doors = [-DOOR_AT, DOOR_AT].map(|c| (c - DOOR_HALF, c + DOOR_HALF));
     let mut from = x0;
-    for (a, b) in side_windows() {
+    for (a, b) in doors {
+        wall(&mut room, (from, a), (FLOOR_AT, low));
+        wall(&mut room, (from, a), (high, CEILING));
+        wall(&mut room, (a, b), (DOOR_TOP, CEILING));
+        from = b;
+    }
+    wall(&mut room, (from, x1), (FLOOR_AT, low));
+    wall(&mut room, (from, x1), (high, CEILING));
+    let mut from = x0;
+    let mut gaps: Vec<(f64, f64)> = side_windows().into_iter().chain(doors).collect();
+    gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (a, b) in gaps {
         let (a, b) = (a.max(x0), b.min(x1));
         if a > from {
             wall(&mut room, (from, a), (low, high));
