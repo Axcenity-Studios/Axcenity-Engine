@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plans: gable ends show the room's wall finish inside"
+details = "Inside a room open to its roof, the gable end above the wall now has the room's wall finish or paint, instead of the outside brick or siding."
+features = ["editor.floor-plans"]
+prs = [1621]

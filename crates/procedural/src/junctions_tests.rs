@@ -841,6 +841,51 @@ fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> V
 }
 
 #[test]
+fn a_side_road_coming_in_at_an_angle_ends_flush_with_the_other_roads_edge() {
+    // It used to sink 0.03 under the bigger road from where its middle
+    // crossed the edge, so on an angled mouth one side sank before it got
+    // there: a step down off the bigger road's edge.
+    for curbs in [false, true] {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        road(
+            &mut world,
+            &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+            30.0,
+            curbs,
+        );
+        let minor = road(
+            &mut world,
+            &[(-60.0, 0.0, 100.0), (0.0, 0.0, 0.0)],
+            20.0,
+            curbs,
+        );
+        let mut generators = Generators::default();
+        generators.update(&mut world, &assets);
+        // The bigger road's surface edge: its gutter's, with curbs.
+        let edge = 15.0 - if curbs { crate::paths::GUTTER } else { 0.0 };
+        let surface = corners_of(&world, &assets, minor, "Surface");
+        assert!(!surface.is_empty());
+        let mut at_edge = 0;
+        for p in &surface {
+            assert!(
+                p.z >= edge - 0.01,
+                "curbs {curbs}: {p} is inside the bigger road"
+            );
+            if p.z < edge + 0.01 && p.y > 0.0 {
+                // Its top at the edge as high as the bigger road's.
+                assert!((p.y - SURFACE_RISE).abs() < 0.005, "curbs {curbs}: {p}");
+                at_edge += 1;
+            }
+        }
+        assert!(
+            at_edge >= 10,
+            "curbs {curbs}: {at_edge} corners along the edge"
+        );
+    }
+}
+
+#[test]
 fn where_many_roads_meet_the_smaller_ones_share_corners_and_lay_none_inside_the_biggest() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());

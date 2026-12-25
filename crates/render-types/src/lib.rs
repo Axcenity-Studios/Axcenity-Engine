@@ -24,7 +24,9 @@ pub use graphics::{
     ReflectionQuality, ShadowMapSize, ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE,
     TextureQuality,
 };
-pub use graphics::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};
+pub use graphics::{
+    DENSE_SCREEN_PIXELS_PER_POINT, MESH_BUDGET_SHARE, texture_budget_for, whole_gib,
+};
 pub use upscaling::{
     DEFAULT_UPSCALE_SHARPNESS, TEMPORAL_EXTRA_MIP_BIAS, UPSCALE_SHARPNESS_RANGE, Upscaler,
     UpscalingMode, light_edge_sharpness, sharpness_stops, texture_mip_bias,
