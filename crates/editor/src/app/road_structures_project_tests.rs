@@ -164,7 +164,6 @@ fn make_road_structures_project() {
     // A causeway with stone sides and guardrails.
     app.road_draw.elevation = Elevation::Embankment;
     app.road_draw.height = 9.0;
-    app.road_draw.riprap = true;
     let causeway = draw(
         &mut app,
         [Vec3::new(-300.0, 20.0, 0.0), Vec3::new(300.0, 20.0, 0.0)],
@@ -176,9 +175,15 @@ fn make_road_structures_project() {
     app.world
         .set_property(causeway, "Barrier", guardrail.clone())
         .unwrap();
+    let riprap = Value::EnumItem(EnumItem {
+        enum_name: "TerrainPathEmbankment".to_owned(),
+        item: "Riprap".to_owned(),
+    });
+    app.world
+        .set_property(causeway, "EmbankmentSides", riprap)
+        .unwrap();
     // Raised roads over the two streams, applied: one with a box culvert,
     // one with gabion sides.
-    app.road_draw.riprap = false;
     app.road_draw.height = 5.0;
     let item = |e: &str, i: &str| {
         Value::EnumItem(EnumItem {
@@ -188,11 +193,18 @@ fn make_road_structures_project() {
     };
     for (x, property, value) in [
         (400.0, "Culverts", item("TerrainPathCulvert", "Box")),
-        (-400.0, "EmbankmentSides", item("TerrainPathEmbankment", "Gabions")),
+        (
+            -400.0,
+            "EmbankmentSides",
+            item("TerrainPathEmbankment", "Gabions"),
+        ),
     ] {
         let road = draw(
             &mut app,
-            [Vec3::new(x - 90.0, 20.0, 110.0), Vec3::new(x + 90.0, 20.0, 110.0)],
+            [
+                Vec3::new(x - 90.0, 20.0, 110.0),
+                Vec3::new(x + 90.0, 20.0, 110.0),
+            ],
         );
         app.world
             .set_property(road, "Barrier", guardrail.clone())
