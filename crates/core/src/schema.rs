@@ -167,6 +167,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathBikeLane",
         items: &["None", "Painted", "Buffered"],
     },
+    // What stands in a TerrainPath's buffered bike lanes' buffers.
+    PropertyEnum {
+        name: "TerrainPathBikeSeparator",
+        items: &["None", "FlexPosts", "Armadillos", "CurbBlocks"],
+    },
     // What stands along a TerrainPath's edges, which edges, and its
     // streetlights.
     PropertyEnum {

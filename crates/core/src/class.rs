@@ -3914,6 +3914,12 @@ impl ClassName {
                 ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
                 ("BikeLaneGreen", Value::Bool(false)),
                 ("BikeLaneJunctions", Value::Bool(true)),
+                // What stands in a Buffered lane's buffer: None,
+                // FlexPosts, Armadillos or CurbBlocks.
+                (
+                    "BikeLaneSeparator",
+                    enum_item("TerrainPathBikeSeparator", "None"),
+                ),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
