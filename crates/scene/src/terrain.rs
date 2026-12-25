@@ -1809,6 +1809,89 @@ mod tests {
         assert!(left(32, 49) > 0);
     }
 
+    /// Painted water coming down to the flood (a river reaching a lake)
+    /// meets it as one surface: its corners beside flooded cells count the
+    /// flood's level and keep their full mask, rather than fading out over
+    /// the flood in a seam. Painted water well above the flood keeps its
+    /// own feathered edge.
+    #[test]
+    fn painted_water_just_over_the_flood_meets_it_as_one_surface() {
+        let (mut world, terrain) = world_with_terrain();
+        let ground = {
+            let data = world.terrain(terrain).unwrap();
+            -32.0 + data.height(48, 48) * 128.0
+        };
+        let height_of = |y: f32| (y + 32.0) / 128.0;
+        let flood = ground + 2.0;
+        world
+            .set_property(terrain, "Water", Value::Bool(true))
+            .unwrap();
+        world
+            .set_property(terrain, "WaterLevel", Value::Number(f64::from(flood)))
+            .unwrap();
+        // A step up out of the flood at x = 40: ground 3 over it east of
+        // there, with painted water on it 0.2 over the flood; and far off a
+        // pond 2 over the flood.
+        let data = world.terrain_mut(terrain).unwrap();
+        let all = data.bounds();
+        let heights = data.heights_mut_in(all);
+        for z in 40..60 {
+            for x in 41..60 {
+                heights[z * 257 + x] = height_of(flood + 3.0);
+            }
+        }
+        let water = data.water_mut_in(all);
+        for z in 44..50 {
+            for x in 40..44 {
+                water[z * 257 + x] = height_of(flood + 0.2);
+            }
+        }
+        let mut cache = TerrainCache::new();
+        let assets = Assets::default();
+        let camera = camera_at(Vec3::new(0.0, 50.0, 0.0));
+        let mut items = Vec::new();
+        cache.draw_all(&world, &assets, &camera, &mut items, &mut Vec::new());
+        let painted: Vec<_> = water_items(&items)
+            .into_iter()
+            .filter_map(|item| match &item.shape {
+                Shape::Mesh(mesh) if mesh.key() != axcenity_render::water_surface().key() => {
+                    Some((item.transform, mesh.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(painted.len(), 1);
+        let (transform, mesh) = &painted[0];
+        // The corners on the line x = 40, between the flood's cells and the
+        // painted ones, rows 45 to 48.
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        let data = world.terrain(terrain).unwrap();
+        let (first, last) = (
+            placement.sample_point(data, 40, 45),
+            placement.sample_point(data, 40, 48),
+        );
+        let at_the_flood: Vec<_> = mesh
+            .positions()
+            .iter()
+            .zip(mesh.tangents())
+            .filter(|(p, _)| {
+                let world = transform.transform_point3(Vec3::from(**p));
+                (world.x - first.x).abs() < 1e-3
+                    && world.z > first.z - 1e-3
+                    && world.z < last.z + 1e-3
+            })
+            .collect();
+        assert!(!at_the_flood.is_empty());
+        for (p, t) in at_the_flood {
+            assert!(
+                (p[1] - (flood + 0.1)).abs() < 1e-2,
+                "between them: {}",
+                p[1]
+            );
+            assert!((t[3] + 1.0).abs() < 1e-4, "kept at full mask: {}", t[3]);
+        }
+    }
+
     /// Dragging the flood's `WaterLevel` over painted water rebuilds a
     /// chunk's painted mesh only when the level crosses one of its cells,
     /// and then under the same key with a new version, so the renderer
