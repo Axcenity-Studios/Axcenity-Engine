@@ -366,6 +366,13 @@ impl WaterCache {
 /// flooded (units): it isn't drawn.
 const FLOODED_OVER: f32 = 0.01;
 
+/// How much of the terrain's shore foam its painted water keeps. Painted
+/// water is a river, a stream or a pond, calm by its banks: almost no
+/// foam, a dark wet band and clear shallows (2026-12-25; a sea is the
+/// flood or a WaterVolume, which keep theirs). A white rim all round a
+/// river read as surf.
+const PAINTED_FOAM: f32 = 0.12;
+
 /// How far over a flood's level painted water may be and still meet it
 /// as one surface where they touch (units): a river coming down to a lake.
 /// Higher, it ends at its own edge, as a pond above the sea does.
@@ -417,6 +424,9 @@ pub(crate) fn draw(
                 let ground = mesh.ground.clone();
                 let mut item = water_item(water, Shape::Mesh(mesh), transform);
                 item.material.water_ground = ground;
+                if let Some(look) = &mut item.material.water {
+                    look.foam *= PAINTED_FOAM;
+                }
                 items.push(item);
             }
         }
