@@ -16,6 +16,7 @@ mod area_lights;
 mod auto_exposure;
 mod camera_probe;
 mod camera_view;
+mod canopy_bounce;
 mod card_set;
 mod character_models_evidence;
 mod clear_coat;

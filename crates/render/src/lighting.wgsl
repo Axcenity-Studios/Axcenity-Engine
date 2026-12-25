@@ -148,7 +148,9 @@ struct Frame {
     // cells (`weather_far_sample`).
     weather_far: vec4<f32>,
     // Screen-space GI (ssao.wgsl's `fs_occlusion_gi`, `screen_bounce`): x
-    // how much of its bounce is added, 0 while it isn't gathered.
+    // how much of its bounce is added, 0 while it isn't gathered; y how
+    // strong the sun's bounce under plants' crowns is (`canopy_bounce`, 0:
+    // none).
     screen_gi: vec4<f32>,
     // What a Climate sets: x the share of the snow's thickness lying in
     // the open, y under a whole canopy (`weather_open_shares`), z how
@@ -1625,7 +1627,10 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     let sky_facing = environment * sky_diffuse(n);
     let facing = parts.facing - max(select(vec3<f32>(0.0), coarse_facing, held > 0.0)
         - held * (roofs.y * sky_facing + frame.ambient.rgb), vec3<f32>(0.0));
-    let light = facing + open * sky_facing + ambient;
+    // Where no probe says what lights it, the sun's light bounced in under
+    // the crowns round it, as open to the sky as it is (none in a room).
+    let under_crowns = parts.left * roofs.y * canopy_bounce(position, n, exposure_canopy);
+    let light = facing + open * sky_facing + ambient + under_crowns;
     if parts.left >= 0.999 {
         return Surroundings(light, ambient, open, toward, vec3<f32>(0.0), 0.0);
     }
@@ -1639,6 +1644,47 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // all of it, and glossy walls in a closed room mirrored a blue sky.
     let seen = mix(roofs.x, seen_share(toward_light, sky), counts);
     return Surroundings(light, ambient, seen, toward, toward_light, counts);
+}
+
+// The sun's light that reaches a surface facing `n` under plants' crowns
+// (`canopy`, the field's share of the ground under them round it) by
+// bouncing off the sunlit ground between them and through their leaves,
+// divided by pi as `surroundings` gives light (2026-12-25, Taiga's forest
+// with ray traced GI off: the shade under the pines took only the sky's
+// blue light and screen-space GI's short reach, a cool blue-grey at
+// 20/26/34 where a real forest floor's shade is lit warmer by the sunlit
+// floor round it). Nothing carried that light in without ray traced GI or
+// baked probes, so `surroundings` adds it only where neither does
+// (`ProbeLight::left`), and as open to the sky as the field says (0
+// in a roofed room or a cave beside the trees).
+//
+// The ground's share in the sun is what the crowns leave, `1 - canopy`; it
+// gives back `CANOPY_LITTER` (needle and leaf litter) of the sun on it,
+// through the clouds over the surface, which a surface sees mostly from
+// below and the side (a trunk, a wall), and a floor facing up from the
+// crowns' undersides (`CANOPY_FLOOR_SHARE`). The leaves let `CANOPY_THROUGH`
+// of the sun through, green, from above. All of it times
+// `frame.screen_gi.y` (renderer/lighting.rs `canopy_bounce_strength`; 0
+// turns it off) and fading in with the canopy, so it has no edge at a
+// crown's rim, a probe volume's or the field's. It follows the sun: none
+// once it's set, little under a heavy cloud, as warm as the sun's light
+// at sunset. It's light from past screen-space GI's reach: that one adds
+// what the surface's own occlusion hides, which this light is darkened by
+// like the sky's.
+const CANOPY_LITTER: vec3<f32> = vec3<f32>(0.17, 0.13, 0.09);
+const CANOPY_FLOOR_SHARE: f32 = 0.3;
+const CANOPY_THROUGH: vec3<f32> = vec3<f32>(0.02, 0.035, 0.012);
+fn canopy_bounce(position: vec3<f32>, n: vec3<f32>, canopy: f32) -> vec3<f32> {
+    let sun = frame.sun_direction.xyz;
+    let strength = frame.screen_gi.y;
+    if canopy <= 0.001 || strength <= 0.0 || sun.y <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let on_ground = frame.sun_radiance.rgb * sun.y * cloud_shadow(frame.clouds, position, sun);
+    let from_below = max(0.5 - 0.5 * n.y, CANOPY_FLOOR_SHARE);
+    let bounced = on_ground * CANOPY_LITTER * (1.0 - canopy) * from_below;
+    let through = on_ground * CANOPY_THROUGH * canopy * (0.5 + 0.5 * n.y);
+    return strength * smoothstep(0.0, 0.25, canopy) * (bounced + through) / PI;
 }
 
 // Surroundings that change nothing: all the sky seen, no probes.
@@ -3153,7 +3199,9 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
     let grid = (p.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
     let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
     var near = 1.0;
+    var near_canopy = 0.0;
     let fade = clamp(edge / 6.0, 0.0, 1.0);
+    exposure_canopy = 0.0;
     if edge > -0.5 {
         let x0 = i32(floor(grid.x));
         let z0 = i32(floor(grid.y));
@@ -3174,19 +3222,33 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
             dot(kept, vec4<f32>(1.0)) > 1e-4);
         near = dot(weights, vec4<f32>(weather_cell_open(c00, p.y), weather_cell_open(c10, p.y),
             weather_cell_open(c01, p.y), weather_cell_open(c11, p.y)));
+        // The crowns over it, from the same cells (`canopy_bounce`).
+        near_canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
+            mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
         if fade >= 1.0 {
+            exposure_canopy = near_canopy;
             return near;
         }
     }
     var far = 1.0;
+    var far_canopy = 0.0;
     let c = weather_far_corners_known(p, true);
     if c.fade > 0.0 {
         far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_open(c.c00, p.y),
             weather_cell_open(c.c10, p.y), weather_cell_open(c.c01, p.y),
             weather_cell_open(c.c11, p.y))), c.fade);
+        far_canopy = c.fade * weather_far_mix(c, vec4<f32>(weather_cell_canopy(c.c00),
+            weather_cell_canopy(c.c10), weather_cell_canopy(c.c01), weather_cell_canopy(c.c11)));
     }
+    exposure_canopy = mix(far_canopy, near_canopy, fade);
     return mix(far, near, fade);
 }
+
+// The share of the ground under plants' crowns where `weather_exposure_at`
+// last read the field (the field's canopy, spread past each crown's rim),
+// 0 where there's no field: `canopy_bounce` reads it with the sky's share,
+// so the field is read once.
+var<private> exposure_canopy: f32 = 0.0;
 
 // The shares (x wetness, y snow) that an exposure of `open` under a canopy
 // of `canopy` leaves: the crowns keep `CANOPY_KEEPS.x` of the wet off, and
