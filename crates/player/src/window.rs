@@ -856,6 +856,14 @@ impl ApplicationHandler for App {
 
     /// Called once all pending events are handled: ask for the next frame.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // iOS shows the window only once it's in the app's scene, which
+        // UIKit connects a moment after launching (`ios_scene.rs`).
+        #[cfg(target_os = "ios")]
+        if !self.in_scene
+            && let Some(window) = &self.window
+        {
+            self.in_scene = crate::ios_scene::place(window);
+        }
         if !self.take_started(event_loop) {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + STARTING_CHECK));
             return;

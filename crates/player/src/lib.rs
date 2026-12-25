@@ -20,6 +20,8 @@ mod graphics;
 mod host_io;
 mod icon;
 mod input;
+#[cfg(target_os = "ios")]
+mod ios_scene;
 mod logs;
 pub use logs::GAME_OUTPUT;
 mod perf_log;
@@ -1181,6 +1183,10 @@ struct App {
     /// Android and iOS sent the app to the background (`suspended`): the
     /// game stands still, silent, until it comes back.
     backgrounded: bool,
+    /// The window is in the app's UIKit scene (`ios_scene.rs`), so it's
+    /// shown.
+    #[cfg(target_os = "ios")]
+    in_scene: bool,
     /// The on-screen keyboard is asked for (a TextBox has focus).
     keyboard_shown: bool,
     /// The game's own touch layout (`touch_controls.json` over the
@@ -1379,6 +1385,8 @@ impl App {
             fingers: Default::default(),
             safe_area: None,
             backgrounded: false,
+            #[cfg(target_os = "ios")]
+            in_scene: false,
             keyboard_shown: false,
             touch_layout,
             ui_mouse_down: false,
