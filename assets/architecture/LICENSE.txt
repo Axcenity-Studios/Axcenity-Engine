@@ -25,6 +25,7 @@ asking permission. Poly Haven's license page: https://polyhaven.com/license;
 ambientCG's: https://docs.ambientcg.com/license/
 
 The large porcelain tile, the polished concrete, the subway tile, the
-butcher block's strips, the travertine's joints
+butcher block's strips, the travertine's joints, the siding's boards
+and battens (their faint grain from white_maple_veneer)
 and the epoxy's flakes are drawn by bake.py: Axcenity Engine's own work,
 dedicated to the public domain under the same CC0 1.0 Universal.

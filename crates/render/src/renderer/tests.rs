@@ -94,6 +94,7 @@ mod water;
 mod water_sea;
 mod water_shore;
 mod weather;
+mod wet_scenery;
 mod wind;
 mod wires;
 
