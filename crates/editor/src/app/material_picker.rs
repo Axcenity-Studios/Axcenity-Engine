@@ -78,7 +78,7 @@ fn spaced(name: &str) -> String {
 
 /// A roof covering's name in sentence case (`Asphalt Shingles` →
 /// `Asphalt shingles`), as the wall finishes are named.
-fn sentence_case(name: &str) -> String {
+pub(crate) fn sentence_case(name: &str) -> String {
     let mut words = name.split(' ');
     let first = words.next().unwrap_or_default().to_owned();
     words.fold(first, |mut label, word| {
@@ -98,6 +98,9 @@ pub(crate) struct MaterialShelf {
     searches: HashMap<String, String>,
     /// The prototype grids' colour family shown.
     prototype_palette: usize,
+    /// What the world it was read from (by its versions) is drawn in, most
+    /// used first.
+    in_world: Option<((u64, u64), Vec<PickedMaterial>)>,
 }
 
 impl MaterialShelf {
@@ -106,6 +109,24 @@ impl MaterialShelf {
         self.recent.retain(|old| old != pick);
         self.recent.insert(0, pick.clone());
         self.recent.truncate(RECENT);
+    }
+
+    /// What `world` is drawn in, most used first (then by name): parts,
+    /// floor plan items and paint layers with a material of their own.
+    pub(crate) fn in_world(&mut self, world: &axcenity_core::World) -> &[PickedMaterial] {
+        let versions = (world.structure_version(), world.revision_version());
+        if self.in_world.as_ref().is_none_or(|(at, _)| *at != versions) {
+            let mut counts: HashMap<PickedMaterial, usize> = HashMap::new();
+            for (_, pick) in super::material_reach::materials_kept(world) {
+                *counts.entry(pick).or_default() += 1;
+            }
+            let mut used: Vec<(PickedMaterial, usize)> = counts.into_iter().collect();
+            used.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.name().cmp(&b.0.name())));
+            self.in_world = Some((versions, used.into_iter().map(|(pick, _)| pick).collect()));
+        }
+        self.in_world
+            .as_ref()
+            .map_or(&[], |(_, used)| used.as_slice())
     }
 
     /// Adds `pick` to Favorites, or takes it out.
@@ -147,6 +168,8 @@ struct Tile {
 /// The picker's groups of tiles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
+    /// What the world already uses (SketchUp's In Model), first.
+    InWorld,
     BuiltIn,
     Library(Shelf),
     WallFinishes,
@@ -170,6 +193,7 @@ impl Group {
 
     fn title(self) -> &'static str {
         match self {
+            Group::InWorld => tr("In this world"),
             Group::BuiltIn => tr("Built-in"),
             Group::Library(shelf) => shelf.title(),
             Group::WallFinishes => tr("Wall finishes"),
@@ -258,6 +282,11 @@ fn built_in_picture(ctx: &egui::Context, material: Material) -> Option<egui::Tex
     Some(id)
 }
 
+/// The built-in `material`'s picture, for a tile.
+pub(crate) fn built_in_tile_picture(ctx: &egui::Context, material: Material) -> TilePicture {
+    built_in_picture(ctx, material).map_or(TilePicture::Blank, TilePicture::Texture)
+}
+
 /// Whether `tile` matches what's typed in the search box.
 fn matches(tile: &Tile, search: &str) -> bool {
     let search = search.trim().to_lowercase();
@@ -287,6 +316,39 @@ fn tile_button(
     chosen: bool,
     favorite: bool,
 ) -> egui::Response {
+    let picture = match tile.picture {
+        Some(id) => TilePicture::Texture(id),
+        None => TilePicture::Blank,
+    };
+    picture_tile(ui, &tile.name, picture, width, chosen, favorite)
+}
+
+/// What fills a tile's square.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TilePicture {
+    /// A material's picture.
+    Texture(egui::TextureId),
+    /// A paint colour: what painted pieces are drawn in.
+    Swatch(egui::Color32),
+    /// An icon on the panel's own colour, for a tile that isn't a material
+    /// (Match house, More).
+    Icon(&'static str),
+    Blank,
+}
+
+/// Draws a tile `width` points wide: `fill` in a square a little
+/// narrower, `name` under it on two lines at most, `chosen` outlined in
+/// the accent colour (and a star in its corner when it's a `favorite`).
+/// The material picker's tiles and the panel rows' tiles
+/// (`quick_tiles.rs`) are all drawn by it, so they look alike.
+pub(crate) fn picture_tile(
+    ui: &mut egui::Ui,
+    name: &str,
+    fill: TilePicture,
+    width: f32,
+    chosen: bool,
+    favorite: bool,
+) -> egui::Response {
     let side = width - 6.0;
     let size = egui::vec2(width, side + LABEL_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
@@ -296,8 +358,8 @@ fn tile_button(
         egui::vec2(side, side),
     );
     let painter = ui.painter_at(rect.expand2(egui::vec2(GAP / 4.0, 0.0)));
-    match tile.picture {
-        Some(id) => {
+    match fill {
+        TilePicture::Texture(id) => {
             painter.image(
                 id,
                 picture,
@@ -305,7 +367,20 @@ fn tile_button(
                 egui::Color32::WHITE,
             );
         }
-        None => {
+        TilePicture::Swatch(color) => {
+            painter.rect_filled(picture, 0.0, color);
+        }
+        TilePicture::Icon(icon) => {
+            painter.rect_filled(picture, 0.0, ui.visuals().faint_bg_color);
+            painter.text(
+                picture.center(),
+                egui::Align2::CENTER_CENTER,
+                icon,
+                egui::FontId::proportional(side * 0.45),
+                ui.visuals().text_color(),
+            );
+        }
+        TilePicture::Blank => {
             painter.rect_filled(picture, 0.0, ui.visuals().faint_bg_color);
         }
     }
@@ -314,7 +389,9 @@ fn tile_button(
     } else if response.hovered() {
         egui::Stroke::new(1.0, ui.visuals().strong_text_color())
     } else {
-        egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color)
+        // Light enough that a dark material (black metal, slate) still
+        // stands apart from a dark panel.
+        egui::Stroke::new(1.0, ui.visuals().weak_text_color())
     };
     painter.rect_stroke(picture, 0.0, outline, egui::StrokeKind::Inside);
     if favorite {
@@ -329,7 +406,7 @@ fn tile_button(
     // The name under the picture, on two lines at most (the hover has it
     // whole), a little smaller where one word wouldn't fit the width, so
     // no word is broken in two.
-    let galley = name_galley(ui, &tile.name, width + GAP / 2.0, ui.visuals().text_color());
+    let galley = name_galley(ui, name, width + GAP / 2.0, ui.visuals().text_color());
     painter.galley(
         egui::pos2(rect.center().x, picture.bottom() + 1.0),
         galley,
@@ -476,6 +553,8 @@ fn tiles(app: &mut EditorApp, ctx: &egui::Context, group: Group, budget: &mut u3
             })
             .collect(),
         Group::Project => file_tiles(app, ctx),
+        // Made from the other groups' tiles (`in_world_tiles`).
+        Group::InWorld => Vec::new(),
         Group::Prototype => {
             let palette = app.material_shelf.prototype_palette;
             (1..=prototype::COUNT)
@@ -542,6 +621,38 @@ fn file_of(kind: &TileKind) -> Option<String> {
     }
 }
 
+/// The tiles of what the world uses (`used`), each as its tile in
+/// `groups` shows it (its picture and name), picking it as it is.
+fn in_world_tiles(
+    ctx: &egui::Context,
+    used: &[PickedMaterial],
+    groups: &[(Group, Vec<Tile>)],
+) -> Vec<Tile> {
+    let files: &[Tile] = groups
+        .iter()
+        .find(|(group, _)| *group == Group::Project)
+        .map_or(&[], |(_, tiles)| tiles.as_slice());
+    used.iter()
+        .filter_map(|pick| {
+            let path = match pick {
+                PickedMaterial::File(path) => Some(path),
+                PickedMaterial::BuiltIn(_) => None,
+            };
+            let shown = groups.iter().flat_map(|(_, tiles)| tiles).find(|tile| {
+                tile.kind == TileKind::Ready(pick.clone())
+                    || path.is_some_and(|path| file_of(&tile.kind).as_ref() == Some(path))
+            });
+            match shown {
+                Some(tile) => Some(Tile {
+                    kind: TileKind::Ready(pick.clone()),
+                    ..tile.clone()
+                }),
+                None => tile_of(ctx, pick, files),
+            }
+        })
+        .collect()
+}
+
 /// What a click in the picker asked for.
 enum Clicked {
     Tile(TileKind),
@@ -590,10 +701,13 @@ impl EditorApp {
             .searches
             .insert(id_salt.to_owned(), search.clone());
         let mut budget = 2;
-        let groups: Vec<(Group, Vec<Tile>)> = Group::ALL
+        let mut groups: Vec<(Group, Vec<Tile>)> = Group::ALL
             .into_iter()
             .map(|group| (group, tiles(self, &ctx, group, &mut budget)))
             .collect();
+        let used = self.material_shelf.in_world(&self.world).to_vec();
+        let in_world = in_world_tiles(&ctx, &used, &groups);
+        groups.insert(0, (Group::InWorld, in_world));
         let files: &[Tile] = groups
             .iter()
             .find(|(group, _)| *group == Group::Project)

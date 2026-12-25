@@ -62,6 +62,12 @@ impl TextureSource for GroundTexture {
 }
 
 impl WaterGrounds {
+    /// The WaterVolumes with ground under their water, as of the last
+    /// [`attach`](Self::attach).
+    pub(crate) fn volumes(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.cache.maps().map(|(id, _)| id)
+    }
+
     /// Brings the maps up to date and gives each WaterVolume's water
     /// surface in `items` (drawn by `terrain_water::volume_item`, before
     /// it's cut into tiles) its ground.

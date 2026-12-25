@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Makes the photographed surfaces a TerrainPath's road is drawn with (see
 README.md) from CC0 sets: ambientCG's Asphalt 015 and Poly Haven's
-Cobblestone Floor 03. For each it writes three 1024 x 1024 JPEGs (here
+Cobblestone Floor 03, and the bridges' concrete and weathering steel from
+Poly Haven's Concrete Wall 008 and Rust Coarse 01. For each it writes three 1024 x 1024 JPEGs (here
 for the asphalt):
 
   asphalt_color.jpg     the colour (sRGB), with its broad light and dark
@@ -46,6 +47,19 @@ SETS = {
     # close in a low sun (PC stills, 2026-12-24).
     "asphalt": ("ambientcg", "Asphalt015", 0.85, 0.37, 0.8, (1.0, 0.99, 0.97)),
     "cobblestone": ("polyhaven", "cobblestone_floor_03", 0.5, None, 1.0, (1.0, 1.0, 1.0)),
+    # A bridge's cast concrete (piers, caps, girders, deck edges,
+    # parapets, abutments): plywood form panels with their joints and tie
+    # holes, greyed and with rain stains run down it (FINISHES).
+    "bridge_concrete": ("polyhaven", "concrete_wall_008", 0.7, 0.55, 1.0, (1.0, 1.0, 1.0)),
+    # Weathering steel's dark brown patina, on steel girders.
+    "weathering_steel": ("polyhaven", "rust_coarse_01", 0.95, 0.25, 1.0, (1.0, 1.0, 1.0)),
+}
+# Finishing for a set after its patches are taken out: how much of its
+# colour is kept (0 grey, 1 all), and how dark the rain stains running
+# down it are at their darkest (0 none).
+FINISHES = {
+    "bridge_concrete": (0.35, 0.28),
+    "weathering_steel": (0.6, 0.0),
 }
 POLY_HAVEN_KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
 AMBIENT_CG_MAPS = ["Color", "NormalGL", "Displacement"]
@@ -90,6 +104,24 @@ def broad(values: np.ndarray) -> np.ndarray:
     return blurred(values, values.shape[0] / 6.0)
 
 
+def stains(size: int, seed: int) -> np.ndarray:
+    """Rain stains, 0 to 1: streaks running down the map (its V), each a
+    different length and darkness, thin ones over a few broad faint
+    ones, wrapping round both ways."""
+    rng = np.random.default_rng(seed)
+    f = np.fft.fftfreq(size)
+
+    def streaks(across: float, down: float, start: float) -> np.ndarray:
+        # Noise blurred far more down than across: long upright streaks.
+        kernel = np.exp(-2.0 * np.pi**2 * ((down * f[:, None]) ** 2 + (across * f[None, :]) ** 2))
+        values = np.real(np.fft.ifft2(np.fft.fft2(rng.random((size, size))) * kernel))
+        values = (values - values.mean()) / values.std()
+        # Only the darkest few, soft at their edges.
+        return np.clip((values - start) / 1.6, 0.0, 1.0) ** 1.5
+
+    return np.clip(0.7 * streaks(size / 70.0, size / 4.0, 1.0) + 0.5 * streaks(size / 25.0, size / 3.0, 0.3), 0.0, 1.0)
+
+
 def save(values: np.ndarray, path: Path) -> None:
     pixels = np.clip(values * 255.0 + 0.5, 0, 255).astype(np.uint8)
     Image.fromarray(pixels, "RGB").save(path, quality=92)
@@ -129,6 +161,11 @@ def bake(folder: Path, out: Path, prefix: str, source: str, set_name: str, flatt
         around = np.maximum(blurred(lum, 4.0), 1e-4)
         toned = np.where(lum > around, around + (lum - around) * stones, lum)
         flat *= (toned / np.maximum(lum, 1e-4))[..., None]
+    if prefix in FINISHES:
+        keep, stained = FINISHES[prefix]
+        grey = flat.mean(axis=-1, keepdims=True)
+        flat = grey + (flat - grey) * keep
+        flat *= (1.0 - stained * stains(flat.shape[0], 7))[..., None]
     if bright is not None:
         flat *= bright / flat.mean()
     flat *= np.asarray(tint, dtype=np.float32)

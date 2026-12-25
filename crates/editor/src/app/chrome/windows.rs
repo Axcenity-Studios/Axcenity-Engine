@@ -535,6 +535,10 @@ impl EditorApp {
         // A count typed for a copy array (x5, /5) takes digits, Enter and
         // Escape straight after a copy is moved.
         let array_typing = !typing && !playing && scene && self.copy_array_keys(ctx);
+        // Escape lets go of a road's picked lines first (`app/lane_lines.rs`).
+        if !typing && !playing && scene && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.lane_lines.drop_picks();
+        }
         // Enter keeps and Escape takes back a solid being made from a
         // sketch (`app/shaping.rs`); while one is, number keys are its.
         let shaping_keys = !typing && !playing && scene && self.shaping_keys(ctx);
@@ -562,18 +566,30 @@ impl EditorApp {
             || self.viewport.sketch.arrow_busy()
             || shaping_keys
             || array_typing;
+        let backspace_taken = self.measure_tool.is_some() || self.viewport.plan.takes_keys();
         // An open menu or popup closes on Escape; the tool stays (the menus
         // are drawn after this, so one open last frame is still open here).
         let menu_open = egui::Popup::is_any_open(ctx);
+        // Escape steps back one layer a press (shared rule 3): the tools
+        // above take a typed number and the line being drawn, then the
+        // tool goes back to Select, and only then is the selection
+        // cleared. Not while a menu, a dialog or a rename takes the Escape.
+        let clears = self.tool == Tool::Select
+            && !self.tool_armed()
+            && self.explorer.renaming().is_none()
+            && !menu_open
+            && ctx.memory(|memory| memory.top_modal_layer().is_none());
         let tool_key = |input: &mut egui::InputState| {
             if playing || animating || !scene || pulling {
-                return None;
+                return (None, false);
             }
             let tools: Vec<Action> = Tool::ALL.into_iter().map(Action::Tool).collect();
             match shortcuts::consume_first(input, &tools) {
-                Some(Action::Tool(tool)) => Some(tool),
-                _ => (shortcuts::pressed(input, Action::PutToolDown) && !menu_open)
-                    .then_some(Tool::Select),
+                Some(Action::Tool(tool)) => (Some(tool), false),
+                _ => {
+                    let escape = shortcuts::pressed(input, Action::PutToolDown) && !menu_open;
+                    (escape.then_some(Tool::Select), escape && clears)
+                }
             }
         };
         let keys = ctx.input_mut(|input| {
@@ -582,10 +598,12 @@ impl EditorApp {
             }
             // Redo's Ctrl+Shift+Z is taken first: egui counts it as Ctrl+Z too.
             let history = shortcuts::consume_first(input, &[Action::Undo, Action::Redo]);
+            let (tool, clear) = tool_key(input);
             Keys {
                 redo: history == Some(Action::Redo),
                 undo: history == Some(Action::Undo),
-                tool: tool_key(input),
+                tool,
+                clear,
                 anchor: !playing
                     && !animating
                     && scene
@@ -598,15 +616,26 @@ impl EditorApp {
                     && !pull_typing
                     && shortcuts::consume_first(input, &[Action::UseTool, Action::ExplorerRename])
                         .is_some(),
+                // End: the selection drops onto the surface below.
+                drop_to_surface: !playing
+                    && !animating
+                    && !graph
+                    && scene
+                    && !pulling
+                    && shortcuts::consume(input, Action::DropToSurface),
                 // Taken before the viewport sees them, so Ctrl+D doesn't
                 // also fly the camera right.
                 duplicate: !graph && shortcuts::consume(input, Action::Duplicate),
                 rename: !blocks && shortcuts::consume(input, Action::Rename),
+                // Backspace deletes too, as on macOS, unless a tool takes
+                // it back (a typed length, a road's or a measure's last point).
                 delete: !animating
                     && !graph
                     && !outline
                     && !pull_typing
-                    && shortcuts::consume(input, Action::Delete),
+                    && (shortcuts::consume(input, Action::Delete)
+                        || (!backspace_taken
+                            && input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))),
             }
         });
         if keys.redo {
@@ -615,8 +644,14 @@ impl EditorApp {
         if keys.undo {
             self.undo();
         }
+        if keys.clear {
+            self.select_many(Vec::new());
+        }
         if keys.anchor {
             self.toggle_anchored();
+        }
+        if keys.drop_to_surface {
+            self.drop_selection_to_surface();
         }
         if let Some(tool) = keys.tool {
             if tool == Tool::Select {

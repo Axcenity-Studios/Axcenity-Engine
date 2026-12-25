@@ -114,7 +114,7 @@ impl EditorApp {
     }
 
     /// The mouse over the terrain while a brush is held: starts, continues
-    /// and ends strokes, and Ctrl+click samples.
+    /// and ends strokes, and Alt+click picks up what's there.
     pub(in crate::app) fn terrain_pointer(&mut self, pointer: TerrainPointer) {
         if self.playing() {
             return;
@@ -122,7 +122,7 @@ impl EditorApp {
         let (Some(terrain), Some(tool)) = (self.terrain.target, self.terrain.tool) else {
             return;
         };
-        if pointer.pressed && pointer.modifiers.command {
+        if pointer.picked {
             if let Some(point) = pointer.point {
                 self.sample_terrain(terrain, tool, point);
             }
@@ -366,7 +366,7 @@ impl EditorApp {
         true
     }
 
-    /// Ctrl+click: Flatten and Water take the height there, Paint the
+    /// Alt+click: Flatten and Water take the height there, Paint the
     /// layer showing, Grass the type growing most.
     pub(super) fn sample_terrain(&mut self, terrain: InstanceId, tool: TerrainTool, point: Vec3) {
         match tool {

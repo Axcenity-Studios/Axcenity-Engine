@@ -1444,6 +1444,33 @@ impl Clouds {
     pub fn is_moving(&self) -> bool {
         self.is_drawn() && self.wind.is_finite() && (self.wind.x != 0.0 || self.wind.z != 0.0)
     }
+
+    /// These clouds while rain or snow falls `falling` hard (0 to 1): they
+    /// close up to an overcast as it falls harder, and thicken to at least
+    /// [`Clouds::FALLING_DENSITY`] times it, so the sun hardly gets through
+    /// and the light is the sky's, soft and from all round. Until
+    /// 2026-12-25 the rain fell from whatever clouds the world had: in
+    /// Paul's Overgrown Street (Cover 0.8, Density 0.28) the sun lit the
+    /// rainy street in bright patches and a character's shadow side was
+    /// near black. No clouds stay none (the world chose a clear sky).
+    pub fn under_falling(self, falling: f32) -> Self {
+        let falling = if falling.is_finite() {
+            falling.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if falling <= 0.0 || !self.is_drawn() {
+            return self;
+        }
+        Self {
+            cover: self.cover + (1.0 - self.cover.min(1.0)) * falling,
+            density: self.density.max(Self::FALLING_DENSITY * falling),
+            ..self
+        }
+    }
+
+    /// The least density of clouds rain or snow falls from, hardest.
+    pub const FALLING_DENSITY: f32 = 0.7;
 }
 
 impl Default for Clouds {
@@ -2242,6 +2269,43 @@ pub struct Light {
     /// the camera do, as the graphics settings allow. A spot light's
     /// shadows are its cone's.
     pub point_shadows: Option<PointShadows>,
+    /// Which surfaces show its highlight: [`Highlights::Everywhere`], as a
+    /// real lamp, unless a studio splits a face's light from the eyes'
+    /// catchlight.
+    pub highlights: Highlights,
+}
+
+/// Which surfaces show a lamp's highlight. A portrait's big softbox lights
+/// the face well but shows in each eye as a big square; a photographer
+/// gives the eyes a small round catchlight of their own. So the softbox can
+/// keep out of mirror-like surfaces, and a small lamp can light nothing but
+/// a highlight on them. Mirror-like is roughness below about 0.2
+/// (`MIRROR_ROUGHNESS` in lighting.wgsl): an eye (0.08), polished stone or
+/// glass, not skin, cloth or hair (0.45 and up). Only surfaces see the
+/// difference: fog, bounced light and the path tracer take the lamp as it
+/// is, or not at all for [`Highlights::MirrorsOnly`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Highlights {
+    /// On every surface, as a real lamp's.
+    #[default]
+    Everywhere,
+    /// Not on mirror-like surfaces: it lights them as it did, without its
+    /// reflection, and shines on rougher ones as before.
+    NotOnMirrors,
+    /// Only its reflection in mirror-like surfaces, and no other light: a
+    /// catchlight.
+    MirrorsOnly,
+}
+
+impl Highlights {
+    /// How lighting.wgsl reads it (`Light.shadow.w`).
+    pub(crate) fn code(self) -> f32 {
+        match self {
+            Highlights::Everywhere => 0.0,
+            Highlights::NotOnMirrors => 1.0,
+            Highlights::MirrorsOnly => 2.0,
+        }
+    }
 }
 
 /// The rectangle a rect light shines from, like a window or a softbox.
@@ -2272,8 +2336,13 @@ pub struct Cone {
     /// The way the beam points. Doesn't need to be normalized.
     pub direction: Vec3,
     /// The full width of the beam, in degrees, from 1 to 179. The edge
-    /// fades over the outer fifth of it.
+    /// fades over the outer `softness` of it.
     pub angle_degrees: f32,
+    /// How much of the beam's half angle, from its edge in, it fades over:
+    /// 0 a hard edge, 1 fading all the way from its middle. A SpotLight's
+    /// `ConeSoftness`; 0.2 (the outer fifth) is how every beam faded before
+    /// there was a choice. The inner edge is the editor's inner cone.
+    pub softness: f32,
     /// `Some` if the beam casts shadows (a SpotLight's `Shadows`). Only the
     /// nearest few to the camera do, as the graphics settings allow.
     pub shadows: Option<SpotShadows>,
@@ -2916,6 +2985,15 @@ pub trait TextureSource: Send + Sync {
     /// must still work.
     fn bc7_levels(&self) -> &[Vec<u8>] {
         &[]
+    }
+    /// The `level`th of [`bc7_levels`](Self::bc7_levels) decoded to RGBA
+    /// like [`rgba`](Self::rgba), and not kept: the renderer reads a leaf
+    /// cut-out's levels with it, on a thread of its own, to keep its
+    /// coverage as it's drawn smaller (`renderer/cut_out_levels.rs`).
+    /// `None` (the default) when it can't, and the renderer works the levels
+    /// out from [`rgba`](Self::rgba) instead.
+    fn bc7_level_rgba(&self, _level: usize) -> Option<Vec<u8>> {
+        None
     }
     /// A normal map's mip levels made ahead in BC5 blocks, red and green
     /// only, like [`bc7_levels`](Self::bc7_levels) otherwise. Blue is

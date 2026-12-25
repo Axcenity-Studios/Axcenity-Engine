@@ -65,6 +65,17 @@ pub fn spline_of(world: &World, point: InstanceId) -> Option<InstanceId> {
     (world.get(parent)?.class() == ClassName::Spline).then_some(parent)
 }
 
+/// Whether `spline` lays a road: a TerrainPath is in it.
+pub fn is_road(world: &World, spline: InstanceId) -> bool {
+    world.get(spline).is_some_and(|s| {
+        s.children().iter().any(|&child| {
+            world
+                .get(child)
+                .is_some_and(|c| c.class() == ClassName::TerrainPath)
+        })
+    })
+}
+
 /// The point handle of `editing` under `pointer`, nearest first.
 pub fn hit_point(
     screen: &Screen,
@@ -177,4 +188,15 @@ pub fn paint(
         painter.line_segment(line, egui::Stroke::new(1.5_f32, SELECTED_POINT_COLOR));
         painter.circle_filled(line[1], POINT_RADIUS, SELECTED_POINT_COLOR);
     }
+}
+
+/// Whether `id` is a piece that a road (TerrainPath) inside `spline`
+/// built: dragging the Spline's points slides over the ground under them,
+/// not onto them.
+pub fn built_by_road_of(world: &World, id: InstanceId, spline: InstanceId) -> bool {
+    axcenity_core::spline::generator_of(world, id).is_some_and(|generator| {
+        world
+            .get(generator)
+            .is_some_and(|g| g.class() == ClassName::TerrainPath && g.parent() == Some(spline))
+    })
 }

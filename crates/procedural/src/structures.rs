@@ -27,8 +27,13 @@
 
 mod bridges;
 mod causeway;
+mod culverts;
+mod gabions;
 mod shapes;
 mod tunnels;
+
+pub use causeway::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL, RIPRAP_STONE_TONES};
+pub use gabions::GABION_STONE_MATERIAL;
 
 use axcenity_core::spline::Elevation;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
@@ -38,8 +43,17 @@ use glam::{DVec2, DVec3, Vec3};
 use crate::elevation::{BRIDGE_CLEAR, Held, TUNNEL_COVER};
 use crate::paths::{PathSettings, SURFACE_RISE};
 use crate::road_props::PropSettings;
-use crate::roads::Piece;
+use crate::roads::{Copied, Piece};
 use shapes::Frame;
+
+pub use bridges::{
+    BRIDGE_CONCRETE_MATERIAL, BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL,
+    WEATHERING_STEEL_MATERIAL,
+};
+pub use bridges::{BRIDGE_RING_STONE_MATERIAL, BRIDGE_STONE_MATERIAL};
+/// Units one copy of a structure's texture coordinates covers (a
+/// photographed look's `tiling` fits its photo to it).
+pub const TEXTURE_UNITS: f64 = shapes::TILE;
 
 /// The fewest points a part runs through to get a structure.
 const SHORTEST_PART: usize = 3;
@@ -52,8 +66,8 @@ const PART_MARGIN: f64 = 2.0;
 /// What a road's bridges are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BridgeKind {
-    /// A concrete deck on steel girders, on concrete piers about 16 m
-    /// apart: creeks, ravines and small roads.
+    /// A concrete deck on prestressed concrete bulb-tee girders, on bents
+    /// of round columns about 16 m apart: creeks, ravines, overpasses.
     #[default]
     Girder,
     /// Stone arches with stone walls over them: an old country bridge or
@@ -67,11 +81,16 @@ pub enum BridgeKind {
     /// A concrete box deck on tall single columns, spans up to about 38 m:
     /// a long road high over a valley or other roads.
     Viaduct,
+    /// A concrete deck on steel plate girders (stiffened, spliced, braced
+    /// by cross frames), on hammerhead piers about 25 m apart: highway
+    /// overpasses and interchanges.
+    SteelGirder,
 }
 
 impl BridgeKind {
-    pub const ALL: [BridgeKind; 5] = [
+    pub const ALL: [BridgeKind; 6] = [
         BridgeKind::Girder,
+        BridgeKind::SteelGirder,
         BridgeKind::Arch,
         BridgeKind::Truss,
         BridgeKind::Suspension,
@@ -86,6 +105,7 @@ impl BridgeKind {
             BridgeKind::Truss => "Truss",
             BridgeKind::Suspension => "Suspension",
             BridgeKind::Viaduct => "Viaduct",
+            BridgeKind::SteelGirder => "SteelGirder",
         }
     }
 }
@@ -123,17 +143,58 @@ pub enum EmbankmentSides {
     /// Rough stone laid on them (riprap), as a causeway over wetland or
     /// water has.
     Riprap,
+    /// Stepped in welded-wire baskets of stone, as a road over a stream
+    /// or soft ground has where its sides must stand steeper.
+    Gabions,
+}
+
+impl EmbankmentSides {
+    pub const ALL: [EmbankmentSides; 3] = [
+        EmbankmentSides::Earth,
+        EmbankmentSides::Riprap,
+        EmbankmentSides::Gabions,
+    ];
+
+    /// Its `Enum.TerrainPathEmbankment` item's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            EmbankmentSides::Earth => "Earth",
+            EmbankmentSides::Riprap => "Riprap",
+            EmbankmentSides::Gabions => "Gabions",
+        }
+    }
 }
 
 /// A TerrainPath's structure settings.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StructureSettings {
     pub bridge: BridgeKind,
     pub tunnel: TunnelKind,
     /// A row of lamps along each side of a tunnel, and lights.
     pub tunnel_lights: bool,
     pub embankment: EmbankmentSides,
+    /// How much of a riprap slope its loose stones cover, 0.2 to 1 (1:
+    /// packed); the bigger stones along its foot are always laid.
+    pub riprap_density: f64,
+    /// Whether it lays box culverts through its fill (`Culverts`).
+    pub culverts: bool,
 }
+
+impl Default for StructureSettings {
+    fn default() -> Self {
+        Self {
+            bridge: BridgeKind::default(),
+            tunnel: TunnelKind::default(),
+            tunnel_lights: false,
+            embankment: EmbankmentSides::default(),
+            riprap_density: 1.0,
+            culverts: false,
+        }
+    }
+}
+
+/// The least `RiprapDensity` lays: a few stones over the bedding.
+pub const LEAST_RIPRAP_DENSITY: f64 = 0.2;
 
 impl StructureSettings {
     /// `instance`'s structure settings, or `None` when it isn't a
@@ -152,6 +213,7 @@ impl StructureSettings {
                 "Truss" => BridgeKind::Truss,
                 "Suspension" => BridgeKind::Suspension,
                 "Viaduct" => BridgeKind::Viaduct,
+                "SteelGirder" => BridgeKind::SteelGirder,
                 _ => BridgeKind::Girder,
             },
             tunnel: match item("Tunnel") {
@@ -161,8 +223,14 @@ impl StructureSettings {
             tunnel_lights: instance.property("TunnelLights") != Some(&Value::Bool(false)),
             embankment: match item("EmbankmentSides") {
                 "Riprap" => EmbankmentSides::Riprap,
+                "Gabions" => EmbankmentSides::Gabions,
                 _ => EmbankmentSides::Earth,
             },
+            riprap_density: match instance.property("RiprapDensity") {
+                Some(Value::Number(n)) if n.is_finite() => n.clamp(LEAST_RIPRAP_DENSITY, 1.0),
+                _ => 1.0,
+            },
+            culverts: item("Culverts") == "Box",
         })
     }
 }
@@ -264,7 +332,8 @@ pub(crate) fn any(settings: &StructureSettings, held: &[Held]) -> bool {
     held.iter().any(|h| {
         !h.on_ground()
             && (h.elevation != Elevation::Embankment
-                || settings.embankment == EmbankmentSides::Riprap)
+                || settings.embankment != EmbankmentSides::Earth
+                || settings.culverts)
     })
 }
 
@@ -323,9 +392,12 @@ pub(crate) fn prop_gaps(
 
 /// The pieces of the structures holding up `path`'s road along `line`
 /// (world points, as the road's own pieces are; `held` says what holds
-/// each up), reading the ground through `ground`; `props` are its
-/// roadside settings, which a deck makes room for. An error says why one
-/// can't be made.
+/// each up), reading the ground through `ground` (its cells' highest
+/// corners through `tops`, and the holed cell round a point through
+/// `hole_cell`); `props` are its roadside settings, which a deck makes
+/// room for. Pieces with their own far copies (riprap's stones) go into
+/// `copied`. An error says why one can't be made.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pieces(
     path: &PathSettings,
     settings: &StructureSettings,
@@ -333,24 +405,119 @@ pub(crate) fn pieces(
     line: &[DVec3],
     held: &[Held],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    tops: &impl Fn(DVec2) -> Option<f64>,
+    hole_cell: &impl Fn(DVec2) -> Option<[DVec2; 4]>,
+    copied: &mut Vec<Copied>,
 ) -> Result<Vec<Piece>, String> {
     let mut out = Vec::new();
     if line.len() < 2 {
         return Ok(out);
     }
     let frames = shapes::frames(line);
+    // Where each side's slope starts: past the level shelf Apply keeps
+    // for what stands beside the road.
+    let span = f64::from(path.span());
+    let shelf = props.map_or([span; 2], |props| crate::road_props::shelf_of(path, props));
     for stretch in stretches(line, held, ground) {
         let run = &frames[stretch.from..=stretch.to];
         match stretch.part {
-            Part::Span => bridges::bridge(path, settings.bridge, props, run, ground, &mut out),
+            Part::Span => {
+                bridges::bridge(path, settings.bridge, props, run, &frames, ground, &mut out);
+            }
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
-                causeway::riprap(path, run, ground, &mut out);
+                causeway::riprap(
+                    path,
+                    shelf,
+                    run,
+                    ground,
+                    settings.riprap_density,
+                    &mut out,
+                    copied,
+                );
+            }
+            Part::Fill if settings.embankment == EmbankmentSides::Gabions => {
+                gabions::gabions(path, shelf, run, ground, &mut out, copied);
             }
             Part::Fill => {}
         }
     }
+    culverts::lay(
+        &culverts::culverts(path, shelf, line, held, ground, tops),
+        ground,
+        hole_cell,
+        &mut out,
+    );
     Ok(out)
+}
+
+/// The box culverts Apply opens along `line` (held up by `held`) of
+/// `path`, read from `data`'s ground (placed by `placement`) before it
+/// changes it: see [`lower_culverts`] and [`hole_culverts`].
+pub(crate) fn culverts_of(
+    data: &TerrainData,
+    placement: &Placement,
+    path: &PathSettings,
+    line: &[Vec3],
+    held: &[Held],
+) -> Vec<culverts::Culvert> {
+    if !path.culverts {
+        return Vec::new();
+    }
+    let line: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();
+    let ground = |at: DVec2| {
+        crate::paths::solid_ground_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+    };
+    let half = path.span();
+    let shelf = path.shelf.map(|s| f64::from(s.max(half)));
+    let tops = |at: DVec2| {
+        crate::paths::cell_top_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+    };
+    culverts::culverts(path, shelf, &line, held, &ground, &tops)
+}
+
+/// The most the ground at world (`x`, `z`) may stand beside one of
+/// `culverts`' wing walls, if it's beside one.
+pub(crate) fn cap_culverts(culverts: &[culverts::Culvert], x: f32, z: f32) -> Option<f32> {
+    culverts::capped_at(culverts, x, z)
+}
+
+/// The terrain layer, by name, Apply paints round a box culvert's walls
+/// where the terrain has one (else the road's shoulder or own layer): the
+/// culvert's soil is drawn in its maps.
+pub const CULVERT_SOIL_LAYER: &str = "Dirt";
+
+/// The material file of a box culvert's soil (`CulvertBackfill`), which
+/// the editor writes from the terrain's layer Apply paints round it
+/// ([`CULVERT_SOIL_LAYER`]), so the soil looks like the ground it meets.
+/// Its texture coordinates are world X and Z in units.
+pub const CULVERT_SOIL_MATERIAL: &str = "assets/materials/roadside/Culvert soil.material.json";
+
+/// Whether Apply paints the ground at world (`x`, `z`) in the culverts'
+/// soil layer: see `culverts::soil_at`.
+pub(crate) fn culvert_soil_at(culverts: &[culverts::Culvert], x: f32, z: f32) -> bool {
+    culverts::soil_at(culverts, x, z)
+}
+
+/// The height Apply lowers the ground at world (`x`, `z`) to near one of
+/// `culverts`: see `culverts::lowered_at`.
+pub(crate) fn lower_culverts(
+    culverts: &[culverts::Culvert],
+    x: f32,
+    z: f32,
+    step: f64,
+) -> Option<f32> {
+    culverts::lowered_at(culverts, x, z, step)
+}
+
+/// Holes `data`'s cells across `culverts`' mouths, as Apply does, so the
+/// fill over each box doesn't close it. Returns how many cells it holed.
+pub(crate) fn hole_culverts(
+    data: &mut TerrainData,
+    placement: &Placement,
+    culverts: &[culverts::Culvert],
+) -> usize {
+    culverts::hole_mouths(data, placement, culverts)
 }
 
 /// Holes `data`'s cells (placed by `placement`) in the mouth of each of
@@ -426,9 +593,9 @@ pub(crate) fn add_lights(
                 "TunnelLight",
                 vec![
                     ("Position", Value::Vector3(position)),
-                    ("Range", Value::Number(32.0)),
-                    ("Brightness", Value::Number(1.2)),
-                    ("Lumens", Value::Number(2_500.0)),
+                    ("Range", Value::Number(tunnels::LIGHT_RANGE)),
+                    ("Brightness", Value::Number(tunnels::LIGHT_BRIGHTNESS)),
+                    ("Lumens", Value::Number(tunnels::LIGHT_LUMENS)),
                     ("Color", Value::Color3(tunnels::LIGHT_COLOR)),
                 ],
             )

@@ -22,7 +22,7 @@ use glam::{DVec2, DVec3, Vec2};
 use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
 use crate::roads::{Piece, flat, kept};
-use crate::street_kit;
+use crate::street_kit::{self, Fixture, KitLight, Part};
 
 mod cables;
 mod cushions;
@@ -41,7 +41,10 @@ pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PL
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
-pub use steel::{GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
+pub use steel::{
+    CAST_IRON_MATERIAL, DULL_GALVANIZED_MATERIAL, GALVANIZED_MATERIAL, GRIMY_CAST_IRON_MATERIAL,
+    WEATHERED_MATERIAL, WORN_CAST_IRON_MATERIAL,
+};
 
 /// Units a prop's foot reaches below the ground it stands on, so it shows
 /// no gap where the ground beside the road isn't quite level.
@@ -206,6 +209,10 @@ pub struct PropSettings {
     pub light_color: Color3,
     /// What a cobra head's pole stands on.
     pub light_base: LightBase,
+    /// Its streetlights stand as StreetFixtures inside it
+    /// ([`road_lights`](crate::road_lights)) instead of being drawn with
+    /// it.
+    pub separate_lights: bool,
     /// The sign gantries over the road, units apart along it, and
     /// whether each has a catwalk along its front.
     pub gantries: Gantries,
@@ -218,6 +225,12 @@ pub struct PropSettings {
     pub poles: Poles,
     pub pole_sides: Sides,
     pub pole_spacing: f64,
+    /// Its poles stand as StreetFixtures inside it
+    /// ([`road_poles`](crate::road_poles)), on one side picked the same way
+    /// whichever way it was drawn (the other with `poles_other_side`),
+    /// instead of being drawn with it.
+    pub separate_poles: bool,
+    pub poles_other_side: bool,
     /// The posts marking its edges where no barrier stands, on which
     /// sides, and units apart on the straight (closer on curves).
     pub delineators: Delineators,
@@ -300,6 +313,7 @@ impl PropSettings {
                 "Plate" => LightBase::Plate,
                 _ => LightBase::Cover,
             },
+            separate_lights: on("StreetLightsSeparate"),
             gantries: match item("Gantries") {
                 "SignBridge" => Gantries::SignBridge,
                 "Cantilever" => Gantries::Cantilever,
@@ -329,6 +343,8 @@ impl PropSettings {
                 .filter(|n| n.is_finite())
                 .unwrap_or(DEFAULT_POLE_SPACING)
                 .clamp(MIN_POLE_SPACING, 400.0),
+            separate_poles: on("UtilityPolesSeparate"),
+            poles_other_side: on("UtilityPolesOtherSide"),
             delineators: match item("Delineators") {
                 "WhitePosts" => Delineators::WhitePosts,
                 "YellowPosts" => Delineators::YellowPosts,
@@ -450,22 +466,29 @@ pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
     let Some(path) = PathSettings::of(instance) else {
         return [0.0; 2];
     };
-    let span = f64::from(path.span());
     let Some(props) = PropSettings::of(instance) else {
-        return [span as f32; 2];
+        return [path.span(); 2];
     };
+    shelf_of(&path, &props).map(|out| out as f32)
+}
+
+/// Each side's (right, then left) units from the line `path`'s road keeps
+/// the ground level for what `props` stand beside it, as
+/// [`shelf_sides`] says: where its raised or sunk sides start sloping.
+pub(crate) fn shelf_of(path: &PathSettings, props: &PropSettings) -> [f64; 2] {
+    let span = f64::from(path.span());
     [0, 1].map(|side| {
         let mut out = span;
         if props.barrier_on(side) {
-            out = out.max(barrier_anchor(&path) + barrier_depth(props.barrier) + SHELF_MARGIN);
+            out = out.max(barrier_anchor(path) + barrier_depth(props.barrier) + SHELF_MARGIN);
         }
         if props.lights != Lights::None && on_side(props.light_sides, side) {
-            out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(pole_anchor(path, props, side) + SHELF_MARGIN);
         }
         if props.poles_on(side) {
-            out = out.max(utility_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(utility_anchor(path, props, side) + SHELF_MARGIN);
         }
-        out as f32
+        out
     })
 }
 
@@ -556,17 +579,32 @@ fn utility_anchor(path: &PathSettings, props: &PropSettings, side: usize) -> f64
     out
 }
 
+/// One run of utility poles along a road: each pole's foot, the way
+/// toward the road from it, and its spot's name (`R3`: the right side's
+/// fourth spot from the line's start, counting the ones left out), the
+/// same each time the road is made while its spacing stays the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PoleRun {
+    pub feet: Vec<DVec3>,
+    pub inward: Vec<DVec3>,
+    pub spots: Vec<String>,
+}
+
 /// The utility poles' feet on each side they stand on (right, then left),
 /// every `pole_spacing` along the line, none where a junction cuts that
 /// side or over a bridge or through a tunnel, each run split where poles
-/// are left out, with the way toward the road at each foot.
+/// are left out, with the way toward the road at each foot. With
+/// `ground` (world X, Z to the ground's height there, `None` off it) a
+/// pole stands on the ground, slid a little along the road to find some,
+/// and is left out where there's none.
 pub(crate) fn utility_runs(
     path: &PathSettings,
     props: &PropSettings,
     line: &[DVec3],
     ring: bool,
     cuts: &Cuts,
-) -> Vec<(Vec<DVec3>, Vec<DVec3>)> {
+    ground: Option<&dyn Fn(DVec2) -> Option<f64>>,
+) -> Vec<PoleRun> {
     let mut runs = Vec::new();
     if props.poles == Poles::None || line.len() < 2 {
         return runs;
@@ -582,7 +620,7 @@ pub(crate) fn utility_runs(
         let out_x = utility_anchor(path, props, side);
         let foot_y = base(path, out_x);
         let sign = if side == 1 { -1.0 } else { 1.0 };
-        let (mut feet, mut inward) = (Vec::new(), Vec::new());
+        let mut run = PoleRun::default();
         let mut at = (spacing / 2.0).min(length / 2.0);
         // Left side poles sit halfway between the right's, as two lines
         // would be strung.
@@ -590,34 +628,49 @@ pub(crate) fn utility_runs(
             at = (spacing).min(length / 2.0);
         }
         let mut count = 0;
+        let mut spot_number = 0;
         while at <= length - 2.0 && count < MOST_POLES {
-            // Slide a pole off a cut a little before leaving it out.
+            // Slide a pole off a cut (or onto ground) a little before
+            // leaving it out.
             let clear = |a: f64| gone.iter().all(|&(lo, hi)| a < lo || a > hi);
+            let foot = |a: f64| {
+                let (p, way) = point_at(&open, a);
+                let out = right_of(way) * sign;
+                let foot = p + out * out_x + DVec3::Y * foot_y;
+                match ground {
+                    Some(ground) => ground(DVec2::new(foot.x, foot.z))
+                        .map(|y| (DVec3::new(foot.x, y, foot.z), out)),
+                    None => Some((foot, out)),
+                }
+            };
             let spot = [0.0, 6.0, -6.0, 12.0, -12.0]
                 .into_iter()
                 .map(|d| at + d)
-                .find(|&a| a > 0.0 && a < length && clear(a));
+                .filter(|&a| a > 0.0 && a < length && clear(a))
+                .find_map(foot);
             match spot {
-                Some(spot) => {
-                    let (p, way) = point_at(&open, spot);
-                    let out = right_of(way) * sign;
-                    feet.push(p + out * out_x + DVec3::Y * foot_y);
-                    inward.push(-out);
+                Some((foot, out)) => {
+                    run.feet.push(foot);
+                    run.inward.push(-out);
+                    run.spots.push(format!(
+                        "{}{spot_number}",
+                        if side == 1 { 'L' } else { 'R' }
+                    ));
                     count += 1;
                 }
                 None => {
-                    if feet.len() > 1 {
-                        runs.push((std::mem::take(&mut feet), std::mem::take(&mut inward)));
+                    if run.feet.len() > 1 {
+                        runs.push(std::mem::take(&mut run));
                     } else {
-                        feet.clear();
-                        inward.clear();
+                        run = PoleRun::default();
                     }
                 }
             }
             at += spacing;
+            spot_number += 1;
         }
-        if !feet.is_empty() {
-            runs.push((feet, inward));
+        if !run.feet.is_empty() {
+            runs.push(run);
         }
     }
     runs
@@ -829,8 +882,17 @@ pub(crate) fn pieces(
         median(&open, length, cuts, props.cushions, &mut out)?;
     }
     let lights = streetlights(path, props, line, ring, cuts);
-    for light in &lights {
-        light_pieces(props, light, &mut out)?;
+    // Separate streetlights stand on their own (`road_lights`).
+    if !props.separate_lights {
+        for light in &lights {
+            light_pieces(
+                props.lights,
+                props.light_base,
+                props.light_color,
+                light,
+                &mut out,
+            )?;
+        }
     }
     gantries::pieces(path, props, line, ring, cuts, &mut out);
     let mut gaps = props.light_gaps.clone();
@@ -855,12 +917,15 @@ pub(crate) fn pieces(
         Poles::Concrete => street_kit::poles::PoleKind::Concrete,
         _ => street_kit::poles::PoleKind::Wood,
     };
-    for (run, (feet, inward)) in utility_runs(path, props, line, ring, cuts)
-        .into_iter()
-        .enumerate()
-    {
-        let seed = pole_seed(&feet) ^ run as u64;
-        for part in street_kit::wires::lay(kind, &feet, &inward, seed, &ground) {
+    // Separate poles stand as StreetFixtures of their own (`road_poles`).
+    let drawn = if props.separate_poles {
+        Vec::new()
+    } else {
+        utility_runs(path, props, line, ring, cuts, None)
+    };
+    for (number, run) in drawn.into_iter().enumerate() {
+        let seed = pole_seed(&run.feet) ^ number as u64;
+        for part in street_kit::wires::lay(kind, &run.feet, &run.inward, seed, &ground) {
             put(&mut out, part.into_piece());
         }
     }
@@ -878,7 +943,7 @@ fn gantry_gaps(props: &PropSettings, length: f64, cuts: &Cuts) -> Vec<(f64, f64)
 
 /// A row of poles' seed: its first foot, so the same road always hangs
 /// its transformers on the same poles.
-fn pole_seed(feet: &[DVec3]) -> u64 {
+pub(crate) fn pole_seed(feet: &[DVec3]) -> u64 {
     let mut bytes = Vec::with_capacity(16);
     if let Some(first) = feet.first() {
         for v in [first.x, first.z] {
@@ -1321,12 +1386,16 @@ fn wall_body(stretch: &[WallSample], face: f64, foot: f64, left: bool) -> Body {
 
 /// One streetlight: where its pole stands (on the ground, or sidewalk),
 /// the way across the road from it (towards the road) and its lamp's
-/// place and the way the lamp shines.
+/// place and the way the lamp shines; and its spot's name (`SR3`: the
+/// right side's fourth spot from the line's start, counting the ones a
+/// junction or gantry leaves out), the same each time the road is made
+/// while its spacing stays the same.
 #[derive(Clone, Debug)]
 pub(crate) struct StreetLight {
     pub foot: DVec3,
     pub inward: DVec3,
     pub lamp: DVec3,
+    pub spot: String,
 }
 
 /// The streetlights along the road, every `light_spacing` along each side
@@ -1362,6 +1431,7 @@ pub(crate) fn streetlights(
             spacing / 2.0
         };
         let mut at = first.min(length / 2.0);
+        let mut number = 0;
         while at <= length - 2.0 && lights.len() < MOST_LIGHTS {
             if gone.iter().all(|&(a, b)| at < a || at > b) {
                 let (p, way) = point_at(&open, at);
@@ -1376,25 +1446,28 @@ pub(crate) fn streetlights(
                     foot,
                     inward: -out,
                     lamp,
+                    spot: format!("S{}{number}", if side == 1 { 'L' } else { 'R' }),
                 });
             }
             at += spacing;
+            number += 1;
         }
     }
     lights
 }
 
 fn light_pieces(
-    props: &PropSettings,
+    kind: Lights,
+    base: LightBase,
+    color: Color3,
     light: &StreetLight,
     out: &mut Vec<Piece>,
 ) -> Result<(), String> {
-    let (kind, color) = (props.lights, props.light_color);
     let StreetLight { foot, inward, .. } = light.clone();
     let along = inward.cross(DVec3::Y).normalize_or_zero();
     match kind {
         Lights::None => {}
-        Lights::Arm => lights::cobra_head(light, color, props.light_base, out)?,
+        Lights::Arm => lights::cobra_head(light, color, base, out)?,
         Lights::HighMast => lights::high_mast(light, color, out)?,
         Lights::Lantern => {
             let post = profile::sweep(
@@ -1458,9 +1531,72 @@ fn lamp_piece(body: Body, color: Color3) -> Piece {
     }
 }
 
+/// The light a streetlight of `kind` standing as `light` says shines,
+/// in `color`: an arm's SpotLight shining down and a little across the
+/// road, a high mast's straight down, or a lantern's PointLight. `None`
+/// for no streetlights.
+pub(crate) fn shine(kind: Lights, light: &StreetLight, color: Color3) -> Option<KitLight> {
+    let lamp = light.lamp;
+    let spot = |at, toward, angle, range, brightness, lumens| KitLight {
+        at,
+        toward,
+        angle,
+        range,
+        lumens,
+        brightness,
+        color,
+        point: false,
+    };
+    match kind {
+        Lights::None => None,
+        Lights::Arm => Some(spot(
+            lamp - DVec3::Y * 0.4,
+            (light.inward * 0.2 - DVec3::Y).normalize(),
+            130.0,
+            80.0,
+            2.0,
+            12_000.0,
+        )),
+        Lights::HighMast => Some(spot(lamp, -DVec3::Y, 150.0, 260.0, 3.0, 150_000.0)),
+        Lights::Lantern => Some(KitLight {
+            point: true,
+            ..spot(lamp, -DVec3::Y, 180.0, 36.0, 1.5, 3_000.0)
+        }),
+    }
+}
+
+/// `light` as the properties of the SpotLight (or a lantern's PointLight)
+/// that shines it, `place` carrying it into the world.
+pub(crate) fn light_properties(
+    light: &KitLight,
+    place: impl Fn(DVec3) -> DVec3,
+    direction: impl Fn(DVec3) -> DVec3,
+) -> (ClassName, Vec<(&'static str, Value)>) {
+    let vector = |v: DVec3| Value::Vector3(Vector3::new(v.x as f32, v.y as f32, v.z as f32));
+    let mut properties = vec![("Position", vector(place(light.at)))];
+    if !light.point {
+        let toward = direction(light.toward).normalize_or(DVec3::NEG_Y);
+        properties.push(("Direction", vector(toward)));
+        properties.push(("Angle", Value::Number(light.angle)));
+    }
+    properties.extend([
+        ("Range", Value::Number(light.range)),
+        ("Brightness", Value::Number(light.brightness)),
+        ("Lumens", Value::Number(light.lumens)),
+        ("Color", Value::Color3(light.color)),
+    ]);
+    let class = if light.point {
+        ClassName::PointLight
+    } else {
+        ClassName::SpotLight
+    };
+    (class, properties)
+}
+
 /// The lights the road's streetlights shine, as free SpotLights (an arm's,
 /// shining down and a little across the road) or PointLights (a lantern's),
-/// named StreetLight, in `path`. Returns them.
+/// named StreetLight, in `path`. Returns them. None for separate
+/// streetlights, which shine their own (`road_lights`).
 pub(crate) fn add_lights(
     world: &mut World,
     path: InstanceId,
@@ -1470,54 +1606,105 @@ pub(crate) fn add_lights(
     ring: bool,
     cuts: &Cuts,
 ) -> Vec<InstanceId> {
-    let color = Value::Color3(props.light_color);
-    let vector = |v: DVec3| Value::Vector3(Vector3::new(v.x as f32, v.y as f32, v.z as f32));
+    if props.separate_lights {
+        return Vec::new();
+    }
     streetlights(settings, props, line, ring, cuts)
         .into_iter()
         .filter_map(|light| {
-            let lamp = light.lamp;
-            let (class, properties) = match props.lights {
-                Lights::Arm => (
-                    ClassName::SpotLight,
-                    vec![
-                        ("Position", vector(lamp - DVec3::Y * 0.4)),
-                        (
-                            "Direction",
-                            vector((light.inward * 0.2 - DVec3::Y).normalize()),
-                        ),
-                        ("Angle", Value::Number(130.0)),
-                        ("Range", Value::Number(80.0)),
-                        ("Brightness", Value::Number(2.0)),
-                        ("Lumens", Value::Number(12_000.0)),
-                        ("Color", color.clone()),
-                    ],
-                ),
-                Lights::HighMast => (
-                    ClassName::SpotLight,
-                    vec![
-                        ("Position", vector(lamp)),
-                        ("Direction", vector(-DVec3::Y)),
-                        ("Angle", Value::Number(150.0)),
-                        ("Range", Value::Number(260.0)),
-                        ("Brightness", Value::Number(3.0)),
-                        ("Lumens", Value::Number(150_000.0)),
-                        ("Color", color.clone()),
-                    ],
-                ),
-                _ => (
-                    ClassName::PointLight,
-                    vec![
-                        ("Position", vector(lamp)),
-                        ("Range", Value::Number(36.0)),
-                        ("Brightness", Value::Number(1.5)),
-                        ("Lumens", Value::Number(3_000.0)),
-                        ("Color", color.clone()),
-                    ],
-                ),
-            };
+            let shone = shine(props.lights, &light, props.light_color)?;
+            let (class, properties) = light_properties(&shone, |p| p, |d| d);
             crate::add_instance(world, path, class, "StreetLight", properties)
         })
         .collect()
+}
+
+/// The Street kit's streetlights ([`streetlight_fixture`]).
+pub(crate) fn cobra_head_streetlight() -> Fixture {
+    streetlight_fixture(Lights::Arm, LightBase::Cover)
+}
+
+pub(crate) fn cobra_head_streetlight_on_plate() -> Fixture {
+    streetlight_fixture(Lights::Arm, LightBase::Plate)
+}
+
+pub(crate) fn high_mast_streetlight() -> Fixture {
+    streetlight_fixture(Lights::HighMast, LightBase::Cover)
+}
+
+pub(crate) fn lantern_streetlight() -> Fixture {
+    streetlight_fixture(Lights::Lantern, LightBase::Cover)
+}
+
+/// The Street kit piece a road's streetlights of `kind` on `base` stand
+/// as, or `None` for none.
+pub(crate) fn streetlight_piece(kind: Lights, base: LightBase) -> Option<&'static str> {
+    match (kind, base) {
+        (Lights::None, _) => None,
+        (Lights::Arm, LightBase::Cover) => Some("StreetLightCobraHead"),
+        (Lights::Arm, LightBase::Plate) => Some("StreetLightCobraHeadPlate"),
+        (Lights::HighMast, _) => Some("StreetLightHighMast"),
+        (Lights::Lantern, _) => Some("StreetLightLantern"),
+    }
+}
+
+/// A streetlight of `kind` standing on its own, as the Street kit's
+/// pieces are made: its foot at the origin, facing the road along -X (its
+/// arm reaching that way), lit in the default light colour.
+pub(crate) fn streetlight_fixture(kind: Lights, base: LightBase) -> Fixture {
+    let foot = DVec3::ZERO;
+    let inward = DVec3::NEG_X;
+    let lamp = match kind {
+        Lights::Arm => lights::cobra_lamp(foot, inward),
+        Lights::HighMast => lights::mast_lamp(foot),
+        _ => foot + DVec3::Y * (LANTERN_POST + 0.9),
+    };
+    let light = StreetLight {
+        foot,
+        inward,
+        lamp,
+        spot: String::new(),
+    };
+    let mut pieces = Vec::new();
+    // Made at the origin it can't fail; an empty piece list draws nothing.
+    let _ = light_pieces(kind, base, DEFAULT_LIGHT_COLOR, &light, &mut pieces);
+    let mut parts = Vec::new();
+    for piece in pieces {
+        street_kit::put(
+            &mut parts,
+            Part {
+                variant: piece.variant,
+                collides: piece.collides,
+                ..Part::new(piece.name, piece.body, piece.material, piece.color)
+            },
+        );
+    }
+    Fixture {
+        parts,
+        points: Vec::new(),
+        lights: shine(kind, &light, DEFAULT_LIGHT_COLOR)
+            .into_iter()
+            .collect(),
+    }
+}
+
+/// Reads the highest corner of the terrains' cell round each point (see
+/// [`crate::paths::cell_top_at`]).
+pub(crate) fn cell_top_reader(world: &World) -> impl Fn(DVec2) -> Option<f64> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::cell_top_at(&terrains, Vec2::new(at.x as f32, at.y as f32)).map(f64::from)
+    }
+}
+
+/// The corners (world X, Z, in order round it) of the holed terrain cell
+/// in `world` round world (X, Z), if it's holed.
+pub(crate) fn hole_cell_reader(world: &World) -> impl Fn(DVec2) -> Option<[DVec2; 4]> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::holed_cell_at(&terrains, Vec2::new(at.x as f32, at.y as f32))
+            .map(|cell| cell.map(|c| c.as_dvec2()))
+    }
 }
 
 /// The height of the ground at world (X, Z) on any terrain in `world`.

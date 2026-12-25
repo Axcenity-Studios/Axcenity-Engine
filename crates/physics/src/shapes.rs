@@ -115,9 +115,24 @@ impl PartialEq for TerrainShape {
 /// Unique colliding model paths on this terrain, with the loaded model's
 /// key (or none while it can't be read).
 pub fn colliding_model_keys(data: &TerrainData, assets: &Assets) -> Vec<(String, Option<u64>)> {
+    model_keys(data, assets, true)
+}
+
+/// Every model path among this terrain's foliage, colliding or not (a
+/// tree that doesn't collide still has a crown for the weather,
+/// [`foliage_pieces`]), with its loaded model's key.
+pub fn foliage_model_keys(data: &TerrainData, assets: &Assets) -> Vec<(String, Option<u64>)> {
+    model_keys(data, assets, false)
+}
+
+fn model_keys(
+    data: &TerrainData,
+    assets: &Assets,
+    colliding_only: bool,
+) -> Vec<(String, Option<u64>)> {
     let mut paths: Vec<String> = data
         .all_foliage()
-        .filter(|instance| instance.collide)
+        .filter(|instance| instance.collide || !colliding_only)
         .filter_map(|instance| match &instance.source {
             FoliageSource::Model(path) => Some(path.clone()),
             _ => None,
@@ -840,7 +855,10 @@ pub enum FoliagePiece {
 }
 
 /// [`foliage_forms`], each marked with what it is; with `crowns`, each
-/// tree's whole hull too ([`FoliagePiece::Crown`]).
+/// tree's whole hull too ([`FoliagePiece::Crown`]), and a crown for each
+/// tree that doesn't collide (`crown_only`): rain, snow and the sky's
+/// light are kept off what's under a tree whether or not it stops anyone
+/// walking into it.
 pub fn foliage_pieces(
     data: &TerrainData,
     size: Vec3,
@@ -849,7 +867,8 @@ pub fn foliage_pieces(
 ) -> Vec<(Pose, Form, Vec3, FoliagePiece)> {
     let mut forms = Vec::new();
     for instance in data.all_foliage() {
-        if !instance.collide {
+        let tree_only = !instance.collide;
+        if tree_only && !(crowns && matches!(instance.source, FoliageSource::Model(_))) {
             continue;
         }
         let Some(ground) = foliage_ground(data, size, instance.x, instance.z) else {
@@ -871,7 +890,16 @@ pub fn foliage_pieces(
                     .unwrap_or(Vec3::ONE);
                 let form_size = (native * scale).abs().max(Vec3::splat(MIN_SIZE));
                 let center = Vec3::new(0.0, form_size.y * 0.5, 0.0);
-                if let Some(trunk) = model.as_deref().and_then(trunk_of) {
+                let trunk = model.as_deref().and_then(trunk_of);
+                if tree_only {
+                    if let Some(trunk) = trunk {
+                        let (pose, form, form_size) =
+                            crown_only(ground, yaw, &trunk, scale, form_size);
+                        forms.push((pose, form, form_size, FoliagePiece::Crown));
+                    }
+                    continue;
+                }
+                if let Some(trunk) = trunk {
                     // A cylinder runs along X: stood up along the tree's up.
                     let stand = Quat::from_rotation_z(FRAC_PI_2);
                     let height = (trunk.height * scale).max(MIN_SIZE);
@@ -916,6 +944,40 @@ pub fn foliage_pieces(
     }
     forms
 }
+
+/// The crown of a tree that doesn't collide, for [`foliage_pieces`]: an
+/// upright cylinder from where its leaves start (its bare trunk's top) to
+/// its top, `CROWN_ONLY_ACROSS` of its box across. A hull of the model per
+/// size would be built for every tree, thousands in a forest each scaled its
+/// own way (Overgrown Street's Forest terrain has 14,581, none colliding,
+/// 2026-12-25), where a cylinder costs nothing to make.
+fn crown_only(
+    ground: Vec3,
+    yaw: Quat,
+    trunk: &Trunk,
+    scale: f32,
+    form_size: Vec3,
+) -> (Pose, Form, Vec3) {
+    let bottom = (trunk.height * scale).min(form_size.y * 0.9);
+    let height = (form_size.y - bottom).max(MIN_SIZE);
+    let across = (CROWN_ONLY_ACROSS * 0.5 * (form_size.x + form_size.z)).max(MIN_SIZE);
+    let middle = Vec3::new(
+        trunk.center[0] * scale,
+        bottom + height * 0.5,
+        trunk.center[1] * scale,
+    );
+    // A cylinder runs along X: stood up along the tree's up.
+    let stand = Quat::from_rotation_z(FRAC_PI_2);
+    (
+        Pose::from_parts(ground + yaw * middle, yaw * stand),
+        Form::Primitive(PartType::Cylinder),
+        Vec3::new(height, across, across),
+    )
+}
+
+/// How much of the width of its box a [`crown_only`] crown is across: the
+/// leaves thin out toward the box's corners.
+const CROWN_ONLY_ACROSS: f32 = 0.8;
 
 /// A tree's bare trunk, in its model's own units: the middle of the trunk
 /// across (X, Z from the middle of the model's box), its radius and how

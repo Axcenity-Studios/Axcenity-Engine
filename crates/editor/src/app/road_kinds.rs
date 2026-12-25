@@ -572,6 +572,15 @@ fn likely_base(path: &axcenity_core::Instance) -> PathPreset {
         "Concrete" if width >= 9.0 => PathPreset::Alley,
         "Concrete" => PathPreset::ConcretePath,
         "Planks" => PathPreset::Boardwalk,
+        "Track" => {
+            let number = |name: &str| path.property(name).and_then(Value::as_number);
+            match item("Ties").as_str() {
+                _ if number("Tracks").unwrap_or(1.0) >= 2.0 => PathPreset::DoubleTrack,
+                "Wood" if number("RailRust").unwrap_or(0.0) >= 0.5 => PathPreset::Siding,
+                "Wood" => PathPreset::BranchLine,
+                _ => PathPreset::Railway,
+            }
+        }
         _ if text("Layer") == "Dirt" && width >= 8.0 => PathPreset::DirtRoad,
         _ if text("Layer") == "Dirt" => PathPreset::Trail,
         _ if width >= 8.0 => PathPreset::GravelRoad,
@@ -692,6 +701,15 @@ impl EditorApp {
                 "Dirt" => PathPreset::DirtRoad,
                 _ => PathPreset::GravelRoad,
             });
+        }
+        if let Some((options, variant)) = &self.road_variant
+            && *options == self.road_options
+        {
+            let _ = self.world.set_property(
+                path,
+                "SurfaceMaterialVariant",
+                Value::String(variant.clone()),
+            );
         }
         if let Some(kind) = self.own_road_kind().cloned()
             && kind.base() == preset
@@ -959,9 +977,21 @@ impl EditorApp {
         let Some(&road) = self.selected_roads().first() else {
             return false;
         };
-        let Some(path) = self.world.get(road) else {
+        let Some(name) = self.copy_road_options(road) else {
             return false;
         };
+        self.output.info(tr_args(
+            "The Roads panel's options are now {road}'s. Draw with them, or save them as your \
+             own kind.",
+            &[("road", &name)],
+        ));
+        true
+    }
+
+    /// The Roads panel's options and kind become the road `road`'s (its
+    /// TerrainPath), surface look included; gives its Spline's name.
+    pub(super) fn copy_road_options(&mut self, road: InstanceId) -> Option<String> {
+        let path = self.world.get(road)?;
         let linked = match path.attribute(ATTRIBUTE) {
             Some(Value::String(id)) => self.road_kinds.get(id).cloned(),
             _ => None,
@@ -977,15 +1007,17 @@ impl EditorApp {
             .and_then(|s| self.world.get(s))
             .map(|s| s.name().to_owned())
             .unwrap_or_default();
+        // The editor sets the surface's look itself (`set_up_path`), so
+        // the road's own is kept for roads drawn with these options.
+        let variant = match path.property("SurfaceMaterialVariant") {
+            Some(Value::String(variant)) => Some(variant.clone()),
+            _ => None,
+        };
         self.pick_built_in_kind(base);
         self.road_kind = linked.map(|kind| kind.id);
+        self.road_variant = variant.map(|variant| (options.clone(), variant));
         self.road_options = options;
-        self.output.info(tr_args(
-            "The Roads panel's options are now {road}'s. Draw with them, or save them as your \
-             own kind.",
-            &[("road", &name)],
-        ));
-        true
+        Some(name)
     }
 
     /// Makes a copy of the kind `id` called "<name> 2", and draws it next.
@@ -1308,7 +1340,7 @@ impl EditorApp {
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
                         crate::theme::icons::PLUS,
-                        egui::FontId::proportional(26.0),
+                        egui::FontId::proportional(crate::theme::type_scale::DISPLAY),
                         colors.text_secondary,
                     );
                 },
@@ -1912,7 +1944,10 @@ fn icon_picker(ui: &mut egui::Ui, icon: &mut String, color: &mut [u8; 3], search
                     };
                     let on = icon == name;
                     if ui
-                        .selectable_label(on, egui::RichText::new(glyph).size(18.0))
+                        .selectable_label(
+                            on,
+                            egui::RichText::new(glyph).size(crate::theme::size::ICON_LARGE),
+                        )
                         .on_hover_text(icon_label(name))
                         .clicked()
                     {

@@ -504,7 +504,15 @@ impl TerrainCache {
         }
         let mut layers = layers;
         let flood = crate::terrain_water::TerrainWater::of(instance).level;
-        entry.shore = shore_field(entry.shore.take(), &layers, &data, &placement, flood);
+        let volumes = self.water_ground.volumes();
+        entry.shore = shore_field(
+            entry.shore.take(),
+            &layers,
+            &data,
+            &placement,
+            flood,
+            || volumes_over(world, volumes, &placement),
+        );
         if let Some(shore) = &entry.shore {
             layers.key ^= shore.key;
             layers.shore = Some(shore.clone());
@@ -877,17 +885,66 @@ fn layers_of(
 const SHORE_REACH: [f32; 2] = [8.0, 48.0];
 const SHORE_REACH_PER_WIDTH: f32 = 16.0;
 
+/// The WaterVolumes among `volumes` whose boxes reach over the terrain at
+/// `placement`, each with the numbers that place it (for the shore's key).
+fn volumes_over(
+    world: &World,
+    volumes: impl Iterator<Item = InstanceId>,
+    placement: &Placement,
+) -> Vec<(axcenity_core::water::StillVolume, [f32; 9])> {
+    let low = placement.position - placement.size * Vec3::new(0.5, 0.0, 0.5);
+    let high = placement.position + placement.size * Vec3::new(0.5, 1.0, 0.5);
+    let mut over: Vec<_> = volumes
+        .filter_map(|id| {
+            let instance = world.get(id)?;
+            let still = axcenity_core::water::StillVolume::of(instance)?;
+            let (min, max) = still.bounds();
+            let apart = max.x < low.x
+                || min.x > high.x
+                || max.z < low.z
+                || min.z > high.z
+                || max.y < low.y
+                || min.y > high.y;
+            if apart {
+                return None;
+            }
+            let vector = |name| {
+                instance
+                    .property(name)
+                    .and_then(Value::as_vector3)
+                    .map_or([0.0; 3], |v| [v.x, v.y, v.z])
+            };
+            let [p, s, o] = ["Position", "Size", "Orientation"].map(vector);
+            Some((
+                still,
+                [p[0], p[1], p[2], s[0], s[1], s[2], o[0], o[1], o[2]],
+            ))
+        })
+        .collect();
+    // The same volumes in the same order every frame, for the key.
+    over.sort_by(|a, b| {
+        a.1.iter()
+            .zip(&b.1)
+            .map(|(a, b)| a.total_cmp(b))
+            .find(|order| order.is_ne())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    over
+}
+
 /// A terrain's [`ShoreField`](axcenity_render::ShoreField) while one of
 /// its `layers` has a wet shore or a submerged colour and it has water
-/// (`flood`: its flood's surface, world Y, while its `Water` is on);
-/// `kept`, the last one, while its heights, its water and the reach are
-/// as they were.
+/// (`flood`: its flood's surface, world Y, while its `Water` is on; and
+/// the WaterVolumes over it, from `volumes`, read only then); `kept`, the
+/// last one, while its heights, its water, the volumes' places and the
+/// reach are as they were.
 fn shore_field(
     kept: Option<Arc<axcenity_render::ShoreField>>,
     layers: &TerrainLayers,
     data: &TerrainData,
     placement: &Placement,
     flood: Option<f32>,
+    volumes: impl FnOnce() -> Vec<(axcenity_core::water::StillVolume, [f32; 9])>,
 ) -> Option<Arc<axcenity_render::ShoreField>> {
     let widest = layers
         .layers
@@ -921,11 +978,17 @@ fn shore_field(
     ] {
         number.to_bits().hash(&mut hasher);
     }
+    let volumes = volumes();
+    for (_, numbers) in &volumes {
+        numbers.map(f32::to_bits).hash(&mut hasher);
+    }
     let key = hasher.finish();
     if let Some(kept) = kept.filter(|kept| kept.key == key) {
         return Some(kept);
     }
-    let samples = axcenity_terrain::shore::shore_samples(data, placement, flood, reach)?;
+    let still: Vec<_> = volumes.iter().map(|(volume, _)| *volume).collect();
+    let samples =
+        axcenity_terrain::shore::shore_samples_beside(data, placement, flood, &still, reach)?;
     let (size_x, size_z) = data.size();
     let cell = placement.cell_size(data);
     let corner = placement.position - placement.size / 2.0;
@@ -1199,7 +1262,7 @@ pub fn terrain_hit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axcenity_core::{ClassName, Color3};
+    use axcenity_core::{ClassName, Color3, SampleRect, Vector3};
 
     fn camera_at(position: Vec3) -> Camera {
         Camera {
@@ -1258,6 +1321,86 @@ mod tests {
         );
         // Nothing painted, no rules: all the first layer.
         assert_eq!(&surface.weights[0].rgba()[..4], &[255, 0, 0, 0]);
+    }
+
+    /// The terrain's shore field, drawn the way a frame draws it: the
+    /// ground under WaterVolumes first, then the terrain.
+    fn shore_of(
+        world: &World,
+        cache: &mut TerrainCache,
+    ) -> Option<Arc<axcenity_render::ShoreField>> {
+        cache.water_ground.attach(world, &mut Vec::new());
+        let mut items = Vec::new();
+        cache.draw_all(
+            world,
+            &Assets::default(),
+            &camera_at(Vec3::new(0.0, 50.0, 0.0)),
+            &mut items,
+            &mut Vec::new(),
+        );
+        items[0].material.terrain.as_ref()?.layers.shore.clone()
+    }
+
+    #[test]
+    fn a_water_volume_sea_wets_the_coast_it_lies_against() {
+        let (mut world, terrain) = world_with_terrain();
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        // Ground rising along X, 0.1 a unit, through y = 0 at x = 0.
+        {
+            let data = world.terrain_mut(terrain).unwrap();
+            let (size_x, size_z) = data.size();
+            let cell = placement.cell_size(data).x;
+            let heights = data.heights_mut_in(SampleRect::new(0, 0, size_x, size_z));
+            for z in 0..size_z {
+                for x in 0..size_x {
+                    let world_x = x as f32 * cell - placement.size.x / 2.0;
+                    heights[z * size_x + x] = placement.height_of(world_x * 0.1);
+                }
+            }
+        }
+        let layer = world.get(terrain).unwrap().children()[0];
+        world
+            .set_property(layer, "ShoreWetness", Value::Number(1.0))
+            .unwrap();
+        let mut cache = TerrainCache::new();
+        assert!(shore_of(&world, &mut cache).is_none(), "no water yet");
+        // A sea: a box over the -X half, its top at y = 2 (x = 20 on land).
+        let sea = world.create(ClassName::WaterVolume).unwrap();
+        world.set_parent(sea, Some(world.workspace())).unwrap();
+        let place = |world: &mut World, at: Vector3| {
+            world
+                .set_property(sea, "Position", Value::Vector3(at))
+                .unwrap();
+        };
+        place(&mut world, Vector3::new(-80.0, -4.0, 0.0));
+        world
+            .set_property(
+                sea,
+                "Size",
+                Value::Vector3(Vector3::new(240.0, 12.0, 400.0)),
+            )
+            .unwrap();
+        let shore = shore_of(&world, &mut cache).expect("a wet shore by the sea");
+        let row = shore.samples_x as usize * (shore.samples_z as usize / 2);
+        let sample = |world_x: f32| {
+            let x = ((world_x - shore.origin[0]) / shore.cell[0]).round() as usize;
+            shore.samples[row + x]
+        };
+        assert_eq!(sample(-60.0)[1], 0.0, "under the sea");
+        let bank = sample(24.0);
+        assert!((bank[0] - 0.4).abs() < 0.05, "{bank:?}");
+        // About 5 from the last sample under the sea (x = 19 or so).
+        assert!((bank[1] - 5.0).abs() <= 1.01, "{bank:?}");
+        // Kept while nothing moves; made again when the sea does.
+        assert!(Arc::ptr_eq(&shore, &shore_of(&world, &mut cache).unwrap()));
+        place(&mut world, Vector3::new(-80.0, -5.0, 0.0));
+        let lower = shore_of(&world, &mut cache).unwrap();
+        assert_ne!(lower.key, shore.key);
+        // With no layer that has a wet shore, none is made.
+        world
+            .set_property(layer, "ShoreWetness", Value::Number(0.0))
+            .unwrap();
+        assert!(shore_of(&world, &mut cache).is_none());
     }
 
     /// The first chunk's first layer's ripples in `world`.

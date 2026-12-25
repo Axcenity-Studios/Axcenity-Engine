@@ -1407,9 +1407,12 @@ impl EditorApp {
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
         if self.road_tool.is_some() {
-            self.road_lines.refresh(&self.world);
+            self.road_lines.refresh(&self.world, self.laying_road);
         }
+        self.refresh_utility_line();
         self.update_sequence_preview();
+        // What a Floor Plan tool's click would add, see-through.
+        self.update_plan_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()
@@ -1426,6 +1429,8 @@ impl EditorApp {
         } else {
             Vec::new()
         };
+        // The selected road's lines, to pick one by one.
+        self.refresh_lane_lines();
         // The Sequencer's preview, outside Play (Phase 51): its own copy
         // of the world, posed and seen from its camera cut.
         let sequence = (!self.playing() && self.layout.is_open(Pane::Sequencer))
@@ -1613,15 +1618,21 @@ impl EditorApp {
                                 .as_ref()
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
+                            light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,
                             road_tool: self.road_tool.map(|_| {
                                 self.road_draw.drawing(&self.road_options, &self.road_lines)
                             }),
+                            utility_line: self
+                                .utility_line
+                                .as_deref()
+                                .filter(|_| self.road_tool.is_none()),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
+                            lane_lines: self.lane_lines.view(),
                             floor_plan,
                             sketch,
                             plugin_mouse,
@@ -1679,12 +1690,13 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             if !has_sequence {
                 self.look_through_banner(&ctx, rect);
+                self.light_bar(&ctx, rect);
             } else {
                 self.sequence_change_frame(&ctx, rect);
             }
             if !has_sequence {
                 self.surface_brush_viewport(&ctx, rect);
-                self.material_dropper_viewport(&ctx, rect);
+                self.material_dropper_viewport(&ctx, rect, ui.layer_id());
                 self.photo_match_viewport(&ctx, rect);
             }
             if !self.playing()
