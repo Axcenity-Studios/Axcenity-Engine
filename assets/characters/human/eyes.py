@@ -95,7 +95,7 @@ IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 #: 1.6 since 2026-12-25 (Paul: "it looks like he is staring me down"; in
 #: Character Studio the iris was sRGB 35 beside a pupil of 17).
 IRIS_HUE = np.array([0.57, 0.27, 0.16])
-IRIS_LIGHT = 1.6
+IRIS_LIGHT = 1.25
 IRIS_EDGE = (0.98, 1.3)
 #: The pupil drawn smaller: each iris texel at radius r takes the
 #: painting's at R (r / R) ** PUPIL_SQUEEZE (R the iris's radius), so
@@ -103,10 +103,10 @@ IRIS_EDGE = (0.98, 1.3)
 #: stays whole. And the iris's rim darker toward its edge (a limbal ring),
 #: from `RIM_FROM` of its radius, by `RIM_DARK` at the edge.
 #: 1.3 since 2026-12-25: the pupil a third of the iris's width, as indoors.
-PUPIL_SQUEEZE = 1.3
+PUPIL_SQUEEZE = 1.15
 #: The iris drawn this share of its painted size (ours was 48.5 % of the
 #: eye's width beside Paul's 47 to 48, in a narrower opening).
-IRIS_SIZE = 0.95
+IRIS_SIZE = 0.91
 #: How far behind the white's sphere the iris lies (metres). MakeHuman's
 #: iris is a bowl down to 3 mm deep at the pupil, made to sit behind a
 #: cornea; with none drawn, its rim showed as a hard-edged hole with a
@@ -124,7 +124,7 @@ EDGE_BAND, EDGE_BLUR = (0.95, 1.2), 0.05
 #: iris 0.27, pupil 0.15; ours were 0.33 and 0.11, with a tan ring where the
 #: brown blended into the white. Version 5: 0.8 and 0.1 (0.6 and 0.18), so
 #: the fibres show and the pupil stands apart from the lighter iris.
-IRIS_CONTRAST, PUPIL_LIGHT, NEUTRAL_FROM = 0.8, 0.1, 0.9
+IRIS_CONTRAST, PUPIL_LIGHT, NEUTRAL_FROM = 0.8, 0.22, 0.9
 LIMBUS_HUE = np.array([0.5, 0.3, 0.2])
 #: The white: its painting's lightness times `WHITE_LIGHT` (Paul's whites
 #: read 0.51 of the cheek, ours 0.72), its tint (linear) next to the iris

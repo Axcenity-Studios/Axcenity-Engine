@@ -68,11 +68,11 @@ VERSION = 4
 CUTOFF = 0.5
 #: The painting drawn on the cards, and the cards' own (whose layout the
 #: base's brows have).
-PAINTING, CARDS = "eyebrow008", "eyebrow008"
+PAINTING, CARDS = "eyebrow004", "eyebrow008"
 #: The painting's colour (sRGB): the Hair model's starting colour.
 COLOUR = (72, 50, 38)
 #: The colour's share at a hair's faint edge and at its core.
-HAIR_LIGHT, HAIR_DARK = 1.3, 0.5
+HAIR_LIGHT, HAIR_DARK = 1.3, 0.62
 #: How thick each brow is drawn along its length, as a share of
 #: `THICK` (the painting's thickness over its inner half, the median):
 #: `THICK_START` at the inner end, all of it from `THICK_FULL` of the way
@@ -83,7 +83,7 @@ HAIR_LIGHT, HAIR_DARK = 1.3, 0.5
 #: inner end, the shape that kept the smiles worried, where his brows are
 #: one thickness from the inner end to the arch and thin out gradually.
 #: Version 4.
-THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.92, 0.95, 0.1, 0.62, 0.5
+THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.78, 0.95, 0.1, 0.62, 0.35
 #: Each column of the painting stretched or squeezed by at most this
 #: much toward that thickness (stretched further, the tail's hairs read as
 #: smears).
@@ -104,11 +104,16 @@ SEAT = 0.0007
 #: How far the brows' inner ends go up (metres), fading out over how far
 #: along the brow: laid over Paul's neutral face, ours slanted down to the
 #: nose where his are level at the inner end.
-INNER_UP, INNER_FADE = 0.0026, 0.02
+INNER_UP, INNER_FADE = 0.0036, 0.028
 #: The whole brow up (metres): measured against Paul's Neutral (2026-12-24,
 #: brow above the eye's corners, as a share of the eye's width) ours sat
 #: 1.2 mm lower at the middle and 1.7 mm at the inner end.
 BROW_UP = 0.003
+#: The arch lowered (metres), most at `PEAK_AT` of the way from the inner
+#: end to the tail, over `PEAK_WIDTH` of it: beside Paul's references
+#: (2026-12-25) the cards' arch peaked sharply, with the inner half rising
+#: steeply to it, and every face read stern; his brows are nearly level.
+PEAK_DOWN, PEAK_AT, PEAK_WIDTH = 0.0012, 0.6, 0.25
 #: Points drawn on each skin triangle near the brows to find the skin under
 #: a corner (the same each run).
 SAMPLES = 200
@@ -315,6 +320,8 @@ def main():
         inner = np.abs(brows[:, 0]).min()
         along = (np.abs(brows[:, 0]) - inner) / INNER_FADE
         brows[:, 1] += INNER_UP * (1.0 - np.clip(along, 0.0, 1.0)) ** 2 + BROW_UP
+        share = (np.abs(brows[:, 0]) - inner) / (np.abs(brows[:, 0]).max() - inner)
+        brows[:, 1] -= PEAK_DOWN * np.exp(-(((share - PEAK_AT) / PEAK_WIDTH) ** 2))
     off, normal = skin_under(body, normals, triangles, brows)
     seated = brows + (SEAT - off)[:, None] * normal
     write_positions(model, brows_primitive["attributes"]["POSITION"], seated)

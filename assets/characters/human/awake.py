@@ -39,7 +39,11 @@ MARK, VERSION = "axcenity_awake", 1
 #: was short of Paul's neutral. 0.33 since 2026-12-25: measured from the
 #: eyeball's middle (the tracker's iris point drifts with the lids), 0.45
 #: left the iris's top uncovered, which read as a stare.
-OPEN = 0.33
+OPEN = 0.22
+#: The rest lips (2026-12-25, beside Paul's Neutral and his smiles: our
+#: upper lip read thin and flat, the lower one heavy): the rest face takes
+#: these shares of the lip-thickness shapes, which keep their own moves.
+LIPS = (("Upper_Lip_Full", 0.35), ("Lower_Lip_Thin", 0.3))
 #: The meshes that move with the lids.
 MESHES = ("Body", "Lashes", "Brows")
 #: The shapes that close each eye, which take the opening off their move.
@@ -59,7 +63,9 @@ def opened(model, report):
         wide = {side: read(model, targets[names.index(f"Eye_Wide_{side}")]["POSITION"]).astype(np.float64)
                 for side in ("Left", "Right")}
         rest = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
-        write_positions(model, primitive["attributes"]["POSITION"], rest + OPEN * (wide["Left"] + wide["Right"]))
+        lips = sum((share * read(model, targets[names.index(name)]["POSITION"]).astype(np.float64)
+                    for name, share in LIPS if name in names), np.zeros_like(rest))
+        write_positions(model, primitive["attributes"]["POSITION"], rest + OPEN * (wide["Left"] + wide["Right"]) + lips)
         report[mesh["name"]] = round(float(np.linalg.norm(OPEN * (wide["Left"] + wide["Right"]), axis=1).max() * 1000), 2)
         writer_jobs.append((names, targets, wide))
     writer = Writer(model)

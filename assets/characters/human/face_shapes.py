@@ -219,7 +219,7 @@ BROW_DOWN = np.array([0.0, -0.0034, 0.0006])
 #: ends.
 BROW_BELOW, BROW_ABOVE, BROW_PAST = 0.011, 0.03, 0.01
 #: The cheek's lift (up, forward, out) at its middle, and its spread.
-CHEEK_MOVE = np.array([0.0015, 0.011, 0.0105])
+CHEEK_MOVE = np.array([0.0015, 0.013, 0.012])
 CHEEK_SPREAD = 0.013
 #: How far from the eyeball the cheek's lift fades in, and rounds of
 #: averaging it gets.

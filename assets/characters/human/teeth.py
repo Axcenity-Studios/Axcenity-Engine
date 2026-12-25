@@ -89,7 +89,7 @@ SIDE_LONGER, SIDE_FROM, SIDE_OVER = 1.2, 0.011, 0.004
 MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): as far as the
 #: upper front teeth's edges.
-LOWER = 0.0006
+LOWER = 0.0018
 #: How far the whole upper set then goes down (metres).
 DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
@@ -110,7 +110,7 @@ ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.3, 0.011, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.4, 0.012, 0.016
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
