@@ -355,6 +355,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Gravel",
         ],
     },
+    // A PlanPorch's roof shape (simple porches).
+    PropertyEnum {
+        name: "PlanPorchRoof",
+        items: &["Shed", "Flat", "Gable", "Hip"],
+    },
     // How a PlanRoof's gutters and downspouts are laid out (world building).
     PropertyEnum {
         name: "PlanRoofGutterLayout",

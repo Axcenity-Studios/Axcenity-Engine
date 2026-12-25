@@ -9409,7 +9409,7 @@ declare extern type PlanDownspout extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. Each part can be on or off: a deck at the floor closed in by a skirt down into the ground (or on piers) with steps down from the middle of its front, or a patio laid on the ground (Raised off); a railing; posts at most PostSpacing apart carrying a beam; and a roof (RoofShape shed, flat, gable or hip) from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanPorch extends Instance with
 	--- One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.
 	Start: Vector2
@@ -9445,6 +9445,18 @@ declare extern type PlanPorch extends Instance with
 	Roof: boolean
 	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
 	RoofPitch: number
+	--- With Deck on: the deck stands at the rooms' floor, with its skirt or piers and steps. Off, the floor is a patio laid on the ground (a little above it), with no skirt, piers or steps.
+	Raised: boolean
+	--- Posts at most PostSpacing apart carrying a beam along its front. Off, it has none, and a roof hangs off the wall like an awning.
+	Posts: boolean
+	--- A railing round a raised deck's open edges (off by default), open where its steps go down.
+	Railings: boolean
+	--- Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).
+	RoofShape: any
+	--- Its roof is covered in the main roof's covering (on by default). Off, it uses RoofCovering instead.
+	MatchHouseRoof: boolean
+	--- Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).
+	RoofCovering: any
 	[string]: any
 end
 

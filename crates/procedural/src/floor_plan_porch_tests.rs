@@ -190,3 +190,195 @@ fn on_falling_ground_a_porch_has_steps_down_from_its_middle_and_a_deeper_skirt()
         "{front:?}"
     );
 }
+
+fn item(enum_name: &str, item: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: enum_name.to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+fn set(world: &mut World, id: InstanceId, settings: &[(&str, Value)]) {
+    for (name, value) in settings {
+        world.set_property(id, name, value.clone()).unwrap();
+    }
+}
+
+#[test]
+fn a_patio_lies_on_the_ground_with_no_skirt_steps_posts_or_roof() {
+    let mut world = World::new();
+    let (plan, _) = house(&mut world);
+    // Level ground a step under the floor.
+    terrain(&mut world, terrain_data(|_| -0.25));
+    let id = porch(&mut world, plan, (4.0, 0.0), (16.0, 0.0));
+    set(
+        &mut world,
+        id,
+        &[
+            ("Raised", Value::Bool(false)),
+            ("Posts", Value::Bool(false)),
+            ("Roof", Value::Bool(false)),
+        ],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    let patio = named(&made, "Patio");
+    assert_eq!(patio.len(), 1, "{made:?}");
+    let (_, at, size, _) = patio[0];
+    // Its top 0.1 over the ground, bedded into it, over the same ground a
+    // deck would cover.
+    assert!((at.y + size.y / 2.0 + 0.15).abs() < 1e-3, "{at} {size}");
+    assert!(at.y - size.y / 2.0 < -0.25 - 0.2, "{at} {size}");
+    assert!((at.z + size.z / 2.0 + 0.5).abs() < 1e-3, "{at} {size}");
+    assert!((size.x - 12.0).abs() < 1e-3, "{size}");
+    for name in [
+        "Deck", "Skirt", "Pier", "Step", "Column", "Beam", "Roof", "Gutter",
+    ] {
+        assert!(named(&made, name).is_empty(), "{name}: {made:?}");
+    }
+    // A patio with a roof: its posts stand on the patio.
+    set(
+        &mut world,
+        id,
+        &[("Posts", Value::Bool(true)), ("Roof", Value::Bool(true))],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    assert_eq!(named(&made, "Roof").len(), 1);
+    for (_, at, size, _) in named(&made, "ColumnBase") {
+        assert!((at.y - size.y / 2.0 + 0.15).abs() < 1e-3, "{at} {size}");
+    }
+}
+
+#[test]
+fn a_raised_deck_gets_a_railing_round_its_open_sides_open_where_its_steps_go_down() {
+    let mut world = World::new();
+    let (plan, _) = house(&mut world);
+    terrain(
+        &mut world,
+        terrain_data(|x| -0.25 - 0.4 * (x - 30.0).max(0.0)),
+    );
+    let id = porch(&mut world, plan, (30.0, 2.0), (30.0, 18.0));
+    set(
+        &mut world,
+        id,
+        &[
+            ("Railings", Value::Bool(true)),
+            ("Posts", Value::Bool(false)),
+            ("Roof", Value::Bool(false)),
+        ],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    assert!(named(&made, "Column").is_empty() && named(&made, "Beam").is_empty());
+    assert!(!named(&made, "Step").is_empty(), "{made:?}");
+    let balusters = named(&made, "Baluster");
+    assert!(balusters.len() > 20, "{made:?}");
+    // On the deck, inside its edges; none across the steps' way down (4
+    // wide in the middle of the front, at Z 10).
+    for (_, at, size, _) in &balusters {
+        assert!((at.y - size.y / 2.0).abs() < 1e-3, "{at} {size}");
+        assert!(at.x > 30.5 && at.x < 36.6, "{at}");
+        assert!(at.x < 36.0 || (at.z - 10.0).abs() > 2.0, "{at}");
+    }
+    // Its own posts at the front corners, the steps' sides and the ends
+    // at the wall.
+    assert_eq!(named(&made, "Post").len(), 6, "{made:?}");
+    // A handrail over each run: up each end, and each side of the steps.
+    assert!(!named(&made, "Handrail").is_empty(), "{made:?}");
+}
+
+#[test]
+fn gable_and_hip_porch_roofs_stay_under_the_eaves_and_keep_the_headroom() {
+    for shape in ["Gable", "Hip", "Flat"] {
+        let mut world = World::new();
+        let (plan, _) = house(&mut world);
+        let id = porch(&mut world, plan, (4.0, 0.0), (16.0, 0.0));
+        set(
+            &mut world,
+            id,
+            &[("RoofShape", item("PlanPorchRoof", shape))],
+        );
+        make(&mut world);
+        let made = parts(&world, &[id]);
+        let roof = named(&made, "Roof");
+        assert!(!roof.is_empty(), "{shape}: {made:?}");
+        for (_, at, size, _) in &roof {
+            assert!(at.y + size.y / 2.0 < 9.25, "{shape}: {at} {size}");
+        }
+        let beam = named(&made, "Beam");
+        let beam_bottom = beam[0].1.y - beam[0].2.y / 2.0;
+        assert!(
+            beam_bottom >= crate::floor_plan::PORCH_HEADROOM - 1e-3,
+            "{shape}: {beam_bottom}"
+        );
+        let gutters = named(&made, "Gutter").len();
+        match shape {
+            // Its ridge out from the wall, a gable over the beam, rake
+            // boards up it, flashing up the wall each side and a gutter
+            // along each end.
+            "Gable" => {
+                assert!(roof.len() >= 2, "{made:?}");
+                assert!(!named(&made, "Gable").is_empty(), "{made:?}");
+                assert_eq!(named(&made, "RakeBoard").len(), 2, "{made:?}");
+                assert_eq!(named(&made, "Flashing").len(), 2, "{made:?}");
+                assert_eq!(gutters, 2, "{made:?}");
+            }
+            // Three slopes, one gutter round them, no gable or rakes.
+            "Hip" => {
+                assert!(roof.len() >= 3, "{made:?}");
+                assert!(named(&made, "Gable").is_empty() && named(&made, "RakeBoard").is_empty());
+                assert_eq!(gutters, 1, "{made:?}");
+            }
+            // As a shed, nearly level.
+            _ => {
+                assert_eq!(roof.len(), 1, "{made:?}");
+                assert_eq!(gutters, 1, "{made:?}");
+                let rake = named(&made, "RakeBoard")[0];
+                let slope = rake.2.z;
+                assert!(slope < 7.0 + 0.2 * 2.0, "{rake:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_porch_roof_can_have_its_own_covering() {
+    let mut world = World::new();
+    let (plan, _) = house(&mut world);
+    let id = porch(&mut world, plan, (4.0, 0.0), (16.0, 0.0));
+    let variant = |world: &World| -> Vec<String> {
+        world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .filter_map(|&c| world.get(c))
+            .filter(|part| part.name() == "Roof")
+            .filter_map(|part| match part.property("MaterialVariant") {
+                Some(Value::String(s)) => Some(s.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    make(&mut world);
+    assert!(
+        variant(&world).iter().all(String::is_empty),
+        "{:?}",
+        variant(&world)
+    );
+    set(
+        &mut world,
+        id,
+        &[
+            ("MatchHouseRoof", Value::Bool(false)),
+            ("RoofCovering", item("PlanRoofCovering", "StandingSeam")),
+        ],
+    );
+    make(&mut world);
+    let files = variant(&world);
+    assert!(
+        !files.is_empty() && files.iter().all(|f| f.contains("roofing")),
+        "{files:?}"
+    );
+}

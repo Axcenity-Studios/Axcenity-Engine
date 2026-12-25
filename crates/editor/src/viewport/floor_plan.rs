@@ -166,7 +166,7 @@ impl PlanTool {
                 "Drag from one end of a beam to the other, column to column or wall to wall. Its top is at the walls' tops; set Top, Depth and Width in Properties."
             }
             PlanTool::Porch => {
-                "Drag along the outside of a wall, from one end of the porch to the other. It reaches 6 out with a deck at the floor, posts and a beam, steps down to the ground and a roof under the eaves; set its depth, posts and roof in Properties."
+                "Pick Patio, Deck, Covered Porch or Porch under the tools, then drag along the outside of a wall, from one end to the other. It reaches 6 out; select it to change its floor, posts, railings and roof."
             }
             PlanTool::Skylight => {
                 "Click under a sloping roof to put a skylight in the slope above, lined up with its eave. Add a gable or hip roof first; set its size and glass in Properties."
@@ -502,6 +502,10 @@ pub struct PlanInput {
     gutter_eaves: gutters::Cache,
     /// What a click with them would do.
     gutter_hover: gutters::Hover,
+    // Simple porches:
+    /// The kind of porch the Porch tool makes (its place in
+    /// `app::porch_options::PorchKind::ALL`): a patio first.
+    pub porch_kind: usize,
 }
 
 impl Default for PlanInput {
@@ -535,6 +539,7 @@ impl Default for PlanInput {
             spout_press: None,
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
+            porch_kind: 0,
         }
     }
 }

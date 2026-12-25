@@ -4466,6 +4466,22 @@ impl ClassName {
                 // Degrees its roof falls; flatter where that would bring
                 // its beam lower than 6.5 over the deck.
                 ("RoofPitch", Value::Number(14.0)),
+                // Simple porches:
+                // Its floor at the rooms' floor (a deck or porch, on a
+                // skirt or piers, with steps down); off, on the ground (a
+                // patio of pavers or concrete).
+                ("Raised", Value::Bool(true)),
+                // Posts along its front carrying a beam; off, none (an open
+                // patio or deck, or a roof held out from the wall).
+                ("Posts", Value::Bool(true)),
+                // A railing round a raised floor's open sides.
+                ("Railings", Value::Bool(false)),
+                // Its roof's shape when Roof is on.
+                ("RoofShape", enum_item("PlanPorchRoof", "Shed")),
+                // Its roof covered like the house's main roof; off, in
+                // RoofCovering.
+                ("MatchHouseRoof", Value::Bool(true)),
+                ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
             ],
             ClassName::PlanUnderlay => vec![
                 // The drawing, a project file such as
