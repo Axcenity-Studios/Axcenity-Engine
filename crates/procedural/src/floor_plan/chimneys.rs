@@ -31,11 +31,13 @@ const FOOT: f32 = 0.3048 / 0.35;
 const OVER_THROUGH: f32 = 3.0 * FOOT;
 const OVER_NEAR: f32 = 2.0 * FOOT;
 const NEAR: f32 = 10.0 * FOOT;
-/// One brick course, mortar included (75 mm).
-const COURSE: f32 = 0.075 / 0.35;
-/// How far each corbel course steps out past the one under it (25 mm),
-/// and how many there are.
-const CORBEL_STEP: f32 = 0.025 / 0.35;
+/// One course of the built-in Brick, mortar included: its photo's 28
+/// courses repeat every 4 units up a part (`assets/surfaces/README.md`),
+/// from the world's 0, so a course here lines up with a wall's.
+const COURSE: f32 = 4.0 / 28.0;
+/// How far each corbel course steps out past the one under it (a quarter
+/// brick, 56 mm), and how many there are.
+const CORBEL_STEP: f32 = 0.056 / 0.35;
 const CORBEL_COURSES: usize = 3;
 /// The crown: how thick it is, and how far it reaches past the brick
 /// under it (100 mm and 50 mm).
@@ -59,6 +61,8 @@ const FLASH_OFF: f32 = 0.005 / 0.35;
 /// Counter-flashing's top steps up the stack two courses at a time.
 const FLASH_STEP: f32 = 2.0 * COURSE;
 const APRON: f32 = 0.12 / 0.35;
+/// The apron on its downhill side, dressed down over the covering (250 mm).
+const APRON_FRONT: f32 = 0.25 / 0.35;
 /// A stack wider than this across its high side gets a cricket (30 in).
 const CRICKET_WIDE: f32 = 2.5 * FOOT;
 /// An outside chimney's base: how much wider than the stack it is, at
@@ -99,6 +103,58 @@ struct Placed {
     top: f32,
     roof_high: Option<f32>,
     roof_low: Option<f32>,
+}
+
+/// Along a wall's outside face (from `a`, running `along`, `length`
+/// long), the place nearest `at` for a chimney `half` across whose whole
+/// width misses the doors and windows in that wall, so none is hidden
+/// How tall its corbel courses stand, all of them.
+fn corbels(chimney: &Chimney) -> f32 {
+    if chimney.corbel {
+        COURSE * CORBEL_COURSES as f32
+    } else {
+        0.0
+    }
+}
+
+/// behind it; `at` where none is clear.
+fn clear_of_openings(
+    plan: &Plan,
+    (a, along): (Vec2, Vec2),
+    at: f32,
+    half: f32,
+    length: f32,
+) -> f32 {
+    let margin = 0.25;
+    let busy: Vec<(f32, f32)> = plan
+        .openings
+        .iter()
+        .filter_map(|opening| {
+            let wall = plan.walls.iter().find(|w| Some(w.id) == opening.wall)?;
+            let d = wall.direction();
+            let near = (wall.start - a).perp_dot(along).abs() < wall.thickness;
+            (d.perp_dot(along).abs() < 0.01 && near).then(|| {
+                let middle = (wall.start + d * opening.offset - a).dot(along);
+                let reach = opening.width / 2.0 + margin;
+                (middle - reach, middle + reach)
+            })
+        })
+        .collect();
+    let clear = |x: f32| {
+        x >= half - 1e-4
+            && x <= length - half + 1e-4
+            && busy
+                .iter()
+                .all(|&(low, high)| x + half <= low || x - half >= high)
+    };
+    std::iter::once(at)
+        .chain(
+            busy.iter()
+                .flat_map(|&(low, high)| [low - half, high + half]),
+        )
+        .filter(|&x| clear(x))
+        .min_by(|x, y| (x - at).abs().total_cmp(&(y - at).abs()))
+        .unwrap_or(at)
 }
 
 /// An outside chimney's base's width under a stack `width` across.
@@ -211,7 +267,13 @@ impl Chimney {
                 let out = Vec2::new(along.y, -along.x);
                 let half = base_width(self.width) / 2.0;
                 let at = if length > half * 2.0 {
-                    at.clamp(half, length - half)
+                    clear_of_openings(
+                        plan,
+                        (a, along),
+                        at.clamp(half, length - half),
+                        half,
+                        length,
+                    )
                 } else {
                     length / 2.0
                 };
@@ -261,12 +323,18 @@ impl Chimney {
             (Some(high), None) => high + OVER_THROUGH,
             (None, None) => wall_top + OVER_THROUGH,
         };
+        // Its corbel courses (or its crown) on the wall's brick lines: up
+        // to the next course line in the world, so it still stands as high.
+        let origin = plan.settings.origin.y;
+        let crown_and_corbels = CROWN.0 + corbels(self);
+        let under = least + self.extra_height.max(0.0) - crown_and_corbels;
+        let top = ((under + origin) / COURSE).ceil() * COURSE - origin + crown_and_corbels;
         Some(Placed {
             middle,
             along,
             out,
             outside,
-            top: least + self.extra_height.max(0.0),
+            top,
             roof_high,
             roof_low,
         })
@@ -318,12 +386,10 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
     let mut blocks = Vec::new();
     // Where its stack starts: an outside one's on its shoulders, an inside
     // one's under the roof.
+    let origin = plan.settings.origin.y;
+    let corbels = corbels(chimney);
     let crown_under = top - CROWN.0;
-    let corbel_under = if chimney.corbel {
-        crown_under - COURSE * CORBEL_COURSES as f32
-    } else {
-        crown_under
-    };
+    let corbel_under = crown_under - corbels;
     let stack_foot = if outside {
         let ground = plan.ground - BELOW_GROUND;
         let base_w = base_width(w);
@@ -426,7 +492,7 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
     }
     // Flashing where the roof meets it, and a cricket on its high side.
     if roof_high.is_some() {
-        blocks.extend(flashing(chimney, &faces, middle, along, out));
+        blocks.extend(flashing(chimney, &faces, origin, middle, along, out));
     }
     blocks
 }
@@ -493,7 +559,7 @@ fn pot(foot: Vec2, top: f32, h: f32, color: Color3) -> Block {
         (r * 0.74, h * 0.9),
         (r * 0.7, h * 0.4),
     ];
-    let sides = 20;
+    let sides = 32;
     let mut mesh = Mesh::default();
     let point = |(radius, y): (f32, f32), k: usize| {
         let a = k as f32 / sides as f32 * std::f32::consts::TAU;
@@ -504,23 +570,25 @@ fn pot(foot: Vec2, top: f32, h: f32, color: Color3) -> Block {
         )
     };
     for pair in outline.windows(2) {
-        // Going down, inside the pot after its rim, the faces look in.
-        let inward = pair[1].1 < pair[0].1;
+        // Shaded smooth round it: each corner's normal square to the
+        // outline there, turned round the pot's axis. Going down inside
+        // after its rim, the outline's normal looks in.
+        let (dr, dy) = (pair[1].0 - pair[0].0, pair[1].1 - pair[0].1);
+        let profile = Vec2::new(dy, -dr).normalize_or_zero();
+        let normal = |k: usize| {
+            let a = k as f32 / sides as f32 * std::f32::consts::TAU;
+            Vec3::new(profile.x * a.cos(), profile.y, profile.x * a.sin())
+        };
         for k in 0..sides {
-            let quad = [
-                point(pair[0], k),
-                point(pair[0], k + 1),
-                point(pair[1], k + 1),
-                point(pair[1], k),
-            ];
-            let middle = quad.iter().copied().sum::<Vec3>() / 4.0;
-            let mut want = middle - Vec3::new(foot.x, middle.y, foot.y);
-            if (pair[0].1 - pair[1].1).abs() < 1e-4 {
-                want = Vec3::Y;
-            } else if inward {
-                want = -want;
-            }
-            mesh.quad(quad, want);
+            mesh.smooth_quad(
+                [
+                    point(pair[0], k),
+                    point(pair[0], k + 1),
+                    point(pair[1], k + 1),
+                    point(pair[1], k),
+                ],
+                [normal(k), normal(k + 1), normal(k + 1), normal(k)],
+            );
         }
     }
     // Its dark inside, a little way down.
@@ -614,6 +682,7 @@ fn rain_cap(foot: Vec2, at: f32, half: f32, turned: Quat) -> Vec<Block> {
 fn flashing(
     chimney: &Chimney,
     faces: &[RoofFace],
+    origin: f32,
     middle: Vec2,
     along: Vec2,
     out: Vec2,
@@ -657,20 +726,29 @@ fn flashing(
             cricket.triangle([ridge, pb, tip], Vec3::Y);
         }
         // Up the stack's face, following the roof along it, and out over
-        // the roof.
+        // the roof: on the downhill side dressed farther down over the
+        // covering and past the corners, as a front apron is.
+        let downhill = uphill.is_some_and(|(facing, _)| facing < -0.7);
+        let (reach, past) = if downhill {
+            (APRON_FRONT, APRON)
+        } else {
+            (APRON, 0.0)
+        };
+        let side = (b - a).normalize_or_zero();
         let mut low = Vec::new();
         for k in 0..=samples {
             let p = a.lerp(b, k as f32 / samples as f32);
-            let (Some(h), apron) = (roof_at(faces, p), roof_at(faces, p + normal * APRON)) else {
+            let sideways = match k {
+                0 => -side * past,
+                k if k == samples => side * past,
+                _ => Vec2::ZERO,
+            };
+            let o = p + normal * reach + sideways;
+            let (Some(h), apron) = (roof_at(faces, p), roof_at(faces, o)) else {
                 low.push(None);
                 continue;
             };
-            low.push(Some((
-                p + side_face,
-                h,
-                p + normal * APRON,
-                apron.unwrap_or(h),
-            )));
+            low.push(Some((p + side_face, h, o, apron.unwrap_or(h))));
         }
         for pair in low.windows(2) {
             let (Some((p0, h0, o0, a0)), Some((p1, h1, o1, a1))) = (pair[0], pair[1]) else {
@@ -679,7 +757,7 @@ fn flashing(
             let up = Vec3::new(normal.x, 0.0, normal.y);
             // Its top tucked into a joint: level, stepping up a course pair
             // at a time where the roof climbs along the side.
-            let top = ((h0.max(h1) + FLASH_UP) / FLASH_STEP).ceil() * FLASH_STEP;
+            let top = ((h0.max(h1) + FLASH_UP + origin) / FLASH_STEP).ceil() * FLASH_STEP - origin;
             mesh.quad(
                 [
                     Vec3::new(p0.x, h0 - 0.02, p0.y),
@@ -700,18 +778,21 @@ fn flashing(
             );
         }
     }
-    let metal = Color3::new(0.52, 0.53, 0.54);
+    // Dull lead grey, one sheet for both: bare shiny Metal mirrors the sky
+    // and what's round it (a cricket facing the stack showed its brick).
+    let lead = Color3::new(0.47, 0.48, 0.49);
     let mut blocks = Vec::new();
     if !mesh.is_empty() {
-        blocks.push(mesh.block("ChimneyFlashing", Material::Metal, metal, 0.0));
+        blocks.push(mesh.block("ChimneyFlashing", Material::Plastic, lead, 0.0));
     }
     if !cricket.is_empty() {
-        blocks.push(cricket.block("ChimneyCricket", Material::Metal, metal, 0.0));
+        blocks.push(cricket.block("ChimneyCricket", Material::Plastic, lead, 0.0));
     }
     blocks
 }
 
-/// Flat-shaded faces gathered into one swept block.
+/// Faces (flat-shaded, or smooth with their own normals) gathered into
+/// one swept block.
 #[derive(Default)]
 struct Mesh {
     body: Body,
@@ -754,6 +835,31 @@ impl Mesh {
 
     fn quad(&mut self, points: [Vec3; 4], want: Vec3) {
         self.face(&points, want);
+    }
+
+    /// A quad shaded smooth: each corner with its own `normals`, turned to
+    /// face the way they do.
+    fn smooth_quad(&mut self, mut points: [Vec3; 4], mut normals: [Vec3; 4]) {
+        let n = (points[1] - points[0]).cross(points[2] - points[0])
+            + (points[2] - points[0]).cross(points[3] - points[0]);
+        if n.length_squared() < 1e-12 {
+            return;
+        }
+        if n.dot(normals.iter().copied().sum::<Vec3>()) < 0.0 {
+            points.reverse();
+            normals.reverse();
+        }
+        let first = self.body.positions.len() as u32;
+        for (p, n) in points.iter().zip(normals) {
+            self.body.positions.push(p.to_array());
+            self.body.normals.push(n.normalize_or_zero().to_array());
+            self.body.uvs.push([0.0, 0.0]);
+            self.low = Some(self.low.map_or(*p, |l| l.min(*p)));
+            self.high = Some(self.high.map_or(*p, |h| h.max(*p)));
+        }
+        self.body
+            .indices
+            .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
     }
 
     fn triangle(&mut self, points: [Vec3; 3], want: Vec3) {

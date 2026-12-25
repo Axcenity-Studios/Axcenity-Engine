@@ -95,7 +95,10 @@ fn a_chimney_inside_comes_up_through_the_roof_two_feet_over_the_ridge_near_it() 
     let (blocks, corners, top, ridge) = made(&world, plan);
     // 2 ft over the ridge, or 3 ft over where it comes through just under
     // the ridge, whichever is higher.
-    assert!(top >= ridge + 2.0 * FOOT - 1e-3 && top <= ridge + 3.0 * FOOT, "{top} {ridge}");
+    assert!(
+        top >= ridge + 2.0 * FOOT - 1e-3 && top <= ridge + 3.0 * FOOT,
+        "{top} {ridge}"
+    );
     // Its crown's top is its top, with 3 corbel courses and 2 pots.
     assert!((top_of(&blocks, "ChimneyCrown") - top).abs() < 1e-3);
     assert_eq!(count(&blocks, "ChimneyCorbel"), 3);
@@ -123,17 +126,25 @@ fn a_chimney_low_on_a_slope_stands_two_feet_over_the_roof_ten_feet_up_from_it() 
     let plan = house_of(&mut world, 60.0, 40.0);
     chimney(&mut world, plan, (30.0, 4.0), &[]);
     let (blocks, _, top, ridge) = made(&world, plan);
-    assert!(top < ridge, "lower than the ridge, far from it: {top} {ridge}");
-    // The flashing follows the roof up the stack's sides: its top is the
-    // roof's highest point there plus the turn up the stack.
+    assert!(
+        top < ridge,
+        "lower than the ridge, far from it: {top} {ridge}"
+    );
+    // The roof's highest point at the stack, along its uphill side: where
+    // the cricket there starts.
+    let cricket = blocks.iter().find(|b| b.name == "ChimneyCricket").unwrap();
+    let roof_high = cricket.center.y - cricket.size.y / 2.0;
+    // The flashing turns up the stack at least 150 mm over it there.
     let flashing = blocks.iter().find(|b| b.name == "ChimneyFlashing").unwrap();
-    let roof_high = flashing.center.y + flashing.size.y / 2.0 - 0.15 / 0.35;
+    assert!(flashing.center.y + flashing.size.y / 2.0 >= roof_high + 0.15 / 0.35 - 1e-3);
     // At least 3 ft over that; on a slope, the roof 10 ft up from it
     // with 2 ft over it is what sets it here.
     assert!(top >= roof_high + 3.0 * FOOT - 0.05, "{top} {roof_high}");
     let rise = (ridge - roof_high) / (20.0 - 4.9);
     let up_there = roof_high + rise * 10.0 * FOOT;
-    assert!((top - (up_there + 2.0 * FOOT)).abs() < 0.1, "{top} {up_there}");
+    // Up to the next brick course over that.
+    let over = top - (up_there + 2.0 * FOOT);
+    assert!(over > -0.05 && over < 4.0 / 28.0 + 0.05, "{top} {up_there}");
 }
 
 #[test]
@@ -158,24 +169,91 @@ fn a_chimney_outside_stands_on_the_gable_wall_from_the_ground_with_shoulders() {
     assert_eq!(count(&blocks, "ChimneyShoulder"), 2);
     // It comes up through the rake's overhang right under the ridge's
     // end: 3 ft over that.
-    assert!((top - (ridge + 3.0 * FOOT)).abs() < 0.05, "{top} {ridge}");
+    // (Up to the next brick course.)
+    let over = top - (ridge + 3.0 * FOOT);
+    assert!(over > -0.05 && over < COURSE + 0.05, "{top} {ridge}");
     // The stack runs from the shoulders up to the crown.
     let stack = blocks.iter().find(|b| b.name == "ChimneyStack").unwrap();
-    assert!((stack.center.y - stack.size.y / 2.0 - (base.center.y + base.size.y / 2.0)).abs() < 1e-3);
+    assert!(
+        (stack.center.y - stack.size.y / 2.0 - (base.center.y + base.size.y / 2.0)).abs() < 1e-3
+    );
+}
+
+/// One course of the built-in Brick (`chimneys::COURSE`).
+const COURSE: f32 = 4.0 / 28.0;
+
+#[test]
+fn its_corbel_courses_lie_on_the_bricks_courses() {
+    let mut world = World::new();
+    let plan = house(&mut world);
+    chimney(&mut world, plan, (15.0, 8.0), &[]);
+    let (blocks, ..) = made(&world, plan);
+    let corbels: Vec<&Block> = blocks.iter().filter(|b| b.name == "ChimneyCorbel").collect();
+    assert_eq!(corbels.len(), 3);
+    for corbel in corbels {
+        // A whole course tall, its foot on a course line (the plan is at
+        // the world's 0).
+        assert!((corbel.size.y - COURSE).abs() < 1e-4, "{}", corbel.size.y);
+        let lines = (corbel.center.y - corbel.size.y / 2.0) / COURSE;
+        assert!((lines - lines.round()).abs() < 1e-3, "{lines}");
+    }
+}
+
+#[test]
+fn a_chimney_against_a_wall_moves_along_it_clear_of_a_window() {
+    let mut world = World::new();
+    let plan = house(&mut world);
+    // A window 4 wide in the west wall (which runs from Y 20 to Y 0), its
+    // middle at Y 9.5, right behind where the chimney is asked for.
+    let west = world
+        .get(plan)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| {
+            world.get(id).unwrap().property("Start")
+                == Some(&Value::Vector2(Vector2::new(0.0, 20.0)))
+        })
+        .unwrap();
+    let window = crate::floor_plan_tests::opening(&mut world, plan, west, "Window");
+    world.set_property(window, "Offset", Value::Number(10.5)).unwrap();
+    world.set_property(window, "Width", Value::Number(4.0)).unwrap();
+    chimney(&mut world, plan, (-1.0, 9.0), &[]);
+    let (blocks, ..) = made(&world, plan);
+    // Its base (the widest part) misses the window and a little round it.
+    let base = blocks.iter().find(|b| b.name == "ChimneyBase").unwrap();
+    let (low, high) = (base.center.z - base.size.x / 2.0, base.center.z + base.size.x / 2.0);
+    assert!(high <= 7.25 + 1e-3 || low >= 11.75 - 1e-3, "{low} {high}");
+    // The nearer way: below it.
+    assert!((high - 7.25).abs() < 1e-3, "{low} {high}");
 }
 
 #[test]
 fn a_wide_stack_gets_a_cricket_on_its_high_side_and_a_narrow_one_doesnt() {
     let mut world = World::new();
     let plan = house(&mut world);
-    chimney(&mut world, plan, (15.0, 5.0), &[("Width", Value::Number(4.0))]);
+    chimney(
+        &mut world,
+        plan,
+        (15.0, 5.0),
+        &[("Width", Value::Number(4.0))],
+    );
     let (blocks, ..) = made(&world, plan);
-    let cricket = blocks.iter().find(|b| b.name == "ChimneyCricket").expect("a cricket");
+    let cricket = blocks
+        .iter()
+        .find(|b| b.name == "ChimneyCricket")
+        .expect("a cricket");
     // Up the slope from the stack (the ridge is at Y 10, so +Z).
     assert!(cricket.center.z > 5.0 + 0.9, "{:?}", cricket.center);
     let mut world = World::new();
     let plan = house(&mut world);
-    chimney(&mut world, plan, (15.0, 5.0), &[("Width", Value::Number(2.0))]);
+    chimney(
+        &mut world,
+        plan,
+        (15.0, 5.0),
+        &[("Width", Value::Number(2.0))],
+    );
     let (blocks, ..) = made(&world, plan);
     assert_eq!(count(&blocks, "ChimneyCricket"), 0);
 }
@@ -213,7 +291,10 @@ fn a_chimney_model_is_drawn_above_the_roof_at_the_stacks_size() {
         &mut world,
         plan,
         (15.0, 8.0),
-        &[("Model", Value::String("assets/models/chimney.glb".to_owned()))],
+        &[(
+            "Model",
+            Value::String("assets/models/chimney.glb".to_owned()),
+        )],
     );
     let (blocks, _, top, _) = made(&world, plan);
     let model = blocks.iter().find(|b| b.name == "Chimney").unwrap();
@@ -222,4 +303,3 @@ fn a_chimney_model_is_drawn_above_the_roof_at_the_stacks_size() {
     assert_eq!(count(&blocks, "ChimneyCrown"), 0);
     assert_eq!(count(&blocks, "ChimneyFlashing"), 1);
 }
-
