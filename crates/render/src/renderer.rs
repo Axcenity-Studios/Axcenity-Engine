@@ -144,7 +144,7 @@ use glam::Vec3;
 #[cfg(test)]
 use gpu::mip_levels;
 use gpu::{
-    DepthUse, create_frame_bind_group, create_instance_buffer, create_material, create_pipeline,
+    DepthUse, create_frame_bind_group, create_instance_buffer, create_material,
     create_pipeline_for, create_shadow_layers, create_shadow_pipeline, create_shadow_views,
     create_target_texture, create_texture, drawable_size, index_buffer, index_bytes, shader_module,
     target_bytes, update_custom_mesh, upload_custom_mesh_with, upload_mesh, upload_texture,
