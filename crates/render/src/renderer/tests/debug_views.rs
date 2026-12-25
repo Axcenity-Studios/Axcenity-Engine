@@ -574,3 +574,55 @@ fn the_sketch_leaves_twigs_over_leaves_unlined_but_not_walls() {
         "the block over the leaves lost its outline: darkest {wall_ink}"
     );
 }
+
+/// A line that ends behind something nearer (a curb behind a post) stops
+/// at its outline: it doesn't run on across the post, as it does past a
+/// real corner.
+#[test]
+fn the_sketch_runs_no_line_on_across_what_is_in_front_of_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    let scaled = |scale: Vec3, at: Vec3| DrawItem {
+        transform: Mat4::from_scale_rotation_translation(scale, glam::Quat::IDENTITY, at),
+        ..big_block_at(at)
+    };
+    // A wide low wall, and a post standing in front of it, up past its top.
+    let wall = scaled(Vec3::new(12.0, 4.0, 1.0), Vec3::new(0.0, 0.0, -16.0));
+    let post = scaled(Vec3::new(0.6, 8.0, 0.6), Vec3::new(0.0, 0.0, -10.0));
+    let mut list = list_of(vec![wall, post]);
+    list.ambient.intensity = 0.5;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        std::fs::write(
+            std::path::Path::new(&folder).join("sketch-post.rgba"),
+            &pixels,
+        )
+        .unwrap();
+    }
+    let brightness = |x: u32, y: u32| {
+        let p = &pixels[((y * size + x) * 4) as usize..][..3];
+        (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
+    };
+    // The wall's top edge, well left of the post: its darkest row.
+    let (edge, darkest) = (20..64)
+        .map(|y| (y, brightness(40, y)))
+        .min_by_key(|&(_, b)| b)
+        .unwrap();
+    assert!(darkest < 120, "the wall has no top edge: darkest {darkest}");
+    // The post's middle on that row: clay, no ink run on from the edge.
+    let across = (edge - 1..=edge + 1)
+        .flat_map(|y| (63..66).map(move |x| (x, y)))
+        .map(|(x, y)| brightness(x, y))
+        .min()
+        .unwrap();
+    assert!(
+        across > 150,
+        "the wall's edge runs on across the post: darkest {across}"
+    );
+}

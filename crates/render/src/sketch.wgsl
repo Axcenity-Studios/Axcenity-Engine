@@ -47,7 +47,7 @@ const DIRECTIONS: i32 = 32;
 const DRAWN: f32 = 0.25;
 const LEAF: f32 = 0.5;
 // The smallest gap between leaves, in pixels, that a line is drawn round.
-const GAP: i32 = 4;
+const GAP: i32 = 7;
 // How thin, in pixels, a solid thing in front of leaves (a twig, a
 // branch inside the canopy) is drawn as part of the foliage, unlined.
 const THIN: i32 = 8;
@@ -301,7 +301,16 @@ fn fs_ink(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
             // the walk a pixel or two off it) isn't one ending here: past
             // a true end, nothing of the line lies just behind where the
             // walk met it.
-            if count >= run && !alongside(position.xy + way * f32(first), way) {
+            // Nor one that ends behind something nearer: it runs on past
+            // a corner, never across the post or trunk in front of it. The
+            // walk may meet the post's own outline first, so the line's
+            // end is the farthest of its first three pixels.
+            var end = nearness(vec2<i32>(position.xy + way * f32(first)));
+            for (var on = 1; on <= 2; on++) {
+                end = min(end, nearness(vec2<i32>(position.xy + way * f32(first + on))));
+            }
+            let in_front = nearness(pixel) > end * (1.0 + DEPTH_EDGE);
+            if count >= run && !in_front && !alongside(position.xy + way * f32(first), way) {
                 // Darkest right at the end, fading out toward the tip.
                 let along = f32(first - 1) / max(f32(reach), 1.0);
                 let line = min(strength / ON_LINE * 0.5, 1.0) * mix(0.85, 0.1, along);
