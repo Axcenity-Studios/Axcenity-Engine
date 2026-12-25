@@ -1203,9 +1203,7 @@ fn every_gable_is_finished_as_the_wall_under_it() {
 
 #[test]
 fn every_roof_shape_on_a_rectangle_is_built_whole() {
-    let cases = shapes_sweep("Plain")
-        .into_iter()
-        .filter(|c| !c.l_shaped && c.overhang > 0.0);
+    let cases = shapes_sweep("Plain").into_iter().filter(|c| !c.l_shaped);
     let found = report(cases, true);
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
@@ -1223,7 +1221,7 @@ fn every_covering_on_a_rectangle_lies_right() {
 /// (`cargo nextest run -p axcenity-procedural --run-ignored only
 /// whole_sweep --no-capture` prints what's still wrong with them).
 #[test]
-#[ignore = "known faults left: L-shaped valleys, pyramids on an L, no overhang"]
+#[ignore = "known faults left: two coverings laid wrong on an L"]
 fn whole_sweep() {
     let mut found = report(shapes_sweep("Plain"), true);
     found.extend(report(coverings_sweep(), false));
@@ -1357,4 +1355,51 @@ fn runs_of_two_speeds_meet_on_a_mitre_at_their_corner() {
     assert_eq!(near("GutterCap", 4.0), 0);
     assert_eq!(near("EaveReturn", 4.0), 0);
     assert_eq!(near("SplashBlock", 6.0), 1);
+}
+
+/// A pyramid can't meet in one point round an inside corner: on an L
+/// it's built as a hip roof.
+#[test]
+fn a_pyramid_on_an_l_is_a_hip_roof() {
+    let roof = |shape: &'static str| {
+        let built = build(Case {
+            shape,
+            covering: "Plain",
+            pitch: 30.0,
+            overhang: 1.5,
+            l_shaped: true,
+            finish: "",
+        });
+        let mut tops: Vec<[i32; 3]> = built
+            .faces
+            .iter()
+            .flat_map(|face| face.corners.iter())
+            .map(|p| (*p * 100.0).round().as_ivec3().to_array())
+            .collect();
+        tops.sort();
+        tops
+    };
+    assert_eq!(roof("Pyramid"), roof("Hip"));
+    let (world, plan, made) = house(Case {
+        shape: "Pyramid",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 1.5,
+        l_shaped: true,
+        finish: "",
+    });
+    let read = Plan::of(&world, plan).unwrap();
+    let pyramid = read.roofs.iter().find(|r| r.id == made).unwrap();
+    assert!(!crate::floor_plan::pyramid_fits(&read, pyramid));
+    let (world, plan, made) = house(Case {
+        shape: "Pyramid",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 1.5,
+        l_shaped: false,
+        finish: "",
+    });
+    let read = Plan::of(&world, plan).unwrap();
+    let pyramid = read.roofs.iter().find(|r| r.id == made).unwrap();
+    assert!(crate::floor_plan::pyramid_fits(&read, pyramid));
 }

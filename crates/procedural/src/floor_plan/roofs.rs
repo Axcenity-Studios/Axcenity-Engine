@@ -1204,17 +1204,21 @@ fn pitched_blocks(
     // The slabs' tops, gathered so they're mitred where slopes meet
     // (`roof_slabs.rs`).
     let mut tops = Vec::new();
-    pitched_parts(out, &mut tops, plan, outline, roof, top, look);
-    let thickness = roof.thickness.max(0.05);
-    if roof.overhang <= 0.01 {
-        super::roof_slabs::plumb_eaved_slabs(out, &tops, thickness, look);
-    } else {
-        super::roof_slabs::mitred_slabs(out, &tops, thickness, look);
-    }
+    let thicker = pitched_parts(out, &mut tops, plan, outline, roof, top, look);
+    let thickness = super::roof_slabs::Thickness {
+        all: roof.thickness.max(0.05),
+        thicker: &thicker,
+    };
+    super::roof_slabs::slabs(out, &tops, thickness, look, roof.overhang <= 0.01);
 }
 
 /// Everything [`pitched_blocks`] makes but its slabs, whose tops go in
-/// `tops`.
+/// `tops`; and the slopes that need their slabs thicker, each its upward
+/// normal, offset and thickness: a slope rising from its eave less
+/// steeply than the roof's foot (a saltbox's back, a pyramid's farther
+/// sides), so its underside still comes down onto the walls' top outer
+/// edge as the steepest's does, instead of standing over it with a slot
+/// of daylight between.
 fn pitched_parts(
     out: &mut Vec<Block>,
     tops: &mut Vec<[Vec3; 3]>,
@@ -1223,7 +1227,7 @@ fn pitched_parts(
     roof: &Roof,
     top: f32,
     look: &Look,
-) {
+) -> Vec<(Vec3, f32, f32)> {
     let s = &plan.settings;
     let n = outline.len();
     let half = s.wall_thickness / 2.0;
@@ -1331,11 +1335,13 @@ fn pitched_parts(
         speeds,
     };
     creases.blocks(out, plan, roof, look);
+    let thicker =
+        |tops: &[[Vec3; 3]]| thicker_slopes(tops, outer, ends, surface(0.0), upright(foot_rise));
     // Eaves: each slope run on down past the walls by the overhang (in
     // time, so eaves of different pitches end level), mitred at the
     // corners between two slopes.
     if roof.overhang <= 0.01 {
-        return;
+        return thicker(tops);
     }
     let o = roof.overhang;
     let (low, edge_height) = (surface(-o), surface(0.0));
@@ -1394,4 +1400,45 @@ fn pitched_parts(
     }
     // The fascia, gutters and what's under the eaves.
     frame.blocks(out, plan, roof);
+    thicker(tops)
+}
+
+/// Of the slopes `tops`, those that rise from an eave (the edge of
+/// `outer` along which their plane is at the roof's top there, `eave`)
+/// less steeply than the slab `upright` deep (upright) needs: each one's
+/// upward normal, offset and the thickness square to it that's that deep
+/// upright.
+fn thicker_slopes(
+    tops: &[[Vec3; 3]],
+    outer: &[Vec2],
+    ends: &[bool],
+    eave: f32,
+    upright: f32,
+) -> Vec<(Vec3, f32, f32)> {
+    let n = outer.len();
+    let mut thicker: Vec<(Vec3, f32, f32)> = Vec::new();
+    for &[a, b, c] in tops {
+        let mut normal = (b - a).cross(c - a).normalize_or_zero();
+        if normal.y < 0.0 {
+            normal = -normal;
+        }
+        if normal.y < 1e-3 {
+            continue;
+        }
+        let offset = normal.dot(a);
+        let height = |p: Vec2| (offset - normal.x * p.x - normal.z * p.y) / normal.y;
+        let on_eave = (0..n).filter(|&i| !ends[i]).any(|i| {
+            (height(outer[i]) - eave).abs() < 1e-3
+                && (height(outer[(i + 1) % n]) - eave).abs() < 1e-3
+        });
+        // Upright, a slab `t` thick square to it is `t / normal.y` deep.
+        let thickness = upright * normal.y;
+        let known = thicker
+            .iter()
+            .any(|&(m, d, _)| m.dot(normal) > 0.9999 && (d - offset).abs() < 0.01);
+        if on_eave && !known {
+            thicker.push((normal, offset, thickness));
+        }
+    }
+    thicker
 }
