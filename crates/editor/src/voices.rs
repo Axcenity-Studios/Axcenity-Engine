@@ -6,11 +6,14 @@
 use axcenity_locale::tr;
 use axcenity_voice::{Layout, Model, Preset};
 
-/// Where the add-on goes: the editor's data folder's `Voices`. None in
-/// tests, and on a computer with no data folder.
+/// Where the add-on goes: the editor's data folder's `Voices`. None on a
+/// computer with no data folder, and in tests unless
+/// `AXCENITY_VOICES_TEST_DIR` names an installed one (the hand test,
+/// `app/guide_steps/voices.rs`).
 pub fn default_layout() -> Option<Layout> {
     if cfg!(test) {
-        return None;
+        return std::env::var_os("AXCENITY_VOICES_TEST_DIR")
+            .map(|dir| Layout::new(std::path::PathBuf::from(dir)));
     }
     eframe::storage_dir(crate::APP_ID).map(|data| Layout::new(data.join("Voices")))
 }
