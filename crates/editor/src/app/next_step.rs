@@ -264,6 +264,9 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         PlanTool::Downspout => tr(
             "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.",
         ),
+        PlanTool::Roof => tr(
+            "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.",
+        ),
     }
 }
 

@@ -33,6 +33,7 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
     use crate::theme::icons;
     match decal {
         WearDecal::AsphaltCracks => icons::LIGHTNING,
+        WearDecal::LengthwiseCracks => icons::WAVE_SAWTOOTH,
         WearDecal::AlligatorCracks => icons::GRID_FOUR,
         WearDecal::SealedCracks => icons::PAINT_BRUSH,
         WearDecal::ConcreteCracks => icons::SQUARES_FOUR,
@@ -40,14 +41,20 @@ pub(crate) fn icon(decal: WearDecal) -> &'static str {
         WearDecal::SealedPatch => icons::BANDAIDS,
         WearDecal::ColdPatch => icons::SHOVEL,
         WearDecal::TrenchPatch => icons::WRENCH,
+        WearDecal::CrumbledEdge => icons::BARRICADE,
         WearDecal::WhiteLine => icons::ROAD_HORIZON,
         WearDecal::YellowLine => icons::LINE_SEGMENTS,
         WearDecal::Crosswalk => icons::PERSON_SIMPLE_WALK,
+        WearDecal::GhostLine => icons::ERASER,
+        WearDecal::PaintWear => icons::PAINT_ROLLER,
         WearDecal::SkidMarks => icons::TIRE,
         WearDecal::WheelRuts => icons::STEERING_WHEEL,
+        WearDecal::BendSkids => icons::ARROW_BEND_UP_RIGHT,
         WearDecal::Burnout => icons::SPIRAL,
         WearDecal::OilStain => icons::DROP,
         WearDecal::GravelDrift => icons::GRAINS,
+        WearDecal::GravelFan => icons::TRACTOR,
+        WearDecal::DownspoutStain => icons::DROP_HALF_BOTTOM,
         WearDecal::VehicleDebris => icons::CAR,
         WearDecal::CurbGravel => icons::HEXAGON,
         WearDecal::CurbLeaves => icons::LEAF,
@@ -137,14 +144,18 @@ fn grounds() -> &'static Grounds {
 }
 
 /// `maps`' four files, encoded: the colour as a PNG with its alpha, the
-/// rest as JPEGs.
+/// height as a PNG too (a JPEG's blocks step the parallax at a crack's
+/// edge), the normal and roughness as JPEGs.
 fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
     use image::ImageEncoder;
     let (w, h) = (maps.width, maps.height);
-    let mut color = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut color)
-        .write_image(&maps.color.concat(), w, h, image::ExtendedColorType::Rgba8)
-        .map_err(|err| err.to_string())?;
+    let png = |raw: &[u8], kind: image::ExtendedColorType| {
+        let mut out = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut out)
+            .write_image(raw, w, h, kind)
+            .map_err(|err| err.to_string())?;
+        Ok::<_, String>(out)
+    };
     let jpeg = |raw: &[u8], kind: image::ExtendedColorType| {
         let mut out = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
@@ -153,10 +164,10 @@ fn encoded(maps: &WearMaps) -> Result<[Vec<u8>; 4], String> {
         Ok::<_, String>(out)
     };
     Ok([
-        color,
+        png(&maps.color.concat(), image::ExtendedColorType::Rgba8)?,
         jpeg(&maps.normal.concat(), image::ExtendedColorType::Rgb8)?,
         jpeg(&maps.roughness, image::ExtendedColorType::L8)?,
-        jpeg(&maps.height_map, image::ExtendedColorType::L8)?,
+        png(&maps.height_map, image::ExtendedColorType::L8)?,
     ])
 }
 

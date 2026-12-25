@@ -629,6 +629,8 @@ pub const LAYOUTS: &[Layout] = &[
             ("Thickness", tr_key("Thickness")),
             ("Base", tr_key("Sits at height")),
             MATERIAL_FILE,
+            // Drawn roofs.
+            ("Outline", tr_key("Drawn outline")),
         ],
     },
     Layout {
