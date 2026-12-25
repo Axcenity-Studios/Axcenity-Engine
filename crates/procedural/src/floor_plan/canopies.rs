@@ -83,6 +83,13 @@ const BRACKET_THICK: f32 = 0.28;
 const BRACKET_DROP: f32 = 0.9;
 /// A flat canopy's slab thickness.
 const SLAB: f32 = 0.22;
+/// Under a metal or flat canopy: soffit panels' thickness and the joint
+/// left open between two, and the edge lip's thickness and how far it
+/// turns down under the canopy.
+const SOFFIT: f32 = 0.015;
+const JOINT: f32 = 0.03;
+const EDGE: f32 = 0.03;
+const EDGE_LIP: f32 = 0.1;
 /// A chain's links: length, width and wire radius.
 const LINK: (f32, f32) = (0.16, 0.09);
 const WIRE: f64 = 0.018;
@@ -418,7 +425,12 @@ fn section(depth: f32, fall: f32) -> Section {
     for i in 0..=SLOPE_STEPS {
         let t = i as f32 / SLOPE_STEPS as f32;
         let p = held * t;
-        points.push((p, up, 0.0, (std::f32::consts::PI * t).sin().max(0.0).powf(0.8)));
+        points.push((
+            p,
+            up,
+            0.0,
+            (std::f32::consts::PI * t).sin().max(0.0).powf(0.8),
+        ));
     }
     // Round the bar's front, to a little under its middle.
     let (from, to) = (up.y.atan2(up.x), -0.35_f32);
@@ -565,10 +577,20 @@ fn cloth(
         let (ua, ub) = (us[i - 1], us[i]);
         let tucked = at(ua, last, false) - at(ua, last - 1, false);
         for (j, facing) in [(0, -out), (last, tucked)] {
-            let uv = [[ua / tile, 0.0], [ub / tile, 0.0], [ub / tile, 0.01], [ua / tile, 0.01]];
+            let uv = [
+                [ua / tile, 0.0],
+                [ub / tile, 0.0],
+                [ub / tile, 0.01],
+                [ua / tile, 0.01],
+            ];
             quad(
                 &mut body,
-                [at(ua, j, false), at(ub, j, false), at(ub, j, true), at(ua, j, true)],
+                [
+                    at(ua, j, false),
+                    at(ub, j, false),
+                    at(ub, j, true),
+                    at(ua, j, true),
+                ],
                 uv,
                 facing,
             );
@@ -581,7 +603,12 @@ fn cloth(
             let (va, vb) = (section.points[j - 1].2 / tile, section.points[j].2 / tile);
             quad(
                 &mut body,
-                [at(u, j - 1, false), at(u, j, false), at(u, j, true), at(u, j - 1, true)],
+                [
+                    at(u, j - 1, false),
+                    at(u, j, false),
+                    at(u, j, true),
+                    at(u, j - 1, true),
+                ],
                 [[0.0, va], [0.0, vb], [0.01, vb], [0.01, va]],
                 facing,
             );
@@ -593,12 +620,18 @@ fn cloth(
         body.pieces.push(
             [us[i - 1], us[i]]
                 .into_iter()
-                .flat_map(|u| ends.iter().flat_map(move |&j| [(u, j, false), (u, j, true)]))
+                .flat_map(|u| {
+                    ends.iter()
+                        .flat_map(move |&j| [(u, j, false), (u, j, true)])
+                })
                 .map(|(u, j, under)| at(u, j, under).to_array())
                 .collect(),
         );
     }
-    let path = [seat.at(seat.share(u0), 0.0, 0.0), seat.at(seat.share(u1), 0.0, 0.0)];
+    let path = [
+        seat.at(seat.share(u0), 0.0, 0.0),
+        seat.at(seat.share(u1), 0.0, 0.0),
+    ];
     sweeps::block_of("CanopyCloth", body, &path, false, look)
 }
 
@@ -616,12 +649,17 @@ fn valance_foot(valance: Valance, scallops: usize, width: f32, u: f32) -> f32 {
 }
 
 /// Points along the valance's foot from `u0` to `u1` (units along).
-fn foot_points(valance: Valance, scallops: usize, width: f32, (u0, u1): (f32, f32)) -> Vec<(f32, f32)> {
+fn foot_points(
+    valance: Valance,
+    scallops: usize,
+    width: f32,
+    (u0, u1): (f32, f32),
+) -> Vec<(f32, f32)> {
     let steps = match valance {
         Valance::Straight => 1,
-        Valance::Scalloped => {
-            (((u1 - u0) / (width / scallops as f32)) * 12.0).ceil().max(1.0) as usize
-        }
+        Valance::Scalloped => (((u1 - u0) / (width / scallops as f32)) * 12.0)
+            .ceil()
+            .max(1.0) as usize,
     };
     let mut us: Vec<f32> = (0..=steps)
         .map(|i| u0 + (u1 - u0) * i as f32 / steps as f32)
@@ -629,7 +667,11 @@ fn foot_points(valance: Valance, scallops: usize, width: f32, (u0, u1): (f32, f3
     // A scallop's points, where they fall inside.
     if valance == Valance::Scalloped {
         let w = width / scallops as f32;
-        us.extend((1..scallops).map(|k| k as f32 * w).filter(|&u| u > u0 && u < u1));
+        us.extend(
+            (1..scallops)
+                .map(|k| k as f32 * w)
+                .filter(|&u| u > u0 && u < u1),
+        );
         us.sort_by(f32::total_cmp);
         us.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
     }
@@ -738,7 +780,10 @@ fn fabric(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
         ));
     }
     let foot_y = (-fall - ARM_DROP * depth).max(seat.low);
-    let ends = [rafters[0] + TUBE * 0.5, rafters[rafters.len() - 1] - TUBE * 0.5];
+    let ends = [
+        rafters[0] + TUBE * 0.5,
+        rafters[rafters.len() - 1] - TUBE * 0.5,
+    ];
     let arms = foot_y < rail.y - 0.6;
     if arms {
         for &u in &ends {
@@ -834,6 +879,20 @@ fn metal(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
             &look,
         ));
     }
+    // Underneath: an edge lip turned down at each end, and painted soffit
+    // panels with a joint under each seam.
+    let under = |x: f32| -SHEET - fall * x / depth;
+    let side = poly(&[
+        (0.0, under(0.0)),
+        (depth, under(depth)),
+        (depth, under(depth) - EDGE_LIP),
+        (0.0, under(0.0) - EDGE_LIP),
+    ]);
+    let edge = seat.share(EDGE);
+    blocks.extend(seat.along("CanopyEdge", &side, (0.0, edge), &look));
+    blocks.extend(seat.along("CanopyEdge", &side, (1.0 - edge, 1.0), &look));
+    let seams: Vec<f32> = (1..=count).map(|k| k as f32 / (count + 1) as f32).collect();
+    soffit(seat, canopy.color, &seams, (0.02, depth), under, blocks);
     hangers(seat, depth, -fall, blocks, |p, q, blocks| {
         blocks.extend(bar("CanopyRod", p, q, ROD, &frame_look()));
     });
@@ -887,9 +946,64 @@ fn chains(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
         (0.0, 1.0),
         &look,
     ));
+    // A fascia turned down round its front and ends, and painted soffit
+    // panels set up inside it, a joint between each two.
+    let edge = seat.share(EDGE);
+    let front = rect(depth - EDGE, -SLAB - EDGE_LIP, depth, -SLAB);
+    blocks.extend(seat.along("CanopyEdge", &front, (0.0, 1.0), &look));
+    let side = rect(0.0, -SLAB - EDGE_LIP, depth - EDGE, -SLAB);
+    blocks.extend(seat.along("CanopyEdge", &side, (0.0, edge), &look));
+    blocks.extend(seat.along("CanopyEdge", &side, (1.0 - edge, 1.0), &look));
+    let width = seat.a.distance(seat.b);
+    let count = (width / SEAM_SPACING).floor() as usize;
+    let seams: Vec<f32> = (1..=count).map(|k| k as f32 / (count + 1) as f32).collect();
+    soffit(
+        seat,
+        canopy.color,
+        &seams,
+        (0.02, depth - EDGE),
+        |_| -SLAB,
+        blocks,
+    );
     hangers(seat, depth, 0.0, blocks, |p, q, blocks| {
         chain(p, q, blocks);
     });
+}
+
+/// The soffit under a metal or flat canopy: panels `SOFFIT` thick from
+/// `x0` to `x1` out, hung just under `under(x)`, between the end lips and
+/// split by a `JOINT` at each of `seams` (shares along). They are painted
+/// a little lighter than the canopy, as soffit panels are, so the
+/// underside doesn't read as a black slab.
+fn soffit(
+    seat: &Seat,
+    color: Color3,
+    seams: &[f32],
+    (x0, x1): (f32, f32),
+    under: impl Fn(f32) -> f32,
+    blocks: &mut Vec<Block>,
+) {
+    let look = part(Material::SmoothPlastic, lighter(color), 0.0);
+    let (y0, y1) = (under(x0) - 0.002, under(x1) - 0.002);
+    let panel = poly(&[(x0, y0), (x1, y1), (x1, y1 - SOFFIT), (x0, y0 - SOFFIT)]);
+    let (edge, joint) = (seat.share(EDGE), seat.share(JOINT) / 2.0);
+    let mut cuts = vec![edge];
+    for &at in seams {
+        cuts.extend([at - joint, at + joint]);
+    }
+    cuts.push(1.0 - edge);
+    for span in cuts.chunks(2) {
+        if span[1] > span[0] {
+            blocks.extend(seat.along("CanopySoffit", &panel, (span[0], span[1]), &look));
+        }
+    }
+}
+
+/// A painted soffit's colour: the canopy's, a third of the way to a light
+/// grey.
+fn lighter(color: Color3) -> Color3 {
+    let to = |c: f32| c + (0.85 - c) * 0.33;
+    Color3::new(to(color.r), to(color.g), to(color.b))
 }
 
 /// A tie rod or chain from a plate on the wall `HANGER_RISE` over the

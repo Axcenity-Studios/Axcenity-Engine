@@ -147,7 +147,11 @@ fn an_awning_reaches_its_depth_and_its_ends_are_open_or_closed() {
     };
     assert!((front(&open, "CanopyValance") - (-0.505 - 2.2)).abs() < 0.005);
     assert!((front(&open, "CanopyHem") - (-0.505 - 2.2 - 0.0175)).abs() < 0.005);
-    assert_eq!(named(&open, "CanopyArm").len(), 2, "open ends show the arms");
+    assert_eq!(
+        named(&open, "CanopyArm").len(),
+        2,
+        "open ends show the arms"
+    );
     assert!(named(&open, "CanopySide").is_empty());
     let closed = canopy(
         "Window",
@@ -199,8 +203,14 @@ fn an_awnings_frame_shows_under_its_sagging_cloth() {
             .map(|p| p.y)
             .fold(f32::MIN, f32::max)
     };
-    let (over, between) = (top_at(rafters[0] + 0.05), top_at((rafters[0] + rafters[1]) / 2.0));
-    assert!(over - between > 0.02, "over a rafter {over}, between {between}");
+    let (over, between) = (
+        top_at(rafters[0] + 0.05),
+        top_at((rafters[0] + rafters[1]) / 2.0),
+    );
+    assert!(
+        over - between > 0.02,
+        "over a rafter {over}, between {between}"
+    );
     // The arms run from low on the wall up to the front bar.
     for arm in named(&blocks, "CanopyArm") {
         let pts = points(arm);
@@ -226,7 +236,11 @@ fn an_awnings_valance_is_scalloped_or_straight_and_hemmed() {
     assert_eq!(named(&scalloped, "CanopyHem").len(), 1);
     assert_eq!(named(&scalloped, "CanopyWelt").len(), 1);
     // The hem follows the scallops: 0.2 deep, under 0.07 of hem.
-    assert!((span(&scalloped) - 0.27).abs() < 0.02, "{}", span(&scalloped));
+    assert!(
+        (span(&scalloped) - 0.27).abs() < 0.02,
+        "{}",
+        span(&scalloped)
+    );
     let straight = canopy(
         "Window",
         &[
@@ -296,6 +310,68 @@ fn a_metal_canopy_has_standing_seams_and_rods_and_a_flat_one_hangs_on_chains() {
     let furthest = ends.iter().map(|p| p.z).fold(f32::MAX, f32::min);
     assert!(lowest < 6.6 + 0.1, "{lowest}");
     assert!(furthest < -3.0, "{furthest}");
+}
+
+#[test]
+fn metal_and_flat_canopies_show_lighter_soffit_panels_and_an_edge_lip_from_below() {
+    let green = Color3::new(0.12, 0.3, 0.22);
+    for name in ["Metal", "Chains"] {
+        let blocks = canopy("Door", &[("Canopy", style(name))]);
+        let body = if name == "Metal" {
+            "CanopySheet"
+        } else {
+            "CanopySlab"
+        };
+        let body_low = named(&blocks, body)
+            .into_iter()
+            .flat_map(points)
+            .map(|p| p.y)
+            .fold(f32::MAX, f32::min);
+        // Panels split by joints, painted lighter than the canopy, under it.
+        let panels = named(&blocks, "CanopySoffit");
+        assert!(panels.len() >= 3, "{name}: {} panels", panels.len());
+        for panel in &panels {
+            let c = color_of(panel);
+            assert!(
+                c.r > green.r && c.g > green.g && c.b > green.b,
+                "{name}: {c:?}"
+            );
+        }
+        let mut spans: Vec<(f32, f32)> = panels
+            .iter()
+            .map(|p| {
+                let xs = points(p).iter().map(|q| q.x).collect::<Vec<_>>();
+                (
+                    xs.iter().copied().fold(f32::MAX, f32::min),
+                    xs.iter().copied().fold(f32::MIN, f32::max),
+                )
+            })
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for pair in spans.windows(2) {
+            let joint = pair[1].0 - pair[0].1;
+            assert!(joint > 0.02 && joint < 0.04, "{name}: joint {joint}");
+        }
+        // Lips turned down at the ends (and the flat one's front), past
+        // the panels, so the edge shows from below.
+        let edges = named(&blocks, "CanopyEdge");
+        assert!(edges.len() >= 2, "{name}: {} edges", edges.len());
+        let lip_low = edges
+            .iter()
+            .flat_map(|b| points(b))
+            .map(|p| p.y)
+            .fold(f32::MAX, f32::min);
+        let panel_low = panels
+            .iter()
+            .flat_map(|b| points(b))
+            .map(|p| p.y)
+            .fold(f32::MAX, f32::min);
+        assert!(
+            lip_low < panel_low - 0.05,
+            "{name}: lip {lip_low}, panels {panel_low}"
+        );
+        assert!(panel_low < body_low, "{name}: panels under the {body}");
+    }
 }
 
 #[test]
