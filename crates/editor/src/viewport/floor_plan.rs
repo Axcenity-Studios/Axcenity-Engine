@@ -41,6 +41,7 @@ use crate::screen::Screen;
 
 mod arrows;
 pub mod corner_edit;
+mod distances;
 pub use corner_edit::PickMode;
 pub(crate) mod gutters;
 pub use arrows::Target;
@@ -573,6 +574,9 @@ pub struct PlanInput {
     /// The clicked corner's angles and lengths being changed
     /// ([`corner_edit`]).
     pub corner: corner_edit::CornerEdit,
+    /// A selected wall's or opening's distances being typed into
+    /// ([`distances`]).
+    distances: distances::DistanceEdit,
     /// The Move arrows showing (see [`arrows`]), the one under the mouse,
     /// and the one being dragged.
     arrows: Vec<crate::gizmo::Shape>,
@@ -648,6 +652,7 @@ impl Default for PlanInput {
             point: None,
             pick: PickMode::Point,
             corner: corner_edit::CornerEdit::default(),
+            distances: distances::DistanceEdit::default(),
             arrows: Vec::new(),
             arrow_hot: None,
             arrow_drag: None,
@@ -836,11 +841,13 @@ impl PlanInput {
         self.roof_drag = None;
         self.roof_picked = None;
         self.corner.stop();
+        self.distances = distances::DistanceEdit::default();
     }
 
     /// Whether the keyboard types a length now (a run of walls, railings
-    /// or a ramp being drawn, or a corner's angle or a line's length
-    /// clicked, or a room's wall moved): the editor's shortcuts leave it the keys.
+    /// or a ramp being drawn, a corner's angle or a line's length
+    /// clicked, a room's wall moved, or a selected wall's or opening's
+    /// distance typed): the editor's shortcuts leave it the keys.
     pub fn takes_keys(&self) -> bool {
         self.run_takes_keys()
             || self.corner.typing.is_some()
@@ -848,6 +855,7 @@ impl PlanInput {
             || self.typing_room_wall()
             // A roof handle picked takes a typed value, Delete and Esc.
             || (self.roof_picked.is_some() && self.tool == PlanTool::Select)
+            || self.distances.typing.is_some()
     }
 
     /// Whether a run of walls, railings or a ramp is being drawn, which
@@ -1919,6 +1927,14 @@ impl PlanInput {
         if self.pick == PickMode::Edge {
             self.point = None;
         }
+        // A selected wall's or opening's distances, clicked and typed
+        // into.
+        if self.arrow_drag.is_none()
+            && self.drag.is_none()
+            && let Some(taken) = self.distance_input(ui, screen, plan, selection, over, pressed)
+        {
+            return taken;
+        }
         if self.arrow_drag.is_none()
             && self.drag.is_none()
             && let Some(taken) = self.corner_input(
@@ -1934,7 +1950,7 @@ impl PlanInput {
             return taken;
         }
         self.corner.hot = match over {
-            Some(pointer) if !down && self.corner.hot.is_none() => {
+            Some(pointer) if !down && self.corner.hot.is_none() && self.distances.hot.is_none() => {
                 self.hot_under(screen, plan, pointer)
             }
             _ => self.corner.hot,
@@ -2881,16 +2897,9 @@ pub fn paint(
             painter.circle_stroke(at, 4.0, egui::Stroke::new(1.0, egui::Color32::BLACK));
         }
         // A selected opening: its hole outlined on its wall, a handle on
-        // each edge to resize it by, and its size.
+        // each edge to resize it by, and its size. (Its distances either
+        // side, to click and type, are `distances`'.)
         if input.tool == PlanTool::Select && selection.contains(&opening.id) {
-            paint_gaps(
-                painter,
-                screen,
-                &plan,
-                wall,
-                (hole.from, hole.to),
-                Some(opening.id),
-            );
             let corner = |at: f32, up: f32| screen.point(plan.to_world(wall.start + d * at, up));
             let corners = [
                 corner(hole.from, hole.sill),
@@ -3297,6 +3306,11 @@ pub fn paint(
             corner_edit::layout(painter, screen, &plan, point, selected_line, &input.corner)
         {
             corner_edit::paint(painter, screen, &plan, &layout, &input.corner);
+        }
+        // A selected wall's or opening's distances, to click and type.
+        if point.is_none() {
+            let boxes = distances::layout(painter, screen, &plan, selection, &input.distances);
+            distances::paint(painter, &boxes, &input.distances);
         }
     }
     let held = input.arrow_drag.as_ref().map(|drag| drag.handle());
@@ -4909,7 +4923,12 @@ mod tests {
         );
     }
 
-    fn add_window(world: &mut World, plan: InstanceId, wall: InstanceId, offset: f32) {
+    pub(super) fn add_window(
+        world: &mut World,
+        plan: InstanceId,
+        wall: InstanceId,
+        offset: f32,
+    ) -> InstanceId {
         let window = world.create(ClassName::PlanOpening).unwrap();
         world
             .set_property(window, "Wall", Value::Instance(Some(wall)))
@@ -4918,6 +4937,7 @@ mod tests {
             .set_property(window, "Offset", Value::Number(offset.into()))
             .unwrap();
         world.set_parent(window, Some(plan)).unwrap();
+        window
     }
 
     #[test]
