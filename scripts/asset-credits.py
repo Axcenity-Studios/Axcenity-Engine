@@ -670,9 +670,9 @@ FINISH_MAPS = {
     "shiplap": "Wood048",
     "tongue_and_groove": "Wood026",
     "fish_scale_shingles": "Wood048",
-    # Timber or logs from one set, the plaster or chinking from another.
+    # Timbers from one set, the plaster between them from another.
     "half_timber": ("Wood026", "Plaster003"),
-    "logs": ("Wood063", "Plaster003"),
+    "logs": "Wood063",
     "wood_shingles": None,
     "subway_tile": None,
     "floral_wallpaper": None,

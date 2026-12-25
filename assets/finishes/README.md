@@ -34,11 +34,11 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 | `painted_brick_*` | drawn by `bake.py` (modular bricks in running bond, every course the same height, white paint filling the joints and rounding the arrises), the faint grain of ambientCG Bricks060 | |
 | `limewashed_brick_*` | `brick_*` (Bricks059) under a limewash drawn by `bake.py`, brick by brick: a few nearly bare in loose clusters, some thin, most well covered | 3 |
 | `adobe_*` | drawn by `bake.py`: warm earth orange with soft broad swells and a few fine cracks, the fine grain of ambientCG Plaster006 | 1 |
-| `half_timber_*` | drawn by `bake.py`: dark oak timbers (the grain of ambientCG Wood026) framing cream lime plaster (ambientCG Plaster003), a beam at the foot, posts every 1.4 m, a rail a little over a metre up and braces leaning in | |
+| `half_timber_*` | drawn by `bake.py`: dark oak timbers (the grain of ambientCG Wood026) framing cream lime plaster (ambientCG Plaster003) in plain bays: a beam at the foot, a post every 0.7 m and a rail a little over a metre up | |
 | `shiplap_*` | drawn by `bake.py`: 17.5 cm boards over a 1 cm shadow gap, one butt joint a course, painted white over the faint grain of ambientCG Wood048, so a tint paints it | |
-| `tongue_and_groove_*` | drawn by `bake.py`: 14 cm upright V-jointed boards of clear-finished cedar (the grain of ambientCG Wood026), some boards redder | |
-| `fish_scale_shingles_*` | drawn by `bake.py`: 12.7 cm round-butt shingles, each course over the joints of the one below, painted white over the faint grain of ambientCG Wood048, so a tint paints them | |
-| `logs_*` | drawn by `bake.py`: 31 cm courses of honey-stained round logs (ambientCG Wood063) with a few checks, pale chinking (ambientCG Plaster003's grain) between | |
+| `tongue_and_groove_*` | drawn by `bake.py`: 14 cm upright boards butting at a fine V, clear-finished cedar (the grain of ambientCG Wood026 over drawn streaks), some boards redder, a few knots | |
+| `fish_scale_shingles_*` | drawn by `bake.py`: 12.7 cm round-butt shingles, each course over the joints of the one below (its face showing between their butts, a thin shadow under each), painted white over the faint grain of ambientCG Wood048, so a tint paints them | |
+| `logs_*` | drawn by `bake.py`: 31 cm courses of round peeled logs in three thicknesses, pale pine with long streaks (and ambientCG Wood063's faint grain), knots and long fine checks, a tight dark joint between | |
 
 Every ambientCG set is by Lennart Demes (https://ambientcg.com), CC0 1.0 Universal (see `LICENSE.txt`); the drawn ones are the engine's own, CC0 too. Remake them all with
 

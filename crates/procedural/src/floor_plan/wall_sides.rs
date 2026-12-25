@@ -216,7 +216,7 @@ impl Finish {
             Finish::FishScaleShingles => {
                 "Round-butt shingles in staggered courses, painted white: tint it any color."
             }
-            Finish::Logs => "Round honey-stained logs with pale chinking between.",
+            Finish::Logs => "Round peeled logs of a few thicknesses, tightly joined.",
             Finish::Drywall => "Smooth painted wall, warm white: tint it any color.",
             Finish::FloralWallpaper => "Vintage roses and leaves on cream.",
             Finish::GeometricWallpaper => "Gold octagons on navy.",

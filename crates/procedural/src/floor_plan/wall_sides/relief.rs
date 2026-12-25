@@ -51,13 +51,15 @@ pub enum Relief {
     /// out) corners.
     Rail { section: &'static [[f32; 2]] },
     /// Bands running along the wall, a band's foot every `spacing` from
-    /// `phase` above the plan's ground, `section` its (up from its foot,
-    /// out) corners: shiplap's boards, a log wall's logs. Corner boards
-    /// over its ends if `corner_boards`.
+    /// `phase` above the plan's ground, the `k`th band's (up from its
+    /// foot, out) corners `sections[k]`, taking them in turn (counted from
+    /// the plan's ground, so each band keeps its own as the texture
+    /// does): shiplap's boards, a log wall's logs of a few thicknesses.
+    /// Corner boards over its ends if `corner_boards`.
     Bands {
         phase: f32,
         spacing: f32,
-        section: &'static [[f32; 2]],
+        sections: &'static [&'static [[f32; 2]]],
         corner_boards: bool,
     },
     /// Each brick, stone or panel of `set` standing `out` from the face,
@@ -81,9 +83,10 @@ impl Relief {
         let furthest = |section: &[[f32; 2]]| section.iter().map(|p| p[1]).fold(0.0, f32::max);
         match self {
             Relief::Courses { butt, thin, .. } => butt.max(thin),
-            Relief::Strips { section, .. }
-            | Relief::Rail { section }
-            | Relief::Bands { section, .. } => furthest(section),
+            Relief::Strips { section, .. } | Relief::Rail { section } => furthest(section),
+            Relief::Bands { sections, .. } => {
+                sections.iter().map(|s| furthest(s)).fold(0.0, f32::max)
+            }
             Relief::Units { out, .. } => out,
         }
     }
@@ -100,25 +103,68 @@ const RIB: &[[f32; 2]] = &[[-0.18, 0.0], [0.18, 0.0], [0.08, 0.06], [-0.08, 0.06
 /// gap.
 const SHIPLAP: &[[f32; 2]] = &[[0.03, 0.0], [0.5, 0.0], [0.5, 0.04], [0.04, 0.04]];
 
-/// A tongue-and-groove board, 14 cm across, its edges chamfered into a V
-/// with the next.
-const TONGUE_AND_GROOVE: &[[f32; 2]] = &[[-0.2, 0.0], [0.2, 0.0], [0.18, 0.04], [-0.18, 0.04]];
+/// A tongue-and-groove board, 14 cm across and 1 cm proud, butting the
+/// next tightly with a fine V (3 mm each side) where their edges are
+/// chamfered.
+const TONGUE_AND_GROOVE: &[[f32; 2]] = &[[-0.2, 0.0], [0.2, 0.0], [0.192, 0.03], [-0.192, 0.03]];
 
-/// A log, 9 to a copy (31 cm a course): round in front (flattened a
-/// little, as hewn logs are), 8 cm out, chinking in the 1.4 cm either
-/// side of it.
-const LOG: &[[f32; 2]] = &[
-    [0.040, 0.000],
+/// A log wall's logs, 9 to a copy (31 cm a course), each round in front
+/// (flattened a little, as logs laid in a wall look) and meeting the next
+/// at a tight dark joint: a thick one (29.7 cm, 10.5 cm out), a middling
+/// one (28.4 cm, 9.5 cm out) and a thin one (27 cm, 8.4 cm out).
+const LOG_THICK: &[[f32; 2]] = &[
+    [0.019, 0.000],
+    [0.869, 0.000],
+    [0.849, 0.093],
+    [0.788, 0.176],
+    [0.694, 0.243],
+    [0.576, 0.285],
+    [0.444, 0.300],
+    [0.313, 0.285],
+    [0.195, 0.243],
+    [0.101, 0.176],
+    [0.040, 0.093],
+];
+const LOG_MIDDLING: &[[f32; 2]] = &[
+    [0.039, 0.000],
     [0.849, 0.000],
-    [0.829, 0.092],
-    [0.772, 0.154],
-    [0.682, 0.198],
-    [0.569, 0.226],
-    [0.444, 0.235],
-    [0.319, 0.226],
-    [0.207, 0.198],
-    [0.117, 0.154],
-    [0.060, 0.092],
+    [0.830, 0.083],
+    [0.772, 0.159],
+    [0.682, 0.218],
+    [0.570, 0.257],
+    [0.444, 0.270],
+    [0.319, 0.257],
+    [0.206, 0.218],
+    [0.117, 0.159],
+    [0.059, 0.083],
+];
+const LOG_THIN: &[[f32; 2]] = &[
+    [0.059, 0.000],
+    [0.829, 0.000],
+    [0.811, 0.074],
+    [0.756, 0.141],
+    [0.671, 0.194],
+    [0.563, 0.228],
+    [0.444, 0.240],
+    [0.325, 0.228],
+    [0.218, 0.194],
+    [0.133, 0.141],
+    [0.078, 0.074],
+];
+
+/// The copy's 9 logs from its foot up (`bake.py` `logs` draws them the
+/// same), so no two neighbours or courses look the same thickness for
+/// long.
+const LOGS: &[&[[f32; 2]]] = &[
+    LOG_THICK,
+    LOG_MIDDLING,
+    LOG_THICK,
+    LOG_THIN,
+    LOG_MIDDLING,
+    LOG_THICK,
+    LOG_THIN,
+    LOG_THICK,
+    LOG_MIDDLING,
 ];
 
 /// A chair rail over the wainscot's top rail, its top at the wainscot's
@@ -209,19 +255,19 @@ impl Finish {
                 out: 0.025,
                 bevel: 0.01,
             },
-            // The wooden walls: half-timber's timbers 2 cm proud of their
+            // The wooden walls: half-timber's timbers 1 cm proud of their
             // plaster infill, shiplap's boards over their shadow gaps,
             // tongue and groove's V-jointed boards, fish-scale shingles'
             // round butts 1.4 cm thick, a log wall's round logs.
             Finish::HalfTimber => Relief::Units {
                 set: Units::HalfTimber,
-                out: 0.06,
-                bevel: 0.008,
+                out: 0.03,
+                bevel: 0.006,
             },
             Finish::Shiplap => Relief::Bands {
                 phase: 0.0,
                 spacing: 0.5,
-                section: SHIPLAP,
+                sections: &[SHIPLAP],
                 corner_boards: true,
             },
             Finish::TongueAndGroove => Relief::Strips {
@@ -237,7 +283,7 @@ impl Finish {
             Finish::Logs => Relief::Bands {
                 phase: 0.0,
                 spacing: 8.0 / 9.0,
-                section: LOG,
+                sections: LOGS,
                 corner_boards: false,
             },
             _ => return None,
@@ -374,14 +420,14 @@ fn relief_on(body: &mut Body, relief: Relief, piece: &Piece) {
         Relief::Bands {
             phase,
             spacing,
-            section,
+            sections,
             ..
         } => {
             let first = ((piece.low - phase) / spacing).floor() as i32 - 1;
             let last = ((piece.high - phase) / spacing).ceil() as i32;
             for k in first..last {
                 let foot = phase + k as f32 * spacing;
-                let band: Vec<Vec2> = section
+                let band: Vec<Vec2> = sections[k.rem_euclid(sections.len() as i32) as usize]
                     .iter()
                     .map(|&[y, out]| Vec2::new(foot + y, out))
                     .collect();
