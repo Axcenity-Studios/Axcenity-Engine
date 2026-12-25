@@ -233,7 +233,6 @@ pub(crate) fn show_step(ctx: &egui::Context, step: Step) {
 /// drawn.
 #[derive(Default)]
 struct Asks {
-    dock: bool,
     top_view: bool,
     level_above: bool,
     roof_click: bool,
@@ -309,7 +308,7 @@ impl EditorApp {
         }
         let mut asks = Asks::default();
 
-        self.panel_header(ui, plan, docked, &mut asks);
+        self.panel_header(ui, plan, &mut asks);
         ui.add_space(2.0);
         crate::widgets::divider(ui);
         ui.add_space(4.0);
@@ -624,6 +623,8 @@ impl EditorApp {
                             ui.checkbox(&mut input.stair_railings, "Railings")
                                 .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a stair's railing in Properties.");
                         });
+                        // Stair styles and undersides.
+                        super::stair_styles::new_stair_rows(ui, input);
                         let row = Row {
                             presets: &self.plan_presets,
                             world: &self.world,
@@ -659,7 +660,26 @@ impl EditorApp {
                                 Some(first),
                                 &mut asks.saved,
                             );
+                            // Stair styles and undersides.
+                            self.stair_look_rows(ui, plan);
                         });
+                    } else {
+                        // Stair styles and undersides: what's under ramps.
+                        let ramps: Vec<InstanceId> = self
+                            .selection
+                            .iter()
+                            .copied()
+                            .filter(|&id| {
+                                self.world
+                                    .get(id)
+                                    .is_some_and(|i| i.class() == ClassName::PlanRamp)
+                            })
+                            .collect();
+                        if !ramps.is_empty() {
+                            options(ui, &selection_title("Ramp", &ramps, &self.world), |ui| {
+                                self.stair_look_rows(ui, plan);
+                            });
+                        }
                     }
                 }
             }
@@ -767,9 +787,9 @@ impl EditorApp {
         }
     }
 
-    /// The panel's top line: its name and level, the view buttons and
-    /// Dock.
-    fn panel_header(&mut self, ui: &mut egui::Ui, plan: InstanceId, docked: bool, asks: &mut Asks) {
+    /// The panel's top line: its level, the grid and the view buttons
+    /// (its name, Dock and close are the shared header's).
+    fn panel_header(&mut self, ui: &mut egui::Ui, plan: InstanceId, asks: &mut Asks) {
         let level = self
             .world
             .get(plan)
@@ -780,11 +800,8 @@ impl EditorApp {
         let input = &mut self.viewport.plan;
         ui.horizontal_wrapped(|ui| {
             let colors = theme::palette(ui.ctx());
-            ui.label(
-                egui::RichText::new(theme::with_icon(icons::BLUEPRINT, "Floor Plan"))
-                    .strong()
-                    .color(colors.text_strong),
-            );
+            // The menu's name, Dock and close are in the shared header
+            // (`app/tool_panel.rs`).
             if level != "Floor Plan" {
                 ui.label(egui::RichText::new(level).color(colors.text_weak))
                     .tip("The level being edited. Select something on another level, or pick its tab over the drawing, to edit that one.");
@@ -819,16 +836,6 @@ impl EditorApp {
             }
             super::plan_drawing::drawing_toggle(ui);
             super::clearances::code_checks::toggle(ui, code_checks, to_review);
-            // Over the view it can be docked; as a tab it closes from its
-            // tab, which puts it back over the view.
-            if !docked
-                && ui
-                    .button(icons::SIDEBAR_SIMPLE)
-                    .tip("Dock this panel as a tab beside Properties, to move like any panel. Drag it by its edge to move it over the view.")
-                    .clicked()
-            {
-                asks.dock = true;
-            }
         });
     }
 
@@ -876,9 +883,6 @@ impl EditorApp {
     ) {
         if asks.top_view {
             self.look_down_at_plan(plan);
-        }
-        if asks.dock {
-            self.layout.open(Pane::FloorPlan);
         }
         if let Some(change) = asks.change {
             self.change_openings(chosen, change);

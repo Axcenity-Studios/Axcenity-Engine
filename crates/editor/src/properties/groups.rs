@@ -838,10 +838,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
         &[
             "Enabled",
             "Color",
+            "Temperature",
             "Brightness",
             "Lumens",
             "Range",
             "Angle",
+            "ConeSoftness",
             "Width",
             "Height",
             "Direction",
@@ -851,8 +853,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "Locked",
         ],
     ),
-    // Where a light or emitter stands when it isn't in a part.
-    (tr_key("Placement"), &["Position", "Orientation"]),
+    // Where a light or emitter stands when it isn't in a part, or where a
+    // light keeps its place on its part (SitsOnPart off).
+    (
+        tr_key("Placement"),
+        &["SitsOnPart", "Position", "Orientation"],
+    ),
     (
         tr_key("Emitter"),
         &[
@@ -1543,6 +1549,14 @@ pub(super) fn replacing_curve(name: &str) -> Option<&'static str> {
 /// bloom's while bloom is off, and tone mapping and bloom while
 /// post-processing is off. A range row's second end (MaxExposure, drawn on
 /// MinExposure's row) is always left out.
+/// True if `instance`'s parent is a part.
+fn in_part(world: &World, instance: &Instance) -> bool {
+    instance
+        .parent()
+        .and_then(|parent| world.get(parent))
+        .is_some_and(|parent| parent.class().is_base_part())
+}
+
 pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     let off = |parent: &str| instance.property(parent) == Some(&Value::Bool(false));
     let item = |choice: &str| match instance.property(choice) {
@@ -1712,6 +1726,12 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
             (name == "Lumens") != physical
         }
         (class, "ShadowStart") if class.is_light() => off("Shadows"),
+        // Only a light in a part sits on it or keeps a place of its own
+        // there; sitting on it, its own Position and Orientation do nothing.
+        (class, "SitsOnPart") if class.is_light() => !in_part(world, instance),
+        (class, "Position" | "Orientation") if class.is_light() => {
+            in_part(world, instance) && !off("SitsOnPart")
+        }
         // Heard the same everywhere: no place, no fading with distance; an
         // outdoor bed only when it isn't placed.
         (ClassName::Sound, "Position" | "RollOffMinDistance" | "RollOffMode") => off("Spatial"),

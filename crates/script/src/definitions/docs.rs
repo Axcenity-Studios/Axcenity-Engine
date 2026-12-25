@@ -2472,6 +2472,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PointLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::PointLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
+    ),
+    (
+        ClassName::PointLight,
         "Range",
         "How far the light reaches, in units.",
     ),
@@ -2508,6 +2518,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::SpotLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::SpotLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
+    ),
+    (
+        ClassName::SpotLight,
         "Range",
         "How far the light reaches, in units.",
     ),
@@ -2515,6 +2535,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SpotLight,
         "Angle",
         "The full width of the cone, in degrees.",
+    ),
+    (
+        ClassName::SpotLight,
+        "ConeSoftness",
+        "How much of the cone, from its edge in, fades out: 0 is a hard edge, 1 fades all the way from the middle. 0.2 (the default) fades the outer fifth. The editor's inner cone handle shows where the fade starts.",
     ),
     (
         ClassName::SpotLight,
@@ -2591,6 +2616,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::RectLight,
         "Lumens",
         "How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
+    ),
+    (
+        ClassName::RectLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::RectLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part (from the face it looks out of); false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
     ),
     (
         ClassName::RectLight,
@@ -5876,6 +5911,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
     ),
     (
+        ClassName::PlanStair,
+        "Style",
+        "How its treads, risers and sides are built (`PlanStairStyle`): Basic (the default, the plain look of stairs from before styles), Residential (hardwood treads, painted risers and skirt boards on cut stringers), Industrial (grating treads between steel channel stringers), Concrete (cast steps with a nosing lip), Stone (stone treads and risers on a concrete core clad in the same stone), Modern (thick treads on brackets off one steel spine) or Deck (boards on sawtooth stringers). Setting it from the Floor Plan panel also sets its materials, colors, Nosing and railing look; setting it from a script changes only how it's built.",
+    ),
+    (
+        ClassName::PlanStair,
+        "Underside",
+        "What's under its flights and landings (`PlanUnderside`): Solid (the default) fills them in down to the floor, Supports stands them on posts and beams that suit its Style, Open leaves nothing under them (a finished underside), and Custom leaves room for your own PlanColumns and PlanBeams: a column under it with no Height of its own reaches up to its underside. Stairs from before undersides with Solid off are Supports.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserColor",
+        "Its risers' color (the riser boards, or a stone stair's riser faces), for styles that have them.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserMaterialVariant",
+        "A material file its risers are drawn with, tinted by RiserColor. Empty for paint.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideColor",
+        "Its sides' color: the stringers, skirt boards, spine or core, and the supports under it.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideMaterialVariant",
+        "A material file its sides are drawn with, tinted by SideColor. Empty for paint.",
+    ),
+    (
         ClassName::PlanRamp,
         "Start",
         "The middle of its foot, on the plan (X across, Y deep, in units).",
@@ -5938,6 +6003,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanRamp, "Color", "Its color."),
     (
+        ClassName::PlanRamp,
+        "Underside",
+        "What's under it (`PlanUnderside`): Solid (the default) fills it in down to the ground, Supports stands it on concrete posts and beams, Open leaves nothing under it, and Custom leaves room for your own PlanColumns and PlanBeams.",
+    ),
+    (
         ClassName::PlanColumn,
         "Point",
         "The middle of its foot, on the plan (X across, Y deep, in units).",
@@ -5950,7 +6020,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanColumn,
         "Height",
-        "How tall it is. 0 (the default) stands it as high as the plan's walls.",
+        "How tall it is. 0 (the default) reaches up to the lowest beam, stairs or ramp over it, else as high as the plan's walls.",
     ),
     (
         ClassName::PlanColumn,

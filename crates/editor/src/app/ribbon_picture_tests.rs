@@ -92,6 +92,12 @@ fn the_build_pictures_draw_finite_shapes_inside_their_box() {
                 Box::new(move |p, r| draw_part_tool(p, r, tool)),
             ));
         }
+        for which in crate::app::ribbon_pictures::SketchPicture::ALL {
+            pictures.push((
+                format!("{which:?}"),
+                Box::new(move |p, r| crate::app::ribbon_pictures::draw_sketch(p, r, which)),
+            ));
+        }
         for which in crate::app::ribbon_pictures::PanelPicture::ALL {
             pictures.push((
                 format!("{which:?}"),
@@ -599,6 +605,55 @@ fn the_tool_panels_show_their_pictures() {
                             }
                         });
                         ui.add_space(8.0);
+                    }
+                });
+            },
+        );
+    }
+}
+
+/// With `AXCENITY_SNAPSHOTS` set: every Sketch panel picture big, then at
+/// its real size.
+#[test]
+fn the_sketch_pictures_show_big() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
+        return;
+    };
+    use crate::app::ribbon_pictures::{SketchPicture, draw_sketch};
+    for (name, scale, size, step) in [
+        (
+            "sketch-pictures-big.png",
+            4.0,
+            egui::vec2(34.0, 28.0),
+            egui::vec2(44.0, 40.0),
+        ),
+        (
+            "sketch-pictures.png",
+            2.0,
+            egui::vec2(18.0, 16.0),
+            egui::vec2(26.0, 22.0),
+        ),
+    ] {
+        let appearance = Appearance {
+            ui_scale: scale,
+            ..Appearance::default()
+        };
+        crate::snapshot::snapshot(
+            &folder.join(name),
+            egui::vec2(step.x * 7.0 + 8.0, step.y * 3.0 + 8.0),
+            vec![Vec::new(); 4],
+            |ui| {
+                theme::apply(ui.ctx(), &appearance);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let origin = ui.max_rect().min;
+                    let painter = ui.painter();
+                    for (k, which) in SketchPicture::ALL.into_iter().enumerate() {
+                        let at = origin
+                            + egui::vec2(
+                                (k % 7) as f32 * step.x + 4.0,
+                                (k / 7) as f32 * step.y + 4.0,
+                            );
+                        draw_sketch(painter, egui::Rect::from_min_size(at, size), which);
                     }
                 });
             },
