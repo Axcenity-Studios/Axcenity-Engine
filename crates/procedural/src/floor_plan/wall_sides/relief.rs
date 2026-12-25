@@ -50,6 +50,18 @@ pub enum Relief {
     /// One rail along the wall, `section` its (height above the floor,
     /// out) corners.
     Rail { section: &'static [[f32; 2]] },
+    /// Bands running along the wall, a band's foot every `spacing` from
+    /// `phase` above the plan's ground, the `k`th band's (up from its
+    /// foot, out) corners `sections[k]`, taking them in turn (counted from
+    /// the plan's ground, so each band keeps its own as the texture
+    /// does): shiplap's boards, a log wall's logs of a few thicknesses.
+    /// Corner boards over its ends if `corner_boards`.
+    Bands {
+        phase: f32,
+        spacing: f32,
+        sections: &'static [&'static [[f32; 2]]],
+        corner_boards: bool,
+    },
     /// Each brick, stone or panel of `set` standing `out` from the face,
     /// its front `bevel` in from its foot all round (`units.rs`).
     Units { set: Units, out: f32, bevel: f32 },
@@ -59,7 +71,11 @@ impl Relief {
     /// Whether its ends want a corner board over them (boards and ribs
     /// do; masonry's units are cut flush at the corner).
     pub fn wants_corner_boards(self) -> bool {
-        matches!(self, Relief::Courses { .. } | Relief::Strips { .. })
+        match self {
+            Relief::Courses { .. } | Relief::Strips { .. } => true,
+            Relief::Bands { corner_boards, .. } => corner_boards,
+            Relief::Rail { .. } | Relief::Units { .. } => false,
+        }
     }
 
     /// How far its furthest point stands out of its skin's face.
@@ -68,6 +84,9 @@ impl Relief {
         match self {
             Relief::Courses { butt, thin, .. } => butt.max(thin),
             Relief::Strips { section, .. } | Relief::Rail { section } => furthest(section),
+            Relief::Bands { sections, .. } => {
+                sections.iter().map(|s| furthest(s)).fold(0.0, f32::max)
+            }
             Relief::Units { out, .. } => out,
         }
     }
@@ -78,6 +97,75 @@ const BATTEN: &[[f32; 2]] = &[[-0.085, 0.0], [0.085, 0.0], [0.075, 0.07], [-0.07
 
 /// A ribbed metal sheet's rib: 12.5 cm at its foot, 2 cm deep.
 const RIB: &[[f32; 2]] = &[[-0.18, 0.0], [0.18, 0.0], [0.08, 0.06], [-0.08, 0.06]];
+
+/// A shiplap board, 16 to a copy (17.5 cm a board): flat, 1.4 cm thick,
+/// its foot rabbeted back 1 cm over the board below to leave the shadow
+/// gap.
+const SHIPLAP: &[[f32; 2]] = &[[0.03, 0.0], [0.5, 0.0], [0.5, 0.04], [0.04, 0.04]];
+
+/// A tongue-and-groove board, 14 cm across and 1 cm proud, butting the
+/// next tightly with a fine V (3 mm each side) where their edges are
+/// chamfered.
+const TONGUE_AND_GROOVE: &[[f32; 2]] = &[[-0.2, 0.0], [0.2, 0.0], [0.192, 0.03], [-0.192, 0.03]];
+
+/// A log wall's logs, 9 to a copy (31 cm a course), each round in front
+/// (flattened a little, as logs laid in a wall look) and meeting the next
+/// at a tight dark joint: a thick one (29.7 cm, 10.5 cm out), a middling
+/// one (28.4 cm, 9.5 cm out) and a thin one (27 cm, 8.4 cm out).
+const LOG_THICK: &[[f32; 2]] = &[
+    [0.019, 0.000],
+    [0.869, 0.000],
+    [0.849, 0.093],
+    [0.788, 0.176],
+    [0.694, 0.243],
+    [0.576, 0.285],
+    [0.444, 0.300],
+    [0.313, 0.285],
+    [0.195, 0.243],
+    [0.101, 0.176],
+    [0.040, 0.093],
+];
+const LOG_MIDDLING: &[[f32; 2]] = &[
+    [0.039, 0.000],
+    [0.849, 0.000],
+    [0.830, 0.083],
+    [0.772, 0.159],
+    [0.682, 0.218],
+    [0.570, 0.257],
+    [0.444, 0.270],
+    [0.319, 0.257],
+    [0.206, 0.218],
+    [0.117, 0.159],
+    [0.059, 0.083],
+];
+const LOG_THIN: &[[f32; 2]] = &[
+    [0.059, 0.000],
+    [0.829, 0.000],
+    [0.811, 0.074],
+    [0.756, 0.141],
+    [0.671, 0.194],
+    [0.563, 0.228],
+    [0.444, 0.240],
+    [0.325, 0.228],
+    [0.218, 0.194],
+    [0.133, 0.141],
+    [0.078, 0.074],
+];
+
+/// The copy's 9 logs from its foot up (`bake.py` `logs` draws them the
+/// same), so no two neighbours or courses look the same thickness for
+/// long.
+const LOGS: &[&[[f32; 2]]] = &[
+    LOG_THICK,
+    LOG_MIDDLING,
+    LOG_THICK,
+    LOG_THIN,
+    LOG_MIDDLING,
+    LOG_THICK,
+    LOG_THIN,
+    LOG_THICK,
+    LOG_MIDDLING,
+];
 
 /// A chair rail over the wainscot's top rail, its top at the wainscot's
 /// (`WAINSCOT_HEIGHT`, 0.91 m): 5.6 cm tall, 3 cm out at its rounded nose.
@@ -139,9 +227,9 @@ impl Finish {
                 bevel: 0.006,
             },
             // Cut stone stands 1.5 cm out of its fine joints, ledgestone's
-            // split stones 2 cm out of their dark gaps, blocks 4 mm out of
-            // their tooled joints; painted and limewashed brick as brick
-            // (limewash over the red brick's own bricks).
+            // split stones 1 cm out of their narrow gaps, blocks 2 mm out
+            // of their tooled joints, painted brick 5 mm out of its filled
+            // joints, limewashed brick as the red brick's own bricks.
             Finish::Ashlar => Relief::Units {
                 set: Units::Ashlar,
                 out: 0.045,
@@ -166,6 +254,37 @@ impl Finish {
                 set: Units::Brick,
                 out: 0.025,
                 bevel: 0.01,
+            },
+            // The wooden walls: half-timber's timbers 1 cm proud of their
+            // plaster infill, shiplap's boards over their shadow gaps,
+            // tongue and groove's V-jointed boards, fish-scale shingles'
+            // round butts 1.4 cm thick, a log wall's round logs.
+            Finish::HalfTimber => Relief::Units {
+                set: Units::HalfTimber,
+                out: 0.03,
+                bevel: 0.006,
+            },
+            Finish::Shiplap => Relief::Bands {
+                phase: 0.0,
+                spacing: 0.5,
+                sections: &[SHIPLAP],
+                corner_boards: true,
+            },
+            Finish::TongueAndGroove => Relief::Strips {
+                phase: 0.2,
+                spacing: 0.4,
+                section: TONGUE_AND_GROOVE,
+            },
+            Finish::FishScaleShingles => Relief::Units {
+                set: Units::FishScale,
+                out: 0.04,
+                bevel: 0.004,
+            },
+            Finish::Logs => Relief::Bands {
+                phase: 0.0,
+                spacing: 8.0 / 9.0,
+                sections: LOGS,
+                corner_boards: false,
             },
             _ => return None,
         })
@@ -297,6 +416,24 @@ fn relief_on(body: &mut Body, relief: Relief, piece: &Piece) {
             let rail: Vec<Vec2> = section.iter().map(|&[y, out]| Vec2::new(y, out)).collect();
             let section = clipped(&rail, piece.low, piece.high);
             along(body, piece, &section);
+        }
+        Relief::Bands {
+            phase,
+            spacing,
+            sections,
+            ..
+        } => {
+            let first = ((piece.low - phase) / spacing).floor() as i32 - 1;
+            let last = ((piece.high - phase) / spacing).ceil() as i32;
+            for k in first..last {
+                let foot = phase + k as f32 * spacing;
+                let band: Vec<Vec2> = sections[k.rem_euclid(sections.len() as i32) as usize]
+                    .iter()
+                    .map(|&[y, out]| Vec2::new(foot + y, out))
+                    .collect();
+                let section = clipped(&band, piece.low, piece.high);
+                along(body, piece, &section);
+            }
         }
         Relief::Units { set, out, bevel } => units::lay(body, piece, set, out, bevel),
     }

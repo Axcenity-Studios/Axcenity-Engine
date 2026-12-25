@@ -846,6 +846,37 @@ fn cut_stone_ledgestone_block_painted_and_limewashed_brick_and_adobe_never_flick
 }
 
 #[test]
+fn half_timber_shiplap_boards_fish_scales_and_logs_never_flicker() {
+    // The gap list's wooden finishes, each over a few random houses, with
+    // and without the plan's cladding under it.
+    let mut dice = Dice(0x51_7cc1_b727_220a);
+    let mut failures = Vec::new();
+    for name in [
+        "HalfTimber",
+        "Shiplap",
+        "TongueAndGroove",
+        "FishScaleShingles",
+        "Logs",
+    ] {
+        for round in 0..6 {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let made = random_house(&mut world, plan, &mut dice);
+            set(&mut world, plan, "OutsideFinish", finish(name));
+            if round % 2 == 1 {
+                set(&mut world, plan, "Cladding", Value::Bool(true));
+            }
+            make(&mut world);
+            let found = flickering(&world, plan);
+            if !found.is_empty() {
+                failures.push(format!("{name} {round}: {made}\n  {}", found.join("\n  ")));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn corners_at_any_angle_never_flicker_or_show_bare_wall() {
     // A parallelogram of walls: two corners as sharp as the angle, two as
     // wide, with walls as thick and high as each other or not.

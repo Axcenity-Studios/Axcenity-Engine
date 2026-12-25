@@ -35,8 +35,14 @@ pub enum Units {
     Ledgestone,
     /// Concrete block's blocks, as `bake.py` `concrete_block` draws them.
     ConcreteBlock,
-    /// Painted brick's bricks (ambientCG Bricks060, two copies to a map).
+    /// Painted brick's bricks, as `bake.py` `painted_brick` draws them.
     PaintedBrick,
+    /// Half-timber's posts, rails and braces, as `bake.py` `half_timber`
+    /// draws them.
+    HalfTimber,
+    /// Fish-scale shingles' exposed round butts, as `bake.py`
+    /// `fish_scale_shingles` draws them.
+    FishScale,
 }
 
 impl Units {
@@ -49,7 +55,19 @@ impl Units {
         static LEDGESTONE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         static CONCRETE_BLOCK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         static PAINTED_BRICK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static HALF_TIMBER: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static FISH_SCALE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         match self {
+            Units::HalfTimber => HALF_TIMBER.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/half_timber_units.json"
+                ))
+            }),
+            Units::FishScale => FISH_SCALE.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/fish_scale_shingles_units.json"
+                ))
+            }),
             Units::Ashlar => ASHLAR.get_or_init(|| {
                 traced(include_str!(
                     "../../../../../../assets/finishes/ashlar_units.json"
@@ -268,6 +286,8 @@ mod tests {
             Units::Ledgestone,
             Units::ConcreteBlock,
             Units::PaintedBrick,
+            Units::HalfTimber,
+            Units::FishScale,
         ] {
             let shapes = set.shapes();
             assert!(shapes.len() >= 4, "{set:?}");
@@ -355,6 +375,23 @@ mod tests {
                 // The paint fills the joints: only their hollow shows.
                 occlusion(
                     include_bytes!("../../../../../../assets/finishes/painted_brick_rough_ao.jpg"),
+                    4.0,
+                ),
+            ),
+            (
+                // Dark timbers on pale plaster.
+                Units::HalfTimber,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/half_timber_color.jpg"),
+                    30.0,
+                ),
+            ),
+            (
+                Units::FishScale,
+                occlusion(
+                    include_bytes!(
+                        "../../../../../../assets/finishes/fish_scale_shingles_rough_ao.jpg"
+                    ),
                     4.0,
                 ),
             ),
