@@ -881,7 +881,7 @@ pub(super) fn downspout_with(
         Some(model) => out.extend(
             straps
                 .into_iter()
-                .map(|strap| super::hoppers::strap_model(strap, model)),
+                .map(|strap| super::hoppers::strap_model(strap, model, stand_off - OFF_WALL)),
         ),
         None => out.extend(straps),
     }

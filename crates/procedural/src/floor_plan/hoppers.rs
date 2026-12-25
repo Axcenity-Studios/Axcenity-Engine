@@ -34,6 +34,8 @@ const PLAIN_DEPTH: f32 = 0.4;
 const FALLBACK: Vec3 = Vec3::new(0.85, 0.9, 0.6);
 /// How far a pipe runs into a head, top and bottom, so no gap shows.
 pub(super) const INTO: f32 = 0.1;
+/// How far a pipe reaches up over a head model's spigot foot.
+const ONTO: f32 = 0.02;
 
 /// A model drawn for a downspout piece, and its own size once known
 /// (`make_plan_item` reads it from the loaded model).
@@ -226,8 +228,10 @@ pub(super) fn head_blocks(
 /// face) as the strap model: at the model's own size (a strap is made at
 /// its real size round a downspout), its back on the wall where the band's
 /// is and its middle as high.
-pub(super) fn strap_model(block: Block, strap: &Piece) -> Block {
-    let own = strap.size_or(block.size);
+pub(super) fn strap_model(block: Block, strap: &Piece, farther: f32) -> Block {
+    // Reaching `farther` out than its own size where the pipe stands
+    // farther from the wall (under a head model's spigot).
+    let own = strap.size_or(block.size) + Vec3::Z * farther.max(0.0);
     // The band's local -Z is out of the wall.
     let out = block.rotation * Vec3::NEG_Z;
     let face = block.center - out * (block.size.z / 2.0);
@@ -425,16 +429,21 @@ pub(super) fn fit(
     } else {
         Vec::new()
     };
-    // Under a model's outlet: the pipe out of its foot hangs from it.
-    let shift = match &fittings.head {
+    // Under a model's outlet: the pipe out of its foot hangs from it, its
+    // top just over the spigot's foot (a spigot may be narrower than the
+    // pipe, which would show through it).
+    let (shift, into) = match &fittings.head {
         Head::Model(Piece {
             outlet: Some(outlet),
             ..
-        }) => out.perp() * outlet.x + out * (outlet.y - super::roof_edges::OFF_WALL),
-        _ => Vec2::ZERO,
+        }) => (
+            out.perp() * outlet.x + out * (outlet.y - super::roof_edges::OFF_WALL),
+            ONTO,
+        ),
+        _ => (Vec2::ZERO, INTO),
     };
     let moved = |p: Vec3| p + Vec3::new(shift.x, 0.0, shift.y);
-    let below: Vec<Vec3> = [moved(lift(foot + INTO))]
+    let below: Vec<Vec3> = [moved(lift(foot + into))]
         .into_iter()
         .chain(path[leads..].iter().copied().map(moved))
         .collect();

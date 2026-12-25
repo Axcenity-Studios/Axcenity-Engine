@@ -250,9 +250,14 @@ fn head_and_strap_models_stand_in_at_their_own_size() {
     let straps = named(&world, roof, "DownspoutStrap");
     assert!(!straps.is_empty());
     for (at, size) in &straps {
-        // At its own size (made real size round a downspout), its back on
-        // the wall's face (z -0.5 or 20.5 on this house).
-        assert!((*size - Vec3::new(0.5, 0.2, 0.3)).length() < 1e-3, "{size}");
+        // At its own size (made real size round a downspout), but reaching
+        // out to the pipe under this block head's outlet (its foot's
+        // middle, 0.3 out rather than 0.09: 0.21 farther), its back on the
+        // wall's face (z -0.5 or 20.5 on this house).
+        assert!(
+            (*size - Vec3::new(0.5, 0.2, 0.51)).length() < 1e-3,
+            "{size}"
+        );
         let back = if at.z < 10.0 {
             at.z + size.z / 2.0
         } else {
@@ -347,6 +352,22 @@ fn the_pipe_below_a_head_model_hangs_from_its_spigot() {
     for ((was, _), (now, back)) in plain.iter().zip(&model) {
         assert!((now - was - 0.11).abs() < 0.01, "{was} {now}");
         assert!(back.abs() < 0.03, "{back}");
+    }
+    // A strap model reaches out as much farther, round the pipe.
+    const STRAP: &str = "assets/models/gutters/PipeStrap.glb";
+    assets.insert(STRAP, block_model(Vec3::new(0.5, 0.2, 0.3)));
+    world
+        .set_property(roof, "DownspoutStrapModel", Value::String(STRAP.into()))
+        .unwrap();
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let straps = straps_reach(&world, roof);
+    assert!(!straps.is_empty());
+    for (front, back) in straps {
+        assert!(
+            (front - 0.41).abs() < 0.01 && back.abs() < 0.03,
+            "{front} {back}"
+        );
     }
 }
 
