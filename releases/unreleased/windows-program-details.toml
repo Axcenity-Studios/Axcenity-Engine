@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "build"
+title = "Windows programs show their product name and version in Properties"
+details = "The editor, player, server and updater programs in a Windows release now carry Axcenity Engine's product name, the release version and a description (Properties > Details), written by the new axcenity-exe-stamp release tool. Code signing needs them: the release workflow is ready to sign the Windows downloads through SignPath Foundation once the project is accepted, and until then releases stay unsigned. The setup wizard shows a short privacy note, and PRIVACY.md, installed beside the license, lists everything the programs send."
+features = ["build.installers"]

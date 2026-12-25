@@ -1,0 +1,15 @@
+[package]
+name = "axcenity-exe-stamp"
+description = "Writes product name, version and description into a Windows program's version resource, the details code signing checks (release tooling only)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+editpe.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true

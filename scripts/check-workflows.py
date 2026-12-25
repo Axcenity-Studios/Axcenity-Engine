@@ -38,7 +38,14 @@ NEEDS_ANY = re.compile(r"needs\.([\w-]+)")
 STEPS_OUT = re.compile(r"steps\.([\w-]+)\.outputs\.([\w-]+)")
 # The only jobs that may write contents or see the signing key.
 WRITERS = {"release.yml": {"draft"}}
-SIGNERS = {"release.yml": {"draft", "signing-check"}}
+SIGNERS = {"release.yml": {"draft", "signing-check", "sign-windows-programs"}}
+# Outputs actions write themselves (no `echo` in a run block to find).
+ACTION_OUTPUTS = {
+    "actions/upload-artifact": {"artifact-id", "artifact-url", "artifact-digest"},
+    "signpath/github-action-submit-signing-request": {
+        "signing-request-id", "signing-request-web-url", "signed-artifact-download-url",
+    },
+}
 
 
 def triggers(doc: dict) -> dict:
@@ -57,6 +64,8 @@ def step_outputs(job: dict) -> dict[str, set[str]]:
     for step in job.get("steps", []):
         if "id" in step:
             names = set(re.findall(r"echo \"([\w-]+)=", step.get("run", "")))
+            action = str(step.get("uses", "")).split("@")[0]
+            names |= ACTION_OUTPUTS.get(action, set())
             found[step["id"]] = names
     return found
 

@@ -104,7 +104,7 @@ The manifest is signed with [minisign](https://jedisct1.github.io/minisign/) (Ed
 
 Rotating the key means shipping the new public key in a release signed with the old one ([research/release-system/architecture.md](../research/release-system/architecture.md#9-security-and-integrity-d7)).
 
-Windows SmartScreen and macOS Gatekeeper still warn on first install: OS code signing and notarization need paid certificates and are deferred (known issue AX-0001).
+Windows SmartScreen and macOS Gatekeeper still warn on first install: OS code signing and notarization need certificates and are deferred (known issue AX-0001). Windows signing through SignPath Foundation is prepared in the workflow and waits for the project to be accepted: [code-signing.md](code-signing.md).
 
 ### Testing the release workflow
 
