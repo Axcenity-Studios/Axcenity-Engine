@@ -657,10 +657,17 @@ impl EditorApp {
                 transit::vehicles_needed(seconds, settings.every)
             };
             let minutes = (seconds / 60.0).round().max(1.0);
-            ui.label(tr_args(
-                "A round trip takes about {minutes} minutes, so {trains} trains run it.",
-                &[("minutes", &minutes), ("trains", &trains)],
-            ));
+            ui.label(if trains == 1 {
+                tr_args(
+                    "A round trip takes about {minutes} minutes, so one train runs it.",
+                    &[("minutes", &minutes)],
+                )
+            } else {
+                tr_args(
+                    "A round trip takes about {minutes} minutes, so {trains} trains run it.",
+                    &[("minutes", &minutes), ("trains", &trains)],
+                )
+            });
             if route.single_track {
                 ui.label(
                     egui::RichText::new(tr(
