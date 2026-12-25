@@ -230,6 +230,38 @@ fn a_road_with_two_lanes_each_way_gets_a_solid_double_centre_line() {
 }
 
 #[test]
+fn picking_another_kind_keeps_the_options_changed_unless_asked_not_to() {
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let road = super::road_panel::RoadOptions::of(PathPreset::Road);
+    let street = super::road_panel::RoadOptions::of(PathPreset::Street);
+    assert_ne!(road.lanes, 3);
+    app.road_options.lanes = 3;
+    app.road_options.wear = 0.9;
+    app.toggle_road_tool(PathPreset::Street);
+    let kept = app.road_options.clone();
+    assert_eq!(kept.kind, PathPreset::Street);
+    assert_eq!(
+        (kept.lanes, kept.wear),
+        (3, 0.9),
+        "what was changed is kept"
+    );
+    // What wasn't changed, and what makes a Street one, are the Street's.
+    assert_eq!(kept.sidewalk, street.sidewalk);
+    assert_eq!(kept.curbs, street.curbs);
+    assert_eq!(kept.surface, street.surface);
+    // Into a trail its own ground, not the road's asphalt.
+    app.toggle_road_tool(PathPreset::Trail);
+    let trail = super::road_panel::RoadOptions::of(PathPreset::Trail);
+    assert_eq!(app.road_options.surface, trail.surface);
+    assert_eq!(app.road_options.layer, trail.layer);
+    // Off: each kind starts with its own.
+    app.road_draw.keep_options = false;
+    app.toggle_road_tool(PathPreset::Street);
+    assert_eq!(app.road_options, street);
+}
+
+#[test]
 fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
     let (mut app, _terrain) = sloped_ground();
     assert!(!app.layout.is_open(Pane::Roads));
@@ -257,7 +289,9 @@ fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
     assert_eq!(property("Crosswalks"), Some(Value::Bool(false)));
     assert_eq!(property("Curbs"), Some(Value::Bool(true)));
     assert_eq!(app.history.undo_label(), Some("Draw Street"));
-    // Another kind starts from its own options.
+    // With Keep my options off, another kind starts from its own options
+    // (on, see `picking_another_kind_keeps_the_options_changed_unless_asked_not_to`).
+    app.road_draw.keep_options = false;
     app.toggle_road_tool(PathPreset::DirtRoad);
     assert_eq!(
         app.road_options,
