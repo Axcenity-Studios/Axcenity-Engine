@@ -396,9 +396,9 @@ one is picked) are baked by bake.py from Poly Haven's
 (https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K JPEG
 photo sets: the colour, OpenGL normal, roughness and ambient occlusion maps,
 some brought to a light colour to be tinted; the large porcelain tile,
-polished concrete, metals and glass drawn by the script, and the
-travertine's joints and the epoxy's flakes drawn over their photos. Licence
-of every set: CC0 1.0 Universal
+polished concrete, subway tile, metals and glass drawn by the script, and
+the travertine's joints and the epoxy's flakes drawn over their photos.
+Licence of every set: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - laminate_floor_02 by Dario Barresi, Charlotte Baglioni
   (https://polyhaven.com/a/laminate_floor_02): light_oak_planks_color.jpg,
@@ -463,6 +463,18 @@ of every set: CC0 1.0 Universal
 - Drawn by assets/architecture/bake.py (Axcenity Engine's own):
   frosted_glass_color.jpg, frosted_glass_normal.jpg,
   frosted_glass_rough_ao.jpg.
+- Marble021 by Lennart Demes (https://ambientcg.com/a/Marble021):
+  honed_quartz_color.jpg, honed_quartz_normal.jpg,
+  honed_quartz_rough_ao.jpg.
+- Marble016 by Lennart Demes (https://ambientcg.com/a/Marble016):
+  soapstone_color.jpg, soapstone_normal.jpg, soapstone_rough_ao.jpg.
+- Terrazzo005 by Lennart Demes (https://ambientcg.com/a/Terrazzo005):
+  terrazzo_color.jpg, terrazzo_normal.jpg, terrazzo_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer): butcher_block_color.jpg,
+  butcher_block_normal.jpg, butcher_block_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
 
 Wear decals
 -----------

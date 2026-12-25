@@ -53,6 +53,10 @@ PHOTOS = {
     "painted_satin_wood": ("polyhaven:white_maple_veneer", 1.0, 0.98, (0.80, 0.79, 0.76), 0.4, 0.0),
     "stained_oak": ("polyhaven:oak_veneer_01", 1.83, 0.6, None, 0.45, 0.0),
     "dark_walnut": ("polyhaven:american_walnut_veneer", 1.0, 0.6, (0.10, 0.052, 0.024), 0.4, 0.0),
+    # Counters & wet areas.
+    "honed_quartz": ("ambientcg:Marble021", 1.2, 0.8, None, 0.35, 0.0),
+    "soapstone": ("ambientcg:Marble016", 1.2, 0.6, None, 0.5, 0.0),
+    "terrazzo": ("ambientcg:Terrazzo005", 0.6, 0.9, None, 0.3, 0.0),
 }
 # Drawn here: name -> metres one copy covers.
 DRAWN = {
@@ -63,6 +67,8 @@ DRAWN = {
     "brushed_stainless": 0.5,
     "clear_glass": 1.0,
     "frosted_glass": 1.0,
+    "subway_tile": 0.6,
+    "butcher_block": 0.6,
 }
 
 
@@ -317,6 +323,11 @@ def photo(name: str, folder: Path, out: Path) -> None:
         ao = 0.85 + 0.15 * ao
         mean = color.reshape(-1, 3).mean(axis=0)
         color = mean + 0.12 * (color - mean)
+    if name == "soapstone":
+        # Soapstone is grey-green rather than black: lifted a little and
+        # cooled, its pale veins kept.
+        lum = color @ LUMA
+        color = (0.6 * lum + 0.012)[..., None] * np.array([0.95, 1.0, 0.98])
     if name in ("painted_satin_wood", "dark_walnut"):
         # Its grain runs across the photo: turned to run up like the rest.
         color, rough, ao = (np.rot90(m) for m in (color, rough, ao))
@@ -417,6 +428,98 @@ def glass(name: str, frosted: bool, out: Path) -> None:
     save(packed(rough, 0.45 if frosted else 0.03, np.ones((SIZE, SIZE), np.float32), 0.0), out / f"{name}_rough_ao.jpg")
 
 
+def subway_tile(out: Path) -> None:
+    """Glossy white 75 x 150 mm wall tiles in running bond (each row moved
+    half a tile), a soft bevel round each, 2 mm pale grout, each tile its
+    own faint shade and a gentle wave in its glaze."""
+    rng = np.random.default_rng(31)
+    across, rows = 4, 8
+    px_m = SIZE / DRAWN["subway_tile"]
+    y = (np.arange(SIZE, dtype=np.float32) + 0.5)[:, None] * rows / SIZE
+    x = (np.arange(SIZE, dtype=np.float32) + 0.5)[None, :] * across / SIZE
+    row = np.floor(y).astype(int) % rows
+    x = x + 0.5 * (row % 2)
+    col = np.floor(x).astype(int) % across
+    # Pixels to the nearest joint, up and across.
+    edge_y = np.abs(y - np.round(y)) * SIZE / rows
+    edge_x = np.abs(x - np.round(x)) * SIZE / across
+    edge = np.minimum(edge_y + 0 * x, edge_x + 0 * y)
+    joint, bevel = px_m * 0.002, px_m * 0.004
+    height = np.sin(np.clip((edge - joint / 2) / bevel, 0.0, 1.0) * np.pi / 2)
+    shades = rng.uniform(0.975, 1.02, (rows, across))
+    shade = shades[row, col]
+    wave = noise(rng, 90.0)
+    base = np.array([0.86, 0.86, 0.84], dtype=np.float32)
+    grout = np.array([0.62, 0.61, 0.58], dtype=np.float32)
+    tile = base * shade[..., None]
+    face = height[..., None]
+    color = tile * face + grout * (1 - face)
+    save(to_srgb(color), out / "subway_tile_color.jpg")
+    save(normals_of(height + 0.01 * wave, 3.0), out / "subway_tile_normal.jpg")
+    rough = np.where(height < 0.5, 0.85, 0.07 + 0.02 * wave)
+    save(packed(rough, 0.12, 0.6 + 0.4 * height, 0.0), out / "subway_tile_rough_ao.jpg")
+
+
+def butcher_block(folder: Path, out: Path) -> None:
+    """Oiled maple strips 35 to 45 mm wide glued edge to edge, their grain
+    up the map: each strip cut from its own part of Poly Haven's
+    white_maple_veneer, a little lighter or darker than the next, with a
+    fine glue line between them and an end joint at its own height, so the
+    joints are staggered."""
+    rng = np.random.default_rng(41)
+    sid = "white_maple_veneer"
+    # Its grain runs across the photo: turned to run up.
+    color = np.rot90(evened(read(find(folder, sid, "Color")), 0.6, (0.60, 0.38, 0.18)))
+    rough = np.rot90(read(find(folder, sid, "Roughness"), "L"))
+    n = np.rot90(read(find(folder, sid, "NormalGL"))) * 2 - 1
+    normal = (np.stack([-n[..., 1], n[..., 0], n[..., 2]], axis=-1) + 1) / 2
+    # The photo covers 1 m, a copy here 0.6 m: blown up to match.
+    big = int(round(SIZE / DRAWN["butcher_block"]))
+    grow = lambda m: np.asarray(
+        Image.fromarray(m.astype(np.float32)).resize((big, big), Image.BICUBIC)
+        if m.ndim == 2
+        else np.stack([np.asarray(Image.fromarray(m[..., k].astype(np.float32)).resize((big, big), Image.BICUBIC)) for k in range(3)], axis=-1),
+        dtype=np.float32,
+    )
+    color, rough, normal = grow(np.ascontiguousarray(color)), grow(np.ascontiguousarray(rough)), grow(np.ascontiguousarray(normal))
+    px_mm = SIZE / (DRAWN["butcher_block"] * 1000.0)
+    # Strip widths that fill the map exactly, so it repeats seamlessly.
+    widths = []
+    while sum(widths) < SIZE:
+        widths.append(int(round(rng.uniform(35.0, 45.0) * px_mm)))
+    widths[-1] -= sum(widths) - SIZE
+    if widths[-1] < 30 * px_mm:
+        last = widths.pop()
+        widths[-1] += last
+    out_color = np.zeros((SIZE, SIZE, 3), np.float32)
+    out_normal = np.zeros((SIZE, SIZE, 3), np.float32)
+    out_rough = np.zeros((SIZE, SIZE), np.float32)
+    height = np.ones((SIZE, SIZE), np.float32)
+    y = np.arange(SIZE)
+    x0 = 0
+    for w in widths:
+        joint = int(rng.integers(0, SIZE))
+        ox, oy = int(rng.integers(0, big - w)), int(rng.integers(0, big - SIZE))
+        rows = (y - joint) % SIZE + oy
+        cols = np.arange(w) + ox
+        tone = rng.uniform(0.86, 1.14) * np.array([1.0, 1.0, 1.0]) + rng.uniform(-0.03, 0.03) * np.array([1.0, 0.0, -1.0])
+        out_color[:, x0:x0 + w] = color[rows][:, cols] * tone
+        out_normal[:, x0:x0 + w] = normal[rows][:, cols]
+        out_rough[:, x0:x0 + w] = rough[rows][:, cols]
+        # A fine glue line down each edge, an end joint across it.
+        height[:, x0] = 0.0
+        height[joint, x0:x0 + w] = 0.0
+        x0 += w
+    height = np.minimum(height, np.roll(height, 1, axis=1))
+    line = 1.0 - (1.0 - height) * 0.35
+    out_color *= line[..., None]
+    groove = normals_of(broad(height, 2.0), 1.5)
+    save(to_srgb(out_color), out / "butcher_block_color.jpg")
+    save(combined(out_normal, groove), out / "butcher_block_normal.jpg")
+    ao = 0.75 + 0.25 * height
+    save(packed(out_rough, 0.45, ao, 0.0), out / "butcher_block_rough_ao.jpg")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if args[:1] == ["--fetch"]:
@@ -438,6 +541,10 @@ def main() -> None:
     glass("clear_glass", False, out)
     glass("frosted_glass", True, out)
     print("trim and doors")
+    subway_tile(out)
+    print("subway_tile")
+    butcher_block(folder, out)
+    print("butcher_block")
 
 
 if __name__ == "__main__":

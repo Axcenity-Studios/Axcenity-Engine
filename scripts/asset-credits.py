@@ -683,6 +683,11 @@ ARCHITECTURE_MAPS = {
     "brushed_stainless": None,
     "clear_glass": None,
     "frosted_glass": None,
+    "honed_quartz": ("ambientcg", "Marble021", "Lennart Demes"),
+    "soapstone": ("ambientcg", "Marble016", "Lennart Demes"),
+    "terrazzo": ("ambientcg", "Terrazzo005", "Lennart Demes"),
+    "butcher_block": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
+    "subway_tile": None,
 }
 
 
@@ -695,7 +700,7 @@ def architecture(credited: set[str], problems: Problems) -> list[str]:
             "(https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K "
             "JPEG photo sets: the colour, OpenGL normal, roughness and ambient "
             "occlusion maps, some brought to a light colour to be tinted; the "
-            "large porcelain tile, polished concrete, metals and glass drawn by the "
+            "large porcelain tile, polished concrete, subway tile, metals and glass drawn by the "
             "script, and "
             "the travertine's joints and the epoxy's flakes drawn over their "
             f"photos. Licence of every set: {CC0}."

@@ -31,6 +31,7 @@ const TILE_METRES: f32 = (8.0 * METRES_PER_UNIT) as f32;
 pub(crate) enum Shelf {
     Floors,
     Trim,
+    Counters,
 }
 
 impl Shelf {
@@ -38,6 +39,7 @@ impl Shelf {
         match self {
             Shelf::Floors => axcenity_locale::tr("Floors"),
             Shelf::Trim => axcenity_locale::tr("Trim & doors"),
+            Shelf::Counters => axcenity_locale::tr("Counters & wet areas"),
         }
     }
 }
@@ -82,7 +84,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 21] = library![
+pub(crate) static LIBRARY: [Entry; 26] = library![
     (
         Floors,
         "light_oak_planks",
@@ -232,6 +234,41 @@ pub(crate) static LIBRARY: [Entry; 21] = library![
         "Acid-etched glass: light comes through, but what's behind only shows as a faint shadow.",
         opacity 0.85
     ),
+    (
+        Counters,
+        "honed_quartz",
+        "Honed quartz",
+        1.2,
+        "White engineered quartz with faint grey veins, honed to a soft sheen."
+    ),
+    (
+        Counters,
+        "soapstone",
+        "Soapstone",
+        1.2,
+        "Dark grey-green soapstone with pale veins, smooth and matte, as on counters and sinks."
+    ),
+    (
+        Counters,
+        "terrazzo",
+        "Terrazzo",
+        0.6,
+        "Chips of marble set in pale cement and ground smooth. Tint it with the part's color."
+    ),
+    (
+        Counters,
+        "butcher_block",
+        "Butcher block",
+        0.6,
+        "Oiled maple strips glued edge to edge, for counters and islands."
+    ),
+    (
+        Counters,
+        "subway_tile",
+        "Subway tile",
+        0.6,
+        "Glossy white 75 by 150 mm wall tiles in running bond, for backsplashes and showers."
+    ),
 ];
 
 /// The material whose maps are `stem`.
@@ -254,15 +291,15 @@ impl Entry {
     /// part it's put on is turned to run it along its length
     /// ([`turn_grain`]).
     pub(crate) fn runs_along(&self) -> bool {
-        self.shelf == Shelf::Trim
-            && matches!(
-                self.stem,
-                "painted_satin_wood"
-                    | "stained_oak"
-                    | "dark_walnut"
-                    | "brushed_brass"
-                    | "brushed_stainless"
-            )
+        matches!(
+            self.stem,
+            "painted_satin_wood"
+                | "stained_oak"
+                | "dark_walnut"
+                | "brushed_brass"
+                | "brushed_stainless"
+                | "butcher_block"
+        )
     }
 
     /// How often its maps repeat over a part's `TileSize`.
@@ -447,6 +484,7 @@ mod tests {
             assert!(metal || blue < 20, "{}: {blue}", entry.stem);
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
+        assert_eq!(on(Shelf::Counters).count(), 5);
     }
 
     #[test]
@@ -475,6 +513,13 @@ mod tests {
         turn_grain(&mut world, door, &oak);
         turn_grain(&mut world, baseboard, &oak);
         turn_grain(&mut world, turned, &oak);
+        // A butcher block top runs its strips along the counter.
+        let counter = part(&mut world, Vector3::new(8.0, 0.12, 1.8));
+        turn_grain(
+            &mut world,
+            counter,
+            &entry("butcher_block").unwrap().material_file(),
+        );
         // Not a material with a grain: its turn is the user's.
         turn_grain(
             &mut world,
@@ -491,6 +536,7 @@ mod tests {
         assert_eq!(turn(door), Some(0.0));
         assert_eq!(turn(baseboard), Some(90.0));
         assert_eq!(turn(turned), Some(30.0));
+        assert_eq!(turn(counter), Some(90.0));
         assert_eq!(turn(tile), Some(45.0));
     }
 
