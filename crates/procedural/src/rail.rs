@@ -27,6 +27,7 @@ use crate::roads::{Piece, cut, flat, kept};
 mod buffers;
 pub mod cant;
 pub mod platforms;
+pub mod stock;
 
 pub use cant::{LINE_SPEED, tightest_bend, tightest_radius};
 pub use platforms::{Canopy, PLATFORM_LENGTH, Platforms, SHORTEST_PLATFORM};
