@@ -151,7 +151,9 @@ LIMBUS_HUE = np.array([0.5, 0.3, 0.2])
 #: from `SHADE_FROM` of its radius above its middle (Paul's white above
 #: the iris is 0.59 as light as below it, ours was 0.72). Version 5: 0.5
 #: (0.42): under the engine's top light the whites read grey.
-WHITE_LIGHT = 0.5
+#: 0.7 since the evening of 2026-12-25 (0.5): beside Paul's photographs the
+#: whites by the iris read 0.57 of the cheek's light, his 0.65 to 0.79; now 0.66.
+WHITE_LIGHT = 0.7
 WHITE_NEAR, WHITE_FAR = np.array([0.95, 0.78, 0.7]), np.array([0.95, 0.55, 0.48])
 WHITE_FROM, WHITE_TO = 1.1, 2.0
 LID_SHADE, SHADE_FROM = 0.4, 0.05

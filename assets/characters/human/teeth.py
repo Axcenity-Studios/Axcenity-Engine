@@ -112,7 +112,15 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: Paul's ivory) read yellow and dull beside the teeth of the Excited and
 #: Laughing he locked (the coordinator, 2026-12-24): `mouth.py`'s own warm
 #: ivory is kept.
-ENAMEL_TINT = np.array([0.95, 0.93, 0.89]) * 0.94
+#: 0.98, 0.97, 0.94 since the evening of 2026-12-25 (0.95, 0.93, 0.89 times
+#: 0.94): beside Paul's photographs the teeth read a little yellow and flat.
+ENAMEL_TINT = np.array([0.98, 0.97, 0.94])
+#: The biting edge's see-through look: within `CLEAR_EDGE` of each tooth's
+#: edge (metres) its colour goes toward `CLEAR_TINT` times itself, as the
+#: enamel there lets the mouth's dark and the sky's blue through (the
+#: coordinator beside Paul's photographs, 2026-12-25).
+CLEAR_EDGE = 0.0012
+CLEAR_TINT = np.array([0.86, 0.9, 0.96])
 #: The teeth further back darker: their share of light kept from
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
@@ -167,9 +175,17 @@ NARROWER = 0.72
 #: Each tooth's width kept (more than its place's share, so neighbours
 #: close up: at 0.86 the gaps between them showed as dark lines).
 WIDTH_KEPT = 0.76
-#: The two middle upper teeth's (they stood out as wide flat blocks at
-#: 0.76 before they were shortened; at 0.68, shortened, tall and narrow).
-MIDDLE_WIDTH_KEPT = 0.74
+#: The two middle upper teeth's, widened about their inner sides, and the
+#: two beside them narrowed about their outer sides by as much, out to
+#: `LATERAL_TO` from the middle (where they stood before being drawn in
+#: along the arch). In every one of Paul's photographs the
+#: middle two are the widest, nearly as wide as the crown shows tall (the
+#: coordinator, 2026-12-25: "a bit long like rabbit teeth", Paul); ours
+#: showed 7.2 mm wide by 10 mm below the gum, as narrow as their
+#: neighbours. At 0.76 before the crowns were shortened they had read as
+#: wide flat blocks.
+MIDDLE_WIDTH_KEPT = 0.86
+LATERAL_TO = 0.0135
 #: The side upper teeth's, reached over `SIDE_NARROWER_FROM` to twice
 #: that out from the middle (they read as one even band, where Paul's
 #: get narrower toward the corners).
@@ -278,6 +294,7 @@ def narrower(model, teeth, moved, lower):
             # The arch: from the middle line through the teeth's middles.
             path = np.vstack([[0.0, centres[0, 1] + 0.0005], centres])
             along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+            grown = 0.0
             for k, p in enumerate(ids):
                 s = along[k + 1] * NARROWER
                 j = np.clip(np.searchsorted(along, s) - 1, 0, len(along) - 2)
@@ -297,10 +314,18 @@ def narrower(model, teeth, moved, lower):
                     far = smooth((abs(centres[k, 0]) - SIDE_NARROWER_FROM) / SIDE_NARROWER_FROM)
                     kept = kept + (SIDE_WIDTH_KEPT - kept) * far
                 if in_set is not lower and abs(centres[k, 0]) < MIDDLE_HALF:
-                    # Narrowed about its inner side, so no gap opens
+                    # Widened about its inner side, so no gap opens
                     # between the two middle teeth.
                     inward = (kept - MIDDLE_WIDTH_KEPT) * np.abs(across).max()
                     kept = MIDDLE_WIDTH_KEPT
+                    grown = -2.0 * inward
+                elif in_set is not lower and abs(centres[k, 0]) < LATERAL_TO:
+                    # Narrowed about its outer side by as much as the
+                    # middle tooth beside it grew, so the two don't cross.
+                    half = np.abs(across).max()
+                    narrowed = max(kept - grown / (2.0 * half), 0.3)
+                    inward = -(kept - narrowed) * half
+                    kept = narrowed
                 xz = xz - (1.0 - kept) * across[:, None] * direction
                 xz = xz @ np.array([[c, s_], [-s_, c]])
                 moved[np.nonzero(at)[0], 0] = target[0] + xz[:, 0] - side * inward
@@ -525,8 +550,20 @@ def back_light(model, size=512):
     triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
     # Each corner's distance out from the middle and its share carried by
     # the jaw (the lower teeth).
-    values = np.stack([np.abs(points[:, 0]), jaw_share(model, "Teeth"), tooth_sides(points, triangles)], axis=1)
-    out = np.full((size, size, 3), -1.0)
+    jaw = jaw_share(model, "Teeth")
+    # How far each corner is from its own tooth's biting edge (the gums,
+    # the largest piece, far from any).
+    piece = teeth_of(model, points)
+    gums = np.bincount(piece).argmax()
+    from_edge = np.ones(len(points))
+    for tooth in np.unique(piece):
+        at = piece == tooth
+        if tooth == gums:
+            continue
+        y = points[at, 1]
+        from_edge[at] = np.where(jaw[at] > 0.5, y.max() - y, y - y.min())
+    values = np.stack([np.abs(points[:, 0]), jaw, tooth_sides(points, triangles), from_edge], axis=1)
+    out = np.full((size, size, 4), -1.0)
     for a, b, c in triangles:
         ua, ub, uc = uvs[a], uvs[b], uvs[c]
         x0, y0 = np.floor(np.minimum(np.minimum(ua, ub), uc)).astype(int)
@@ -562,7 +599,8 @@ def back_light(model, size=512):
     lower_back = 1.0 - (1.0 - LOWER_BACK_DARKEST) * smooth((out[..., 0] - LOWER_BACK_FROM) / BACK_OVER)
     back = back + (lower_back - back) * jaw
     sides = 1.0 - (1.0 - GAP_DARKEST) * smooth((out[..., 2] - GAP_FROM) / (1.0 - GAP_FROM))
-    return back * sides * (1.0 - (1.0 - LOWER_LIGHT) * jaw)
+    clear = 1.0 - smooth(out[..., 3] / CLEAR_EDGE)
+    return back * sides * (1.0 - (1.0 - LOWER_LIGHT) * jaw), clear
 
 
 def tooth_sides(points, triangles):
@@ -659,14 +697,17 @@ def main():
     rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
     rgb = without_spots(rgb)
     rgb = rgb / np.maximum(light_kept(mouth_depth, (rgb.shape[1], rgb.shape[0])), 0.3)
-    kept = back_light(model)
-    kept = np.asarray(Image.fromarray(np.clip(kept * 255, 0, 255).astype(np.uint8)).resize(
-        (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0
+    kept, clear = back_light(model)
+    kept, clear = (np.asarray(Image.fromarray(np.clip(v * 255, 0, 255).astype(np.uint8)).resize(
+        (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0 for v in (kept, clear))
     value = rgb.max(axis=2)
     saturation = (value - rgb.min(axis=2)) / np.maximum(value, 1.0)
     gum = np.asarray(Image.fromarray(((saturation >= 0.35) * 255).astype(np.uint8)).filter(
         ImageFilter.GaussianBlur(4)), dtype=np.float32)[..., None] / 255.0
     rgb = rgb * (kept + (1.0 - kept) * (1.0 - GUM_SHARE) * gum)
+    # The biting edges a little see-through: cooler and greyer (no light
+    # passes through in the engine's shading, so it is painted).
+    rgb = rgb * (1.0 + (CLEAR_TINT - 1.0) * clear * (1.0 - gum))
     out = io.BytesIO()
     Image.fromarray(np.clip(rgb * ENAMEL_TINT + 0.5, 0, 255).astype(np.uint8)).save(out, "JPEG", quality=92)
     writer = Writer(model)
