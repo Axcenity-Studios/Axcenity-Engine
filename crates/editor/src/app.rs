@@ -123,6 +123,7 @@ mod probe_fill;
 mod probes;
 mod project_materials;
 mod project_upgrade;
+mod point_keys;
 mod road_ground;
 mod road_reshape;
 mod road_segments;
@@ -624,6 +625,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// A road point being dragged, held as one step with its ground.
     road_drag: Option<road_ground::RoadDrag>,
+    /// Selected Spline points being moved by the arrow keys, until the
+    /// keys stop (`app/point_keys.rs`).
+    point_nudge: Option<point_keys::PointNudge>,
     /// The selected stretches of the Spline being edited, by their start
     /// points (`road_segments.rs`).
     spline_segments: Vec<InstanceId>,
@@ -1611,6 +1615,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             road_drag: None,
+            point_nudge: None,
             spline_segments: Vec::new(),
             pull_tool: None,
             shaping: None,
@@ -3381,6 +3386,8 @@ mod intersections_tests;
 mod road_ground_tests;
 #[cfg(test)]
 mod road_segments_tests;
+#[cfg(test)]
+mod point_keys_tests;
 #[cfg(test)]
 mod road_structures_project_tests;
 #[cfg(test)]
