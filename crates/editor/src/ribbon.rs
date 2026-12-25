@@ -338,6 +338,54 @@ pub fn picture_button(
     .inner
 }
 
+/// A choice in a tool panel's row: a picture of what it does, then its
+/// name as a selectable label, lit when `selected`. A click on either
+/// picks it.
+pub fn picture_choice(
+    ui: &mut egui::Ui,
+    selected: bool,
+    label: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect),
+) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let (rect, picture) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::click());
+        if ui.is_rect_visible(rect) {
+            draw(&ui.painter_at(rect.expand(1.0)), rect);
+        }
+        let name = ui.selectable_label(selected, label);
+        let mut response = picture | name;
+        if response.clicked() {
+            response.mark_changed();
+        }
+        response
+    })
+    .inner
+}
+
+/// A tool panel's heading: the tool's ribbon picture, then its name in
+/// the heading type, then `note` faintly beside it.
+pub fn picture_heading(
+    ui: &mut egui::Ui,
+    title: &str,
+    note: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect),
+) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::hover());
+        if ui.is_rect_visible(rect) {
+            draw(&ui.painter_at(rect.expand(1.0)), rect);
+        }
+        ui.label(
+            egui::RichText::new(title)
+                .family(theme::heading_family())
+                .color(theme::palette(ui.ctx()).text_strong),
+        );
+        ui.weak(note);
+    });
+}
+
 /// A small button with a coloured icon and its name beside it, for the
 /// Play, Run and Stop pinned at the right of the ribbon's tab row. Greyed
 /// out by `ui.add_enabled` like [`RibbonButton`].

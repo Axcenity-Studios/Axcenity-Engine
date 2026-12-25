@@ -100,9 +100,7 @@ pub enum Tool {
     Transform,
     Paint,
     Material,
-    Anchor,
     Lighting,
-    Emission,
     /// Places copies of a part at an angle, like Archimedes (`angular.rs`).
     Angular,
 }
@@ -118,16 +116,9 @@ impl Tool {
     ];
 
     /// Paint through Angular: the tools on the Shape tab.
-    pub const BUILD: [Tool; 6] = [
-        Tool::Paint,
-        Tool::Material,
-        Tool::Anchor,
-        Tool::Lighting,
-        Tool::Emission,
-        Tool::Angular,
-    ];
+    pub const BUILD: [Tool; 4] = [Tool::Paint, Tool::Material, Tool::Lighting, Tool::Angular];
 
-    pub const ALL: [Tool; 11] = [
+    pub const ALL: [Tool; 9] = [
         Tool::Select,
         Tool::Move,
         Tool::Scale,
@@ -135,9 +126,7 @@ impl Tool {
         Tool::Transform,
         Tool::Paint,
         Tool::Material,
-        Tool::Anchor,
         Tool::Lighting,
-        Tool::Emission,
         Tool::Angular,
     ];
 
@@ -150,9 +139,7 @@ impl Tool {
             Tool::Transform => tr("Transform"),
             Tool::Paint => tr("Paint"),
             Tool::Material => tr("Material"),
-            Tool::Anchor => tr("Anchor"),
             Tool::Lighting => tr("Lighting"),
-            Tool::Emission => tr("Emission"),
             Tool::Angular => tr("Angular"),
         }
     }
