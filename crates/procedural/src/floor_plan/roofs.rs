@@ -190,14 +190,14 @@ pub struct Roof {
     /// The outline it covers, drawn by hand (`Outline`; anticlockwise, as
     /// the plan's outlines are); empty for the walls' or its rooms'.
     pub outline: Vec<Vec2>,
-    // Roof handles:
-    /// The edges chosen as gable ends, by a point on each (`GableEnds`);
-    /// none for the short ends, worked out ([`gable_ends`]).
-    pub gable_points: Option<Vec<Vec2>>,
     // Downspout heads and straps:
     /// What its downspouts have at the top of their run down the wall and
     /// what holds them to it (`hoppers.rs`).
     pub downspouts: super::hoppers::Fittings,
+    // Roof handles:
+    /// The edges chosen as gable ends, by a point on each (`GableEnds`);
+    /// none for the short ends, worked out ([`gable_ends`]).
+    pub gable_points: Option<Vec<Vec2>>,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
