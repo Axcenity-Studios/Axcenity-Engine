@@ -134,6 +134,7 @@ fn new_roof(plan: &Plan, id: InstanceId, shape: RoofShape) -> Roof {
         belly_band: true,
         trim: Default::default(),
         gutter_layout: roof_edges::GutterLayout::Automatic,
+        downspouts: Default::default(),
         outline: Vec::new(),
     });
     // From or to a mansard, its default pitch swaps.

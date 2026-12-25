@@ -37,8 +37,10 @@ use crate::paths::{
     CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, Railing, SURFACE_RISE, Surface, road_line,
     road_line_held,
 };
+use crate::rail;
 use crate::road_props;
 use crate::sketch::material_look;
+use crate::storm_drains;
 use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
@@ -147,6 +149,12 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
         0.0
     };
     let mut out = Vec::new();
+    if path.surface == Surface::Track {
+        // A railway's ballast bed; its ties and rails are laid on it
+        // ([`rail::lay`]).
+        out.push(("Surface", rail::bed(path), false));
+        return out;
+    }
     if path.surface != Surface::None && half - gutter > 0.0 {
         let edge = half - gutter;
         // Boards stand on it, so it shows only between them.
@@ -214,7 +222,7 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
 /// of the road's line), whether it's dashed, its colour and whether it's
 /// an edge line.
 pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool)> {
-    if path.surface == Surface::None {
+    if matches!(path.surface, Surface::None | Surface::Track) {
         return Vec::new();
     }
     let half = f64::from(path.width) / 2.0;
@@ -320,7 +328,7 @@ fn verge_box(outline: &[DVec2]) -> (f64, f64, f64) {
 /// gutter), `lanes_each_way` a side; and how wide each lane is. None for a
 /// path with no surface.
 pub(crate) fn lane_middles(path: &PathSettings) -> (Vec<f32>, f32) {
-    if path.surface == Surface::None {
+    if matches!(path.surface, Surface::None | Surface::Track) {
         return (Vec::new(), 0.0);
     }
     let half = f64::from(path.width) / 2.0;
@@ -505,6 +513,7 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         ("Surface" | "Corners" | "CrossingFill", Surface::Planks) => {
             (Material::Wood, UNDER_BOARDS, String::new())
         }
+        ("Surface" | "Corners" | "CrossingFill", Surface::Track) => rail::bed_look(path),
         ("Surface" | "Corners" | "CrossingFill", _) => (Material::Concrete, CONCRETE, variant),
         ("Curbs", _) => (
             Material::Concrete,
@@ -720,6 +729,9 @@ pub(crate) fn plank_noise(seed: u64) -> f64 {
 ///
 /// The street trees its planting strips hold go into `trees`, kept clear
 /// of the street lights at `lights` (along the line, right side first).
+/// Its curbs (right, then left) are left out over `drains`, where storm
+/// drains take their place ([`storm_drains::spans`]).
+#[allow(clippy::too_many_arguments)]
 fn pieces(
     path: &PathSettings,
     line: &[DVec3],
@@ -727,6 +739,7 @@ fn pieces(
     cuts: &Cuts,
     meetings: &[Meeting],
     lights: &[Vec<f64>; 2],
+    drains: &[Vec<(f64, f64)>; 2],
     trees: &mut Vec<TreeSpot>,
 ) -> Result<Vec<Piece>, String> {
     // Cut anywhere, a ring is laid as a line from its first point round
@@ -843,7 +856,13 @@ fn pieces(
             }
             continue;
         }
-        for run in runs(&[&cuts.kerb[side]]) {
+        let curb = name == "Curbs" && !closed;
+        let out: Vec<&[(f64, f64)]> = if curb {
+            vec![&cuts.kerb[side], &drains[side]]
+        } else {
+            vec![&cuts.kerb[side]]
+        };
+        for run in runs(&out) {
             if name == "Sidewalks" {
                 let tones = streetscape::slabs(&outline, &run, closed, &how(flip), None)?;
                 put_slabs(&mut pieces, path, tones);
@@ -856,6 +875,9 @@ fn pieces(
     if path.surface == Surface::Planks {
         boards(path, &open, length, &cuts.surface, &mut pieces)?;
         railings(path, &open, length, &cuts.surface, &mut pieces)?;
+    }
+    if path.surface == Surface::Track {
+        rail::lay(path, &open, length, closed, &cuts.surface, &mut pieces)?;
     }
     // Paint: one piece per colour, each line (or dash) its own sweep.
     let top = f64::from(SURFACE_RISE);
@@ -1607,7 +1629,7 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
     let Some(path) = world.get(id).and_then(PathSettings::of) else {
         return Vec::new();
     };
-    if path.surface == Surface::None {
+    if matches!(path.surface, Surface::None | Surface::Track) {
         return Vec::new();
     }
     let Some((line, _)) = road_line_held(world, id, SPACING) else {
@@ -1766,7 +1788,21 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         )
     });
     let mut trees = Vec::new();
-    let made = pieces(&path, &line, closed, &cuts, &meetings, &lights, &mut trees).and_then(
+    // Storm drains, where the curbs make way for them. A ring cut by no
+    // road is laid closed and has none.
+    let drains = storm_drains::places(&path, &open, closed && cuts.is_empty(), &cuts, &held);
+    let drain_spans = storm_drains::spans(&drains);
+    let made = pieces(
+        &path,
+        &line,
+        closed,
+        &cuts,
+        &meetings,
+        &lights,
+        &drain_spans,
+        &mut trees,
+    )
+    .and_then(
         |mut pieces| {
             pieces.extend(strip);
             if let Some(props) = &props {
@@ -1782,6 +1818,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 round.push(first);
             }
             pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
+            pieces.extend(storm_drains::pieces(&path, &open, &drains));
             if path.surface != Surface::None {
                 for core in &cuts.laid.cores {
                     let roads: Vec<CoreRoad> = core
@@ -1819,7 +1856,9 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
     };
     let (mut results, mut models) = (Vec::new(), Vec::new());
-    let marks = (path.surface != Surface::Planks).then(|| LineIndex::new(&line));
+    // Water runs off boards and drains through ballast.
+    let marks = !matches!(path.surface, Surface::Planks | Surface::Track);
+    let marks = marks.then(|| LineIndex::new(&line));
     let bigger = (!meetings.is_empty()).then(|| Bend::new(world, id, &line, &meetings));
     let crown = Crown::of(&path, &line, &cuts.under);
     let all = pieces
@@ -1834,6 +1873,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         look.wire_radius = crate::street_kit::wires::radius_of(piece.name);
         // A milepost's faces show their plates' picture.
         road_props::dress(piece.name, &mut look);
+        // Rust is matte; a wheel-polished rail top isn't.
+        rail::dress(piece.name, path.rail_rust, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;
@@ -2175,13 +2216,19 @@ impl<'a> Crown<'a> {
     ];
 
     /// The rest that lies on the surface and rises with it: manhole
-    /// covers, and a median barrier on the flat top (the same pieces at
+    /// covers, storm drain grates (where they reach into the lane), and a
+    /// median barrier on the flat top (the same pieces at
     /// the road's edges stand past it, where nothing rises).
-    const ON_SURFACE: [&'static str; 10] = [
+    const ON_SURFACE: [&'static str; 15] = [
         "Surface",
         "Manholes",
         "ManholeTops",
         "ManholeSeams",
+        "StormDrains",
+        "StormDrainTops",
+        "StormDrainThroats",
+        "StormDrainJoints",
+        "StormDrainDirt",
         "MedianBarrier",
         "ConcreteBarrierHoles",
         "ConcreteBarrierJoints",
@@ -2192,7 +2239,11 @@ impl<'a> Crown<'a> {
 
     /// The crown of `path` laid along `line`, or `None` without one.
     fn of(path: &PathSettings, line: &'a [DVec3], under: &'a [Paved]) -> Option<Self> {
-        if path.surface == Surface::None || path.surface == Surface::Planks || path.camber <= 0.0 {
+        if matches!(
+            path.surface,
+            Surface::None | Surface::Planks | Surface::Track
+        ) || path.camber <= 0.0
+        {
             return None;
         }
         let half = f64::from(path.width) / 2.0;
@@ -3053,7 +3104,7 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
         }
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
-        Surface::Concrete | Surface::Cobblestone | Surface::Planks => {}
+        Surface::Concrete | Surface::Cobblestone | Surface::Planks | Surface::Track => {}
         Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
             placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
         }

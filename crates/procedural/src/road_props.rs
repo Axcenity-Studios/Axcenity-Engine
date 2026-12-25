@@ -43,7 +43,10 @@ pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PL
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
-pub use steel::{DULL_GALVANIZED_MATERIAL, GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
+pub use steel::{
+    CAST_IRON_MATERIAL, DULL_GALVANIZED_MATERIAL, GALVANIZED_MATERIAL, GRIMY_CAST_IRON_MATERIAL,
+    WEATHERED_MATERIAL, WORN_CAST_IRON_MATERIAL,
+};
 
 /// Units a prop's foot reaches below the ground it stands on, so it shows
 /// no gap where the ground beside the road isn't quite level.
