@@ -995,6 +995,9 @@ impl Animators {
                         }
                     }
                 }
+                // Its own corrective shapes (the default shirt's back pulled
+                // taut as the chest bends), which its leader hasn't got.
+                crate::correctives::drive_own(&model, &own, &follows, &mut made);
                 if let Some(live) = &live {
                     live.dress(&mut made);
                 }

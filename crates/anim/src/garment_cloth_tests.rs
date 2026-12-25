@@ -375,7 +375,10 @@ fn worn_on_body(
     let garment = assets.model_blocking(path).expect("the garment loads");
     let body = assets.model_blocking(BODY).expect("the body loads");
     let garment_rig = garment.rig.clone().expect("a skeleton");
-    let posed = garment.pose(&pose(&garment_rig)).expect("posed");
+    let garment_pose = pose(&garment_rig);
+    let mut posed = garment.pose(&garment_pose).expect("posed");
+    // Its own corrective shapes, as the Animator leans a worn garment on them.
+    crate::correctives::drive_own(&garment, &garment_rig, &garment_pose, &mut posed);
     let body_rig = body.rig.clone().expect("a skeleton");
     let body_pose = pose(&body_rig);
     let places: Vec<Vec3> = body_rig
@@ -904,5 +907,139 @@ fn cloth_turned_inside_out_is_smoothed_flat() {
                 "{take} at {time} s: {smoothed} sides folded over, {tangled} before"
             );
         }
+    }
+}
+
+/// The default shirt's back is pulled taut, its folds flattened, as the
+/// chest bends forward (`back_bent.py`'s `Corrective_Back_Bent`): in a
+/// landing its modelled folds stayed, and one showed as a diagonal crease
+/// from the right shoulder blade (Paul, 2026-12-25). Tied to the skin as it
+/// is near the viewer, the cloth takes the shape too: the ties move by it,
+/// before the pull taut, and read the stretch without it.
+#[test]
+fn a_bent_back_pulls_the_shirts_folds_flat() {
+    let assets = assets();
+    let idle = worn_on_body(&assets, SHIRT, &|rig| take_pose("Idle", 0.0, rig));
+    let sim = crate::garment_cloth::Sim::new(&idle).expect("simulated");
+    let shirt = assets.model_blocking(SHIRT).expect("the shirt loads");
+    let shape = shirt
+        .morph_targets
+        .iter()
+        .position(|target| target.name == "Corrective_Back_Bent")
+        .expect("the shirt's own shape");
+    assert_eq!(
+        idle.posed.morph_weights()[shape],
+        0.0,
+        "standing, it isn't on"
+    );
+    // Each particle's neighbours.
+    let particle_of = sim.particle_of();
+    let count = particle_of.iter().max().map_or(0, |&p| p as usize + 1);
+    let mut around = vec![Vec::new(); count];
+    let mut first = 0;
+    for primitive in &shirt.primitives {
+        for triangle in primitive.indices.chunks_exact(3) {
+            for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                let pa = particle_of[first + triangle[a] as usize] as usize;
+                let pb = particle_of[first + triangle[b] as usize] as usize;
+                if pa != pb && !around[pa].contains(&pb) {
+                    around[pa].push(pb);
+                    around[pb].push(pa);
+                }
+            }
+        }
+        first += primitive.positions.len();
+    }
+    let back = upper_back(&sim.skinned(&idle));
+    // Each particle's normal as the triangles round it face at `points`.
+    let faces = |points: &[Vec3]| {
+        let mut normals = vec![Vec3::ZERO; count];
+        let mut first = 0;
+        for primitive in &shirt.primitives {
+            for triangle in primitive.indices.chunks_exact(3) {
+                let [a, b, c] =
+                    [0, 1, 2].map(|k| particle_of[first + triangle[k] as usize] as usize);
+                let face = (points[b] - points[a]).cross(points[c] - points[a]);
+                for k in [a, b, c] {
+                    normals[k] += face;
+                }
+            }
+            first += primitive.positions.len();
+        }
+        normals
+            .iter()
+            .map(|n| n.normalize_or_zero())
+            .collect::<Vec<_>>()
+    };
+    // How far the back's normals, as the scene draws them, turn from their
+    // neighbours', in degrees: how sharply its folds catch the light. The
+    // scene draws each corner with the normal skinning gives it (the
+    // shirt's own, with its shapes'), turned as far as the cloth round it
+    // turned from where skinning put it (`scene` `garment_cloth::mesh`).
+    let folds = |worn: &crate::garment_cloth::Worn, targets: &[Vec3]| {
+        let mut own = vec![Vec3::ZERO; count];
+        let turn = glam::Mat3::from_mat4(worn.place).inverse().transpose();
+        let mut first = 0;
+        for (index, primitive) in shirt.primitives.iter().enumerate() {
+            let posed = worn.posed.primitive(&worn.model, index, 0);
+            for (corner, normal) in posed.normals.iter().enumerate() {
+                let particle = particle_of[first + corner] as usize;
+                own[particle] = turn * Vec3::from_array(*normal);
+            }
+            first += primitive.positions.len();
+        }
+        let (skinned, simulated) = (faces(&sim.skinned(worn)), faces(targets));
+        let drawn: Vec<Vec3> = (0..count)
+            .map(|i| {
+                glam::Quat::from_rotation_arc(skinned[i], simulated[i]) * own[i].normalize_or_zero()
+            })
+            .collect();
+        // At the scale of a fold, not of a corner: the normals averaged with
+        // their neighbours twice, against the same averaged twelve times.
+        let averaged = |normals: &[Vec3], rounds: usize| {
+            let mut out = normals.to_vec();
+            for _ in 0..rounds {
+                out = (0..count)
+                    .map(|i| {
+                        (out[i] + around[i].iter().map(|&j| out[j]).sum::<Vec3>())
+                            .normalize_or_zero()
+                    })
+                    .collect();
+            }
+            out
+        };
+        let (fold, cloth) = (averaged(&drawn, 2), averaged(&drawn, 12));
+        let turns: Vec<f32> = back
+            .iter()
+            .map(|&i| fold[i].angle_between(cloth[i]).to_degrees())
+            .collect();
+        turns.iter().sum::<f32>() / turns.len() as f32
+    };
+    let landing = worn_on_body(&assets, SHIRT, &|rig| take_pose("Land", 0.35, rig));
+    assert!(
+        landing.posed.morph_weights()[shape] > 0.95,
+        "in the landing it is on"
+    );
+    let mut plain = worn_on_body(&assets, SHIRT, &|rig| take_pose("Land", 0.35, rig));
+    let mut weights = plain.posed.morph_weights().to_vec();
+    weights[shape] = 0.0;
+    std::sync::Arc::make_mut(&mut plain.posed).set_morph_weights(&weights);
+    for tied in [false, true] {
+        let of = |worn| {
+            if tied {
+                sim.targets(worn)
+            } else {
+                sim.skinned(worn)
+            }
+        };
+        let what = if tied { "tied" } else { "skinned" };
+        let (with, without) = (folds(&landing, &of(&landing)), folds(&plain, &of(&plain)));
+        eprintln!(
+            "{what}: the back's corners turn {with:.2}° from their neighbours with the shape, {without:.2}° without"
+        );
+        assert!(
+            with < without * 0.9,
+            "{what}: {with}° with the shape, {without}° without"
+        );
     }
 }
