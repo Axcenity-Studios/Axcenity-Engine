@@ -44,6 +44,11 @@ const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
         "docs on hover in the script editor",
     ),
     (
+        "viewport/light_handles.rs",
+        1,
+        "the box a light handle's value is typed into, at the handle",
+    ),
+    (
         "viewport/legend.rs",
         1,
         "the view mode's legend in a corner",
