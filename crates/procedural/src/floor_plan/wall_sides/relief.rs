@@ -665,6 +665,7 @@ fn of_body(
             color,
             variant,
             transparency: 0.0,
+            cutout: None,
         })),
     })
 }

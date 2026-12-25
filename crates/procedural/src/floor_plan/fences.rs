@@ -28,10 +28,14 @@ use std::sync::Arc;
 
 use axcenity_mesh_edit::profile::Body;
 
+mod chain_link;
+
+pub(crate) use chain_link::picture as chain_link_picture;
+
 use super::openings::across_grain;
 use super::railings::beam;
 use super::*;
-use crate::building::Swept;
+use crate::building::{Cutout, Swept};
 
 /// Units in a millimetre (1 unit is 0.35 m).
 const MM: f32 = 1.0 / 350.0;
@@ -49,6 +53,8 @@ const TONES: u32 = 5;
 /// The steps a stepped bay's boards are lengthened in, down to the
 /// ground under them.
 const REACH: f32 = 25.0 * MM;
+/// How far a chain link fence's top rail's middle is under its height.
+const RAIL_DROP: f32 = 18.0 * MM;
 
 /// How a fence is built.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -69,15 +75,20 @@ pub enum Style {
     /// Ornamental aluminium: square pickets with spear tops through three
     /// rails, square posts with caps, black, 4 ft tall.
     Metal,
+    /// Galvanized chain link: 2 inch woven wire diamonds on round pipe
+    /// posts at most 10 ft apart, under a pipe top rail, a tension wire
+    /// along the foot, 4 ft tall.
+    ChainLink,
 }
 
 impl Style {
-    pub const ALL: [Style; 5] = [
+    pub const ALL: [Style; 6] = [
         Style::Picket,
         Style::Privacy,
         Style::Ranch,
         Style::SplitRail,
         Style::Metal,
+        Style::ChainLink,
     ];
 
     /// The style a property names (`PlanFenceStyle`), Picket if none.
@@ -99,6 +110,7 @@ impl Style {
             Style::Ranch => "Ranch",
             Style::SplitRail => "SplitRail",
             Style::Metal => "Metal",
+            Style::ChainLink => "ChainLink",
         }
     }
 
@@ -107,7 +119,7 @@ impl Style {
         MM * match self {
             Style::Picket | Style::SplitRail => 1067.0,
             Style::Privacy => 1829.0,
-            Style::Ranch | Style::Metal => 1219.0,
+            Style::Ranch | Style::Metal | Style::ChainLink => 1219.0,
         }
     }
 
@@ -115,19 +127,20 @@ impl Style {
     pub fn bay(self) -> f32 {
         MM * match self {
             Style::Picket | Style::Privacy | Style::Ranch => 2438.0,
-            Style::SplitRail => 3048.0,
+            Style::SplitRail | Style::ChainLink => 3048.0,
             Style::Metal => 1829.0,
         }
     }
 
     /// Its usual material and colour: white paint, cedar, weathered
-    /// wood or black metal.
+    /// wood, black metal or galvanized steel.
     pub fn finish(self) -> (Material, Color3) {
         match self {
             Style::Picket | Style::Ranch => (Material::Wood, Color3::new(0.93, 0.92, 0.88)),
             Style::Privacy => (Material::Wood, Color3::new(0.66, 0.47, 0.32)),
             Style::SplitRail => (Material::Wood, Color3::new(0.6, 0.56, 0.5)),
             Style::Metal => (Material::Metal, Color3::new(0.06, 0.06, 0.065)),
+            Style::ChainLink => (Material::Metal, Color3::new(0.66, 0.67, 0.66)),
         }
     }
 
@@ -137,6 +150,8 @@ impl Style {
             Style::Picket | Style::Privacy | Style::Ranch => 44.5,
             Style::SplitRail => 80.0,
             Style::Metal => 25.5,
+            // 1 7/8 inch pipe.
+            Style::ChainLink => 24.0,
         }
     }
 
@@ -146,6 +161,8 @@ impl Style {
             Style::Picket | Style::Privacy | Style::Ranch => 70.0,
             Style::SplitRail => 90.0,
             Style::Metal => 38.0,
+            // 2 3/8 inch pipe.
+            Style::ChainLink => 30.0,
         }
     }
 }
@@ -238,14 +255,14 @@ impl FenceLook {
     }
 
     /// The material and colour its pieces are drawn in: its own, except
-    /// that a Metal fence is metal (in its own colour if its material is
-    /// Metal, else black), and Picket and Ranch fences of plain Wood are
+    /// that a Metal or ChainLink fence is metal (in its own colour if its
+    /// material is Metal, else black or galvanized), and Picket and Ranch fences of plain Wood are
     /// painted: smooth paint in their colour, as the plan's trim is, with
     /// no grain showing through (a material file keeps its grain).
     fn finish(&self) -> (Material, Color3, Option<String>) {
         match self.style {
-            Style::Metal if self.material != Material::Metal => {
-                let (material, color) = Style::Metal.finish();
+            Style::Metal | Style::ChainLink if self.material != Material::Metal => {
+                let (material, color) = self.style.finish();
                 (material, color, None)
             }
             Style::Picket | Style::Ranch
@@ -581,6 +598,7 @@ impl<'a> Builder<'a> {
             color: shade(self.color, k, self.grain()),
             variant: self.variant.clone(),
             transparency: 0.0,
+            cutout: None,
         });
         self.shared.insert(key, swept.clone());
         swept
@@ -596,6 +614,8 @@ impl<'a> Builder<'a> {
                 Style::Ranch => 50.0,
                 Style::SplitRail => 0.0,
                 Style::Metal => 25.0,
+                // A cap over the top rail.
+                Style::ChainLink => 20.0,
             };
         h + above + if gate { 50.0 * MM } else { 0.0 }
     }
@@ -661,6 +681,28 @@ impl<'a> Builder<'a> {
         let k = tone_index(at, 7);
         let name = if gate { "GatePost" } else { "FencePost" };
         let (rough, metal) = (self.style == Style::SplitRail, self.style == Style::Metal);
+        if self.style == Style::ChainLink {
+            // A round pipe: a gate or end post's dome cap, a line post's
+            // loop cap that the top rail runs through.
+            let cap = half + 4.0 * MM;
+            let section = [
+                (half, 0.0),
+                (half, length - 45.0 * MM),
+                (cap, length - 45.0 * MM),
+                (cap, length - 12.0 * MM),
+                (cap * if gate { 0.55 } else { 0.85 }, length),
+            ];
+            let swept = self.solid(name, length * 1000.0 + half, k, || {
+                chain_link::round_stack(&section)
+            });
+            self.out.push(solid_block(
+                name,
+                &swept,
+                Vec3::new(at.x, foot, at.y),
+                turn(d),
+            ));
+            return;
+        }
         let section = if rough {
             // A split post: wider along the fence, where its rails go
             // through, with a sloped top shedding the rain.
@@ -847,7 +889,71 @@ impl<'a> Builder<'a> {
                 // 5/8 inch pickets 4 1/2 inches apart, through the rails.
                 self.metal_pickets(a, d, length, post, bases, 70.0 * MM, h);
             }
+            Style::ChainLink => {
+                // A 1 3/8 inch top rail through the posts' caps, the fabric
+                // on the posts' outside faces from it down to a tension
+                // wire near the ground.
+                let rail = h - RAIL_DROP;
+                let rotation =
+                    turn(d) * Quat::from_rotation_z(pitch) * Quat::from_rotation_y(FRAC_PI_2);
+                for (radius, y, z, k) in [
+                    (17.5 * MM, rail, 0.0, 0),
+                    (2.5 * MM, CLEAR + 40.0 * MM, post + 4.0 * MM, 1),
+                ] {
+                    let long = length.hypot(bases.1 - bases.0);
+                    let swept = self.solid("FencePipe", long + radius, k, || {
+                        chain_link::pipe(radius, long)
+                    });
+                    self.out.push(Block {
+                        name: "FenceRail",
+                        center: at(length / 2.0, y, z),
+                        rotation,
+                        size: size_of(&swept.body),
+                        look: Look::Swept(swept),
+                    });
+                }
+                let fabric = self.fabric(length, CLEAR, rail, bases.1 - bases.0);
+                self.out.push(Block {
+                    name: "ChainLink",
+                    center: {
+                        let size = size_of(&fabric.body);
+                        let low = CLEAR + (bases.1 - bases.0).min(0.0);
+                        at(length / 2.0, 0.0, post + 4.0 * MM) - Vec3::Y * (bases.1 - bases.0) / 2.0
+                            + Vec3::Y * (low + size.y / 2.0)
+                    },
+                    rotation: turn(d),
+                    size: size_of(&fabric.body),
+                    look: Look::Swept(fabric),
+                });
+            }
         }
+    }
+
+    /// A sheet of chain link `length` long from `bottom` to `top` over a
+    /// line rising `rise` along it (`chain_link::sheet`), one model for
+    /// each size.
+    fn fabric(&mut self, length: f32, bottom: f32, top: f32, rise: f32) -> Arc<Swept> {
+        let mm = |v: f32| (v / MM).round() as i32;
+        let key = (
+            "ChainLink",
+            mm(length) * 10_000 + mm(rise).clamp(-4999, 4999) + 5000,
+            mm(top - bottom) as u32,
+        );
+        if let Some(found) = self.shared.get(&key) {
+            return found.clone();
+        }
+        let swept = Arc::new(Swept {
+            body: chain_link::sheet(length, bottom, top, rise),
+            path: vec![Vec3::ZERO, Vec3::X],
+            closed: false,
+            material: self.material,
+            color: self.color,
+            variant: None,
+            transparency: 0.0,
+            cutout: Some(Cutout::ChainLink),
+        });
+        self.shared.insert(key, swept.clone());
+        swept
     }
 
     /// Square metal pickets with spear tops between `post` (half a post)
@@ -1042,6 +1148,47 @@ impl<'a> Builder<'a> {
                     block.name = "Gate";
                 }
                 self.hardware(at, hinge_s, latch_s, (low + 0.1, high - 0.1), -frame.0);
+            }
+            Style::ChainLink => {
+                // A welded frame of 1 5/8 inch pipe, a rail across its
+                // middle, the fabric stretched inside it.
+                let r = 20.5 * MM;
+                let (low, high) = (bottom + r, h - r);
+                let upright = turn(d) * Quat::from_rotation_x(-FRAC_PI_2);
+                let lying = turn(d) * Quat::from_rotation_y(FRAC_PI_2);
+                let pipe = |builder: &mut Self, center: Vec3, rotation: Quat, long: f32, k: u32| {
+                    let swept =
+                        builder.solid("FencePipe", long + r, 2 + k, || chain_link::pipe(r, long));
+                    builder.out.push(Block {
+                        name: "Gate",
+                        center,
+                        rotation,
+                        size: size_of(&swept.body),
+                        look: Look::Swept(swept),
+                    });
+                };
+                for s in [r, width - r] {
+                    pipe(
+                        self,
+                        at(s, (low + high) / 2.0, 0.0),
+                        upright,
+                        high - low + r * 2.0,
+                        0,
+                    );
+                }
+                for y in [low, (low + high) / 2.0, high] {
+                    pipe(self, at(width / 2.0, y, 0.0), lying, width - r * 2.0, 1);
+                }
+                let fabric = self.fabric(width - r * 4.0, 0.0, high - low - r * 2.0, 0.0);
+                let size = size_of(&fabric.body);
+                self.out.push(Block {
+                    name: "ChainLink",
+                    center: at(width / 2.0, (low + high) / 2.0, 0.0),
+                    rotation: turn(d),
+                    size,
+                    look: Look::Swept(fabric),
+                });
+                self.hardware(at, hinge_s, latch_s, (low + 0.1, high - 0.1), -r);
             }
         }
     }

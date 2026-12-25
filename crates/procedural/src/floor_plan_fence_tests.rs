@@ -88,6 +88,21 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
                 let room = 20.0 / bays as f32 - 51.0 * MM;
                 assert!(room / per_bay - 16.0 * MM < 102.0 * MM, "{per_bay}");
             }
+            FenceStyle::ChainLink => {
+                // A top rail and a tension wire a bay, one sheet of woven
+                // wire between them with its holes cut out.
+                assert_eq!(count("FenceRail"), bays * 2);
+                let sheets = named(&blocks, "ChainLink");
+                assert_eq!(sheets.len(), bays);
+                for sheet in sheets {
+                    let Look::Swept(swept) = &sheet.look else {
+                        panic!("a sheet is a model");
+                    };
+                    assert_eq!(swept.cutout, Some(crate::building::Cutout::ChainLink));
+                    let (foot, top) = reach(sheet);
+                    assert!(foot < 0.1 * look.height && top > 0.9 * look.height);
+                }
+            }
         }
         // As tall as it says.
         let top = blocks.iter().map(|b| reach(b).1).fold(f32::MIN, f32::max);
@@ -330,4 +345,31 @@ fn a_plan_fences_good_side_faces_away_from_the_house() {
             "drawn {start:?} to {end:?}: pickets face the house"
         );
     }
+}
+
+#[test]
+fn chain_link_is_woven_wire_drawn_from_both_sides_with_its_holes_cut_out() {
+    let look = FenceLook::new(FenceStyle::ChainLink);
+    let blocks = fence_along(&[Vec2::ZERO, Vec2::new(9.0, 0.0)], &|_| 0.0, &look, &[]);
+    let sheet = named(&blocks, "ChainLink")[0];
+    let Look::Swept(swept) = &sheet.look else {
+        panic!("a sheet is a model");
+    };
+    // Two triangles, not thousands of wires.
+    assert_eq!(swept.body.indices.len(), 6);
+    let model = crate::swept_model(swept, false).unwrap();
+    let material = &model.primitives[0].material;
+    assert!(matches!(
+        material.alpha_mode,
+        axcenity_assets::AlphaMode::Mask { .. }
+    ));
+    assert!(material.double_sided);
+    // Its own name, so the built-in Metal's look doesn't draw over it.
+    assert!(axcenity_core::Material::of_model_material(&material.name).is_none());
+    let picture = material.base_color_texture.as_ref().expect("its wire");
+    let rgba = picture.rgba();
+    let open = rgba.chunks(4).filter(|p| p[3] < 128).count() as f32;
+    let share = open / (rgba.len() / 4) as f32;
+    // Mostly holes: 3 mm wire in 2 inch diamonds.
+    assert!(share > 0.7 && share < 0.95, "{share}");
 }

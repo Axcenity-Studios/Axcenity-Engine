@@ -255,6 +255,18 @@ pub struct Swept {
     pub variant: Option<String>,
     /// How see-through it is, as a part's `Transparency` (glass).
     pub transparency: f32,
+    /// A see-through pattern cut out of it (a chain link fence's woven
+    /// wire), if any: drawn from both sides, its holes empty.
+    pub cutout: Option<Cutout>,
+}
+
+/// A pattern a [`Swept`] solid's holes are cut out in, by its texture
+/// coordinates (`floor_plan::chain_link`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cutout {
+    /// Woven chain link wire: diamonds, one a unit of its texture
+    /// coordinates each way.
+    ChainLink,
 }
 
 impl Look {

@@ -970,6 +970,20 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         },
         ..ModelMaterial::default()
     };
+    // A see-through pattern: its picture's holes cut out, seen from both
+    // sides.
+    let material = match swept.cutout {
+        // (Its own name: a built-in material's name would draw that
+        // material's look in place of the picture.)
+        Some(building::Cutout::ChainLink) => ModelMaterial {
+            name: "ChainLinkWire".to_owned(),
+            base_color_texture: Some(floor_plan::chain_link_picture()),
+            alpha_mode: AlphaMode::Mask { cutoff: 0.5 },
+            double_sided: true,
+            ..material
+        },
+        None => material,
+    };
     let body = &swept.body;
     let primitive = axcenity_assets::Primitive::new(
         body.positions.clone(),

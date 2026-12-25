@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "editor"
+title = "Chain link fences"
+details = "Fences drawn with the Fence tool can now be chain link: galvanized woven wire on round pipe posts under a top rail, with pipe-frame gates. You can see through the wire, and it casts a diamond shadow. Set Material to Metal and pick a Color for vinyl-coated fabric, such as black."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
