@@ -12,16 +12,29 @@
 //!   the opening plus `clear` on each side and `trim_back` long down to
 //!   the floor, its sides and far end sloping back up to the land at 1 in
 //!   [`SIDE_RUN`] (2, as a road's Apply cuts its sides);
-//! - behind the face it leaves the hill alone, so the ground stands up
-//!   from the cutting's floor at the face: the portal face, which a portal
-//!   or headwall model covers;
+//! - behind the face it brings the hill down to `headwall` over the
+//!   opening's top, over the opening and as far each side as the
+//!   cutting's sides reach that high, [`HEAD_BACK`] into the hill, rising
+//!   back up to it at 1 in [`BACK_RUN`] beyond (and at 1 in [`SIDE_RUN`]
+//!   to the sides, as the cutting's sides do), so the ground meets the top of
+//!   the headwall standing on the face rather than rising over it (with
+//!   `headwall` 0 it leaves the hill alone, the ground standing up from
+//!   the cutting's floor at the face); either way the ground stands up
+//!   from the cutting at the face, and a portal or headwall model covers
+//!   it;
+//! - with `rounding`, the cutting's edges (and the hill's behind the
+//!   face) are rounded off by that many units of height, not left as
+//!   sharp creases;
 //! - holes the cells where the face crosses the opening (its width plus
 //!   `clear`, up to its height plus `clear`), so the opening can be seen
 //!   into and walked or driven through.
 //!
 //! It only ever lowers the ground or holes it, never raises it (a road's
-//! Apply may already have raised its fill there), so a second cut changes
-//! nothing. Tests: `mouth_tests.rs`.
+//! Apply may already have raised its fill there), so with no `rounding` a
+//! second cut changes nothing. Rounded edges can't be quite so: rounding
+//! a crease again lowers it a little more (a few hundredths of a unit),
+//! so something that cuts the same mouth over and over (a road's Apply)
+//! keeps them sharp. Tests: `mouth_tests.rs`.
 
 use axcenity_core::{ClassName, InstanceId, SampleRect, TerrainData, Value, World};
 use glam::{DVec2, DVec3, Vec2};
@@ -38,6 +51,13 @@ pub const OPENING_CLEAR: f64 = 0.5;
 /// How much ground a mouth wants over its opening at the face, in units,
 /// for the hill to hold a tunnel at all.
 pub const LEAST_COVER: f32 = 2.0;
+/// How far into the hill behind the face the ground is brought down to
+/// the headwall's top before it slopes back up, in units.
+pub const HEAD_BACK: f32 = 4.0;
+/// Units into the hill for each unit up the ground rises back from there
+/// to the hill: steeper than the cutting's sides, as a hill a tunnel goes
+/// into is steep, so it meets the hill again soon.
+pub const BACK_RUN: f32 = 0.5;
 
 /// A tunnel mouth to cut.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +71,13 @@ pub struct Mouth {
     pub height: f64,
     /// How far out from the face the cutting in front of it runs, in units.
     pub trim_back: f64,
+    /// How far over the opening's top (its height plus `clear`) the ground
+    /// behind the face is brought down to, for a headwall's top to meet,
+    /// in units; 0 leaves the hill behind the face alone.
+    pub headwall: f64,
+    /// Units of height the cutting's edges are rounded off by (0 sharp;
+    /// [`grade::ROUNDING`] a person's tool's).
+    pub rounding: f32,
 }
 
 /// What cutting a mouth does, or would do.
@@ -87,6 +114,8 @@ struct Frame {
     half: f32,
     top: f32,
     long: f32,
+    /// The ground's height behind the face, if it's brought down there.
+    head: Option<f32>,
 }
 
 impl Frame {
@@ -105,6 +134,8 @@ impl Frame {
             half: (face.width / 2.0 + clear.max(0.0)) as f32,
             top: (face.at.y + face.height + clear.max(0.0)) as f32,
             long: face.trim_back.max(0.0) as f32,
+            head: (face.headwall > 0.0 && face.headwall.is_finite())
+                .then(|| (face.at.y + face.height + clear.max(0.0) + face.headwall) as f32),
         })
     }
 
@@ -131,16 +162,28 @@ pub fn plan(data: &TerrainData, placement: &Placement, face: &Mouth, clear: f64)
     let sides = Sides {
         side_slope: SIDE_RUN,
         earthwork: Earthwork::CutOnly,
-        rounding: 0.0,
+        rounding: face.rounding.max(0.0),
     };
+    // Behind the face, brought down to the headwall's top as far each
+    // side as the cutting's sides reach that high, so beside the headwall
+    // the ground behind the face is the cutting's own side slope.
+    let head = frame
+        .head
+        .map(|head| (head, frame.half + SIDE_RUN * (head - frame.floor)));
     // The cutting: level at the floor across the opening and out to
-    // `trim_back`, its sides rising at 1 in 2; nothing behind the face.
-    let corners = [
+    // `trim_back`, its sides rising at 1 in 2.
+    let mut corners = vec![
         frame.at + frame.left * frame.half,
         frame.at - frame.left * frame.half,
         frame.at + frame.left * frame.half + frame.out * frame.long,
         frame.at - frame.left * frame.half + frame.out * frame.long,
     ];
+    if let Some((_, half)) = head {
+        corners.extend([
+            frame.at + frame.left * half - frame.out * HEAD_BACK,
+            frame.at - frame.left * half - frame.out * HEAD_BACK,
+        ]);
+    }
     let (min, max) = corners.iter().fold(
         (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
         |(min, max), &c| (min.min(c), max.max(c)),
@@ -149,7 +192,13 @@ pub fn plan(data: &TerrainData, placement: &Placement, face: &Mouth, clear: f64)
     out.ground = grade::plan_with(data, placement, reach, (min, max), |at| {
         let (ahead, aside) = frame.local(at);
         if ahead < 0.0 {
-            return None;
+            let (level, half) = head?;
+            let away = Vec2::new(
+                (aside.abs() - half).max(0.0),
+                (-ahead - HEAD_BACK).max(0.0) * SIDE_RUN / BACK_RUN,
+            )
+            .length();
+            return Some((away, level, sides));
         }
         let away = Vec2::new(
             (aside.abs() - frame.half).max(0.0),

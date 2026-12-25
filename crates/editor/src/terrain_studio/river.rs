@@ -38,19 +38,42 @@ pub enum RiverEdge {
 
 /// Words in a layer's name that make it a river's edge by default.
 const EDGE_WORDS: [&str; 6] = ["sand", "gravel", "mud", "pebble", "shingle", "silt"];
+/// Words in a layer's name that make it the stones along a river's edge.
+const STONE_WORDS: [&str; 5] = ["gravel", "pebble", "stone", "shingle", "cobble"];
+
+/// The names of `terrain`'s layers, by slot.
+fn layer_names(world: &World, terrain: InstanceId) -> impl Iterator<Item = (usize, String)> {
+    axcenity_terrain::materials::layers(world, terrain)
+        .into_iter()
+        .map(|layer| {
+            world
+                .get(layer)
+                .map(|i| i.name().to_owned())
+                .unwrap_or_default()
+        })
+        .enumerate()
+}
 
 impl RiverEdge {
+    /// The slot of the layer scattered in spots of stones along the edge
+    /// (`edge`, the edge's own slot): with the edge picked automatically,
+    /// the terrain's first other layer named for gravel, pebbles, stones,
+    /// shingle or cobbles; none with a layer picked by hand or nothing.
+    pub fn stones(&self, world: &World, terrain: InstanceId, edge: Option<usize>) -> Option<usize> {
+        if *self != RiverEdge::Automatic {
+            return None;
+        }
+        layer_names(world, terrain)
+            .find(|(slot, name)| {
+                let name = name.to_lowercase();
+                Some(*slot) != edge && STONE_WORDS.iter().any(|word| name.contains(word))
+            })
+            .map(|(slot, _)| slot)
+    }
+
     /// The slot of the layer it paints on `terrain`, and that layer's name.
     pub fn layer(&self, world: &World, terrain: InstanceId) -> Option<(usize, String)> {
-        let names = axcenity_terrain::materials::layers(world, terrain)
-            .into_iter()
-            .map(|layer| {
-                world
-                    .get(layer)
-                    .map(|i| i.name().to_owned())
-                    .unwrap_or_default()
-            });
-        let mut names = names.enumerate();
+        let mut names = layer_names(world, terrain);
         match self {
             RiverEdge::Nothing => None,
             RiverEdge::Layer(wanted) => names.find(|(_, name)| name == wanted),

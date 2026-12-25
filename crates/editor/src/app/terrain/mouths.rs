@@ -8,10 +8,10 @@
 //! when there's no hill to go into. One undo step each; the tool stays
 //! armed.
 
-use axcenity_core::{ClassName, Color3, Material, Value, Vector3};
+use axcenity_core::{ClassName, Color3, Material, PartType, Value, Vector3};
 use axcenity_render::glam::{DVec2, DVec3};
 use axcenity_terrain::grade;
-use axcenity_terrain::mouth::{self, LEAST_COVER, Mouth, MouthCut, OPENING_CLEAR};
+use axcenity_terrain::mouth::{self, LEAST_COVER, Mouth, MouthCut, OPENING_CLEAR, SIDE_RUN};
 
 use super::grading::{length_label, reach_line, volume_label};
 use super::*;
@@ -28,6 +28,10 @@ const ROOF: f64 = 2.0;
 const FLOOR_BURY: f64 = 1.4;
 /// How far the portal stands out of the face.
 const PORTAL_OUT: f64 = 0.6;
+/// How far over the opening's top (with its clearance) the hill behind
+/// the face comes down to, for the portal's top: the lining's roof and a
+/// little ground over it.
+const HEADWALL: f64 = ROOF;
 /// A road tunnel's lining and portal concrete, and the dark far end.
 const LINING_CONCRETE: [f32; 3] = [0.72, 0.71, 0.68];
 const PORTAL_CONCRETE: [f32; 3] = [0.64, 0.63, 0.6];
@@ -99,6 +103,8 @@ pub(super) fn mouth_from(
                 width: f64::from(tool.width),
                 height: f64::from(tool.height),
                 trim_back: f64::from(along),
+                headwall: HEADWALL,
+                rounding: grade::ROUNDING,
             });
         }
         along += FACE_STEP;
@@ -168,12 +174,13 @@ impl EditorApp {
             return;
         }
         // The hole and the bore lining it, one undo step.
-        let pieces = bore_pieces(&face, &planned, data, &placement);
         let before = self.world.clone();
         let Some(data) = self.world.terrain_mut(terrain) else {
             return;
         };
         mouth::write(data, &planned);
+        // Fitted to the ground as cut.
+        let pieces = bore_pieces(&face, &planned, data, &placement);
         let workspace = self.world.workspace();
         let Ok(model) = self.world.create(ClassName::Model) else {
             return;
@@ -279,6 +286,9 @@ pub(super) struct BorePiece {
     pub size: DVec3,
     /// Degrees about Y: the box's Z runs along the bore.
     pub turn: f64,
+    /// A wedge (a wing wall) or a block; a wedge is turned upside down
+    /// (180° about its Z), so its slope is underneath.
+    pub shape: PartType,
     pub material: Material,
     pub color: [f32; 3],
 }
@@ -293,7 +303,19 @@ impl BorePiece {
         for (name, value) in [
             ("Size", v(self.size)),
             ("Position", v(self.middle)),
-            ("Orientation", v(DVec3::new(0.0, self.turn, 0.0))),
+            ("Shape", Value::PartType(self.shape)),
+            (
+                "Orientation",
+                v(DVec3::new(
+                    0.0,
+                    self.turn,
+                    if self.shape == PartType::Wedge {
+                        180.0
+                    } else {
+                        0.0
+                    },
+                )),
+            ),
             ("Anchored", Value::Bool(true)),
             ("Material", Value::Material(self.material)),
             (
@@ -307,11 +329,13 @@ impl BorePiece {
     }
 }
 
-/// The lined bore behind `face`'s opening: its walls, roof and floor
-/// running [`BORE_DEPTH`] into the hill, a dark end where it goes on, and
-/// a portal round the opening that fills the cells holed at the face up to
-/// the ground over them (a heightfield can't stand over an opening, so the
-/// hole runs up through the hill there). A road or railway tunnel that
+/// The lined bore behind `face`'s opening (`data` as cut): its walls,
+/// roof and floor running [`BORE_DEPTH`] into the hill, a dark end where
+/// it goes on, and a portal round the opening that fills the cells holed
+/// at the face up to the ground over them (a heightfield can't stand over
+/// an opening, so the hole runs up through the hill there), with a wing
+/// wall each side whose foot follows the cutting's side slope up to the
+/// portal's top, over the step between the cutting and the hill behind. A road or railway tunnel that
 /// meets this mouth later brings its own lining and portal in place of
 /// these.
 pub(super) fn bore_pieces(
@@ -358,6 +382,7 @@ pub(super) fn bore_pieces(
             middle: DVec3::new(middle.x, (y0 + y1) / 2.0, middle.y),
             size: DVec3::new(s1 - s0, y1 - y0, a1 - a0),
             turn,
+            shape: PartType::Block,
             material,
             color,
         }
@@ -393,6 +418,33 @@ pub(super) fn bore_pieces(
     if reach > half {
         pieces.push(portal("TunnelPortal", (-reach, -half), (bottom, roof)));
         pieces.push(portal("TunnelPortal", (half, reach), (bottom, roof)));
+    }
+    // The wings: from the portal's side out to where the cutting's side,
+    // rising at 1 in SIDE_RUN from the cut's edge, reaches its top. Each a
+    // wedge upside down, its sloping underside on the cutting's side, its
+    // inner end (its +Z) against the portal.
+    let cut_edge = half + OPENING_CLEAR;
+    let run = f64::from(SIDE_RUN);
+    let slope_at = |s: f64| floor + (s - cut_edge).max(0.0) / run;
+    let wing_end = cut_edge + run * (crown - floor);
+    if wing_end > reach + 0.1 {
+        let foot = slope_at(reach).min(crown - 0.1);
+        for way in [1.0, -1.0] {
+            let middle_across = way * (reach + wing_end) / 2.0;
+            let along = (portal_out.0 + portal_out.1) / 2.0;
+            let middle = base + out * along + side * middle_across;
+            // Its +Z points in, toward the opening.
+            let inward = side * -way;
+            pieces.push(BorePiece {
+                name: "TunnelWing",
+                middle: DVec3::new(middle.x, (foot + crown) / 2.0, middle.y),
+                size: DVec3::new(portal_out.1 - portal_out.0, crown - foot, wing_end - reach),
+                turn: inward.x.atan2(inward.y).to_degrees(),
+                shape: PartType::Wedge,
+                material: Material::Concrete,
+                color: PORTAL_CONCRETE,
+            });
+        }
     }
     pieces
 }
