@@ -1,9 +1,9 @@
 //! Style presets (`floor_plan/styles.rs`): each sets real settings of the
-//! right type on a plan, its roofs, windows and rooms.
+//! right type on a plan, its roofs, windows, doors, porches and rooms.
 
 use axcenity_core::{ClassName, Value, World};
 
-use crate::floor_plan::{OpeningKind, STYLES};
+use crate::floor_plan::{LIBRARY_FOLDER, OpeningKind, STYLES};
 use crate::floor_plan_tests::{floor_plan, make, opening, parts, square};
 
 #[test]
@@ -15,6 +15,8 @@ fn every_style_sets_real_settings_of_the_right_type() {
             (ClassName::PlanRoof, None),
             (ClassName::PlanRoom, None),
             (ClassName::PlanOpening, Some(OpeningKind::Window)),
+            (ClassName::PlanOpening, Some(OpeningKind::Door)),
+            (ClassName::PlanPorch, None),
         ] {
             let settings = style.settings_for(class, kind);
             assert!(!settings.is_empty(), "{} {class:?}", style.name);
@@ -38,10 +40,18 @@ fn every_style_sets_real_settings_of_the_right_type() {
                 world.set_property(id, name, value).unwrap();
             }
         }
-        // Doors keep their own.
+        // A door takes only its leaves' look; a plain opening keeps its
+        // own.
+        for (name, _) in style.settings_for(ClassName::PlanOpening, Some(OpeningKind::Door)) {
+            assert!(
+                matches!(name, "LeafMaterialVariant" | "LeafColor"),
+                "{} door {name}",
+                style.name
+            );
+        }
         assert!(
             style
-                .settings_for(ClassName::PlanOpening, Some(OpeningKind::Door))
+                .settings_for(ClassName::PlanOpening, Some(OpeningKind::Opening))
                 .is_empty()
         );
     }
@@ -80,4 +90,45 @@ fn a_brick_cottage_is_clad_in_brick_under_a_steep_gable_with_double_hung_windows
         "two over two"
     );
     assert!(parts(&world, &[roof]).iter().any(|(n, ..)| n == "Gable"));
+}
+
+#[test]
+fn every_style_sets_each_material_file_so_the_next_style_replaces_it() {
+    for style in STYLES {
+        for (class, kind, name) in [
+            (ClassName::FloorPlan, None, "TrimMaterialVariant"),
+            (ClassName::PlanRoom, None, "FloorMaterialVariant"),
+            (
+                ClassName::PlanOpening,
+                Some(OpeningKind::Door),
+                "LeafMaterialVariant",
+            ),
+            (ClassName::PlanPorch, None, "DeckMaterialVariant"),
+            (ClassName::PlanPorch, None, "PostMaterialVariant"),
+        ] {
+            let set = style.settings_for(class, kind);
+            let Some((_, Value::String(path))) = set.iter().find(|(n, _)| *n == name) else {
+                panic!("{} sets no {name}", style.name);
+            };
+            assert!(
+                path.is_empty()
+                    || (path.starts_with(LIBRARY_FOLDER) && path.ends_with(".material.json")),
+                "{} {name}: {path}",
+                style.name
+            );
+        }
+        assert!(!style.material_files().is_empty(), "{}", style.name);
+    }
+    let farmhouse = STYLES
+        .iter()
+        .find(|s| s.name == "Modern Farmhouse")
+        .unwrap();
+    for name in ["Light oak planks", "Painted board and batten"] {
+        assert!(
+            farmhouse
+                .material_files()
+                .contains(&format!("{LIBRARY_FOLDER}/{name}.material.json")),
+            "{name}"
+        );
+    }
 }

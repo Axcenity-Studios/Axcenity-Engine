@@ -17,14 +17,15 @@ const CURB_RED: Color3 = Color3::new(0.66, 0.1, 0.08);
 const STENCIL_WHITE: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// How wide each letter is, as a share of its height, and the gap after.
-const LETTER_WIDTH: f64 = 0.6;
+pub(crate) const LETTER_WIDTH: f64 = 0.6;
 const LETTER_GAP: f64 = 0.22;
 /// A stroke's width, as a share of the letter's height.
 const STROKE: f64 = 0.15;
 
 /// A letter's strokes: polylines in a box `LETTER_WIDTH` wide and 1 tall,
-/// from its bottom left. Only the capitals and digits the kit's signs use.
-fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
+/// from its bottom left. Only the capitals and digits the kit's signs and
+/// the road's pavement words use.
+pub(crate) fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
     let w = LETTER_WIDTH;
     match letter {
         'A' => vec![
@@ -162,6 +163,11 @@ fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
             (w, 0.2),
             (w, 1.0),
         ]],
+        'X' => vec![vec![(0.0, 1.0), (w, 0.0)], vec![(0.0, 0.0), (w, 1.0)]],
+        'Y' => vec![
+            vec![(0.0, 1.0), (w / 2.0, 0.5), (w, 1.0)],
+            vec![(w / 2.0, 0.5), (w / 2.0, 0.0)],
+        ],
         '.' => vec![vec![(w * 0.4, 0.0), (w * 0.4, 0.12)]],
         '0'..='9' => digit(letter, w),
         _ => Vec::new(),
