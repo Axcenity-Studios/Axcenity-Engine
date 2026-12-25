@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Adjust floor plan roofs with handles in the Scene view"
 details = "Select a roof to drag its peak up or down, raise the whole roof, pull its eaves in or out, and move a drawn roof's corners and sides (double-click a side to add a corner; pick a corner and press Delete to remove it). Click any handle and type a value, then press Enter. Each edge of a gable or hip roof has a switch that turns it between a slope and a gable end, and a ring turns a gable roof's ridge across."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1675]
