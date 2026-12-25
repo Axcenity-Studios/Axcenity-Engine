@@ -382,3 +382,61 @@ fn a_porch_roof_can_have_its_own_covering() {
         "{files:?}"
     );
 }
+
+#[test]
+fn behind_a_raised_deck_the_plinth_stops_at_the_floor_and_the_cladding_comes_down_to_it() {
+    let mut world = World::new();
+    let (plan, _) = house(&mut world);
+    set(
+        &mut world,
+        plan,
+        &[
+            ("Cladding", Value::Bool(true)),
+            ("PlinthHeight", Value::Number(1.5)),
+        ],
+    );
+    let id = porch(&mut world, plan, (16.0, 0.0), (4.0, 0.0));
+    make(&mut world);
+    let walls: Vec<InstanceId> = world
+        .get(plan)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&c| world.get(c).unwrap().class() == ClassName::PlanWall)
+        .collect();
+    let made = parts(&world, &walls);
+    // On the front wall's outside (Z under 0), over the deck (X 4 to 16).
+    let over_deck = |name: &str| -> Vec<(Vec3, Vec3)> {
+        named(&made, name)
+            .into_iter()
+            .filter(|(_, at, size, _)| {
+                at.z < 0.0 && at.z > -1.5 && at.x - size.x / 2.0 < 15.9 && at.x + size.x / 2.0 > 4.1
+            })
+            .map(|(_, at, size, _)| (*at, *size))
+            .collect()
+    };
+    let plinth = over_deck("Plinth");
+    assert!(!plinth.is_empty(), "{made:?}");
+    for (at, size) in &plinth {
+        assert!(
+            at.y + size.y / 2.0 < 0.01,
+            "plinth over the deck: {at} {size}"
+        );
+    }
+    let cladding = over_deck("Cladding");
+    assert!(
+        cladding
+            .iter()
+            .any(|(at, size)| (at.y - size.y / 2.0).abs() < 0.01 && size.x > 11.0),
+        "{cladding:?}"
+    );
+    // Past the deck's ends the plinth stands its full height.
+    assert!(
+        named(&made, "Plinth")
+            .iter()
+            .any(|(_, at, size, _)| at.z < 0.0 && (at.y + size.y / 2.0 - 1.5).abs() < 0.01),
+        "{made:?}"
+    );
+    let _ = id;
+}

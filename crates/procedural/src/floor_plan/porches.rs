@@ -486,6 +486,34 @@ fn bays(plan: &Plan, at: &Placed, porch: &Porch, w: f32) -> Bays {
     }
 }
 
+/// The stretches of the outside face from `a` to `b` (along the wall)
+/// that a raised porch's deck lies against, as from and to along it: the
+/// wall's plinth stops at the deck's top there (the floor's) and its
+/// cladding comes down to it, as a porch floor covers the foundation.
+pub(super) fn decks_along(plan: &Plan, layout: &Layout, a: Vec2, b: Vec2) -> Vec<(f32, f32)> {
+    let length = a.distance(b);
+    if length < 1e-3 {
+        return Vec::new();
+    }
+    let d = (b - a) / length;
+    plan.porches
+        .iter()
+        .filter(|porch| porch.deck && porch.raised)
+        .filter_map(|porch| place(plan, layout, porch))
+        .filter_map(|at| {
+            // Along this face, against it, and reaching out of it.
+            let close = (at.origin - a).perp_dot(d).abs() < 0.3;
+            let away = at.out.dot(d.perp()).abs() > 0.99;
+            if !(close && away && at.along.dot(d).abs() > 0.99) {
+                return None;
+            }
+            let (p, q) = ((at.origin - a).dot(d), (at.at(at.length, 0.0) - a).dot(d));
+            let (from, to) = (p.min(q).max(0.0), p.max(q).min(length));
+            (to - from > 0.05).then_some((from, to))
+        })
+        .collect()
+}
+
 /// What `porch` makes.
 pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
     let Some(at) = place(plan, layout, porch) else {
