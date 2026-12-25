@@ -290,6 +290,9 @@ struct Fall {
     /// while it hangs from a ledge it just grabbed, before pushing toward
     /// the wall pulls it up.
     regrab: f32,
+    /// Seconds Run has been held while it ran on the ground, which builds
+    /// its speed from `RunSpeed` up to `SprintSpeed` (2026-12-25).
+    sprint: f32,
 }
 
 /// How a crouched character stood, to put back when it stands: each part's
@@ -797,6 +800,13 @@ impl Controllers {
         } else {
             speed_of(world, id, input.run)
         };
+        // Run held long enough builds into a sprint (`SprintSpeed`).
+        let running =
+            water.is_none() && !self.crouches.contains_key(&id) && runs(world, id, input.run);
+        if running {
+            let held = self.falls.get(&id).map_or(0.0, |fall| fall.sprint);
+            speed = sprint_speed(world, id, speed, held);
+        }
         if water.is_none() && self.crouches.contains_key(&id) {
             speed *= crouch_speed_scale(world, id);
         }
@@ -913,6 +923,14 @@ impl Controllers {
             return;
         }
         let fall = self.falls.entry(id).or_default();
+        // A sprint builds while it runs on the ground, holds in the air,
+        // and starts again once Run is let go or it stops.
+        let moving = dx != 0.0 || dz != 0.0;
+        if !(running && moving) {
+            fall.sprint = 0.0;
+        } else if fall.grounded {
+            fall.sprint += dt;
+        }
         if let Some(running) = &interrupted {
             // Whatever it held, slid down or vaulted is dropped as the hit
             // lands, and an upward push lifts it off the ground.
@@ -1662,6 +1680,30 @@ fn speed_of(world: &World, id: InstanceId, run: bool) -> f32 {
         "WalkSpeed"
     };
     number(world, id, name).unwrap_or(0.0).max(0.0)
+}
+
+/// Whether it runs: `Movement` is Run, or `run` is held while it walks.
+fn runs(world: &World, id: InstanceId, run: bool) -> bool {
+    let mode = movement(world, id);
+    mode == Some(Mode::Run) || (run && mode != Some(Mode::Crouch))
+}
+
+/// A run's speed after Run has been held `held` seconds on the ground:
+/// from `run` up to `SprintSpeed` over `SprintBuildTime`, eased in and out.
+/// A `SprintSpeed` no faster than `run` leaves it at `run`.
+fn sprint_speed(world: &World, id: InstanceId, run: f32, held: f32) -> f32 {
+    let sprint = number(world, id, "SprintSpeed").unwrap_or(0.0);
+    if !(sprint.is_finite() && sprint > run) {
+        return run;
+    }
+    let build = number(world, id, "SprintBuildTime").unwrap_or(1.0);
+    let share = if build.is_finite() && build > 0.0 {
+        (held / build).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let eased = share * share * (3.0 - 2.0 * share);
+    run + (sprint - run) * eased
 }
 
 fn flag(world: &World, id: InstanceId, name: &str) -> bool {

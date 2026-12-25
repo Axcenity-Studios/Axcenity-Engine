@@ -36,7 +36,7 @@ FirstPersonController.Movement: string
 FirstPersonController.MovementPreset: string
 ```
 
-A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: "Classic" (the default: how characters always moved), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, SwimSpeed, SprintSpeed and SprintBuildTime: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 
 #### WalkSpeed
 
@@ -53,6 +53,22 @@ FirstPersonController.RunSpeed: number
 ```
 
 How fast Movement "Run" moves, in units a second, on flat ground.
+
+#### SprintSpeed
+
+```luau
+FirstPersonController.SprintSpeed: number
+```
+
+Units a second a run builds up to while Run stays held on the ground, over SprintBuildTime seconds; the sprint holds through a jump and starts again once Run is let go or the character stops. 0, or no more than RunSpeed, never sprints.
+
+#### SprintBuildTime
+
+```luau
+FirstPersonController.SprintBuildTime: number
+```
+
+Seconds of holding Run on the ground for a run to build from RunSpeed to SprintSpeed, eased in and out. 0 sprints at once.
 
 #### JumpHeight
 

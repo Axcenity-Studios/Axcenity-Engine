@@ -6845,6 +6845,11 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),
+        // Units a second a run builds up to while Run stays held on the
+        // ground, over SprintBuildTime seconds (2026-12-25). 0, or no more
+        // than RunSpeed, never sprints: Run stays at RunSpeed.
+        ("SprintSpeed", Value::Number(0.0)),
+        ("SprintBuildTime", Value::Number(1.0)),
         // How high a jump rises, in units.
         ("JumpHeight", Value::Number(7.2)),
         // Set true to jump once from the ground. The controller sets
