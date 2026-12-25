@@ -1357,7 +1357,7 @@ impl TreeRecipe {
             Preset::Willow => TreeRecipe {
                 trunk: Trunk {
                     length: 21.0,
-                    radius: 1.2,
+                    radius: 1.0,
                     tip_radius: 0.25,
                     lean: 6.0,
                     wobble: 0.9,
@@ -1415,17 +1415,20 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 2.0,
+                    clusters: 2.4,
                     per_cluster: 3,
-                    size: 1.3,
+                    size: 0.95,
                     size_jitter: 0.2,
-                    spread: 25.0,
-                    droop: 0.35,
+                    spread: 15.0,
+                    droop: 0.6,
                     fold: 0.02,
                     face_out: 0.15,
                     twig_start: 0.05,
                     limb_start: 0.7,
                     flutter: 0.1,
+                    pockets: 0.4,
+                    pocket_size: 4.0,
+                    shade_thinning: 0.8,
                     ..LeafLook::named("Narrow (willow)").leaves()
                 },
                 mesh: MeshDetail {
@@ -1442,8 +1445,8 @@ impl TreeRecipe {
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
-                    crown_base: 0.3,
-                    crown_width: 0.55,
+                    crown_base: 0.34,
+                    crown_width: 0.45,
                     widest: 0.6,
                     fullness: 2.0,
                     lobes: 0.3,
@@ -1462,6 +1465,7 @@ impl TreeRecipe {
                     crooked: 0.4,
                     scaffolds: 4,
                     sprouting: 8,
+                    gaps: 0.4,
                     ..Growth::default()
                 },
                 ..base
