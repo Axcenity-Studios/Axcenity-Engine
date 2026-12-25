@@ -43,6 +43,7 @@ mod jobs;
 mod layers;
 mod mouths;
 pub(super) mod plants;
+mod rivers;
 mod scatter;
 mod strokes;
 mod tiles;
@@ -56,6 +57,7 @@ pub(super) use grading::GradeView;
 use layers::*;
 pub(super) use layers::{ground_texture_bytes, new_layer, refresh_old_ground_textures};
 pub(super) use mouths::MouthView;
+pub(super) use rivers::RiverView;
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;
 

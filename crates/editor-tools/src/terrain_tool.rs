@@ -15,6 +15,9 @@ pub enum TerrainTool {
     /// Ramps and level pads with sides sloping back to the land
     /// (`terrain::grade`): two clicks, not a brush stroke.
     Grade,
+    /// A river carved along clicked points, with water falling downstream
+    /// (`terrain::river`).
+    River,
     /// A tunnel's mouth cut into a hillside: a level cutting up to an
     /// upright face with the opening holed (`terrain::mouth`). One click.
     Mouth,
@@ -32,11 +35,12 @@ pub enum TerrainTool {
 }
 
 impl TerrainTool {
-    pub const SCULPTING: [TerrainTool; 9] = [
+    pub const SCULPTING: [TerrainTool; 10] = [
         TerrainTool::Raise,
         TerrainTool::Smooth,
         TerrainTool::Flatten,
         TerrainTool::Grade,
+        TerrainTool::River,
         TerrainTool::Mouth,
         TerrainTool::Sculpt,
         TerrainTool::Stamp,
@@ -61,6 +65,7 @@ impl TerrainTool {
             TerrainTool::Smooth => tr("Smooth"),
             TerrainTool::Flatten => tr("Flatten"),
             TerrainTool::Grade => tr("Grade"),
+            TerrainTool::River => tr("River"),
             TerrainTool::Mouth => tr("Tunnel Mouth"),
             TerrainTool::Sculpt => tr("Sculpt"),
             TerrainTool::Stamp => tr("Stamp"),
@@ -82,6 +87,7 @@ impl TerrainTool {
             TerrainTool::Smooth => icons::WAVES,
             TerrainTool::Flatten => icons::EQUALS,
             TerrainTool::Grade => icons::BULLDOZER,
+            TerrainTool::River => icons::PATH,
             TerrainTool::Mouth => icons::DOOR_OPEN,
             TerrainTool::Sculpt => icons::MOUNTAINS,
             TerrainTool::Stamp => icons::STAMP,
@@ -132,6 +138,9 @@ impl TerrainTool {
             ),
             TerrainTool::Grade => tr(
                 "Click two points for a ramp between them, or two corners for a level pad. Its sides slope back to the land. Esc lets go of the first point.",
+            ),
+            TerrainTool::River => tr(
+                "Click along where the river runs, then double-click or press Enter. It's dug in with water that runs downhill. Backspace takes back a point; Esc lets go.",
             ),
             TerrainTool::Mouth => tr(
                 "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.",

@@ -22,6 +22,12 @@ const WATER_F0: f32 = 0.02;
 // to the squared roughness: enough to soften a glint on a crest, not so much
 // that rough water turns matte.
 const WATER_SPREAD_MOST: f32 = 0.18;
+// How rough water under WATER_SHALLOW_DEPTH units deep is at least, at
+// its edge (none from that depth down): a spring's mirror-calm pool caught
+// the sun in a blinding white spot (2026-12-25, the second terrain engine
+// check).
+const WATER_SHALLOW_ROUGHNESS: f32 = 0.3;
+const WATER_SHALLOW_DEPTH: f32 = 0.6;
 // How many cells across the water grid is. Must match `WATER_GRID` in water.rs.
 const WATER_GRID_CELLS: f32 = 64.0;
 // A water tile's tangent.w is 2 + its cells across (`render::water_tile`);
@@ -1064,7 +1070,8 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // The surface's slopes calm with its corners at the shore (a little
     // ripple stays). Far off, the ripples too small for a pixel already
     // went into the roughness, so the waves left only ease a little.
-    let calm = max(water_shore(water_depth_at(in.rest, in.world_position, up), look), 0.25);
+    let bed_depth = water_depth_at(in.rest, in.world_position, up);
+    let calm = max(water_shore(bed_depth, look), 0.25);
     let far = 1.0 - 0.15 * smoothstep(look.length * 6.0, look.length * 40.0, dist);
     // Rings spreading from what moves through the water ride on its waves.
     let rings = water_ripples(in.rest, footprint)
@@ -1087,7 +1094,10 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     }
     let v = (eye - in.world_position) / max(dist, 1e-4);
     let f0 = vec3<f32>(WATER_F0);
-    let roughness = water_roughness(sea, calm, turned);
+    // Very shallow water (a spring's pool, a ford) is rippled by the bed
+    // under it: its sun glint spreads and dims, not one blinding spot.
+    let roughness = max(water_roughness(sea, calm, turned),
+        WATER_SHALLOW_ROUGHNESS * (1.0 - smoothstep(0.0, WATER_SHALLOW_DEPTH, bed_depth)));
     let reflectance = ambient_specular(f0, roughness, max(dot(n, v), 1e-4));
     let environment = frame.sky_top.w;
 
