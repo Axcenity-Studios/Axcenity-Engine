@@ -3040,6 +3040,8 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         // (shader.wgsl's `wire_spread`), standard shading only, then how
         // retroreflective it is (lighting.wgsl's `retroreflection`).
         levels: [0.0, wire_radius(&item.material, standard), retro, 0.0],
+        // (Set by the scene's material loop: `cut_out_levels.rs`.)
+        coverage: [[1.0; 4]; 3],
     };
     MaterialKey {
         textures,
@@ -3095,6 +3097,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             aging: [0.0; 4],
             aging_place: [0.0; 4],
             levels: [0.0; 4],
+            coverage: [[1.0; 4]; 3],
         };
     }
     bytemuck::cast(key.maps)

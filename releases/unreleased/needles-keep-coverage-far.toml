@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Pine needles and fine leaves no longer thin into sprays at a distance"
+details = "A pine's needles are thinner than a texel or two in their texture, and the smaller copies of that texture drawn farther away blurred them under the cutoff, so from about 10 m a pine showed only a few leafy sprays. Leaves now keep as much of each card covered at every distance as up close, in their shadows too, and still hold still as they sway. Fences, railings and other cut-outs are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"
