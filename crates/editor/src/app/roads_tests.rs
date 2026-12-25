@@ -1054,9 +1054,9 @@ fn a_bridge_writes_its_concrete_and_weathering_steel_into_the_project() {
             "{name}"
         );
     }
-    // Its abutments' panels, in batches a shade apart, each one's file
-    // written.
-    let panels: Vec<String> = app
+    // Its abutments' panels, in batches a shade apart (each batch may be
+    // cut into more than one stretch), each one's file written.
+    let mut panels: Vec<String> = app
         .world
         .get(road)
         .unwrap()
@@ -1067,6 +1067,8 @@ fn a_bridge_writes_its_concrete_and_weathering_steel_into_the_project() {
         .filter_map(|child| child.property("MaterialVariant").and_then(Value::as_str))
         .map(str::to_owned)
         .collect();
+    panels.sort();
+    panels.dedup();
     assert_eq!(panels.len(), 3, "{panels:?}");
     for file in &panels {
         assert!(folder.join(file).is_file(), "{file}");
