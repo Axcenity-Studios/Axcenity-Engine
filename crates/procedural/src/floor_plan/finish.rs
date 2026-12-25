@@ -91,6 +91,10 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             }
             holes.sort_by(|x, y| x.0.0.total_cmp(&y.0.0));
             let (holes, shapes) = holes.into_iter().unzip();
+            // A face no wall runs along can be the end of one: where a
+            // wall runs on straight into a thinner one, the short face
+            // the outline steps across is the thicker wall's end.
+            let behind = behind.or_else(|| end_behind(plan, a, b));
             Some(Face {
                 a,
                 b,
@@ -101,6 +105,28 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             })
         })
         .collect()
+}
+
+/// The wall whose end the face from `a` to `b` (the open side on its
+/// left) lies across, if one's does: square to it, at its start or end,
+/// within its thickness, facing out of it.
+fn end_behind(plan: &Plan, a: Vec2, b: Vec2) -> Option<usize> {
+    let d = (b - a).normalize_or_zero();
+    plan.walls.iter().position(|wall| {
+        let wd = wall.direction();
+        let along = |p: Vec2| (p - wall.start).dot(wd);
+        let across = |p: Vec2| (p - wall.start).perp_dot(wd).abs();
+        let half = wall.thickness / 2.0 + 2e-3;
+        wd.dot(d).abs() < 1e-3
+            && [0.0, wall.length()].into_iter().any(|end| {
+                let out = if end == 0.0 { -wd } else { wd };
+                (along(a) - end).abs() < 2e-3
+                    && (along(b) - end).abs() < 2e-3
+                    && d.perp().dot(out) > 0.5
+            })
+            && across(a) <= half
+            && across(b) <= half
+    })
 }
 
 /// A strip `depth` deep off `face`, from `bottom` to `top` up, cut where
