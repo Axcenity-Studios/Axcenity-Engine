@@ -184,7 +184,7 @@ fn a_switchback_shares_one_railing_between_its_runs() {
         }),
         "{paths:?}"
     );
-    // No two posts where one is.
+    // No two posts side by side, at the turn's inside either.
     let posts: Vec<Vec3> = made
         .iter()
         .filter(|b| b.name == "Post")
@@ -193,7 +193,7 @@ fn a_switchback_shares_one_railing_between_its_runs() {
     for (i, a) in posts.iter().enumerate() {
         for b in &posts[i + 1..] {
             assert!(
-                Vec2::new(a.x - b.x, a.z - b.z).length() >= 0.4 - 1e-3,
+                Vec2::new(a.x - b.x, a.z - b.z).length() >= 1.0,
                 "{a} {b}"
             );
         }

@@ -404,10 +404,14 @@ pub fn share_rails(paths: &[Vec<Vec3>]) -> Vec<Vec<Vec3>> {
         (hi - lo > 0.02).then_some((lo, hi))
     };
     let mut kept: Vec<Vec<Vec3>> = Vec::new();
+    // Which of `segments` is being looked at.
+    let mut mine = 0;
     for (path_index, path) in paths.iter().enumerate() {
         let mut current: Vec<Vec3> = Vec::new();
         for w in path.windows(2) {
             let (a, b) = (w[0], w[1]);
+            mine += 1;
+            let mine = mine - 1;
             // Cut where other stretches along it begin and end.
             let mut cuts = vec![0.0, 1.0];
             for &(other_path, c, d) in &segments {
@@ -423,10 +427,11 @@ pub fn share_rails(paths: &[Vec<Vec3>]) -> Vec<Vec<Vec3>> {
             for span in cuts.windows(2) {
                 let (p, q) = (a.lerp(b, span[0]), a.lerp(b, span[1]));
                 let middle = p.lerp(q, 0.5);
-                // Taken out where a higher rail runs along it (the first
-                // path's where they're as high).
-                let under = segments.iter().any(|&(other_path, c, d)| {
-                    if (c, d) == (a, b) && other_path == path_index {
+                // Taken out where a higher rail runs along it (the later
+                // one's where they're as high: round a shared landing,
+                // the run going on).
+                let under = segments.iter().enumerate().any(|(k, &(_, c, d))| {
+                    if k == mine {
                         return false;
                     }
                     let Some((lo, hi)) = along(p, q, c, d) else {
@@ -439,8 +444,7 @@ pub fn share_rails(paths: &[Vec<Vec3>]) -> Vec<Vec<Vec3>> {
                     let t = ((flat(middle) - flat(c)).dot(line) / line.length_squared())
                         .clamp(0.0, 1.0);
                     let there = c.lerp(d, t).y;
-                    there > middle.y + 0.01
-                        || ((there - middle.y).abs() <= 0.01 && other_path < path_index)
+                    there > middle.y + 0.01 || ((there - middle.y).abs() <= 0.01 && k > mine)
                 });
                 if under {
                     if current.len() >= 2 {
@@ -462,8 +466,25 @@ pub fn share_rails(paths: &[Vec<Vec3>]) -> Vec<Vec<Vec3>> {
             kept.push(current);
         }
     }
+    // A stub left where a rail was taken out (the bit across a
+    // switchback's turn to the shared rail) would stand two posts side by
+    // side: it starts at the next post instead.
+    for path in &mut kept {
+        let flat = |p: Vec3| Vec2::new(p.x, p.z);
+        while path.len() > 2 && flat(path[0]).distance(flat(path[1])) < STUB {
+            path.remove(0);
+        }
+        while path.len() > 2
+            && flat(path[path.len() - 1]).distance(flat(path[path.len() - 2])) < STUB
+        {
+            path.pop();
+        }
+    }
     kept
 }
+
+/// The shortest stretch at a rail's end worth a post of its own.
+const STUB: f32 = POST * 2.5;
 
 /// The most units between a long railing's posts.
 const POST_SPACING: f32 = 7.0;
