@@ -92,6 +92,12 @@ fn the_build_pictures_draw_finite_shapes_inside_their_box() {
                 Box::new(move |p, r| draw_part_tool(p, r, tool)),
             ));
         }
+        for which in crate::app::ribbon_pictures::PanelPicture::ALL {
+            pictures.push((
+                format!("{which:?}"),
+                Box::new(move |p, r| crate::app::ribbon_pictures::draw_panel(p, r, which)),
+            ));
+        }
         use crate::app::ribbon_pictures as pictures_of;
         for (name, draw) in [
             (
@@ -459,5 +465,143 @@ fn the_create_pictures_follow_the_accent() {
                 },
             );
         }
+    }
+}
+
+/// With `AXCENITY_SNAPSHOTS` set: every tool panel picture big, to look
+/// at each closely, then the same at the panels' real size.
+#[test]
+fn the_panel_pictures_show_big() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
+        return;
+    };
+    use crate::app::ribbon_pictures::{PanelPicture, draw_panel};
+    for (name, scale, size, step) in [
+        (
+            "panel-pictures-big.png",
+            4.0,
+            egui::vec2(34.0, 28.0),
+            egui::vec2(44.0, 40.0),
+        ),
+        (
+            "panel-pictures.png",
+            2.0,
+            egui::vec2(18.0, 16.0),
+            egui::vec2(26.0, 22.0),
+        ),
+    ] {
+        let appearance = Appearance {
+            ui_scale: scale,
+            ..Appearance::default()
+        };
+        crate::snapshot::snapshot(
+            &folder.join(name),
+            egui::vec2(step.x * 6.0 + 8.0, step.y * 3.0 + 8.0),
+            vec![Vec::new(); 4],
+            |ui| {
+                theme::apply(ui.ctx(), &appearance);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let origin = ui.max_rect().min;
+                    let painter = ui.painter();
+                    for (k, which) in PanelPicture::ALL.into_iter().enumerate() {
+                        let at = origin
+                            + egui::vec2(
+                                (k % 6) as f32 * step.x + 4.0,
+                                (k / 6) as f32 * step.y + 4.0,
+                            );
+                        draw_panel(painter, egui::Rect::from_min_size(at, size), which);
+                    }
+                });
+            },
+        );
+    }
+}
+
+/// With `AXCENITY_SNAPSHOTS` set: the tool panels over the Scene view, side
+/// by side as each draws with a part selected, at twice their size.
+#[test]
+fn the_tool_panels_show_their_pictures() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
+        return;
+    };
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let part = app.world.create(axcenity_core::ClassName::Part).unwrap();
+    let workspace = app.world.workspace();
+    app.world.set_parent(part, Some(workspace)).unwrap();
+    app.selection = vec![part];
+    app.selected = Some(part);
+    for dark in [true, false] {
+        let appearance = Appearance {
+            ui_scale: 2.0,
+            theme: if dark {
+                theme::ThemeChoice::Dark
+            } else {
+                theme::ThemeChoice::Light
+            },
+            ..Appearance::default()
+        };
+        let name = if dark {
+            "tool-panels.png"
+        } else {
+            "tool-panels-light.png"
+        };
+        crate::snapshot::snapshot(
+            &folder.join(name),
+            egui::vec2(1180.0, 640.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                theme::apply(ui.ctx(), &appearance);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    for row in [
+                        [
+                            (Tool::Move, false),
+                            (Tool::Scale, false),
+                            (Tool::Rotate, false),
+                            (Tool::Transform, false),
+                        ],
+                        [
+                            (Tool::Move, true),
+                            (Tool::Material, false),
+                            (Tool::Paint, false),
+                            (Tool::Angular, false),
+                        ],
+                    ] {
+                        ui.horizontal_top(|ui| {
+                            for (tool, pivot) in row {
+                                egui::Frame::popup(ui.style())
+                                    .inner_margin(egui::Margin::same(10))
+                                    .show(ui, |ui| {
+                                        ui.set_max_width(260.0);
+                                        ui.vertical(|ui| {
+                                            ui.push_id((tool, pivot), |ui| {
+                                                if tool == Tool::Material {
+                                                    let _ = app.material_tool_panel(ui);
+                                                    return;
+                                                }
+                                                let parts = [part];
+                                                let scene = crate::build_tools::PanelScene {
+                                                    world: &app.world,
+                                                    parts: &parts,
+                                                    pivot_target: Some(part),
+                                                    edit_pivot: pivot,
+                                                };
+                                                let _ = crate::build_tools::panel(
+                                                    ui,
+                                                    tool,
+                                                    &scene,
+                                                    &mut app.build,
+                                                    &mut app.modes,
+                                                    &mut app.snap,
+                                                );
+                                            });
+                                        });
+                                    });
+                            }
+                        });
+                        ui.add_space(8.0);
+                    }
+                });
+            },
+        );
     }
 }

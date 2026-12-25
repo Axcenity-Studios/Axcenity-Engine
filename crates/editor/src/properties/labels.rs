@@ -106,6 +106,45 @@ pub const LAYOUTS: &[Layout] = &[
             ("CanCollide", tr_key("Can collide")),
         ],
     },
+    // How the game's prompts look: a template, laid out by what changes.
+    Layout {
+        class: ClassName::PromptStyle,
+        sections: &[
+            (
+                tr_key("Size and place"),
+                &[
+                    ("Size", tr_key("Size")),
+                    ("Placement", tr_key("Shows")),
+                    ("Offset", tr_key("Moved by (pixels)")),
+                ],
+            ),
+            (
+                tr_key("Background"),
+                &[
+                    ("ShowBackground", tr_key("Show background")),
+                    ("BackgroundColor", tr_key("Background color")),
+                    ("BackgroundTransparency", tr_key("Background see-through")),
+                    ("CornerRadius", tr_key("Corner rounding")),
+                ],
+            ),
+            (
+                tr_key("Text"),
+                &[
+                    ("ShowObjectText", tr_key("Name the object")),
+                    ("TextColor", tr_key("Text color")),
+                ],
+            ),
+            (
+                tr_key("Key"),
+                &[
+                    ("KeyColor", tr_key("Key color")),
+                    ("KeyTextColor", tr_key("Key letter color")),
+                    ("RingColor", tr_key("Hold ring color")),
+                ],
+            ),
+        ],
+        advanced: &[],
+    },
     // A simulated rope (AP6) and its own model along it (custom mesh ropes).
     Layout {
         class: ClassName::Rope,
@@ -245,8 +284,6 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Leaves", tr_key("Door leaves")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
-                    ("SwingAngle", tr_key("Swing angle")),
-                    ("Open", tr_key("Ajar while shut")),
                     ("Flip", tr_key("Flip sides")),
                     ("LeafColor", tr_key("Door color")),
                 ],
@@ -280,7 +317,10 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Play"),
                 &[
+                    // Doors and windows that open both swing by these.
                     ("IsOpen", tr_key("Is open")),
+                    ("SwingAngle", tr_key("Swing angle")),
+                    ("Open", tr_key("Ajar while shut")),
                     ("IsLocked", tr_key("Is locked")),
                     ("Interactive", tr_key("Can be opened")),
                     ("KeyItem", tr_key("Key item")),
@@ -497,7 +537,9 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Deck"),
                 &[
                     ("Deck", tr_key("Deck")),
+                    ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
+                    ("Railings", tr_key("Railings")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -505,6 +547,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Posts"),
                 &[
+                    ("Posts", tr_key("Posts")),
                     ("PostShape", tr_key("Shape")),
                     ("PostWidth", tr_key("Width")),
                     ("PostSpacing", tr_key("Most apart")),
@@ -514,7 +557,13 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             (
                 tr_key("Roof"),
-                &[("Roof", tr_key("Roof")), ("RoofPitch", tr_key("Pitch"))],
+                &[
+                    ("Roof", tr_key("Roof")),
+                    ("RoofShape", tr_key("Shape")),
+                    ("RoofPitch", tr_key("Pitch")),
+                    ("MatchHouseRoof", tr_key("Same as house")),
+                    ("RoofCovering", tr_key("Covering")),
+                ],
             ),
         ],
         advanced: &[
@@ -589,6 +638,8 @@ pub const LAYOUTS: &[Layout] = &[
             ("Thickness", tr_key("Thickness")),
             ("Base", tr_key("Sits at height")),
             MATERIAL_FILE,
+            // Drawn roofs.
+            ("Outline", tr_key("Drawn outline")),
         ],
     },
     Layout {
@@ -678,6 +729,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             ("StartOffset", tr_key("Start offset")),
             FORMULAS,
             MATERIAL_FILE,
@@ -703,6 +755,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
@@ -725,6 +778,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),

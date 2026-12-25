@@ -22,6 +22,7 @@ use super::Finish;
 
 mod units;
 use crate::building::{Block, Look, Swept, TILE_SIZE};
+use crate::floor_plan::cladding::SkinEnd;
 use crate::floor_plan::finish::Face;
 pub use units::Units;
 
@@ -283,6 +284,7 @@ pub(in crate::floor_plan) fn sloped_top(
     low: f32,
     tops: (f32, f32),
     (near, far): (f32, f32),
+    ends: (SkinEnd, SkinEnd),
     look: &Look,
 ) -> Option<Block> {
     let Look::Part {
@@ -304,9 +306,9 @@ pub(in crate::floor_plan) fn sloped_top(
         Vec3::new(p.x, 0.0, p.y)
     });
     let origin = Vec3::new(face.a.x, 0.0, face.a.y);
-    // Stopping at the corners, as `cladding::skin` does, with its post
-    // closing an outside corner at the start carried on up.
-    let (start, end) = (0.0, length);
+    // Stopping at the corners as `cladding::skin` does (`ends`), with its
+    // post closing an outside corner at the start carried on up.
+    let (start, end) = (ends.0.at(low), length - ends.1.at(low));
     let top = |s: f32| (tops.0 + (tops.1 - tops.0) * s / length).max(low);
     let whole = vec![
         Vec2::new(start, low),
@@ -338,7 +340,7 @@ pub(in crate::floor_plan) fn sloped_top(
         out: 0.0,
     };
     let mut body = Body::default();
-    if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 {
+    if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 && start == 0.0 {
         let post = [
             Vec2::new(-far, low),
             Vec2::new(0.0, low),

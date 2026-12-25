@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Dirt and gravel roads spill gravel onto the asphalt they meet"
+details = "A new wear decal, Gravel spill from a dirt road, shows the gravel and dirt cars carry onto the asphalt where an unpaved road meets it: thick at the edge, fanning out and thinning into the road, drawn furthest down the wheel tracks. A worn dirt or gravel road now lays one where it runs onto an asphalt road, now and then with a smaller drift kicked further out."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

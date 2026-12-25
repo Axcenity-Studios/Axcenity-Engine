@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Style menu pictures show each style's house clearly"
+details = "The floor plan Style menu's house pictures are lit by plain daylight under a blue sky, the house fills each picture, and the sample house has a front door under a small porch whose posts take the style's trim."
+features = ["editor.building-tools"]
+prs = []

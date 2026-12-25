@@ -28,6 +28,7 @@ pub(crate) enum BuildPicture {
     ToTerrain,
     ConformToTerrain,
     BlendIntoTerrain,
+    Anchor,
     MaterialEditor,
     PhysicsDrop,
     PaintSurfaces,
@@ -50,7 +51,7 @@ pub(crate) enum BuildPicture {
 impl BuildPicture {
     /// Every Build tab picture, for tests.
     #[cfg(test)]
-    pub(crate) const ALL: [BuildPicture; 35] = [
+    pub(crate) const ALL: [BuildPicture; 36] = [
         BuildPicture::NewSketch,
         BuildPicture::Pull,
         BuildPicture::Line,
@@ -69,6 +70,7 @@ impl BuildPicture {
         BuildPicture::ToTerrain,
         BuildPicture::ConformToTerrain,
         BuildPicture::BlendIntoTerrain,
+        BuildPicture::Anchor,
         BuildPicture::MaterialEditor,
         BuildPicture::PhysicsDrop,
         BuildPicture::PaintSurfaces,
@@ -141,8 +143,8 @@ fn painted(scene: Scene, painter: &Painter, rect: Rect) -> impl Fn(Vec3) -> Pos2
     at
 }
 
-/// A Part Tool's picture (Paint, Material, Anchor, Lighting, Emission,
-/// Angular), fitted into `rect`.
+/// A Part Tool's picture (Paint, Material, Lighting, Angular), fitted
+/// into `rect`.
 pub(crate) fn draw_part_tool(painter: &Painter, rect: Rect, tool: Tool) {
     let look = look(painter);
     let frame = Frame::new(rect);
@@ -187,48 +189,12 @@ pub(crate) fn draw_part_tool(painter: &Painter, rect: Rect, tool: Tool) {
             }
             scene.paint(painter, frame.rect(0.05, 0.05, 0.95, 0.95));
         }
-        Tool::Anchor => {
-            // A part pinned in place: the accent's pin through its top.
-            cube(painter, &look, frame.rect(0.06, 0.3, 0.8, 1.0));
-            let head = frame.at(0.44, 0.22);
-            thin(
-                painter,
-                &[head, frame.at(0.44, 0.6)],
-                look.accent,
-                2.0,
-                false,
-            );
-            painter.circle(head, frame.len(0.13), look.accent, look.edge);
-            painter.circle_filled(head, frame.len(0.05), WHITE);
-        }
         Tool::Lighting => {
             // A part with the light inside it: a glowing bulb in its middle.
             cube(painter, &look, frame.rect(0.06, 0.12, 0.94, 1.0));
             let at = frame.at(0.5, 0.58);
             painter.circle_filled(at, frame.len(0.28), look.accent.gamma_multiply(0.25));
             painter.circle(at, frame.len(0.13), look.glass, look.edge);
-        }
-        Tool::Emission => {
-            // A part that glows: its faces in the accent, rays out of it.
-            let mut scene = metal_scene(&look);
-            tinted(
-                &mut scene,
-                &look,
-                p(-1.0, 0.0, -1.0),
-                p(1.0, 2.0, 1.0),
-                crate::theme::mix(look.accent, Color32::WHITE, 0.25),
-            );
-            let inner = frame.rect(0.26, 0.26, 0.74, 0.74);
-            scene.paint(painter, inner);
-            let centre = frame.at(0.5, 0.5);
-            for k in 0..8 {
-                let t = std::f32::consts::TAU * k as f32 / 8.0 + 0.39;
-                let d = vec2(t.cos(), t.sin());
-                painter.line_segment(
-                    [centre + d * frame.len(0.33), centre + d * frame.len(0.48)],
-                    Stroke::new(1.5, look.accent),
-                );
-            }
         }
         Tool::Angular => {
             // Two arms of a part's edge and the accent's angle between them.
@@ -565,6 +531,20 @@ pub(crate) fn draw_build(painter: &Painter, rect: Rect, which: BuildPicture) {
             scene.layer = 2.0;
             metal(&mut scene, &look, p(-0.6, 0.0, -0.6), p(0.6, 1.0, 0.6));
             scene.paint(painter, rect);
+        }
+        B::Anchor => {
+            // A part pinned in place: the accent's pin through its top.
+            cube(painter, &look, frame.rect(0.06, 0.3, 0.8, 1.0));
+            let head = frame.at(0.44, 0.22);
+            thin(
+                painter,
+                &[head, frame.at(0.44, 0.6)],
+                look.accent,
+                2.0,
+                false,
+            );
+            painter.circle(head, frame.len(0.13), look.accent, look.edge);
+            painter.circle_filled(head, frame.len(0.05), WHITE);
         }
         B::MaterialEditor => {
             // A material ball fed by two nodes.
