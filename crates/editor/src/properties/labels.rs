@@ -86,6 +86,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FoundationColor", tr_key("Foundation color")),
                 ],
             ),
+            // Vents and service details.
+            (tr_key("Vents"), &[("SoffitVents", tr_key("Soffit vents"))]),
             (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
             (
@@ -704,6 +706,14 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Vents and service details.
+            (
+                tr_key("Vents"),
+                &[
+                    ("GableVent", tr_key("Gable vent")),
+                    ("VentPipes", tr_key("Vent pipes")),
+                ],
+            ),
             // Downspout heads and straps.
             (
                 tr_key("Downspout pieces"),

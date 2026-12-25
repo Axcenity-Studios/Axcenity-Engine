@@ -725,6 +725,7 @@ impl EditorApp {
                             super::roof_coverings::covering_menu(ui, roof.covering);
                         self.roof_trim_rows(ui, roof);
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        self.plan_vent_rows(ui, plan, roof);
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
                         }
