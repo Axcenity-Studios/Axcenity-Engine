@@ -49,7 +49,6 @@ const PORTAL_BURY: f64 = 1.5;
 /// How far over the road the ground in front of a portal may climb
 /// before Apply opens its cell (see [`hole_mouths`]).
 const OPENING_CLEAR: f64 = 0.5;
-/// Units between lamps on each wall, and between real lights.
 /// How far the bore's floor runs out past each portal, over the cells
 /// Apply holes in its mouth.
 const APRON: f64 = 4.0;
@@ -64,8 +63,14 @@ const COPING_OUT: f64 = 0.5;
 /// The headwall stands this far either side of the lining before the
 /// wings start.
 const HEADWALL_PAST: f64 = 2.0;
+/// Units between lamps on each wall, and between real lights: one at
+/// every lamp, taking turns from one wall to the other, each reaching
+/// past the next two, so the walls are lit evenly all the way through.
 const LAMP_SPACING: f64 = 9.0;
-const LIGHT_SPACING: f64 = 27.0;
+const LIGHT_SPACING: f64 = LAMP_SPACING;
+/// How far (units) a tunnel's light reaches, and how bright it is.
+pub(super) const LIGHT_RANGE: f64 = 22.0;
+pub(super) const LIGHT_LUMENS: f64 = 1_800.0;
 /// The most lights one road's tunnels shine.
 pub(super) const MOST_LIGHTS: usize = 160;
 /// Units past the step a portal's wing reaches once the hill comes down
