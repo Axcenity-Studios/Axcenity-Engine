@@ -60,6 +60,10 @@ pub struct Held {
     /// 0 to 1: from the ground's height (0) to its points' own heights (1),
     /// easing along a ramp.
     pub lift: f32,
+    /// On the ground, lying on a block's top rather than the terrain
+    /// ([`part_tops`](crate::part_tops)): Apply leaves the terrain under it
+    /// alone.
+    pub on_part: bool,
 }
 
 impl Held {
@@ -116,6 +120,7 @@ pub fn held_for(points: &[Elevation], curve: &SplineCurve, count: usize) -> Vec<
                     first
                 },
                 lift: lift(first) + (lift(second) - lift(first)) * eased,
+                on_part: false,
             }
         })
         .collect()
@@ -171,6 +176,10 @@ pub(crate) enum Shape {
 /// with the line at `y` and the ground under the line at `under` (if
 /// there's ground there).
 pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
+    if held.on_part {
+        // On a block: the terrain under it isn't the road's.
+        return Shape::Left;
+    }
     if held.on_ground() {
         return Shape::Ground;
     }
@@ -336,7 +345,11 @@ mod tests {
 
     impl Held {
         fn with(self, elevation: Elevation, lift: f32) -> Self {
-            Held { elevation, lift }
+            Held {
+                elevation,
+                lift,
+                on_part: false,
+            }
         }
     }
 }
