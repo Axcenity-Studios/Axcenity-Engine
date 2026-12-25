@@ -117,9 +117,9 @@ impl IvyStyle {
             },
             IvyStyle::Overgrown => IvyRecipe {
                 amount: 1.0,
-                density: 1.6,
-                leaf_size: 1.1,
-                hang: 0.9,
+                density: 2.2,
+                leaf_size: 1.25,
+                hang: 1.0,
                 depth: 0.4,
                 ..base
             },

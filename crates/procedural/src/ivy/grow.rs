@@ -432,7 +432,35 @@ fn grow_spaced(recipe: &IvyRecipe, surface: &Surface, spacing: f32) -> (Plant, b
                     rng: Rng::new(shoot_seed, stem as u64 ^ 0x5300),
                 });
             }
+            let was_steep = tip.attached && tip.normal.y.abs() < 0.6;
+            let face = tip.normal;
             if step(&mut tip, surface, &habit, push, hang_most, ground) {
+                // Over a wall's top: shoots arch back out and hang down the
+                // face it climbed, a fringe over the edge.
+                if was_steep && tip.attached && tip.normal.y > 0.5 && hang_most > 0.0 {
+                    let shoots = (hang_most * tip.rng.range(0.3, 0.75)) as u32;
+                    for _ in 0..shoots {
+                        plant.stems.push(Stem {
+                            parent: Some((stem, index)),
+                            depth: MAX_DEPTH,
+                            ..Stem::default()
+                        });
+                        let across = face.cross(Vec3::Y) * tip.rng.range(-0.5, 0.5);
+                        let fringe_seed = tip.rng.next();
+                        next.push(Tip {
+                            stem: plant.stems.len() - 1,
+                            position: tip.position + face * 0.06,
+                            normal: face,
+                            direction: (face * 0.7 + across + Vec3::Y * 0.2).normalize(),
+                            attached: false,
+                            budget: (hang_most / STEP) as u32,
+                            hanging: 0.0,
+                            climb: 0.0,
+                            sway: 0.0,
+                            rng: Rng::new(fringe_seed, stem as u64 ^ 0xf00),
+                        });
+                    }
+                }
                 next.push(tip);
             }
         }
