@@ -1987,8 +1987,11 @@ pub(super) fn mitre_top(plan: &Plan, layout: &Layout, segment: &Segment, k: usiz
         {
             return None;
         }
+        // As thick as each other, its foot stands across the joint: on
+        // the taller one's side as high as that, over the lower one too,
+        // its face over the lower one skinned (`cladding::foot_strip`).
         let top = if (a.thickness - b.thickness).abs() < 1e-3 {
-            top_of(a).min(top_of(b))
+            top_of(a).max(top_of(b))
         } else if a.thickness > b.thickness {
             top_of(a)
         } else {

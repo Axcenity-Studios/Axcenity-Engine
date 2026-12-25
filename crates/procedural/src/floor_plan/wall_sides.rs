@@ -24,7 +24,9 @@ mod relief;
 pub use relief::Relief;
 pub(in crate::floor_plan) use relief::{face_finish, relief_block, sloped_top};
 
-use super::cladding::{Layer, TOP_LIP, end_cap, open_ends, skin, skin_ends, wall_faces};
+use super::cladding::{
+    Layer, TOP_LIP, end_cap, foot_strip, open_ends, skin, skin_ends, wall_faces,
+};
 use super::finish::{Face, faces};
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
@@ -478,6 +480,20 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                     .and_then(|r| relief_block(r, &caps, &top_look)),
             );
             out.extend(caps);
+            for corner in [face.a, face.b] {
+                out.extend(
+                    foot_strip(
+                        plan,
+                        layout,
+                        index,
+                        corner,
+                        ("Finish", &finish_top),
+                        &top_look,
+                    )
+                    .into_iter()
+                    .map(|(block, along)| lined_up_on_face(block, along)),
+                );
+            }
             for (i, (band, low, high)) in bands.into_iter().enumerate() {
                 let layer = band.layer();
                 let look =

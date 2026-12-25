@@ -333,14 +333,28 @@ pub(super) fn open_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<OpenE
                 [(a, top_a, a_t), (b, top_b, b_t)]
                     if a.dot(b) < -0.999 && a.dot(d).abs() < 0.01 =>
                 {
-                    let low = if (a_t - b_t).abs() < 1e-3 {
+                    let even = (a_t - b_t).abs() < 1e-3;
+                    let low = if even {
                         top_a.min(top_b)
                     } else if a_t > b_t {
                         top_a
                     } else {
                         top_b
                     };
-                    (full, low, a_t.max(b_t))
+                    // On the joint of two of other heights, not out over
+                    // its face on the side of one as high: that face's
+                    // skin runs on into the corner there.
+                    let (mut from, mut to) = full;
+                    for (way, top) in [(a, top_a), (b, top_b)].into_iter().filter(|_| even) {
+                        if top >= wall.top_at(at) - TOP_LIP - 0.01 {
+                            if way.dot(d.perp()) > 0.0 {
+                                to = t / 2.0;
+                            } else {
+                                from = -t / 2.0;
+                            }
+                        }
+                    }
+                    ((from, to), low, a_t.max(b_t))
                 }
                 // A stem at an angle: over the lower wall its wedge stops
                 // and it ends square, its longer face's corner further on
@@ -373,11 +387,16 @@ pub(super) fn open_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<OpenE
                 [(a, top_a, a_t), (b, top_b, b_t)]
                     if a.dot(ahead) > 0.99 || b.dot(ahead) > 0.99 =>
                 {
-                    let (top, other_t, (stem, stem_top)) = if a.dot(ahead) > 0.99 {
-                        (top_a, a_t, (b, top_b))
+                    let (top, other_t, (stem, stem_top, stem_t)) = if a.dot(ahead) > 0.99 {
+                        (top_a, a_t, (b, top_b, b_t))
                     } else {
-                        (top_b, b_t, (a, top_a))
+                        (top_b, b_t, (a, top_a, a_t))
                     };
+                    // Reaching to the corner of the stem's face on its
+                    // face, where a stem leaning over the wall running on
+                    // has it past the end.
+                    let (cos, sin) = (stem.dot(ahead), stem.perp_dot(ahead).abs());
+                    let reach = ((t / 2.0 * cos - stem_t / 2.0) / sin.max(1e-3)).max(0.0);
                     let (mut from, mut to) = if t > other_t + 1e-3 {
                         (-other_t / 2.0, other_t / 2.0)
                     } else {
@@ -393,7 +412,7 @@ pub(super) fn open_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<OpenE
                             from = from.max(-t / 2.0);
                         }
                     }
-                    ((from, to), top, 0.0)
+                    ((from, to), top, reach)
                 }
                 // Mitred round a corner to a lower wall: over it the wall
                 // ends square at its straight middle's end, its longer
@@ -457,6 +476,9 @@ pub(super) fn skin_ends(
     cover: &dyn Fn(&Face, Vec2) -> Option<f32>,
 ) -> (SkinEnd, SkinEnd) {
     let face = &faces[k];
+    // (Or where a hub's side square to the wall runs from the corner: its
+    // end lies in the plane of that side, which shows over a lower wall
+    // beside it.)
     let flush = |face: &Face, corner: Vec2| {
         face.wall.is_some_and(|index| {
             let wall = &plan.walls[index];
@@ -464,6 +486,14 @@ pub(super) fn skin_ends(
             square_ends(plan, layout, index)
                 .into_iter()
                 .any(|end| (end - along).abs() < 2e-3)
+                || layout.hubs.iter().any(|hub| {
+                    let count = hub.corners.len();
+                    (0..count).any(|k| {
+                        let (p, q) = (hub.corners[k], hub.corners[(k + 1) % count]);
+                        (p.distance(corner) < 2e-3 || q.distance(corner) < 2e-3)
+                            && (q - p).normalize_or_zero().dot(wall.direction()).abs() < 1e-2
+                    })
+                })
         })
     };
     // The end of the face's wall near `corner` an end cap covers above
@@ -536,11 +566,11 @@ pub(super) fn skin_ends(
         if !reflex && angled {
             let below = next.and_then(|next| cover(next, corner));
             // Past a lower stem at an angle, on over it to its middle.
-            if let Some((_, run)) = next
+            if let Some((_, run, on)) = next
                 .filter(|_| !flush_here)
                 .and_then(|next| run_on(plan, layout, face, next, corner))
             {
-                let (high, higher) = stops_short.unwrap_or((f32::INFINITY, 0.0));
+                let (high, higher) = stops_short.unwrap_or(on);
                 return SkinEnd {
                     cut: 0.0,
                     height: below.unwrap_or(f32::NEG_INFINITY),
@@ -564,7 +594,10 @@ pub(super) fn skin_ends(
                     None => 0.0,
                 },
                 mitre: below.is_some(),
-                ..SkinEnd::CORNER
+                // Where its wall ends short of the corner over a lower
+                // wall beside a stem, from over that it stops at the end.
+                high: stops_short.map_or(f32::INFINITY, |(high, _)| high),
+                higher: stops_short.map_or(0.0, |(_, higher)| higher),
             };
         }
         if !reflex {
@@ -581,11 +614,11 @@ pub(super) fn skin_ends(
             let cut = if stops { far } else { 0.0 };
             // Running on past a lower wall stopping against this face: over
             // it, on across its end.
-            if let Some((height, run)) = next
+            if let Some((height, run, on)) = next
                 .filter(|_| !flush_here)
                 .and_then(|next| run_on(plan, layout, face, next, corner))
             {
-                let (high, higher) = stops_short.unwrap_or((f32::INFINITY, 0.0));
+                let (high, higher) = stops_short.unwrap_or(on);
                 return SkinEnd {
                     cut,
                     height,
@@ -694,20 +727,24 @@ pub(super) fn skin_ends(
     )
 }
 
+/// No other run on higher up (`run_on`).
+const NO_HIGHER: (f32, f32) = (f32::INFINITY, 0.0);
+
 /// Where the wall behind `next` ends square at `corner` against the side
 /// of the wall behind `face`, lower than it: how high that end reaches,
 /// and how far past the corner `face`'s skin runs on over it: to the
 /// middle of the lower wall (a T-junction's stem, the next room's skin
 /// running on from the other side), or to the end of `face`'s wall where
 /// it ends over the lower wall (running on through a corner, its end
-/// cap there).
+/// cap there). With, from how high, how far past the corner it runs on
+/// over that (`SkinEnd::high`, `higher`; `NO_HIGHER`: the same).
 fn run_on(
     plan: &Plan,
     layout: &Layout,
     face: &Face,
     next: &Face,
     corner: Vec2,
-) -> Option<(f32, f32)> {
+) -> Option<(f32, f32, (f32, f32))> {
     let (index, other) = (face.wall?, next.wall?);
     let (wall, lower) = (&plan.walls[index], &plan.walls[other]);
     // Not up a sloping top, which `sloped_top` lays face by face.
@@ -770,25 +807,45 @@ fn run_on(
         let ends = square_ends(plan, layout, index);
         // A taller wall running on from this one there comes back to
         // the joint between them (its cap), and so this one stops there.
+        // (Where they differ in thickness, the thicker runs on past the
+        // stem, the joint short of it.)
         let taller_on = layout.segments.iter().any(|s| {
             let on = &plan.walls[s.wall];
             s.nodes.contains(&node)
                 && s.wall != index
                 && on.direction().dot(d).abs() > 0.999
+                && (on.thickness - wall.thickness).abs() < 1e-3
                 && on.top_at((at - on.start).dot(on.direction())) > wall.top_at(along) + 0.01
         });
         let joint = (at - wall.start).dot(d);
-        let short = ends
-            .iter()
-            .copied()
-            .find(|end| {
-                let into = (end - along) * past.signum();
-                into > 1e-3 && into < past.abs() - 1e-3 && capped(end)
-            })
-            .or_else(|| {
-                let into = (joint - along) * past.signum();
-                (taller_on && into > 1e-3 && into < past.abs() - 1e-3).then_some(joint)
-            });
+        let own_end = ends.iter().copied().find(|end| {
+            let into = (end - along) * past.signum();
+            into > 1e-3 && into < past.abs() - 1e-3 && capped(end)
+        });
+        // Where it ends at the joint with a lower wall as thick running on
+        // from it, over the stem that one's face shows too: on over it to
+        // the middle, up to under its top; over that, to its own end (its
+        // cap).
+        let lower_on = own_end.and_then(|end| {
+            let top = layout
+                .segments
+                .iter()
+                .filter(|s| s.nodes.contains(&node) && s.wall != index && s.wall != other)
+                .map(|s| &plan.walls[s.wall])
+                .find(|on| {
+                    on.direction().dot(d).abs() > 0.999
+                        && (on.thickness - wall.thickness).abs() < 1e-3
+                })
+                .map(|on| on.top_at((at - on.start).dot(on.direction())))?;
+            (top > height + TOP_LIP + 0.01).then_some((top - TOP_LIP, -(end - along).abs()))
+        });
+        if let Some(above) = lower_on {
+            return Some((height, (settle(middle) - along).abs(), above));
+        }
+        let short = own_end.or_else(|| {
+            let into = (joint - along) * past.signum();
+            (taller_on && into > 1e-3 && into < past.abs() - 1e-3).then_some(joint)
+        });
         let to = short
             .or_else(|| {
                 ends.iter().copied().find(|end| {
@@ -797,7 +854,7 @@ fn run_on(
                 })
             })
             .unwrap_or(middle);
-        return Some((height, (settle(to) - along).abs()));
+        return Some((height, (settle(to) - along).abs(), NO_HIGHER));
     }
     let lower_at = (corner - lower.start).dot(dn);
     let end = square_ends(plan, layout, other)
@@ -821,7 +878,7 @@ fn run_on(
             .map(|_| end)?,
         None => middle,
     };
-    Some((height, (settle(to) - along).abs()))
+    Some((height, (settle(to) - along).abs(), NO_HIGHER))
 }
 
 /// A skin over `face` (the outside on its left), from `near` (negative:
@@ -1273,6 +1330,26 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                         &outside_look(layer),
                     ));
                 }
+                for corner in [face.a, face.b] {
+                    out.extend(
+                        foot_strip(
+                            plan,
+                            layout,
+                            index,
+                            corner,
+                            ("Cladding", &|top| top - TOP_LIP),
+                            &outside_look(layer),
+                        )
+                        .into_iter()
+                        .map(|(block, along)| {
+                            if finished.is_some() {
+                                lined_up_on_face(block, along)
+                            } else {
+                                block
+                            }
+                        }),
+                    );
+                }
                 if relief.is_some_and(|r| r.wants_corner_boards()) {
                     // Under the skins' tops: its top would lie in the
                     // plane of the wall's, or of a skin it reaches over.
@@ -1340,6 +1417,108 @@ fn end_caps(
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// Where the wall at `index` is a T-junction's stem at an angle on the
+/// joint of two walls as thick as each other but not as high, its foot
+/// stands as high as the taller one (`floor_plan::mitre_top`), so over the
+/// lower one its face along theirs shows: a skin `PROUD` thick on it,
+/// from the joint or the stem's nearer corner on the lower one to its
+/// farther one, from the lower one's top up to `top` of the stem's foot's
+/// top, in `look`; with the way its face runs. Made for `corner` that
+/// farther corner (where the stem's face's skin ends), so only once.
+pub(super) fn foot_strip(
+    plan: &Plan,
+    layout: &Layout,
+    index: usize,
+    corner: Vec2,
+    (name, top): (&'static str, &dyn Fn(f32) -> f32),
+    look: &Look,
+) -> Vec<(Block, Vec2)> {
+    let stem = &plan.walls[index];
+    let top_of = |wall: &Wall, at: Vec2| wall.top_at((at - wall.start).dot(wall.direction()));
+    for (node, &at) in layout.nodes.iter().enumerate() {
+        let there: Vec<&Segment> = layout
+            .segments
+            .iter()
+            .filter(|s| s.nodes.contains(&node))
+            .collect();
+        let away = |s: &Segment| {
+            plan.walls[s.wall].direction() * if s.nodes[0] == node { 1.0 } else { -1.0 }
+        };
+        let through: Vec<&&Segment> = there.iter().filter(|s| s.wall != index).collect();
+        let (Some(foot), [x, y]) = (there.iter().find(|s| s.wall == index), through.as_slice())
+        else {
+            continue;
+        };
+        if there.len() != 3 || away(x).dot(away(y)) > -0.999 {
+            continue;
+        }
+        let (a, b) = (&plan.walls[x.wall], &plan.walls[y.wall]);
+        let u = away(x);
+        let half = a.thickness / 2.0;
+        if (a.thickness - b.thickness).abs() > 1e-3
+            || away(foot).dot(u).abs() < 0.01
+            || corner.distance(at) > 4.0 * a.thickness.max(stem.thickness)
+        {
+            continue;
+        }
+        // The stem's corners on their face, along `u` from the joint.
+        let d = stem.direction();
+        let n = d.perp() * stem.thickness / 2.0;
+        let (p, q) = if foot.nodes[0] == node {
+            (foot.start_a, foot.start_b)
+        } else {
+            (foot.end_a, foot.end_b)
+        };
+        let corners = [stem.start + d * p + n, stem.start + d * q - n];
+        let side = u.perp() * u.perp().dot(corners[0] - at).signum();
+        let s = corners.map(|c| (c - at).dot(u));
+        // The lower one's side of the joint (`u` or back).
+        let (low, high) = (top_of(a, at), top_of(b, at));
+        let way = if low < high { 1.0 } else { -1.0 };
+        let (low, high) = (low.min(high), low.max(high));
+        let far = if s[0] * way > s[1] * way { 0 } else { 1 };
+        let near = (s[1 - far] * way).max(0.0) * way;
+        if corners[far].distance(corner) > 2e-3 || s[far] * way < 1e-3 {
+            continue;
+        }
+        let top = top(high.min(top_of(stem, at)));
+        if high < low + 0.01 || top < low + 0.01 {
+            return Vec::new();
+        }
+        let (start, end) = (at + u * near + side * half, at + u * s[far] + side * half);
+        // With the open side (over the lower wall, away from the stem) on
+        // its left.
+        let (from, to) = if (end - start).perp().dot(side) < 0.0 {
+            (start, end)
+        } else {
+            (end, start)
+        };
+        let face = Face {
+            a: from,
+            b: to,
+            holes: Vec::new(),
+            reflex: (false, false),
+            wall: Some(index),
+            shapes: Vec::new(),
+            beside: (-side, -side),
+        };
+        let along = (to - from).normalize_or_zero();
+        return skin(
+            &face,
+            name,
+            (low, top),
+            (0.0, PROUD),
+            false,
+            (SkinEnd::CORNER, SkinEnd::CORNER),
+            look,
+        )
+        .into_iter()
+        .map(|block| (block, along))
+        .collect();
+    }
+    Vec::new()
 }
 
 /// A cap over the end face of the wall at `index` at `end`, `across` it

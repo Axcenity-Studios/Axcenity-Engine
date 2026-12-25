@@ -708,37 +708,13 @@ fn random_house(world: &mut World, plan: InstanceId, dice: &mut Dice) -> String 
                 .collect()
         })
         .collect();
-    let mut sizes: Vec<(f64, f64)> = lines
+    let sizes: Vec<(f64, f64)> = lines
         .iter()
         .map(|_| {
             let thickness = dice.pick(&[0.5, 1.0, 1.0, 1.5]);
             (thickness, dice.pick(&[6.0, 8.0, 10.0, 10.0]))
         })
         .collect();
-    // (A stem at an angle on the joint of two walls as thick as each
-    // other but not as high isn't covered yet: those two as high.)
-    let way = |(a, b): (Vec2, Vec2)| (b - a).normalize();
-    for i in 0..lines.len() {
-        for j in 0..lines.len() {
-            let joint = [lines[i].1, lines[i].0]
-                .into_iter()
-                .find(|&p| lines[j].0.distance(p) < 1e-3 || lines[j].1.distance(p) < 1e-3);
-            let Some(p) = joint else { continue };
-            let stem = (0..lines.len()).any(|k| {
-                k != i
-                    && k != j
-                    && (lines[k].0.distance(p) < 1e-3 || lines[k].1.distance(p) < 1e-3)
-                    && way(lines[k]).dot(way(lines[i])).abs() > 0.01
-            });
-            if i < j
-                && way(lines[i]).perp_dot(way(lines[j])).abs() < 1e-3
-                && stem
-                && sizes[i].0 == sizes[j].0
-            {
-                sizes[j].1 = sizes[i].1;
-            }
-        }
-    }
     let mut ids = Vec::new();
     for ((a, b), (thickness, height)) in lines.into_iter().zip(sizes) {
         let id = wall(world, plan, (a.x, a.y), (b.x, b.y));
