@@ -238,11 +238,12 @@ fn dragging(dragged: Dragged) -> &'static str {
 
 fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
     match tool {
-        PlanTool::Wall | PlanTool::Railing if drawing => tr(
+        PlanTool::Wall | PlanTool::Railing | PlanTool::Fence if drawing => tr(
             "Click the next corner, or type a length and press Enter. Enter, Escape or a double-click stops. Shift: free angles.",
         ),
         PlanTool::Wall => tr("Click where the first wall starts."),
         PlanTool::Railing => tr("Click where the railing starts."),
+        PlanTool::Fence => tr("Click where the fence starts."),
         PlanTool::Select => tr(
             "Drag a corner, a wall or an opening to move it, or click one to change it in Properties.",
         ),

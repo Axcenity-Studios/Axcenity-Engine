@@ -639,6 +639,11 @@ pub enum ClassName {
     /// balcony's, a porch's, round a stairwell): posts, balusters and a
     /// handrail. Made again whenever the plan changes and never saved.
     PlanRailing,
+    /// Inside a FloorPlan: a fence from `Start` to `End` on the plan,
+    /// round its plot, standing on the ground under it: posts, rails and
+    /// pickets, boards or rails in its `Style`, with a gate if it has one.
+    /// Made again whenever the plan changes and never saved.
+    PlanFence,
     /// Inside a FloorPlan: a ramp from `Start` up to `End`, never steeper
     /// than its `Slope`, with rest landings. Made again whenever the plan
     /// changes and never saved.
@@ -936,6 +941,7 @@ impl ClassName {
         ClassName::PlanStair,
         ClassName::PlanRoof,
         ClassName::PlanRailing,
+        ClassName::PlanFence,
         ClassName::PlanRamp,
         ClassName::PlanColumn,
         ClassName::PlanBeam,
@@ -1135,6 +1141,7 @@ impl ClassName {
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
+            ClassName::PlanFence => "PlanFence",
             ClassName::PlanRamp => "PlanRamp",
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
@@ -1977,6 +1984,13 @@ impl ClassName {
                 // round the horizon at night (light pollution); black adds
                 // none.
                 ("NightGlow", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
+                // How deep the sun's color and the sky round it go as the
+                // sun nears the horizon: 1 as the air makes them, 0 white,
+                // up to 2 deep red.
+                ("SunsetWarmth", Value::Number(1.0)),
+                // Tints the sun's light as it sets, fading in below about
+                // 30 degrees up; white leaves it as it is.
+                ("SunsetTint", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // Its height fog (exponential): how many times thicker than
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...
@@ -4095,14 +4109,21 @@ impl ClassName {
                 // (structures): its bridges (Girder, Arch, Truss,
                 // Suspension or Viaduct), its tunnels (Mountain or Box),
                 // whether its tunnels have lamps and lights, and its
-                // embankments' sides (Earth, or Riprap stone).
+                // embankments' sides (Earth, Riprap stone or stepped
+                // Gabions).
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),
+                // Culverts (None or Box): a concrete box through its fill
+                // at each low point the fill crosses, for water to pass.
+                ("Culverts", enum_item("TerrainPathCulvert", "None")),
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
                 ),
+                // How much of a riprap side its loose stones cover, 0.2 to
+                // 1 (packed).
+                ("RiprapDensity", Value::Number(1.0)),
                 // How a guardrail's (or thrie-beam's) runs end: TurnedDown
                 // into the ground, or in an ExtruderHead crash terminal.
                 (
@@ -4471,6 +4492,27 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
+            ClassName::PlanFence => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
+                // How it's built: Picket, Privacy, Ranch, SplitRail or
+                // Metal.
+                ("Style", enum_item("PlanFenceStyle", "Picket")),
+                // From the ground to the top of its pickets or boards:
+                // 3.05 is 3 1/2 ft.
+                ("Height", Value::Number(3.05)),
+                // On a slope: Follow the ground, or Step down it.
+                ("Slope", enum_item("PlanFenceSlope", "Follow")),
+                // A gate in it: None, Walk (one leaf) or Drive (two).
+                ("Gate", enum_item("PlanFenceGate", "None")),
+                // Where the gate's middle is: 0 its Start, 1 its End.
+                ("GateAt", Value::Number(0.5)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.88))),
+            ],
             ClassName::PlanRamp => vec![
                 // The middle of its foot and of its top, on the plan.
                 ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -4680,6 +4722,14 @@ impl ClassName {
                 // each gable's foot, where the gable's siding meets the
                 // wall's (only over a wall with an outside finish).
                 ("BellyBand", Value::Bool(true)),
+                // Trim and flashing: the materials and colours chosen for
+                // its parts, as `Part: Material r g b` with a material
+                // file's path after it where one is drawn, split by
+                // semicolons (`Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2
+                // 0.2`). Trim is the whole roof's (all but the ridge caps);
+                // Fascia, Rakes, Soffit, Gutters, Flashing and RidgeCaps
+                // set a part apart. "" for the plan's TrimColor paint.
+                ("Trim", Value::String(String::new())),
                 // Gutter layout: Automatic puts a gutter only on eaves long
                 // enough to need one and a downspout for every 34 units of
                 // it; AtEveryEnd (houses saved before this) one on every
@@ -6029,6 +6079,7 @@ impl ClassName {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam

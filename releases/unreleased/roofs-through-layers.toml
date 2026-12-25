@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Walls under a roof's eaves are lit by the sky, and characters cast one clean shadow"
+details = "In Play, the shaded walls, trim and eaves of a floor plan house drew nearly black with ragged edges, a dark patch trailed beside each character, and a deleted building's shade stayed a few seconds. The sky's light under roofs now finds the floor under every layer of a roof, takes the sky a wall faces, ignores characters and parts that move, and follows anything added, moved or deleted straight away."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

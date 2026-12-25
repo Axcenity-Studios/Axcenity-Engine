@@ -132,6 +132,7 @@ fn new_roof(plan: &Plan, id: InstanceId, shape: RoofShape) -> Roof {
         gable_accent: None,
         covering: roofing::Covering::of(None),
         belly_band: true,
+        trim: Default::default(),
         gutter_layout: roof_edges::GutterLayout::Automatic,
         outline: Vec::new(),
     });

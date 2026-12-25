@@ -40,17 +40,37 @@ impl EditorApp {
             }
         }
     }
+    /// Whether a tool other than the Scene tools is picked up (Measure,
+    /// the Constraint tool, a brush, a Floor Plan or Sketch drawing tool),
+    /// so Escape puts that down before it clears the selection.
+    pub(super) fn tool_armed(&self) -> bool {
+        self.measure_tool.is_some()
+            || self.constraint_tool.is_some()
+            || self.pull_tool.is_some()
+            || self.face_tool.is_some()
+            || self.guide_tool.is_some()
+            || self.road_tool.is_some()
+            || self.terrain.tool.is_some()
+            || self.scatter.painting
+            || self.surface_brush.painting
+            || self.viewport.tool_armed()
+    }
     /// What a selection box in the viewport reached: it replaces the
-    /// selection, or with Shift held is added to it.
+    /// selection, is added to it (Shift), or is taken out of it (Ctrl on a
+    /// plain drag).
     pub(super) fn select_boxed(&mut self, boxed: crate::viewport::BoxSelected) {
-        let mut ids = if boxed.add {
-            self.selection.clone()
-        } else {
-            Vec::new()
+        use crate::viewport::BoxMode;
+        let mut ids = match boxed.mode {
+            BoxMode::Replace => Vec::new(),
+            BoxMode::Add | BoxMode::Remove => self.selection.clone(),
         };
-        for id in boxed.ids {
-            if !ids.contains(&id) {
-                ids.push(id);
+        if boxed.mode == BoxMode::Remove {
+            ids.retain(|id| !boxed.ids.contains(id));
+        } else {
+            for id in boxed.ids {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
             }
         }
         self.select_many(ids);

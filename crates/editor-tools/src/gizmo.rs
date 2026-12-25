@@ -1356,6 +1356,7 @@ impl Drag {
                 // The selection's outline lines up with the parts beside
                 // it too, as one box (see `snapping::edges`).
                 let mut guides = Vec::new();
+                let mut lined = Vec::new();
                 if snap.edges
                     && modes.axes != MoveAxes::Local
                     && let Some(outline) = edges::group(&boxes)
@@ -1369,6 +1370,7 @@ impl Drag {
                 {
                     moved = raw + found.shift.dot(direction);
                     guides = found.guides;
+                    lined = found.lined;
                 }
                 // A point beats a face: it's the more exact of the two.
                 if snap.points
@@ -1400,6 +1402,7 @@ impl Drag {
                 self.note_move(way, moved, link, snap);
                 if let Some(report) = self.report.as_deref_mut() {
                     report.guides = guides;
+                    report.lined = lined;
                 }
                 self.note_amount(moved);
                 Some(self.moved_values(&directions, moved))

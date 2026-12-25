@@ -205,7 +205,8 @@ fn at_a_gables_rake_the_drip_edge_stops_under_the_rake_board_and_the_eave_box_cl
         } else {
             (at.z, at.x)
         };
-        assert!((along.abs() - 11.0).abs() < 1e-3, "{}", back.center);
+        // (A hair, 0.006, out past the soffit's end, `roof_edges::RETURN_PROUD`.)
+        assert!((along.abs() - 11.006).abs() < 1e-3, "{}", back.center);
         assert!(
             (across.abs() - (10.5 - 0.025)).abs() < 1e-3,
             "{}",
