@@ -986,7 +986,14 @@ fn a_room_with_an_opening_is_lit_round_it_with_ray_traced_gi_off() {
 /// `inside_left_out`, those inside it left out (as if baked in a solid), so
 /// only probes outside its walls stand round it.
 fn street_volume(inside_left_out: bool) -> axcenity_render::LightProbeVolume {
-    let center = Vec3::new(0.0, 5.0, 0.0);
+    street_volume_at(inside_left_out, 0.0)
+}
+
+/// [`street_volume`] moved `shift` along X: by 1.5 a column of the
+/// street's bright probes stands in the cell of the room's east wall
+/// (x 5.5), as one stood in HouseFarWest's back wall.
+fn street_volume_at(inside_left_out: bool, shift: f32) -> axcenity_render::LightProbeVolume {
+    let center = Vec3::new(shift, 5.0, 0.0);
     let half_size = Vec3::new(14.0, 5.0, 12.0);
     let counts = [7u32, 3, 6];
     // X first, then Y, then Z, as the grid keeps them.
@@ -1061,9 +1068,18 @@ fn a_room_inside_a_streets_probe_volume_isnt_lit_as_the_street() {
         false,
         Some(&whole),
     ));
+    let in_its_wall = mean(&lit_pixels_with(
+        &world,
+        &camera,
+        gi,
+        None,
+        false,
+        Some(&street_volume_at(true, 1.5)),
+    ));
     eprintln!(
         "the room's back inside a street's probe volume: mean {with} with its probes inside \
-         and out, {only_outside} with only those outside its walls, {without} without it"
+         and out, {only_outside} with only those outside its walls, {in_its_wall} with street \
+         probes in its east wall's cells, {without} without it"
     );
     assert!(
         with <= without * 1.5 + 6.0,
@@ -1072,6 +1088,10 @@ fn a_room_inside_a_streets_probe_volume_isnt_lit_as_the_street() {
     assert!(
         (only_outside - without).abs() <= without * 0.3 + 6.0,
         "probes outside its walls change the room: {only_outside} against {without}"
+    );
+    assert!(
+        (in_its_wall - without).abs() <= without * 0.3 + 6.0,
+        "street probes in its wall's cells light the room: {in_its_wall} against {without}"
     );
 }
 

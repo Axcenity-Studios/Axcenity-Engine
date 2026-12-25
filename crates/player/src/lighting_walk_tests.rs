@@ -491,29 +491,42 @@ fn a_projects_memory_over_frames() {
 }
 
 /// How open the weather field's cell over `(x, z)` says a point `y` high
-/// is, 0 to 1, as the shader's `weather_cell_open` reads it facing up;
-/// below 0 outside the field or in a wall's cell (`field_cell_open`).
+/// is, 0 to 1, as the shader's `field_cell_open` reads it facing up: a
+/// wall's cell by the most open cell beside it; below 0 outside the field
+/// or where every cell beside a wall's is a wall too.
 fn field_open_at(field: &axcenity_render::WeatherField, at: Vec3) -> f32 {
     let gx = ((at.x - field.origin[0]) / field.cell_size).floor();
     let gz = ((at.z - field.origin[1]) / field.cell_size).floor();
-    let size = field.size as f32;
-    if gx < 0.0 || gz < 0.0 || gx >= size || gz >= size {
+    let size = field.size as i32;
+    if gx < 0.0 || gz < 0.0 || gx >= size as f32 || gz >= size as f32 {
         return -1.0;
     }
-    let cell = field.cells[gz as usize * field.size as usize + gx as usize];
-    if (cell[3].max(0.0) / 1_048_576.0).floor() > 14.5 {
-        return -1.0;
+    let (gx, gz) = (gx as i32, gz as i32);
+    let cell =
+        |x: i32, z: i32| field.cells[(z.clamp(0, size - 1) * size + x.clamp(0, size - 1)) as usize];
+    let solid = |cell: [f32; 4]| (cell[3].max(0.0) / 1_048_576.0).floor() > 14.5;
+    let open = |cell: [f32; 4]| {
+        if cell[1] < -0.5 {
+            return 0.0;
+        }
+        if cell[1] > 0.5 || cell[0] <= -1.0e8 {
+            return 1.0;
+        }
+        let t = ((at.y - (cell[0] - 0.6)) / 0.5).clamp(0.0, 1.0);
+        let above = t * t * (3.0 - 2.0 * t);
+        let up = ((cell[2].max(0.0) / 2.0).floor() % 16.0) / 15.0;
+        above.max(up * up)
+    };
+    let own = cell(gx, gz);
+    if !solid(own) {
+        return open(own);
     }
-    if cell[1] < -0.5 {
-        return 0.0;
-    }
-    if cell[1] > 0.5 || cell[0] <= -1.0e8 {
-        return 1.0;
-    }
-    let t = ((at.y - (cell[0] - 0.6)) / 0.5).clamp(0.0, 1.0);
-    let above = t * t * (3.0 - 2.0 * t);
-    let up = ((cell[2].max(0.0) / 2.0).floor() % 16.0) / 15.0;
-    above.max(up * up)
+    [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        .into_iter()
+        .map(|(dx, dz)| cell(gx + dx, gz + dz))
+        .filter(|&beside| !solid(beside))
+        .map(open)
+        .fold(-1.0, f32::max)
 }
 
 /// Diagnostic (ignored, CPU only): the baked light probes round one point

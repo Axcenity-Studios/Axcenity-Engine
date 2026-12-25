@@ -1452,15 +1452,21 @@ var<private> probe_point_open: f32 = -1.0;
 
 // How open to the sky the weather field says `p` is, by the one cell it's
 // in (the near field's, else the far field's): below 0 where neither
-// knows, or in a wall's cell. One read, not `weather_exposure_at`'s blend:
-// it's asked for each of a volume's eight probes round a pixel, and a
-// second blend in the scene shader ran lavapipe's compiler out of memory.
+// knows. One read, not `weather_exposure_at`'s blend: it's asked for each
+// of a volume's eight probes round a pixel, and a second blend in the
+// scene shader ran lavapipe's compiler out of memory. A probe in a wall's
+// cell (walls are thinner than a cell) may stand on either side of it, so
+// it's judged by the most open cell beside it: a street's probe in a
+// house's outside wall is the street's, one in a wall between two rooms
+// theirs. Until 2026-12-25 a probe in a wall's cell was trusted whatever
+// it saw, and the brightest of the street's probes round the back wall of
+// Overgrown Street's HouseFarWest stood in one (the PC's probe readout,
+// `which_probes_light_a_point`).
 fn field_cell_open(p: vec3<f32>) -> f32 {
     let size = i32(frame.weather_bounds.w);
     let grid = floor((p.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
     if all(grid >= vec2<f32>(0.0)) && all(grid < vec2<f32>(f32(size))) {
-        let cell = weather_cell(i32(grid.x), i32(grid.y), size);
-        return select(weather_cell_open(cell, p.y), -1.0, weather_cell_solid(cell));
+        return field_open_or_beside(0u, vec2<i32>(grid), size, p.y);
     }
     let far = frame.weather_far;
     if far.z <= 0.0 || far.w <= 0.0 {
@@ -1471,8 +1477,27 @@ fn field_cell_open(p: vec3<f32>) -> f32 {
     if any(far_grid < vec2<f32>(0.0)) || any(far_grid >= vec2<f32>(f32(far_size))) {
         return -1.0;
     }
-    let cell = weather_far_cell(i32(far_grid.x), i32(far_grid.y), far_size, weather_far_first());
-    return select(weather_cell_open(cell, p.y), -1.0, weather_cell_solid(cell));
+    return field_open_or_beside(weather_far_first(), vec2<i32>(far_grid), far_size, p.y);
+}
+
+// `field_cell_open` in one field (its cells from `first`, `size` across):
+// cell `at`'s openness `y` high, or for a wall's cell the most open of the
+// four beside it that aren't walls (below 0 if all are).
+fn field_open_or_beside(first: u32, at: vec2<i32>, size: i32, y: f32) -> f32 {
+    let cell = weather_field[first + u32(clamp(at.y, 0, size - 1) * size + clamp(at.x, 0, size - 1))];
+    if !weather_cell_solid(cell) {
+        return weather_cell_open(cell, y);
+    }
+    var most = -1.0;
+    for (var side = 0; side < 4; side++) {
+        let way = select(vec2<i32>(select(-1, 1, side == 1), 0), vec2<i32>(0, select(-1, 1, side == 3)), side >= 2);
+        let beside = clamp(at + way, vec2<i32>(0), vec2<i32>(size - 1));
+        let next = weather_field[first + u32(beside.y * size + beside.x)];
+        if !weather_cell_solid(next) {
+            most = max(most, weather_cell_open(next, y));
+        }
+    }
+    return most;
 }
 
 // How far a baked probe at `probe` (world space) can be trusted to light
