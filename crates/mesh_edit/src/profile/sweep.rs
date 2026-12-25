@@ -225,10 +225,25 @@ pub fn sweep(profile: &[DVec2], path: &[DVec3], how: &Sweep) -> Result<Body, Str
     for j in 0..m {
         round[j + 1] = round[j] + profile[j].distance(profile[(j + 1) % m]);
     }
+    // Texture U runs along the line through the profile's middle, not
+    // along the path: a profile set off to one side (a road's sidewalk or
+    // curb, swept along the road's centre) would otherwise stretch round
+    // the outside of every bend and squash round the inside. The ring
+    // point there is halfway between the profile's leftmost and rightmost
+    // points, since a ring is the profile placed by an affine map.
+    let (mut leftmost, mut rightmost) = (0, 0);
+    for (j, p) in profile.iter().enumerate() {
+        if p.x < profile[leftmost].x {
+            leftmost = j;
+        }
+        if p.x > profile[rightmost].x {
+            rightmost = j;
+        }
+    }
+    let middle = |k: usize| (rings[k][leftmost] + rings[k][rightmost]) / 2.0;
     let mut along = vec![0.0; stretches + 1];
     for s in 0..stretches {
-        let (a, b) = ends(s);
-        along[s + 1] = along[s] + a.distance(b);
+        along[s + 1] = along[s] + middle(s).distance(middle((s + 1) % n));
     }
 
     let tile = if how.tile.is_finite() && how.tile > 0.0 {

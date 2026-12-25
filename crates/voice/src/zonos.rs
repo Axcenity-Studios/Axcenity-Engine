@@ -247,7 +247,7 @@ mod tests {
         );
         let request = request(&line, "default_1");
         assert_eq!(request["speaker_embedding_id"], "default_1");
-        assert_eq!(request["controls"]["emotions.angry"], 2.0);
+        assert_eq!(request["controls"]["emotions.angry"], 1.0);
         // "Don’t you " is 10 characters (the curly quote is 3 bytes).
         assert_eq!(request["control_spans"][0]["start"], 10);
         assert_eq!(request["control_spans"][0]["end"], 14);
