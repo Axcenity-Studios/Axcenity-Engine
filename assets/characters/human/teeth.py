@@ -89,7 +89,7 @@ SIDE_LONGER, SIDE_FROM, SIDE_OVER = 1.2, 0.011, 0.004
 MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): as far as the
 #: upper front teeth's edges.
-LOWER = 0.0018
+LOWER = 0.0012
 #: How far the whole upper set then goes down (metres).
 DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
@@ -105,7 +105,7 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: Paul's ivory) read yellow and dull beside the teeth of the Excited and
 #: Laughing he locked (the coordinator, 2026-12-24): `mouth.py`'s own warm
 #: ivory is kept.
-ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
+ENAMEL_TINT = np.array([1.0, 0.975, 0.93])
 #: The teeth further back darker: their share of light kept from
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
@@ -127,7 +127,7 @@ GUM_SHARE = 0.5
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
 #: they read as flat blocks with a straight lower edge.
-ROUND, ROUND_HEIGHT = 0.0002, 0.35
+ROUND, ROUND_HEIGHT = 0.0001, 0.35
 #: Each tooth's share of its width kept, and of its place along the arch
 #: from the middle: MakeHuman's teeth are wide for the mouth, so a smile
 #: as wide as Paul's showed eight big teeth where his shows ten to twelve,
@@ -156,7 +156,7 @@ SHADE_KEPT = 0.9
 ARCH_FROM, ARCH_BEND = 0.008, 0.001
 #: How far each upper tooth's sides are drawn back from its face's middle
 #: (metres), and how much wider it is at its biting edge than at its gum.
-CONVEX, EDGE_WIDER = 0.0007, 0.16
+CONVEX, EDGE_WIDER = 0.0007, 0.24
 #: The same for each lower tooth (its edge is its top): left square and
 #: apart, the lower row showed a dark outline round every tooth when bared.
 LOWER_CONVEX, LOWER_EDGE_WIDER = 0.0004, 0.2

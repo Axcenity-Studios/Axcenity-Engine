@@ -196,7 +196,7 @@ LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: eyeball's middle and this wide. The second model's blind check of our
 #: smiles beside Paul's (2026-12-24): his lower lids are "raised and
 #: puffed", ours flat.
-LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.0018, 0.0152, 0.0022
+LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.0028, 0.0155, 0.003
 #: How far the brow's inner end goes toward the nose as it lowers (in,
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0015, -0.0004, 0.0]), 0.011
@@ -274,11 +274,11 @@ FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: The fold's own line drawn into the skin (metres), and how wide it is:
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
 #: and ours was a soft slope.
-FOLD_IN, FOLD_WIDTH = 0.0018, 0.004
+FOLD_IN, FOLD_WIDTH = 0.001, 0.006
 #: The share of the fold's length from the nose's wing over which it
 #: fades in: at a quarter it began halfway to the corner, a short patch
 #: beside the mouth where Paul's runs from the nostril.
-FOLD_START = 0.15
+FOLD_START = 0.06
 #: Rounds of averaging the fold's bulge gets with its neighbours: the
 #: face's corners there are 3 to 4 mm apart, and unaveraged its top ended
 #: in a hard-edged wedge.
@@ -940,6 +940,29 @@ def smile_fold(body, shapes, corner):
     return (at - start)[body.welded]
 
 
+#: The smile's controls and the share of their move they keep on the
+#: nose: together the smiles pulled the nose's wings 1 mm out and 1.8 mm
+#: up, and beside Paul's smiles ours read wide and heavy where his widen
+#: only a little (the coordinator, 2026-12-25). The nose is the skin above
+#: `NOSE_ABOVE` over the corner and inside `NOSE_HALF` of the middle, both
+#: fading over `NOSE_FADE`.
+NOSE_CONTROLS = ("Mouth_Smile_Left", "Mouth_Smile_Right", "Lip_Corner_Pull_Left", "Lip_Corner_Pull_Right",
+                 "Mouth_Wide", "Cheek_Raise_Left", "Cheek_Raise_Right")
+NOSE_KEPT, NOSE_ABOVE, NOSE_HALF, NOSE_FADE = 0.4, 0.016, 0.02, 0.005
+
+
+def nose_kept(body, shapes, corner):
+    """`NOSE_CONTROLS` move the nose only `NOSE_KEPT` as far (in place)."""
+    rest = body.rest
+    nose = smooth((rest[:, 1] - (corner[1] + NOSE_ABOVE)) / NOSE_FADE)
+    nose *= smooth((NOSE_HALF - np.abs(rest[:, 0])) / NOSE_FADE)
+    nose *= smooth((rest[:, 2] - (corner[2] - 0.01)) / NOSE_FADE)
+    kept = 1.0 - (1.0 - NOSE_KEPT) * nose
+    for name in NOSE_CONTROLS:
+        if name in shapes:
+            shapes[name] = shapes[name] * kept[:, None]
+
+
 def relaxed(body, moves, rounds):
     """`moves` averaged `rounds` times, each corner halfway to the mean of
     the corners it shares an edge with (welded across the map's seams), on
@@ -1005,6 +1028,7 @@ def make(body, human, model):
     shapes["Jaw_Open"] = jaw_arc(body, corner)
     fold = smile_fold(body, shapes, corner)
     shapes["Smile_Fold_Left"], shapes["Smile_Fold_Right"] = fold, body.mirror(fold)
+    nose_kept(body, shapes, corner)
     for name, moves in shapes.items():
         moves[np.linalg.norm(moves, axis=1) < 1e-6] = 0.0
     return shapes, own
