@@ -238,12 +238,26 @@ pub(crate) fn loft(frames: &[Frame], sections: &[Vec<DVec2>], rough: f64) -> Bod
             ((start + first - side) / TILE, (start + first) / TILE)
         }
     };
+    // Each side's U runs as far as its pinned (higher) corner travels, so
+    // a side that climbs steeply between frames (an arch's soffit near its
+    // springing, the face where a wall's foot steps down onto a pier) has
+    // its texture its true length instead of streaked across it; a side
+    // whose higher corner runs level keeps U along the road.
+    let mut along = vec![vec![frames[0].along; m]; n];
+    for j in 0..m {
+        let pinned = if starts[j].2 { j } else { (j + 1) % m };
+        for k in 1..n {
+            let at = |k: usize| frames[k].point(sections[k][pinned].x, sections[k][pinned].y);
+            let step = at(k).distance(at(k - 1));
+            along[k][j] = along[k - 1][j] + step.max(frames[k].along - frames[k - 1].along);
+        }
+    }
     for k in 0..n - 1 {
         let inside = (middles[k] + middles[k + 1]) / 2.0;
         for j in 0..m {
             let j2 = (j + 1) % m;
             let quad = [world[k][j], world[k][j2], world[k + 1][j2], world[k + 1][j]];
-            let (u0, u1) = (frames[k].along / TILE, frames[k + 1].along / TILE);
+            let (u0, u1) = (along[k][j] / TILE, along[k + 1][j] / TILE);
             let ((v0, v1), (w0, w1)) = (side_v(k, j), side_v(k + 1, j));
             let mut normal = (quad[1] - quad[0]).cross(quad[2] - quad[0])
                 + (quad[2] - quad[0]).cross(quad[3] - quad[0]);
