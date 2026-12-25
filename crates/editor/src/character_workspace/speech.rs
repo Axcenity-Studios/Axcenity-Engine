@@ -455,7 +455,7 @@ impl CharacterWorkspace {
     }
 
     /// The preview's FaceControls, if there is one.
-    fn preview_face(&self) -> Option<axcenity_core::InstanceId> {
+    pub(super) fn preview_face(&self) -> Option<axcenity_core::InstanceId> {
         let body = axcenity_gameplay::description::body_of(&self.world, self.character?)?;
         self.world
             .get(body)?

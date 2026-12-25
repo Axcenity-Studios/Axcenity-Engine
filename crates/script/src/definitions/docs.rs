@@ -7491,6 +7491,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FaceControls,
+        "Liveliness",
+        "How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.",
+    ),
+    (
+        ClassName::FaceControls,
+        "GlanceAway",
+        "The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.",
+    ),
+    (
+        ClassName::FaceControls,
+        "HeadMotion",
+        "The share of Liveliness, 0 to 1, that goes to the head: turning part of the way toward what the eyes look at (a little after them) and drifting by itself. It turns the Neck and Head bones of a humanoid skeleton.",
+    ),
+    (
+        ClassName::FaceControls,
+        "Breathing",
+        "The share of Liveliness, 0 to 1, that goes to breathing: the chest rising and falling 12 to 17 times a minute, the shoulders with it, and the upper body's small sway. Left alone while the character is a ragdoll.",
+    ),
+    (
+        ClassName::FaceControls,
+        "ExpressionStagger",
+        "How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.",
+    ),
+    (
+        ClassName::FaceControls,
         "VisemeMap",
         "Which viseme map lip sync uses: what each of the 12 visemes (Silence, AI, E, O, U, FV, L, MBP, WQ, TH, TDN, KG) does to the controls, and how much of the opening the jaw carries. A `*.visemes.json` file's name or path in assets/faces/visemes, or empty for the built-in one.",
     ),

@@ -19,6 +19,7 @@ use axcenity_core::face::{
 use glam::{Vec2, Vec3};
 
 use crate::face::FaceRig;
+use crate::face_life::{Accent, Life, LifeFrame};
 
 /// The built-in expressions, in the order of the 48 Paul's reference
 /// sheets name (2026-12-23), with his spec's `Crying` (2026-11-14) after
@@ -221,12 +222,48 @@ pub(crate) fn approach(value: f64, target: f64, step: f64) -> f64 {
 /// Moves `state`'s expressions on by `dt` seconds (dropping those that
 /// have faded out) and returns the Expression layer. An expression that
 /// can't be found is dropped and its name added to `unknown`.
+#[cfg(test)]
 pub(crate) fn advance_expressions(
     state: &mut FaceState,
     project: &FaceExpressions,
     dt: f64,
     unknown: &mut Vec<String>,
 ) -> LayerValues {
+    advance_expressions_staggered(state, project, dt, 0.0, unknown)
+}
+
+/// How far behind the face's lead (the brows) each part of the face comes
+/// as an expression arrives, as a share of the stagger: the eyes just
+/// after the brows, then the cheeks and nose, the neck, and the mouth and
+/// jaw last. Going, it is the other way round: the mouth lets go first
+/// and the eyes and brows hold the feeling longest.
+fn stagger_share(group: axcenity_core::face::FaceGroup) -> f64 {
+    use axcenity_core::face::FaceGroup;
+    match group {
+        FaceGroup::Eyebrows => 0.0,
+        FaceGroup::Eyes => 0.3,
+        FaceGroup::CheeksAndNose => 0.6,
+        FaceGroup::Neck => 0.8,
+        FaceGroup::Mouth | FaceGroup::JawAndTongue => 1.0,
+    }
+}
+
+/// `advance_expressions` with the face's parts out of step by `stagger`
+/// (ExpressionStagger, 0 to 0.5: the share of a transition the mouth
+/// trails the brows by), as a real face's are: each part takes the rest
+/// of the transition, so the whole still takes its transition's time.
+pub(crate) fn advance_expressions_staggered(
+    state: &mut FaceState,
+    project: &FaceExpressions,
+    dt: f64,
+    stagger: f64,
+    unknown: &mut Vec<String>,
+) -> LayerValues {
+    let stagger = if stagger.is_finite() {
+        stagger.clamp(0.0, 0.5)
+    } else {
+        0.0
+    };
     let mut layer = LayerValues::empty();
     state.expressions.retain(|play| {
         let found = find_expression(project, &play.name).is_some();
@@ -253,8 +290,8 @@ pub(crate) fn advance_expressions(
     plays.sort_by_key(|play| (play.priority, play.order));
     for play in plays {
         let expression = find_expression(project, &play.name).expect("kept above");
-        let amount = (smooth(play.presence) * play.weight.clamp(0.0, 1.0)) as f32;
-        if amount <= 0.0 {
+        let weight = play.weight.clamp(0.0, 1.0);
+        if play.presence <= 0.0 || weight <= 0.0 {
             continue;
         }
         let intensity = (play.intensity * expression.intensity as f64) as f32;
@@ -262,8 +299,11 @@ pub(crate) fn advance_expressions(
             let Some(control) = face_control(name) else {
                 continue;
             };
+            let lag = stagger * stagger_share(FACE_CONTROLS[control].group);
+            let presence = (play.presence * (1.0 + stagger) - lag).clamp(0.0, 1.0);
+            let amount = (smooth(presence) * weight) as f32;
             let side = side_scale(FACE_CONTROLS[control].name, play.asymmetry as f32);
-            if side > 0.0 {
+            if side > 0.0 && amount > 0.0 {
                 layer.cover(control, value * intensity * side, amount);
             }
         }
@@ -295,6 +335,11 @@ pub(crate) struct Procedural {
     pub saccade: Vec2,
     /// Idle brow drift, added to both brows' raise.
     pub brow: f32,
+    /// The face's and body's life (`face_life.rs`): small face movements,
+    /// glances, the head and the breath.
+    pub life: LifeFrame,
+    /// Speech's accents over it: brows, and a nod or tilt.
+    pub accent: Accent,
 }
 
 /// Everything a face's controls are made from this frame.
@@ -437,10 +482,31 @@ impl FaceLayers {
             }
             _ => {}
         }
-        if motion.brow != 0.0 {
+        // Speech's accent raises the brows, or (below 0) lowers them.
+        let raise = motion.brow + motion.accent.brow_raise.max(0.0);
+        if raise != 0.0 {
             for name in ["Brow_Raise_Left", "Brow_Raise_Right"] {
                 let control = index(name);
-                values.cover(control, below[control] + motion.brow, 1.0);
+                values.cover(control, below[control] + raise, 1.0);
+            }
+        }
+        let lower = (-motion.accent.brow_raise).max(0.0);
+        if lower > 0.0 {
+            for name in ["Brow_Lower_Left", "Brow_Lower_Right"] {
+                let control = index(name);
+                values.cover(control, below[control] + lower, 1.0);
+            }
+        }
+        if motion.accent.brow_inner != 0.0 {
+            for name in ["Brow_Inward_Left", "Brow_Inward_Right"] {
+                let control = index(name);
+                values.cover(control, below[control] + motion.accent.brow_inner, 1.0);
+            }
+        }
+        // The face's own small movements, over what's under them.
+        for &(control, amount) in &motion.life.face {
+            if amount != 0.0 {
+                values.cover(control, below[control] + amount, 1.0);
             }
         }
         values
@@ -542,6 +608,9 @@ pub(crate) struct FaceDetail {
     pub procedural: bool,
     pub idle: bool,
     pub dialogue: bool,
+    /// The face's life may move the body (breathing, the head): near, and
+    /// not a ragdoll (the caller says).
+    pub body: bool,
 }
 
 impl FaceDetail {
@@ -552,6 +621,7 @@ impl FaceDetail {
             procedural: procedural && shown,
             idle: procedural && lod == FaceLod::Full,
             dialogue: shown,
+            body: procedural && lod == FaceLod::Full,
         }
     }
 }
@@ -565,6 +635,11 @@ pub(crate) struct BlinkSettings {
     pub interval: (f64, f64),
     pub duration: f64,
     pub double_chance: f64,
+    /// How much blinks vary (IdleMotion, 0 to 1): 0 is every blink alike,
+    /// as long and as deep, at an even spread of waits; more varies their
+    /// length, leaves some short of shut and makes short waits likelier,
+    /// as people's are.
+    pub variety: f32,
 }
 
 /// A face's own motion between frames: blinks, idle darts, the gaze it's
@@ -583,6 +658,13 @@ pub(crate) struct FaceMotion {
     saccade_target: Vec2,
     saccade_wait: f64,
     time: f64,
+    /// This blink's length and how far it shuts the eyes (1: all the way).
+    blink_length: f64,
+    blink_depth: f64,
+    /// Seconds since the last blink ended.
+    since_blink: f64,
+    /// The face's life (`face_life.rs`).
+    pub(crate) life: Life,
 }
 
 impl FaceMotion {
@@ -600,6 +682,10 @@ impl FaceMotion {
             saccade_target: Vec2::ZERO,
             saccade_wait: 0.0,
             time: 0.0,
+            blink_length: 0.15,
+            blink_depth: 1.0,
+            since_blink: 0.0,
+            life: Life::new(seed),
         };
         motion.blink_wait = motion.next() * 3.0;
         motion.saccade_wait = motion.next() * 2.0;
@@ -617,41 +703,65 @@ impl FaceMotion {
 
     /// Moves the blinks on by `dt` and says how closed each eye is.
     pub fn blink(&mut self, settings: &BlinkSettings, dt: f64) -> [f32; 2] {
+        // (Asked for by the face's life: a big glance, a phrase's end.)
+        let wanted = self.life.take_blink();
         if !settings.enabled {
             self.blinking = None;
             return [0.0; 2];
         }
-        let duration = settings.duration.max(0.02);
+        let variety = f64::from(settings.variety.clamp(0.0, 1.0));
         let amount = match self.blinking {
             Some(time) => {
                 let time = time + dt;
+                let duration = self.blink_length;
                 if time >= duration {
                     self.blinking = None;
+                    self.since_blink = 0.0;
                     let (low, high) = settings.interval;
                     let (low, high) = (low.max(0.05), high.max(low.max(0.05)));
                     self.blink_wait = if std::mem::take(&mut self.double) {
                         0.08
                     } else {
-                        low + (high - low) * self.next()
+                        // Short waits are likelier than long ones.
+                        low + (high - low) * self.next().powf(1.0 + 0.5 * variety)
                     };
                     0.0
                 } else {
                     self.blinking = Some(time);
-                    // Closing takes 40% of the blink, opening the rest.
-                    let closing = duration * 0.4;
-                    if time < closing {
+                    // Closing takes 40% of the blink, opening the rest; a
+                    // varied one shuts faster and opens slower.
+                    let closing = duration * (0.4 - 0.08 * variety);
+                    let shut = if time < closing {
                         smooth(time / closing)
                     } else {
                         1.0 - smooth((time - closing) / (duration - closing))
-                    }
+                    };
+                    shut * self.blink_depth
                 }
             }
             None => {
+                self.since_blink += dt;
                 self.blink_wait -= dt;
+                if wanted && self.since_blink > 0.4 {
+                    self.blink_wait = 0.0;
+                }
                 if self.blink_wait <= 0.0 {
                     self.blinking = Some(0.0);
                     self.double =
                         !self.double && self.next() < settings.double_chance.clamp(0.0, 1.0);
+                    let duration = settings.duration.max(0.02);
+                    (self.blink_length, self.blink_depth) = if variety > 0.0 {
+                        let length = duration * (1.0 + variety * (self.next() * 0.9 - 0.25));
+                        let partial = self.next() < 0.15 * variety;
+                        let depth = if partial {
+                            0.55 + 0.3 * self.next()
+                        } else {
+                            1.0
+                        };
+                        (length.max(0.02), depth)
+                    } else {
+                        (duration, 1.0)
+                    };
                 }
                 0.0
             }
@@ -660,6 +770,35 @@ impl FaceMotion {
             if settings.eyes[0] { amount } else { 0.0 },
             if settings.eyes[1] { amount } else { 0.0 },
         ]
+    }
+
+    // Speech's cues (the speech module calls these as its phrases and
+    // stressed words come).
+    /// How much the face is talking now, 0 to 1 (speech's cue): calmer
+    /// eye darts, no lip presses of its own.
+    #[allow(dead_code)]
+    pub fn set_talking(&mut self, amount: f32) {
+        self.life.set_talking(amount);
+    }
+
+    /// Speech's cue that a phrase starts: the eyes may glance away as the
+    /// thought starts.
+    #[allow(dead_code)]
+    pub fn cue_phrase_start(&mut self) {
+        self.life.cue_phrase_start();
+    }
+
+    /// Speech's cue that a phrase ended: usually a blink, and the eyes
+    /// come back to the listener.
+    #[allow(dead_code)]
+    pub fn cue_phrase_end(&mut self) {
+        self.life.cue_phrase_end();
+    }
+
+    /// Speech's cue of a stressed word, `strength` 0 to 1.
+    #[allow(dead_code)]
+    pub fn cue_emphasis(&mut self, strength: f32) {
+        self.life.cue_emphasis(strength);
     }
 
     /// Moves the idle motion on by `dt` at `amount` (0 to 1): eye darts in
@@ -681,7 +820,7 @@ impl FaceMotion {
         }
         // A dart takes about 40 ms.
         let follow = 1.0 - (-dt as f32 / 0.04).exp();
-        self.saccade += (self.saccade_target - self.saccade) * follow;
+        self.saccade += (self.saccade_target * self.life.dart_scale() - self.saccade) * follow;
         let drift = 0.04 * ((self.time * 0.7).sin() + 0.5 * (self.time * 1.9 + 1.3).sin()) as f32;
         (self.saccade * amount, drift * amount)
     }
@@ -833,6 +972,37 @@ mod tests {
     }
 
     #[test]
+    fn staggered_the_brows_lead_an_expression_in_and_the_mouth_lets_go_first() {
+        let mut state = FaceState::default();
+        state.expressions.push(play("Happy", 0, 0));
+        let project = FaceExpressions::default();
+        let mut unknown = Vec::new();
+        let brow = |layer: &LayerValues| at(layer, "Brow_Inward_Left").1;
+        let mouth = |layer: &LayerValues| at(layer, "Mouth_Smile_Left").1;
+        let layer = advance_expressions_staggered(&mut state, &project, 0.1, 0.25, &mut unknown);
+        assert!(
+            brow(&layer) > mouth(&layer) + 0.05,
+            "{} {}",
+            brow(&layer),
+            mouth(&layer)
+        );
+        // The whole still takes its transition (0.5 s).
+        let layer = advance_expressions_staggered(&mut state, &project, 0.4, 0.25, &mut unknown);
+        assert_eq!((brow(&layer), mouth(&layer)), (1.0, 1.0));
+        state.expressions[0].target_presence = 0.0;
+        let layer = advance_expressions_staggered(&mut state, &project, 0.1, 0.25, &mut unknown);
+        assert!(
+            mouth(&layer) < brow(&layer) - 0.05,
+            "the mouth lets go first"
+        );
+        // 0 keeps every part together.
+        let mut together = FaceState::default();
+        together.expressions.push(play("Happy", 0, 0));
+        let layer = advance_expressions_staggered(&mut together, &project, 0.1, 0.0, &mut unknown);
+        assert_eq!(brow(&layer), mouth(&layer));
+    }
+
+    #[test]
     fn asymmetry_keeps_one_side() {
         let mut state = FaceState::default();
         // (Excited: a recipe with a control in the middle of the face.)
@@ -859,6 +1029,7 @@ mod tests {
             interval: (1.0, 1.0),
             duration: 0.2,
             double_chance: 0.0,
+            variety: 0.0,
         };
         let mut motion = FaceMotion::new(7);
         let mut closed_at = Vec::new();
