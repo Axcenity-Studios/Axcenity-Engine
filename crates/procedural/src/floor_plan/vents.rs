@@ -54,7 +54,7 @@ const UNDER_SOFFIT: f32 = 0.006;
 /// how far apart, and how many louvre slots across it.
 const GRILLE: (f32, f32) = (1.15, 0.5);
 const GRILLE_SPACING: f32 = 8.0;
-const GRILLE_SLOTS: usize = 6;
+const GRILLE_SLOTS: usize = 12;
 
 /// A louvred vent in a gable end (`GableVent`, `PlanGableVent`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -842,7 +842,7 @@ pub(super) fn soffit_vents(
                 for k in 0..GRILLE_SLOTS {
                     let t = (k as f32 + 0.5) / GRILLE_SLOTS as f32 * 2.0 - 1.0;
                     let c = at + along * (t * (l - 0.1));
-                    let path = lift(&[c - along * 0.025, c + along * 0.025]);
+                    let path = lift(&[c - along * 0.014, c + along * 0.014]);
                     let slot = rect(
                         middle - w + 0.06,
                         top - 0.016,

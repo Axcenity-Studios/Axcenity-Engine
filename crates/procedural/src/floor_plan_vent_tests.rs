@@ -292,5 +292,5 @@ fn soffit_vents_lie_under_each_soffit_as_a_strip_or_grilles() {
     let grilles = named(&blocks, "SoffitGrille");
     // Two eaves 23 long: (23 - 4) / 8, so three each.
     assert_eq!(grilles.len(), 6);
-    assert_eq!(named(&blocks, "SoffitGrilleSlot").len(), 6 * 6);
+    assert_eq!(named(&blocks, "SoffitGrilleSlot").len(), 6 * 12);
 }
