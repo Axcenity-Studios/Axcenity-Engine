@@ -74,3 +74,9 @@ StreetFixture.JoinsRun: boolean
 StreetFixture.RoadSpot: string
 ```
 
+#### LightColor
+
+```luau
+StreetFixture.LightColor: Color
+```
+

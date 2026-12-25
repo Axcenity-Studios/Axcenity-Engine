@@ -420,6 +420,8 @@ impl RoadOptions {
             // A road drawn now stands its poles as poles of their own.
             ("UtilityPolesSeparate", Value::Bool(true)),
             ("UtilityPolesOtherSide", Value::Bool(self.poles_other_side)),
+            // And its streetlights as streetlights of their own.
+            ("StreetLightsSeparate", Value::Bool(true)),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
         ]

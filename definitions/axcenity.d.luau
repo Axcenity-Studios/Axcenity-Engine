@@ -8867,6 +8867,8 @@ declare extern type TerrainPath extends Instance with
 	StreetLightBase: any
 	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
+	StreetLightsSeparate: boolean
+	PlacedLights: string
 	--- The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.
 	Delineators: any
 	--- Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.
@@ -9028,6 +9030,7 @@ declare extern type StreetFixture extends Instance with
 	CanCollide: boolean
 	JoinsRun: boolean
 	RoadSpot: string
+	LightColor: Color
 	[string]: any
 end
 

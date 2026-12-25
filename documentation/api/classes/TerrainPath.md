@@ -480,6 +480,18 @@ TerrainPath.StreetLightColor: Color
 
 The color of the streetlights' lamps and the light they shine. A warm white by default.
 
+#### StreetLightsSeparate
+
+```luau
+TerrainPath.StreetLightsSeparate: boolean
+```
+
+#### PlacedLights
+
+```luau
+TerrainPath.PlacedLights: string
+```
+
 #### Delineators
 
 ```luau

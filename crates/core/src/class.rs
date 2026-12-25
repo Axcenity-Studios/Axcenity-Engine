@@ -4017,6 +4017,16 @@ impl ClassName {
                     "StreetLightColor",
                     Value::Color3(Color3::new(1.0, 0.87, 0.7)),
                 ),
+                // On, its streetlights stand as StreetFixtures inside it,
+                // each one to select, move or delete, instead of being
+                // drawn as part of it (`procedural::road_lights`). Off in a
+                // road saved before there were separate streetlights; the
+                // Roads panel turns it on.
+                ("StreetLightsSeparate", Value::Bool(false)),
+                // The spots it has stood a separate streetlight on, so one
+                // deleted from it stays gone (kept for the road, not set by
+                // hand).
+                ("PlacedLights", Value::String(String::new())),
                 // Delineators (None, WhitePosts, YellowPosts or
                 // SnowPoles) marking its edges where no barrier stands, on
                 // DelineatorSides, DelineatorSpacing units apart on the
@@ -4119,6 +4129,9 @@ impl ClassName {
                 // for the road, not set by hand): moved or changed since,
                 // it stays where it is when the road changes.
                 ("RoadSpot", Value::String(String::new())),
+                // The colour its lights shine (a streetlight's lamp glows in
+                // it too); black keeps the piece's own.
+                ("LightColor", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and

@@ -7,7 +7,7 @@
 use std::hash::{Hash, Hasher};
 
 use axcenity_assets::Assets;
-use axcenity_core::{ClassName, Instance, InstanceId, Value, Vector3, World};
+use axcenity_core::{ClassName, Color3, Instance, InstanceId, Material, Value, Vector3, World};
 use glam::{DVec3, Vec3};
 
 use super::wires::{self, Wire};
@@ -26,6 +26,9 @@ pub struct Standing {
     pub size: Vec3,
     pub lines_to: Option<InstanceId>,
     pub collides: bool,
+    /// The colour its lights shine and its lamps glow, or `None` for the
+    /// piece's own (`LightColor` black).
+    pub light_color: Option<Color3>,
 }
 
 impl Standing {
@@ -56,6 +59,10 @@ impl Standing {
                 _ => None,
             },
             collides: instance.property("CanCollide") != Some(&Value::Bool(false)),
+            light_color: instance
+                .property("LightColor")
+                .and_then(Value::as_color3)
+                .filter(|c| c.r > 0.0 || c.g > 0.0 || c.b > 0.0),
         })
     }
 
@@ -94,10 +101,22 @@ pub(crate) fn inputs(world: &World, id: InstanceId, hasher: &mut impl Hasher) {
 }
 
 /// The piece `standing` names, made, with its model's box in its own
-/// space. `None` for a name the kit doesn't have.
+/// space (all its parts', so the box is the same whatever they're drawn
+/// in). `None` for a name the kit doesn't have.
 fn made(standing: &Standing) -> Option<(Fixture, axcenity_assets::Model)> {
-    let fixture = make(&standing.piece)?;
+    let mut fixture = make(&standing.piece)?;
     let model = fixture.model()?;
+    if let Some(color) = standing.light_color {
+        for light in &mut fixture.lights {
+            light.color = color;
+        }
+        // Its lamps glow in the colour they shine.
+        for part in &mut fixture.parts {
+            if part.material == Material::Neon {
+                part.color = color;
+            }
+        }
+    }
     Some((fixture, model))
 }
 
@@ -160,42 +179,115 @@ pub(crate) fn make_fixture(
             )),
         );
     };
-    let model_id = next_model_id();
     let place = standing.place(dvec(model.center), dvec(model.size));
-    assets.insert(&model_id, model);
-    results.extend(add_result(
-        world,
-        id,
-        &standing.piece,
-        vec![
-            ("Anchored", Value::Bool(true)),
-            ("MeshId", Value::String(model_id.clone())),
-            ("Position", Value::Vector3(vector3(standing.position))),
-            ("Orientation", Value::Vector3(vector3(standing.orientation))),
-            ("Size", Value::Vector3(vector3(standing.size))),
-            ("CanCollide", Value::Bool(standing.collides)),
-        ],
-    ));
-    models.push(model_id);
-    // The lights it shines, carried into the world with it.
-    for light in &fixture.lights {
-        let toward = place.direction(light.toward).normalize_or(DVec3::NEG_Y);
-        let vector = |v: DVec3| Value::Vector3(Vector3::new(v.x as f32, v.y as f32, v.z as f32));
-        results.extend(add_instance(
+    let whole_size = model.size;
+    // Parts drawn in a project material (galvanized steel's maps) are
+    // MeshParts of their own with it, carried into the world; the rest are
+    // one model filling its box.
+    let (variants, plain): (Vec<Part>, Vec<Part>) = fixture
+        .parts
+        .iter()
+        .cloned()
+        .partition(|part| !part.variant.is_empty());
+    let whole = plain.len() == fixture.parts.len();
+    let own = if whole {
+        Some(model)
+    } else {
+        Fixture {
+            parts: plain,
+            points: Vec::new(),
+            lights: Vec::new(),
+        }
+        .model()
+    };
+    if let Some(own) = own {
+        let model_id = next_model_id();
+        let (center, size) = if whole {
+            (standing.position, standing.size)
+        } else {
+            // Its own box inside the whole one: where its middle is
+            // carried, stretched as the whole box is.
+            let middle = place.point(dvec(own.center));
+            let scale = |axis: usize| {
+                let real = whole_size[axis];
+                if real > 1e-6 && standing.size[axis] > 0.0 {
+                    standing.size[axis] / real
+                } else {
+                    1.0
+                }
+            };
+            (
+                middle.as_vec3(),
+                Vec3::new(
+                    own.size[0] * scale(0),
+                    own.size[1] * scale(1),
+                    own.size[2] * scale(2),
+                ),
+            )
+        };
+        assets.insert(&model_id, own);
+        results.extend(add_result(
             world,
             id,
-            ClassName::SpotLight,
-            "Light",
+            &standing.piece,
             vec![
-                ("Position", vector(place.point(light.at))),
-                ("Direction", vector(toward)),
-                ("Angle", Value::Number(light.angle)),
-                ("Range", Value::Number(light.range)),
-                ("Brightness", Value::Number(2.0)),
-                ("Lumens", Value::Number(light.lumens)),
-                ("Color", Value::Color3(light.color)),
+                ("Anchored", Value::Bool(true)),
+                ("MeshId", Value::String(model_id.clone())),
+                ("Position", Value::Vector3(vector3(center))),
+                ("Orientation", Value::Vector3(vector3(standing.orientation))),
+                ("Size", Value::Vector3(vector3(size))),
+                ("CanCollide", Value::Bool(standing.collides)),
             ],
         ));
+        models.push(model_id);
+    }
+    for part in variants {
+        let variant = part.variant.clone();
+        let (name, collides) = (part.name, part.collides && standing.collides);
+        let (material, color) = (part.material, part.color);
+        let carried = Part {
+            body: place.body(&part.body),
+            ..part
+        };
+        let Some(drawn) = (Fixture {
+            parts: vec![carried],
+            points: Vec::new(),
+            lights: Vec::new(),
+        })
+        .model() else {
+            continue;
+        };
+        let (center, size) = (drawn.center, drawn.size);
+        let model_id = next_model_id();
+        assets.insert(&model_id, drawn);
+        results.extend(add_result(
+            world,
+            id,
+            name,
+            vec![
+                ("Anchored", Value::Bool(true)),
+                ("MeshId", Value::String(model_id.clone())),
+                (
+                    "Position",
+                    Value::Vector3(Vector3::new(center[0], center[1], center[2])),
+                ),
+                (
+                    "Size",
+                    Value::Vector3(Vector3::new(size[0], size[1], size[2])),
+                ),
+                ("Material", Value::Material(material)),
+                ("Color", Value::Color3(color)),
+                ("CanCollide", Value::Bool(collides)),
+                ("MaterialVariant", Value::String(variant)),
+            ],
+        ));
+        models.push(model_id);
+    }
+    // The lights it shines, carried into the world with it.
+    for light in &fixture.lights {
+        let (class, properties) =
+            crate::road_props::light_properties(light, |p| place.point(p), |d| place.direction(d));
+        results.extend(add_instance(world, id, class, "Light", properties));
     }
     let to = standing
         .lines_to

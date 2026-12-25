@@ -1784,6 +1784,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         ));
     }
     crate::road_poles::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
+    crate::road_lights::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
     results.extend(
         trees
             .iter()

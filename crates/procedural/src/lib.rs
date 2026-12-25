@@ -122,6 +122,9 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
+pub mod road_lights;
+#[cfg(test)]
+mod road_lights_tests;
 pub mod road_poles;
 #[cfg(test)]
 mod road_poles_tests;
@@ -488,8 +491,9 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         {
             continue;
         }
-        // Where a road has stood its poles is its own note (`road_poles`).
-        if road && name == "PlacedPoles" {
+        // Where a road has stood its poles and streetlights is its own
+        // note (`road_poles`, `road_lights`).
+        if road && (name == "PlacedPoles" || name == "PlacedLights") {
             continue;
         }
         name.hash(hasher);

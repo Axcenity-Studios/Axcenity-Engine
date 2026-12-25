@@ -1722,7 +1722,18 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         }
         // A road's own record of the poles it stood (`procedural::road_poles`):
         // which spot each stands on, and the spots whose pole was deleted.
-        (ClassName::StreetFixture, "RoadSpot") | (ClassName::TerrainPath, "PlacedPoles") => true,
+        (ClassName::StreetFixture, "RoadSpot")
+        | (ClassName::TerrainPath, "PlacedPoles" | "PlacedLights") => true,
+        // Separate streetlights while it has streetlights; a light colour
+        // only on a piece that shines one.
+        (ClassName::TerrainPath, "StreetLightsSeparate") => item("StreetLights") == "None",
+        (ClassName::StreetFixture, "LightColor") => {
+            let piece = instance
+                .property("Piece")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            axcenity_procedural::street_kit::make(piece).is_none_or(|piece| piece.lights.is_empty())
+        }
         // A road's pole settings while it has poles; the side flip only for
         // separate poles, which pick their side themselves.
         (ClassName::TerrainPath, "UtilityPolesSeparate") => item("UtilityPoles") == "None",
