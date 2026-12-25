@@ -1607,7 +1607,10 @@ impl EditorApp {
                                 .filter(|_| sequence.is_none())
                                 .and_then(|play| play.headless_character()),
                             terrain_brush,
-                            terrain_ghost: self.grade_view.shown(&self.terrain),
+                            terrain_ghost: self
+                                .grade_view
+                                .shown(&self.terrain)
+                                .or_else(|| self.river_view.shown(&self.terrain)),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
