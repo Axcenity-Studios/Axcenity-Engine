@@ -8,9 +8,15 @@
 //! by `roads.rs` with the other paint, they stop where it does (stop
 //! lines, mouths). The travel lanes share out what's left
 //! (`roads::painted_lines`), each at least 3 m: a road too narrow for
-//! that has no bike lanes ([`width_for`] says how wide it must be).
+//! that has no bike lanes ([`width_for`] says how wide it must be). A
+//! buffered lane's buffer can hold separators (`BikeLaneSeparator`:
+//! flexible posts, armadillos or curb blocks; [`separators`]).
 
 use glam::{DVec2, DVec3};
+
+mod separators;
+pub use separators::Separator;
+pub(crate) use separators::separators;
 
 use axcenity_core::Color3;
 use axcenity_mesh_edit::profile::Body;

@@ -4090,6 +4090,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainLayer,
+        "RippleStrength",
+        "How deep the wind ripples drawn over the layer are, 0 to 1 (0, the default, draws none). Small crests across the way the wind blew, gentle on its side and steeper away from it, at three sizes, bent, forking and broken up; none on faces steeper than RippleMaxSlope or sheltered from the wind. They fade out smoothly as they get too small to see. Suits sand, snow and beaches; about 0.3 to 0.5 for dry sand.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleScale",
+        "Units from one ripple crest to the next (0.02 to 50; 0.4, about 14 cm, by default). Finer ripples ride on them and broad swells under them.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleDirection",
+        "The way the wind that made the ripples blew, in degrees around the up axis: 0 toward +X, 90 toward +Z (as the landscape generator's dune direction). The crests run across it. While the Workspace's GlobalWind blows and RippleFollowWind is on, the wind's own direction is used instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleFollowWind",
+        "Whether the ripples turn to the way the Workspace's GlobalWind blows (on by default). Off, or in still air, RippleDirection sets their way.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleBreakup",
+        "How irregular the ripples are, 0 to 1: at 0 they run in even rows; higher, their crests wander, fork and end, and they fade away in patches.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleMaxSlope",
+        "Degrees from flat past which the ground holds no ripples (they thin out over the last 10 degrees): sand on a slip face slides instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
         "AutoEnabled",
         "Whether the layer lays itself down by its height and slope rule.",
     ),
@@ -4562,6 +4592,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "BikeLaneJunctions",
         "Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BikeLaneSeparator",
+        "What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with white reflective strips on their ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.",
     ),
     (
         ClassName::TerrainPath,
@@ -5386,6 +5421,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FloorPlan,
+        "TrimMaterialVariant",
+        "A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.",
+    ),
+    (
+        ClassName::FloorPlan,
         "FloorThickness",
         "How thick its rooms' floors and ceilings are, in units. 0 lays no floors or ceilings. 1 by default.",
     ),
@@ -5679,6 +5719,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "ShapePoints",
         "A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `\"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0\"` is a half round over straight sides.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "LeafMaterialVariant",
+        "A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.",
     ),
     (
         ClassName::PlanStair,

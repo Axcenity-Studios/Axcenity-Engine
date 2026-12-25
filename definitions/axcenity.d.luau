@@ -6695,6 +6695,18 @@ declare extern type TerrainLayer extends Instance with
 	HeightBlend: number
 	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
 	ParallaxDepth: number
+	--- How deep the wind ripples drawn over the layer are, 0 to 1 (0, the default, draws none). Small crests across the way the wind blew, gentle on its side and steeper away from it, at three sizes, bent, forking and broken up; none on faces steeper than RippleMaxSlope or sheltered from the wind. They fade out smoothly as they get too small to see. Suits sand, snow and beaches; about 0.3 to 0.5 for dry sand.
+	RippleStrength: number
+	--- Units from one ripple crest to the next (0.02 to 50; 0.4, about 14 cm, by default). Finer ripples ride on them and broad swells under them.
+	RippleScale: number
+	--- The way the wind that made the ripples blew, in degrees around the up axis: 0 toward +X, 90 toward +Z (as the landscape generator's dune direction). The crests run across it. While the Workspace's GlobalWind blows and RippleFollowWind is on, the wind's own direction is used instead.
+	RippleDirection: number
+	--- Whether the ripples turn to the way the Workspace's GlobalWind blows (on by default). Off, or in still air, RippleDirection sets their way.
+	RippleFollowWind: boolean
+	--- How irregular the ripples are, 0 to 1: at 0 they run in even rows; higher, their crests wander, fork and end, and they fade away in patches.
+	RippleBreakup: number
+	--- Degrees from flat past which the ground holds no ripples (they thin out over the last 10 degrees): sand on a slip face slides instead.
+	RippleMaxSlope: number
 	--- Whether the layer lays itself down by its height and slope rule.
 	AutoEnabled: boolean
 	--- The rule's lowest height, in units above the terrain's bottom.
@@ -8750,6 +8762,8 @@ declare extern type TerrainPath extends Instance with
 	BikeLaneGreen: boolean
 	--- Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 	BikeLaneJunctions: boolean
+	--- What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with white reflective strips on their ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
+	BikeLaneSeparator: any
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
 	TireWear: number
@@ -9001,6 +9015,8 @@ declare extern type FloorPlan extends Instance with
 	InsideFinish: any
 	--- The color the inside finish is tinted; white (the default) shows it as pictured.
 	InsideFinishColor: Color
+	--- A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.
+	TrimMaterialVariant: string
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -9105,6 +9121,8 @@ declare extern type PlanOpening extends Instance with
 	TopRise: number
 	--- A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0"` is a half round over straight sides.
 	ShapePoints: string
+	--- A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
+	LeafMaterialVariant: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
 	Opened: Signal
 	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.

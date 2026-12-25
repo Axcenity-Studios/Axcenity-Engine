@@ -129,11 +129,10 @@ pub(super) fn delineators(
                             }
                         }
                         _ => {
-                            add(&mut posts, lathe(foot, POST, 12));
-                            for band in POST_BANDS {
-                                add(&mut bands, lathe(foot, &band_outline(38.0, band), 12));
-                            }
-                            add(&mut bases, lathe(foot, POST_BASE, 12));
+                            let [post, post_bands, base] = flexible_post(foot);
+                            add(&mut posts, post);
+                            add(&mut bands, post_bands);
+                            add(&mut bases, base);
                         }
                     }
                 }
@@ -166,6 +165,17 @@ pub(super) fn delineators(
             false,
         ),
     );
+}
+
+/// One flexible post standing at `foot`: its tube, its bands of sheeting
+/// and its rubber base, each its own body (the edge posts here and a bike
+/// lane's separators share it).
+pub(crate) fn flexible_post(foot: DVec3) -> [Body; 3] {
+    let mut bands = Body::default();
+    for band in POST_BANDS {
+        add(&mut bands, lathe(foot, &band_outline(38.0, band), 12));
+    }
+    [lathe(foot, POST, 12), bands, lathe(foot, POST_BASE, 12)]
 }
 
 /// Units between delineators on a curve of `radius` units: the MUTCD's

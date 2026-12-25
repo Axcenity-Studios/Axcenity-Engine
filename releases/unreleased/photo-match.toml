@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Match the Scene View to a site photo"
+details = "File > Import > Match Photo shows a photo over the Scene View: drag two red and two blue lines along edges at right angles and a dot to a ground corner, give the camera's height, and Apply puts a Camera where the photo was taken and looks through it with the photo over the model."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1566]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -248,6 +248,39 @@ fn taiga_swamp_and_dunes_files() {
         for file in crate::terrain_studio::ground_texture_files(textures) {
             assert!(folder.join(&file).is_file(), "{file}");
         }
+        // The dunes' sand brings its wind ripples, square to the generated
+        // dunes; the forest floor and the mud none.
+        let ground_layer = app
+            .world
+            .get(terrain)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .find(|&child| {
+                app.world.get(child).is_some_and(|layer| {
+                    layer.class() == ClassName::TerrainLayer && layer.name() == ground
+                })
+            })
+            .unwrap();
+        let ripples = app
+            .world
+            .get(ground_layer)
+            .unwrap()
+            .property("RippleStrength")
+            .and_then(Value::as_number);
+        if preset.name == DESERT_DUNES.name {
+            assert_eq!(ripples, Some(0.5));
+            assert_eq!(
+                app.world
+                    .get(ground_layer)
+                    .unwrap()
+                    .property("RippleDirection"),
+                Some(&Value::Number(crate::terrain_studio::DUNE_WIND))
+            );
+        } else {
+            assert_eq!(ripples, Some(0.0), "{}", preset.name);
+        }
         // The taiga and the swamp lay moss in patches through their ground.
         let patch = app
             .world
