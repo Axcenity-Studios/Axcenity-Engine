@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "audio"
+title = "Rain is heard indoors, and on an imported house's windows"
+details = "Inside a building the rain was nearly silent, a faint rumble. It now drums on the room's roof and walls, muffled but clearly heard, and brighter by an open door or a window. The rain also reads the materials inside an imported model, so a house's see-through or glass-named window panes sound like rain on glass, and its roof like its shingles or tin. For a model whose materials give no clue, list the glass ones in its GlassMaterials attribute."
+features = ["audio.sound"]
+prs = []

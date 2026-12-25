@@ -9,11 +9,13 @@
 //! heard under it). The audio crate's weather synth plays each surface's
 //! own drops (`core::sound::rain`).
 
-use axcenity_assets::Assets;
-use axcenity_core::sound::rain::{RainMix, RainSurface};
+use std::sync::Arc;
+
+use axcenity_assets::{AlphaMode, Assets, Model};
+use axcenity_core::sound::rain::{RainMix, RainSurface, is_glass_name};
 use axcenity_core::water::WaterCache;
-use axcenity_core::{ClassName, Material, Value, Vector3, World};
-use axcenity_physics::QueryParams;
+use axcenity_core::{ClassName, Instance, Material, Value, Vector3, World};
+use axcenity_physics::{FaceHit, QueryParams};
 
 use crate::occlusion::in_a_character;
 
@@ -45,6 +47,8 @@ const WINDOW_REACH: f32 = 10.0;
 const WINDOWS_PER_FRAME: usize = 2;
 /// A window near the listener counts as this many spots underfoot.
 const WINDOW: f32 = 2.0;
+/// A part at least this see-through (`Transparency`) is a pane.
+const SEE_THROUGH: f32 = 0.2;
 
 /// What each spot's ray last found, as how much it counts and on what.
 #[derive(Debug, Default)]
@@ -119,7 +123,7 @@ impl RainSurfaces {
             ..QueryParams::default()
         };
         for _ in 0..MOST_PASSED {
-            let hit = axcenity_physics::raycast(
+            let FaceHit { hit, face } = axcenity_physics::raycast_faces(
                 world,
                 assets,
                 from,
@@ -134,7 +138,7 @@ impl RainSurfaces {
             let surface = if hit.plant.is_some() {
                 RainSurface::Leaves
             } else {
-                self.surface_at(world, hit.instance, hit.position)
+                self.surface_at(world, hit.instance, hit.position, face.as_ref())
             };
             let away = (x * x + z * z).sqrt();
             let mut weight = 1.0 / (1.0 + (away / NEAR).powi(2));
@@ -153,6 +157,7 @@ impl RainSurfaces {
         world: &World,
         instance: axcenity_core::InstanceId,
         point: Vector3,
+        face: Option<&(Arc<Model>, usize)>,
     ) -> RainSurface {
         // Just over the point, so a pool's surface counts, not its floor.
         let lifted = Vector3::new(point.x, point.y + 0.05, point.z);
@@ -172,13 +177,69 @@ impl RainSurfaces {
                     RainSurface::of_footstep(surface)
                 });
         }
-        if let Some(Value::Material(material @ (Material::Glass | Material::Ice))) =
-            part.property("Material")
-        {
-            return RainSurface::of_material(*material);
+        if is_glass(part, face) {
+            return RainSurface::Glass;
+        }
+        // A model's own material where it lands (a house's shingles or
+        // tin roof), unless the part says otherwise.
+        let marked = part.attribute("FootstepSurface").is_some();
+        let named = face
+            .and_then(|(model, primitive)| model.primitives.get(*primitive))
+            .and_then(|primitive| RainSurface::from_name(&primitive.material.name));
+        if let Some(surface) = named.filter(|_| !marked) {
+            return surface;
         }
         RainSurface::of_footstep(axcenity_terrain::surfaces::part_surface(world, part))
     }
+}
+
+/// Whether rain on `part` (where a ray met `face` of its model, for a
+/// MeshPart) beats on glass. Paul (2026-12-25): an imported house's
+/// windows are only its model's materials, so they're known without
+/// tagging each pane: a `Glass` or `Ice` part, a see-through one
+/// (`Transparency` 0.2 to 0.98: a plain window pane), a model material
+/// that's see-through (blended, under 95% opaque) or named as glass
+/// (`core::sound::rain::is_glass_name`: "Glass", "WindowPane"...), a part
+/// whose `FootstepSurface` attribute says glass, or a material the part's
+/// `GlassMaterials` attribute names (comma-separated, for a model whose
+/// names give no clue).
+pub(crate) fn is_glass(part: &Instance, face: Option<&(Arc<Model>, usize)>) -> bool {
+    if matches!(
+        part.property("Material"),
+        Some(Value::Material(Material::Glass | Material::Ice))
+    ) {
+        return true;
+    }
+    if part
+        .attribute("FootstepSurface")
+        .and_then(Value::as_str)
+        .is_some_and(is_glass_name)
+    {
+        return true;
+    }
+    let see_through = part
+        .property("Transparency")
+        .and_then(Value::as_number)
+        .is_some_and(|clear| (f64::from(SEE_THROUGH)..0.98).contains(&clear));
+    if see_through {
+        return true;
+    }
+    let Some(material) = face
+        .and_then(|(model, primitive)| model.primitives.get(*primitive))
+        .map(|primitive| &primitive.material)
+    else {
+        return false;
+    };
+    let listed = part
+        .attribute("GlassMaterials")
+        .and_then(Value::as_str)
+        .is_some_and(|names| {
+            names
+                .split(',')
+                .any(|name| name.trim().eq_ignore_ascii_case(&material.name))
+        });
+    let clear = matches!(material.alpha_mode, AlphaMode::Blend) && material.base_color[3] < 0.95;
+    listed || clear || is_glass_name(&material.name)
 }
 
 /// How much the window ray `index` (level from the listener's ears, one
@@ -192,7 +253,7 @@ fn window(world: &World, assets: &Assets, listener: Vector3, index: usize) -> f3
         respect_can_collide: true,
         ..QueryParams::default()
     };
-    let Some(hit) = axcenity_physics::raycast(
+    let Some(FaceHit { hit, face }) = axcenity_physics::raycast_faces(
         world,
         assets,
         listener,
@@ -201,12 +262,9 @@ fn window(world: &World, assets: &Assets, listener: Vector3, index: usize) -> f3
     ) else {
         return 0.0;
     };
-    let glass = world.get(hit.instance).is_some_and(|part| {
-        matches!(
-            part.property("Material"),
-            Some(Value::Material(Material::Glass | Material::Ice))
-        )
-    });
+    let glass = world
+        .get(hit.instance)
+        .is_some_and(|part| is_glass(part, face.as_ref()));
     if !glass {
         return 0.0;
     }
