@@ -123,6 +123,7 @@ mod part_tops;
 mod part_tops_tests;
 pub mod paint_frame;
 pub mod paths;
+pub mod ground_back;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
@@ -132,6 +133,9 @@ pub mod plan_sketches;
 #[cfg(test)]
 mod plan_sketches_tests;
 pub mod quantities;
+pub mod rail;
+#[cfg(test)]
+mod rail_tests;
 mod rng;
 pub mod road_poles;
 pub mod road_shape;
@@ -162,6 +166,9 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+mod storm_drains;
+#[cfg(test)]
+mod storm_drains_tests;
 pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
