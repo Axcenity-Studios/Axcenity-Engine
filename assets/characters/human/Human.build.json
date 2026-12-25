@@ -1133,6 +1133,16 @@
     "high": "Face_Eyebrows_Trans_Forward"
    },
    {
+    "id": "brows_thickness",
+    "group": "brows",
+    "label": "Brow thickness",
+    "about": "Brow thickness: from thin to full.",
+    "level": "quick",
+    "stem": "brows_thickness",
+    "low": "Brows_Thinner",
+    "high": "Brows_Thicker"
+   },
+   {
     "id": "eyes_scale_left",
     "group": "eyes",
     "label": "Left eye size",
