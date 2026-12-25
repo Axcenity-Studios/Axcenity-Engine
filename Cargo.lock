@@ -611,6 +611,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-platform",
  "axcenity-workspace-hack",
+ "flate2",
  "glam 0.34.3",
  "rayon",
  "serde",
