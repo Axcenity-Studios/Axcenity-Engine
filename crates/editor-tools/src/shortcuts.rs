@@ -1279,6 +1279,7 @@ fn terrain_keys(tool: TerrainTool) -> &'static [KeyboardShortcut] {
         TerrainTool::Generate => keys![NONE Num9],
         TerrainTool::Erode => keys![NONE Num0],
         TerrainTool::Grade
+        | TerrainTool::River
         | TerrainTool::Holes
         | TerrainTool::Grass
         | TerrainTool::Water

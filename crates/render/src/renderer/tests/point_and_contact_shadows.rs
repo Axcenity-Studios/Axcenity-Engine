@@ -178,6 +178,7 @@ fn only_the_nearest_shadow_casting_point_lights_get_shadow_faces() {
     let mut list = list_of(vec![]);
     let point = |z: f32, shadows: bool| Light {
         point_shadows: shadows.then_some(crate::PointShadows { near: [0.0; 6] }),
+        highlights: Default::default(),
         radius: 0.0,
         ..point_light(Vec3::new(0.0, 0.0, z), 5.0)
     };
