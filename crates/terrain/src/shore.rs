@@ -14,8 +14,9 @@
 //! the grid twice (a chamfer distance transform, which carries each
 //! sample's nearest water along with its distance); one lower than that
 //! water but not in it is as far over it as it is under (dry ground past a
-//! river's bank, not ground under water). Samples with no water that near
-//! are left [`DRY`].
+//! river's bank, not ground under water), and none counts as less over it
+//! than [`LEAST_RISE`] for each unit it is from it. Samples with no water
+//! that near are left [`DRY`].
 //!
 //! It all comes from the samples, never from the camera or the level of
 //! detail drawn, so a wet band stays where it is however it's seen.
@@ -27,6 +28,13 @@ use crate::Placement;
 
 /// The height above water given to a sample with no water within reach.
 pub const DRY: f32 = 1.0e4;
+
+/// The least a sample out of the water counts as rising over it for each
+/// unit it is from it: a wet shore reaches across flat ground no further
+/// than up a 1 in 10 slope (on the second engine check, flat ground by a
+/// river, a hair over or under its level, shone with water standing on it
+/// in patches up to 15 units from the bank).
+pub const LEAST_RISE: f32 = 0.1;
 
 /// Each sample's height above the nearest water and how far off it is, in
 /// units, row by row (X fastest). `flood` is the flood's surface (world Y)
@@ -175,9 +183,12 @@ pub fn shore_samples_beside(
                 // a river's bank where it runs along a slope, or below a
                 // pond held up by its rim) is dry land, as dry as ground
                 // that far over the water, not under the water.
+                // And ground near the water's level, flat for a long way
+                // (a river's flood plain), is wet no further from it than
+                // up a slope of LEAST_RISE.
                 let above = ground(x, z) - level[at];
                 let above = if distance[at] > 0.0 {
-                    above.abs()
+                    above.abs().max(distance[at] * LEAST_RISE)
                 } else {
                     above
                 };
@@ -252,10 +263,18 @@ mod tests {
             (corner[0] - (21.0 / 32.0 * 8.0 - 6.0)).abs() < 1e-4,
             "{corner:?}"
         );
-        // Three samples up the slope along +X: higher by 0.75, 3 units off.
+        // Three samples up the slope along +X, 3 units off: level with it,
+        // so counted as LEAST_RISE a unit off over it.
         let up = samples[11 * 33 + 24];
         assert!((up[1] - 3.0).abs() < 1e-4, "{up:?}");
-        assert!((up[0] - (24.0 / 32.0 * 8.0 - 6.0)).abs() < 1e-4, "{up:?}");
+        assert!((24.0 / 32.0 * 8.0 - 6.0_f32).abs() < 1e-4);
+        assert!((up[0] - 3.0 * LEAST_RISE).abs() < 1e-4, "{up:?}");
+        // Eight off and 1.25 over it: its own height.
+        let higher = samples[11 * 33 + 29];
+        assert!(
+            (higher[0] - (29.0 / 32.0 * 8.0 - 6.0)).abs() < 1e-4,
+            "{higher:?}"
+        );
         // Twenty samples off, past the reach.
         assert_eq!(samples[10 * 33][0], DRY);
     }
@@ -280,6 +299,22 @@ mod tests {
             (down[0] - (6.0 - 17.0 / 32.0 * 8.0)).abs() < 1e-4,
             "{down:?}"
         );
+    }
+    #[test]
+    fn flat_ground_at_the_waters_level_is_wet_only_near_it() {
+        let (mut data, placement) = ramp();
+        let all = data.bounds();
+        let heights = data.heights_mut_in(all);
+        heights.fill(0.2);
+        let water = data.water_mut_in(all);
+        water.fill(NO_WATER);
+        // A pool level with the ground round it, in cell (16, 16).
+        water[16 * 33 + 16] = 0.2;
+        let samples = shore_samples(&data, &placement, None, 20.0).expect("water");
+        // Five samples off along X: as if 0.5 over it.
+        let off = samples[16 * 33 + 22];
+        assert!((off[1] - 5.0).abs() < 1e-4, "{off:?}");
+        assert!((off[0] - 5.0 * LEAST_RISE).abs() < 1e-4, "{off:?}");
     }
 
     /// A WaterVolume `size` units round `at`, turned `orientation`.
