@@ -338,6 +338,18 @@ Licence of every source: CC0 1.0 Universal
 - WoodSorrel.glb: from Shrub Sorrel 01 by Rico Cilliers
   (https://polyhaven.com/a/shrub_sorrel_01).
 
+Ivy leaves
+----------
+assets/ivy/textures/ (built into the editor and written into projects with
+the ivy it grows on parts) are laid out by bake.py into one leaf atlas from
+ambientCG's 2K leaf scans by Lennart Demes (https://ambientcg.com): mature
+ivy from LeafSet017 (https://ambientcg.com/a/LeafSet017) and young ivy from
+LeafSet029 (https://ambientcg.com/a/LeafSet029); the dead ivy's leaves are
+the same scans dried brown. Licence of every source: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- ivy_dead_leaves.png, ivy_leaves.png, ivy_leaves_normal.jpg,
+  ivy_leaves_orm.jpg.
+
 Wall finishes
 -------------
 assets/finishes/ (built into the editor and written into a project when a

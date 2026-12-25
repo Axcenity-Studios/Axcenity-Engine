@@ -198,6 +198,8 @@ impl EditorApp {
         let mut species = None;
         let mut studio = false;
         let mut debris = None;
+        let mut ivy = None;
+        let can_grow_ivy = !self.ivy_hosts().is_empty();
         let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
             insert_items(ui, &[&Insertable::NATURE], chosen);
@@ -220,6 +222,7 @@ impl EditorApp {
             }
             ui.separator();
             debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
+            ivy = crate::app::ivy::ivy_menu(ui, can_grow_ivy);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -246,6 +249,9 @@ impl EditorApp {
         if let Some(choice) = debris {
             let near = self.selected;
             self.debris_choice(choice, near);
+        }
+        if let Some(style) = ivy {
+            self.grow_ivy(style);
         }
     }
 
