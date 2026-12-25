@@ -1602,7 +1602,7 @@ impl EditorApp {
                                 .filter(|_| sequence.is_none())
                                 .and_then(|play| play.headless_character()),
                             terrain_brush,
-                            terrain_ghost: self.terrain_ghost_view(),
+                            terrain_ghost: self.grade_view.shown(&self.terrain),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()

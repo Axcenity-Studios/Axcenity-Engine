@@ -7,7 +7,7 @@
 use axcenity_terrain::grade::{self, Footprint, Grade, GradePlan, Sides};
 
 use super::*;
-use crate::terrain_studio::{GradeShape, GradeTool};
+use crate::terrain_studio::{GradeShape, GradeTool, TerrainStudio};
 use crate::viewport::TerrainGhost;
 
 /// A press let go this far (units, seen from above) from where it went
@@ -27,6 +27,17 @@ pub(in crate::app) struct GradeView {
     /// What the preview was worked out from, and the preview.
     pub key: String,
     pub ghost: Option<TerrainGhost>,
+}
+
+impl GradeView {
+    /// The preview to draw while `studio`'s Grade tool has its first point
+    /// down. (Takes the studio rather than the app, so the viewport can
+    /// borrow both fields while the app is borrowed elsewhere.)
+    pub(in crate::app) fn shown(&self, studio: &TerrainStudio) -> Option<&TerrainGhost> {
+        (studio.tool == Some(TerrainTool::Grade) && studio.grade.start.is_some())
+            .then_some(self.ghost.as_ref())
+            .flatten()
+    }
 }
 
 impl GradeTool {
@@ -148,9 +159,12 @@ impl EditorApp {
             }
         } else if pointer.released {
             let dragged = self.grade_view.pressed_start
-                && pointer.point.zip(self.terrain.grade.start).is_some_and(|(end, start)| {
-                    Vec2::new(end.x - start.x, end.z - start.z).length() > DRAG_APART
-                });
+                && pointer
+                    .point
+                    .zip(self.terrain.grade.start)
+                    .is_some_and(|(end, start)| {
+                        Vec2::new(end.x - start.x, end.z - start.z).length() > DRAG_APART
+                    });
             self.grade_view.pressed_start = false;
             if dragged && let Some(point) = pointer.point {
                 self.finish_grade(terrain, point);
@@ -258,13 +272,6 @@ impl EditorApp {
         }
         self.grade_view.key = key;
         self.grade_view.ghost = Some(grade_ghost(tool, &data, &placement, start, end));
-    }
-
-    /// What the viewport draws for the Grade tool.
-    pub(in crate::app) fn terrain_ghost_view(&self) -> Option<&TerrainGhost> {
-        (self.terrain.tool == Some(TerrainTool::Grade) && self.terrain.grade.start.is_some())
-            .then_some(self.grade_view.ghost.as_ref())
-            .flatten()
     }
 }
 

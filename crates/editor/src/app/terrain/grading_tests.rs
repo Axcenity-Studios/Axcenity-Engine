@@ -56,7 +56,11 @@ fn two_clicks_make_a_ramp_shown_first_and_undone_as_one_step() {
     click(&mut app, Vec3::new(-30.0, 0.0, 0.0));
     assert!(app.terrain.grade.start.is_some(), "the first point is down");
     hover(&mut app, Vec3::new(30.0, 6.0, 0.0));
-    let ghost = app.terrain_ghost_view().expect("a preview before the click").clone();
+    let ghost = app
+        .grade_view
+        .shown(&app.terrain)
+        .expect("a preview before the click")
+        .clone();
     assert!(ghost.fits, "{}", ghost.label);
     assert!(!ghost.outline.is_empty() && !ghost.reach.is_empty());
     assert!(ghost.label.contains("% up"), "{}", ghost.label);
@@ -104,8 +108,11 @@ fn esc_lets_go_of_the_first_point_before_it_puts_the_tool_down() {
     click(&mut app, Vec3::new(-10.0, 0.0, 0.0));
     assert!(app.cancel_grade(), "Esc had a first point to let go of");
     assert!(app.terrain.grade.start.is_none());
-    assert!(app.terrain_ghost_view().is_none());
-    assert!(!app.cancel_grade(), "nothing left: the next Esc puts the tool down");
+    assert!(app.grade_view.shown(&app.terrain).is_none());
+    assert!(
+        !app.cancel_grade(),
+        "nothing left: the next Esc puts the tool down"
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -114,12 +121,16 @@ fn a_ramp_too_short_or_too_high_shows_red_and_says_why() {
     let (mut app, terrain, folder) = app_with_terrain("red");
     click(&mut app, Vec3::new(0.0, 0.0, 0.0));
     hover(&mut app, Vec3::new(0.3, 0.0, 0.0));
-    let ghost = app.terrain_ghost_view().unwrap().clone();
-    assert!(!ghost.fits && ghost.label.starts_with("Too short"), "{}", ghost.label);
+    let ghost = app.grade_view.shown(&app.terrain).unwrap().clone();
+    assert!(
+        !ghost.fits && ghost.label.starts_with("Too short"),
+        "{}",
+        ghost.label
+    );
     // The terrain is 32 high from Y = 0 at its flat ground... its range
     // runs from its bottom; a ramp to 500 is far past its top.
     hover(&mut app, Vec3::new(40.0, 500.0, 0.0));
-    let ghost = app.terrain_ghost_view().unwrap().clone();
+    let ghost = app.grade_view.shown(&app.terrain).unwrap().clone();
     assert!(!ghost.fits, "{}", ghost.label);
     assert!(ghost.label.contains("top or bottom"), "{}", ghost.label);
     let _ = terrain;

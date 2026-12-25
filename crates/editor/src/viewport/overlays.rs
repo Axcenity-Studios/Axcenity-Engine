@@ -557,12 +557,7 @@ pub(super) fn paint_terrain_ghost(
     }
     let dashed = egui::Stroke::new(1.4_f32, color.gamma_multiply(0.85));
     for segment in segments(&ghost.reach) {
-        painter.add(egui::Shape::dashed_line(
-            &segment,
-            dashed,
-            6.0,
-            4.0,
-        ));
+        painter.add(egui::Shape::dashed_line(&segment, dashed, 6.0, 4.0));
     }
     for &point in &ghost.points {
         if let Some(at) = screen.point(point) {
@@ -592,7 +587,11 @@ pub(super) fn paint_terrain_ghost(
             egui::Stroke::new(1.0, color),
             egui::StrokeKind::Inside,
         );
-        painter.galley(back.min + egui::vec2(6.0, 4.0), galley, egui::Color32::WHITE);
+        painter.galley(
+            back.min + egui::vec2(6.0, 4.0),
+            galley,
+            egui::Color32::WHITE,
+        );
     }
 }
 

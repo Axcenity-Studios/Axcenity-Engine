@@ -148,7 +148,11 @@ impl TerrainStudio {
                     .selected_text(earthwork_label(grade.earthwork))
                     .show_ui(ui, |ui| {
                         for option in Earthwork::ALL {
-                            ui.selectable_value(&mut grade.earthwork, option, earthwork_label(option));
+                            ui.selectable_value(
+                                &mut grade.earthwork,
+                                option,
+                                earthwork_label(option),
+                            );
                         }
                     });
                 ui.end_row();
@@ -159,9 +163,9 @@ impl TerrainStudio {
                     tr("Click where it ends. The blue outline is what will be made. Esc lets go.")
                 }
                 (GradeShape::Pad, false) => tr("Click one corner of the pad."),
-                (GradeShape::Pad, true) => {
-                    tr("Click the opposite corner. The blue outline is what will be made. Esc lets go.")
-                }
+                (GradeShape::Pad, true) => tr(
+                    "Click the opposite corner. The blue outline is what will be made. Esc lets go.",
+                ),
             };
             ui.add_space(4.0);
             ui.label(egui::RichText::new(next).weak());

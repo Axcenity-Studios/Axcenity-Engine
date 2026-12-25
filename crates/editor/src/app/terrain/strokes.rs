@@ -55,11 +55,21 @@ impl EditorApp {
         let terrain = self.terrain.target?;
         self.world.get(terrain)?;
         let brush = &self.terrain.brush;
+        // The Grade tool shows a ramp's width, or just the corner for a pad.
+        let (radius, falloff, square) = match self.terrain.tool {
+            Some(TerrainTool::Grade) => match self.terrain.grade.shape {
+                crate::terrain_studio::GradeShape::Ramp => {
+                    (self.terrain.grade.width / 2.0, 0.0, false)
+                }
+                crate::terrain_studio::GradeShape::Pad => (0.5, 0.0, true),
+            },
+            _ => (brush.radius, brush.falloff, brush.shape == Shape::Square),
+        };
         Some(TerrainBrush {
             terrain,
-            radius: brush.radius,
-            falloff: brush.falloff,
-            square: brush.shape == Shape::Square,
+            radius,
+            falloff,
+            square,
             color: self
                 .terrain
                 .brush_color(&self.world, theme::palette(ctx).accent),
