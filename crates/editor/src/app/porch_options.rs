@@ -25,6 +25,7 @@ use super::material_picker::PickedMaterial;
 use super::option_pictures::{
     CARD_WIDTH, HOUSE, PICTURE, RAIL, ROOF, Scene, TRIM, WOOD, WOOD_DARK, WOOD_LIGHT, card,
 };
+use super::plan_materials::{Finish, Row, material_row};
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
 use crate::widgets::Tip;
@@ -145,15 +146,34 @@ pub(super) enum PorchAsk {
     Kind(PorchKind),
     Switch(&'static str, bool),
     Floor(PickedMaterial),
+    /// What its posts and beam are made of.
+    Posts(Finish),
     /// The roof's shape, `None` for no roof.
     Roof(Option<PorchRoof>),
     /// Its own covering, `None` for the house's.
     Covering(Option<RoofCovering>),
 }
 
-fn floor_picker_id() -> egui::Id {
-    egui::Id::new("porch floor picker open")
-}
+/// The porch Floor row's tiles' name (keeps its More apart).
+const FLOOR_ROW: &str = "floor plan porch floors";
+
+/// The materials a porch's Floor row offers after the most used.
+const FLOOR_BASICS: [&str; 6] = [
+    "brick_pavers",
+    "bluestone_flagstone",
+    "stamped_concrete",
+    "poured_concrete",
+    "pea_gravel",
+    "deck_boards",
+];
+
+/// The materials a porch's Posts row offers after the most used.
+const POST_BASICS: [&str; 4] = [
+    "painted_satin_wood",
+    "stained_oak",
+    "dark_walnut",
+    "matte_black_metal",
+];
 
 impl EditorApp {
     /// The Porch & Beams step's porch options for `plan`: the kind the
@@ -222,6 +242,11 @@ impl EditorApp {
             {
                 ask = Some(PorchAsk::Floor(pick));
             }
+            if all(|p| p.posts)
+                && let Some(finish) = self.porch_post_row(ui, &porches)
+            {
+                ask = Some(PorchAsk::Posts(finish));
+            }
             // The roof: none or a shape, by picture.
             ui.horizontal_wrapped(|ui| {
                 let shown = |porch: &Porch| porch.roof.then_some(porch.roof_shape);
@@ -265,42 +290,79 @@ impl EditorApp {
     /// The selected porches' floor material: its name, and a Change button
     /// that opens the material picker under it.
     fn porch_floor_row(&mut self, ui: &mut egui::Ui, porches: &[&Porch]) -> Option<PickedMaterial> {
+        use super::quick_tiles::{self, Clicked};
         let floor = |porch: &Porch| match &porch.deck_variant {
             Some(path) => PickedMaterial::File(path.clone()),
             None => PickedMaterial::BuiltIn(porch.deck_material),
         };
         let current = floor(porches[0]);
         let same = porches.iter().all(|&porch| floor(porch) == current);
-        let mut open = ui.data(|d| d.get_temp::<bool>(floor_picker_id()).unwrap_or(false));
+        let ctx = ui.ctx().clone();
+        let open = quick_tiles::is_open(&ctx, FLOOR_ROW);
         ui.horizontal(|ui| {
-            ui.label("Floor");
+            ui.label("Floor").tip("Pick what the floor is made of: one of these, or under More a built-in material, one of the project's material files, or a new one from your own pictures.");
             let name = if same {
                 current.name()
             } else {
                 "Mixed".to_owned()
             };
             ui.label(egui::RichText::new(name).strong());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = if open { "Done" } else { "Change…" };
-                if ui
-                    .selectable_label(open, button)
-                    .tip("Pick what the floor is made of: pavers, flagstone, concrete, gravel, deck boards, a built-in material or one of the project's material files.")
-                    .clicked()
-                {
-                    open = !open;
-                }
-            });
         });
-        ui.data_mut(|d| d.insert_temp(floor_picker_id(), open));
-        if !open {
-            return None;
+        // What the project's porches use most, then pavers, stone,
+        // concrete, gravel and deck boards.
+        let basic: Vec<String> = FLOOR_BASICS
+            .iter()
+            .filter_map(|stem| super::architectural_materials::entry(stem))
+            .map(|entry| entry.material_file())
+            .collect();
+        let files = quick_tiles::first_then(
+            quick_tiles::most_used(&self.world, "DeckMaterialVariant", quick_tiles::MOST_USED),
+            basic,
+        );
+        let mut picks: Vec<PickedMaterial> = files.into_iter().map(PickedMaterial::File).collect();
+        if same && !picks.contains(&current) {
+            picks.insert(0, current.clone());
         }
-        self.material_picker(
-            ui,
-            "floor plan porch floors",
-            same.then_some(&current),
-            300.0,
-        )
+        let tiles: Vec<_> = picks
+            .into_iter()
+            .map(|pick| match pick.clone() {
+                PickedMaterial::File(path) => self.file_tile(&ctx, &path, pick),
+                PickedMaterial::BuiltIn(material) => quick_tiles::QuickTile {
+                    name: pick.name(),
+                    hover: "Built in: the floor's color tints it.".to_owned(),
+                    picture: super::material_picker::built_in_tile_picture(&ctx, material),
+                    key: pick,
+                },
+            })
+            .collect();
+        let mut picked = None;
+        match quick_tiles::tile_row(ui, &tiles, same.then_some(&current), Some(open)) {
+            Some(Clicked::Pick(pick)) => picked = Some(pick),
+            Some(Clicked::More) => quick_tiles::set_open(&ctx, FLOOR_ROW, !open),
+            None => {}
+        }
+        if open
+            && let Some(pick) = self.material_picker(ui, FLOOR_ROW, same.then_some(&current), 300.0)
+        {
+            picked = Some(pick);
+        }
+        picked
+    }
+
+    /// The Posts row for porches with posts: painted, what the project's
+    /// porches use most, a basic set and More.
+    fn porch_post_row(&mut self, ui: &mut egui::Ui, porches: &[&Porch]) -> Option<Finish> {
+        let first = porches[0].post_variant.clone();
+        let same = porches.iter().all(|porch| porch.post_variant == first);
+        let row = Row {
+            label: "Posts",
+            salt: "plan porch posts",
+            key: "PostMaterialVariant",
+            paint: porches[0].post_color,
+            basic: &POST_BASICS,
+            tip: "What the posts and beam are made of: painted, or a wood or metal material.",
+        };
+        material_row(self, ui, &row, same.then_some(first))
     }
 
     /// The PlanPorch properties a porch of `kind` has: its switches and
@@ -366,6 +428,9 @@ impl EditorApp {
                 vec![(key, Value::Bool(on))],
             ),
             PorchAsk::Floor(pick) => {
+                if let PickedMaterial::File(path) = &pick {
+                    self.install_library_file(path);
+                }
                 let settings = match &pick {
                     PickedMaterial::File(path) => vec![
                         ("DeckMaterialVariant", Value::String(path.clone())),
@@ -379,6 +444,27 @@ impl EditorApp {
                 (
                     "DeckMaterial",
                     format!("{} Porch Floor", pick.name()),
+                    settings,
+                )
+            }
+            PorchAsk::Posts(finish) => {
+                let settings = match &finish {
+                    Finish::File(path) => {
+                        self.install_library_file(path);
+                        vec![
+                            ("PostMaterialVariant", Value::String(path.clone())),
+                            ("PostColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                        ]
+                    }
+                    Finish::Painted => vec![("PostMaterialVariant", Value::String(String::new()))],
+                };
+                let name = match &finish {
+                    Finish::File(path) => PickedMaterial::File(path.clone()).name(),
+                    Finish::Painted => "Painted".to_owned(),
+                };
+                (
+                    "PostMaterialVariant",
+                    format!("{name} Porch Posts"),
                     settings,
                 )
             }

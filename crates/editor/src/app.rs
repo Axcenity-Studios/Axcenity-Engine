@@ -54,6 +54,7 @@ mod commands;
 mod constraint_tool;
 mod controls_ui;
 mod copy_array;
+mod copy_drag;
 mod culvert_soil;
 mod custom_materials;
 mod data_tables;
@@ -121,11 +122,13 @@ mod probe_fill;
 mod probes;
 mod project_materials;
 mod project_upgrade;
+mod road_ground;
 mod pull;
 mod quantities;
 mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
+mod roof_trim_rows;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -169,7 +172,9 @@ mod stair_pictures;
 mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_gutter_pieces;
 mod plan_materials;
+mod quick_tiles;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
@@ -199,9 +204,11 @@ mod terrain_objects;
 mod terrain_paths;
 mod texture_set;
 mod to_terrain;
+mod tool_panel;
 mod toolbox;
 mod tree_ops;
 mod trees;
+mod utility_line;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -451,6 +458,9 @@ pub struct EditorApp {
     wake_log: Option<wake_log::WakeLog>,
     /// The parts the viewport drag under way has moved, for Join Surfaces.
     dragged_parts: Vec<InstanceId>,
+    /// The drag under way's last values, for a Ctrl+drag copy
+    /// (`copy_drag.rs`).
+    last_drag: Option<crate::viewport::DragEdit>,
     /// The game, while Play is on. `world` stays as it was before Play.
     play: Option<Play>,
     /// Play's clients and emulated network (Phase 64 and 67), kept until
@@ -606,11 +616,17 @@ pub struct EditorApp {
     constraint_tool: Option<constraint_tool::ConstraintTool>,
     /// The Measure tool, while it's on (`app/measure.rs`).
     measure_tool: Option<measure::MeasureTool>,
+    /// A road point being dragged, held as one step with its ground.
+    road_drag: Option<road_ground::RoadDrag>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
     /// A solid being made or changed from a sketch, until it's kept or
     /// taken back (`app/shaping.rs`).
     shaping: Option<shaping::Shaping>,
+    /// The frame each tool menu was last wanted on, so one closed over
+    /// the Scene view comes back when its tool starts again
+    /// (`app/tool_panel.rs`).
+    tool_menus_wanted: HashMap<Pane, u64>,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -622,6 +638,8 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
+    utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
@@ -1053,6 +1071,10 @@ impl DockViewer<'_> {
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
             Pane::FloorPlan => self.app.floor_plan_pane(ui),
+            Pane::ToolOptions => self.app.tool_options_pane(ui),
+            Pane::Sketch => self.app.sketch_pane(ui),
+            Pane::PhysicsDrop => self.app.physics_drop_pane(ui),
+            Pane::Section => self.app.section_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
@@ -1507,6 +1529,7 @@ impl EditorApp {
             display_pace: DisplayPace::default(),
             wake_log: wake_log::WakeLog::from_env(),
             dragged_parts: Vec::new(),
+            last_drag: None,
             play: None,
             play_settings: PlaySettings::default(),
             play_window: PlayWindow::default(),
@@ -1568,12 +1591,15 @@ impl EditorApp {
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
+            road_drag: None,
             pull_tool: None,
             shaping: None,
+            tool_menus_wanted: HashMap::new(),
             face_tool: None,
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            utility_line: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -2925,6 +2951,10 @@ impl EditorApp {
             self.road_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.utility_line.take() {
+            self.utility_line_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2991,6 +3021,7 @@ impl EditorApp {
         }
         if let Some(edit) = output.drag {
             self.dragged_parts = edit.parts.iter().map(|(id, _)| *id).collect();
+            self.last_drag = Some(edit.clone());
             if self.sequence_previewing() {
                 // Tried on the Sequencer's preview: temporary, or keyed
                 // with Record on.
@@ -3019,6 +3050,14 @@ impl EditorApp {
             self.copy_array_label(ctx, rect);
         }
 
+        // A move let go with Ctrl held leaves the original and puts a copy
+        // there, in the move's undo step's place (before it's sealed).
+        if output.drag_copy {
+            self.copy_dragged();
+        }
+        if output.drag_released || output.drag_cancelled {
+            self.last_drag = None;
+        }
         // A drag or a typed value is one undo step: it ends when the mouse
         // is let go and no text box is being typed in.
         let busy = ctx.egui_is_using_pointer() || ctx.egui_wants_keyboard_input();
@@ -3183,6 +3222,8 @@ mod constraint_tests;
 #[cfg(test)]
 mod copy_array_tests;
 #[cfg(test)]
+mod copy_drag_tests;
+#[cfg(test)]
 mod data_table_tests;
 #[cfg(test)]
 mod dev_console_tests;
@@ -3279,6 +3320,8 @@ mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
+mod roof_trim_rows_tests;
+#[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
 mod plan_print_tests;
@@ -3307,6 +3350,8 @@ mod ribbon_picture_tests;
 #[cfg(test)]
 mod intersections_tests;
 #[cfg(test)]
+mod road_ground_tests;
+#[cfg(test)]
 mod road_structures_project_tests;
 #[cfg(test)]
 mod roads_tests;
@@ -3319,6 +3364,8 @@ mod search_tests;
 #[cfg(test)]
 mod sketch_make_tests;
 #[cfg(test)]
+mod tool_panel_tests;
+#[cfg(test)]
 mod sketch_tests;
 #[cfg(test)]
 mod spline_content_tests;
@@ -3326,6 +3373,8 @@ mod spline_content_tests;
 mod spline_tests;
 #[cfg(test)]
 mod street_kit_tests;
+#[cfg(test)]
+mod utility_line_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
