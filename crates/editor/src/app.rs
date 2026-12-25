@@ -107,6 +107,7 @@ mod overlaps;
 mod panorama;
 mod people_history;
 mod photo_match;
+mod plan_pick;
 mod plan_tool_icons;
 mod phases;
 mod plugins;
@@ -3116,6 +3117,8 @@ mod fit_to_face_tests;
 mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
+#[cfg(test)]
+mod plan_pick_tests;
 #[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]

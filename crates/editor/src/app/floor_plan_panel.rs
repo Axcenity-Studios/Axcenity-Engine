@@ -173,10 +173,10 @@ impl Step {
     fn select_hint(self, selected: bool) -> &'static str {
         match (self, selected) {
             (Step::Walls, false) => {
-                "Pick Wall or Room, then draw in the Scene view. With Select, drag a corner or a wall's line to move it."
+                "Pick Wall or Room, then draw in the Scene view. With Select, click a corner to change its angles, or drag it (Point) or a wall's line (Edge) to move it."
             }
             (Step::Walls, true) => {
-                "Drag a corner or the wall's line to move it. Its height and thickness are in Properties."
+                "Drag a corner (Point) or the wall's line (Edge) to move it, or click a corner to change its angles. Its height and thickness are in Properties."
             }
             (Step::Openings, false) => {
                 "Pick Door, Window or Opening and a style below, then click a wall. With Select, click one to change it."
@@ -436,6 +436,9 @@ impl EditorApp {
             tool.hint()
         };
         hint_line(ui, hint);
+        if tool == PlanTool::Select {
+            self.plan_pick_switch(ui);
+        }
         // Your own presets, read again if their folder changed.
         self.refresh_plan_presets();
         let has_project = self.project.is_some();
