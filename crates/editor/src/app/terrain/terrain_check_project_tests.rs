@@ -288,5 +288,11 @@ fn bay(x: f32, z: f32, height: f32) -> f32 {
     // The plateau's top cut down to 47 over its outer fifth, so the bay's
     // rim has no step.
     let height = height + (height.min(47.0) - height) * (sunk * 5.0).min(1.0);
-    height + (SEA_TOP - 9.0 - height) * sunk
+    let sunk = height + (SEA_TOP - 9.0 - height) * sunk;
+    // A beach rising 1 in 12 from the sea's edge 100 units from the
+    // corner, then steeply up to the bay's sides, so the wet band on a
+    // gentle shore can be seen (no lower than the bay's floor).
+    let out = from_corner - 100.0;
+    let beach = SEA_TOP + out / 12.0 + 0.02 * (out - 40.0).max(0.0).powi(2);
+    sunk.min(beach.max(SEA_TOP - 9.0))
 }
