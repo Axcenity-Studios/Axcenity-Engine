@@ -493,6 +493,19 @@ fn lit_pixels_with_walls(
     wall_roughness: Option<f32>,
     leaves: bool,
 ) -> Vec<u32> {
+    lit_pixels_with(world, camera, gi, wall_roughness, leaves, None)
+}
+
+/// `lit_pixels_with_walls`, with `volume` added to every frame's draw list
+/// when given.
+fn lit_pixels_with(
+    world: &World,
+    camera: &FlyCamera,
+    gi: RayTracedGlobalIllumination,
+    wall_roughness: Option<f32>,
+    leaves: bool,
+    volume: Option<&axcenity_render::LightProbeVolume>,
+) -> Vec<u32> {
     let (device, queue) = super::tests::test_gpu().expect("a graphics adapter");
     let assets = test_assets();
     let settings = GraphicsSettings {
@@ -540,6 +553,9 @@ fn lit_pixels_with_walls(
                     item.material.translucency = 0.42;
                 }
             }
+        }
+        if let Some(volume) = volume {
+            list.light_probe_volumes.push(volume.clone());
         }
         particles.add_weather(&mut list);
         particles.update_against(world, 1.0 / 60.0, surfaces);
@@ -957,6 +973,102 @@ fn a_room_with_an_opening_is_lit_round_it_with_ray_traced_gi_off() {
         "GI off is brighter than GI on: {} against {}",
         mean(&off),
         mean(&on)
+    );
+}
+
+/// A street's light probe volume, as Overgrown Street's: a box over the
+/// room with an opening and the yard round it, probes every 4 units or
+/// so, each lit as a bake would light it: the open yard's daylight where
+/// it stands outside the room, next to nothing inside it; or, with
+/// `inside_left_out`, those inside it left out (as if baked in a solid), so
+/// only probes outside its walls stand round it.
+fn street_volume(inside_left_out: bool) -> axcenity_render::LightProbeVolume {
+    let center = Vec3::new(0.0, 5.0, 0.0);
+    let half_size = Vec3::new(14.0, 5.0, 12.0);
+    let counts = [7u32, 3, 6];
+    // X first, then Y, then Z, as the grid keeps them.
+    let mut probes = Vec::new();
+    let mut invalid = Vec::new();
+    for z in 0..counts[2] {
+        for y in 0..counts[1] {
+            for x in 0..counts[0] {
+                let cell = Vec3::new(x as f32, y as f32, z as f32);
+                let size = Vec3::new(counts[0] as f32, counts[1] as f32, counts[2] as f32);
+                let at = center + ((cell + 0.5) / size - 0.5) * 2.0 * half_size;
+                let inside = at.x.abs() < 5.0 && at.z.abs() < 4.0 && at.y < 8.0;
+                let light = if inside { [0.02; 3] } else { [1.6, 1.7, 1.9] };
+                if inside && inside_left_out {
+                    invalid.push(probes.len() as u32);
+                }
+                probes.push([light, [0.0; 3], [0.0; 3], [0.0; 3]]);
+            }
+        }
+    }
+    axcenity_render::LightProbeVolume {
+        center,
+        rotation: axcenity_render::glam::Quat::IDENTITY,
+        half_size,
+        blend_distance: 1.0,
+        probes: axcenity_render::LightProbeGrid {
+            key: 7,
+            counts,
+            probes: std::sync::Arc::new(probes),
+            invalid: std::sync::Arc::new(invalid),
+            sky: None,
+        },
+    }
+}
+
+/// The room with an opening inside a street's baked light probe volume
+/// isn't lit as the street, with ray traced GI off: probes standing in the
+/// open yard round it don't light it as the yard (Paul's Overgrown Street,
+/// PC walk into a house 2026-12-25: the room's far end read 14.1 with the
+/// street's volume, 2.4 without it and 2.9 with ray traced GI). The field
+/// says which probes stand where the room does (`probe_agrees`). With only
+/// probes outside its walls round it, the room is lit as without the
+/// volume, by the daylight the field carries in; with the dark ones inside
+/// it too, by those. Cloud, 2026-12-25: 141 with the volume against 45
+/// without before.
+#[test]
+fn a_room_inside_a_streets_probe_volume_isnt_lit_as_the_street() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let world = room_with_an_opening();
+    let camera = FlyCamera::looking_at(Vec3::new(0.0, 5.0, -3.0), Vec3::new(0.0, 1.0, 3.5));
+    let gi = RayTracedGlobalIllumination::Off;
+    let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
+    let without = mean(&lit_pixels_with(&world, &camera, gi, None, false, None));
+    let outside_only = street_volume(true);
+    let only_outside = mean(&lit_pixels_with(
+        &world,
+        &camera,
+        gi,
+        None,
+        false,
+        Some(&outside_only),
+    ));
+    let whole = street_volume(false);
+    let with = mean(&lit_pixels_with(
+        &world,
+        &camera,
+        gi,
+        None,
+        false,
+        Some(&whole),
+    ));
+    eprintln!(
+        "the room's back inside a street's probe volume: mean {with} with its probes inside \
+         and out, {only_outside} with only those outside its walls, {without} without it"
+    );
+    assert!(
+        with <= without * 1.5 + 6.0,
+        "the street's probes light the room: {with} against {without}"
+    );
+    assert!(
+        (only_outside - without).abs() <= without * 0.3 + 6.0,
+        "probes outside its walls change the room: {only_outside} against {without}"
     );
 }
 

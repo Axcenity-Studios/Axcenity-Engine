@@ -1424,6 +1424,60 @@ var<private> coarse_facing: vec3<f32> = vec3<f32>(0.0);
 var<private> coarse_toward: vec3<f32> = vec3<f32>(0.0);
 var<private> coarse_share: f32 = 0.0;
 
+// How open to the sky the surface `surroundings` is lighting stands, by
+// the weather field (`sky_open`'s y), for the baked probes around it
+// (`probe_agrees`); below 0 where that isn't known (no field, or a traced
+// hit's light).
+var<private> probe_point_open: f32 = -1.0;
+
+// How open to the sky the weather field says `p` is, by the one cell it's
+// in (the near field's, else the far field's): below 0 where neither
+// knows, or in a wall's cell. One read, not `weather_exposure_at`'s blend:
+// it's asked for each of a volume's eight probes round a pixel, and a
+// second blend in the scene shader ran lavapipe's compiler out of memory.
+fn field_cell_open(p: vec3<f32>) -> f32 {
+    let size = i32(frame.weather_bounds.w);
+    let grid = floor((p.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if all(grid >= vec2<f32>(0.0)) && all(grid < vec2<f32>(f32(size))) {
+        let cell = weather_cell(i32(grid.x), i32(grid.y), size);
+        return select(weather_cell_open(cell, p.y), -1.0, weather_cell_solid(cell));
+    }
+    let far = frame.weather_far;
+    if far.z <= 0.0 || far.w <= 0.0 {
+        return -1.0;
+    }
+    let far_size = i32(far.w);
+    let far_grid = floor((p.xz - far.xy) / far.z);
+    if any(far_grid < vec2<f32>(0.0)) || any(far_grid >= vec2<f32>(f32(far_size))) {
+        return -1.0;
+    }
+    let cell = weather_far_cell(i32(far_grid.x), i32(far_grid.y), far_size, weather_far_first());
+    return select(weather_cell_open(cell, p.y), -1.0, weather_cell_solid(cell));
+}
+
+// How far a baked probe at `probe` (world space) can be trusted to light
+// the surface `surroundings` is lighting, 0 to 1, by the weather field: a
+// probe out in the open can't see a room under a roof beside it, nor one
+// in a room the street outside. A baked probe knows nothing of what it
+// sees (ray traced GI's do, `probe_visibility`), and a street's volume is
+// baked with probes every few units through its houses: Overgrown Street's
+// rooms were lit as the street outside them, five times as bright as
+// without the volume, and as ray traced GI lit them (PC walk into a house,
+// 2026-12-25). What it can't be trusted for is doubted, and goes to the
+// sky the field lets in, as a hidden probe's does.
+const PROBES_FIELD_AGREE: vec2<f32> = vec2<f32>(0.25, 0.75);
+fn probe_agrees(probe: vec3<f32>) -> f32 {
+    if probe_point_open < 0.0 {
+        return 1.0;
+    }
+    let open = field_cell_open(probe);
+    if open < 0.0 {
+        return 1.0;
+    }
+    return 1.0 - smoothstep(PROBES_FIELD_AGREE.x, PROBES_FIELD_AGREE.y,
+        abs(open - probe_point_open));
+}
+
 // `surrounding_parts`, weighing each probe by its visibility only if
 // `seen` (and ray traced GI keeps it).
 fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen: bool) -> ProbeLight {
@@ -1493,6 +1547,13 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
                 let weighed = probe_visibility(at_probe, local, local_n, spacing, to_world, vis);
                 share *= weighed.x;
                 sees = weighed.y;
+            } else if share > 0.0 && probe_point_open >= 0.0 {
+                // A baked probe (or one GI hasn't traced): by the field.
+                let at_probe = ((vec3<f32>(at) + 0.5) / counts - 0.5) * 2.0 * half_size;
+                let offset = vec3<f32>(volume.to_box[0].w, volume.to_box[1].w, volume.to_box[2].w);
+                let agrees = probe_agrees(to_world * (at_probe - offset));
+                share *= agrees;
+                sees = agrees;
             }
             seen_share += usable * sees;
             valid += share;
@@ -1585,10 +1646,13 @@ fn dominant(n: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec3<f32> {
 fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     environment: f32) -> Surroundings {
     let toward = dominant(n, r, roughness);
-    let parts = surrounding_parts(position, n, toward);
     // The sky's share, less what a roof over it hides, and what the probes
-    // doubted where nothing is over it (`sky_open`).
+    // doubted where nothing is over it (`sky_open`); read first, for the
+    // baked probes to be weighed by (`probe_agrees`).
     let roofs = sky_open(position, n);
+    probe_point_open = select(-1.0, roofs.y, weather_field_on());
+    let parts = surrounding_parts(position, n, toward);
+    probe_point_open = -1.0;
     surface_sky_open = select(1.0, roofs.y, weather_field_on());
     surface_roofs = roofs;
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
