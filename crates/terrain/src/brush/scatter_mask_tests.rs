@@ -55,6 +55,7 @@ fn stroke(
         spacing,
         erase: None,
         seed: 11,
+        keep_out: None,
     });
     for x in [-60.0, 0.0, 60.0] {
         for z in [-60.0, 0.0, 60.0] {

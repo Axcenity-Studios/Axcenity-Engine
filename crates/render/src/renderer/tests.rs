@@ -84,6 +84,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain_blend;
 mod terrain_colour;
+mod terrain_ripples;
 mod texture_budget;
 mod texture_levels;
 mod ui;
@@ -94,6 +95,7 @@ mod water_sea;
 mod water_shore;
 mod weather;
 mod wind;
+mod wires;
 
 /// The default settings as these tests drew them before High and Ultra
 /// picked TAA (2026-12-06): MSAA 4×, so a frame compared with another

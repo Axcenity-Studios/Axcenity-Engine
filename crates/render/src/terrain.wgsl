@@ -16,6 +16,13 @@ struct TerrainLayer {
     surface: vec4<f32>,
     // Turn in radians, 1 for triplanar, anti-tiling (0 to 1), height blend (0 to 1).
     options: vec4<f32>,
+    // Its wind ripples (terrain_ripples.wgsl): x their strength (0: none),
+    // y units from crest to crest, zw the way the wind blew (a unit X, Z).
+    ripples: vec4<f32>,
+    // x their breakup (0 to 1), y the cosine of the steepest slope holding
+    // any, w of the slope where they start to thin (10 degrees flatter),
+    // z how many more sizes the texture quality draws (0 to 2).
+    ripple_shape: vec4<f32>,
     // The layer's color in the Weights view.
     debug: vec4<f32>,
     // x: macro variation (0 to 1, RP4), y: parallax depth in units (0
@@ -510,6 +517,21 @@ fn sample_layer(
     return out;
 }
 
+// `sample` with wind ripples (`layer_rippled`) on ground facing `n`: its
+// normal tipped by their slope, its height map lifted on their crests (so
+// where layers meet, a stone still shows in a trough before on a crest),
+// and roughened where distance hides them.
+fn rippled_sample(sample: LayerSample, rippled: Rippled, n: vec3<f32>) -> LayerSample {
+    var out = sample;
+    // Their slope as a surface gradient, along the ground.
+    let slope = vec3<f32>(rippled.slope.x, 0.0, rippled.slope.y);
+    out.normal = normalize(sample.normal - (slope - n * dot(n, slope)));
+    out.albedo = sample.albedo * (1.0 + RIPPLE_TINT * rippled.height);
+    out.surface.a = clamp(sample.surface.a + rippled.height * 0.35, 0.0, 1.0);
+    out.surface.r = sample.surface.r + rippled.roughen;
+    return out;
+}
+
 // Blue low, through green and yellow, to white high.
 // The most of a grassy layer's colour the time of year's dryness
 // (`frame.season.z`) takes toward straw, and spring's freshness (w) toward
@@ -602,6 +624,10 @@ fn blended_layers(
     for (var i = 0u; i < count; i++) {
         if w[i] > 0.003 {
             samples[i] = sample_layer(i, placed, dpx, dpy, n_placed, mixing, mesh);
+            if terrain.layers[i].ripples.x > 0.0 && terrain.layers[i].variation.z < 0.5 {
+                samples[i] = rippled_sample(samples[i],
+                    layer_rippled(i, placed, dpx, dpy, n_placed), n_placed);
+            }
             // Where layers meet, the one standing higher (by its height
             // map) shows through: stones poking out of sand.
             let height_blend = terrain.layers[i].options.w;

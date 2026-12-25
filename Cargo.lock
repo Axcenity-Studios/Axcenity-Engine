@@ -611,6 +611,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-platform",
  "axcenity-workspace-hack",
+ "flate2",
  "glam 0.34.3",
  "rayon",
  "serde",
@@ -866,6 +867,7 @@ dependencies = [
  "axcenity-ui",
  "axcenity-updater",
  "axcenity-usage",
+ "axcenity-voice",
  "axcenity-vr-play",
  "axcenity-workspace-hack",
  "axcenity-xr",
@@ -1040,6 +1042,14 @@ dependencies = [
  "axcenity-ui",
  "axcenity-workspace-hack",
  "eframe",
+]
+
+[[package]]
+name = "axcenity-exe-stamp"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-workspace-hack",
+ "editpe",
 ]
 
 [[package]]
@@ -1241,6 +1251,9 @@ dependencies = [
  "env_logger",
  "log",
  "memory-stats",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-ui-kit 0.3.2",
  "png",
  "pollster 0.4.0",
  "profiling",
@@ -1678,6 +1691,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-voice"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-release",
+ "axcenity-updater",
+ "axcenity-workspace-hack",
+ "serde",
+ "serde_json",
+ "ureq",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "axcenity-vr-play"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -1760,6 +1786,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-io-kit",
  "objc2-metal 0.3.2",
+ "objc2-ui-kit 0.3.2",
  "once_cell",
  "parking_lot",
  "parry3d",
@@ -1801,6 +1828,7 @@ dependencies = [
  "windows-sys 0.52.0",
  "windows-sys 0.61.2",
  "winnow",
+ "zerocopy",
  "zlib-rs",
 ]
 

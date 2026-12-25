@@ -54,9 +54,11 @@ mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
+mod floor_plan_free_shape_tests;
+#[cfg(test)]
 mod floor_plan_gutter_layout_tests;
 #[cfg(test)]
-mod floor_plan_free_shape_tests;
+mod floor_plan_material_file_tests;
 #[cfg(test)]
 mod floor_plan_open_rooms_tests;
 #[cfg(test)]
@@ -91,6 +93,9 @@ mod footprint;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
+mod junction_control;
+#[cfg(test)]
+mod junction_control_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
@@ -99,6 +104,9 @@ pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
+pub mod plan_faces;
+#[cfg(test)]
+mod plan_faces_tests;
 pub mod plan_sketches;
 #[cfg(test)]
 mod plan_sketches_tests;
@@ -114,6 +122,9 @@ pub mod route;
 mod scatter;
 pub mod signals;
 pub use signals::clock as signal_clock;
+pub mod bikeways;
+#[cfg(test)]
+mod bikeways_tests;
 #[cfg(test)]
 mod signals_tests;
 pub mod signs;
@@ -122,12 +133,15 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
-pub mod bikeways;
+pub mod street_kit;
+#[cfg(test)]
+mod street_kit_tests;
 pub mod streetscape;
+pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
 #[cfg(test)]
-mod bikeways_tests;
+mod strip_furniture_tests;
 pub mod structures;
 #[cfg(test)]
 mod structures_tests;
@@ -269,6 +283,9 @@ impl Generators {
                 None if matches!(class, ClassName::Revolve | ClassName::Loft) => {
                     sketch::turned_inputs(world, id, &mut hasher)
                 }
+                None if class == ClassName::StreetFixture => {
+                    street_kit::standing::inputs(world, id, &mut hasher)
+                }
                 None => inputs(world, assets, id, &mut hasher),
             }
             if class == ClassName::SplineScatter {
@@ -329,6 +346,7 @@ impl Generators {
                 ClassName::WorkZoneDevice => {
                     signals::work_zone::make_device(world, assets, id, &mut self.signals)
                 }
+                ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -758,7 +776,16 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        let swept = swept.clone();
+        let mut swept = swept.clone();
+        // A material file's grain runs up its maps; the sweep lays its
+        // maps across the profile, so turn them to run along the path,
+        // along the moulding or rail (a turn, not a flip, so the normal
+        // map stays right-handed).
+        if swept.variant.is_some() {
+            for uv in &mut std::sync::Arc::make_mut(&mut swept).body.uvs {
+                *uv = [uv[1], -uv[0]];
+            }
+        }
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";

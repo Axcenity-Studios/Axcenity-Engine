@@ -56,7 +56,32 @@ pub struct LayerPreset {
     /// Multiplies the textures' colour (`color` is the layer's colour
     /// without them).
     pub tint: [f32; 3],
+    /// Wind ripples drawn over it (sand, snow), or `None` for none.
+    pub ripples: Option<RippleLook>,
 }
+
+/// A layer preset's wind ripples: its `Ripple…` properties.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RippleLook {
+    pub strength: f64,
+    /// Units from crest to crest.
+    pub scale: f64,
+    /// The degrees the wind blew toward (0 +X, 90 +Z).
+    pub direction: f64,
+    pub breakup: f64,
+}
+
+/// The way the landscape generator's dunes face by default
+/// (`GeneratorSettings::dune_direction`): sand's ripples lie square to them.
+pub const DUNE_WIND: f64 = 30.0;
+
+/// Dry dune sand's ripples: shallow, about 14 cm apart, broken up.
+pub const DUNE_RIPPLES: RippleLook = RippleLook {
+    strength: 0.5,
+    scale: 0.4,
+    direction: DUNE_WIND,
+    breakup: 0.6,
+};
 
 /// Where the built-in ground textures go in a project.
 pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
@@ -65,7 +90,7 @@ pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
 /// `<name>_normal.jpg` and `<name>_height_rough_ao.jpg` (height in red,
 /// roughness in green, occlusion in blue).
 #[cfg_attr(not(test), allow(dead_code))]
-pub const GROUND_TEXTURES: [&str; 11] = [
+pub const GROUND_TEXTURES: [&str; 12] = [
     "grass",
     "dirt",
     "rock",
@@ -77,6 +102,7 @@ pub const GROUND_TEXTURES: [&str; 11] = [
     "needle_litter",
     "swamp_mud",
     "dune_sand",
+    "forest_moss",
 ];
 
 /// The files of the built-in ground textures `name`, relative to the
@@ -103,6 +129,7 @@ pub const GRASS: LayerPreset = LayerPreset {
     textures: Some("grass"),
     shore: None,
     tint: GRASS_TINT,
+    ripples: None,
 };
 pub const DIRT: LayerPreset = LayerPreset {
     name: "Dirt",
@@ -114,6 +141,7 @@ pub const DIRT: LayerPreset = LayerPreset {
     textures: Some("dirt"),
     shore: None,
     tint: WHITE,
+    ripples: None,
 };
 /// The Rock texture is a pale, dry limestone (sRGB about 168, 155, 140 on
 /// average, brighter than the Snow texture), read almost white on a slope
@@ -130,6 +158,7 @@ pub const ROCK: LayerPreset = LayerPreset {
     textures: Some("rock"),
     shore: None,
     tint: ROCK_TINT,
+    ripples: None,
 };
 pub const SAND: LayerPreset = LayerPreset {
     name: "Sand",
@@ -141,6 +170,13 @@ pub const SAND: LayerPreset = LayerPreset {
     textures: Some("sand"),
     shore: None,
     tint: WHITE,
+    // A beach's dry sand: fainter, more broken ripples than a dune's.
+    ripples: Some(RippleLook {
+        strength: 0.25,
+        scale: 0.45,
+        direction: DUNE_WIND,
+        breakup: 0.75,
+    }),
 };
 pub const SNOW: LayerPreset = LayerPreset {
     name: "Snow",
@@ -155,6 +191,13 @@ pub const SNOW: LayerPreset = LayerPreset {
     textures: Some("snow"),
     shore: None,
     tint: WHITE,
+    // Wind-packed snow's broad, soft drifts, on its gentler ground.
+    ripples: Some(RippleLook {
+        strength: 0.2,
+        scale: 1.6,
+        direction: DUNE_WIND,
+        breakup: 0.8,
+    }),
 };
 pub const MUD: LayerPreset = LayerPreset {
     name: "Mud",
@@ -169,6 +212,7 @@ pub const MUD: LayerPreset = LayerPreset {
     textures: Some("mud"),
     shore: None,
     tint: WHITE,
+    ripples: None,
 };
 pub const GRAVEL: LayerPreset = LayerPreset {
     name: "Gravel",
@@ -180,6 +224,7 @@ pub const GRAVEL: LayerPreset = LayerPreset {
     textures: Some("gravel"),
     shore: None,
     tint: WHITE,
+    ripples: None,
 };
 
 /// Every built-in layer, for the Add layer menu.
@@ -206,6 +251,7 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
         Preset::DesertDunes => vec![
             LayerPreset {
                 rule: Rule::None,
+                ripples: Some(DUNE_RIPPLES),
                 ..SAND
             },
             LayerPreset {
@@ -268,6 +314,14 @@ impl LayerPreset {
             ("TileSize", Value::Number(self.tile)),
             ("Triplanar", Value::Bool(self.triplanar)),
         ];
+        if let Some(ripples) = self.ripples {
+            values.extend([
+                ("RippleStrength", Value::Number(ripples.strength)),
+                ("RippleScale", Value::Number(ripples.scale)),
+                ("RippleDirection", Value::Number(ripples.direction)),
+                ("RippleBreakup", Value::Number(ripples.breakup)),
+            ]);
+        }
         if let Some(name) = self.textures {
             let [color, normal, packed] = ground_texture_files(name);
             let [r, g, b] = self.tint;

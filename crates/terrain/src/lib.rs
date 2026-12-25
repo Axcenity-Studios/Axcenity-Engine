@@ -24,6 +24,7 @@ pub mod erosion;
 pub mod files;
 pub mod generate;
 pub mod job;
+pub mod keep_out;
 pub mod materials;
 pub mod mesh;
 pub mod noise;

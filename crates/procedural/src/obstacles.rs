@@ -13,20 +13,16 @@
 use std::collections::{HashMap, HashSet};
 
 use axcenity_core::{Instance, InstanceId, Value, World};
+use axcenity_terrain::keep_out::PartBox;
 use glam::{Quat, Vec2, Vec3};
 
 use crate::rotation_from_orientation;
 use crate::terrain_scatter::fnv;
 
 /// Units above the ground a part has to be entirely to let plants grow
-/// under it: a part whose bottom is lower than this over a spot keeps
-/// plants off it.
-pub const CLEARANCE: f32 = 12.0;
-
-/// Units below the ground the column starts, so a floor laid flush with
-/// the ground (its top level with it, give or take rounding in the saved
-/// heights) still keeps plants off.
-pub const BELOW: f32 = 1.0;
+/// under it, and below the ground the column starts: the Scatter
+/// brush's (terrain's `keep_out`) too.
+pub use axcenity_terrain::keep_out::{BELOW, CLEARANCE};
 
 /// One anchored, colliding part's box.
 #[derive(Clone, Debug, PartialEq)]
@@ -123,37 +119,19 @@ impl Obstacle {
     /// Whether the upright column at world `at` (X, Z) from world Y `low`
     /// to `high` passes through the box grown by `margin` units across
     /// (not up or down).
-    pub fn covers(&self, at: Vec2, (low_y, high_y): (f32, f32), margin: f32) -> bool {
-        if at.x < self.min.x - margin
-            || at.y < self.min.y - margin
-            || at.x > self.max.x + margin
-            || at.y > self.max.y + margin
-        {
-            return false;
+    pub fn covers(&self, at: Vec2, heights: (f32, f32), margin: f32) -> bool {
+        self.as_box().covers(at, heights, margin)
+    }
+
+    /// Its box as the Scatter brush keeps plants out of it.
+    pub fn as_box(&self) -> PartBox {
+        PartBox {
+            center: self.center,
+            rotation: self.rotation,
+            half: self.half,
+            min: self.min,
+            max: self.max,
         }
-        // The column in the box's own space, against the box grown
-        // sideways by the margin (a slab test).
-        let inverse = self.rotation.inverse();
-        let from = inverse * (Vec3::new(at.x, low_y, at.y) - self.center);
-        let along = inverse * Vec3::new(0.0, high_y - low_y, 0.0);
-        let half = self.half + Vec3::new(margin, 0.0, margin);
-        let (mut low, mut high) = (0.0_f32, 1.0_f32);
-        for axis in 0..3 {
-            let (start, step, size) = (from[axis], along[axis], half[axis]);
-            if step.abs() < 1e-6 {
-                if start.abs() > size {
-                    return false;
-                }
-                continue;
-            }
-            let (a, b) = ((-size - start) / step, (size - start) / step);
-            low = low.max(a.min(b));
-            high = high.min(a.max(b));
-            if low > high {
-                return false;
-            }
-        }
-        true
     }
 
     /// How far world `at` (X, Z) is from the box seen from above: 0 under

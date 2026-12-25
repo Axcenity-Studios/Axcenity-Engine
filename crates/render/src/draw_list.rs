@@ -3052,6 +3052,15 @@ pub struct Material {
     pub clear_coat: f32,
     /// How blurred the coat's reflection is: 0 mirror-smooth, 1 matte.
     pub clear_coat_roughness: f32,
+    /// For a wire's tube, its radius in units (0: not a wire). Far away,
+    /// where the tube would be thinner than a pixel and break into dots,
+    /// it's drawn a pixel wide and blended by how much of that pixel the
+    /// real wire covers (shader.wgsl's `wire_spread`), so it stays a smooth
+    /// line that thins into the sky; it's drawn with the see-through items
+    /// for that, and still casts a solid shadow. The mesh's normals must
+    /// point out from the tube's middle. A solid material of the standard
+    /// shading only.
+    pub wire_radius: f32,
     /// How brightly it shines straight back toward a light near the eye
     /// (sign sheeting, lane studs, reflectors), 0 (none) to 1: lamps
     /// close to the camera, such as a car's headlights, light it up many
@@ -3467,6 +3476,7 @@ impl Default for Material {
             season_shift: 0.0,
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
+            wire_radius: 0.0,
             retroreflection: 0.0,
             outline: None,
             variety: Variety::default(),
@@ -3730,6 +3740,53 @@ impl Default for GrassLook {
     }
 }
 
+/// Wind ripples on a terrain layer: small, irregular crests across the way
+/// the wind blew, drawn in the shader over the layer's own maps (sand,
+/// snow, a beach). Two or three sizes on top of one another, broken up and
+/// forking, gone on steep and sheltered (lee) faces, and faded out by
+/// pixel size, so they never shimmer far off (terrain_ripples.wgsl).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ripples {
+    /// 0 to 1: how deep they are; 0 draws none. At 1 a crest stands about
+    /// an eighth of `scale` above its trough.
+    pub strength: f32,
+    /// Units from one crest to the next of the main ripples.
+    pub scale: f32,
+    /// The way the wind that made them blew, in degrees around the up
+    /// axis, as the landscape generator's dune direction: 0 blows toward
+    /// +X, 90 toward +Z. Crests run across it, gentle on the side it came
+    /// from and steeper on the side it went to.
+    pub direction_degrees: f32,
+    /// 0 to 1: how irregular they are: bent crests, crests that fork and
+    /// end, patches where they fade.
+    pub breakup: f32,
+    /// Degrees from flat past which they're gone (they fade over the last
+    /// ten): a slip face's sand slides, it holds no ripples.
+    pub max_slope_degrees: f32,
+}
+
+impl Ripples {
+    /// None drawn: every layer's until a creator asks for them.
+    pub const OFF: Ripples = Ripples {
+        strength: 0.0,
+        scale: 0.4,
+        direction_degrees: 0.0,
+        breakup: 0.5,
+        max_slope_degrees: 28.0,
+    };
+
+    /// Whether any are drawn.
+    pub fn is_on(&self) -> bool {
+        self.strength > 0.0
+    }
+}
+
+impl Default for Ripples {
+    fn default() -> Self {
+        Self::OFF
+    }
+}
+
 /// What a terrain is drawn with, besides each chunk's weights.
 #[derive(Clone, Debug)]
 pub struct TerrainLayers {
@@ -3844,6 +3901,9 @@ pub struct TerrainLayer {
     /// drawn as depth by parallax occlusion mapping near the camera; 0
     /// draws it flat.
     pub parallax_depth: f32,
+    /// Wind ripples drawn over its own maps (terrain_ripples.wgsl);
+    /// [`Ripples::OFF`] draws none.
+    pub ripples: Ripples,
     /// Its sRGB color in the Weights view.
     pub debug_color: [f32; 3],
     /// Read at the mesh's own texture coordinates, which a painted part's

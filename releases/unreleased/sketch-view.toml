@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketch view: see your scene as an architect's drawing"
+details = "The Sketch button on the Scene View bar shows everything as white clay on paper, with soft shadow where surfaces meet and dark pen lines round outlines and folds. Lines run a few pixels past their corners, the way a marker or pen sketch does. Click Sketch again to go back to the normal view. It costs nothing while it is off."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

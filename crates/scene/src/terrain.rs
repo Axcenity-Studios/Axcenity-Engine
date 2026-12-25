@@ -8,8 +8,8 @@
 //! rules change. A changed chunk mesh keeps its key and gets a new
 //! version, so the renderer rewrites its GPU copy in place.
 //!
-//! Each chunk's level is picked first, then its mesh is built to meet its
-//! neighbours' levels (`terrain::mesh::side_lods`), so the surface has no
+//! Each chunk's level is picked first (full detail under a road, see
+//! [`road_footprints`]), then its mesh is built to meet its neighbours' levels (`terrain::mesh::side_lods`), so the surface has no
 //! cracks wherever two levels meet. A mesh takes well under a millisecond,
 //! so it's always built in the frame that draws it: a chunk is never left
 //! out, or drawn at a level its neighbours don't expect, while it waits.
@@ -27,10 +27,10 @@ use axcenity_assets::Assets;
 use axcenity_core::{
     Instance, InstanceId, MAX_TERRAIN_LAYERS, TerrainData, TextureChannel, Value, World,
 };
-use axcenity_render::glam::{Mat4, Vec3};
+use axcenity_render::glam::{Mat4, Vec2, Vec3};
 use axcenity_render::{
-    Camera, Channel, ChannelMap, DrawItem, ItemChunk, Material, MeshSource, NormalMap, Shape,
-    TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
+    Camera, Channel, ChannelMap, DrawItem, ItemChunk, Material, MeshSource, NormalMap, Ripples,
+    Shape, TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
     terrain_ground_texel,
 };
 use axcenity_terrain::materials::{self, MaterialRules};
@@ -524,6 +524,7 @@ impl TerrainCache {
         // First each chunk's level (`None` for one out of range), so each
         // chunk's mesh can meet its neighbours' with no cracks.
         let mut lods: Vec<Option<u32>> = vec![None; chunks_x * chunks_z];
+        let roads = road_footprints(world);
         for cz in 0..chunks_z {
             for cx in 0..chunks_x {
                 let rect = data.chunk_rect(cx, cz);
@@ -551,6 +552,13 @@ impl TerrainCache {
                 let offset = (camera.position - center).abs() - half;
                 let distance = offset.max(Vec3::ZERO).length();
                 let lod = mesh::lod_for_distance(distance, self.detail_distance);
+                // Under a road the ground is cut to just below its surface,
+                // and fewer samples would draw it up through the road.
+                let lod = if under_a_road(&roads, center, half) {
+                    0
+                } else {
+                    lod
+                };
                 lods[cz * chunks_x + cx] = Some(mesh::drawn_lod(&data, cx, cz, lod));
             }
         }
@@ -798,10 +806,16 @@ fn layers_of(
     assets: &Assets,
     view: TerrainView,
 ) -> TerrainLayers {
+    let wind = crate::particles::global_wind(world);
     let layers: Vec<TerrainLayer> = materials::layers(world, id)
         .into_iter()
         .enumerate()
-        .filter_map(|(index, layer)| Some(terrain_layer(world.get(layer)?, assets, index)))
+        .filter_map(|(index, layer)| {
+            let layer = world.get(layer)?;
+            let mut out = terrain_layer(layer, assets, index);
+            out.ripples = ripples_in_wind(layer, out.ripples, wind);
+            Some(out)
+        })
         .collect();
     let cell = placement.cell_size(data);
     let corner = placement.position - placement.size / 2.0;
@@ -838,6 +852,8 @@ fn layers_of(
             layer.height.as_ref().map(|m| m.texture.key()),
         ];
         keys.hash(&mut hasher);
+        // The world's wind turns ripples that follow it.
+        layer.ripples.direction_degrees.to_bits().hash(&mut hasher);
     }
     TerrainLayers {
         id: layers_id(id),
@@ -999,10 +1015,39 @@ pub(crate) fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> 
         } else {
             0.0
         },
+        ripples: Ripples {
+            strength: number("RippleStrength", 0.0).clamp(0.0, 1.0),
+            scale: number("RippleScale", Ripples::OFF.scale).clamp(0.02, 50.0),
+            direction_degrees: number("RippleDirection", 0.0),
+            breakup: number("RippleBreakup", Ripples::OFF.breakup).clamp(0.0, 1.0),
+            max_slope_degrees: number("RippleMaxSlope", Ripples::OFF.max_slope_degrees)
+                .clamp(1.0, 89.0),
+        },
         debug_color: DEBUG_COLORS[index % MAX_TERRAIN_LAYERS],
         mesh_uv: false,
     }
 }
+
+/// `layer`'s ripples turned to the way `wind` blows across the ground,
+/// when its `RippleFollowWind` is on (the default) and the wind blows:
+/// sand and snow are laid out by the wind that blows over them.
+fn ripples_in_wind(layer: &Instance, ripples: Ripples, wind: Vec3) -> Ripples {
+    let follows = layer
+        .property("RippleFollowWind")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let level = Vec2::new(wind.x, wind.z);
+    if !follows || !ripples.is_on() || level.length() < WIND_TURNS_RIPPLES {
+        return ripples;
+    }
+    Ripples {
+        direction_degrees: level.y.atan2(level.x).to_degrees(),
+        ..ripples
+    }
+}
+
+/// The slowest level wind, in units a second, that turns ripples its way.
+const WIND_TURNS_RIPPLES: f32 = 0.05;
 
 /// The deepest a layer's height map is drawn, in units: past this the
 /// steps of parallax occlusion mapping show as slices.
@@ -1057,6 +1102,56 @@ impl TextureSource for WeightTexture {
     fn exact(&self) -> bool {
         self.exact
     }
+}
+
+/// Units round a road's pieces the ground under them is drawn in full
+/// detail: two samples of an ordinary terrain, so the cells where Apply's
+/// cut meets the ground round it are full detail too.
+const ROAD_MARGIN: f32 = 4.0;
+
+/// Where the roads are, from above: each piece a TerrainPath laid (its
+/// MeshParts' boxes, X and Z), grown by [`ROAD_MARGIN`]. Apply cuts the
+/// ground to just under a road's surface, and drawn with every 2nd or
+/// 16th sample the ground would cut across the road's edges, standing up
+/// through it in streaks (up to a few units on hills), so it's drawn in
+/// full detail there.
+fn road_footprints(world: &World) -> Vec<[f32; 4]> {
+    let mut out = Vec::new();
+    for path in world.all_below(world.workspace(), |class| {
+        class == axcenity_core::ClassName::TerrainPath
+    }) {
+        let Some(path) = world.get(path) else {
+            continue;
+        };
+        for &child in path.children() {
+            let Some(piece) = world.get(child) else {
+                continue;
+            };
+            if piece.class() != axcenity_core::ClassName::MeshPart {
+                continue;
+            }
+            let (Some(at), Some(size)) = (
+                piece.property("Position").and_then(Value::as_vector3),
+                piece.property("Size").and_then(Value::as_vector3),
+            ) else {
+                continue;
+            };
+            let (hx, hz) = (size.x / 2.0 + ROAD_MARGIN, size.z / 2.0 + ROAD_MARGIN);
+            out.push([at.x - hx, at.z - hz, at.x + hx, at.z + hz]);
+        }
+    }
+    out
+}
+
+/// Whether a chunk round `center`, `half` across each way, has any of
+/// `roads` ([`road_footprints`]) over it.
+fn under_a_road(roads: &[[f32; 4]], center: Vec3, half: Vec3) -> bool {
+    roads.iter().any(|&[x0, z0, x1, z1]| {
+        center.x + half.x >= x0
+            && center.x - half.x <= x1
+            && center.z + half.z >= z0
+            && center.z - half.z <= z1
+    })
 }
 
 /// Where `ray` first hits a Workspace Terrain: the Terrain, how far along
@@ -1163,6 +1258,63 @@ mod tests {
         );
         // Nothing painted, no rules: all the first layer.
         assert_eq!(&surface.weights[0].rgba()[..4], &[255, 0, 0, 0]);
+    }
+
+    /// The first chunk's first layer's ripples in `world`.
+    fn first_ripples(world: &World) -> Ripples {
+        let mut items = Vec::new();
+        TerrainCache::new().draw_all(
+            world,
+            &Assets::default(),
+            &camera_at(Vec3::new(0.0, 50.0, 0.0)),
+            &mut items,
+            &mut Vec::new(),
+        );
+        items[0].material.terrain.as_ref().unwrap().layers.layers[0].ripples
+    }
+
+    #[test]
+    fn a_layer_draws_no_ripples_until_its_strength_is_raised() {
+        let (mut world, terrain) = world_with_terrain();
+        assert_eq!(first_ripples(&world), Ripples::OFF, "a new layer has none");
+        let layer = world.get(terrain).unwrap().children()[0];
+        for (name, value) in [
+            ("RippleStrength", 0.4),
+            ("RippleScale", 0.6),
+            ("RippleDirection", 120.0),
+            ("RippleBreakup", 0.7),
+            ("RippleMaxSlope", 25.0),
+        ] {
+            world
+                .set_property(layer, name, Value::Number(value))
+                .unwrap();
+        }
+        let ripples = first_ripples(&world);
+        assert_eq!(
+            ripples,
+            Ripples {
+                strength: 0.4,
+                scale: 0.6,
+                direction_degrees: 120.0,
+                breakup: 0.7,
+                max_slope_degrees: 25.0,
+            }
+        );
+        // The world's wind lays them across its own way...
+        let workspace = world.workspace();
+        world
+            .set_property(
+                workspace,
+                "GlobalWind",
+                Value::Vector3(axcenity_core::Vector3::new(0.0, 0.0, -3.0)),
+            )
+            .unwrap();
+        assert!((first_ripples(&world).direction_degrees + 90.0).abs() < 1e-4);
+        // ...unless they're told to keep theirs.
+        world
+            .set_property(layer, "RippleFollowWind", Value::Bool(false))
+            .unwrap();
+        assert_eq!(first_ripples(&world).direction_degrees, 120.0);
     }
 
     #[test]
@@ -1282,6 +1434,72 @@ mod tests {
             .map(|at| at.z.to_bits())
             .collect();
         assert!(far.len() < 257, "{}", far.len());
+    }
+
+    #[test]
+    fn the_ground_under_a_road_is_drawn_in_full_detail_far_away() {
+        let (mut world, terrain) = world_with_terrain();
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        let cell = placement.cell_size(world.terrain(terrain).unwrap());
+        // The corners drawn over a spot near the terrain's far corner, from
+        // above it, in X.
+        let spot =
+            placement.position + Vec3::new(placement.size.x * 0.4, 0.0, placement.size.z * 0.4);
+        let across = |world: &World| {
+            let mut cache = TerrainCache::new();
+            cache.detail_distance = 10.0;
+            let mut items = Vec::new();
+            cache.draw_all(
+                world,
+                &Assets::default(),
+                &camera_at(placement.position - placement.size * 0.5 + Vec3::Y * 40.0),
+                &mut items,
+                &mut Vec::new(),
+            );
+            let mut xs: Vec<f32> = items
+                .iter()
+                .filter(|item| item.material.terrain.is_some())
+                .filter_map(|item| match &item.shape {
+                    Shape::Mesh(mesh) => Some((item.transform, mesh)),
+                    _ => None,
+                })
+                .flat_map(|(transform, mesh)| {
+                    mesh.positions()
+                        .iter()
+                        .map(move |&p| transform.transform_point3(Vec3::from(p)))
+                        .collect::<Vec<_>>()
+                })
+                .filter(|at| (at.x - spot.x).abs() <= 8.0 && (at.z - spot.z).abs() <= 8.0)
+                .map(|at| at.x)
+                .collect();
+            xs.sort_by(f32::total_cmp);
+            xs.dedup();
+            xs.len()
+        };
+        let coarse = across(&world);
+        // A road's piece over the spot.
+        let path = world.create(ClassName::TerrainPath).unwrap();
+        world.set_parent(path, Some(world.workspace())).unwrap();
+        let piece = world.create(ClassName::MeshPart).unwrap();
+        world.set_parent(piece, Some(path)).unwrap();
+        world
+            .set_property(
+                piece,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(spot.x, spot.y, spot.z)),
+            )
+            .unwrap();
+        world
+            .set_property(
+                piece,
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(4.0, 1.0, 4.0)),
+            )
+            .unwrap();
+        let detailed = across(&world);
+        // Every sample across the spot (16 units), where far off fewer are.
+        assert!(detailed as f32 >= 16.0 / cell.x, "{coarse} -> {detailed}");
+        assert!(coarse * 2 <= detailed, "{coarse} -> {detailed}");
     }
 
     #[test]

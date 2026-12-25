@@ -22,6 +22,47 @@ Apache-2.0 OR MIT, with parts from musl, MIT) and LLVM's libc++, libc++abi
 and libunwind (Apache-2.0 WITH LLVM-exception), from
 https://github.com/WebAssembly/wasi-sdk.
 
+Pronunciation dictionary
+------------------------
+crates/anim/speech/cmudict.txt.gz, built into the engine for spoken lines
+(anim pronounce.rs), is the CMU Pronouncing Dictionary from
+https://github.com/cmusphinx/cmudict (each word's first pronunciation),
+under this licence:
+
+    Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions
+    are met:
+
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+       The contents of this file are deemed to be source code.
+
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in
+       the documentation and/or other materials provided with the
+       distribution.
+
+    This work was supported in part by funding from the Defense Advanced
+    Research Projects Agency, the Office of Naval Research and the National
+    Science Foundation of the United States of America, and by member
+    companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+    the contributions of many volunteers to the expansion and improvement of
+    this dictionary.
+
+    THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+    ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+    THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+    PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+    NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 Third-party assets
 ==================
 Every model, texture, sound, animation and font that comes with Axcenity
@@ -205,8 +246,11 @@ every set: CC0 1.0 Universal
   needle_litter_height_rough_ao.jpg, needle_litter_normal.jpg.
 - Mud Forest by eye-candy.xyz (https://polyhaven.com/a/mud_forest):
   swamp_mud_color.jpg, swamp_mud_height_rough_ao.jpg, swamp_mud_normal.jpg.
-- Aerial Beach 01 by Rob Tuytel (https://polyhaven.com/a/aerial_beach_01):
+- Sand 02 by Charlotte Baglioni (https://polyhaven.com/a/sand_02):
   dune_sand_color.jpg, dune_sand_height_rough_ao.jpg, dune_sand_normal.jpg.
+- Forest Ground 01 by Rob Tuytel
+  (https://polyhaven.com/a/forrest_ground_01): forest_moss_color.jpg,
+  forest_moss_height_rough_ao.jpg, forest_moss_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -280,6 +324,7 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/fern_02).
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatchLarge.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -343,6 +388,111 @@ every set: CC0 1.0 Universal
   geometric_wallpaper_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   wainscoting_color.jpg, wainscoting_normal.jpg, wainscoting_rough_ao.jpg.
+
+Architectural materials
+-----------------------
+assets/architecture/ (built into the editor and written into a project when
+one is picked) are baked by bake.py from Poly Haven's
+(https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K JPEG
+photo sets: the colour, OpenGL normal, roughness and ambient occlusion maps,
+some brought to a light colour to be tinted; the large porcelain tile,
+polished concrete, subway tile, metals and glass drawn by the script, and
+the travertine's joints and the epoxy's flakes drawn over their photos.
+Licence of every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- laminate_floor_02 by Dario Barresi, Charlotte Baglioni
+  (https://polyhaven.com/a/laminate_floor_02): light_oak_planks_color.jpg,
+  light_oak_planks_normal.jpg, light_oak_planks_rough_ao.jpg.
+- WoodFloor064 by Lennart Demes (https://ambientcg.com/a/WoodFloor064):
+  dark_walnut_planks_color.jpg, dark_walnut_planks_normal.jpg,
+  dark_walnut_planks_rough_ao.jpg.
+- herringbone_parquet by Jenelle van Heerden, Sergej Majboroda
+  (https://polyhaven.com/a/herringbone_parquet):
+  herringbone_parquet_color.jpg, herringbone_parquet_normal.jpg,
+  herringbone_parquet_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  large_porcelain_tile_color.jpg, large_porcelain_tile_normal.jpg,
+  large_porcelain_tile_rough_ao.jpg.
+- Tiles074 by Lennart Demes (https://ambientcg.com/a/Tiles074):
+  checkerboard_tile_color.jpg, checkerboard_tile_normal.jpg,
+  checkerboard_tile_rough_ao.jpg.
+- terracotta_floor_tiles by Dimitrios Savva
+  (https://polyhaven.com/a/terracotta_floor_tiles):
+  terracotta_tile_color.jpg, terracotta_tile_normal.jpg,
+  terracotta_tile_rough_ao.jpg.
+- Tiles071 by Lennart Demes (https://ambientcg.com/a/Tiles071):
+  hexagon_mosaic_color.jpg, hexagon_mosaic_normal.jpg,
+  hexagon_mosaic_rough_ao.jpg.
+- Travertine009 by Lennart Demes (https://ambientcg.com/a/Travertine009):
+  travertine_slab_color.jpg, travertine_slab_normal.jpg,
+  travertine_slab_rough_ao.jpg.
+- Carpet016 by Lennart Demes (https://ambientcg.com/a/Carpet016):
+  low_pile_carpet_color.jpg, low_pile_carpet_normal.jpg,
+  low_pile_carpet_rough_ao.jpg.
+- Carpet015 by Lennart Demes (https://ambientcg.com/a/Carpet015):
+  loop_carpet_color.jpg, loop_carpet_normal.jpg, loop_carpet_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  polished_concrete_color.jpg, polished_concrete_normal.jpg,
+  polished_concrete_rough_ao.jpg.
+- garage_floor by Jenelle van Heerden
+  (https://polyhaven.com/a/garage_floor): garage_epoxy_color.jpg,
+  garage_epoxy_normal.jpg, garage_epoxy_rough_ao.jpg.
+- linoleum_brown by Rob Tuytel (https://polyhaven.com/a/linoleum_brown):
+  vinyl_sheet_color.jpg, vinyl_sheet_normal.jpg, vinyl_sheet_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer):
+  painted_satin_wood_color.jpg, painted_satin_wood_normal.jpg,
+  painted_satin_wood_rough_ao.jpg.
+- oak_veneer_01 by Jenelle van Heerden
+  (https://polyhaven.com/a/oak_veneer_01): stained_oak_color.jpg,
+  stained_oak_normal.jpg, stained_oak_rough_ao.jpg.
+- american_walnut_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/american_walnut_veneer): dark_walnut_color.jpg,
+  dark_walnut_normal.jpg, dark_walnut_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  matte_black_metal_color.jpg, matte_black_metal_normal.jpg,
+  matte_black_metal_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  brushed_brass_color.jpg, brushed_brass_normal.jpg,
+  brushed_brass_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  brushed_stainless_color.jpg, brushed_stainless_normal.jpg,
+  brushed_stainless_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  clear_glass_color.jpg, clear_glass_normal.jpg, clear_glass_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  frosted_glass_color.jpg, frosted_glass_normal.jpg,
+  frosted_glass_rough_ao.jpg.
+- Marble021 by Lennart Demes (https://ambientcg.com/a/Marble021):
+  honed_quartz_color.jpg, honed_quartz_normal.jpg,
+  honed_quartz_rough_ao.jpg.
+- Marble016 by Lennart Demes (https://ambientcg.com/a/Marble016):
+  soapstone_color.jpg, soapstone_normal.jpg, soapstone_rough_ao.jpg.
+- Terrazzo005 by Lennart Demes (https://ambientcg.com/a/Terrazzo005):
+  terrazzo_color.jpg, terrazzo_normal.jpg, terrazzo_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer): butcher_block_color.jpg,
+  butcher_block_normal.jpg, butcher_block_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
+- wood_floor_deck by Dimitrios Savva
+  (https://polyhaven.com/a/wood_floor_deck): deck_boards_color.jpg,
+  deck_boards_normal.jpg, deck_boards_rough_ao.jpg.
+- stone_pathway by Amal Kumar (https://polyhaven.com/a/stone_pathway):
+  stamped_concrete_color.jpg, stamped_concrete_normal.jpg,
+  stamped_concrete_rough_ao.jpg.
+- slate_driveway by Dimitrios Savva
+  (https://polyhaven.com/a/slate_driveway): bluestone_flagstone_color.jpg,
+  bluestone_flagstone_normal.jpg, bluestone_flagstone_rough_ao.jpg.
+- brick_floor_02 by Charlotte Baglioni
+  (https://polyhaven.com/a/brick_floor_02): brick_pavers_color.jpg,
+  brick_pavers_normal.jpg, brick_pavers_rough_ao.jpg.
+- gravel_floor_02 by Jenelle van Heerden, Dimitrios Savva
+  (https://polyhaven.com/a/gravel_floor_02): pea_gravel_color.jpg,
+  pea_gravel_normal.jpg, pea_gravel_rough_ao.jpg.
+- concrete_wall_006 by Dario Barresi, Charlotte Baglioni
+  (https://polyhaven.com/a/concrete_wall_006): poured_concrete_color.jpg,
+  poured_concrete_normal.jpg, poured_concrete_rough_ao.jpg.
 
 Wear decals
 -----------

@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "terrain"
+title = "Separators for buffered bike lanes"
+details = "A buffered bike lane's buffer can now hold separators that keep cars out of it: white flexible posts every 6 m, low rubber armadillo humps with reflective ends every 2.4 m, or precast concrete curb blocks 1.8 m long with gaps between. They stop where the lane's lines turn dotted before a junction, so turning cars can still cross. The Roads panel shows a Separators row for a Buffered lane, and saved roads keep paint only."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []

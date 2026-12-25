@@ -123,11 +123,10 @@ fn the_lip_sync_editor_plays_its_visemes_on_the_face() {
     let mut editor = LipSyncEditor::default();
     editor.open("voice/line.lipsync.json", line());
     let open = face_control("Mouth_Open").unwrap();
-    assert_eq!(
-        editor.controls(None, &assets)[open],
-        0.0,
-        "at rest at the start"
-    );
+    // At rest at the start: the natural style (the default) leans toward
+    // the first vowel only a hair ahead of it.
+    let start = editor.controls(None, &assets)[open];
+    assert!(start < 0.02, "at rest at the start: {start}");
     editor.playing = true;
     assert!(editor.advance(0.45));
     assert!(

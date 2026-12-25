@@ -65,6 +65,7 @@ mod carry;
 mod cloths;
 mod debug;
 mod drag;
+mod faces;
 mod fracture;
 mod gears;
 mod held;
@@ -75,6 +76,7 @@ mod mass;
 mod material;
 mod memory;
 mod movers;
+mod overlaps;
 mod owners;
 mod ploughs;
 mod progressive;
@@ -94,11 +96,13 @@ pub use blend::{Blend, interpolates};
 pub use debug::{
     DebugBody, DebugContact, DebugFloat, DebugView, MAX_DEBUG_CONTACTS, MAX_DEBUG_FLOATS,
 };
+pub use faces::{FaceHit, raycast_faces};
 pub use fracture::{
     BROKE_FROM_COLOR, BROKE_FROM_MATERIAL, FractureConnections, fracture_connections,
 };
 pub use hulls::{ConvexMesh, MAX_PIECES, convex_hull_mesh, convex_pieces};
 pub use mass::Mass;
+pub use overlaps::{Overlap, overlaps};
 pub use query::{
     CastShape, ColliderOutline, Column, PastPose, QueryParams, RayHit, Solid, cast_ray,
     cast_ray_excluding, debug_colliders, inside_solids, part_solids, parts_in_box, parts_in_part,

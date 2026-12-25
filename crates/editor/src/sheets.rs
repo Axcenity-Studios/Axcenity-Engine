@@ -17,6 +17,39 @@ pub(crate) mod svg;
 #[cfg(test)]
 mod tests;
 
+/// Line widths in millimetres by what a line shows, so every sheet
+/// reads the same way: heavy for what's cut through and the sheet's
+/// frame, medium for what's seen beyond the cut, fine for dimensions,
+/// leaders, hidden lines and hatching.
+pub(crate) mod pen {
+    /// Walls and slabs where they're cut, a section's cut line.
+    pub(crate) const CUT: f32 = 0.6;
+    /// The sheet's border and the title block's outline.
+    pub(crate) const BORDER: f32 = 0.5;
+    /// Edges seen beyond the cut: door leaves, stairs, railings, an
+    /// elevation's outlines.
+    pub(crate) const SEEN: f32 = 0.3;
+    /// Lighter edges seen beyond: a window's glass, a tag's outline,
+    /// table rules.
+    pub(crate) const SEEN_LIGHT: f32 = 0.25;
+    /// Dimension lines, leaders, hidden lines (dashed), door swings,
+    /// level lines.
+    pub(crate) const FINE: f32 = 0.15;
+    /// Extension lines and hatching, the lightest drawn.
+    pub(crate) const FINEST: f32 = 0.13;
+}
+
+/// The smallest text on a sheet, in millimetres: smaller won't read
+/// once printed or copied.
+pub(crate) const MIN_TEXT: f32 = 2.5;
+
+/// Millimetres kept clear round text when lines behind it are broken:
+/// a line running along the text (a dimension line under its figure)
+/// keeps a hair's gap, a line crossing it (a section or leader line) a
+/// clear 1.5 mm, as the rulebook's extension gaps.
+const TEXT_CLEAR: f32 = 0.6;
+const CROSSING_CLEAR: f32 = 1.5;
+
 /// One sheet of paper and what's drawn on it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Page {
@@ -145,6 +178,80 @@ impl Page {
         }
     }
 
+    /// Breaks every open line where it runs behind text, keeping
+    /// [`TEXT_CLEAR`] or [`CROSSING_CLEAR`] round each line of text, as drafting masks
+    /// dimension, section and leader lines under their labels. Closed
+    /// outlines (walls, tags, frames) stay whole. Call it once the page
+    /// is drawn.
+    pub(crate) fn break_lines_behind_text(&mut self) {
+        let boxes: Vec<TextBox> = self
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text(text) => Some(TextBox::of(text)),
+                _ => None,
+            })
+            .collect();
+        if boxes.is_empty() {
+            return;
+        }
+        let items = std::mem::take(&mut self.items);
+        for item in items {
+            let Item::Stroke {
+                points,
+                closed: false,
+                width,
+                grey,
+                dash,
+            } = item
+            else {
+                self.items.push(item);
+                continue;
+            };
+            let mut run: Vec<Vec2> = vec![points[0]];
+            let flush = |run: &mut Vec<Vec2>, items: &mut Vec<Item>| {
+                if run.len() >= 2 {
+                    items.push(Item::Stroke {
+                        points: std::mem::take(run),
+                        closed: false,
+                        width,
+                        grey,
+                        dash,
+                    });
+                }
+                run.clear();
+            };
+            for pair in points.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                // The parts of a..b behind text, as fractions along it.
+                let mut hidden: Vec<(f32, f32)> =
+                    boxes.iter().filter_map(|t| t.covers(a, b)).collect();
+                hidden.sort_by(|x, y| x.0.total_cmp(&y.0));
+                let mut at = 0.0;
+                for (from, to) in hidden {
+                    if to <= at {
+                        continue;
+                    }
+                    if from > at {
+                        if run.is_empty() {
+                            run.push(a.lerp(b, at));
+                        }
+                        run.push(a.lerp(b, from));
+                    }
+                    flush(&mut run, &mut self.items);
+                    at = to;
+                }
+                if at < 1.0 {
+                    if run.is_empty() {
+                        run.push(a.lerp(b, at));
+                    }
+                    run.push(b);
+                }
+            }
+            flush(&mut run, &mut self.items);
+        }
+    }
+
     /// Every point drawn and every text's corners, for checks.
     #[cfg(test)]
     pub(crate) fn extent(&self) -> Option<(Vec2, Vec2)> {
@@ -176,6 +283,78 @@ impl Page {
                 .iter()
                 .fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p))),
         )
+    }
+}
+
+/// The space a line of text takes, with room round it: from its
+/// baseline's start, along it and up.
+struct TextBox {
+    start: Vec2,
+    along: Vec2,
+    up: Vec2,
+    length: f32,
+    /// Below the baseline (negative) to above it.
+    low: f32,
+    high: f32,
+}
+
+impl TextBox {
+    fn of(t: &Text) -> TextBox {
+        let width = font::width(&t.text, t.size, t.bold);
+        let start = match t.align {
+            Align::Left => 0.0,
+            Align::Centre => -width / 2.0,
+            Align::Right => -width,
+        };
+        let (sin, cos) = t.angle.sin_cos();
+        let along = Vec2::new(cos, sin);
+        let up = Vec2::new(sin, -cos);
+        TextBox {
+            start: t.at + along * start,
+            along,
+            up,
+            length: width,
+            low: -t.size * 0.22,
+            high: t.size * 0.74,
+        }
+    }
+
+    /// The part of the line `a`..`b` inside the box and the clear round
+    /// it, as fractions along it (Liang-Barsky clipping in the box's own
+    /// frame).
+    fn covers(&self, a: Vec2, b: Vec2) -> Option<(f32, f32)> {
+        let local = |p: Vec2| {
+            let d = p - self.start;
+            Vec2::new(d.dot(self.along), d.dot(self.up))
+        };
+        let (p, q) = (local(a), local(b));
+        let d = q - p;
+        let crossing = d.length() > 1e-6 && (d.x / d.length()).abs() < 0.9;
+        let clear = if crossing {
+            CROSSING_CLEAR
+        } else {
+            TEXT_CLEAR
+        };
+        let (mut from, mut to) = (0.0f32, 1.0f32);
+        for (delta, low, high, at) in [
+            (d.x, -clear, self.length + clear, p.x),
+            (d.y, self.low - clear, self.high + clear, p.y),
+        ] {
+            if delta.abs() < 1e-9 {
+                if at < low || at > high {
+                    return None;
+                }
+                continue;
+            }
+            let (t0, t1) = ((low - at) / delta, (high - at) / delta);
+            let (t0, t1) = if t0 < t1 { (t0, t1) } else { (t1, t0) };
+            from = from.max(t0);
+            to = to.min(t1);
+            if from >= to {
+                return None;
+            }
+        }
+        Some((from, to))
     }
 }
 

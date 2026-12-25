@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "Footsteps play only when your character is really walking"
+details = "A footstep could be heard the moment a character set off again after stopping, before its feet moved, and after short nudges that never lifted a foot, so steps seemed to come at random. Steps now sound only as a foot lands while the character is going somewhere: standing, turning on the spot, small nudges and a body jostled in place are silent, and walking, strolling and running still step in time with the feet."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

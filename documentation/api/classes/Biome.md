@@ -140,3 +140,27 @@ Biome.NoiseScale: number
 
 Units across the edge noise's patches. 48 by default.
 
+#### PatchLayer
+
+```luau
+Biome.PatchLayer: string
+```
+
+The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.
+
+#### PatchAmount
+
+```luau
+Biome.PatchAmount: number
+```
+
+0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.
+
+#### PatchScale
+
+```luau
+Biome.PatchScale: number
+```
+
+Units across one patch of the PatchLayer. 10 by default.
+
