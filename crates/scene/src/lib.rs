@@ -87,7 +87,8 @@ pub use particles::{
 };
 pub use pick::{
     CameraView, Hit, Occluders, Ray, part_box_edges, part_half_extent, part_hit,
-    parts_in_screen_box, pick, pick_hit, pick_hit_skipping, pick_hit_where, visible_box_edges,
+    parts_in_screen_box, parts_wholly_in_screen_box, pick, pick_hit, pick_hit_skipping,
+    pick_hit_where, visible_box_edges,
 };
 pub use preload::{AssetFile, asset_files};
 pub use streaming::Streaming;
