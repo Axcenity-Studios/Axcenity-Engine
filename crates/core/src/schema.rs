@@ -314,6 +314,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanOpeningTop",
         items: &["Flat", "Segmental", "Round", "Pointed", "Circle", "Free"],
     },
+    // What crowns a PlanOpening outside (world building): Auto goes by
+    // its wall's outside (brick, stone or neither).
+    PropertyEnum {
+        name: "PlanOpeningHead",
+        items: &[
+            "Auto", "None", "Soldier", "FlatArch", "Lintel", "Keystone", "Crown", "Pediment",
+        ],
+    },
+    // What a PlanOpening's window stands on outside (world building).
+    PropertyEnum {
+        name: "PlanOpeningSill",
+        items: &["Auto", "Ledge", "Stone", "Brick", "None"],
+    },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.
     PropertyEnum {
@@ -329,6 +342,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "WoodShingles",
             "Concrete",
             "MetalCladding",
+            "Ashlar",
+            "Ledgestone",
+            "ConcreteBlock",
+            "PaintedBrick",
+            "LimewashedBrick",
+            "Adobe",
             "Drywall",
             "FloralWallpaper",
             "GeometricWallpaper",

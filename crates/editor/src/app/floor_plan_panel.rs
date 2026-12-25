@@ -548,6 +548,8 @@ impl EditorApp {
                         });
                             // Shaped tops: arches, circles and free shapes.
                             self.opening_top_row(ui, chosen);
+                            // Heads and sills outside: by the wall, or picked.
+                            self.opening_surround_rows(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
                         },

@@ -619,12 +619,28 @@ fn attribute_json(value: &Value) -> String {
 /// it had. A PlanRoof saved before `GutterLayout` keeps a gutter on every
 /// eave with downspouts at both ends (`AtEveryEnd`), where a new roof gets
 /// the sparser Automatic.
-const OLDER_FILES_KEEP: &[(ClassName, &str, &str, &str)] = &[(
-    ClassName::PlanRoof,
-    "GutterLayout",
-    "PlanRoofGutterLayout",
-    "AtEveryEnd",
-)];
+/// A PlanOpening saved before heads and sills keeps no head and its
+/// wooden ledge, where a new one goes by its wall (Auto).
+const OLDER_FILES_KEEP: &[(ClassName, &str, &str, &str)] = &[
+    (
+        ClassName::PlanRoof,
+        "GutterLayout",
+        "PlanRoofGutterLayout",
+        "AtEveryEnd",
+    ),
+    (
+        ClassName::PlanOpening,
+        "HeadStyle",
+        "PlanOpeningHead",
+        "None",
+    ),
+    (
+        ClassName::PlanOpening,
+        "SillStyle",
+        "PlanOpeningSill",
+        "Ledge",
+    ),
+];
 
 /// Sets [`OLDER_FILES_KEEP`]'s values on `id` where `properties` (as its
 /// file has them) leave them out.

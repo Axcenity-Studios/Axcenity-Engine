@@ -838,6 +838,83 @@ fn random_houses_with_mixed_finishes_never_flicker() {
 }
 
 #[test]
+fn every_head_and_sill_on_brick_or_stone_never_flickers_or_leaves_bare_wall() {
+    let item = |name: &str, item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: name.to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut failures = Vec::new();
+    for outside in ["Brick", "Fieldstone", "Stucco"] {
+        for (head, sill) in [
+            ("Soldier", "Brick"),
+            ("FlatArch", "Stone"),
+            ("Lintel", "Stone"),
+            ("Keystone", "Brick"),
+            ("Crown", "Ledge"),
+            ("Pediment", "Stone"),
+        ] {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let walls = square(&mut world, plan);
+            for (k, kind) in [(0, "Door"), (1, "Window"), (2, "Window")] {
+                let id = opening(&mut world, plan, walls[k], kind);
+                set(&mut world, id, "Offset", Value::Number(8.0));
+                set(&mut world, id, "HeadStyle", item("PlanOpeningHead", head));
+                set(&mut world, id, "SillStyle", item("PlanOpeningSill", sill));
+            }
+            set(&mut world, plan, "OutsideFinish", finish(outside));
+            set(&mut world, plan, "InsideFinish", finish("Drywall"));
+            make(&mut world);
+            let found: Vec<String> = flickering(&world, plan)
+                .into_iter()
+                .chain(bare(&world, plan, 0.05))
+                .collect();
+            if !found.is_empty() {
+                failures.push(format!(
+                    "{head} and {sill} on {outside}:\n  {}",
+                    found.join("\n  ")
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn cut_stone_ledgestone_block_painted_and_limewashed_brick_and_adobe_never_flicker() {
+    // The gap list's masonry finishes, each over a few random houses,
+    // with and without the plan's cladding under it.
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+    let mut failures = Vec::new();
+    for name in [
+        "Ashlar",
+        "Ledgestone",
+        "ConcreteBlock",
+        "PaintedBrick",
+        "LimewashedBrick",
+        "Adobe",
+    ] {
+        for round in 0..6 {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let made = random_house(&mut world, plan, &mut dice);
+            set(&mut world, plan, "OutsideFinish", finish(name));
+            if round % 2 == 1 {
+                set(&mut world, plan, "Cladding", Value::Bool(true));
+            }
+            make(&mut world);
+            let found = flickering(&world, plan);
+            if !found.is_empty() {
+                failures.push(format!("{name} {round}: {made}\n  {}", found.join("\n  ")));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn corners_at_any_angle_never_flicker_or_show_bare_wall() {
     // A parallelogram of walls: two corners as sharp as the angle, two as
     // wide, with walls as thick and high as each other or not.
