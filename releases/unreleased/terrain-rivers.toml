@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "River tool: dig a river with water that runs downhill"
 details = "The Terrain Studio's Sculpt tab has a River tool: click along where a river runs, then double-click or press Enter. It runs along a smooth curve through your clicks, its width varying a little, and digs a channel that is deep and steep on the outside of each bend and shelves gently on the inside, with banks that blend back into the land. It cuts through rises so the water never runs uphill, fades in at its source, spreads into a lake or the sea where it reaches one, and paints a sand, gravel or mud edge along the water. Before it's dug, its banks and where they meet the land show in blue with its length, width and fall; the panel shows how much earth it moves."
 features = ["terrain.studio"]
-prs = []
+prs = [1711]
