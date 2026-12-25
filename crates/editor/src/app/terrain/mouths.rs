@@ -304,18 +304,7 @@ impl BorePiece {
             ("Size", v(self.size)),
             ("Position", v(self.middle)),
             ("Shape", Value::PartType(self.shape)),
-            (
-                "Orientation",
-                v(DVec3::new(
-                    0.0,
-                    self.turn,
-                    if self.shape == PartType::Wedge {
-                        180.0
-                    } else {
-                        0.0
-                    },
-                )),
-            ),
+            ("Orientation", v(DVec3::new(0.0, self.turn, 0.0))),
             ("Anchored", Value::Bool(true)),
             ("Material", Value::Material(self.material)),
             (
@@ -334,8 +323,8 @@ impl BorePiece {
 /// it goes on, and a portal round the opening that fills the cells holed
 /// at the face up to the ground over them (a heightfield can't stand over
 /// an opening, so the hole runs up through the hill there), with a wing
-/// wall each side whose foot follows the cutting's side slope up to the
-/// portal's top, over the step between the cutting and the hill behind. A road or railway tunnel that
+/// wall each side over the step between the cutting's side slope and the
+/// ground behind the face, out to where they meet. A road or railway tunnel that
 /// meets this mouth later brings its own lining and portal in place of
 /// these.
 pub(super) fn bore_pieces(
@@ -420,30 +409,58 @@ pub(super) fn bore_pieces(
         pieces.push(portal("TunnelPortal", (half, reach), (bottom, roof)));
     }
     // The wings: from the portal's side out to where the cutting's side,
-    // rising at 1 in SIDE_RUN from the cut's edge, reaches its top. Each a
-    // wedge upside down, its sloping underside on the cutting's side, its
-    // inner end (its +Z) against the portal.
+    // rising at 1 in SIDE_RUN from the cut's edge, meets the ground just
+    // behind the portal (at most the portal's top). Each is a block from
+    // the cutting's side up to the ground there under a wedge sloping from
+    // the portal's top down to it, so a wing closes the step between the
+    // cutting and the ground behind the face but never stands over the
+    // land beside the cutting (a mouth on a ridge, its ground falling away
+    // to the sides).
     let cut_edge = half + OPENING_CLEAR;
     let run = f64::from(SIDE_RUN);
     let slope_at = |s: f64| floor + (s - cut_edge).max(0.0) / run;
     let wing_end = cut_edge + run * (crown - floor);
-    if wing_end > reach + 0.1 {
-        let foot = slope_at(reach).min(crown - 0.1);
-        for way in [1.0, -1.0] {
-            let middle_across = way * (reach + wing_end) / 2.0;
-            let along = (portal_out.0 + portal_out.1) / 2.0;
-            let middle = base + out * along + side * middle_across;
-            // Its +Z points in, toward the opening.
-            let inward = side * -way;
-            pieces.push(BorePiece {
-                name: "TunnelWing",
-                middle: DVec3::new(middle.x, (foot + crown) / 2.0, middle.y),
-                size: DVec3::new(portal_out.1 - portal_out.0, crown - foot, wing_end - reach),
-                turn: inward.x.atan2(inward.y).to_degrees(),
-                shape: PartType::Wedge,
-                material: Material::Concrete,
-                color: PORTAL_CONCRETE,
-            });
+    let foot = slope_at(reach).min(crown - 0.1);
+    let along = (portal_out.0 + portal_out.1) / 2.0;
+    let thick = portal_out.1 - portal_out.0;
+    for way in [1.0, -1.0] {
+        let land = |s: f64| {
+            let at = base + out * (portal_out.0 - 0.5) + side * (way * s);
+            placement
+                .ground_y(data, at.x as f32, at.y as f32)
+                .map(f64::from)
+        };
+        let mut end = reach;
+        while end < wing_end {
+            end = (end + 0.25).min(wing_end);
+            if land(end).is_none_or(|land| land <= slope_at(end) + 0.05) {
+                break;
+            }
+        }
+        if end <= reach + 0.1 {
+            continue;
+        }
+        // Within a hair of the portal's top, all block.
+        let level = Some(slope_at(end))
+            .filter(|&level| level < crown - 0.05)
+            .unwrap_or(crown);
+        let middle = base + out * along + side * (way * (reach + end) / 2.0);
+        // Its +Z points in, toward the opening: a wedge is high at +Z.
+        let inward = side * -way;
+        let wing = |y0: f64, y1: f64, shape| BorePiece {
+            name: "TunnelWing",
+            middle: DVec3::new(middle.x, (y0 + y1) / 2.0, middle.y),
+            size: DVec3::new(thick, y1 - y0, end - reach),
+            turn: inward.x.atan2(inward.y).to_degrees(),
+            shape,
+            material: Material::Concrete,
+            color: PORTAL_CONCRETE,
+        };
+        if level > foot + 0.05 {
+            pieces.push(wing(foot, level, PartType::Block));
+        }
+        if crown > level {
+            pieces.push(wing(level, crown, PartType::Wedge));
         }
     }
     pieces
