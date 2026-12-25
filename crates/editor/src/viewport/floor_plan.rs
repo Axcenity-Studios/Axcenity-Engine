@@ -74,11 +74,13 @@ const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
 const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
 const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
+const FENCE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 215, 150);
 const STRUCTURE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 150, 110);
 const SKYLIGHT_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 210, 255);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
-/// Guides: what a point lined up with (the Move tool's alignment pink).
-const GUIDE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 84, 196);
+/// Guides: what a point lined up with, in the one snap colour every
+/// tool's guides are drawn in (the Move tool's too).
+const GUIDE_COLOR: egui::Color32 = crate::theme::overlay::SNAP;
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
 /// The Floor Plan panel's tools.
@@ -94,6 +96,7 @@ pub enum PlanTool {
     Stairs,
     Ramp,
     Railing,
+    Fence,
     Column,
     Beam,
     Porch,
@@ -107,7 +110,7 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 16] = [
+    pub const ALL: [PlanTool; 17] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -117,6 +120,7 @@ impl PlanTool {
         PlanTool::Stairs,
         PlanTool::Ramp,
         PlanTool::Railing,
+        PlanTool::Fence,
         PlanTool::Column,
         PlanTool::Beam,
         PlanTool::Porch,
@@ -137,6 +141,7 @@ impl PlanTool {
             PlanTool::Stairs => "Stairs",
             PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
+            PlanTool::Fence => "Fence",
             PlanTool::Column => "Column",
             PlanTool::Beam => "Beam",
             PlanTool::Porch => "Porch",
@@ -172,6 +177,9 @@ impl PlanTool {
             }
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
+            }
+            PlanTool::Fence => {
+                "Click a fence's corners round the yard: it stands on the ground and follows it, with posts a bay apart. Enter, Escape or double-click stops. Type a length and press Enter to place the next corner that far towards the mouse. Shift: free angles. Its style, height and gate are in Properties."
             }
             PlanTool::Column => {
                 "Click to stand a column there, as high as the walls, for a porch or an open room. Square or round, its height and its base and cap are in Properties."
@@ -210,6 +218,7 @@ impl PlanTool {
             PlanTool::Stairs => icons::LADDER,
             PlanTool::Ramp => icons::TREND_UP,
             PlanTool::Railing => icons::COLUMNS,
+            PlanTool::Fence => icons::BARRICADE,
             PlanTool::Column => icons::CYLINDER,
             PlanTool::Beam => icons::ROWS,
             PlanTool::Porch => icons::HOUSE_SIMPLE,
@@ -364,6 +373,12 @@ pub enum PlanAction {
     SetStairPoints(Vec<((InstanceId, bool), Vec2)>),
     /// A railing from `start` to `end` on the plan, as one step.
     AddRailing {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
+    /// A fence from `start` to `end` on the plan, as one step.
+    AddFence {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
@@ -595,6 +610,11 @@ pub struct PlanInput {
     /// The kind of porch the Porch tool makes (its place in
     /// `app::porch_options::PorchKind::ALL`): a patio first.
     pub porch_kind: usize,
+    // Stair styles and undersides:
+    /// How the stairs the Stairs tool makes are built, and what's under
+    /// them.
+    pub stair_style: axcenity_procedural::floor_plan::StairStyle,
+    pub stair_underside: axcenity_procedural::floor_plan::Underside,
 }
 
 impl Default for PlanInput {
@@ -644,6 +664,8 @@ impl Default for PlanInput {
             gutter_hover: gutters::Hover::Nothing,
             ghost_blocked: false,
             porch_kind: 0,
+            stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
+            stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
         }
     }
 }
@@ -834,7 +856,7 @@ impl PlanInput {
         self.chain.is_some()
             && matches!(
                 self.tool,
-                PlanTool::Wall | PlanTool::Railing | PlanTool::Ramp
+                PlanTool::Wall | PlanTool::Railing | PlanTool::Fence | PlanTool::Ramp
             )
     }
 
@@ -1258,9 +1280,10 @@ impl PlanInput {
             }
             PlanTool::Column => Some(PlanAction::AddColumn { plan, at: hover? }),
             PlanTool::Skylight => Some(PlanAction::AddSkylight { plan, at: hover? }),
-            // Ramps and drawn roofs draw their own previews.
+            // Ramps, fences and drawn roofs draw their own previews.
             PlanTool::Select
             | PlanTool::Ramp
+            | PlanTool::Fence
             | PlanTool::Roof
             | PlanTool::Gutter
             | PlanTool::Downspout => None,
@@ -1379,6 +1402,17 @@ impl PlanInput {
             })
         {
             self.stop();
+            return (None, true);
+        }
+        // With nothing being drawn, Escape puts the tool down: back to
+        // Select (the next Escape clears the selection, `shortcuts`).
+        if self.tool != PlanTool::Select
+            && !self.takes_keys()
+            && self.drag.is_none()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.stop();
+            self.tool = PlanTool::Select;
             return (None, true);
         }
         let over = pointer.filter(|_| response.contains_pointer());
@@ -1680,7 +1714,7 @@ impl PlanInput {
                 };
                 (Some(action), true)
             }
-            PlanTool::Railing => {
+            PlanTool::Railing | PlanTool::Fence => {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover = over.and_then(|p| {
                     self.stair_point_under(screen, &plan, p, &[])
@@ -1706,14 +1740,15 @@ impl PlanInput {
                 };
                 self.chain = Some((plan_id, hover.at));
                 match from {
-                    Some(from) if from.distance(hover.at) >= 0.1 => (
-                        Some(PlanAction::AddRailing {
-                            plan: plan_id,
-                            start: from,
-                            end: hover.at,
-                        }),
-                        true,
-                    ),
+                    Some(from) if from.distance(hover.at) >= 0.1 => {
+                        let (plan, start, end) = (plan_id, from, hover.at);
+                        let action = if self.tool == PlanTool::Fence {
+                            PlanAction::AddFence { plan, start, end }
+                        } else {
+                            PlanAction::AddRailing { plan, start, end }
+                        };
+                        (Some(action), true)
+                    }
                     _ => (None, true),
                 }
             }
@@ -2301,7 +2336,7 @@ fn line_before(plan: &Plan, tool: PlanTool, corner: Vec2) -> Vec2 {
 /// railing or beam.
 fn line_back(plan: &Plan, tool: PlanTool, corner: Vec2) -> Option<Vec2> {
     let own = match tool {
-        PlanTool::Railing => guides::Kind::Railing,
+        PlanTool::Railing | PlanTool::Fence => guides::Kind::Railing,
         PlanTool::Beam => guides::Kind::Beam,
         _ => guides::Kind::Wall,
     };
@@ -3049,6 +3084,36 @@ pub fn paint(
             }
         }
     }
+    // Fences: a dashed line, with their posts.
+    for fence in &plan.fences {
+        let (color, width) = if selection.contains(&fence.id) {
+            (SELECTED_COLOR, 3.0)
+        } else {
+            (FENCE_COLOR, 2.0)
+        };
+        if let Some(segment) = line(fence.start, fence.end) {
+            painter.extend(egui::Shape::dashed_line(
+                &segment,
+                egui::Stroke::new(width, color),
+                8.0,
+                4.0,
+            ));
+            for at in segment {
+                painter.rect_filled(
+                    egui::Rect::from_center_size(at, egui::vec2(6.0, 6.0)),
+                    0.0,
+                    color,
+                );
+            }
+            if selection.contains(&fence.id) {
+                label(
+                    painter,
+                    segment[0].lerp(segment[1], 0.5),
+                    length_text(fence.start.distance(fence.end)),
+                );
+            }
+        }
+    }
     // Beams: a broad line, columns a square or a circle their size.
     for beam in &plan.beams {
         let color = if selection.contains(&beam.id) {
@@ -3239,7 +3304,8 @@ pub fn paint(
     paint_room_arrows(painter, screen, &plan, input);
     // What the tool would do.
     if let Some(hover) = input.hover {
-        if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing) = (input.chain, input.tool)
+        if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing | PlanTool::Fence) =
+            (input.chain, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, ghost_color));
@@ -3671,6 +3737,31 @@ mod tests {
         assert!(corners[0].distance(Vec2::ZERO) < 1e-3, "{corners:?}");
         assert!((corners[1].length() - 12.0).abs() < 1e-3, "{corners:?}");
         assert!(input.typed.is_empty() && input.drawing());
+    }
+
+    #[test]
+    fn escape_ends_the_run_then_puts_the_wall_tool_down() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        let escape = || {
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]
+        };
+        click(&ctx, &mut input, &world, plan, (0.0, 0.0));
+        assert!(input.drawing());
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert!(!input.drawing(), "the first Escape ends the run");
+        assert_eq!(input.tool, PlanTool::Wall, "and the tool stays armed");
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert_eq!(input.tool, PlanTool::Select, "the second puts it down");
     }
 
     #[test]

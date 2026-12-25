@@ -65,6 +65,7 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 mod acoustics_view;
 pub mod angle_arc;
 pub mod annotations;
+pub mod box_filter;
 mod box_select;
 pub mod clearance;
 pub mod exact;
@@ -77,6 +78,8 @@ pub mod guide_tool;
 mod headset;
 mod input;
 mod legend;
+mod light_handles;
+mod light_place;
 pub mod measure;
 mod move_overlay;
 mod overlays;
@@ -94,8 +97,10 @@ mod streaming_overlay;
 pub mod sun_path;
 pub mod typed_line;
 pub mod underlay;
-pub use box_select::BoxSelected;
+pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
+pub use light_handles::{LightAim, LightEdit};
+pub use light_place::{LightDrop, placement as light_placement};
 pub use plugin_handles::HandleMove;
 pub mod paper;
 mod view_cube;
@@ -284,6 +289,13 @@ pub struct ViewportOutput {
     pub plugin_mouse: Option<axcenity_plugins::MouseInput>,
     /// A plugin handle the user dragged (`plugin:CreateHandle`).
     pub plugin_handle: Option<HandleMove>,
+    /// A handle on the selected light dragged (its reach, cone, size).
+    pub light_edit: Option<LightEdit>,
+    /// With the Lighting tool on, where a click asked for a light.
+    pub light_drop: Option<LightDrop>,
+    /// The selected light was asked to point at a spot (its right-click
+    /// menu's Point at Here).
+    pub light_aim: Option<LightAim>,
     /// What drawing the scene took, for the Profiler.
     pub render: Option<RenderCost>,
     /// Materials whose surface shaders didn't compile, each once, for the
@@ -307,6 +319,25 @@ pub struct TerrainBrush {
     pub color: egui::Color32,
 }
 
+/// What a Terrain Studio tool will do to the ground, drawn over it before
+/// the click that does it (the Grade tool's ramp or pad; shared rule 9).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TerrainGhost {
+    /// Drawn solid: the outline of what's set to the design.
+    pub outline: Vec<Vec3>,
+    /// Drawn dashed: how far out its sides reach on the ground.
+    pub reach: Vec<Vec3>,
+    /// Marked with a dot: the clicks.
+    pub points: Vec<Vec3>,
+    /// One line by the cursor: its size and the earth it moves, or why it
+    /// can't be made.
+    pub label: String,
+    /// False draws it red: it can't be made as it is.
+    pub fits: bool,
+    /// The earth it digs and builds up (cubic units), for the tool's panel.
+    pub earth: Option<(f32, f32)>,
+}
+
 /// The mouse and left button over the terrain being brushed this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TerrainPointer {
@@ -319,6 +350,9 @@ pub struct TerrainPointer {
     pub down: bool,
     /// The stroke ended this frame.
     pub released: bool,
+    /// An Alt+click (no drag; Alt+drag orbits): pick up what's under the
+    /// mouse, as an eyedropper (shared building-tool rule 17).
+    pub picked: bool,
     pub modifiers: egui::Modifiers,
     /// Seconds since the last frame.
     pub seconds: f32,
@@ -335,6 +369,8 @@ pub enum SplineAction {
     Move { point: InstanceId, to: Vec3 },
     /// An Alt-drag from `after` was let go at `at`: add a point there.
     Add { after: InstanceId, at: Vec3 },
+    /// A drag of `point` was let go after it moved.
+    Moved(InstanceId),
 }
 
 /// A Spline point held with the left button.
@@ -502,6 +538,8 @@ pub struct ViewportScene<'a> {
     pub headless: Option<InstanceId>,
     /// A Terrain Studio brush, which takes the left button while it's on.
     pub terrain_brush: Option<TerrainBrush>,
+    /// What the Terrain Studio's tool will make, before the click.
+    pub terrain_ghost: Option<&'a TerrainGhost>,
     /// The Constraint tool, when it's on: the left button picks part
     /// surfaces instead of selecting or dragging. Holds the first surface
     /// once it's picked, to mark it.
@@ -509,6 +547,9 @@ pub struct ViewportScene<'a> {
     /// The Measure tool, when it's on: like the Constraint tool, the left
     /// button puts points instead of selecting or dragging.
     pub measure: Option<measure::MeasureView<'a>>,
+    /// The Lighting tool, when it's placing a light of this class: the
+    /// left button puts one where it's clicked (`light_place.rs`).
+    pub light_place: Option<axcenity_core::ClassName>,
     /// Whether the Pull tool is on: the left button pulls faces.
     pub pull: bool,
     /// The face tool on, if one is: the left button offsets or picks faces.
@@ -744,22 +785,20 @@ pub fn movable_parts(
 /// How big a free-standing light's or emitter's box is for the handles.
 const FREE_POSE_SIZE: f32 = 1.0;
 
-/// Where a light or ParticleEmitter that stands free is, as a pose for
-/// the handles. `None` for anything else, or one inside a part (it moves
-/// with its part).
+/// Where a light or ParticleEmitter that stands free (or a light that
+/// keeps its own place on its part) is, as a pose for the handles. `None`
+/// for anything else, or one sitting on its part (it moves with its part).
 pub fn free_pose(world: &World, id: InstanceId) -> Option<Pose> {
     let instance = world.get(id)?;
     if !instance.class().can_stand_free() {
         return None;
     }
-    match axcenity_scene::mount_of(world, instance)? {
-        axcenity_scene::Mount::Free { position, rotation } => Some(Pose {
-            position,
-            rotation,
-            size: Vec3::splat(FREE_POSE_SIZE),
-        }),
-        axcenity_scene::Mount::Part { .. } => None,
-    }
+    let (position, rotation) = axcenity_scene::mount_of(world, instance)?.own_pose()?;
+    Some(Pose {
+        position,
+        rotation,
+        size: Vec3::splat(FREE_POSE_SIZE),
+    })
 }
 
 /// Whether the Scene view draws the editor's icons for lights, cameras
@@ -967,6 +1006,10 @@ pub struct Viewport {
     cursor_window: egui::ViewportId,
     /// Where the viewport was last drawn, in points.
     last_rect: egui::Rect,
+    /// A Floor Plan or Sketch drawing tool was picked (not Select) while
+    /// one was edited, when the viewport was last drawn: Escape puts it
+    /// down before it clears the selection ([`Self::tool_armed`]).
+    tool_armed: bool,
     /// Its size in pixels when last drawn, as the game's UI is laid out.
     last_pixels: (u32, u32),
     /// Where the camera was when the culling overlay went on: culling
@@ -1018,6 +1061,17 @@ pub struct Viewport {
     spline_press: bool,
     /// A plugin's handle being dragged.
     handle_drag: Option<plugin_handles::HandleDrag>,
+    /// The selected light's handle being dragged, and the one under the
+    /// mouse (`light_handles.rs`).
+    light_handle_drag: Option<light_handles::LightHandleDrag>,
+    light_handle_hover: Option<light_handles::LightHandle>,
+    /// The hovered handle's number, where it was drawn last frame (a click
+    /// on it types it), and the one being typed.
+    light_handle_label: Option<(light_handles::LightHandle, egui::Rect)>,
+    light_handle_typing: Option<light_handles::LightTyping>,
+    /// Where a right click on the Scene view asked the selected spot or
+    /// rect light to point, while its menu is open.
+    light_aim_at: Option<LightAim>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
     /// What a click with the tool in use would make, see-through, as the
@@ -1039,8 +1093,20 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
-    /// A selection box being dragged (Ctrl+Alt+left-drag).
+    /// A selection box being dragged (Ctrl+Alt+left-drag, or a plain drag
+    /// from empty space with the Select tool).
     box_drag: Option<box_select::BoxDrag>,
+    /// What the box being dragged would pick, lit up.
+    box_preview: Option<box_select::BoxPreview>,
+    /// Something else (a handle, a spline point, a floor plan or sketch
+    /// tool) took the left button when it went down, so dragging on from
+    /// there isn't a box.
+    box_press_taken: bool,
+    /// The Scene View bar's Box Select: with the Select tool, any plain
+    /// drag draws a box, even one that starts on a part.
+    pub box_mode: bool,
+    /// What a selection box picks up (`box_filter.rs`).
+    pub box_filter: box_filter::BoxFilter,
 }
 
 /// The texture the scene is drawn into, and egui's name for it.
@@ -1108,8 +1174,10 @@ impl Viewport {
         let spawned = std::thread::Builder::new()
             .name("viewport renderer".to_owned())
             .spawn(move || {
-                let mut renderer = TextureRenderer::new(&device, &queue, 640, 360);
-                renderer.set_graphics(&graphics);
+                // Made with its settings from the start, so its pipelines
+                // are built once, not again by a `set_graphics`.
+                let renderer =
+                    TextureRenderer::with_graphics(&device, &queue, (640, 360), graphics);
                 let _ = sender.send(renderer);
             });
         if spawned.is_ok() {
@@ -1192,6 +1260,11 @@ impl Viewport {
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
+            light_handle_drag: None,
+            light_handle_hover: None,
+            light_handle_label: None,
+            light_handle_typing: None,
+            light_aim_at: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             underlays: underlay::Shown::default(),
@@ -1201,6 +1274,10 @@ impl Viewport {
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
             box_drag: None,
+            box_preview: None,
+            box_press_taken: false,
+            box_mode: false,
+            box_filter: box_filter::BoxFilter::default(),
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
                 let mut particles = Particles::new();
@@ -1220,6 +1297,7 @@ impl Viewport {
             held_cursor: (axcenity_core::MouseBehavior::Default, true),
             cursor_window: egui::ViewportId::ROOT,
             last_rect: egui::Rect::NOTHING,
+            tool_armed: false,
             last_pixels: (0, 0),
             frozen_culling: None,
             streaming_overlay: Default::default(),
@@ -1586,6 +1664,13 @@ impl Viewport {
         })
     }
 
+    /// Whether a Floor Plan or Sketch tool other than Select was picked
+    /// (or a sketch is being drawn anywhere or placed) when the viewport
+    /// was last drawn, so Escape puts that down first.
+    pub fn tool_armed(&self) -> bool {
+        self.tool_armed
+    }
+
     /// True while a part or a handle is being dragged, or a terrain stroke
     /// is under way.
     pub fn is_dragging(&self) -> bool {
@@ -1650,8 +1735,10 @@ impl Viewport {
             headless,
             playing: game_playing,
             terrain_brush,
+            terrain_ghost,
             constraint_pick,
             measure: measuring,
+            light_place,
             pull: pulling,
             face_tool: face_tool_kind,
             guide_tool: guide_tool_kind,
@@ -1693,6 +1780,10 @@ impl Viewport {
         let road_width =
             road_width.filter(|_| tool.is_some() && !game_playing && picking.is_none());
         let picking = picking.or(road_width.map(|_| None));
+        // And the Lighting tool, which places lights.
+        let light_place =
+            light_place.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(light_place.map(|_| None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -1702,12 +1793,22 @@ impl Viewport {
         let size = ui.available_size();
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         self.last_rect = rect;
+        // A right click (released inside egui's click limits; a right
+        // drag looks around and cancels nothing) while a line is drawn
+        // is Escape: the line ends and what's placed stays.
+        let line_drawn = self.plan.drawing()
+            || self.sketch.drawing()
+            || (road_width.is_some() && !self.road_tool.points.is_empty())
+            || measuring.is_some_and(|view| !view.points.is_empty() && !view.done);
+        if tool.is_some() && line_drawn && response.clicked_by(egui::PointerButton::Secondary) {
+            ui.input_mut(|input| input.events.push(escape_press()));
+        }
         // The renderer made while the project loaded isn't here yet: say
         // so with the loading screen's sliding bar (the loading screen
         // covers this while it's up), never wait for it, so the window
         // keeps answering.
         if self.target.is_none() && self.renderer_on_its_way() {
-            crate::loading::paint_scene_view_wait(ui, rect);
+            crate::loading::paint_scene_view_wait(ui, rect, axcenity_render::pipeline_builds());
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();
@@ -1910,10 +2011,11 @@ impl Viewport {
         };
         // Only lights whose icon is on screen can be clicked, but a light
         // just off screen can still shine into view. Only those standing
-        // free have an icon: one in a part is picked and moved by its part.
+        // free (or keeping their own place on a part) have an icon: one
+        // sitting on a part is picked and moved by its part.
         let lights: Vec<(LightMarker, egui::Pos2)> = markers
             .iter()
-            .filter(|marker| marker.part.is_none())
+            .filter(|marker| marker.part.is_none() || marker.offset)
             .filter_map(|marker| {
                 let at = screen.point(marker.position)?;
                 rect.contains(at).then(|| (marker.clone(), at))
@@ -1933,10 +2035,34 @@ impl Viewport {
         // anything else can take the press, with the Draw Road tool on too
         // (Paul 2026-12-25: a box didn't pick up roads while drawing them).
         let boxes = picking.is_none() || road_width.is_some();
+        // A plain drag from empty space boxes too, with the Select tool
+        // and nothing else that draws with the left button in use.
+        let plain = drag_tool == Some(Tool::Select)
+            && picking.is_none()
+            && floor_plan.is_none()
+            && sketch_editing.is_none()
+            && !self.sketch.anywhere
+            && !self.sketch.placing
+            && !plugin_button;
+        // Empty space: nothing a drag would grab where the button went
+        // down (no UI element, light icon or unlocked part; the ground
+        // isn't carried). Only looked at as a drag starts.
+        let empty = plain
+            && response.drag_started_by(egui::PointerButton::Primary)
+            && ui
+                .input(|input| input.pointer.press_origin())
+                .is_some_and(|at| {
+                    ui_scene.hit(at).is_none()
+                        && light_at(&lights, at).is_none_or(|id| self.unpickable(world, id))
+                        && self.pick_unlocked(world, screen.ray(at)).is_none_or(|hit| {
+                            world.get(hit.part).map(Instance::class) == Some(ClassName::Terrain)
+                        })
+                });
         let (box_taken, boxed) = if editing && brush.is_none() && boxes && cube_hit.is_none() {
-            self.box_select_input(ui, &response, &screen, world, overlays)
+            self.box_select_input(ui, &response, &screen, world, overlays, plain, empty)
         } else {
             self.box_drag = None;
+            self.box_preview = None;
             (false, None)
         };
         // Plugin handles take a press on them while editing, before anything else.
@@ -1948,6 +2074,38 @@ impl Viewport {
                 self.handle_drag = None;
                 (None, false)
             };
+        // So do the selected light's handles: its reach, cone and size.
+        // Shown with the Lighting tool on too, so a light just placed can be
+        // pulled at once; a press on a handle doesn't place another.
+        let light_handles = if editing
+            && brush.is_none()
+            && (picking.is_none() || light_place.is_some())
+            && !plugin_button
+            && !box_taken
+            && !handle_taken
+        {
+            light_handles::selected_handles(
+                world,
+                &markers,
+                selection,
+                self.camera.forward(),
+                &screen,
+            )
+        } else {
+            Vec::new()
+        };
+        let (mut light_edit, light_taken) = if light_handles.is_empty() {
+            self.light_handle_drag = None;
+            self.light_handle_hover = None;
+            self.light_handle_label = None;
+            self.light_handle_typing = None;
+            (None, false)
+        } else {
+            self.light_handle_input(ui, &response, &screen, &light_handles)
+        };
+        let light_busy =
+            light_taken || self.light_handle_hover.is_some() || self.light_handle_typing.is_some();
+        let handle_taken = handle_taken || light_taken;
         // The Floor Plan tools take the left button while a plan is edited,
         // but for a Sketch drawing tool, New Sketch or Pull, which work on
         // its walls and floors.
@@ -1993,6 +2151,11 @@ impl Viewport {
             (None, false)
         };
         let sketch_released = self.sketch.take_released();
+        self.tool_armed = editing
+            && ((floor_plan.is_some() && self.plan.tool != floor_plan::PlanTool::Select)
+                || (sketch_editing.is_some() && self.sketch.tool != sketch::SketchTool::Select)
+                || self.sketch.anywhere
+                || self.sketch.placing);
         let handle_taken = handle_taken || sketch_taken;
         // Splines take a press on their curve or points while editing.
         let (spline, spline_taken, spline_released) = if editing
@@ -2008,6 +2171,11 @@ impl Viewport {
             self.spline_press = false;
             (None, false, false)
         };
+        // Whether anything took the left button as it went down, so a drag
+        // from there isn't a box.
+        if ui.input(|input| input.pointer.primary_pressed()) {
+            self.box_press_taken = spline_taken || handle_taken;
+        }
         let drag_tool = if spline_taken || handle_taken || box_taken {
             None
         } else {
@@ -2335,6 +2503,17 @@ impl Viewport {
             }
         }
         paint_lights(ui, rect, &lights, selected, pointer);
+        if !light_handles.is_empty() {
+            self.light_handle_label = light_handles::paint(
+                &painter,
+                &screen,
+                rect,
+                &markers,
+                &light_handles,
+                (self.light_handle_hover, self.light_handle_drag),
+                self.camera.forward(),
+            );
+        }
         crate::constraints::paint(
             &ui.painter_at(rect),
             &screen,
@@ -2545,6 +2724,10 @@ impl Viewport {
         if let (Some(brush), Some(point)) = (brush, terrain.and_then(|t| t.point)) {
             paint_terrain_brush(&ui.painter_at(rect), &screen, world, brush, point);
         }
+        if let Some(ghost) = terrain_ghost.filter(|_| brush.is_some()) {
+            let at = ui.input(|input| input.pointer.latest_pos());
+            overlays::paint_terrain_ghost(&ui.painter_at(rect), &screen, ghost, at);
+        }
         // Handles only show with a tool, so not during Play, but the
         // outline always does.
         if let Some(handles) = &handles {
@@ -2636,6 +2819,9 @@ impl Viewport {
             })
             .flatten();
         if let Some(area) = self.box_being_dragged(ui) {
+            if let Some(preview) = &self.box_preview {
+                box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
+            }
             box_select::paint(&ui.painter_at(rect), area);
         }
         let drop = self.drop_target(ui, rect, &screen, world, &ui_scene);
@@ -2649,6 +2835,7 @@ impl Viewport {
         let surface = match measuring {
             Some(_) => None,
             None if pulling
+                || light_place.is_some()
                 || face_tool_kind.is_some()
                 || guide_tool_kind.is_some()
                 || road_width.is_some() =>
@@ -2659,6 +2846,9 @@ impl Viewport {
                 self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
             }),
         };
+        let light_drop = light_place
+            .filter(|_| !light_busy)
+            .and_then(|class| self.light_place_input(ui, &response, rect, &screen, world, class));
         let measure = measuring.and_then(|view| {
             self.measure_input(ui, &response, rect, &screen, world, (view, snap.points))
         });
@@ -2728,6 +2918,15 @@ impl Viewport {
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
+        if let Some(typed) = self.light_typing_box(ui, &screen, &light_handles) {
+            light_edit = Some(typed);
+        }
+        let light_aim = if editing {
+            self.light_aim_menu(&response, &screen, world, &markers, selection)
+        } else {
+            self.light_aim_at = None;
+            None
+        };
         ViewportOutput {
             clicked,
             activated,
@@ -2755,6 +2954,9 @@ impl Viewport {
             sketch,
             plugin_mouse,
             plugin_handle,
+            light_edit,
+            light_drop,
+            light_aim,
             render: Some(render),
             shader_errors,
             wind,
@@ -3042,3 +3244,15 @@ fn capture_mouse_in(ctx: &egui::Context, window: egui::ViewportId, captured: boo
 
 #[cfg(test)]
 mod tests;
+
+/// A plain Escape press, as a right click while drawing a line gives the
+/// tools (shared rule 4: right click = Escape, only as a click).
+fn escape_press() -> egui::Event {
+    egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: Some(egui::Key::Escape),
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}

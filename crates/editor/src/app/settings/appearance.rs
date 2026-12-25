@@ -14,7 +14,11 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     );
     language_row(ui, appearance);
     let palette = theme::palette(ui.ctx());
-    section(ui, tr_key("Theme"));
+    let start = Appearance::default();
+    // The theme and the accent it brings go back together.
+    let mut look = (appearance.theme, appearance.accent);
+    section_with_reset(ui, tr_key("Theme"), &mut look, &(start.theme, start.accent));
+    (appearance.theme, appearance.accent) = look;
     ui.add(
         egui::Label::new(
             egui::RichText::new(tr(
@@ -111,7 +115,7 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     }
 
     ui.add_space(space::L);
-    section(ui, tr_key("Accent"));
+    section_with_reset(ui, tr_key("Accent"), &mut appearance.accent, &start.accent);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
         for accent in Accent::ALL {
@@ -124,7 +128,12 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         ui.label(egui::RichText::new(appearance.accent.label()).color(palette.text_secondary));
     });
     ui.add_space(space::L);
-    section(ui, tr_key("Interface scale"));
+    section_with_reset(
+        ui,
+        tr_key("Interface scale"),
+        &mut appearance.ui_scale,
+        &start.ui_scale,
+    );
     let options: Vec<(f32, Option<&str>, String)> = Appearance::UI_SCALES
         .iter()
         .map(|&scale| (scale, None, format!("{}%", (scale * 100.0).round())))
@@ -135,7 +144,7 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         .collect();
     widgets::segmented(ui, &mut appearance.ui_scale, &options);
     ui.add_space(space::L);
-    section(ui, tr_key("Ribbon"));
+    section_with_reset(ui, tr_key("Ribbon"), &mut appearance.ribbon, &start.ribbon);
     widgets::segmented(
         ui,
         &mut appearance.ribbon,
@@ -197,7 +206,13 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         tr("Text & density"),
         tr("How much room controls get, interface fonts, and the size of code."),
     );
-    section(ui, tr_key("Density"));
+    let start = Appearance::default();
+    section_with_reset(
+        ui,
+        tr_key("Density"),
+        &mut appearance.density,
+        &start.density,
+    );
     widgets::segmented(
         ui,
         &mut appearance.density,
@@ -212,7 +227,14 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, tr_key("Code and Output"));
+    let mut code = (appearance.code_font.clone(), appearance.code_font_size);
+    section_with_reset(
+        ui,
+        tr_key("Code and Output"),
+        &mut code,
+        &(start.code_font.clone(), start.code_font_size),
+    );
+    (appearance.code_font, appearance.code_font_size) = code;
     ui.add(
         egui::Label::new(
             egui::RichText::new(tr(
@@ -331,7 +353,12 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             );
         });
     ui.add_space(space::L);
-    section(ui, tr_key("Interface font"));
+    section_with_reset(
+        ui,
+        tr_key("Interface font"),
+        &mut appearance.ui_font,
+        &start.ui_font,
+    );
     ui.add(
         egui::Label::new(
             egui::RichText::new(tr(
@@ -540,7 +567,13 @@ pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance)
         tr("Motion, contrast, and other ways to make the editor easier to use."),
     );
     let palette = theme::palette(ui.ctx());
-    section(ui, tr_key("Motion"));
+    let start = Appearance::default();
+    section_with_reset(
+        ui,
+        tr_key("Motion"),
+        &mut appearance.reduce_motion,
+        &start.reduce_motion,
+    );
     let row = ui.checkbox(&mut appearance.reduce_motion, tr("Reduce motion"));
     found(ui, &row, "Reduce motion");
     ui.label(
@@ -551,7 +584,12 @@ pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance)
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, tr_key("Contrast"));
+    section_with_reset(
+        ui,
+        tr_key("Contrast"),
+        &mut appearance.increase_contrast,
+        &start.increase_contrast,
+    );
     let row = ui.checkbox(&mut appearance.increase_contrast, tr("Increase contrast"));
     found(ui, &row, "Increase contrast");
     ui.label(
@@ -562,7 +600,14 @@ pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance)
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, tr_key("Display"));
+    let mut display = (appearance.steady_hz, appearance.hold_refresh);
+    section_with_reset(
+        ui,
+        tr_key("Display"),
+        &mut display,
+        &(start.steady_hz, start.hold_refresh),
+    );
+    (appearance.steady_hz, appearance.hold_refresh) = display;
     ui.horizontal(|ui| {
         found_label(ui, "Frame rate limit");
         egui::ComboBox::from_id_salt("frame rate limit")

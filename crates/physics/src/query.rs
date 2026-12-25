@@ -212,6 +212,81 @@ struct TerrainColliders {
     ground: Collider,
     /// Each colliding plant, with the center and radius of a ball around it.
     foliage: Vec<(Vec3, f32, Collider)>,
+    /// Each tree's crown (colliding or not), the same way: only queries
+    /// asking for crowns look among these ([`QueryParams::crowns`]).
+    crowns: Crowns,
+}
+
+/// A Terrain's trees' crowns, found by where they stand: a forest has
+/// thousands (Overgrown Street's Forest terrain 14,581), and walking them
+/// all took about 0.4 ms a query, where a few rays round the camera need
+/// only the few dozen near them.
+struct Crowns {
+    /// Each crown, with the center and radius of a ball around it, in the
+    /// terrain's own space.
+    all: Vec<(Vec3, f32, Collider)>,
+    /// Which crowns' balls reach into each `CROWN_CELL` square of ground
+    /// (x, z in cells).
+    cells: HashMap<(i32, i32), Vec<u32>>,
+}
+
+/// The side of a [`Crowns`] square, in units: about a big tree's crown
+/// across.
+const CROWN_CELL: f32 = 16.0;
+
+impl Crowns {
+    fn new(all: Vec<(Vec3, f32, Collider)>) -> Self {
+        let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        for (index, (center, radius, _)) in all.iter().enumerate() {
+            let (low, high) = Self::cells_of(
+                *center - Vec3::splat(*radius),
+                *center + Vec3::splat(*radius),
+            );
+            for x in low.0..=high.0 {
+                for z in low.1..=high.1 {
+                    cells.entry((x, z)).or_default().push(index as u32);
+                }
+            }
+        }
+        Self { all, cells }
+    }
+
+    fn cells_of(low: Vec3, high: Vec3) -> ((i32, i32), (i32, i32)) {
+        let cell = |value: f32| (value / CROWN_CELL).floor().clamp(-1.0e6, 1.0e6) as i32;
+        ((cell(low.x), cell(low.z)), (cell(high.x), cell(high.z)))
+    }
+
+    /// The crowns whose squares `reach` (in the terrain's own space, as
+    /// `pose` places it) passes over, each once.
+    fn near(&self, pose: &Pose, reach: &Reach) -> Vec<&(Vec3, f32, Collider)> {
+        if self.all.is_empty() {
+            return Vec::new();
+        }
+        let back = pose.inverse();
+        let (from, to) = (back * reach.from, back * reach.to);
+        let (low, high) = Self::cells_of(
+            from.min(to) - Vec3::splat(reach.radius),
+            from.max(to) + Vec3::splat(reach.radius),
+        );
+        // A reach wider than the forest itself: walk them all.
+        let span =
+            (i64::from(high.0) - i64::from(low.0) + 1) * (i64::from(high.1) - i64::from(low.1) + 1);
+        if span as usize >= self.cells.len() {
+            return self.all.iter().collect();
+        }
+        let mut found: Vec<u32> = (low.0..=high.0)
+            .flat_map(|x| (low.1..=high.1).map(move |z| (x, z)))
+            .filter_map(|cell| self.cells.get(&cell))
+            .flatten()
+            .copied()
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+            .into_iter()
+            .map(|index| &self.all[index as usize])
+            .collect()
+    }
 }
 
 /// How many Terrains' colliders are kept (the oldest goes first).
@@ -249,7 +324,7 @@ fn terrain_colliders(
     });
     // As `shapes::foliage_colliders` builds them, each plant with leaves
     // marked.
-    let foliage = shapes::foliage_pieces(data, size, assets, true)
+    let (crowns, foliage): (Vec<_>, Vec<_>) = shapes::foliage_pieces(data, size, assets, true)
         .into_iter()
         .map(|(pose, form, form_size, piece)| {
             let mut collider = shapes::collider(&form, form_size);
@@ -267,14 +342,15 @@ fn terrain_colliders(
             let aabb = collider.compute_aabb();
             (aabb.center(), aabb.half_extents().length(), collider)
         })
-        .collect();
+        .partition(|(_, _, collider)| collider.user_data == CROWN_MARK);
     let colliders = Arc::new(TerrainColliders {
         uid,
         revision,
         size: bits,
-        models: shapes::colliding_model_keys(data, assets),
+        models: shapes::foliage_model_keys(data, assets),
         ground: shapes::collider(&shape, size),
         foliage,
+        crowns: Crowns::new(crowns),
     });
     if let Ok(mut built) = BUILT.lock() {
         built.retain(|kept| kept.uid != uid);
@@ -682,10 +758,12 @@ fn terrain_candidates(
         visit(id, &state, &ground, state.can_collide);
     }
     if filter.admits(id, &state, true) {
-        for (center, radius, collider) in &colliders.foliage {
-            if collider.user_data == CROWN_MARK && !filter.params.crowns {
-                continue;
-            }
+        let crowns = if filter.params.crowns {
+            colliders.crowns.near(&pose, &reach)
+        } else {
+            Vec::new()
+        };
+        for (center, radius, collider) in colliders.foliage.iter().chain(crowns) {
             if reach.touches(pose * *center, *radius) {
                 let mut extra = collider.clone();
                 extra.set_position(pose * *extra.position());
@@ -801,11 +879,12 @@ fn raycast_in(
 
 /// For each path from its `.0` to its `.1`, the first solid surface on it
 /// (particles' collisions, roadmap R17.4): parts with `CanCollide` on and a
-/// Terrain's ground and colliding foliage, passing by `skip` and what's
-/// inside it. A path that starts inside a collider passes out of it
-/// rather than stopping there. The Workspace is walked once for all the
-/// paths, so a few thousand cost about as much as the colliders near
-/// them. Does not move anything.
+/// Terrain's ground and colliding foliage, and its trees' crowns (marked
+/// `can_collide` false: the weather's rays stop on them, particles don't),
+/// passing by `skip` and what's inside it. A path that starts inside a
+/// collider passes out of it rather than stopping there. The Workspace is
+/// walked once for all the paths, so a few thousand cost about as much as
+/// the colliders near them. Does not move anything.
 pub fn surface_hits(
     world: &World,
     assets: &Assets,
@@ -877,7 +956,9 @@ pub fn surface_hits(
                 position: to_vector3(ray.origin + ray.dir * found.time_of_impact),
                 normal: to_vector3(found.normal),
                 distance: found.time_of_impact,
-                can_collide: true,
+                // A tree's crown shelters from the weather but stops
+                // nothing: particles colliding with surfaces pass it.
+                can_collide: collider.user_data != CROWN_MARK,
                 plant: *plant,
             });
         }
