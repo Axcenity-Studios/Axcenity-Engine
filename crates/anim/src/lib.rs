@@ -56,6 +56,7 @@ pub mod environment;
 mod face;
 mod face_life;
 mod face_play;
+mod face_react;
 mod face_world;
 mod feet;
 mod hands;

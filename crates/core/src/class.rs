@@ -5480,6 +5480,11 @@ impl ClassName {
                     ("GlanceAway", Value::Number(1.0)),
                     ("HeadMotion", Value::Number(1.0)),
                     ("Breathing", Value::Number(1.0)),
+                    // How much the face answers the body in play, 0 (not
+                    // at all, the default) to 1: effort sprinting and
+                    // climbing, out of breath after, winces on hard
+                    // landings and hits.
+                    ("Reactions", Value::Number(0.0)),
                     // The share of an expression's transition the mouth
                     // trails the brows and eyes by (0 to 0.5; 0: all
                     // together).

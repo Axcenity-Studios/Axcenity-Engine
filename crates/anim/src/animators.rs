@@ -396,6 +396,8 @@ struct Running {
     face: Option<FaceRun>,
     /// Its face's blinks, darts and gaze, carried from frame to frame.
     face_motion: Option<FaceMotion>,
+    /// Its face answering the body in play (FaceControls `Reactions`).
+    face_react: crate::face_react::Reactions,
     face_lod: FaceLodRun,
     /// The simulated character its predicted path follows (MM2), while
     /// its Animator has an intent.
@@ -2169,9 +2171,19 @@ impl Animators {
         let mut detail = FaceDetail::at(lod, procedural);
         // A ragdoll's body is physics': its life leaves it alone.
         detail.body &= !running.ragdoll.on;
+        // The face answering the body (FaceControls `Reactions`).
+        let reacting = world
+            .get(face)
+            .and_then(|face| face.property("Reactions"))
+            .and_then(Value::as_number)
+            .unwrap_or(0.0) as f32;
+        let shown = running
+            .face_react
+            .step(react_body(world, owner, running), reacting, step);
         let motion = running
             .face_motion
             .get_or_insert_with(|| FaceMotion::new(face.to_bits()));
+        motion.life.set_pace(running.face_react.out_of_breath());
         let mut problems = Vec::new();
         let lookers = Lookers {
             viewer: self.viewer,
@@ -2190,7 +2202,14 @@ impl Animators {
             step,
             &mut problems,
         )
-        .map(Arc::new);
+        .map(|mut layers| {
+            // Under the expressions scripts play, which win where they meet.
+            if !shown.is_empty() {
+                let reaction = crate::face_react::layer_of(&shown, &assets.face_expressions());
+                layers.expression = crate::face_react::over(&layers.expression, &reaction);
+            }
+            Arc::new(layers)
+        });
         for problem in problems {
             self.report(problem);
         }
@@ -2409,6 +2428,33 @@ fn events_between(clip: &Clip, from: f64, to: f64, looping: bool) -> Vec<String>
 /// Moves and turns the MeshPart `part` by root `motion` (in its model's
 /// file space): fitted into the model's box, stretched by the part's `Size`,
 /// then turned with the part. The turn is around the world's up.
+/// What a face's reactions read of the character `owner` is in: where it
+/// is, its Health, the gravity and whether it's a ragdoll now.
+fn react_body(world: &World, owner: InstanceId, running: &Running) -> crate::face_react::Body {
+    // The nearest Health: in the MeshPart or the character around it.
+    let health = std::iter::successors(Some(owner), |&id| world.get(id)?.parent())
+        .take_while(|&id| id != world.workspace())
+        .find_map(|id| {
+            world.get(id)?.children().iter().find_map(|&child| {
+                let child = world.get(child)?;
+                (child.class() == ClassName::Health)
+                    .then(|| child.property("Health").and_then(Value::as_number))
+                    .flatten()
+            })
+        });
+    let gravity = world
+        .get(world.workspace())
+        .and_then(|workspace| workspace.property("Gravity"))
+        .and_then(Value::as_number)
+        .unwrap_or(0.0) as f32;
+    crate::face_react::Body {
+        at: ik_control::frame_of(world, owner).map(|frame| frame.position),
+        health,
+        gravity,
+        ragdoll: running.ragdoll.on,
+    }
+}
+
 fn move_by_root_motion(world: &mut World, part: InstanceId, rig: &Rig, motion: RootMotion) {
     if motion == RootMotion::default() {
         return;
