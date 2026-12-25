@@ -114,6 +114,14 @@ BROW_UP = 0.003
 #: (2026-12-25) the cards' arch peaked sharply, with the inner half rising
 #: steeply to it, and every face read stern; his brows are nearly level.
 PEAK_DOWN, PEAK_AT, PEAK_WIDTH = 0.0003, 0.6, 0.25
+#: The cards' lower edge at the inner end lifted (metres): the cards are
+#: deepest at the inner end, their lower edge 3 mm below its height at the
+#: middle, so the painting's head sat low and the brows tilted down to
+#: the nose (the coordinator, 2026-12-25: "blunt and tilted down, which
+#: reads as cross"). Inside `LEVEL_TO` of the way from the inner end to the
+#: tail the lower edge is lifted to its height there less `LEVEL_DROP`
+#: at the inner end, each corner by its share of the way down its column.
+LEVEL_TO, LEVEL_DROP = 0.5, 0.0008
 #: Points drawn on each skin triangle near the brows to find the skin under
 #: a corner (the same each run).
 SAMPLES = 200
@@ -127,6 +135,27 @@ def part(model, name):
             primitive = model.json["meshes"][node["mesh"]]["primitives"][0]
             return primitive, read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     raise SystemExit(f"{PARTS} has no {name}")
+
+
+def levelled(brows, share):
+    """Each card corner's lift that brings the cards' lower edge at the
+    inner end level (`LEVEL_TO`, `LEVEL_DROP`): by its column's lowest and
+    highest corners (columns of a tenth of the brow, both brows alike)."""
+    centres = np.linspace(0.0, 1.0, 21)
+    bottom, top = [], []
+    for at in centres:
+        near = np.abs(share - at) < 0.08
+        bottom.append(brows[near, 1].min() if near.any() else np.nan)
+        top.append(brows[near, 1].max() if near.any() else np.nan)
+    bottom, top = np.array(bottom), np.array(top)
+    known = ~np.isnan(bottom)
+    low = np.interp(share, centres[known], bottom[known])
+    high = np.interp(share, centres[known], top[known])
+    level = np.interp(LEVEL_TO, centres[known], bottom[known])
+    target = level - LEVEL_DROP * np.clip(1.0 - share / LEVEL_TO, 0.0, 1.0)
+    lift = np.maximum(target - low, 0.0) * (share < LEVEL_TO)
+    down = np.clip((high - brows[:, 1]) / np.maximum(high - low, 1e-6), 0.0, 1.0)
+    return lift * down
 
 
 def skin_under(body, normals, triangles, points):
@@ -322,6 +351,7 @@ def main():
         brows[:, 1] += INNER_UP * (1.0 - np.clip(along, 0.0, 1.0)) ** 2 + BROW_UP
         share = (np.abs(brows[:, 0]) - inner) / (np.abs(brows[:, 0]).max() - inner)
         brows[:, 1] -= PEAK_DOWN * np.exp(-(((share - PEAK_AT) / PEAK_WIDTH) ** 2))
+        brows[:, 1] += levelled(brows, share)
     off, normal = skin_under(body, normals, triangles, brows)
     seated = brows + (SEAT - off)[:, None] * normal
     write_positions(model, brows_primitive["attributes"]["POSITION"], seated)
