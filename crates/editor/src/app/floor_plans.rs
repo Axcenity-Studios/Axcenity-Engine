@@ -524,6 +524,7 @@ impl EditorApp {
                     "LandingLength",
                     "Railing",
                     "RailingHeight",
+                    "RailingStyle",
                     "Material",
                     "MaterialVariant",
                     "Color",
