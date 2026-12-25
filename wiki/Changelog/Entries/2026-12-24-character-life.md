@@ -1,0 +1,7 @@
+---
+date: 2026-12-24
+history: Animation's face bullet names character life (Liveliness) and staggered expressions
+pages: Engine-Systems/Animation
+by: Claude
+---
+- **Character life: faces and bodies that look alive by themselves** (`anim` `face_life.rs`, `face_play.rs` `FaceMotion`, `advance_expressions_staggered`; `core` FaceControls `Liveliness`, `GlanceAway`, `HeadMotion`, `Breathing`, `ExpressionStagger`; editor `character_workspace/life.rs`; Paul 2026-12-24: Character Studio's character "seems a little too static", wanting it to feel live as in a life simulation game, natural and not forced). Liveliness (0 by default, so games are unchanged) varies blinks, keeps the mouth and lids moving slightly, glances away from what the eyes look at and back, turns the head after the eyes and breathes with the chest and shoulders; expressions come in with the brows and eyes ahead of the mouth (ExpressionStagger 0.25). Character Studio is Natural by default (Natural, Subtle, Hold still in the bar under the viewport): the eyes follow the pointer or the camera, and wearing something, new hair, a body change or Randomize get a short glance and a faint expression. Speech gives cues and accents through `FaceMotion` and `face_life::Accent`. **Decision:** one opt-in amount with three shares rather than separate switches, and the body's part turns bones before the eyes are aimed; `docs/rendering/animation.md`, `docs/editor/character-studio.md`.

@@ -343,31 +343,35 @@ fn a_parts_name_or_attribute_says_what_it_sounds_like() {
     assert_eq!(count(&sand, "sand"), sand.len(), "{:?}", takes(&sand));
 }
 
-/// Input that walks or runs forward.
-struct Forward {
+/// Input that follows a plan: what is held how many seconds in.
+struct Planned {
     sim: crate::Sim,
-    run: bool,
+    time: f32,
+    plan: fn(f32) -> axcenity_character::MoveInput,
 }
 
-impl crate::HostIo for Forward {
+impl crate::HostIo for Planned {
     fn sim(&mut self) -> &mut crate::Sim {
         &mut self.sim
     }
 
     fn character_motion(&mut self, _seconds: f32) -> axcenity_character::MoveInput {
-        axcenity_character::MoveInput {
-            forward: true,
-            run: self.run,
-            ..axcenity_character::MoveInput::default()
-        }
+        (self.plan)(self.time)
     }
 }
 
-/// The seconds between the default character's steps as it walks or runs
-/// across a floor for `seconds`, its own animations posing its feet.
-fn default_character_steps(run: bool, seconds: f32) -> Vec<f32> {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-footsteps-{}-{run}", std::process::id()));
+/// When the default character stepped (seconds in) as it followed `plan`
+/// across a wooden floor for `seconds`, its own animations posing its
+/// feet.
+fn default_character_plays(
+    plan: fn(f32) -> axcenity_character::MoveInput,
+    seconds: f32,
+) -> Vec<f32> {
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-footsteps-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     axcenity_project::add_default_humanoid(&folder).unwrap();
     let mut world = World::new();
@@ -375,7 +379,7 @@ fn default_character_steps(run: bool, seconds: f32) -> Vec<f32> {
         &mut world,
         Vector3::new(1000.0, 1.0, 1000.0),
         Vector3::new(0.0, -0.5, 0.0),
-        Material::Concrete,
+        Material::WoodPlanks,
     );
     let character = axcenity_project::default_character(&mut world, Vector3::default());
     world
@@ -384,26 +388,50 @@ fn default_character_steps(run: bool, seconds: f32) -> Vec<f32> {
     let assets = Assets::new(&folder);
     let mut scripts = crate::script_runtime();
     scripts.set_assets(assets.clone());
-    let mut host = Forward {
+    let mut host = Planned {
         sim: crate::Sim::new(world, scripts, assets),
-        run,
+        time: 0.0,
+        plan,
     };
     let schedule = crate::Schedule::for_host(crate::Hosts::TEST);
     let mut times = Vec::new();
     let mut heard = 0;
     for frame in 0..(seconds / FRAME) as usize {
+        host.time = frame as f32 * FRAME;
         schedule.run(
             &mut crate::FrameCtx::new(f64::from(FRAME), crate::Hosts::TEST, &mut host),
             &mut axcenity_core::bench::Laps::start(),
         );
         let steps = host.sim.footsteps.steps();
         for _ in heard..steps {
-            times.push(frame as f32 * FRAME);
+            times.push(host.time);
         }
         heard = steps;
         host.sim.footsteps.take_actions();
     }
     let _ = std::fs::remove_dir_all(&folder);
+    times
+}
+
+/// The seconds between the default character's steps as it walks or runs
+/// forward for `seconds`.
+fn default_character_steps(run: bool, seconds: f32) -> Vec<f32> {
+    let plan = if run {
+        |_| axcenity_character::MoveInput {
+            forward: true,
+            run: true,
+            ..axcenity_character::MoveInput::default()
+        }
+    } else {
+        |_| axcenity_character::MoveInput {
+            forward: true,
+            ..axcenity_character::MoveInput::default()
+        }
+    };
+    gaps(&default_character_plays(plan, seconds))
+}
+
+fn gaps(times: &[f32]) -> Vec<f32> {
     times.windows(2).map(|pair| pair[1] - pair[0]).collect()
 }
 
@@ -422,4 +450,108 @@ fn the_default_character_steps_evenly_as_it_walks_and_runs() {
             );
         }
     }
+}
+
+#[test]
+fn the_default_character_makes_no_steps_standing_turning_or_nudged() {
+    use axcenity_character::MoveInput;
+    // Standing 5 s, turning the view round 3 s, then nudged: a tap forward
+    // each second, then little taps left and right. No foot lifts and
+    // lands as it walks, so nothing is heard (2026-12-25: steps made up by
+    // stride were heard at such times).
+    let plays = default_character_plays(
+        |t| match t {
+            t if t < 5.0 => MoveInput::default(),
+            t if t < 8.0 => MoveInput {
+                look_dx: 4.0,
+                ..MoveInput::default()
+            },
+            t if t < 13.0 => MoveInput {
+                forward: t % 1.0 < 0.12,
+                ..MoveInput::default()
+            },
+            t => MoveInput {
+                left: t % 0.6 < 0.08,
+                right: (0.3..0.38).contains(&(t % 0.6)),
+                ..MoveInput::default()
+            },
+        },
+        18.0,
+    );
+    assert!(plays.is_empty(), "steps at {plays:?} s");
+}
+
+#[test]
+fn setting_off_again_steps_when_a_foot_lands_not_at_once() {
+    use axcenity_character::MoveInput;
+    // Walks, stops mid-stride, stands, sets off again: a step was made up
+    // the frame it set off (the walk before the stop counted toward a
+    // stride), 0.45 s before its first foot came down.
+    let plays = default_character_plays(
+        |t| MoveInput {
+            forward: (1.0..2.6).contains(&t) || (5.0..7.5).contains(&t),
+            ..MoveInput::default()
+        },
+        8.0,
+    );
+    let first = plays.iter().find(|&&t| t >= 4.0).copied();
+    assert!(
+        first.is_some_and(|t| t >= 5.3),
+        "first step after setting off at 5.0 s came at {first:?}: {plays:?}"
+    );
+    // None while it stood, and none twice for one landing as it stopped.
+    assert!(
+        plays.iter().all(|t| !(2.75..5.0).contains(t)),
+        "a step while standing: {plays:?}"
+    );
+    for gap in gaps(&plays) {
+        assert!(gap >= 0.3, "two steps {gap} s apart: {plays:?}");
+    }
+}
+
+#[test]
+fn a_slow_walk_steps_evenly_in_time_with_its_feet() {
+    use axcenity_character::MoveInput;
+    // A stick pushed part way walks it slower, on the stroll blend: the
+    // steps still come as its feet land, evenly, slower than the walk's
+    // 0.43 s.
+    let plays = default_character_plays(
+        |_| MoveInput {
+            stick: [0.0, 0.4],
+            ..MoveInput::default()
+        },
+        4.0,
+    );
+    let gaps = gaps(&plays);
+    assert!(gaps.len() >= 4, "{plays:?}");
+    let every = gaps.iter().sum::<f32>() / gaps.len() as f32;
+    assert!(every > 0.45, "a step every {every} s: {gaps:?}");
+    for gap in &gaps {
+        assert!(
+            (gap - every).abs() <= 0.15 * every,
+            "a step {gap} s after the last, not about {every} s: {gaps:?}"
+        );
+    }
+}
+
+#[test]
+fn a_body_shaking_on_the_spot_makes_no_steps() {
+    // A character jostled a little each frame (physics settling, standing
+    // on something uneven) isn't walking: per frame it moves 2.4 units a
+    // second, but goes nowhere.
+    let (mut world, _, _, root) = floor_of(Material::WoodPlanks);
+    let mut walk = Walk::new();
+    let characters = Controllers::default();
+    for frame in 0..300 {
+        let x = if frame % 2 == 0 { 0.0 } else { 0.04 };
+        world
+            .set_property(root, "Position", Value::Vector3(Vector3::new(x, 2.5, 0.0)))
+            .unwrap();
+        walk.footsteps
+            .step(&world, &walk.assets, &characters, None, FRAME);
+    }
+    assert_eq!(walk.footsteps.steps(), 0);
+    // Then it walks off: steps again within a stride or two.
+    walk.walk(&mut world, root, 16.0, 0.5);
+    assert!(walk.footsteps.steps() >= 2, "{}", walk.footsteps.steps());
 }

@@ -480,7 +480,11 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         ("Surface" | "Corners", Surface::Cobblestone) => (Material::Granite, SETTS, variant),
         ("Surface" | "Corners", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
         ("Surface" | "Corners", _) => (Material::Concrete, CONCRETE, variant),
-        ("Curbs", _) => (Material::Concrete, CURB, String::new()),
+        ("Curbs", _) => (
+            Material::Concrete,
+            CURB,
+            streetscape::CURB_MATERIAL.to_owned(),
+        ),
         ("Verge", _) => {
             let (material, color) = streetscape::verge_look(path.verge_surface)
                 .unwrap_or((Material::Concrete, SIDEWALK));
@@ -932,6 +936,12 @@ fn pieces(
                 let meets = [!closed && a > 0.05, !closed && b < length - 0.05];
                 let marks = bikeways::marks(path, lay, &run, meets, left, marks_top);
                 put_paint(&mut pieces, "BikeLaneMarks", marks, WHITE_PAINT);
+                for piece in bikeways::separators(path, lay, &run, meets, left, marks_top) {
+                    match pieces.iter_mut().find(|p| p.name == piece.name) {
+                        Some(have) => add(&mut have.body, piece.body),
+                        None => pieces.push(piece),
+                    }
+                }
             }
             // Through each junction on this side.
             let mut zones: Vec<(f64, f64)> = cuts.edge[side]

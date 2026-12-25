@@ -178,6 +178,9 @@ pub(super) enum Command {
     Input,
     CloseProject,
     Import,
+    /// File > Import > Match Photo…: the Scene View's camera found from a
+    /// site photo (`app/photo_match.rs`).
+    MatchPhoto,
     /// File > Export as Model…: the selection (or the world) as a .glb or
     /// .obj for other programs (`app/export_model.rs`).
     ExportModel,
@@ -629,6 +632,21 @@ impl EditorApp {
             tr_key("Import…"),
             tr_key("File"),
             &[],
+            None,
+            when(editing, not_editing),
+        );
+        add(
+            Command::MatchPhoto,
+            tr_key("Match Photo…"),
+            tr_key("File"),
+            &[
+                "photo",
+                "camera match",
+                "vanishing point",
+                "site photo",
+                "background image",
+                "perspective",
+            ],
             None,
             when(editing, not_editing),
         );
@@ -2164,6 +2182,7 @@ impl EditorApp {
             Command::Input => self.input_settings.open = true,
             Command::CloseProject => self.request_and_go_ahead(ctx, Discard::CloseProject),
             Command::Import => self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER),
+            Command::MatchPhoto => self.open_photo_match(ctx),
             Command::ExportModel => self.export_model_with_dialog(),
             Command::ExportQuantities(format) => self.export_quantities(format),
             Command::PrintFloorPlan => self.open_print_window(ctx),

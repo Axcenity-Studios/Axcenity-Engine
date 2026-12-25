@@ -500,6 +500,9 @@ fn command_description(command: &Command) -> String {
         Command::Import => {
             tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
+        Command::MatchPhoto => tr_key(
+            "Line up the Scene View with a photo of the site: draw its edges over it and a Camera is put where the photo was taken.",
+        ),
         Command::ExportModel => tr_key(
             "Write the selection, a building or the whole world as a .glb or .obj file for other programs, at its real size, with its materials and textures.",
         ),
