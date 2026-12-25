@@ -93,6 +93,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Road signs (RoadSign: MUTCD faces, posts, plaques, street names), later signals and work zone devices | [editor/traffic-control.md](editor/traffic-control.md) |
 | Floor plans: walls, doors, windows and rooms drawn from above (FloorPlan, PlanWall, PlanOpening, PlanRoom), DXF drawings traced over (PlanUnderlay) | [editor/floor-plans.md](editor/floor-plans.md) |
 | Export as Model: the selection or a building as .glb or .obj at real size, with materials, textures, Explorer names and the licences of the assets it uses | [editor/export-model.md](editor/export-model.md) |
+| Match Photo: the camera a site photo was taken with, from lines drawn along its edges, put in a Camera to look through with the photo over the scene | [editor/photo-match.md](editor/photo-match.md) |
 | Sketches: 2D shapes (lines, Bezier curves, rectangles, circles, polygons, slots, holes) on a face or the ground, extruded into solids (Sketch, SketchProfile, SketchPoint, Extrude) | [editor/sketches.md](editor/sketches.md) |
 | Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |

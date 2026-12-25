@@ -185,6 +185,10 @@ pub enum Intent {
     /// Plays a pose or motion on the preview (Still, Idle, Walk, Run, a
     /// gesture). Preview only: never in the description.
     PreviewMotion(Motion),
+    /// Sets how alive the preview is (Natural, Subtle, Hold still: blinks,
+    /// glances, breathing, reactions), kept with the favourites. Preview
+    /// only: never in the description.
+    SetLife(super::life::Life),
     /// Holds face control `name` (a standard control, `Jaw_Open`) at
     /// `value` (0 to 1) on the preview's face, over the expression shown;
     /// `None` lets the expression's own value show again (R9). Preview
