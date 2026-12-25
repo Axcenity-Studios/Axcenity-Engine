@@ -275,7 +275,9 @@ impl Gallery {
                 }
                 None => {
                     let icon = match subject {
-                        Subject::Species(Preset::Pine | Preset::Spruce) => icons::TREE_EVERGREEN,
+                        Subject::Species(
+                            Preset::Pine | Preset::WhitePine | Preset::Spruce | Preset::BlueSpruce,
+                        ) => icons::TREE_EVERGREEN,
                         Subject::Species(Preset::Bush) => icons::PLANT,
                         _ => icons::TREE,
                     };

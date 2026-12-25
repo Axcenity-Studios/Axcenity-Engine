@@ -825,10 +825,18 @@ pub enum Preset {
     Willow,
     /// A tall, narrow column of upswept limbs.
     Poplar,
-    /// A conifer: a tall bare trunk under a clumped crown of rising boughs.
+    /// A Scots pine: a tall trunk, orange higher up, under a crooked,
+    /// open crown of needle clumps.
     Pine,
-    /// A dense, dark cone of drooping boughs down to the ground.
+    /// An eastern white pine: a straight leader through flat, layered
+    /// tiers of soft blue-green needles.
+    WhitePine,
+    /// A Norway spruce: a narrow cone of hanging needle sprays down to
+    /// the ground.
     Spruce,
+    /// A Colorado blue spruce: a stiffer, broader cone of silver-blue
+    /// needles.
+    BlueSpruce,
     /// A shrub: many stems from the ground, leafy all over.
     Bush,
     /// A bare, broken tree.
@@ -836,14 +844,16 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 9] = [
+    pub const ALL: [Preset; 11] = [
         Preset::Oak,
         Preset::Maple,
         Preset::Birch,
         Preset::Willow,
         Preset::Poplar,
         Preset::Pine,
+        Preset::WhitePine,
         Preset::Spruce,
+        Preset::BlueSpruce,
         Preset::Bush,
         Preset::Dead,
     ];
@@ -856,7 +866,9 @@ impl Preset {
             Preset::Willow => "Willow",
             Preset::Poplar => "Poplar",
             Preset::Pine => "Pine",
+            Preset::WhitePine => "White Pine",
             Preset::Spruce => "Spruce",
+            Preset::BlueSpruce => "Blue Spruce",
             Preset::Bush => "Bush",
             Preset::Dead => "Dead Tree",
         }
@@ -874,6 +886,8 @@ impl Preset {
                 "A Scots pine: a tall trunk, orange higher up, under a crooked, open crown."
             }
             Preset::Spruce => "A dark cone of drooping boughs down to the ground.",
+            Preset::WhitePine => "A white pine: flat, layered tiers of soft blue-green needles.",
+            Preset::BlueSpruce => "A blue spruce: a stiff, broad cone of silver-blue needles.",
             Preset::Bush => "A low shrub of many stems, leafy all over.",
             Preset::Dead => "A bare, broken, weathered tree.",
         }
@@ -1140,7 +1154,6 @@ impl TreeRecipe {
                     scaffolds: 5,
                     sprouting: 4,
                     leafy_below: 1.5,
-                    ..Growth::default()
                 },
                 ..base
             },
@@ -1765,6 +1778,44 @@ impl TreeRecipe {
                 },
                 ..base
             },
+            // An eastern white pine (Paul's conifer sheet): the tiered
+            // pine this generator grew before the Pine became a Scots
+            // pine, with a straight leader, dark grey bark all the way up
+            // and soft, drooping blue-green needles.
+            Preset::WhitePine => {
+                let mut recipe = TreeRecipe::preset(Preset::Pine);
+                recipe.name = preset.name().to_owned();
+                let trunk = &mut recipe.trunk;
+                (trunk.lean, trunk.wobble) = (1.5, 0.2);
+                recipe.bark.color = [0.5, 0.5, 0.54];
+                recipe.bark.upper = None;
+                let leaves = &mut recipe.leaves;
+                leaves.clusters = 1.9;
+                leaves.droop = 0.2;
+                leaves.color = [0.82, 0.95, 1.0];
+                (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
+                let growth = &mut recipe.growth;
+                (growth.tiers, growth.scaffolds, growth.sprouting) = (7, 0, 0);
+                (growth.crown_base, growth.crown_width, growth.widest) = (0.32, 0.32, 0.35);
+                (growth.lobes, growth.lobe_size, growth.gaps) = (0.8, 0.15, 0.35);
+                (growth.buds, growth.leader, growth.crooked) = (2200, 0.9, 0.3);
+                growth.leafy_below = Growth::default().leafy_below;
+                (growth.fullness, growth.up) = (1.6, 0.3);
+                recipe
+            }
+            // A Colorado blue spruce: the Norway spruce's cone, broader and
+            // stiffer (its boughs and sprays hardly hang), silver-blue.
+            Preset::BlueSpruce => {
+                let mut recipe = TreeRecipe::preset(Preset::Spruce);
+                recipe.name = preset.name().to_owned();
+                recipe.trunk.length = 28.0;
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.droop, leaves.clusters) = (1.1, 0.12, 1.4);
+                leaves.color = [0.62, 0.8, 1.0];
+                let growth = &mut recipe.growth;
+                (growth.crown_width, growth.twig_droop, growth.droop) = (0.27, 0.6, 0.3);
+                recipe
+            }
             Preset::Dead => TreeRecipe {
                 trunk: Trunk {
                     length: 22.0,

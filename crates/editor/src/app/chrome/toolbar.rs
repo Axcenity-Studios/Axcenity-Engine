@@ -202,7 +202,9 @@ impl EditorApp {
             for preset in axcenity_procedural::tree::Preset::ALL {
                 let icon = match preset {
                     axcenity_procedural::tree::Preset::Pine
-                    | axcenity_procedural::tree::Preset::Spruce => icons::TREE_EVERGREEN,
+                    | axcenity_procedural::tree::Preset::WhitePine
+                    | axcenity_procedural::tree::Preset::Spruce
+                    | axcenity_procedural::tree::Preset::BlueSpruce => icons::TREE_EVERGREEN,
                     axcenity_procedural::tree::Preset::Bush => icons::PLANT,
                     _ => icons::TREE,
                 };
