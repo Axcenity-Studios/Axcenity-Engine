@@ -191,6 +191,11 @@ pub struct Roof {
     /// The edges chosen as gable ends, by a point on each (`GableEnds`);
     /// none for the short ends, worked out ([`gable_ends`]).
     pub gable_points: Option<Vec<Vec2>>,
+    // Roof joins:
+    /// Where its outline runs along a wall rising above it, another
+    /// roof's beyond (a porch roof against the house): its slope rises to
+    /// the wall there, flashed to it (`roof_joins.rs`, which sets it).
+    pub against: Vec<[Vec2; 2]>,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -595,15 +600,23 @@ pub(super) struct Pitched {
 /// the gable ends by the overhang (the rakes).
 pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
     let gables = roof_shapes::gable_edges(roof, outline);
+    // Roof joins: an edge against a wall it rises to is an end on every
+    // shape, stopping at the wall's face.
+    let against = super::roof_joins::against_edges(roof, outline);
     let ends = if roof_shapes::has_gable_feet(roof.shape) {
         gables.clone()
     } else {
-        vec![false; outline.len()]
+        against.clone()
     };
     let rake = roof.overhang.max(0.0);
     let amounts: Vec<f32> = ends
         .iter()
-        .map(|&end| if end { half + rake } else { half })
+        .zip(&against)
+        .map(|(&end, &wall)| match (wall, end) {
+            (true, _) => -half,
+            (_, true) => half + rake,
+            _ => half,
+        })
         .collect();
     let outer = grown(outline, &amounts);
     let recipe = roof_shapes::recipe(&outer, roof, &gables, ends);
@@ -754,11 +767,17 @@ fn shed_edges(
         return;
     }
     // Every edge but the low one ends at a rake, out past its wall by the
-    // overhang.
+    // overhang (but at the face of a wall it's against, roof joins).
     let ends: Vec<bool> = (0..n).map(|i| i != low).collect();
+    let against = super::roof_joins::against_edges(roof, outline);
     let amounts: Vec<f32> = ends
         .iter()
-        .map(|&end| if end { half + o } else { half })
+        .zip(&against)
+        .map(|(&end, &wall)| match (wall, end) {
+            (true, _) => -half,
+            (_, true) => half + o,
+            _ => half,
+        })
         .collect();
     let outer = grown(outline, &amounts);
     let (a, b) = (outer[low], outer[(low + 1) % n]);
@@ -780,10 +799,18 @@ fn shed_edges(
     }
     // Up the rake from the eave's end, along the high side and down the
     // other rake: the slab's edge, the far way round from the eave.
-    let path: Vec<Vec3> = (1..=n)
-        .map(|k| over[(low + k) % n])
-        .map(|p| lift(p, on_top(p)))
-        .collect();
+    // (Broken where it's against a wall: flashed there, roof joins.)
+    let mut paths: Vec<Vec<Vec3>> = vec![Vec::new()];
+    for k in 1..=n {
+        let p = over[(low + k) % n];
+        paths
+            .last_mut()
+            .into_iter()
+            .for_each(|path| path.push(lift(p, on_top(p))));
+        if k < n && against[(low + k) % n] {
+            paths.push(Vec::new());
+        }
+    }
     let cut = Vec3::new(inward.x, 0.0, inward.y).as_dvec3();
     let how = axcenity_mesh_edit::profile::Sweep {
         flip: true,
@@ -792,7 +819,9 @@ fn shed_edges(
     };
     let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
     let fascia = super::sweeps::profile_of(axcenity_mesh_edit::profile::Moulding::Fascia);
-    out.extend(super::sweeps::swept("Rake", &fascia, &path, &how, &trim));
+    for path in paths.iter().filter(|path| path.len() >= 2) {
+        out.extend(super::sweeps::swept("Rake", &fascia, path, &how, &trim));
+    }
 }
 
 /// A gable end's `triangles` (on the walls' middle line over the
@@ -851,6 +880,10 @@ fn lift(p: Vec2, up: f32) -> Vec3 {
 /// What `roof` makes over `plan`'s walls (`outlines`, their middle
 /// lines), on the plan.
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
+    // Roof joins: carried on into a roof it runs into, stopped at a wall
+    // it rises against (`roof_joins.rs`).
+    let joined = super::roof_joins::joined(plan, outlines, roof);
+    let (outlines, roof) = (joined.outlines.as_slice(), &joined.roof);
     let s = &plan.settings;
     // Roofing materials: its covering's look, or its own Material.
     let look = super::roofing::look(roof);
@@ -884,13 +917,10 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 }
             }
             RoofShape::Shed => {
-                // Rising from the longest wall across the plan.
-                let low = (0..n)
-                    .max_by(|&a, &b| {
-                        let length = |i: usize| outline[(i + 1) % n].distance(outline[i]);
-                        length(a).total_cmp(&length(b))
-                    })
-                    .unwrap_or(0);
+                // Rising from the longest wall across the plan, or to a
+                // wall it's against (roof joins).
+                let low = super::roof_joins::shed_low(roof, &outline);
+                let against = super::roof_joins::against_edges(roof, &outline);
                 let d = (outline[(low + 1) % n] - outline[low]).normalize_or_zero();
                 let inwards = |p: Vec2| (p - outline[low]).dot(d.perp()) + half;
                 // A height given sets the rise over its far side.
@@ -905,7 +935,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 };
                 let lift_off = thickness / 2.0 * (1.0 + rise * rise).sqrt();
                 let height = |inwards: f32| top + inwards * rise + lift_off;
-                let over = shrink(&outline, -(half + roof.overhang));
+                let over = super::roof_joins::over_eaves(&outline, &against, half, roof.overhang);
                 for [a, b, c] in triangulate(&over) {
                     let at = |p: Vec2| lift(p, height(inwards(p)));
                     triangle(&mut out, "Roof", [at(a), at(b), at(c)], thickness, &look);
@@ -918,7 +948,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 let area: f32 = (0..n)
                     .map(|i| outline[i].perp_dot(outline[(i + 1) % n]))
                     .sum();
-                for i in 0..n {
+                for i in (0..n).filter(|&i| !against[i]) {
                     let (middle_a, middle_b) = (outline[i], outline[(i + 1) % n]);
                     let along = (middle_b - middle_a).normalize_or_zero();
                     let start = corner_reach(&outline, i, half);
@@ -981,6 +1011,9 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
     }
     // Painted boards under it, so its covering never shows from below.
     super::roof_edges::line_undersides(&mut out, plan);
+    // Roof joins: nothing inside another roof, flashing up a wall.
+    super::roof_joins::wall_flashing(&mut out, plan, outlines, roof);
+    super::roof_joins::trim(&mut out, plan, roof.id);
     out.truncate(MAX_BLOCKS);
     out
 }
@@ -1001,6 +1034,8 @@ fn pitched_blocks(
     // (`roof_slabs.rs`).
     let mut tops = Vec::new();
     pitched_parts(out, &mut tops, plan, outline, roof, top, look);
+    // Roof joins: what's inside another roof cut away, valleys flashed.
+    super::roof_joins::clip_tops(&mut tops, out, plan, roof);
     super::roof_slabs::mitred_slabs(out, &tops, roof.thickness.max(0.05), look);
 }
 
@@ -1048,7 +1083,12 @@ fn pitched_parts(
         speeds,
         ..
     } = &pitch;
+    let against = super::roof_joins::against_edges(roof, outline);
     for &(corners, edge) in faces {
+        if is_upright(&corners) && against[edge] {
+            // Against a wall: the wall's there.
+            continue;
+        }
         if is_upright(&corners) {
             // A gable end: wall from the slopes under it up to the roof's
             // underside, over the wall's middle line (or, on top of a

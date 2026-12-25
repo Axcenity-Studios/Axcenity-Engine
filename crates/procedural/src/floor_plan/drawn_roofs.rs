@@ -258,6 +258,7 @@ fn new_roof(plan: &Plan, id: InstanceId, shape: RoofShape) -> Roof {
         gutter_layout: roof_edges::GutterLayout::Automatic,
         outline: Vec::new(),
         gable_points: None,
+        against: Vec::new(),
     });
     // From or to a mansard, its default pitch swaps.
     let pitch = match (

@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan roofs that meet join cleanly"
+details = "Where two roofs of a floor plan meet, such as a wing on the house, the wing's roof runs on into the house's and they meet in flashed valleys. A porch roof lower than the house's eaves rises to the house wall and is flashed to it. Gutters, eaves, gable ends and trim no longer pass through another roof."
+features = ["editor.floor-plans"]
+prs = []

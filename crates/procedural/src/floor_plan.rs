@@ -46,6 +46,7 @@ mod ramps;
 mod roof_creases;
 mod roof_edges;
 mod roof_faces;
+mod roof_joins;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
 mod roofing;
@@ -769,6 +770,8 @@ impl Plan {
                     gable_points: drawn_roofs::gable_points(
                         &path(item, "GableEnds").unwrap_or_default(),
                     ),
+                    // Roof joins: worked out as it's built.
+                    against: Vec::new(),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,

@@ -904,6 +904,7 @@ fn stand_in_roof(id: InstanceId, pitch: f32, overhang: f32) -> Roof {
         gutter_layout: super::roof_edges::GutterLayout::Automatic,
         outline: Vec::new(),
         gable_points: None,
+        against: Vec::new(),
     }
 }
 
@@ -920,6 +921,7 @@ fn eaves_roof(plan: &Plan, at: &Placed, porch: &Porch) -> Roof {
         // porch's are its own.
         outline: Vec::new(),
         gable_points: None,
+        against: Vec::new(),
         ..roof
     }
 }
