@@ -60,6 +60,7 @@ mod data_tables;
 mod dev_console;
 mod dialogues;
 mod documents;
+mod drop_to_surface;
 mod edit_characters;
 mod edits;
 mod effect_tab;
@@ -1352,6 +1353,8 @@ struct Keys {
     rename: bool,
     duplicate: bool,
     delete: bool,
+    /// End: drop the selection onto the surface below.
+    drop_to_surface: bool,
 }
 
 /// What the editor remembers about the open project.
@@ -3158,6 +3161,8 @@ mod dev_console_tests;
 mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
+#[cfg(test)]
+mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
 #[cfg(test)]
