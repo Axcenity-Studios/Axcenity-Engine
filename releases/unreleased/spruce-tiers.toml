@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: a spruce in tiers"
+details = "The spruce is a straight cone over a narrow spire, its boughs drooping a little with their tips turned up, each a frond of hanging twigs, so the tree reads in tiers with its trunk showing between, instead of one solid cone."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

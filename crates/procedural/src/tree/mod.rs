@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 31;
+pub const TREE_GENERATOR_VERSION: u32 = 32;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -185,7 +185,7 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
 
 /// From how far along its trunk (0 to 1) a tree of limbs and twigs has
 /// leaves on its leader's tip.
-const TRUNK_TIP_LEAVES: f32 = 0.97;
+const TRUNK_TIP_LEAVES: f32 = 0.9;
 
 fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec<LeafAnchor> {
     let deepest = skeleton.stems.iter().map(|s| s.level).max().unwrap_or(0);

@@ -1893,30 +1893,45 @@ impl TreeRecipe {
                 },
                 levels: vec![
                     // Boughs in whorls nearly down to the ground, drooping
-                    // with their tips turned up.
+                    // a little with their tips turned up, their lengths
+                    // fitted to the reference's outline: a straight cone
+                    // over a narrow spire, widest a fifth of the way up.
                     BranchLevel {
-                        count: 96,
-                        whorls: 16,
+                        count: 75,
+                        whorls: 15,
                         bare_below: 0.09,
                         start: 0.09,
                         end: 0.98,
                         angle: 80.0,
                         angle_spread: 6.0,
                         length: 0.27,
-                        length_along: Curve::new(&[[0.0, 1.0], [1.0, 0.08]]),
+                        length_along: Curve::new(&[
+                            [0.0, 0.8],
+                            [0.2, 1.0],
+                            [0.45, 0.86],
+                            [0.6, 0.72],
+                            [0.7, 0.58],
+                            [0.8, 0.42],
+                            [0.9, 0.24],
+                            [1.0, 0.1],
+                        ]),
                         radius: 0.3,
-                        gravity: 0.45,
-                        upward: 0.35,
+                        gravity: 0.25,
+                        upward: 0.45,
                         randomness: 0.3,
                         ..level.clone()
                     },
-                    // The hanging twigs of a Norway spruce's boughs.
+                    // The hanging twigs of a Norway spruce's boughs, to each
+                    // side of a bough's outer two thirds (turned half round
+                    // each time, as the Pine's), so each bough is a frond
+                    // and the crown reads in tiers with the trunk between.
                     BranchLevel {
-                        count: 24,
-                        start: 0.05,
-                        angle: 75.0,
-                        length: 0.4,
-                        gravity: 1.2,
+                        count: 18,
+                        start: 0.3,
+                        angle: 65.0,
+                        roll: 180.0,
+                        length: 0.3,
+                        gravity: 0.8,
                         upward: 0.0,
                         terminal: true,
                         ..twigs.clone()
@@ -1929,24 +1944,28 @@ impl TreeRecipe {
                     color: [0.62, 0.62, 0.66],
                     ..BarkLook::named("Plated (pine)").bark()
                 },
-                // Sprays lying along the boughs in layers, each bough a
-                // shelf of needles.
+                // Sprays standing round the twigs and the boughs' outer
+                // parts, flat cards of two triangles (sprays lying flat
+                // along the boughs were edge on from the side, an airy
+                // crown); light that follows the crown a little, so each
+                // tier is lit on top and shaded below.
                 leaves: Leaves {
-                    clusters: 4.0,
+                    clusters: 6.0,
                     per_cluster: 3,
-                    size: 0.8,
+                    size: 1.0,
                     size_jitter: 0.2,
-                    spread: 45.0,
-                    droop: 0.5,
-                    fold: 0.03,
+                    spread: 40.0,
+                    droop: 0.0,
+                    fold: 0.0,
                     face_out: 0.0,
-                    flat: 0.5,
+                    flat: 0.0,
                     crossed: 0.0,
                     twig_start: 0.0,
-                    limb_start: 0.3,
-                    top_scale: 0.95,
-                    top_lift: 0.3,
-                    soft_normals: 0.6,
+                    limb_start: 0.4,
+                    top_scale: 1.0,
+                    top_lift: 0.0,
+                    soft_normals: 0.2,
+                    pockets: 0.15,
                     pocket_size: 2.0,
                     color: [0.11, 0.17, 0.06],
                     ..LeafLook::named("Needles (any color)").leaves()
