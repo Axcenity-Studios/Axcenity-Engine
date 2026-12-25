@@ -1328,6 +1328,7 @@ dependencies = [
  "axcenity-terrain",
  "axcenity-workspace-hack",
  "glam 0.34.3",
+ "image",
  "serde",
  "serde_json",
  "web-time",

@@ -175,16 +175,32 @@ pub fn ramp_blocks(ramp: &Ramp) -> Vec<Block> {
     }
     let mut railing = Vec::new();
     let mut rails = railings::Rails::new(&mut railing, &look, ramp.railing_height);
-    let inset = w / 2.0 - railings::POST / 2.0;
+    let inset = w / 2.0 - railings::INSET;
     for left in [true, false] {
         if !ramp.railing.has(left) {
             continue;
         }
         let toward = if left { -d.perp() } else { d.perp() };
-        for s in &stretches {
-            let a = ramp.start + d * s.from + toward * inset;
-            let b = ramp.start + d * s.to + toward * inset;
-            let floors = (ramp.base + s.low, ramp.base + s.high);
+        let last = stretches.len().saturating_sub(1);
+        for (k, s) in stretches.iter().enumerate() {
+            // At the ramp's foot and top, its posts stand wholly on it.
+            let grade = (s.high - s.low) / (s.to - s.from).max(0.01);
+            let from = if k == 0 {
+                s.from + railings::INSET
+            } else {
+                s.from
+            };
+            let to = if k == last {
+                s.to - railings::INSET
+            } else {
+                s.to
+            };
+            let a = ramp.start + d * from + toward * inset;
+            let b = ramp.start + d * to + toward * inset;
+            let floors = (
+                ramp.base + s.low + grade * (from - s.from),
+                ramp.base + s.high - grade * (s.to - to),
+            );
             rails.post(a, floors.0);
             rails.post(b, floors.1);
             rails.sloped(a, b, floors);
