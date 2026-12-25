@@ -1,0 +1,7 @@
+---
+date: 2026-12-25
+history: Physics: the default shirt's back and sides are refit nearer the body, so a sprint or a landing creases its back less
+pages: Engine-Systems/Physics
+by: Claude
+---
+- **The default shirt's back and sides are refit nearer the body** (`assets/characters/human/garment_refit.py`). The shirt came from MakeHuman's casual suit with a loose cut: 3 to 4 cm off the back at rest, up to 6 cm at the small of the back, 1 cm off the front. In a sprint or a landing the body stretches its back and that slack showed as lumps and a diagonal ridge between the shoulder blades, which the cloth's ties to the skin only partly pulled taut. Paul chose to refit the shirt itself (2026-12-25) rather than add a fitted copy. The script draws each corner of the back and sides toward its nearest point of the skin until it stands 6 mm off plus 15% of what was beyond, leaving the collar, the cuffs, the sleeves and the front as they were, averages the moves over neighbours so no step is drawn in, and never moves a corner nearer than 6 mm to the skin on the default body or in the muscular and heavy builds. The back's median stand-off at rest went from 32 to 13 mm; the landing's ridge and lumps are gone in the stand-in renders. The fit gate's hidden skin for the shirt fell 34.40 to 21.80 mm at rest and 29.26 to 21.64 mm in the stride, with no body worse anywhere, and the garment checks' armpit holes in the walk 52.0 to 44.8 mm and in the idle 51.7 to 48.6 mm. `docs/rendering/animation.md`. [Physics](../../Engine-Systems/Physics.md)
