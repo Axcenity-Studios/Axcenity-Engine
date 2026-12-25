@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Card hairstyles no longer show their cards as light rectangles"
+details = "In sunlight, the crowns of the bobs and the other card hairstyles showed some of their hair cards as pale rectangles with straight edges. Each card's strip now thins toward its sides, some strands start partway down, and each card narrows to a point at its root, so none ends in a straight cut."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

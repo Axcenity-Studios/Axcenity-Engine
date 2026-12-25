@@ -27,6 +27,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Levels, `LevelService`, the Levels panel | [project/levels.md](project/levels.md) |
 | Cutscene sequences, the Sequence Instance, the Sequencer tab, camera cut transitions, what a sequence can key, environment presets (the sky and weather under one name), the Environment track and `Lighting:TransitionToPreset` | [project/sequences.md](project/sequences.md) |
 | Render Movie: a sequence drawn to a video file or a PNG sequence (the window, the job, `ffmpeg`, `--render-movie`) | [editor/movie.md](editor/movie.md) |
+| 360° panoramas: the scene round the editor's camera as one equirectangular JPEG or PNG with photo sphere tags | [editor/panorama.md](editor/panorama.md) |
 | Platforms or file access | [architecture/portability.md](architecture/portability.md) |
 | The user-facing system requirements (supported systems, minimum and recommended processor, memory, graphics, network, storage) | [../documentation/reference/system-requirements.md](../documentation/reference/system-requirements.md) |
 | Build speed, test commands, or nextest settings | [development.md](development.md) |
@@ -92,6 +93,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Road signs (RoadSign: MUTCD faces, posts, plaques, street names), later signals and work zone devices | [editor/traffic-control.md](editor/traffic-control.md) |
 | Floor plans: walls, doors, windows and rooms drawn from above (FloorPlan, PlanWall, PlanOpening, PlanRoom), DXF drawings traced over (PlanUnderlay) | [editor/floor-plans.md](editor/floor-plans.md) |
 | Export as Model: the selection or a building as .glb or .obj at real size, with materials, textures, Explorer names and the licences of the assets it uses | [editor/export-model.md](editor/export-model.md) |
+| Match Photo: the camera a site photo was taken with, from lines drawn along its edges, put in a Camera to look through with the photo over the scene | [editor/photo-match.md](editor/photo-match.md) |
 | Sketches: 2D shapes (lines, Bezier curves, rectangles, circles, polygons, slots, holes) on a face or the ground, extruded into solids (Sketch, SketchProfile, SketchPoint, Extrude) | [editor/sketches.md](editor/sketches.md) |
 | Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |

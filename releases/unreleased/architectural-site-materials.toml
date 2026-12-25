@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Six porch and site materials"
+details = "The material picker has a Porch & site group: deck boards, stamped concrete, bluestone flagstone, brick pavers, pea gravel and poured concrete, each at its real size."
+features = ["editor.building-tools"]
+prs = []

@@ -4090,6 +4090,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainLayer,
+        "RippleStrength",
+        "How deep the wind ripples drawn over the layer are, 0 to 1 (0, the default, draws none). Small crests across the way the wind blew, gentle on its side and steeper away from it, at three sizes, bent, forking and broken up; none on faces steeper than RippleMaxSlope or sheltered from the wind. They fade out smoothly as they get too small to see. Suits sand, snow and beaches; about 0.3 to 0.5 for dry sand.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleScale",
+        "Units from one ripple crest to the next (0.02 to 50; 0.4, about 14 cm, by default). Finer ripples ride on them and broad swells under them.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleDirection",
+        "The way the wind that made the ripples blew, in degrees around the up axis: 0 toward +X, 90 toward +Z (as the landscape generator's dune direction). The crests run across it. While the Workspace's GlobalWind blows and RippleFollowWind is on, the wind's own direction is used instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleFollowWind",
+        "Whether the ripples turn to the way the Workspace's GlobalWind blows (on by default). Off, or in still air, RippleDirection sets their way.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleBreakup",
+        "How irregular the ripples are, 0 to 1: at 0 they run in even rows; higher, their crests wander, fork and end, and they fade away in patches.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleMaxSlope",
+        "Degrees from flat past which the ground holds no ripples (they thin out over the last 10 degrees): sand on a slip face slides instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
         "AutoEnabled",
         "Whether the layer lays itself down by its height and slope rule.",
     ),
@@ -4230,6 +4260,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "AvoidRule",
+        "The name of one ScatterRule before it whose placings AvoidRadius keeps clear of, such as saplings keeping out from under the trees but not from the moss. Empty (the default) keeps clear of every rule before it.",
+    ),
+    (
+        ClassName::ScatterRule,
+        "GatherRule",
+        "The name of one ScatterRule before it that GatherRadius keeps round, such as needles and cones under the trees of one rule. Empty (the default) gathers round every rule before it; a name no rule before it has gathers round nothing.",
+    ),
+    (
+        ClassName::ScatterRule,
         "Underwater",
         "If true, it may place under the terrain's water too. False by default.",
     ),
@@ -4357,6 +4397,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Biome,
         "NoiseScale",
         "Units across the edge noise's patches. 48 by default.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchLayer",
+        "The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchAmount",
+        "0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchScale",
+        "Units across one patch of the PatchLayer. 10 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4495,6 +4550,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "BoardwalkRailing",
+        "What stands along each edge of a boardwalk (a `Surface` of `Planks`): `Enum.TerrainPathBoardwalkRailing.None` (the default: bare edges), `Posts` (140 mm timber posts 600 mm high over a board on edge that stops wheels) or `Railing` (a guard 1.07 m high: the posts, a flat cap rail on them, two rails between and the edge board). The posts stand every `RailingPostSpacing` units and it all collides. The Roads panel's Boardwalk starts with `Railing`.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RailingPostSpacing",
+        "Units between the posts of a boardwalk's `BoardwalkRailing` (5 by default, 1.75 m; 2 to 60). Each stretch of boardwalk is shared out evenly, so it starts and ends on a post.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlankGap",
+        "Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.",
+    ),
+    (
+        ClassName::TerrainPath,
         "StripBenches",
         "Whether a paver planting strip 1.2 m or wider holds benches: a backed bench of wooden slats on cast iron ends, facing the sidewalk, in every third gap between its trees (or every 30 m with none), clear of junctions and street lights. On by default.",
     ),
@@ -4525,6 +4595,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "BikeLaneSeparator",
+        "What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall with three reflective bands and a domed cap on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with yellow reflective inserts on both sloped ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high with a yellow reflector on the end traffic reaches first, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Crosswalks",
         "Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).",
     ),
@@ -4542,6 +4617,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "Wear",
         "How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TireWear",
+        "How much of its Wear on asphalt is from tyres, 0 to 1: worn wheel paths down its lanes and skid marks, at Wear times this. 1 for a busy road, 0 for none; 0.5 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -5346,6 +5426,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FloorPlan,
+        "TrimMaterialVariant",
+        "A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.",
+    ),
+    (
+        ClassName::FloorPlan,
         "FloorThickness",
         "How thick its rooms' floors and ceilings are, in units. 0 lays no floors or ceilings. 1 by default.",
     ),
@@ -5639,6 +5724,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "ShapePoints",
         "A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `\"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0\"` is a half round over straight sides.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "LeafMaterialVariant",
+        "A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.",
     ),
     (
         ClassName::PlanStair,
@@ -7438,6 +7528,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FaceControls,
         "IdleMotion",
         "Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.",
+    ),
+    (
+        ClassName::FaceControls,
+        "Liveliness",
+        "How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.",
+    ),
+    (
+        ClassName::FaceControls,
+        "GlanceAway",
+        "The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.",
+    ),
+    (
+        ClassName::FaceControls,
+        "HeadMotion",
+        "The share of Liveliness, 0 to 1, that goes to the head: turning part of the way toward what the eyes look at (a little after them) and drifting by itself. It turns the Neck and Head bones of a humanoid skeleton.",
+    ),
+    (
+        ClassName::FaceControls,
+        "Breathing",
+        "The share of Liveliness, 0 to 1, that goes to breathing: the chest rising and falling 12 to 17 times a minute, the shoulders with it, and the upper body's small sway. Left alone while the character is a ragdoll.",
+    ),
+    (
+        ClassName::FaceControls,
+        "ExpressionStagger",
+        "How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.",
     ),
     (
         ClassName::FaceControls,
@@ -9244,13 +9359,13 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Camera,
-        "Shake",
+        "ShakeStyle",
         "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
     ),
     (
         ClassName::Camera,
         "ShakeAmount",
-        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+        "How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.",
     ),
     (
         ClassName::Camera,

@@ -9,8 +9,8 @@ THIRD_PARTY_LICENSES.html), generated with cargo-about.
 
 Modified libraries
 ------------------
-vendor/rapier3d (Apache-2.0), vendor/egui-wgpu and vendor/wgpu-hal (MIT OR
-Apache-2.0) and vendor/mlua (MIT) are copies of those crates.io releases
+vendor/rapier3d (Apache-2.0), vendor/egui-wgpu, vendor/wgpu-hal and
+vendor/accesskit_macos (MIT OR Apache-2.0) and vendor/mlua (MIT) are copies of those crates.io releases
 with small changes. Each change is marked AXCENITY PATCH in the code and
 described in vendor/README.md; each copy keeps its own license.
 
@@ -246,8 +246,11 @@ every set: CC0 1.0 Universal
   needle_litter_height_rough_ao.jpg, needle_litter_normal.jpg.
 - Mud Forest by eye-candy.xyz (https://polyhaven.com/a/mud_forest):
   swamp_mud_color.jpg, swamp_mud_height_rough_ao.jpg, swamp_mud_normal.jpg.
-- Aerial Beach 01 by Rob Tuytel (https://polyhaven.com/a/aerial_beach_01):
+- Sand 02 by Charlotte Baglioni (https://polyhaven.com/a/sand_02):
   dune_sand_color.jpg, dune_sand_height_rough_ao.jpg, dune_sand_normal.jpg.
+- Forest Ground 01 by Rob Tuytel
+  (https://polyhaven.com/a/forrest_ground_01): forest_moss_color.jpg,
+  forest_moss_height_rough_ao.jpg, forest_moss_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -321,6 +324,7 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/fern_02).
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatchLarge.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -392,9 +396,9 @@ one is picked) are baked by bake.py from Poly Haven's
 (https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K JPEG
 photo sets: the colour, OpenGL normal, roughness and ambient occlusion maps,
 some brought to a light colour to be tinted; the large porcelain tile,
-polished concrete, metals and glass drawn by the script, and the
-travertine's joints and the epoxy's flakes drawn over their photos. Licence
-of every set: CC0 1.0 Universal
+polished concrete, subway tile, metals and glass drawn by the script, and
+the travertine's joints and the epoxy's flakes drawn over their photos.
+Licence of every set: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - laminate_floor_02 by Dario Barresi, Charlotte Baglioni
   (https://polyhaven.com/a/laminate_floor_02): light_oak_planks_color.jpg,
@@ -459,6 +463,36 @@ of every set: CC0 1.0 Universal
 - Drawn by assets/architecture/bake.py (Axcenity Engine's own):
   frosted_glass_color.jpg, frosted_glass_normal.jpg,
   frosted_glass_rough_ao.jpg.
+- Marble021 by Lennart Demes (https://ambientcg.com/a/Marble021):
+  honed_quartz_color.jpg, honed_quartz_normal.jpg,
+  honed_quartz_rough_ao.jpg.
+- Marble016 by Lennart Demes (https://ambientcg.com/a/Marble016):
+  soapstone_color.jpg, soapstone_normal.jpg, soapstone_rough_ao.jpg.
+- Terrazzo005 by Lennart Demes (https://ambientcg.com/a/Terrazzo005):
+  terrazzo_color.jpg, terrazzo_normal.jpg, terrazzo_rough_ao.jpg.
+- white_maple_veneer by Jenelle van Heerden
+  (https://polyhaven.com/a/white_maple_veneer): butcher_block_color.jpg,
+  butcher_block_normal.jpg, butcher_block_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
+- wood_floor_deck by Dimitrios Savva
+  (https://polyhaven.com/a/wood_floor_deck): deck_boards_color.jpg,
+  deck_boards_normal.jpg, deck_boards_rough_ao.jpg.
+- stone_pathway by Amal Kumar (https://polyhaven.com/a/stone_pathway):
+  stamped_concrete_color.jpg, stamped_concrete_normal.jpg,
+  stamped_concrete_rough_ao.jpg.
+- slate_driveway by Dimitrios Savva
+  (https://polyhaven.com/a/slate_driveway): bluestone_flagstone_color.jpg,
+  bluestone_flagstone_normal.jpg, bluestone_flagstone_rough_ao.jpg.
+- brick_floor_02 by Charlotte Baglioni
+  (https://polyhaven.com/a/brick_floor_02): brick_pavers_color.jpg,
+  brick_pavers_normal.jpg, brick_pavers_rough_ao.jpg.
+- gravel_floor_02 by Jenelle van Heerden, Dimitrios Savva
+  (https://polyhaven.com/a/gravel_floor_02): pea_gravel_color.jpg,
+  pea_gravel_normal.jpg, pea_gravel_rough_ao.jpg.
+- concrete_wall_006 by Dario Barresi, Charlotte Baglioni
+  (https://polyhaven.com/a/concrete_wall_006): poured_concrete_color.jpg,
+  poured_concrete_normal.jpg, poured_concrete_rough_ao.jpg.
 
 Wear decals
 -----------

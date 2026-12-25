@@ -39,7 +39,8 @@
 //! Randomize and its locks, `compare.rs` the held versions (before and
 //! after, side by side), `sides.rs` the asymmetry tools (mirror or reset a
 //! side), `motion.rs` the preview's pose and motion (Still, Idle, Walk,
-//! Run, gestures), `browser.rs` the Hair and Clothing browsers (search,
+//! Run, gestures), `life.rs` the preview's life (blinks, glances at the
+//! pointer, breathing, small reactions; Natural, Subtle, Hold still), `browser.rs` the Hair and Clothing browsers (search,
 //! filters, favourites, recently used, drafts, a tile previewed on the
 //! character while hovered and worn by a click), `expressions.rs` the
 //! Expressions page's expression, face controls and face preview (R9).
@@ -55,6 +56,7 @@ pub mod edit;
 pub mod expressions;
 pub mod game;
 pub mod intent;
+pub mod life;
 mod measures;
 pub mod motion;
 mod nav;
@@ -82,6 +84,8 @@ mod expressions_tests;
 mod feature_tests;
 #[cfg(test)]
 mod handle_tests;
+#[cfg(test)]
+mod life_tests;
 #[cfg(test)]
 mod measures_tests;
 #[cfg(test)]
@@ -323,6 +327,10 @@ pub struct CharacterWorkspace {
     /// What the preview's body does (Still, Idle, Walk, Run, a gesture):
     /// preview only, never in the description (brief §10, R9).
     pub motion: Motion,
+    /// How alive the preview is (Natural, Subtle, Hold still) and its life
+    /// between frames (`life.rs`; editor state).
+    life: life::Life,
+    living: life::Living,
     /// The motion preview's state machine and clips are in the folder
     /// (`motion.rs` writes them the first time a motion is picked).
     preview_written: bool,
@@ -480,6 +488,8 @@ impl CharacterWorkspace {
             face_view: None,
             speech: speech::Speech::with_voices(crate::voices::default_layout()),
             motion: Motion::default(),
+            life: life::Life::default(),
+            living: life::Living::default(),
             preview_written: false,
             follow: None,
             reframe: false,
@@ -1149,9 +1159,12 @@ impl CharacterWorkspace {
         if view == ViewPreset::Face
             && let Some(head) = self.head()
         {
-            // The fixed view looked at the default character's head bone
-            // (0.89 of its height) from 0.05 in front of it.
-            self.orbit.target = head + Vec3::new(0.0, 0.0, -0.05);
+            // Straight on at the eyes' height, turning about the head: a
+            // camera above or below the eyes looks down or up at the face
+            // (the fixed view looked at the default character's head bone,
+            // 0.89 of its height, the eyes a tenth of a unit higher).
+            let eyes = self.eyes().unwrap_or(head);
+            self.orbit.target = Vec3::new(head.x, eyes.y, head.z - 0.05);
         }
         self.view = Some(view);
     }
@@ -1159,13 +1172,25 @@ impl CharacterWorkspace {
     /// Where the preview's head bone is in the world, as it's posed (or at
     /// rest before the first frame).
     pub(crate) fn head(&self) -> Option<Vec3> {
+        self.bone_at("Head")
+    }
+
+    /// Halfway between the preview's eye bones in the world, as they're
+    /// posed (or at rest before the first frame).
+    pub(crate) fn eyes(&self) -> Option<Vec3> {
+        Some((self.bone_at("LeftEye")? + self.bone_at("RightEye")?) * 0.5)
+    }
+
+    /// Where the preview's bone `name` is in the world, as it's posed (or
+    /// at rest before the first frame).
+    fn bone_at(&self, name: &str) -> Option<Vec3> {
         let body = applier::body_of(&self.world, self.character?)?;
         let instance = self.world.get(body)?;
         let at = crate::gizmo::Pose::of(instance)?;
         let mesh = instance.property("MeshId")?.as_str()?;
         let model = self.assets.model_blocking(mesh)?;
         let rig = model.rig.as_deref()?;
-        let bone = rig.bone("Head")?;
+        let bone = rig.bone(name)?;
         let position = match self.animators.poses().get(&body) {
             Some(posed) => posed.bones().get(bone)?.position,
             None => {
@@ -1231,6 +1256,7 @@ impl CharacterWorkspace {
     /// Moves the preview on by `seconds`, the camera following a moving
     /// character (`motion.rs`).
     pub(crate) fn advance(&mut self, seconds: f64) {
+        self.live(seconds);
         self.step_by(seconds);
         self.follow_motion(seconds);
         self.follow_face_preview();

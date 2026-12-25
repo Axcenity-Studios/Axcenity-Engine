@@ -44,6 +44,12 @@ pub struct RulePreset {
     /// Units round what the rules before it placed that it keeps within
     /// (`GatherRadius`), 0 for anywhere.
     pub gather: f64,
+    /// The rule before it (by name) `avoid` keeps clear of (`AvoidRule`),
+    /// empty for all of them.
+    pub avoid_rule: &'static str,
+    /// The rule before it (by name) `gather` keeps round (`GatherRule`),
+    /// empty for all of them.
+    pub gather_rule: &'static str,
 }
 
 impl RulePreset {
@@ -73,6 +79,14 @@ impl RulePreset {
             ("ShoreWidth", Value::Number(self.shore)),
             ("GatherRadius", Value::Number(self.gather)),
         ];
+        for (name, rule) in [
+            ("AvoidRule", self.avoid_rule),
+            ("GatherRule", self.gather_rule),
+        ] {
+            if !rule.is_empty() {
+                properties.push((name, Value::String(rule.to_owned())));
+            }
+        }
         if let Some(below) = self.below {
             properties.push((
                 "MaxHeight",
@@ -111,6 +125,8 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// Tree Studio's conifers, a pine or a spruce at each spot (35 to 40 units
 /// tall, about 20 across), for mountains and the north.
@@ -144,6 +160,8 @@ pub const UNDERGROWTH: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// Rock faces on steep ground (PW7): upright slabs leaning a little with
 /// the slope and sunk into it, so slopes too steep for plants read as
@@ -169,6 +187,8 @@ pub const CLIFF_ROCKS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// Boulders on gentle and middling slopes, in groups, leaning with them.
 pub const BOULDERS: RulePreset = RulePreset {
@@ -192,6 +212,8 @@ pub const BOULDERS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 /// A deciduous wood's floor (`assets/plants/`, `assets/debris/`): drifts of
 /// fallen oak leaves lying to the ground, cushions of moss, ferns in
@@ -221,6 +243,8 @@ pub const LEAF_DRIFTS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 pub const MOSS_PATCHES: RulePreset = RulePreset {
     name: "Moss Patches",
@@ -284,19 +308,40 @@ pub const FOREST_DEBRIS: RulePreset = RulePreset {
     ..LEAF_DRIFTS
 };
 
+/// A taiga's trees: mostly pines, whose tall, thin trunks bare below
+/// their crowns the target's wide view looks between, and a spruce for
+/// every three of them, further apart than Conifers so light gets down to
+/// the floor (the engine shots, 2026-12-24: spruces close together, low
+/// branches and all, read as one dark wall). The pines are the taiga's
+/// own, with darker, greyer bark (`TaigaPine`, `built_in::TREE_VARIANTS`),
+/// and so are the spruces (`TaigaSpruce`).
+pub const TAIGA_TREES: RulePreset = RulePreset {
+    name: "Taiga Trees",
+    models: "assets/trees/TaigaPine.glb; assets/trees/TaigaPine.glb; \
+             assets/trees/TaigaPine.glb; assets/trees/TaigaSpruce.glb",
+    // Trunks all through the wide view, not in a few far groves with bare
+    // floor between (the round 9 shots).
+    spacing: 13.0,
+    clumping: 0.15,
+    ..CONIFERS
+};
 /// A taiga's floor (the Taiga Forest biome, `assets/plants/`): young
 /// spruces coming up between the old ones, bilberry in drifts, fallen
 /// cones, and sticks and stones.
 pub const SPRUCE_SAPLINGS: RulePreset = RulePreset {
     name: "Spruce Saplings",
     models: "assets/plants/SpruceSeedling.glb",
-    // Many small ones in the wide view (Paul's target, 2026-12-24).
-    spacing: 4.0,
-    density: 7.0,
-    avoid: 1.5,
-    clumping: 0.5,
+    // Many in the wide view (Paul's target, 2026-12-24; more after the
+    // round 5, 7 and 8 shots), knee to waist high (0.5 to 1 m: ankle high
+    // in the round 9 shots), so fewer.
+    spacing: 5.0,
+    density: 3.0,
+    // In the gaps between the trees, where light reaches the floor.
+    avoid: 4.0,
+    avoid_rule: "Taiga Trees",
+    clumping: 0.35,
     clump_size: 30.0,
-    scale: (0.6, 1.8),
+    scale: (1.1, 2.2),
     seed: 101.0,
     lean: 0.1,
     sink: 0.02,
@@ -323,11 +368,19 @@ pub const PINE_CONES: RulePreset = RulePreset {
     models: "assets/plants/PineCones.glb",
     // Spread over the whole floor, not in clusters with bare floor
     // between (the round 4 engine shots), and cone-sized from above.
+    // Fewer since they're bigger and rounder (the round 5 shots: flat
+    // little ovals beside the target's cones), and a third fewer again,
+    // old and new ones of different sizes (the round 9 shots: too many,
+    // all alike); then thicker under the crowns, as gathered round the
+    // trees they were half as many as before in the round 10 shots.
     spacing: 2.0,
-    density: 22.0,
+    density: 16.0,
     clumping: 0.25,
     clump_size: 20.0,
-    scale: (0.8, 1.1),
+    scale: (0.6, 1.4),
+    // Fallen from the crowns, so under them, thinning out in the gaps.
+    gather: 9.0,
+    gather_rule: "Taiga Trees",
     seed: 107.0,
     sink: 0.01,
     ..LEAF_DRIFTS
@@ -337,16 +390,35 @@ pub const TAIGA_MOSS: RulePreset = RulePreset {
     // Long drifts thinning out into tufts at their edges, turned every
     // way, overlapping into irregular carpets (Paul's notes, 2026-12-24:
     // no round, stamped pads).
-    // Mounds among the drifts (the target's wide view has moss mounds).
-    models: "assets/plants/MossDrift.glb; assets/plants/MossDrift.glb; \
-             assets/plants/MossPatch.glb",
-    spacing: 3.5,
-    density: 8.0,
-    clumping: 0.5,
-    clump_size: 20.0,
-    scale: (0.6, 1.5),
+    // Mostly small, raised, pale cushions, a drift among them (the round
+    // 7 shots: big drifts read as flat green stains in the wide view;
+    // round 8: the olive moss read dark beside the target's pale mounds).
+    models: "assets/plants/MossCushion.glb; assets/plants/MossCushion.glb; \
+             assets/plants/MossDrift.glb",
+    // Spread over the floor (the round 9 wide view: in a few patches).
+    spacing: 3.0,
+    density: 14.0,
+    clumping: 0.25,
+    clump_size: 16.0,
+    scale: (0.5, 1.1),
     seed: 109.0,
     ..MOSS_PATCHES
+};
+/// Moss gathered round the foot of the trunks, where the floor stays damp
+/// and shaded (the round 10 shots against Paul's target: moss lay only in
+/// even patches, none at the trunks).
+pub const TRUNK_MOSS: RulePreset = RulePreset {
+    name: "Trunk Moss",
+    models: "assets/plants/MossCushion.glb; assets/plants/MossDrift.glb",
+    spacing: 1.5,
+    density: 30.0,
+    gather: 3.0,
+    gather_rule: "Taiga Trees",
+    clumping: 0.3,
+    clump_size: 8.0,
+    scale: (0.8, 1.5),
+    seed: 211.0,
+    ..TAIGA_MOSS
 };
 /// A pine floor's deep, loose layer of fallen needles, over the needle
 /// ground texture: overlapping patches 1.4 m across, thinning out to
@@ -356,8 +428,10 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
     models: "assets/plants/NeedleCarpet.glb",
     spacing: 2.0,
     density: 24.0,
-    clumping: 0.1,
-    clump_size: 30.0,
+    // In drifts with darker soil between (the round 8 shots: one even
+    // layer of needles).
+    clumping: 0.45,
+    clump_size: 10.0,
     scale: (1.1, 1.6),
     seed: 167.0,
     lean: 0.9,
@@ -366,14 +440,19 @@ pub const NEEDLE_CARPET: RulePreset = RulePreset {
 };
 /// A pine floor's fallen wood and stones: twigs and sticks several times
 /// as thick on the ground as under broadleaves, in patches (Paul's target
-/// image, 2026-12-24), stones and pebbles between them. Logs are a rule of
+/// image, 2026-12-24), stones and pebbles between them (more stones after
+/// the round 7 shots, more thin branches in place of logs after round 8). Logs are a rule of
 /// their own, so this one's density doesn't multiply them.
 pub const TAIGA_STICKS: RulePreset = RulePreset {
     name: "Fallen Sticks",
+    // Twigs and short sticks only: with the long branches in it too, they
+    // crossed in piles all over the wide view (the round 9 shots); those
+    // are [`TAIGA_BRANCHES`], fewer and apart.
     models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
              assets/debris/ForestStick.glb; assets/debris/ForestStick2.glb; \
-             assets/debris/ForestBranch.glb; assets/debris/ForestStone.glb; \
-             assets/debris/ForestPebble.glb; assets/debris/ForestPebble.glb",
+             assets/debris/ForestStone.glb; assets/debris/ForestStone.glb; \
+             assets/debris/ForestPebble.glb; assets/debris/ForestPebble.glb; \
+             assets/debris/ForestPebble.glb",
     // Closer spacing than the broadleaf debris', so the density can
     // reach this.
     spacing: 2.0,
@@ -385,14 +464,29 @@ pub const TAIGA_STICKS: RulePreset = RulePreset {
 };
 /// Now and then a fallen, mossy log (Paul likes them; in the engine shots
 /// of 2026-12-24 they stood out everywhere when they were a share of the
-/// sticks).
+/// sticks, and again in the round 8 wide view at 0.25).
 pub const TAIGA_LOGS: RulePreset = RulePreset {
     name: "Fallen Logs",
     models: "assets/debris/ForestLog.glb",
     spacing: 10.0,
-    density: 0.25,
+    density: 0.08,
     clumping: 0.0,
+    // Not through a standing trunk.
+    avoid: 3.0,
+    avoid_rule: "Taiga Trees",
     seed: 181.0,
+    ..FOREST_DEBRIS
+};
+
+/// Fallen branches on a taiga floor: one here and there, lying apart (no
+/// clumps, so on a loose grid 8 units apart at most one a cell).
+pub const TAIGA_BRANCHES: RulePreset = RulePreset {
+    name: "Fallen Branches",
+    models: "assets/debris/ForestBranch.glb; assets/debris/ForestBranch2.glb",
+    spacing: 8.0,
+    density: 0.5,
+    clumping: 0.0,
+    seed: 205.0,
     ..FOREST_DEBRIS
 };
 /// Flakes of pine bark under the conifers, the odd one face down.
@@ -401,6 +495,10 @@ pub const BARK_CHIPS: RulePreset = RulePreset {
     models: "assets/plants/BarkChips.glb",
     spacing: 2.5,
     density: 16.0,
+    // Shed by the trunks, so round them (a little further out since the
+    // round 10 shots, where they were half as many as before).
+    gather: 8.0,
+    gather_rule: "Taiga Trees",
     clumping: 0.5,
     clump_size: 18.0,
     scale: (0.8, 1.3),
@@ -409,10 +507,25 @@ pub const BARK_CHIPS: RulePreset = RulePreset {
     sink: 0.01,
     ..LEAF_DRIFTS
 };
+/// Stones half buried in the moss, as in Paul's target.
+pub const MOSS_STONES: RulePreset = RulePreset {
+    name: "Stones in the Moss",
+    models: "assets/debris/ForestStone.glb; assets/debris/ForestPebble.glb",
+    spacing: 3.0,
+    density: 3.0,
+    clumping: 0.0,
+    scale: (0.6, 1.1),
+    seed: 201.0,
+    sink: 0.08,
+    gather: 0.6,
+    gather_rule: "Moss Carpet",
+    ..FOREST_DEBRIS
+};
 pub const TAIGA_FERNS: RulePreset = RulePreset {
     name: "Ferns",
     models: "assets/plants/FernSmall.glb",
-    density: 2.0,
+    // More after the round 8 shots, where none stood in the close view.
+    density: 4.0,
     seed: 113.0,
     ..FERNS
 };
@@ -425,8 +538,12 @@ pub const SWAMP_TREES: RulePreset = RulePreset {
     // A few thin dead trunks standing far apart, no big willows: the
     // target's swamp is open, its water winding between low grassy banks.
     models: "assets/trees/DeadTree.glb",
-    spacing: 30.0,
-    density: 0.12,
+    // Several about the swamp, not in a few clumps: with the forest's
+    // big clumps (0.5 over 80 units) most of a 160-unit swamp fell in a
+    // gap, and it had three whatever the density (the round 8 shots).
+    spacing: 24.0,
+    density: 0.08,
+    clumping: 0.0,
     scale: (0.55, 0.9),
     seed: 127.0,
     ..FOREST_TREES
@@ -437,10 +554,13 @@ pub const CATTAILS: RulePreset = RulePreset {
     // In clumps along the water's edge, not a bed (the engine shots,
     // 2026-12-24: reeds hid the water).
     spacing: 3.0,
-    density: 6.0,
+    // The swamp's only tall reeds, now that its grass is low (the
+    // engine shots, 2026-12-24), in more, smaller clumps after the round
+    // 7 shots, where few stood in the wide view.
+    density: 10.0,
     max_slope: 15.0,
     clumping: 0.7,
-    clump_size: 30.0,
+    clump_size: 14.0,
     scale: (0.8, 1.2),
     seed: 131.0,
     lean: 0.0,
@@ -470,28 +590,88 @@ pub const DUCKWEED: RulePreset = RulePreset {
     name: "Duckweed",
     models: "assets/plants/Duckweed.glb",
     spacing: 2.0,
+    // Bigger rafts after the round 8 shots, and all along the banks after
+    // the round 9 ones (a few small rafts); then smaller and broken up
+    // again after the round 10 ones, where they joined into wide, pale
+    // sheets on the open water.
     density: 24.0,
     max_slope: 30.0,
-    clumping: 0.6,
+    clumping: 0.45,
     clump_size: 6.0,
-    scale: (0.5, 1.1),
+    scale: (0.6, 1.1),
     seed: 139.0,
     floats: true,
     // Drifted against the banks and the reeds, hugging them (Paul's
     // notes, 2026-12-24).
-    shore: 3.0,
+    shore: 4.0,
     ..LEAF_DRIFTS
 };
+/// Sticks and branches on the margins and in the water (logs and stumps
+/// are rules of their own, small and few: a full-sized log filled the
+/// wide view in the engine shots of 2026-12-24).
 pub const SWAMP_DEBRIS: RulePreset = RulePreset {
     name: "Fallen Wood",
-    models: "assets/plants/Twigs.glb; assets/debris/ForestBranch.glb; \
-             assets/debris/ForestLog.glb; assets/debris/ForestStump.glb",
+    models: "assets/plants/Twigs.glb; assets/plants/Twigs.glb; \
+             assets/debris/ForestBranch.glb",
     spacing: 6.0,
     density: 2.5,
     underwater: true,
     shore: 5.0,
     seed: 149.0,
     ..FOREST_DEBRIS
+};
+
+/// A few old stumps at the water's edge, far apart (as a quarter of the
+/// fallen wood there were forty on a 160-unit swamp, and along the far
+/// banks they read as a row of cut-off trunks: the round 7 shots; at 0.08
+/// round 8 had three).
+pub const SWAMP_STUMPS: RulePreset = RulePreset {
+    name: "Old Stumps",
+    models: "assets/debris/ForestStump.glb",
+    spacing: 20.0,
+    density: 0.2,
+    clumping: 0.0,
+    scale: (0.7, 1.0),
+    underwater: true,
+    shore: 4.0,
+    seed: 199.0,
+    ..FOREST_DEBRIS
+};
+
+/// Now and then a small mossy log lying half sunk at the bank (Paul liked
+/// the mossy log, 2026-12-24 05:02Z; full-sized ones filled the swamp's
+/// wide view, so these are small and few).
+pub const SWAMP_LOGS: RulePreset = RulePreset {
+    name: "Sunken Logs",
+    models: "assets/debris/ForestLog.glb",
+    // A handful on a 160-unit swamp (with its wider water, fewer cells
+    // fell on a bank and the round 8 project had none).
+    spacing: 16.0,
+    density: 0.12,
+    clumping: 0.0,
+    scale: (0.45, 0.65),
+    seed: 197.0,
+    lean: 1.0,
+    // About half its thickness, at these sizes.
+    sink: 0.35,
+    underwater: true,
+    shore: 4.0,
+    ..FOREST_DEBRIS
+};
+/// Old, dark leaves blown onto a swamp's muddy banks, thinning out away
+/// from the water (Paul's target: wet mud with old leaves, not bare
+/// grit).
+pub const SWAMP_LEAVES: RulePreset = RulePreset {
+    name: "Old Leaves",
+    models: "assets/plants/LeafLitter.glb",
+    spacing: 2.5,
+    density: 8.0,
+    clumping: 0.4,
+    clump_size: 12.0,
+    scale: (0.7, 1.2),
+    seed: 193.0,
+    shore: 5.0,
+    ..LEAF_DRIFTS
 };
 
 /// Sand dunes (the Desert Dunes biome): dry grass in sparse, scattered
@@ -522,9 +702,11 @@ pub const DUNE_SCRUB: RulePreset = RulePreset {
     name: "Dune Scrub",
     models: "assets/plants/DuneScrub.glb",
     // Scattered loosely in patches, so the ridges have the target's
-    // rhythm: at 0.12 the round 6 shots showed only a few specks.
+    // rhythm: at 0.12 the round 6 shots showed only a few specks, and
+    // at 0.3 the round 8 crest view a dozen; bigger too.
     spacing: 12.0,
-    density: 0.3,
+    density: 0.8,
+    scale: (1.0, 1.8),
     clumping: 0.45,
     clump_size: 60.0,
     seed: 191.0,
@@ -536,7 +718,9 @@ pub const DESERT_STONES: RulePreset = RulePreset {
              assets/debris/DesertStone.glb",
     spacing: 4.0,
     density: 0.3,
-    clumping: 0.6,
+    // A few here and there, not in a few heaps (the round 9 close view
+    // had none).
+    clumping: 0.2,
     seed: 157.0,
     sink: 0.03,
     ..FOREST_DEBRIS
@@ -548,7 +732,9 @@ pub const DESERT_LITTER: RulePreset = RulePreset {
     models: "assets/debris/DesertPebble.glb; assets/debris/DesertPebble2.glb; \
              assets/debris/DesertPebble3.glb",
     spacing: 1.0,
-    density: 20.0,
+    // Half what it was, leaving room in the terrain's foliage for more
+    // scrub (pebbles were 16,000 of the dunes' 25,600).
+    density: 10.0,
     clumping: 0.0,
     scale: (0.3, 0.6),
     seed: 179.0,
@@ -579,6 +765,8 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
     floats: false,
     shore: 0.0,
     gather: 0.0,
+    avoid_rule: "",
+    gather_rule: "",
 };
 
 /// The single rules the Add menu offers.
@@ -611,28 +799,34 @@ pub const DECIDUOUS_FLOOR_SET: [RulePreset; 7] = [
 /// A taiga, trees to floor: conifers, then young spruces, bilberry, moss,
 /// ferns, cones, bark chips, fallen sticks, and last the needle carpet
 /// (last, so nothing keeps clear of it).
-pub const TAIGA_FLOOR_SET: [RulePreset; 10] = [
-    CONIFERS,
+pub const TAIGA_FLOOR_SET: [RulePreset; 13] = [
+    TAIGA_TREES,
     SPRUCE_SAPLINGS,
     BILBERRY,
     TAIGA_MOSS,
+    MOSS_STONES,
     TAIGA_FERNS,
     PINE_CONES,
     BARK_CHIPS,
     TAIGA_STICKS,
+    TAIGA_BRANCHES,
     TAIGA_LOGS,
+    TRUNK_MOSS,
     NEEDLE_CARPET,
 ];
 
-/// A swamp: a few trees, then cattails, sedges, duckweed, moss and
-/// fallen wood.
-pub const SWAMP_SET: [RulePreset; 6] = [
+/// A swamp: a few trees, then cattails, sedges, duckweed, moss, fallen
+/// wood, a few stumps and small sunken logs, and old leaves on the banks.
+pub const SWAMP_SET: [RulePreset; 9] = [
     SWAMP_TREES,
     CATTAILS,
     SEDGES,
     DUCKWEED,
     MOSS_PATCHES,
     SWAMP_DEBRIS,
+    SWAMP_STUMPS,
+    SWAMP_LOGS,
+    SWAMP_LEAVES,
 ];
 
 /// Sand dunes: tufts of dry grass and stones, with pebbles at their feet,
@@ -991,6 +1185,60 @@ fn rule_settings(
             .response
             .on_hover_text(tr("Only where this material layer covers the ground"));
         ui.end_row();
+        // The rules above it, which its Keep clear and Gather round can
+        // name one of (`AvoidRule`, `GatherRule`).
+        let above: Vec<String> = scatter_rules(world, terrain)
+            .into_iter()
+            .take_while(|&other| other != rule)
+            .filter_map(|other| world.get(other).map(|i| i.name().to_owned()))
+            .collect();
+        for (property, label, salt, tip) in [
+            (
+                "AvoidRule",
+                tr("Keeps clear of"),
+                "scatter avoid rule",
+                tr(
+                    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss",
+                ),
+            ),
+            (
+                "GatherRule",
+                tr("Gathers round"),
+                "scatter gather rule",
+                tr(
+                    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss",
+                ),
+            ),
+        ] {
+            field(ui, label);
+            let current = instance
+                .property(property)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            egui::ComboBox::from_id_salt((salt, rule))
+                .selected_text(if current.is_empty() {
+                    tr("Every rule above")
+                } else {
+                    current.as_str()
+                })
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(current.is_empty(), tr("Every rule above"))
+                        .clicked()
+                    {
+                        set(property, Value::String(String::new()));
+                    }
+                    for name in &above {
+                        if ui.selectable_label(*name == current, name).clicked() {
+                            set(property, Value::String(name.clone()));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tip);
+            ui.end_row();
+        }
         field(ui, tr("Seed"));
         ui.horizontal(|ui| {
             let mut seed = number("Seed", 1.0);

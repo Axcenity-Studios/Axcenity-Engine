@@ -380,7 +380,7 @@ pub struct PlayCamera {
     /// The Camera Instance it looks through, whose lens draws the view
     /// (`scene::look_through_camera`).
     pub through: Option<InstanceId>,
-    /// The game's or the sequence's time, which that Camera's Shake is
+    /// The game's or the sequence's time, which that Camera's ShakeStyle is
     /// drawn at.
     pub shake_at: Option<f64>,
 }
@@ -1363,6 +1363,12 @@ impl Viewport {
     /// drawn at, if its mesh has levels and it was drawn lately.
     pub fn lod_level_of(&self, id: u64) -> Option<usize> {
         self.target.as_ref()?.renderer.lod_level_of(id)
+    }
+
+    /// The exposure auto exposure has settled on in the Scene View now, as
+    /// a multiplier; `None` before it has drawn or with auto exposure off.
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.target.as_ref()?.renderer.auto_exposure_now()
     }
 
     /// The editing camera, as the renderer takes it: with the lens of the

@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "terrain"
+title = "Wind ripples on sand and snow"
+details = "Terrain layers can draw natural wind ripples: shallow, irregular crests that fork and break up, follow the wind and the slope, leave steep and sheltered faces smooth, and fade out smoothly in the distance. Turn them up with the Wind ripples slider in the Terrain Studio. Desert Dunes, Sand and Snow layers now come with them, and the desert sand no longer has the deep, even ripples baked into its texture."
+features = ["terrain.studio"]

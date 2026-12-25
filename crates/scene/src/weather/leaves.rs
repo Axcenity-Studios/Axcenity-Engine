@@ -277,7 +277,27 @@ impl FallingLeaves {
             leaf.rise = (leaf.rise - HOP_FADES * seconds).max(0.0);
             let velocity = wind_at(leaf.position) * CATCHES_WIND + across
                 - Vec3::Y * (leaf.sink * (0.8 + 0.4 * swing.abs()) - leaf.rise);
-            leaf.position += velocity * seconds;
+            let to = leaf.position + velocity * seconds;
+            // A wall or a roof's edge ahead, higher than the leaf: it
+            // doesn't blow through into the house (or snap up onto its
+            // roof) but drops down along it, as leaves gather at a wall's
+            // foot; only drops it can't reach over keep it out (a slope
+            // or a kerb it lands on).
+            let blocked = match (
+                grid.ground_at(leaf.position.x, leaf.position.z),
+                grid.ground_at(to.x, to.z),
+            ) {
+                // Not where it's already under a roof (that one is let out).
+                (Some(here), Some(ahead)) => {
+                    here <= leaf.position.y && ahead > to.y.max(here) + STEP
+                }
+                _ => false,
+            };
+            leaf.position = if blocked {
+                Vec3::new(leaf.position.x, to.y, leaf.position.z)
+            } else {
+                to
+            };
             leaf.spin += leaf.spin_rate * seconds;
             if let Some(ground) = grid.ground_at(leaf.position.x, leaf.position.z)
                 && leaf.position.y <= ground + 0.03
@@ -690,6 +710,57 @@ mod tests {
             );
         }
         assert!((still.leaves[0].position.x + 20.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn falling_leaves_stop_at_a_wall_and_never_come_in_under_its_roof() {
+        // A house from x = 0 on, its roof 4 units up, open ground at 0
+        // west of it, the wind blowing toward it (Paul's Overgrown Street
+        // room, 2026-12-25: leaves hung in the air inside).
+        let mut grid = grove();
+        let size = super::super::FIELD_SIZE;
+        for cell in 0..size * size {
+            if (cell % size) as f32 - 32.0 >= 0.0 {
+                grid.roof_y[cell] = 4.0;
+            }
+        }
+        let mut random = Random::default();
+        let mut leaves = FallingLeaves {
+            leaves: (0..20)
+                .map(|i| {
+                    let at = Vec3::new(-3.0 + 0.1 * i as f32, 3.0, 0.5 + 0.2 * i as f32);
+                    new_leaf(at, &LeafFall::default(), &mut random)
+                })
+                .collect(),
+            ..FallingLeaves::default()
+        };
+        let calm = LeafFall::default();
+        for _ in 0..100 {
+            leaves.update(
+                0.05,
+                &calm,
+                (Vec3::new(5.0, 0.0, 0.0), None),
+                Vec3::Y,
+                Some(&grid),
+                &mut random,
+            );
+            assert!(
+                leaves
+                    .leaves
+                    .iter()
+                    .all(|leaf| leaf.position.x < 0.0 || leaf.position.y > 4.0),
+                "none blows in through the wall"
+            );
+        }
+        let lying: Vec<&Leaf> = leaves.leaves.iter().filter(|l| l.lying.is_some()).collect();
+        assert_eq!(lying.len(), 20, "all are down");
+        assert!(
+            lying
+                .iter()
+                .all(|leaf| leaf.position.x > -1.0 && (leaf.position.y - 0.03).abs() < 1e-4),
+            "they gather at the wall's foot, on the ground, not up on the roof: {:?}",
+            lying.iter().map(|l| l.position).collect::<Vec<_>>()
+        );
     }
 
     #[test]

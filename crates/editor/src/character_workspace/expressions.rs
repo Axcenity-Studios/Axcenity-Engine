@@ -21,7 +21,7 @@ use axcenity_locale::{tr, tr_key};
 use std::collections::BTreeMap;
 
 use axcenity_core::face::face_control;
-use axcenity_core::{ClassName, InstanceId, Value};
+use axcenity_core::{ClassName, InstanceId};
 use axcenity_gameplay::description as applier;
 use axcenity_render::glam::Vec3;
 
@@ -343,9 +343,6 @@ pub struct FaceView {
 const FACE_DISTANCE: f32 = 2.0;
 const FACE_ABOVE_HEAD_BONE: f32 = 0.06;
 
-/// The face's idle motion when it's asked for (FaceControls' default).
-const IDLE_MOTION: f64 = 0.5;
-
 impl CharacterWorkspace {
     /// The value the preview's face holds control `name` at: what the
     /// page set it to, or else what the expression shown gives it.
@@ -529,6 +526,7 @@ impl CharacterWorkspace {
         let wanted = self.expression.is_some()
             || !self.face_controls.is_empty()
             || self.face_view.is_some()
+            || self.life() != super::life::Life::Still
             || self.speech.active;
         let existing = self.preview_face_controls();
         if !wanted {
@@ -554,18 +552,9 @@ impl CharacterWorkspace {
                 face
             }
         };
-        // The face preview holds the face still unless asked; elsewhere on
-        // the page the face is alive (the FaceControls' defaults).
-        let (blink, idle) = match &self.face_view {
-            Some(view) => (view.blink, if view.idle { IDLE_MOTION } else { 0.0 }),
-            None => (true, IDLE_MOTION),
-        };
-        let _ = self
-            .world
-            .set_property(face, "BlinkEnabled", Value::Bool(blink));
-        let _ = self
-            .world
-            .set_property(face, "IdleMotion", Value::Number(idle));
+        // How alive it is: the face preview holds the face still unless
+        // asked; elsewhere, the studio's life (`life.rs`).
+        self.set_life_on(face);
         let overrides: BTreeMap<usize, f64> = self
             .face_controls
             .iter()
@@ -574,9 +563,14 @@ impl CharacterWorkspace {
         let expression = self.expression.clone();
         if let Some(state) = self.world.face_mut(face) {
             state.overrides = overrides;
-            let playing = state.expressions.first().map(|play| play.name.clone());
+            // (The life's own reactions are under the page's: priority -1.)
+            let playing = state
+                .expressions
+                .iter()
+                .find(|play| play.priority >= 0)
+                .map(|play| play.name.clone());
             if restart || playing != expression {
-                state.expressions.clear();
+                state.expressions.retain(|play| play.priority < 0);
                 if let Some(name) = expression {
                     let order = state.next_order;
                     state.next_order += 1;

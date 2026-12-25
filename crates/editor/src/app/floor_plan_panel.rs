@@ -537,6 +537,8 @@ impl EditorApp {
                         });
                             // Shaped tops: arches, circles and free shapes.
                             self.opening_top_row(ui, chosen);
+                            // Architectural materials: the doors' leaves.
+                            self.door_material_row(ui, chosen);
                         },
                     );
                 } else if let Some(kind) = input.tool.opening() {
@@ -730,6 +732,8 @@ impl EditorApp {
                     });
                 }
                 options(ui, "Wall finishes", |ui| self.wall_finish_row(ui, plan));
+                // Architectural materials: the plan's trims.
+                options(ui, "Trim", |ui| self.trim_material_row(ui, plan));
                 options(ui, "Your styles", |ui| {
                     let row = Row {
                         presets: &self.plan_presets,
