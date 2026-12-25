@@ -1,0 +1,356 @@
+//! The shared movement record (`Controllers::movement`) and what combat
+//! asks of a character (`set_request`, `interrupt`), from
+//! `axcenity_core::locomotion`.
+
+use axcenity_core::locomotion::{Interrupt, MoveKind, MoveRequest, Warp};
+
+use super::*;
+
+fn kind(controllers: &Controllers, controller: InstanceId) -> Option<MoveKind> {
+    controllers.movement(controller).map(|frame| frame.kind)
+}
+
+fn running() -> MoveInput {
+    MoveInput {
+        run: true,
+        ..forward()
+    }
+}
+
+#[test]
+fn the_record_reads_idle_walk_run_jump_fall_and_land() {
+    let (mut world, controller, _) = standing();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Idle));
+    run(&mut world, &mut controllers, forward(), 5);
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Walk));
+    let frame = controllers.movement(controller).unwrap();
+    assert!(frame.grounded);
+    assert!(
+        (frame.velocity.x.hypot(frame.velocity.z) - 16.0).abs() < 0.5,
+        "{frame:?}"
+    );
+    run(&mut world, &mut controllers, running(), 5);
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Run));
+    let jump = MoveInput {
+        jump: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, jump, 1);
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Jump));
+    let mut seen = Vec::new();
+    for _ in 0..90 {
+        run(&mut world, &mut controllers, MoveInput::default(), 1);
+        let now = kind(&controllers, controller).unwrap();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            MoveKind::Jump,
+            MoveKind::Fall,
+            MoveKind::Land,
+            MoveKind::Idle
+        ]
+    );
+}
+
+#[test]
+fn a_crouch_reads_crouch_and_crouch_walk_and_time_counts_up() {
+    let (mut world, controller, _) = standing();
+    let mut controllers = Controllers::default();
+    let down = MoveInput {
+        crouch: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, down, 10);
+    let frame = controllers.movement(controller).unwrap();
+    assert_eq!(frame.kind, MoveKind::Crouch);
+    assert!(frame.time > 0.1, "{frame:?}");
+    run(
+        &mut world,
+        &mut controllers,
+        MoveInput {
+            crouch: true,
+            ..forward()
+        },
+        3,
+    );
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::CrouchWalk));
+}
+
+#[test]
+fn a_vault_and_a_mantle_carry_their_ledge_and_phase_the_whole_way() {
+    // A thin wall: a vault, with a far side to land on.
+    let (mut world, controller, _) = standing();
+    set(&mut world, controller, "MantleHeight", 2.5);
+    let wall = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(20.0, 1.8, 0.3),
+        Vector3::new(0.0, 0.9, -3.15),
+    );
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    let mut phases = Vec::new();
+    let mut ledges = Vec::new();
+    for _ in 0..90 {
+        run(&mut world, &mut controllers, forward(), 1);
+        let frame = controllers.movement(controller).unwrap();
+        if frame.kind == MoveKind::Vault {
+            phases.push(frame.phase.unwrap());
+            ledges.push(frame.ledge.unwrap());
+        }
+    }
+    assert!(phases.len() > 3, "{phases:?}");
+    assert!(
+        phases.windows(2).all(|pair| pair[1] >= pair[0]),
+        "{phases:?}"
+    );
+    let first = ledges[0];
+    assert!(
+        ledges.iter().all(|ledge| *ledge == first),
+        "the ledge is kept"
+    );
+    assert_eq!(first.part, wall);
+    assert!((first.top - 1.8).abs() < 1e-3);
+    assert!((first.edge.z + 3.0).abs() < 0.05, "{first:?}");
+    assert!((first.normal.z - 1.0).abs() < 1e-3, "{first:?}");
+    assert!((first.along.x.abs() - 1.0).abs() < 1e-3, "{first:?}");
+    let depth = first.depth.expect("thin");
+    assert!((depth - 0.3).abs() < 0.1, "{depth}");
+    assert!(
+        first
+            .land
+            .is_some_and(|land| land.y.abs() < 1e-3 && land.z < -3.3)
+    );
+
+    // A deep box: a mantle, no depth.
+    let (mut world, controller, _) = standing();
+    set(&mut world, controller, "MantleHeight", 2.5);
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(20.0, 2.0, 20.0),
+        Vector3::new(0.0, 1.0, -13.0),
+    );
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    let mut mantle = None;
+    for _ in 0..60 {
+        run(&mut world, &mut controllers, forward(), 1);
+        let frame = controllers.movement(controller).unwrap();
+        if frame.kind == MoveKind::Mantle {
+            mantle = Some(frame);
+        }
+    }
+    let mantle = mantle.expect("mantled");
+    let ledge = mantle.ledge.unwrap();
+    assert!(ledge.depth.is_none() && ledge.land.is_none(), "{mantle:?}");
+    assert!((ledge.height - 2.0).abs() < 0.05, "{ledge:?}");
+}
+
+#[test]
+fn a_hang_then_a_pull_up_reads_hang_shimmy_and_climb_up() {
+    let (mut world, controller, body) = standing();
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(10.0, 6.0, 10.0),
+        Vector3::new(0.0, 3.0, -6.2),
+    );
+    world
+        .set_property(controller, "LedgeGrab", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(
+            body,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 5.6, 0.0)),
+        )
+        .unwrap();
+    let mut controllers = Controllers::default();
+    for _ in 0..60 {
+        run(&mut world, &mut controllers, forward(), 1);
+        if kind(&controllers, controller) == Some(MoveKind::Hang) {
+            break;
+        }
+    }
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Hang));
+    run(&mut world, &mut controllers, MoveInput::default(), 20);
+    let ledge = controllers.movement(controller).unwrap().ledge.unwrap();
+    assert!((ledge.top - 6.0).abs() < 1e-3);
+    run(
+        &mut world,
+        &mut controllers,
+        MoveInput {
+            left: true,
+            ..MoveInput::default()
+        },
+        3,
+    );
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Shimmy));
+    let jump = MoveInput {
+        jump: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, jump, 1);
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::ClimbUp));
+    let mut last = 0.0;
+    while kind(&controllers, controller) == Some(MoveKind::ClimbUp) {
+        let phase = controllers.movement(controller).unwrap().phase.unwrap();
+        assert!(phase >= last);
+        last = phase;
+        run(&mut world, &mut controllers, forward(), 1);
+    }
+    assert!(last > 0.9, "{last}");
+}
+
+#[test]
+fn a_speed_scale_and_a_turn_limit_hold_the_character_back_until_cleared() {
+    let (mut world, controller, body) = standing();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    controllers.set_request(
+        controller,
+        MoveRequest {
+            speed_scale: 0.25,
+            ..MoveRequest::default()
+        },
+    );
+    let start = pos(&world, body).z;
+    run(&mut world, &mut controllers, forward(), 60);
+    let went = start - pos(&world, body).z;
+    assert!((went - 4.0).abs() < 0.2, "{went}");
+    controllers.clear_request(controller);
+    let start = pos(&world, body).z;
+    run(&mut world, &mut controllers, forward(), 60);
+    assert!((start - pos(&world, body).z - 16.0).abs() < 0.2);
+    // A turn held to 90 degrees a second turns a quarter in a second.
+    controllers.set_request(
+        controller,
+        MoveRequest {
+            turn_limit: Some(90.0),
+            ..MoveRequest::default()
+        },
+    );
+    let before = orientation(&world, body).y;
+    run(&mut world, &mut controllers, back(), 30);
+    let turned = (orientation(&world, body).y - before).abs();
+    assert!(turned <= 45.0 + 1.0, "{turned}");
+    assert!(turned > 30.0, "{turned}");
+}
+
+#[test]
+fn a_warp_lunges_to_its_point_and_stops_at_a_wall() {
+    let (mut world, controller, body) = standing();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    let lunge = |to: Vector3, face: Option<Vector3>| MoveRequest {
+        warp: Some(Warp {
+            to,
+            seconds: 0.25,
+            max_distance: 6.0,
+            face,
+        }),
+        ..MoveRequest::default()
+    };
+    controllers.set_request(
+        controller,
+        lunge(
+            Vector3::new(3.0, 0.0, 0.0),
+            Some(Vector3::new(10.0, 1.0, 0.0)),
+        ),
+    );
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    let at = pos(&world, body);
+    assert!((at.x - 3.0).abs() < 0.1 && at.z.abs() < 0.1, "{at:?}");
+    assert!(
+        controllers.request(controller).unwrap().warp.is_none(),
+        "used up"
+    );
+    // It faces the point (+X is -90 degrees round Y).
+    assert!(
+        (orientation(&world, body).y + 90.0).abs() < 5.0,
+        "{:?}",
+        orientation(&world, body)
+    );
+    // Never further than max_distance, and a wall stops it.
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(1.0, 6.0, 20.0),
+        Vector3::new(6.5, 3.0, 0.0),
+    );
+    controllers.set_request(controller, lunge(Vector3::new(30.0, 0.0, 0.0), None));
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    let x = pos(&world, body).x;
+    assert!(x < 6.0 - 1.0 + 1e-3 && x > 4.5, "{x}");
+}
+
+#[test]
+fn an_interrupt_drops_a_hang_ignores_input_pushes_back_and_ends() {
+    let (mut world, controller, body) = standing();
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(10.0, 6.0, 10.0),
+        Vector3::new(0.0, 3.0, -6.2),
+    );
+    world
+        .set_property(controller, "LedgeGrab", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(
+            body,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 5.6, 0.0)),
+        )
+        .unwrap();
+    let mut controllers = Controllers::default();
+    for _ in 0..60 {
+        run(&mut world, &mut controllers, forward(), 1);
+        if controllers.hold(controller).is_some() {
+            break;
+        }
+    }
+    assert!(controllers.hold(controller).is_some());
+    controllers.interrupt(
+        controller,
+        Interrupt {
+            kind: MoveKind::Down,
+            seconds: 1.0,
+            push: Vector3::new(0.0, 0.0, 10.0),
+        },
+    );
+    run(&mut world, &mut controllers, forward(), 1);
+    assert!(controllers.hold(controller).is_none());
+    let frame = controllers.movement(controller).unwrap();
+    assert_eq!(frame.kind, MoveKind::Down);
+    assert!(frame.phase.unwrap() < 0.1);
+    let z = pos(&world, body).z;
+    // Forward is ignored, the push takes it away from the wall.
+    run(&mut world, &mut controllers, forward(), 40);
+    assert!(pos(&world, body).z > z + 1.0, "{:?}", pos(&world, body));
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Down));
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    assert_ne!(kind(&controllers, controller), Some(MoveKind::Down));
+    // Its own input works again.
+    let z = pos(&world, body).z;
+    run(&mut world, &mut controllers, back(), 30);
+    assert!(pos(&world, body).z > z + 4.0);
+    // Any other kind asked for is a stagger.
+    controllers.interrupt(
+        controller,
+        Interrupt {
+            kind: MoveKind::Run,
+            seconds: 0.5,
+            push: Vector3::new(0.0, 0.0, 0.0),
+        },
+    );
+    run(&mut world, &mut controllers, forward(), 1);
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Stagger));
+}

@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use axcenity_anim::Poses;
 use axcenity_assets::Assets;
 use axcenity_core::input::{InputMap, InputState};
+use axcenity_core::locomotion::{Interrupt, MoveFrame, MoveRequest};
 use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_physics::{CastShape, GRAVITY, QueryParams, RayHit, gravity, raycast, shapecast};
@@ -34,6 +35,7 @@ mod collide;
 mod feel;
 mod find;
 mod look;
+mod moves;
 mod predict;
 mod push;
 pub mod rig;
@@ -503,6 +505,9 @@ pub struct Controllers {
     /// The loose parts this frame's step pushed and how their velocity
     /// changed (AP2a, [`Controllers::take_pushes`]).
     pushes: Vec<(InstanceId, Vector3)>,
+    /// Each character's movement record, and what combat and scripts ask
+    /// of it (`moves.rs`, `axcenity_core::locomotion`).
+    asks: moves::Asks,
 }
 
 impl Controllers {
@@ -608,6 +613,7 @@ impl Controllers {
         self.facing.retain(|id, _| world.get(*id).is_some());
         self.headings.retain(|id, _| world.get(*id).is_some());
         self.footings.retain(|id, _| world.get(*id).is_some());
+        self.asks.retain(world);
         self.intents.clear();
         self.pushes.clear();
         let active = self.active_of(world);
@@ -622,7 +628,7 @@ impl Controllers {
                 && !self.moved_elsewhere(world, id)
                 && self.wants_to_move(world, id)
             {
-                self.move_character(world, assets, id, None, MoveInput::default(), dt);
+                self.move_and_record(world, assets, id, None, MoveInput::default(), dt);
             }
         }
         let Some(id) = active else {
@@ -643,7 +649,7 @@ impl Controllers {
         // Zoomed all the way in, a third-person camera is at the eyes.
         let eye = Eye::seen(world, id).unwrap_or(kind);
         let view = Some((orbit.yaw, eye));
-        self.move_character(world, assets, id, view, input, dt);
+        self.move_and_record(world, assets, id, view, input, dt);
         self.keep_camera_out_of_walls(world, assets, id, eye, orbit, dt);
         self.view(world)
     }
@@ -740,11 +746,18 @@ impl Controllers {
             self.falls.remove(&id);
             return;
         }
+        // A hit has taken control (an `Interrupt`): move input and jumps
+        // are ignored until it ends.
+        let interrupted = self.asks.interrupts.get(&id).copied();
+        let input = match interrupted {
+            Some(_) => MoveInput::default(),
+            None => input,
+        };
         // Taken first, so a request made in the air is used up, not kept
         // for landing. A controller without input that's moving for the
         // first time settles first, and keeps the request for its next step.
         let settling = view.is_none() && !self.falls.contains_key(&id);
-        let scripted = !settling && take_jump(world, id);
+        let scripted = !settling && take_jump(world, id) && interrupted.is_none();
         let jump = scripted || input.jump;
         let crouch = wants_crouch(world, id) || input.crouch;
         // What it was driven with, scripts' jump and crouch included.
@@ -787,6 +800,11 @@ impl Controllers {
         if water.is_none() && self.crouches.contains_key(&id) {
             speed *= crouch_speed_scale(world, id);
         }
+        // Combat or a script asked it to go slower (a `MoveRequest`).
+        let request = self.asks.requests.get(&id).copied();
+        if let Some(request) = &request {
+            speed *= moves::speed_scale(request);
+        }
         // Wading through deep snow, it goes slower (`SnowSlowdown`).
         if water.is_none() && self.falls.get(&id).is_some_and(|fall| fall.grounded) {
             speed *= snow::speed_scale(world, assets, id, &body);
@@ -812,6 +830,26 @@ impl Controllers {
                 .and_then(|footing| feel::friction(world, footing.part));
             let [vx, vz] = feel.walk(was.run, [dx / dt, dz / dt], was.grounded, grip, dt);
             (dx, dz) = (vx * dt, vz * dt);
+        }
+        // A lunge (a request's `Warp`) goes where it points instead, and
+        // turns toward its `face`.
+        if let Some(warp) = request.and_then(|request| request.warp) {
+            let (step, left) = moves::warp_step(warp, &body, dt);
+            (dx, dz) = step;
+            if let Some(request) = self.asks.requests.get_mut(&id) {
+                request.warp = left;
+            }
+            if let Some(face) = warp
+                .face
+                .and_then(|point| moves::facing_toward(&body, point))
+            {
+                self.headings.insert(id, face);
+            }
+        }
+        // Knocked back by the hit that interrupted it: the push fades.
+        if let Some(running) = &interrupted {
+            let (px, pz) = running.pushed(dt);
+            (dx, dz) = (dx + px, dz + pz);
         }
         let rotates = flag(world, id, "AutoRotate");
         // On a ladder or a wall it faces that (`climb`), not where it goes.
@@ -875,6 +913,18 @@ impl Controllers {
             return;
         }
         let fall = self.falls.entry(id).or_default();
+        if let Some(running) = &interrupted {
+            // Whatever it held, slid down or vaulted is dropped as the hit
+            // lands, and an upward push lifts it off the ground.
+            fall.climb = None;
+            fall.slide = None;
+            fall.kick = [0.0, 0.0];
+            if running.elapsed == 0.0 && running.interrupt.push.y > 0.0 {
+                fall.velocity = running.interrupt.push.y;
+                fall.grounded = false;
+                fall.airborne = true;
+            }
+        }
         if let Some((water, stroke)) = water {
             let rise = f32::from(u8::from(jump)) - f32::from(u8::from(crouch));
             swim::swim(
@@ -913,7 +963,10 @@ impl Controllers {
         };
         let was_climbing = fall.climb.is_some();
         let grip = climb::Grip::read(world, id);
-        if let Some(face) = climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt) {
+        if interrupted.is_none()
+            && let Some(face) =
+                climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt)
+        {
             self.footings.remove(&id);
             if rotates && !matches!(view, Some((_, Eye::Eyes))) {
                 self.headings.insert(id, face);
@@ -1024,6 +1077,93 @@ impl Controllers {
         };
     }
 
+    /// [`move_character`](Self::move_character), then the character's
+    /// movement record ([`Self::movement`]) from what it did.
+    fn move_and_record(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        id: InstanceId,
+        view: Option<(f32, Eye)>,
+        input: MoveInput,
+        dt: f32,
+    ) {
+        let before = Body::read(world, id).map(|body| (body.pivot_x, body.feet_y, body.pivot_z));
+        let landings = self.landings.len();
+        self.move_character(world, assets, id, view, input, dt);
+        let Some(body) = Body::read(world, id) else {
+            self.asks.tracked.remove(&id);
+            return;
+        };
+        let velocity = match before {
+            Some((x, y, z)) if dt > 0.0 => Vector3::new(
+                (body.pivot_x - x) / dt,
+                (body.feet_y - y) / dt,
+                (body.pivot_z - z) / dt,
+            ),
+            _ => Vector3::new(0.0, 0.0, 0.0),
+        };
+        let interrupt = self.asks.interrupts.get(&id).copied();
+        let seen = moves::Seen {
+            fall: self.falls.get(&id),
+            crouched: self.crouches.contains_key(&id),
+            seated: self.seated.contains_key(&id),
+            custom: movement(world, id) == Some(Mode::Custom),
+            down: ragdolled(world, id) || flag(world, id, "PlatformStand"),
+            interrupt: interrupt.as_ref(),
+            landed: self.landings[landings..]
+                .iter()
+                .any(|(landed, _)| *landed == id),
+            feet_before: before.map_or(body.feet_y, |(_, y, _)| y),
+            walk: number(world, id, "WalkSpeed").unwrap_or(0.0),
+            run: number(world, id, "RunSpeed").unwrap_or(0.0),
+        };
+        let last = self.asks.tracked.get(&id).copied().unwrap_or_default();
+        let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {
+            moves::find_ledge(world, assets, &body, hold)
+        });
+        self.asks.tracked.insert(id, tracked);
+        if let Some(running) = self.asks.interrupts.get_mut(&id) {
+            running.elapsed += dt;
+            if running.elapsed >= running.interrupt.seconds {
+                self.asks.interrupts.remove(&id);
+            }
+        }
+    }
+
+    /// What the character controller `id` drives did at its last step
+    /// (`axcenity_core::locomotion`): the kind of move, how far into it,
+    /// and what its hands hold. `None` before it was first stepped.
+    pub fn movement(&self, id: InstanceId) -> Option<MoveFrame> {
+        self.asks.tracked.get(&id).map(|tracked| tracked.frame)
+    }
+
+    /// Asks the character controller `id` drives to move differently
+    /// (slower, a limited turn, a lunge) until [`Self::clear_request`].
+    /// A new request replaces the last.
+    pub fn set_request(&mut self, id: InstanceId, request: MoveRequest) {
+        self.asks.requests.insert(id, request);
+    }
+
+    pub fn clear_request(&mut self, id: InstanceId) {
+        self.asks.requests.remove(&id);
+    }
+
+    /// What's asked of the character controller `id` drives, if anything.
+    pub fn request(&self, id: InstanceId) -> Option<MoveRequest> {
+        self.asks.requests.get(&id).copied()
+    }
+
+    /// A hit takes control of the character controller `id` drives for
+    /// `interrupt.seconds`: it lets go of whatever it holds, ignores move
+    /// input, is knocked back by `interrupt.push`, and its movement reads
+    /// `Stagger` or `Down` until it ends. A new one replaces one running.
+    pub fn interrupt(&mut self, id: InstanceId, interrupt: Interrupt) {
+        self.asks
+            .interrupts
+            .insert(id, moves::Running::new(interrupt));
+    }
+
     /// The loose parts the last [`step`](Self::step) pushed (AP2a,
     /// `PushForce`), each with how its `AssemblyLinearVelocity` changed.
     /// The step has already changed it; a multiplayer device sends these
@@ -1041,7 +1181,21 @@ impl Controllers {
         let Some(now) = self.facing_now(world, body, id) else {
             return face;
         };
-        let speed = number(world, id, "TurnSpeed").unwrap_or(DEFAULT_TURN_SPEED);
+        let mut speed = number(world, id, "TurnSpeed").unwrap_or(DEFAULT_TURN_SPEED);
+        // A request may hold the turn back (combat's wind-up).
+        if let Some(limit) = self
+            .asks
+            .requests
+            .get(&id)
+            .and_then(|request| request.turn_limit)
+            .filter(|limit| limit.is_finite() && *limit >= 0.0)
+        {
+            speed = if speed.is_finite() && speed > 0.0 {
+                speed.min(limit)
+            } else {
+                limit
+            };
+        }
         let left = wrap_angle(face - now);
         if !(speed.is_finite() && speed > 0.0) || left.abs() <= TURN_DONE {
             self.headings.remove(&id);
