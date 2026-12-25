@@ -7,6 +7,7 @@
 //! - [`brush`] sculpts and paints: raise, lower, smooth, flatten, sculpt,
 //!   noise, stamps, material paint and foliage, with undo records.
 //! - [`generate`] makes landscapes from settings and a seed, with presets.
+//! - [`grade`] shapes ground to a level pad or a ramp, with sloped sides.
 //! - [`convert`] turns a part into ground under its top.
 //! - [`erosion`] wears them down with water and with gravity.
 //! - [`materials`] lays layers down by height and slope, blended with paint.
@@ -23,6 +24,7 @@ pub mod convert;
 pub mod erosion;
 pub mod files;
 pub mod generate;
+pub mod grade;
 pub mod job;
 pub mod keep_out;
 pub mod materials;
