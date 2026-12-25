@@ -171,6 +171,21 @@ fn a_gable_roof_stands_still_over_the_short_ends() {
         gable_ends(&l_shape()),
         [false, true, false, false, true, false]
     );
+    // An L whose main wing's side runs only to the inside corner, shorter
+    // than the wing is wide: still a gable at that wing's end.
+    let stubby = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 11.0),
+        (5.0, 11.0),
+        (5.0, 6.0),
+        (0.0, 6.0),
+    ]
+    .map(|(x, z)| Vec2::new(x, z));
+    assert_eq!(
+        gable_ends(&stubby),
+        [false, false, true, false, false, true]
+    );
 }
 
 fn outline_of_square() -> Vec<Vec2> {
@@ -787,14 +802,16 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
                 .all(|p| (p.z + 1.5).abs() < 1e-3 || (p.z - 21.5).abs() < 1e-3),
             "{path:?}"
         );
-        // Eave to ridge to eave: down to the eaves' edge at both feet.
-        assert!(path.len() >= 3, "{path:?}");
-        let ends = [path[0], path[path.len() - 1]];
-        for end in ends {
+        // Eave to ridge to eave: down to the eaves' edge at both feet,
+        // each run on a hair level there (its foot cut level).
+        assert!(path.len() >= 5, "{path:?}");
+        let last = path.len() - 1;
+        for (end, level) in [(path[1], path[0]), (path[last - 1], path[last])] {
             assert!(
                 (end.x + 1.5).abs() < 1e-3 || (end.x - 21.5).abs() < 1e-3,
                 "{end}"
             );
+            assert!((level.y - end.y).abs() < 1e-5 && level.distance(end) < 0.01);
         }
         let high = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
         assert!((high - crest).abs() < 1e-3, "{high} {crest}");
@@ -821,13 +838,21 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
     }
     let hip = roof(&mut world, plan, "Hip");
     let flashing = swept_named(&world, plan, hip, "Flashing");
-    assert_eq!(flashing.len(), 1);
+    // One piece a wing, along one path.
+    assert_eq!(flashing.len(), 2);
+    assert_eq!(flashing[0].1, flashing[1].1);
     let path = &flashing[0].1;
-    // From the walls' inside corner (their outer faces meet at 10.5,
-    // 10.5) up and in.
+    // From where the eaves meet out past the walls' inside corner (11.5,
+    // 11.5: their outer faces meet at 10.5, 10.5, and the eaves reach 1
+    // past them), over that corner, up and in: the valley's whole length.
     let low = path.iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
     assert!(
-        (low.x - 10.5).abs() < 1e-2 && (low.z - 10.5).abs() < 1e-2,
+        (low.x - 11.5).abs() < 1e-2 && (low.z - 11.5).abs() < 1e-2,
+        "{path:?}"
+    );
+    assert!(
+        path.iter()
+            .any(|p| (p.x - 10.5).abs() < 1e-2 && (p.z - 10.5).abs() < 1e-2),
         "{path:?}"
     );
     world
@@ -901,8 +926,11 @@ fn gables_take_the_outside_walls_cladding() {
             .into_iter()
             .filter(|b| b.name == "Gable")
             .map(|b| match b.look {
+                // Over a finished wall a mesh, its texture lined up with
+                // the wall's.
                 crate::building::Look::Part { material, .. } => material,
-                other => panic!("a gable is a part: {other:?}"),
+                crate::building::Look::Swept(swept) => swept.material,
+                other => panic!("a gable is a part or a mesh: {other:?}"),
             })
             .collect()
     };
@@ -970,10 +998,12 @@ fn a_gable_takes_the_finish_of_the_wall_under_it() {
         let (x, z) = (block.center.x, block.center.z);
         let away = [z.abs(), (x - 20.0).abs(), (z - 20.0).abs(), x.abs()];
         let under = (0..4).min_by(|&a, &b| away[a].total_cmp(&away[b])).unwrap();
-        let crate::building::Look::Part { material, .. } = &block.look else {
-            panic!("a gable is a part: {:?}", block.look);
+        let material = match &block.look {
+            crate::building::Look::Part { material, .. } => *material,
+            crate::building::Look::Swept(swept) => swept.material,
+            other => panic!("a gable is a part or a mesh: {other:?}"),
         };
-        assert_eq!(*material, finishes[under].1, "{block:?}");
+        assert_eq!(material, finishes[under].1, "{}", block.name);
     }
 }
 
@@ -1010,7 +1040,10 @@ fn a_gables_inside_face_looks_like_the_room_under_it_not_the_siding() {
                     variant,
                     ..
                 } => (material, color, variant),
-                other => panic!("a gable is a part: {other:?}"),
+                crate::building::Look::Swept(swept) => {
+                    (swept.material, swept.color, swept.variant.clone())
+                }
+                other => panic!("a gable is a part or a mesh: {other:?}"),
             })
             .collect()
     };
@@ -1262,7 +1295,15 @@ fn a_drip_edge_in_the_roofs_colour_laps_over_the_fascia_into_the_gutter() {
     let crate::building::Look::Swept(swept) = &drip.look else {
         panic!("swept");
     };
-    assert_eq!(swept.color, made.color);
+    // As the flashing is: the roof's colour as dark as its covering
+    // draws it, so it doesn't read as a pale strip (`roof_trim.rs`).
+    assert!(swept.color.r < made.color.r && swept.color.r > made.color.r * 0.6);
+    let flashing = blocks
+        .iter()
+        .find(|b| b.name == "Flashing" || b.name == "ValleyFlashing");
+    if let Some(crate::building::Look::Swept(flashing)) = flashing.map(|b| &b.look) {
+        assert_eq!(flashing.color, swept.color);
+    }
     // Without a fascia, none.
     world
         .set_property(hip, "Fascia", Value::Bool(false))

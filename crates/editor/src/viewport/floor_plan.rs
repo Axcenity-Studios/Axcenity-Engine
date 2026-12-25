@@ -48,6 +48,7 @@ pub mod guides;
 use guides::{Guide, Guides, NO_GUIDES};
 // Shaped tops: an arch's handle.
 mod opening_shape;
+mod room_arrows;
 // Drawn roofs: the Roof tool.
 mod roof_draw;
 
@@ -72,11 +73,13 @@ const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
 const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
 const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
+const FENCE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 215, 150);
 const STRUCTURE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 150, 110);
 const SKYLIGHT_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 210, 255);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
-/// Guides: what a point lined up with (the Move tool's alignment pink).
-const GUIDE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 84, 196);
+/// Guides: what a point lined up with, in the one snap colour every
+/// tool's guides are drawn in (the Move tool's too).
+const GUIDE_COLOR: egui::Color32 = crate::theme::overlay::SNAP;
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
 /// The Floor Plan panel's tools.
@@ -92,6 +95,7 @@ pub enum PlanTool {
     Stairs,
     Ramp,
     Railing,
+    Fence,
     Column,
     Beam,
     Porch,
@@ -105,7 +109,7 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 16] = [
+    pub const ALL: [PlanTool; 17] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -115,6 +119,7 @@ impl PlanTool {
         PlanTool::Stairs,
         PlanTool::Ramp,
         PlanTool::Railing,
+        PlanTool::Fence,
         PlanTool::Column,
         PlanTool::Beam,
         PlanTool::Porch,
@@ -135,6 +140,7 @@ impl PlanTool {
             PlanTool::Stairs => "Stairs",
             PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
+            PlanTool::Fence => "Fence",
             PlanTool::Column => "Column",
             PlanTool::Beam => "Beam",
             PlanTool::Porch => "Porch",
@@ -170,6 +176,9 @@ impl PlanTool {
             }
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
+            }
+            PlanTool::Fence => {
+                "Click a fence's corners round the yard: it stands on the ground and follows it, with posts a bay apart. Enter, Escape or double-click stops. Type a length and press Enter to place the next corner that far towards the mouse. Shift: free angles. Its style, height and gate are in Properties."
             }
             PlanTool::Column => {
                 "Click to stand a column there, as high as the walls, for a porch or an open room. Square or round, its height and its base and cap are in Properties."
@@ -208,6 +217,7 @@ impl PlanTool {
             PlanTool::Stairs => icons::LADDER,
             PlanTool::Ramp => icons::TREND_UP,
             PlanTool::Railing => icons::COLUMNS,
+            PlanTool::Fence => icons::BARRICADE,
             PlanTool::Column => icons::CYLINDER,
             PlanTool::Beam => icons::ROWS,
             PlanTool::Porch => icons::HOUSE_SIMPLE,
@@ -246,6 +256,9 @@ pub enum PlanAction {
     },
     /// Put each wall end at its place on the plan (a drag: one step).
     SetEnds(Vec<(WallEnd, Vec2)>),
+    /// The same, for a selected room's wall pushed or pulled by its arrow
+    /// (one step a drag, "Move Room Wall").
+    MoveRoomWall(Vec<(WallEnd, Vec2)>),
     /// Move wall ends and other points (stairs, railings, beams, columns:
     /// as [`PlanAction::SetStairPoints`]) together, as one step called
     /// `label`: an angle or a length changed at a corner, with everything
@@ -342,6 +355,12 @@ pub enum PlanAction {
     SetStairPoints(Vec<((InstanceId, bool), Vec2)>),
     /// A railing from `start` to `end` on the plan, as one step.
     AddRailing {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
+    /// A fence from `start` to `end` on the plan, as one step.
+    AddFence {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
@@ -532,6 +551,17 @@ pub struct PlanInput {
     arrows: Vec<crate::gizmo::Shape>,
     arrow_hot: Option<crate::gizmo::Handle>,
     arrow_drag: Option<arrows::ArrowDrag>,
+    /// A selected room's wall arrows (see [`room_arrows`]) with their
+    /// shapes, the one under the mouse, and the one being dragged.
+    room_arrows: Vec<(room_arrows::RoomArrow, Vec<crate::gizmo::Shape>)>,
+    room_hot: Option<usize>,
+    room_drag: Option<room_arrows::RoomDrag>,
+    /// The room wall drag just let go, which a typed distance still
+    /// changes until the next press.
+    room_last: Option<room_arrows::RoomDrag>,
+    /// A distance was typed while the button was still down: the press
+    /// is the room wall's until it is let go.
+    room_held: bool,
     /// The Move tool's step the up arrow rounds to, if snapping is on.
     pub move_step: Option<f32>,
     /// The mouse moved while the button was down on the plan.
@@ -550,6 +580,11 @@ pub struct PlanInput {
     /// The kind of porch the Porch tool makes (its place in
     /// `app::porch_options::PorchKind::ALL`): a patio first.
     pub porch_kind: usize,
+    // Stair styles and undersides:
+    /// How the stairs the Stairs tool makes are built, and what's under
+    /// them.
+    pub stair_style: axcenity_procedural::floor_plan::StairStyle,
+    pub stair_underside: axcenity_procedural::floor_plan::Underside,
 }
 
 impl Default for PlanInput {
@@ -582,6 +617,11 @@ impl Default for PlanInput {
             arrows: Vec::new(),
             arrow_hot: None,
             arrow_drag: None,
+            room_arrows: Vec::new(),
+            room_hot: None,
+            room_drag: None,
+            room_last: None,
+            room_held: false,
             move_step: Some(1.0),
             drag_moved: false,
             typed: String::new(),
@@ -589,6 +629,8 @@ impl Default for PlanInput {
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
             porch_kind: 0,
+            stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
+            stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
         }
     }
 }
@@ -749,6 +791,11 @@ impl PlanInput {
         self.arrow_drag = None;
         self.arrows.clear();
         self.arrow_hot = None;
+        self.room_drag = None;
+        self.room_last = None;
+        self.room_held = false;
+        self.room_arrows.clear();
+        self.room_hot = None;
         self.typed.clear();
         self.roof_points.clear();
         self.corner.stop();
@@ -756,9 +803,12 @@ impl PlanInput {
 
     /// Whether the keyboard types a length now (a run of walls, railings
     /// or a ramp being drawn, or a corner's angle or a line's length
-    /// clicked): the editor's shortcuts leave it the keys.
+    /// clicked, or a room's wall moved): the editor's shortcuts leave it the keys.
     pub fn takes_keys(&self) -> bool {
-        self.run_takes_keys() || self.corner.typing.is_some()
+        self.run_takes_keys()
+            || self.corner.typing.is_some()
+            || self.room_drag.is_some()
+            || self.typing_room_wall()
     }
 
     /// Whether a run of walls, railings or a ramp is being drawn, which
@@ -767,8 +817,13 @@ impl PlanInput {
         self.chain.is_some()
             && matches!(
                 self.tool,
-                PlanTool::Wall | PlanTool::Railing | PlanTool::Ramp
+                PlanTool::Wall | PlanTool::Railing | PlanTool::Fence | PlanTool::Ramp
             )
+    }
+
+    /// A distance is being typed for the room wall just moved.
+    fn typing_room_wall(&self) -> bool {
+        self.room_last.is_some() && !self.typed.is_empty()
     }
 
     /// Starts a run of walls or railings in `plan` from `at`, as a click
@@ -1183,6 +1238,23 @@ impl PlanInput {
         // While a run is drawn, typing is a length; Enter places the next
         // corner that far towards the mouse, Escape forgets it.
         // Only what a length takes: the camera keys stay the camera's.
+        // While a room's wall is dragged, or right after, typing is how far
+        // it moves; Enter moves it that far, Escape forgets the typing.
+        if self.room_drag.is_some() || self.room_last.is_some() {
+            typed_line::take_typing(ui, &mut self.typed);
+            if !self.typed.is_empty() {
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                {
+                    self.typed.clear();
+                    return (None, true);
+                }
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+                {
+                    let typed = std::mem::take(&mut self.typed);
+                    return (self.type_room_wall(&typed), true);
+                }
+            }
+        }
         let mut typed_length = None;
         if self.run_takes_keys() {
             typed_line::take_typing(ui, &mut self.typed);
@@ -1201,8 +1273,14 @@ impl PlanInput {
                     }
                 }
             }
-        } else {
+        } else if self.room_drag.is_none() && self.room_last.is_none() {
             self.typed.clear();
+        }
+        // Escape puts a room's wall being dragged back where it was.
+        if self.room_drag.is_some()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            return (self.cancel_room_drag(), true);
         }
         // Enter finishes a roof's outline, Escape forgets it.
         if let Some(done) = roof_draw::keys(self, ui, plan_id) {
@@ -1216,6 +1294,17 @@ impl PlanInput {
             })
         {
             self.stop();
+            return (None, true);
+        }
+        // With nothing being drawn, Escape puts the tool down: back to
+        // Select (the next Escape clears the selection, `shortcuts`).
+        if self.tool != PlanTool::Select
+            && !self.takes_keys()
+            && self.drag.is_none()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.stop();
+            self.tool = PlanTool::Select;
             return (None, true);
         }
         let over = pointer.filter(|_| response.contains_pointer());
@@ -1517,7 +1606,7 @@ impl PlanInput {
                 };
                 (Some(action), true)
             }
-            PlanTool::Railing => {
+            PlanTool::Railing | PlanTool::Fence => {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover = over.and_then(|p| {
                     self.stair_point_under(screen, &plan, p, &[])
@@ -1543,14 +1632,15 @@ impl PlanInput {
                 };
                 self.chain = Some((plan_id, hover.at));
                 match from {
-                    Some(from) if from.distance(hover.at) >= 0.1 => (
-                        Some(PlanAction::AddRailing {
-                            plan: plan_id,
-                            start: from,
-                            end: hover.at,
-                        }),
-                        true,
-                    ),
+                    Some(from) if from.distance(hover.at) >= 0.1 => {
+                        let (plan, start, end) = (plan_id, from, hover.at);
+                        let action = if self.tool == PlanTool::Fence {
+                            PlanAction::AddFence { plan, start, end }
+                        } else {
+                            PlanAction::AddRailing { plan, start, end }
+                        };
+                        (Some(action), true)
+                    }
                     _ => (None, true),
                 }
             }
@@ -1578,6 +1668,99 @@ impl PlanInput {
         }
     }
 
+    /// A selected room's wall arrows, when nothing else has arrows: their
+    /// drag, or a press on one. `None` leaves the press to the rest of the
+    /// Select tool.
+    #[allow(clippy::too_many_arguments)]
+    fn room_input(
+        &mut self,
+        screen: &Screen,
+        plan: &Plan,
+        selection: &[InstanceId],
+        target: Option<Target>,
+        over: Option<egui::Pos2>,
+        (pressed, down): (bool, bool),
+        modifiers: egui::Modifiers,
+    ) -> Option<(Option<PlanAction>, bool)> {
+        if self.room_held {
+            self.room_held = down;
+            return Some((None, true));
+        }
+        if pressed {
+            self.room_last = None;
+        }
+        if let Some(drag) = &mut self.room_drag {
+            if !down {
+                self.room_last = self.room_drag.take();
+                self.released = true;
+                return Some((None, true));
+            }
+            let pointer = over?;
+            let grid = if free_key(modifiers) { 0.0 } else { self.grid };
+            let action = drag.moved(screen.ray(pointer), grid);
+            return Some((action, true));
+        }
+        let room = selection
+            .first()
+            .filter(|&&id| target.is_none() && plan.rooms.iter().any(|r| r.id == id));
+        self.room_arrows = match room {
+            Some(&room) if self.drag.is_none() && self.arrow_drag.is_none() => {
+                room_arrows::room_arrows(plan, room)
+                    .into_iter()
+                    .map(|arrow| {
+                        let shapes = room_arrows::shapes(plan, &arrow, screen);
+                        (arrow, shapes)
+                    })
+                    .collect()
+            }
+            _ => {
+                self.room_last = None;
+                Vec::new()
+            }
+        };
+        self.room_hot = over.and_then(|pointer| room_arrows::hovered(&self.room_arrows, pointer));
+        if pressed
+            && let (Some(pointer), Some(hot)) = (over, self.room_hot)
+            && let Some(drag) =
+                room_arrows::RoomDrag::start(plan, self.room_arrows[hot].0, screen.ray(pointer))
+        {
+            self.room_drag = Some(drag);
+            return Some((None, true));
+        }
+        None
+    }
+
+    /// Escape while a room's wall is dragged: the wall back where it
+    /// was, and the drag over. `None` when no wall is being dragged.
+    fn cancel_room_drag(&mut self) -> Option<PlanAction> {
+        let drag = self.room_drag.take()?;
+        self.released = true;
+        drag.at(0.0)
+    }
+
+    /// Enter after typing a distance while a room's wall is dragged, or
+    /// right after: the wall that far from where the drag began, the way
+    /// it was dragged (out if it wasn't yet; a minus turns it round).
+    /// Typing again changes it again.
+    fn type_room_wall(&mut self, typed: &str) -> Option<PlanAction> {
+        let typed = typed.trim();
+        let (turn, text) = match typed.strip_prefix('-') {
+            Some(rest) => (-1.0, rest),
+            None => (1.0, typed),
+        };
+        let length = typed_line::length_of(text)?;
+        self.room_held |= self.room_drag.is_some();
+        let mut drag = self.room_drag.take().or_else(|| self.room_last.take())?;
+        if drag.way == 0.0 {
+            drag.way = if drag.by < 0.0 { -1.0 } else { 1.0 };
+        }
+        drag.by = drag.way * turn * length;
+        let action = drag.at(drag.by);
+        self.room_last = Some(drag);
+        self.released = true;
+        action
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn select_input(
         &mut self,
@@ -1601,6 +1784,17 @@ impl PlanInput {
             });
         if self.point.is_some() && target != self.point {
             self.point = None;
+        }
+        if let Some(answer) = self.room_input(
+            screen,
+            plan,
+            selection,
+            target,
+            over,
+            (pressed, down),
+            modifiers,
+        ) {
+            return answer;
         }
         if self.pick == PickMode::Edge {
             self.point = None;
@@ -2022,7 +2216,7 @@ fn line_before(plan: &Plan, tool: PlanTool, corner: Vec2) -> Vec2 {
 /// railing or beam.
 fn line_back(plan: &Plan, tool: PlanTool, corner: Vec2) -> Option<Vec2> {
     let own = match tool {
-        PlanTool::Railing => guides::Kind::Railing,
+        PlanTool::Railing | PlanTool::Fence => guides::Kind::Railing,
         PlanTool::Beam => guides::Kind::Beam,
         _ => guides::Kind::Wall,
     };
@@ -2762,6 +2956,36 @@ pub fn paint(
             }
         }
     }
+    // Fences: a dashed line, with their posts.
+    for fence in &plan.fences {
+        let (color, width) = if selection.contains(&fence.id) {
+            (SELECTED_COLOR, 3.0)
+        } else {
+            (FENCE_COLOR, 2.0)
+        };
+        if let Some(segment) = line(fence.start, fence.end) {
+            painter.extend(egui::Shape::dashed_line(
+                &segment,
+                egui::Stroke::new(width, color),
+                8.0,
+                4.0,
+            ));
+            for at in segment {
+                painter.rect_filled(
+                    egui::Rect::from_center_size(at, egui::vec2(6.0, 6.0)),
+                    0.0,
+                    color,
+                );
+            }
+            if selection.contains(&fence.id) {
+                label(
+                    painter,
+                    segment[0].lerp(segment[1], 0.5),
+                    length_text(fence.start.distance(fence.end)),
+                );
+            }
+        }
+    }
     // Beams: a broad line, columns a square or a circle their size.
     for beam in &plan.beams {
         let color = if selection.contains(&beam.id) {
@@ -2949,9 +3173,11 @@ pub fn paint(
     }
     let held = input.arrow_drag.as_ref().map(|drag| drag.handle());
     crate::gizmo::paint(painter, &input.arrows, held.or(input.arrow_hot));
+    paint_room_arrows(painter, screen, &plan, input);
     // What the tool would do.
     if let Some(hover) = input.hover {
-        if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing) = (input.chain, input.tool)
+        if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing | PlanTool::Fence) =
+            (input.chain, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
@@ -3160,6 +3386,38 @@ pub fn paint(
     }
 }
 
+/// A selected room's wall arrows, the one under the mouse lit; while one
+/// is dragged, it alone, lit, with how far the wall has moved by it.
+fn paint_room_arrows(painter: &egui::Painter, screen: &Screen, plan: &Plan, input: &PlanInput) {
+    let lit = Some(crate::gizmo::Handle::Move(crate::gizmo::Axis::X));
+    let typing = input
+        .typing_room_wall()
+        .then_some(())
+        .and(input.room_last.as_ref());
+    if let Some(drag) = input.room_drag.as_ref().or(typing) {
+        let arrow = room_arrows::RoomArrow {
+            at: drag.arrow.at + drag.arrow.out * drag.by,
+            ..drag.arrow
+        };
+        crate::gizmo::paint(painter, &room_arrows::shapes(plan, &arrow, screen), lit);
+        if let Some(at) = screen.point(plan.to_world(arrow.at, arrow.top)) {
+            let words = if !input.typed.is_empty() {
+                input.typed.clone()
+            } else if drag.by >= 0.0 {
+                format!("{} out", length_text(drag.by))
+            } else {
+                format!("{} in", length_text(-drag.by))
+            };
+            tag(painter, at, &words);
+        }
+        return;
+    }
+    for (i, (_, shapes)) in input.room_arrows.iter().enumerate() {
+        let hot = (input.room_hot == Some(i)).then_some(()).and(lit);
+        crate::gizmo::paint(painter, shapes, hot);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3349,6 +3607,31 @@ mod tests {
         assert!(corners[0].distance(Vec2::ZERO) < 1e-3, "{corners:?}");
         assert!((corners[1].length() - 12.0).abs() < 1e-3, "{corners:?}");
         assert!(input.typed.is_empty() && input.drawing());
+    }
+
+    #[test]
+    fn escape_ends_the_run_then_puts_the_wall_tool_down() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        let escape = || {
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]
+        };
+        click(&ctx, &mut input, &world, plan, (0.0, 0.0));
+        assert!(input.drawing());
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert!(!input.drawing(), "the first Escape ends the run");
+        assert_eq!(input.tool, PlanTool::Wall, "and the tool stays armed");
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert_eq!(input.tool, PlanTool::Select, "the second puts it down");
     }
 
     #[test]

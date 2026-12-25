@@ -24,6 +24,9 @@
 //! [`Generators::update`] each frame: the editor while editing, and the
 //! script runtime's step in the game, the server and editor Play.
 
+pub mod bare_paths;
+#[cfg(test)]
+mod bare_paths_tests;
 mod bend;
 mod breakable;
 #[cfg(test)]
@@ -48,6 +51,10 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_downspout_head_tests;
+#[cfg(test)]
+mod floor_plan_fence_tests;
+#[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
@@ -68,7 +75,7 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
-mod floor_plan_drawn_roof_tests;
+mod floor_plan_railing_style_tests;
 #[cfg(test)]
 mod floor_plan_ramp_tests;
 #[cfg(test)]
@@ -81,6 +88,8 @@ mod floor_plan_roofing_tests;
 mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
+#[cfg(test)]
+mod floor_plan_stair_style_tests;
 #[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
@@ -98,6 +107,7 @@ mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
+pub mod crossings;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
@@ -108,8 +118,12 @@ mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
+mod part_tops;
+#[cfg(test)]
+mod part_tops_tests;
 pub mod paint_frame;
 pub mod paths;
+pub mod ground_back;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
@@ -119,13 +133,24 @@ pub mod plan_sketches;
 #[cfg(test)]
 mod plan_sketches_tests;
 pub mod quantities;
+pub mod rail;
+#[cfg(test)]
+mod rail_tests;
 mod rng;
+pub mod road_poles;
+pub mod road_shape;
+#[cfg(test)]
+mod road_shape_tests;
+#[cfg(test)]
+mod road_poles_tests;
 pub mod road_props;
 #[cfg(test)]
 mod road_props_tests;
 mod roads;
 #[cfg(test)]
 mod roads_tests;
+#[cfg(test)]
+mod roof_sweep_tests;
 pub mod route;
 mod scatter;
 pub mod signals;
@@ -141,6 +166,9 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+mod storm_drains;
+#[cfg(test)]
+mod storm_drains_tests;
 pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
@@ -255,6 +283,8 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        // Where the blocks a road may lie on are (`part_tops`).
+        let mut blocks: Option<u64> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -307,18 +337,37 @@ impl Generators {
                 let (roads, roads_follow_ground) =
                     *roads.get_or_insert_with(|| roads_signature(world, assets));
                 roads.hash(&mut hasher);
-                // Retaining walls read the ground too (`road_props`).
+                // Retaining walls read the ground too (`road_props`), and a
+                // painted path, for where there's no terrain to paint.
                 if roads_follow_ground
                     || world.get(id).is_some_and(|i| {
                         i.property("FollowGround") == Some(&Value::Bool(true))
                             || road_props::reads_ground(i)
                             || structures::reads_ground(world, id)
+                            || bare_paths::reads_ground(i)
                     })
                 {
                     terrains.hash(&mut hasher);
+                    blocks
+                        .get_or_insert_with(|| {
+                            let mut blocks = DefaultHasher::new();
+                            part_tops::Tops::of(world).hash_into(&mut blocks);
+                            blocks.finish()
+                        })
+                        .hash(&mut hasher);
                 }
             }
-            let signature = hasher.finish();
+            let base = hasher.clone();
+            // The poles a road holds (`road_poles`), as they are once it has
+            // stood them, so standing them doesn't make it again.
+            let poles = |world: &World| {
+                let mut hasher = base.clone();
+                if class == ClassName::TerrainPath {
+                    road_poles::inputs(world, id, &mut hasher);
+                }
+                hasher.finish()
+            };
+            let signature = poles(world);
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
             let children = world
                 .get(id)
@@ -365,6 +414,11 @@ impl Generators {
                 _ => make_scatter(world, assets, id),
             };
             problems.extend(problem);
+            let signature = if class == ClassName::TerrainPath {
+                poles(world)
+            } else {
+                signature
+            };
             self.made.insert(
                 id,
                 Made {
@@ -460,11 +514,16 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
     };
     let signal = instance.class() == ClassName::TrafficSignal;
     let walk = instance.class() == ClassName::PedestrianSignal;
+    let road = instance.class() == ClassName::TerrainPath;
     for (name, value) in instance.properties() {
         // A signal's lamps change without making it again.
         if signal && signals::RUNNING.contains(&name)
             || walk && signals::pedestrian::RUNNING.contains(&name)
         {
+            continue;
+        }
+        // Where a road has stood its poles is its own note (`road_poles`).
+        if road && name == "PlacedPoles" {
             continue;
         }
         name.hash(hasher);
@@ -538,6 +597,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam
@@ -695,6 +755,20 @@ fn make_plan_item(
                         .model_blocking(&brackets.model)
                         .map(|model| Vec3::from_array(model.size));
                 }
+                // Downspout head and strap models' own sizes and outlets,
+                // the roof's and each spout's own.
+                let own = plan
+                    .own_heads
+                    .iter_mut()
+                    .filter_map(|(_, head)| match head {
+                        floor_plan::DownspoutHead::Model(piece) => Some(piece),
+                        _ => None,
+                    });
+                for piece in roof.downspouts.models_mut().chain(own) {
+                    if let Some(model) = assets.model_blocking(&piece.model) {
+                        piece.measure(Vec3::from_array(model.size), &model.hull_points);
+                    }
+                }
                 // A gable accent's two objects, or the whole model as its
                 // accent when it hasn't got them.
                 if let Some(accent) = &mut roof.gable_accent {
@@ -719,6 +793,9 @@ fn make_plan_item(
             }
             ClassName::PlanRailing => {
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
+            }
+            ClassName::PlanFence => {
+                floor_plan::fence_blocks(&plan, plan.fences.iter().find(|f| f.id == item)?)
             }
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)
@@ -780,10 +857,21 @@ fn make_plan_item(
     }
     // Swept pieces (handrails): a model of their own each.
     let mut variants = Vec::new();
+    // Pieces sharing one solid (a railing's turned balusters) share its
+    // model.
+    let mut shared: Vec<(std::sync::Arc<building::Swept>, String)> = Vec::new();
     for block in &mut blocks {
         let Look::Swept(swept) = &block.look else {
             continue;
         };
+        if let Some((_, id)) = shared
+            .iter()
+            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
+        {
+            block.look = Look::Model(id.clone());
+            continue;
+        }
+        let original = swept.clone();
         // (A moulding's maps were turned to run along it as it was swept,
         // `floor_plan::sweeps::swept`.)
         let swept = swept.clone();
@@ -801,6 +889,7 @@ fn make_plan_item(
                 );
                 assets.insert(&id, model);
                 block.look = Look::Model(id.clone());
+                shared.push((original, id.clone()));
                 if let Some(variant) = &swept.variant {
                     variants.push((id.clone(), variant.clone(), swept.clone()));
                 }

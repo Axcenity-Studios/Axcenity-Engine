@@ -16,7 +16,7 @@ pub(super) fn paint_selection_box(
 
 /// Outlines `id`'s box in `color`, as the selection box is; returns the
 /// highest point drawn, for a name tag.
-fn paint_box(
+pub(super) fn paint_box(
     ui: &egui::Ui,
     rect: egui::Rect,
     screen: &Screen,
@@ -102,9 +102,12 @@ pub(super) fn light_at(
 }
 
 pub(super) fn light_color(marker: &LightMarker) -> egui::Color32 {
+    // A warm or cool temperature can take a channel past 1: scaled down
+    // together, so the hue shows.
+    let top = marker.color.into_iter().fold(1.0_f32, f32::max);
     let [r, g, b] = marker
         .color
-        .map(|channel| (channel.clamp(0.0, 1.0) * 255.0) as u8);
+        .map(|channel| ((channel / top).clamp(0.0, 1.0) * 255.0) as u8);
     egui::Color32::from_rgb(r, g, b)
 }
 
@@ -388,13 +391,25 @@ pub(super) fn paint_light_reach(
     let fill = color.gamma_multiply(if chosen { 0.12 } else { 0.05 });
     if let Some(apex) = screen.point(marker.position) {
         for pair in rim.windows(2) {
-            if let (Some(a), Some(b)) = (screen.point(pair[0]), screen.point(pair[1])) {
-                painter.add(egui::Shape::convex_polygon(
-                    vec![apex, a, b],
-                    fill,
-                    egui::Stroke::NONE,
-                ));
+            let Some((a, b)) = screen.point(pair[0]).zip(screen.point(pair[1])) else {
+                continue;
+            };
+            // A side seen edge-on is a sliver less than a point thick,
+            // whose anti-aliased edges egui stretches into faint spikes
+            // far past the cone: leave those out (the outline still shows).
+            let area = ((a - apex).x * (b - apex).y - (a - apex).y * (b - apex).x).abs();
+            let longest = (a - apex)
+                .length()
+                .max((b - apex).length())
+                .max((b - a).length());
+            if area < longest * 1.5 {
+                continue;
             }
+            painter.add(egui::Shape::convex_polygon(
+                vec![apex, a, b],
+                fill,
+                egui::Stroke::NONE,
+            ));
         }
     }
     outline(&rim, stroke);

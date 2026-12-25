@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Tunnel openings no longer close up with ground"
+details = "Applying a road with a tunnel could leave a steep wall of ground across a tunnel's opening where the cutting stops, so you couldn't see or drive in. Apply now opens the ground there too. Apply the road again to fix an existing tunnel."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

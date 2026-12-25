@@ -128,7 +128,7 @@ impl TerrainTool {
             TerrainTool::Raise => tr("Drag to raise the ground. Hold Shift to lower it."),
             TerrainTool::Smooth => tr("Drag to even out bumps. Big shapes stay."),
             TerrainTool::Flatten => tr(
-                "Drag to level the ground to the height where you start. Ctrl+click picks a height.",
+                "Drag to level the ground to the height where you start. Alt+click picks a height.",
             ),
             TerrainTool::Grade => tr(
                 "Click two points for a ramp between them, or two corners for a level pad. Its sides slope back to the land. Esc lets go of the first point.",
@@ -143,13 +143,13 @@ impl TerrainTool {
                 tr("Drag to cut holes for cave mouths and tunnels. Shift fills them back in.")
             }
             TerrainTool::Paint => tr(
-                "Drag to paint the chosen layer. Shift erases back to the automatic materials. Ctrl+click picks a layer.",
+                "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.",
             ),
             TerrainTool::Grass => tr(
-                "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Ctrl+click picks the grass there.",
+                "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.",
             ),
             TerrainTool::Water => tr(
-                "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Ctrl+click the ground to pick the level.",
+                "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.",
             ),
             TerrainTool::Auto => tr("Lay layers down by height and slope. Painting still wins."),
             TerrainTool::Generate => tr("Make a landscape from a preset and a seed."),

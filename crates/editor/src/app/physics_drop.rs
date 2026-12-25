@@ -13,6 +13,7 @@
 //! the saved file is what's on screen.
 
 use axcenity_core::{InstanceId, Value, Vector3};
+use axcenity_locale::tr;
 
 use super::*;
 use crate::physics_drop::{DropSim, DropState, MAX_SECONDS};
@@ -57,6 +58,7 @@ struct Running {
 }
 
 /// What the panel asked for.
+#[derive(Clone, Copy)]
 enum PanelAction {
     Apply,
     Discard,
@@ -217,12 +219,51 @@ impl EditorApp {
         self.physics_drop.running = None;
     }
 
-    /// The Physics Drop panel at the bottom middle of the viewport, while
-    /// a drop runs.
+    /// The Physics Drop menu, over the viewport while a drop runs
+    /// unless it's docked as a tab ([`Pane::PhysicsDrop`]); the shared tool
+    /// menu (`app/tool_panel.rs`).
     pub(super) fn physics_drop_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
-        let Some(running) = &self.physics_drop.running else {
+        if self.physics_drop.running.is_none() {
             return;
+        }
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::PhysicsDrop,
+            width: 420.0,
+            start: super::tool_panel::Start::BottomCenter,
         };
+        let action = self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |_, ui| physics_drop_heading(ui),
+            |app, ui| app.physics_drop_rows(ui),
+        );
+        let action = action.flatten();
+        self.do_physics_drop_action(action);
+        if action.is_some() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// The Physics Drop tab: the menu, docked.
+    pub(super) fn physics_drop_pane(&mut self, ui: &mut egui::Ui) {
+        if self.physics_drop.running.is_none() {
+            Self::tool_menu_waiting(
+                ui,
+                tr("Select parts and click Physics Drop to drop them here."),
+            );
+            return;
+        }
+        physics_drop_heading(ui);
+        ui.separator();
+        let action = self.physics_drop_rows(ui);
+        self.do_physics_drop_action(action);
+    }
+
+    /// The running drop's rows: how many parts, how it's going, Scatter
+    /// and Apply, Discard, Restart and Pause.
+    fn physics_drop_rows(&mut self, ui: &mut egui::Ui) -> Option<PanelAction> {
+        let running = self.physics_drop.running.as_ref()?;
         let sim = &running.sim;
         let parts = sim.parts().len();
         let status = match (sim.state(), sim.paused) {
@@ -235,104 +276,67 @@ impl EditorApp {
         };
         let paused = sim.paused;
         let falling = sim.state() == DropState::Falling;
-        let palette = theme::palette(ctx);
+        let palette = theme::palette(ui.ctx());
         let scatter = &mut self.physics_drop.scatter;
         let mut action = None;
-        egui::Area::new(egui::Id::new("physics drop panel"))
-            .pivot(egui::Align2::CENTER_BOTTOM)
-            .fixed_pos(viewport.center_bottom() - egui::vec2(0.0, 16.0))
-            .constrain_to(viewport)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_max_width(420.0);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(theme::with_icon(
-                                    icons::ARROW_LINE_DOWN,
-                                    "Physics Drop",
-                                ))
-                                .strong(),
-                            );
-                            let noun = if parts == 1 { "part" } else { "parts" };
-                            ui.label(
-                                egui::RichText::new(format!("{parts} {noun}"))
-                                    .color(palette.text_secondary),
-                            );
-                        });
-                        ui.label(status);
-                        ui.horizontal(|ui| {
-                            ui.label("Scatter");
-                            axcenity_editor_kit::numeric::slider(
-                                ui,
-                                "scatter",
-                                scatter,
-                                0.0..=1.0,
-                                "",
-                            )
-                            .tip(
-                                "How hard each part is tossed sideways and spun as it \
-                                     starts to fall, so a pile spreads out. Restart to drop \
-                                     again with it.",
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            let apply = widgets::button(
-                                Role::Primary,
-                                Some(icons::CHECK),
-                                "Apply",
-                                &palette,
-                            );
-                            if ui
-                                .add(apply)
-                                .tip("Keep where the parts landed (Enter). One undo step.")
-                                .clicked()
-                            {
-                                action = Some(PanelAction::Apply);
-                            }
-                            let discard = widgets::button(
-                                Role::Secondary,
-                                Some(icons::X),
-                                "Discard",
-                                &palette,
-                            );
-                            if ui
-                                .add(discard)
-                                .tip("Put the parts back where they were (Escape).")
-                                .clicked()
-                            {
-                                action = Some(PanelAction::Discard);
-                            }
-                            let restart = widgets::button(
-                                Role::Ghost,
-                                Some(icons::ARROW_COUNTER_CLOCKWISE),
-                                "Restart",
-                                &palette,
-                            );
-                            if ui
-                                .add(restart)
-                                .tip("Put the parts back and drop them again.")
-                                .clicked()
-                            {
-                                action = Some(PanelAction::Restart);
-                            }
-                            if falling {
-                                let (icon, label) = if paused {
-                                    (icons::PLAY, "Resume")
-                                } else {
-                                    (icons::PAUSE, "Pause")
-                                };
-                                let pause =
-                                    widgets::button(Role::Ghost, Some(icon), label, &palette);
-                                if ui.add(pause).clicked() {
-                                    action = Some(PanelAction::Pause(!paused));
-                                }
-                            }
-                        });
-                    });
-            });
+        let noun = if parts == 1 { "part" } else { "parts" };
+        ui.label(egui::RichText::new(format!("{parts} {noun}")).color(palette.text_secondary));
+        ui.label(status);
+        ui.horizontal(|ui| {
+            ui.label("Scatter");
+            axcenity_editor_kit::numeric::slider(ui, "scatter", scatter, 0.0..=1.0, "").tip(
+                "How hard each part is tossed sideways and spun as it \
+                     starts to fall, so a pile spreads out. Restart to drop \
+                     again with it.",
+            );
+        });
+        ui.horizontal(|ui| {
+            let apply = widgets::button(Role::Primary, Some(icons::CHECK), "Apply", &palette);
+            if ui
+                .add(apply)
+                .tip("Keep where the parts landed (Enter). One undo step.")
+                .clicked()
+            {
+                action = Some(PanelAction::Apply);
+            }
+            let discard = widgets::button(Role::Secondary, Some(icons::X), "Discard", &palette);
+            if ui
+                .add(discard)
+                .tip("Put the parts back where they were (Escape).")
+                .clicked()
+            {
+                action = Some(PanelAction::Discard);
+            }
+            let restart = widgets::button(
+                Role::Ghost,
+                Some(icons::ARROW_COUNTER_CLOCKWISE),
+                "Restart",
+                &palette,
+            );
+            if ui
+                .add(restart)
+                .tip("Put the parts back and drop them again.")
+                .clicked()
+            {
+                action = Some(PanelAction::Restart);
+            }
+            if falling {
+                let (icon, label) = if paused {
+                    (icons::PLAY, "Resume")
+                } else {
+                    (icons::PAUSE, "Pause")
+                };
+                let pause = widgets::button(Role::Ghost, Some(icon), label, &palette);
+                if ui.add(pause).clicked() {
+                    action = Some(PanelAction::Pause(!paused));
+                }
+            }
+        });
+        action
+    }
+
+    /// Does what the menu asked for.
+    fn do_physics_drop_action(&mut self, action: Option<PanelAction>) {
         match action {
             Some(PanelAction::Apply) => self.apply_physics_drop(),
             Some(PanelAction::Discard) => self.discard_physics_drop(),
@@ -343,9 +347,6 @@ impl EditorApp {
                 }
             }
             None => {}
-        }
-        if action.is_some() {
-            ctx.request_repaint();
         }
     }
 
@@ -375,6 +376,11 @@ fn put_back(world: &mut World, start: &[(InstanceId, Vector3, Vector3)]) {
             let _ = world.set_property(part, "Orientation", Value::Vector3(orientation));
         }
     });
+}
+
+/// The Physics Drop menu's name.
+fn physics_drop_heading(ui: &mut egui::Ui) {
+    super::tool_panel::heading(ui, icons::ARROW_LINE_DOWN, tr("Physics Drop"));
 }
 
 #[cfg(test)]

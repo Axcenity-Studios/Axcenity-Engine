@@ -77,6 +77,17 @@ impl EditorApp {
             Action::KeepPlayChanges(_) => {}
             Action::SetLocked(id, on) => self.set_locked(id, on),
             Action::SetFeatureOn(id, on) => self.set_feature_on(id, on),
+            Action::AttachLight(id) => match self.nearest_part(id) {
+                Some(part) => {
+                    self.attach_light(id, part);
+                }
+                None => self
+                    .output
+                    .info("No part is within 20 units of the light to attach it to."),
+            },
+            Action::DetachLight(id) => {
+                self.detach_light(id);
+            }
             Action::ReportBug(id) => self.report_bug_about(id),
             Action::GroupAsMesh(_) => self.solid_action(super::solid::SolidAction::GroupAsMesh),
             Action::UngroupMesh(_) => self.solid_action(super::solid::SolidAction::UngroupMesh),
@@ -981,7 +992,7 @@ impl EditorApp {
         let Some(name) = self.editable_name(id, "delete") else {
             return;
         };
-        if self.delete_keeping_sketches(id, &name) {
+        if self.delete_keeping_sketches(id, &name) || self.delete_rejoining_poles(id, &name) {
             return;
         }
         if self.place(id, None, format!("Delete {name}")) {
@@ -1063,39 +1074,12 @@ impl EditorApp {
     /// its original's own rules (`#Id`, `#Id:hover` and so on).
     pub(super) fn duplicate_selected(&mut self) {
         let ids = self.selection_roots();
-        let mut copies = Vec::new();
-        let mut moves = Vec::new();
-        let mut names = Vec::new();
-        let mut pairs = Vec::new();
-        // Backwards, so each original's place is still right when its copy goes in.
-        for id in ids.into_iter().rev() {
-            let Some(name) = self.editable_name(id, "duplicate") else {
-                continue;
-            };
-            let Some(original) = history::place_of(&self.world, id) else {
-                continue;
-            };
-            let copy = self.world.duplicate(id).expect("checked it can be edited");
-            let copy_name = tree::unique_name(&self.world, original.parent, &name);
-            self.world.set_name(copy, copy_name).expect("just made");
-            let after = Place {
-                parent: original.parent,
-                index: original.index + 1,
-            };
-            if let Err(err) = history::put(&mut self.world, copy, Some(after)) {
-                self.output.error(format!("Could not do that: {err}"));
-                let _ = self.world.destroy(copy);
-                continue;
-            }
-            moves.push(Move {
-                id: copy,
-                before: None,
-                after: Some(after),
-            });
-            copies.push(copy);
-            pairs.push((id, copy));
-            names.push(name);
-        }
+        let copy_drag::Copies {
+            mut copies,
+            moves,
+            names,
+            mut pairs,
+        } = self.make_copies(ids, "duplicate");
         if copies.is_empty() {
             return;
         }
@@ -1120,7 +1104,19 @@ impl EditorApp {
     /// script still goes through the "delete its file?" question. Several
     /// scripts are left, and a note says to delete those one at a time.
     pub(super) fn delete_selected(&mut self) {
-        let ids = self.selection_roots();
+        let mut ids: Vec<InstanceId> = Vec::new();
+        for id in self.selection_roots() {
+            let id = self.delete_target(id);
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        // A road's point and the road it's in: the road takes the point.
+        let all = ids.clone();
+        ids.retain(|&id| {
+            !all.iter()
+                .any(|&other| self.world.is_descendant_of(id, other))
+        });
         if ids.len() == 1 && self.world.get(ids[0]).is_some_and(tree::is_file_script) {
             self.confirm_delete = Some(ids[0]);
             return;
@@ -1131,7 +1127,10 @@ impl EditorApp {
                 skipped_script = true;
                 continue;
             }
-            self.delete(id);
+            // A road on terrain puts its ground back in the same step.
+            if !self.delete_with_ground(id) {
+                self.delete(id);
+            }
         }
         if skipped_script {
             self.output.info(
@@ -1173,51 +1172,65 @@ impl EditorApp {
         }
         moved
     }
-    /// For a light or ParticleEmitter in a part about to go into `parent`,
-    /// which isn't a part: its Position and Orientation set to where it
-    /// works from now, so it stands free right there.
+    /// The values that keep a light or ParticleEmitter where it is as it
+    /// goes into `parent`, so it doesn't jump. Out of a part into anything
+    /// that isn't one: its Position and Orientation set to where it works
+    /// from now, so it stands free right there. A light into a part (from
+    /// standing free or from another part): `SitsOnPart` off and its offset
+    /// on the new part, so it keeps its place there and moves with it, as
+    /// an Attachment does. `None` when nothing needs to change.
     fn free_placement_after_move(
         &self,
         id: InstanceId,
         parent: InstanceId,
     ) -> Option<Vec<(&'static str, Value)>> {
         let instance = self.world.get(id)?;
-        if !instance.class().can_stand_free()
-            || self
-                .world
-                .get(parent)
-                .is_some_and(|parent| parent.class().is_base_part())
-        {
+        if !instance.class().can_stand_free() {
+            return None;
+        }
+        let into_part = self
+            .world
+            .get(parent)
+            .is_some_and(|parent| parent.class().is_base_part());
+        // A Camera's Position is in the world wherever it is, and an
+        // emitter fills the part it's in.
+        if into_part && !instance.class().is_light() {
             return None;
         }
         let marker = axcenity_scene::light_markers(&self.world)
             .into_iter()
-            .find(|marker| marker.id == id && marker.part.is_some())?;
-        let rotation = match axcenity_scene::mount_of(&self.world, instance)? {
-            axcenity_scene::Mount::Part { transform, .. } => {
-                transform.to_scale_rotation_translation().1
-            }
-            axcenity_scene::Mount::Free { .. } => return None,
-        };
+            .find(|marker| marker.id == id)?;
+        let mount = axcenity_scene::mount_of(&self.world, instance)?;
+        if !into_part && marker.part.is_none() {
+            return None;
+        }
         let tidy = |value: f32| (value * 1000.0).round() / 1000.0 + 0.0;
-        let at = marker.position;
-        let (y, x, z) = rotation.to_euler(axcenity_render::glam::EulerRot::YXZ);
+        let vector = |v: axcenity_render::glam::Vec3| {
+            Value::Vector3(Vector3::new(tidy(v.x), tidy(v.y), tidy(v.z)))
+        };
+        let turn = |rotation: axcenity_render::glam::Quat| {
+            let (y, x, z) = rotation.to_euler(axcenity_render::glam::EulerRot::YXZ);
+            vector(axcenity_render::glam::Vec3::new(
+                x.to_degrees(),
+                y.to_degrees(),
+                z.to_degrees(),
+            ))
+        };
+        let (at, rotation) = (marker.position, mount.rotation());
+        if into_part {
+            let part = self.world.get(parent).and_then(crate::gizmo::Pose::of)?;
+            let inverse = part.rotation.inverse();
+            return Some(vec![
+                ("SitsOnPart", Value::Bool(false)),
+                ("Position", vector(inverse * (at - part.position))),
+                ("Orientation", turn(inverse * rotation)),
+            ]);
+        }
         Some(vec![
-            (
-                "Position",
-                Value::Vector3(Vector3::new(tidy(at.x), tidy(at.y), tidy(at.z))),
-            ),
-            (
-                "Orientation",
-                Value::Vector3(Vector3::new(
-                    tidy(x.to_degrees()),
-                    tidy(y.to_degrees()),
-                    tidy(z.to_degrees()),
-                )),
-            ),
+            ("Position", vector(at)),
+            ("Orientation", turn(rotation)),
         ])
     }
-    /// [`Self::place`] that also sets `values` on `id`, in the same step.
     fn place_keeping(
         &mut self,
         id: InstanceId,
