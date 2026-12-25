@@ -510,7 +510,7 @@ impl Compiled {
     }
 
     /// The clip counting most in `state` now.
-    fn main_clip(&self, state: usize, parameters: &Parameters) -> Option<&Clip> {
+    pub(crate) fn main_clip(&self, state: usize, parameters: &Parameters) -> Option<&Clip> {
         self.playing(state, parameters)
             .into_iter()
             .max_by(|a, b| a.1.total_cmp(&b.1))

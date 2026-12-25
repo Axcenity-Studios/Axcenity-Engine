@@ -1,0 +1,34 @@
+[package]
+name = "axcenity-facecap"
+description = "Axcenity face capture: tracks a performer's face from a camera picture (478 points, irises, head turn) with Google's face models, for driving characters' face controls."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# Plain data and math plus the face models' runner. No camera, renderer,
+# windowing or UI crates, so the editor, the player and tests can share it.
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tract-tflite.workspace = true
+ureq.workspace = true
+zip.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[dev-dependencies]
+axcenity-core.workspace = true
+image.workspace = true
+
+[[example]]
+# Tracks every picture in a folder and writes what it found as JSON, to set
+# beside Google's own runner (scripts/face-capture/compare.py):
+# `cargo run --release -p axcenity-facecap --example facecap-track -- <models> <pictures> <out.json>`.
+name = "facecap-track"
+path = "examples/track.rs"
+
+[lints]
+workspace = true
