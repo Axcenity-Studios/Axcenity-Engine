@@ -115,7 +115,7 @@ fn the_door_row_is_in_doors_and_windows_and_the_trim_row_in_finishes() {
     let door = doors_of(&app, plan)[0];
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 900.0));
     let texts = |app: &mut EditorApp, step: Step, salt: &'static str| {
-        let ctx = egui::Context::default();
+        let ctx = crate::theme::test_context();
         let mut shown = Vec::new();
         for _ in 0..3 {
             let input = egui::RawInput {
@@ -144,4 +144,119 @@ fn the_door_row_is_in_doors_and_windows_and_the_trim_row_in_finishes() {
     let finishes = texts(&mut app, Step::Finishes, "plan trims");
     assert!(finishes.iter().any(|t| t == "Trim"), "{finishes:?}");
     assert!(finishes.iter().any(|t| t == "Done"), "{finishes:?}");
+}
+
+/// The texts the Finishes step draws for `plan`, with nothing selected.
+fn finishes_texts(app: &mut EditorApp) -> Vec<String> {
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 1400.0));
+    let ctx = crate::theme::test_context();
+    let mut shown = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(viewport),
+            ..Default::default()
+        };
+        show_step(&ctx, Step::Finishes);
+        let out = crate::theme::run(&ctx, input, |ui| app.floor_plan_panel(ui.ctx(), viewport));
+        shown.clear();
+        for clipped in &out.shapes {
+            texts_in(&clipped.shape, &mut shown);
+        }
+    }
+    shown
+}
+
+/// Where `text` is first drawn among `texts`.
+fn at(texts: &[String], text: &str) -> usize {
+    texts
+        .iter()
+        .position(|t| t == text)
+        .unwrap_or_else(|| panic!("no {text:?} in {texts:?}"))
+}
+
+#[test]
+fn the_trim_row_shows_painted_the_projects_most_used_then_a_basic_set_and_more() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    let tiles = "assets/materials/Blue tiles.material.json";
+    let _ = app
+        .world
+        .set_property(plan, "TrimMaterialVariant", Value::String(tiles.into()));
+    // Two other buildings with oak trims: oak is the most used.
+    let workspace = app.world.workspace();
+    for _ in 0..2 {
+        let other = app
+            .world
+            .create(axcenity_core::ClassName::FloorPlan)
+            .unwrap();
+        let _ = app
+            .world
+            .set_property(other, "TrimMaterialVariant", Value::String(OAK.into()));
+        let _ = app.world.set_parent(other, Some(workspace));
+    }
+    app.history.seal();
+    app.select_from_viewport(Some(plan));
+    let texts = finishes_texts(&mut app);
+    // The tiles start at Painted, after the row's label and the name of
+    // what the trim is now.
+    let trim = at(&texts, "Trim");
+    let first = trim + at(&texts[trim..], "Painted");
+    let tile = |name| at(&texts[first..], name);
+    // Painted first, then the project's own (most used first), then the
+    // basic set, then More.
+    assert!(tile("Painted") < tile("Stained oak"), "{texts:?}");
+    assert!(tile("Stained oak") < tile("Blue tiles"), "{texts:?}");
+    assert!(tile("Blue tiles") < tile("Painted wood"), "{texts:?}");
+    for name in ["Painted wood", "Dark walnut", "Matte black metal"] {
+        assert!(tile(name) < tile("More"), "{name}: {texts:?}");
+    }
+    assert_eq!(
+        texts[trim..].iter().filter(|t| *t == "Blue tiles").count(),
+        2,
+        "its name beside Trim, and its tile once: {texts:?}"
+    );
+    assert_eq!(
+        texts[trim..].iter().filter(|t| *t == "Stained oak").count(),
+        1,
+        "a basic material the project uses is shown once, with the most used"
+    );
+}
+
+#[test]
+fn the_walls_rows_are_tiles_match_and_plain_first_with_each_sides_own_finishes() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.history.seal();
+    app.select_from_viewport(Some(plan));
+    let texts = finishes_texts(&mut app);
+    let outside = at(&texts, "House outside");
+    let inside = at(&texts, "House inside");
+    assert!(outside < inside);
+    let (outs, ins) = (&texts[outside..inside], &texts[inside..]);
+    assert!(at(outs, "Plain wall") < at(outs, "Red brick"), "{outs:?}");
+    for name in [
+        "Lap siding",
+        "Board and batten",
+        "Stucco",
+        "Fieldstone",
+        "More",
+    ] {
+        assert!(outs.contains(&name.to_owned()), "{name}: {outs:?}");
+    }
+    for name in ["Painted drywall", "Wood paneling", "Wainscoting", "More"] {
+        assert!(ins.contains(&name.to_owned()), "{name}: {ins:?}");
+    }
+    assert!(
+        !outs.contains(&"Match house".to_owned()),
+        "the house itself has nothing to match"
+    );
+
+    // A selected wall's own sides start with what they'd match.
+    let wall = Plan::of(&app.world, plan).unwrap().walls[0].id;
+    app.select_from_viewport(Some(wall));
+    let texts = finishes_texts(&mut app);
+    let outside = at(&texts, "Outside");
+    let inside = at(&texts, "Inside");
+    assert!(at(&texts[outside..inside], "Match house") < at(&texts[outside..inside], "Plain wall"));
+    assert!(at(&texts[inside..], "Match room") < at(&texts[inside..], "Plain wall"));
 }

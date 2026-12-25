@@ -78,7 +78,7 @@ fn spaced(name: &str) -> String {
 
 /// A roof covering's name in sentence case (`Asphalt Shingles` →
 /// `Asphalt shingles`), as the wall finishes are named.
-fn sentence_case(name: &str) -> String {
+pub(crate) fn sentence_case(name: &str) -> String {
     let mut words = name.split(' ');
     let first = words.next().unwrap_or_default().to_owned();
     words.fold(first, |mut label, word| {
@@ -282,6 +282,11 @@ fn built_in_picture(ctx: &egui::Context, material: Material) -> Option<egui::Tex
     Some(id)
 }
 
+/// The built-in `material`'s picture, for a tile.
+pub(crate) fn built_in_tile_picture(ctx: &egui::Context, material: Material) -> TilePicture {
+    built_in_picture(ctx, material).map_or(TilePicture::Blank, TilePicture::Texture)
+}
+
 /// Whether `tile` matches what's typed in the search box.
 fn matches(tile: &Tile, search: &str) -> bool {
     let search = search.trim().to_lowercase();
@@ -311,6 +316,39 @@ fn tile_button(
     chosen: bool,
     favorite: bool,
 ) -> egui::Response {
+    let picture = match tile.picture {
+        Some(id) => TilePicture::Texture(id),
+        None => TilePicture::Blank,
+    };
+    picture_tile(ui, &tile.name, picture, width, chosen, favorite)
+}
+
+/// What fills a tile's square.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TilePicture {
+    /// A material's picture.
+    Texture(egui::TextureId),
+    /// A paint colour: what painted pieces are drawn in.
+    Swatch(egui::Color32),
+    /// An icon on the panel's own colour, for a tile that isn't a material
+    /// (Match house, More).
+    Icon(&'static str),
+    Blank,
+}
+
+/// Draws a tile `width` points wide: `fill` in a square a little
+/// narrower, `name` under it on two lines at most, `chosen` outlined in
+/// the accent colour (and a star in its corner when it's a `favorite`).
+/// The material picker's tiles and the panel rows' tiles
+/// (`quick_tiles.rs`) are all drawn by it, so they look alike.
+pub(crate) fn picture_tile(
+    ui: &mut egui::Ui,
+    name: &str,
+    fill: TilePicture,
+    width: f32,
+    chosen: bool,
+    favorite: bool,
+) -> egui::Response {
     let side = width - 6.0;
     let size = egui::vec2(width, side + LABEL_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
@@ -320,8 +358,8 @@ fn tile_button(
         egui::vec2(side, side),
     );
     let painter = ui.painter_at(rect.expand2(egui::vec2(GAP / 4.0, 0.0)));
-    match tile.picture {
-        Some(id) => {
+    match fill {
+        TilePicture::Texture(id) => {
             painter.image(
                 id,
                 picture,
@@ -329,7 +367,20 @@ fn tile_button(
                 egui::Color32::WHITE,
             );
         }
-        None => {
+        TilePicture::Swatch(color) => {
+            painter.rect_filled(picture, 0.0, color);
+        }
+        TilePicture::Icon(icon) => {
+            painter.rect_filled(picture, 0.0, ui.visuals().faint_bg_color);
+            painter.text(
+                picture.center(),
+                egui::Align2::CENTER_CENTER,
+                icon,
+                egui::FontId::proportional(side * 0.45),
+                ui.visuals().text_color(),
+            );
+        }
+        TilePicture::Blank => {
             painter.rect_filled(picture, 0.0, ui.visuals().faint_bg_color);
         }
     }
@@ -353,7 +404,7 @@ fn tile_button(
     // The name under the picture, on two lines at most (the hover has it
     // whole), a little smaller where one word wouldn't fit the width, so
     // no word is broken in two.
-    let galley = name_galley(ui, &tile.name, width + GAP / 2.0, ui.visuals().text_color());
+    let galley = name_galley(ui, name, width + GAP / 2.0, ui.visuals().text_color());
     painter.galley(
         egui::pos2(rect.center().x, picture.bottom() + 1.0),
         galley,
