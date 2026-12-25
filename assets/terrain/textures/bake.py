@@ -36,6 +36,7 @@ SETS = {
     "needle_litter": "forrest_ground_03",
     "swamp_mud": "mud_forest",
     "dune_sand": "aerial_beach_01",
+    "forest_moss": "forrest_ground_01",
 }
 # Sets whose colour is regraded to a measured albedo (linear-light mean,
 # as sRGB): Aerial Beach 01 is a wet, grey beach, and dry desert sand is
@@ -46,9 +47,16 @@ SETS = {
 # near black in a swamp, lifted to a wet olive brown (his next notes),
 # then a little darker again with its pale grit toned down (the engine
 # shots against his target, 2026-12-24: the bank read as pale gravel).
+# Forest Ground 01's grass and needles are graded to a muted moss olive,
+# the moss patches through a taiga's needles (Paul's target, 2026-12-24),
+# and the needles darker and less red again after the round 10 "before"
+# shots, where the floor between the trees read as pale salmon soil, then
+# cooler still after the "after" ones (salmon in the sun), with the moss a
+# little greener so its patches show against them.
 GRADES = {
     "dune_sand": (198, 166, 126),
-    "needle_litter": (98, 79, 60),
+    "needle_litter": (80, 69, 58),
+    "forest_moss": (78, 94, 40),
     "swamp_mud": (70, 56, 40),
 }
 # Sets whose colour's fine contrast is kept to this share (in linear
@@ -66,11 +74,18 @@ SOFTEN = {"swamp_mud": 0.7}
 # read smooth and even (the round 6 shots), so the gaps between its
 # needles darken.
 # The dune sand's ripples twice as deep since the round 8 shots, where
-# close up they still read blurred beside the target's crisp ones.
-TROUGHS = {"dune_sand": 0.55, "needle_litter": 0.4}
-# Sets whose normal map's slopes are steepened by this factor, for the same
-# reason: the dune sand's ripples.
-STEEPEN = {"dune_sand": 1.6}
+# close up they still read blurred beside the target's crisp ones, then a
+# third as deep after the round 9 ones, where in a low sun they striped the
+# sand dark and light.
+TROUGHS = {"dune_sand": 0.18, "needle_litter": 0.4}
+# Sets whose normal map's slopes are scaled by this factor (above 1
+# steepened, below flattened): the dune sand's ripples, as above.
+STEEPEN = {"dune_sand": 0.55}
+# Sets whose relief (troughs and normal slopes) is broken up by this much,
+# 0 to 1: it fades in and out in patches a sixth of the map across, so the
+# dune sand's ripples run unevenly instead of in even rows (the round 9
+# shots against Paul's target).
+BREAK = {"dune_sand": 0.75}
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024
@@ -152,9 +167,10 @@ def graded(image: Image.Image, mean_srgb) -> Image.Image:
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
-def shaded(image: Image.Image, height: Image.Image, amount: float) -> Image.Image:
+def shaded(image: Image.Image, height: Image.Image, amount) -> Image.Image:
     """`image` darkened in `height`'s fine hollows and lightened on its
-    rises by up to `amount` (in linear light). The blur wraps round."""
+    rises by up to `amount` (in linear light; a number, or a mask the
+    map's size). The blur wraps round."""
     h = np.asarray(height, dtype=np.float32) / 255.0
     f = np.fft.fftfreq(SIZE)
     sigma = SIZE / 48.0
@@ -185,11 +201,23 @@ def softened(image: Image.Image, keep: float) -> Image.Image:
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
-def steepened(normal: Image.Image, factor: float) -> Image.Image:
+def patches(amount: float, seed: int = 7) -> np.ndarray:
+    """A wrapping mask, 1 - `amount` to 1, that rises and falls in soft
+    patches about a sixth of the map across."""
+    rng = np.random.default_rng(seed)
+    f = np.fft.fftfreq(SIZE)
+    sigma = SIZE / 24.0
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    noise = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((SIZE, SIZE))) * kernel))
+    noise = np.clip(0.5 + noise / max(noise.std() * 3.0, 1e-6), 0.0, 1.0)
+    return (1.0 - amount + amount * noise).astype(np.float32)
+
+
+def steepened(normal: Image.Image, factor) -> Image.Image:
     """`normal` (a tangent-space map, OpenGL style) with its slopes times
-    `factor`, renormalised."""
+    `factor` (a number, or a mask the map's size), renormalised."""
     n = np.asarray(normal, dtype=np.float32) / 127.5 - 1.0
-    n[..., :2] *= factor
+    n[..., :2] *= np.asarray(factor, dtype=np.float32)[..., None] if np.ndim(factor) else factor
     n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
     return Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
@@ -199,8 +227,9 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
         if names and name not in names:
             continue
         color = flattened(load(folder, set_id, "diff", "RGB"))
+        relief = patches(BREAK[name]) if name in BREAK else 1.0
         if name in TROUGHS:
-            color = shaded(color, load(folder, set_id, "disp", "L"), TROUGHS[name])
+            color = shaded(color, load(folder, set_id, "disp", "L"), TROUGHS[name] * relief)
         if name in SOFTEN:
             color = softened(color, SOFTEN[name])
         if name in GRADES:
@@ -208,7 +237,7 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
         color.save(out / f"{name}_color.jpg", quality=90)
         normal = load(folder, set_id, "nor_gl", "RGB")
         if name in STEEPEN:
-            normal = steepened(normal, STEEPEN[name])
+            normal = steepened(normal, STEEPEN[name] * relief)
         normal.save(out / f"{name}_normal.jpg", quality=92)
         packed = Image.merge(
             "RGB",

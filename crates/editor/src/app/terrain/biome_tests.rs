@@ -248,6 +248,44 @@ fn taiga_swamp_and_dunes_files() {
         for file in crate::terrain_studio::ground_texture_files(textures) {
             assert!(folder.join(&file).is_file(), "{file}");
         }
+        // The taiga and the swamp lay moss in patches through their ground.
+        let patch = app
+            .world
+            .get(biome)
+            .unwrap()
+            .property("PatchLayer")
+            .cloned();
+        if let Some(patches) = preset.patches {
+            assert_eq!(
+                patch,
+                Some(Value::String("Forest Moss".into())),
+                "{}",
+                preset.name
+            );
+            assert_eq!(
+                app.world.get(biome).unwrap().property("PatchAmount"),
+                Some(&Value::Number(patches.amount))
+            );
+            for file in crate::terrain_studio::ground_texture_files("forest_moss") {
+                assert!(folder.join(&file).is_file(), "{file}");
+            }
+        } else {
+            assert_eq!(patch, Some(Value::String(String::new())), "{}", preset.name);
+        }
+        if preset.name == TAIGA_FOREST.name {
+            // The taiga's pines are its own variant, grown with darker,
+            // greyer bark than the Pine species'.
+            let text =
+                std::fs::read_to_string(folder.join("assets/trees/TaigaPine.axtree")).unwrap();
+            let taiga = axcenity_procedural::tree::TreeRecipe::from_json(&text).unwrap();
+            let pine = axcenity_procedural::tree::TreeRecipe::preset(
+                axcenity_procedural::tree::Preset::Pine,
+            );
+            let [r, g, b] = taiga.bark.color;
+            let [pr, pg, pb] = pine.bark.color;
+            assert!(r < pr * 0.6 && g < pg && b <= pb, "{:?}", taiga.bark.color);
+            assert_eq!(taiga.trunk.length, pine.trunk.length, "otherwise a pine");
+        }
         std::fs::remove_dir_all(parent).unwrap();
     }
 }

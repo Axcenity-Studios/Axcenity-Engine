@@ -5,6 +5,7 @@
 use super::layers::new_layer;
 use super::*;
 use crate::terrain_studio::BiomePreset;
+use crate::terrain_studio::LayerPreset;
 use crate::terrain_studio::biomes::FOREST_FOG_START;
 use axcenity_terrain::pools::{Pools, dig_pools};
 
@@ -50,27 +51,37 @@ impl EditorApp {
                 });
             }
         };
-        let layers = materials::layers(&self.world, terrain);
-        let ground = preset.ground.and_then(|ground| {
+        // The terrain's layer of `layer`'s name, made if it has none and
+        // has room for one (`what` names it in the warning when not).
+        let mut layer_of = |world: &mut World, layer: LayerPreset, what: &str| {
+            let layers = materials::layers(world, terrain);
             let have = layers
                 .iter()
-                .any(|&l| self.world.get(l).is_some_and(|l| l.name() == ground.name));
+                .any(|&l| world.get(l).is_some_and(|l| l.name() == layer.name));
             if have {
-                return Some(ground.name.to_owned());
+                return Some(layer.name.to_owned());
             }
             if layers.len() >= MAX_TERRAIN_LAYERS {
                 self.output.warning(format!(
-                    "A terrain draws up to {MAX_TERRAIN_LAYERS} layers, so {} has no ground layer; \
+                    "A terrain draws up to {MAX_TERRAIN_LAYERS} layers, so {} has no {what}; \
                      pick one of the terrain's in its settings.",
                     preset.name
                 ));
                 return None;
             }
             let folder = self.project.as_ref().map(|project| project.folder.clone());
-            let layer = new_layer(&mut self.world, folder.as_deref(), terrain, &ground, height)?;
-            put(&mut self.world, layer, terrain);
-            self.world.get(layer).map(|l| l.name().to_owned())
-        });
+            let made = new_layer(world, folder.as_deref(), terrain, &layer, height)?;
+            put(world, made, terrain);
+            world.get(made).map(|l| l.name().to_owned())
+        };
+        let ground = preset
+            .ground
+            .and_then(|ground| layer_of(&mut self.world, ground, "ground layer"));
+        // Patches only on a ground of its own.
+        let patches = preset
+            .patches
+            .filter(|_| ground.is_some())
+            .and_then(|patches| layer_of(&mut self.world, patches.layer, "patch layer"));
         let Ok(biome) = self.world.create(ClassName::Biome) else {
             return;
         };
@@ -83,6 +94,11 @@ impl EditorApp {
             self.world
                 .set_property(biome, "GroundLayer", Value::String(ground))
                 .expect("a Biome has a GroundLayer");
+        }
+        if let Some(patches) = patches {
+            self.world
+                .set_property(biome, "PatchLayer", Value::String(patches))
+                .expect("a Biome has a PatchLayer");
         }
         let name = tree::unique_name(&self.world, terrain, preset.name);
         self.world.set_name(biome, name).expect("just made");

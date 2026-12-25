@@ -204,20 +204,34 @@ pub(crate) fn fill(
                 .any(|&l| world.get(l).is_some_and(|l| l.name() == name))
         };
         let mut properties = biome.properties(height);
-        if let Some(ground) = biome.ground {
+        // The terrain's layer of `layer`'s name, made if it has room.
+        let layer_of = |world: &mut World, layer: &LayerPreset| {
             let count = axcenity_terrain::materials::layers(world, terrain).len();
-            if have(world, ground.name) || count < MAX_TERRAIN_LAYERS {
-                if !have(world, ground.name) {
-                    add(
-                        world,
-                        ClassName::TerrainLayer,
-                        ground.name,
-                        terrain,
-                        ground.properties(height),
-                    );
-                }
-                properties.push(("GroundLayer", Value::String(ground.name.to_owned())));
+            if !have(world, layer.name) && count >= MAX_TERRAIN_LAYERS {
+                return None;
             }
+            if !have(world, layer.name) {
+                add(
+                    world,
+                    ClassName::TerrainLayer,
+                    layer.name,
+                    terrain,
+                    layer.properties(height),
+                );
+            }
+            Some(Value::String(layer.name.to_owned()))
+        };
+        let ground = biome.ground.and_then(|ground| layer_of(world, &ground));
+        // Patches only on a ground of its own.
+        let patches = biome
+            .patches
+            .filter(|_| ground.is_some())
+            .and_then(|patches| layer_of(world, &patches.layer));
+        if let Some(ground) = ground {
+            properties.push(("GroundLayer", ground));
+        }
+        if let Some(patches) = patches {
+            properties.push(("PatchLayer", patches));
         }
         let id = add(world, ClassName::Biome, biome.name, terrain, properties);
         for rule in biome.rules {

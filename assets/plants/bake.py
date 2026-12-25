@@ -538,10 +538,13 @@ def blade_maps(src: Path, out: Path):
     # tan blades vanished into it) without the olive that made it a house
     # plant on the sand (the round 7 and 8 shots).
     straw = dry.mean(axis=-1, keepdims=True) * 0.6 + dry * 0.4
+    # The scrub's nearly all grey-brown: dead, sun-dried leaves (the round 9
+    # shots: still a green tuft in the late sun).
+    dead = dry.mean(axis=-1, keepdims=True) * 0.85 + dry * 0.15
     for stem, rgb, mean in (
         ("blades", green, (76, 94, 38)),
         ("dryblades", straw, (166, 142, 96)),
-        ("scrubblades", straw, (124, 104, 70)),
+        ("scrubblades", dead, (128, 110, 86)),
     ):
         save_png(out / f"{stem}_color.png", bleed(graded(rgb, mean, keep), alpha), alpha)
         save_jpg(out / f"{stem}_normal.jpg", normal)
@@ -632,16 +635,19 @@ def duckweed_maps(src: Path, out: Path):
     edge = np.clip((0.95 - np.hypot(x, y) + (noise(size, 8, rng) - 0.5) * 0.45) / 0.6, 0, 1)
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    for _ in range(6000):
+    # Many small fronds with water between, not a sheet (the round 10
+    # shots: broad fronds crowded into pale green mats).
+    for _ in range(9000):
         x, y = rng.uniform(0, size, 2)
         here = int(y) % size, int(x) % size
-        if rng.random() > density[here] ** 1.5 * 1.4 * edge[here] ** 1.5:
+        if rng.random() > density[here] ** 2.0 * 1.1 * edge[here] ** 1.5:
             continue
-        r = rng.uniform(2.5, 6)
-        shade = rng.uniform(0.75, 1.15)
-        # A dull, olive green: brighter read as neon on the dark water in
-        # the engine (2026-12-24 shots).
-        green = (int(84 * shade), int(102 * shade), int(40 * shade), 255)
+        r = rng.uniform(1.4, 3.4)
+        shade = rng.uniform(0.7, 1.1)
+        # A dull, olive green, some fronds yellower: brighter read as neon
+        # on the dark water in the engine (2026-12-24 shots).
+        yellow = rng.uniform(0.0, 0.25)
+        green = (int((70 + 40 * yellow) * shade), int(88 * shade), int(34 * shade), 255)
         draw.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=green)
     pixels = np.asarray(image, np.float32) / 255.0
     alpha = np.where(pixels[..., 3] > 0.5, 1.0, 0.0)
@@ -829,10 +835,12 @@ def scale(a, s):
     return (a[0] * s, a[1] * s, a[2] * s)
 
 
-def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0, 0, 0), widen=1.2):
+def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0, 0, 0), widen=1.2, curve=1.4, taper=0.0):
     """One fern frond: a card `length` units long along a curve that leaves
     the crown at `rise` radians above level and bends down by `droop` by
-    its tip, folded a little along its midrib, its picture `rect`."""
+    its tip, folded a little along its midrib, its picture `rect`. `curve`
+    1 bends it evenly along its length; more keeps the bend to its tip.
+    `taper` narrows it toward its tip (0.9: to a tenth of its width)."""
     u0, u1, v0, v1 = rect
     aspect = (u1 - u0) / (v1 - v0)
     # A touch wider than the picture: the leaflets spread flatter than the
@@ -845,7 +853,7 @@ def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0,
     step = length / segments
     for i in range(segments + 1):
         t = i / segments
-        angle = rise - droop * t**1.4
+        angle = rise - droop * t**curve
         direction = add(scale(forward, math.cos(angle)), (0.0, 0.0, math.sin(angle)))
         # The card's sideways axis tilts with the roll, so fronds aren't all flat.
         tilt = roll * (0.4 + 0.6 * t)
@@ -855,7 +863,7 @@ def frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0,
             direction[2] * across[0] - direction[0] * across[2],
             direction[0] * across[1] - direction[1] * across[0],
         )
-        half = width / 2
+        half = width / 2 * (1 - taper * t * t)
         # Arched across, the leaflets falling away from the midrib to
         # their tips (the engine shots, 2026-12-24: flat cards), so the
         # light runs across each frond.
@@ -998,7 +1006,7 @@ def litter(name, maps, cells, leaves, radius, seed, spread=1.3):
     return objects
 
 
-def moss(name, maps, rect, size, seed, stem="moss", aspect=1.0, solid=None):
+def moss(name, maps, rect, size, seed, stem="moss", aspect=1.0, solid=None, mounds=None):
     """A cushion of moss: a disc lifted into hummocks (clumps a few
     centimetres high, the way cushion moss grows), its rim cut out by the
     map, sunk a little at the edge so it meets the ground. Up close a
@@ -1007,6 +1015,10 @@ def moss(name, maps, rect, size, seed, stem="moss", aspect=1.0, solid=None):
     # A drift (`aspect` 2: twice as long as wide) has its own maps and
     # materials; `solid` (its map's solid part) keeps the hummocks off its
     # thinning edge.
+    # `mounds` (dome, count, (radius range), (height range), in metres)
+    # makes a low, close cushion instead: one broad dome with a few wide,
+    # shallow swells (the round 9 shots: hummocks a few centimetres high
+    # and across read as curled lettuce).
     look = {"moss": "Moss", "mossdrift": "MossDrift", "mosspale": "MossPale"}[stem]
     mat = material(look, maps, stem, {})
     velvet = material(f"{look}Tips", maps, f"{stem}fuzz", {})
@@ -1014,19 +1026,20 @@ def moss(name, maps, rect, size, seed, stem="moss", aspect=1.0, solid=None):
     rng = random.Random(seed)
     half = size / 2
     metre = UNITS_PER_METRE
+    dome, count, radii, tops = mounds or (0.03, int(14 * size / metre / 0.7 / aspect) + 6, (0.04, 0.10), (0.02, 0.055))
     clumps = [
         (
             rng.uniform(-0.8, 0.8) * half,
             rng.uniform(-0.8, 0.8) * half / aspect,
-            rng.uniform(0.04, 0.10) * metre,
-            rng.uniform(0.02, 0.055) * metre,
+            rng.uniform(*radii) * metre,
+            rng.uniform(*tops) * metre,
         )
-        for _ in range(int(14 * size / metre / 0.7 / aspect) + 6)
+        for _ in range(count)
     ]
 
     def height(x, y):
         d = math.hypot(x, y * aspect) / half
-        lift = max(0.0, 1 - d * d) * 0.03 * metre
+        lift = max(0.0, 1 - d * d) * dome * metre
         for cx, cy, radius, top in clumps:
             r = math.hypot(x - cx, y - cy) / radius
             if r < 1:
@@ -1439,6 +1452,14 @@ def cattails(name, maps, rects, leaves, stalks, height, seed):
         {"axcenity_sway": 0.4, "axcenity_flutter": 0.08, "axcenity_translucency": 0.35},
     )
     stalk_mat = material(f"{name}Stalks", maps, "cattail", {"axcenity_sway": 0.3}, cut_out=False)
+    # Only the blades photographed straight, their curled or split tips cut
+    # off (the others' tips curl over in the picture itself), each leaf
+    # narrowing to a point instead.
+    def cut(rect, share):
+        u0, u1, v0, v1 = rect
+        return (u0, u1, v0, v1 - share * (v1 - v0))
+
+    straight = [cut(rects[8], 0.14), cut(rects[8], 0.14), cut(rects[2], 0.2)]
     metre = UNITS_PER_METRE
     layout = random.Random(seed)
     heads = []
@@ -1449,7 +1470,7 @@ def cattails(name, maps, rects, leaves, stalks, height, seed):
         lean = (layout.uniform(-0.04, 0.04) * tall, layout.uniform(-0.04, 0.04) * tall)
         heads.append(((d * math.cos(a), d * math.sin(a)), tall, lean))
     objects = []
-    for level, (keep, segments, sides) in enumerate([(1.0, 5, 6), (0.5, 3, 4), (0.3, 1, 3)]):
+    for level, (keep, segments, sides) in enumerate([(1.0, 8, 6), (0.5, 4, 4), (0.3, 2, 3)]):
         rng = random.Random(seed)
         leaf_builder = Builder()
         every = max(1, round(1 / keep))
@@ -1458,11 +1479,13 @@ def cattails(name, maps, rects, leaves, stalks, height, seed):
             d = rng.uniform(0, 0.15) * metre
             base = (d * math.cos(yaw), d * math.sin(yaw), 0.0)
             length = height * rng.uniform(0.6, 1.0)
-            up = math.radians(rng.uniform(76, 88))
-            bend = math.radians(rng.uniform(10, 35))
-            rect = rects[rng.randrange(len(rects))]
+            up = math.radians(rng.uniform(78, 88))
+            # An even arc over the whole leaf (the round 9 shots: bent at
+            # the tip, the leaves read as hooks).
+            bend = math.radians(rng.uniform(6, 26))
+            rect = straight[rng.randrange(len(straight))]
             if i % every == 0:
-                frond(leaf_builder, rect, length, yaw, up, bend, rng.uniform(-0.8, 0.8), segments, rng, base, 0.7)
+                frond(leaf_builder, rect, length, yaw, up, bend, rng.uniform(-0.8, 0.8), segments, rng, base, 0.7, 1.0, 0.85)
         stalk_builder = Builder()
         for (x, y), tall, (lx, ly) in heads:
             at = lambda t: (x + lx * t * t, y + ly * t * t, tall * t)
@@ -1570,9 +1593,10 @@ def bark_chips(name, maps, count, radius, seed):
         rng = random.Random(seed)
         builder = Builder()
         for _ in range(count):
-            # Mostly flakes, one in four a slab (the target's bark lies in
-            # slabs as long as a cone is four times).
-            length = (rng.uniform(0.28, 0.42) if rng.random() < 0.25 else rng.uniform(0.08, 0.24)) * metre
+            # Mostly flakes, two in five a slab (the target's bark lies in
+            # slabs as long as a cone is four times; one in four were too
+            # few in the round 9 shots).
+            length = (rng.uniform(0.28, 0.42) if rng.random() < 0.4 else rng.uniform(0.08, 0.24)) * metre
             width = length * rng.uniform(0.35, 0.6)
             thick = rng.uniform(0.01, 0.022) * metre
             curl = rng.uniform(0.15, 0.45)
@@ -1854,22 +1878,24 @@ def build(src: Path, names: list[str]) -> None:
         ("LeafLitterWide", lambda: litter("LeafLitterWide", maps, cells, 420, 0.9 * UNITS_PER_METRE, 13, 1.0)),
         ("MossPatch", lambda: moss("MossPatch", maps, patches[0], 0.7 * UNITS_PER_METRE, 17)),
         # The taiga's: smaller, paler cushions (the round 8 shots).
-        ("MossCushion", lambda: moss("MossCushion", maps, patches[1], 0.55 * UNITS_PER_METRE, 21, "mosspale")),
+        # Low and close (the round 9 shots): one broad dome, a few wide
+        # swells on it.
+        ("MossCushion", lambda: moss("MossCushion", maps, patches[1], 0.55 * UNITS_PER_METRE, 21, "mosspale", mounds=(0.07, 5, (0.1, 0.2), (0.008, 0.02)))),
         ("MossPatchLarge", lambda: moss("MossPatchLarge", maps, patches[1], 1.2 * UNITS_PER_METRE, 19)),
         ("OakSeedling", lambda: seedling("OakSeedling", maps, young, stalk, 0.22 * UNITS_PER_METRE, 6, 23)),
         ("SedgeTuft", lambda: tuft("SedgeTuft", maps, "blades", blades, 40, 0.55 * UNITS_PER_METRE, 37, (62, 86), (25, 70), 0.06 * UNITS_PER_METRE, grass_keys, 0.8)),
         # A soft, round tuft (Paul's target, 2026-12-24): many fine blades
         # fountaining out every way, the outer ones arching to the sand.
         ("DuneGrass", lambda: tuft("DuneGrass", maps, "dryblades", blades, 96, 0.36 * UNITS_PER_METRE, 41, (25, 82), (40, 115), 0.06 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 260.0}, 0.32, (2.0, 3.2), 14)),
-        # A small, round, dry, twiggy bush (Paul's notes, 2026-12-24: a handful of
+        # A small, low, dry, twiggy bush (Paul's notes, 2026-12-24: a handful of
         # tiny, low scrub tufts across the midground ridges), sparse, drawn
         # out to 300 units (it would go at 200 by its size; at 400, as thick as
         # it is now, the far band was a speckle), the horizon
-        # left clear: many short, fine blades domed over a wide foot with
-        # bare dead twigs among them, browner than the dune grass, its far
-        # levels' blades wider so a few pixels off it's a bush, not a
-        # scratch (the round 6 shots).
-        ("DuneScrub", lambda: tuft("DuneScrub", maps, "scrubblades", blades, 110, 0.28 * UNITS_PER_METRE, 83, (35, 88), (25, 75), 0.08 * UNITS_PER_METRE, {**grass_keys, "axcenity_draw_distance": 300.0}, 0.4, (2.2, 3.6), 24)),
+        # left clear: bare, branching dead twigs with a few thin, dead leaves
+        # among them (the round 9 shots: 110 blades made a green tuft), which
+        # let little light through; its far levels' blades wider so a few
+        # pixels off it's a bush, not a scratch (the round 6 shots).
+        ("DuneScrub", lambda: tuft("DuneScrub", maps, "scrubblades", blades, 40, 0.28 * UNITS_PER_METRE, 83, (35, 88), (25, 75), 0.08 * UNITS_PER_METRE, {**grass_keys, "axcenity_translucency": 0.12, "axcenity_draw_distance": 300.0}, 0.24, (3.0, 5.0), 48)),
         ("Cattails", lambda: cattails("Cattails", maps, blades, 18, 3, 1.6 * UNITS_PER_METRE, 43)),
         ("Duckweed", lambda: duckweed("Duckweed", maps, 1.2 * UNITS_PER_METRE, 5, 47)),
         ("MossDrift", lambda: moss("MossDrift", maps, (0.0, 1.0, 0.0, 1.0), 1.6 * UNITS_PER_METRE, 67, "mossdrift", 2.0, drift)),

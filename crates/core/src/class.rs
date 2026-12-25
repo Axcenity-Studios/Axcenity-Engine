@@ -3696,6 +3696,10 @@ impl ClassName {
                 // Units round what the rules before it placed that it
                 // keeps within (pebbles round a tuft); 0 for anywhere.
                 ("GatherRadius", Value::Number(0.0)),
+                // The rule above it (by name) AvoidRadius keeps clear of and
+                // GatherRadius gathers round; empty for every rule above it.
+                ("AvoidRule", Value::String(String::new())),
+                ("GatherRule", Value::String(String::new())),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
                 // Whether it floats: it places only on water (the
@@ -3750,6 +3754,12 @@ impl ClassName {
                 // 0 to 1: breaks its edges up with noise NoiseScale units across.
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
+                // A second TerrainLayer (by name) laid in patches over
+                // PatchAmount (0 to 1) of its automatic ground, each about
+                // PatchScale units across. Empty or 0: none.
+                ("PatchLayer", Value::String(String::new())),
+                ("PatchAmount", Value::Number(0.0)),
+                ("PatchScale", Value::Number(10.0)),
             ],
             ClassName::GrassLayer => vec![
                 ("Enabled", Value::Bool(true)),

@@ -134,6 +134,7 @@ GROUND_MAPS = {
     "needle_litter": ("Forest Ground 03", "forrest_ground_03", "Rob Tuytel"),
     "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
     "dune_sand": ("Aerial Beach 01", "aerial_beach_01", "Rob Tuytel"),
+    "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
 }
 
 # The rocks and wood generator's stone and moss photographs

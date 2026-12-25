@@ -8584,6 +8584,10 @@ declare extern type ScatterRule extends Instance with
 	AvoidRadius: number
 	--- Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.
 	GatherRadius: number
+	--- The name of one ScatterRule before it whose placings AvoidRadius keeps clear of, such as saplings keeping out from under the trees but not from the moss. Empty (the default) keeps clear of every rule before it.
+	AvoidRule: string
+	--- The name of one ScatterRule before it that GatherRadius keeps round, such as needles and cones under the trees of one rule. Empty (the default) gathers round every rule before it; a name no rule before it has gathers round nothing.
+	GatherRule: string
 	--- If true, it may place under the terrain's water too. False by default.
 	Underwater: boolean
 	--- If true, it places only on water (the terrain's or painted water) and lies on its surface, like duckweed or lily pads. False by default.
@@ -8641,6 +8645,12 @@ declare extern type Biome extends Instance with
 	EdgeNoise: number
 	--- Units across the edge noise's patches. 48 by default.
 	NoiseScale: number
+	--- The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.
+	PatchLayer: string
+	--- 0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.
+	PatchAmount: number
+	--- Units across one patch of the PatchLayer. 10 by default.
+	PatchScale: number
 	[string]: any
 end
 
