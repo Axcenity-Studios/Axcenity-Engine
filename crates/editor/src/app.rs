@@ -200,6 +200,7 @@ mod to_terrain;
 mod toolbox;
 mod tree_ops;
 mod trees;
+mod utility_line;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -620,6 +621,8 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
+    utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
@@ -1242,6 +1245,8 @@ const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
 const GAME_UI_KEY: &str = "game ui while editing";
 const VIEW_CUBE_KEY: &str = "view cube";
+const BOX_FILTER_KEY: &str = "box select filter";
+const BOX_MODE_KEY: &str = "box select";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
 /// Whose graphics settings Play draws with: "game" (the default) or "editor".
@@ -1549,6 +1554,7 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            utility_line: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             road_kinds: road_kinds::RoadKinds::default(),
@@ -1776,6 +1782,10 @@ impl EditorApp {
             {
                 self.viewport.sketch_paper = paper;
             }
+            if let Some(text) = storage.get_string(BOX_FILTER_KEY) {
+                self.viewport.box_filter = crate::viewport::box_filter::BoxFilter::from_text(&text);
+            }
+            self.viewport.box_mode = storage.get_string(BOX_MODE_KEY).as_deref() == Some("on");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
@@ -1990,6 +2000,9 @@ impl eframe::App for EditorApp {
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
         storage.set_string(SKETCH_PAPER_KEY, self.viewport.sketch_paper.key());
+        storage.set_string(BOX_FILTER_KEY, self.viewport.box_filter.to_text());
+        let box_mode = if self.viewport.box_mode { "on" } else { "off" };
+        storage.set_string(BOX_MODE_KEY, box_mode.to_owned());
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
@@ -2886,6 +2899,10 @@ impl EditorApp {
             self.road_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.utility_line.take() {
+            self.utility_line_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -3277,6 +3294,8 @@ mod spline_content_tests;
 mod spline_tests;
 #[cfg(test)]
 mod street_kit_tests;
+#[cfg(test)]
+mod utility_line_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

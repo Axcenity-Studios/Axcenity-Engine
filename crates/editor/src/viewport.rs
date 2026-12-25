@@ -65,6 +65,7 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 mod acoustics_view;
 pub mod angle_arc;
 pub mod annotations;
+pub mod box_filter;
 mod box_select;
 pub mod clearance;
 pub mod exact;
@@ -95,7 +96,8 @@ mod streaming_overlay;
 pub mod sun_path;
 pub mod typed_line;
 pub mod underlay;
-pub use box_select::BoxSelected;
+pub mod utility_line;
+pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
 pub use light_handles::{LightAim, LightEdit};
 pub use light_place::{LightDrop, placement as light_placement};
@@ -276,6 +278,9 @@ pub struct ViewportOutput {
     /// With the Draw Road tool on: a road drawn, or the tool put away
     /// (`road.rs`).
     pub road_tool: Option<road::RoadAction>,
+    /// With the Utility line tool on: runs laid along roads, a run's side
+    /// flipped, or the tool put away (`utility_line.rs`).
+    pub utility_line: Option<utility_line::UtilityLineAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -533,6 +538,9 @@ pub struct ViewportScene<'a> {
     /// its mode and snaps, and the roads it snaps to. The left button
     /// puts the road's points.
     pub road_tool: Option<road::RoadDrawing<'a>>,
+    /// With the Utility line tool on, the roads it can lay runs along. The
+    /// left button lays them.
+    pub utility_line: Option<&'a [utility_line::RoadSide]>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -1058,8 +1066,22 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
-    /// A selection box being dragged (Ctrl+Alt+left-drag).
+    /// The Utility line tool: the road side pointed at, the drag's roads.
+    pub utility_line: utility_line::UtilityLineInput,
+    /// A selection box being dragged (Ctrl+Alt+left-drag, or a plain drag
+    /// from empty space with the Select tool).
     box_drag: Option<box_select::BoxDrag>,
+    /// What the box being dragged would pick, lit up.
+    box_preview: Option<box_select::BoxPreview>,
+    /// Something else (a handle, a spline point, a floor plan or sketch
+    /// tool) took the left button when it went down, so dragging on from
+    /// there isn't a box.
+    box_press_taken: bool,
+    /// The Scene View bar's Box Select: with the Select tool, any plain
+    /// drag draws a box, even one that starts on a part.
+    pub box_mode: bool,
+    /// What a selection box picks up (`box_filter.rs`).
+    pub box_filter: box_filter::BoxFilter,
 }
 
 /// The texture the scene is drawn into, and egui's name for it.
@@ -1225,7 +1247,12 @@ impl Viewport {
             face_tool: face_tool::FaceToolInput::default(),
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
+            utility_line: utility_line::UtilityLineInput::default(),
             box_drag: None,
+            box_preview: None,
+            box_press_taken: false,
+            box_mode: false,
+            box_filter: box_filter::BoxFilter::default(),
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
                 let mut particles = Particles::new();
@@ -1682,6 +1709,7 @@ impl Viewport {
             face_tool: face_tool_kind,
             guide_tool: guide_tool_kind,
             road_tool: road_width,
+            utility_line: utility_roads,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1719,6 +1747,10 @@ impl Viewport {
         let road_width =
             road_width.filter(|_| tool.is_some() && !game_playing && picking.is_none());
         let picking = picking.or(road_width.map(|_| None));
+        // And the Utility line tool.
+        let utility_roads =
+            utility_roads.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(utility_roads.map(|_| None));
         // And the Lighting tool, which places lights.
         let light_place =
             light_place.filter(|_| tool.is_some() && !game_playing && picking.is_none());
@@ -1964,10 +1996,34 @@ impl Viewport {
         // anything else can take the press, with the Draw Road tool on too
         // (Paul 2026-12-25: a box didn't pick up roads while drawing them).
         let boxes = picking.is_none() || road_width.is_some();
+        // A plain drag from empty space boxes too, with the Select tool
+        // and nothing else that draws with the left button in use.
+        let plain = drag_tool == Some(Tool::Select)
+            && picking.is_none()
+            && floor_plan.is_none()
+            && sketch_editing.is_none()
+            && !self.sketch.anywhere
+            && !self.sketch.placing
+            && !plugin_button;
+        // Empty space: nothing a drag would grab where the button went
+        // down (no UI element, light icon or unlocked part; the ground
+        // isn't carried). Only looked at as a drag starts.
+        let empty = plain
+            && response.drag_started_by(egui::PointerButton::Primary)
+            && ui
+                .input(|input| input.pointer.press_origin())
+                .is_some_and(|at| {
+                    ui_scene.hit(at).is_none()
+                        && light_at(&lights, at).is_none_or(|id| self.unpickable(world, id))
+                        && self.pick_unlocked(world, screen.ray(at)).is_none_or(|hit| {
+                            world.get(hit.part).map(Instance::class) == Some(ClassName::Terrain)
+                        })
+                });
         let (box_taken, boxed) = if editing && brush.is_none() && boxes && cube_hit.is_none() {
-            self.box_select_input(ui, &response, &screen, world, overlays)
+            self.box_select_input(ui, &response, &screen, world, overlays, plain, empty)
         } else {
             self.box_drag = None;
+            self.box_preview = None;
             (false, None)
         };
         // Plugin handles take a press on them while editing, before anything else.
@@ -2071,6 +2127,11 @@ impl Viewport {
             self.spline_press = false;
             (None, false, false)
         };
+        // Whether anything took the left button as it went down, so a drag
+        // from there isn't a box.
+        if ui.input(|input| input.pointer.primary_pressed()) {
+            self.box_press_taken = spline_taken || handle_taken;
+        }
         let drag_tool = if spline_taken || handle_taken || box_taken {
             None
         } else {
@@ -2702,6 +2763,9 @@ impl Viewport {
             })
             .flatten();
         if let Some(area) = self.box_being_dragged(ui) {
+            if let Some(preview) = &self.box_preview {
+                box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
+            }
             box_select::paint(&ui.painter_at(rect), area);
         }
         let drop = self.drop_target(ui, rect, &screen, world, &ui_scene);
@@ -2718,7 +2782,8 @@ impl Viewport {
                 || light_place.is_some()
                 || face_tool_kind.is_some()
                 || guide_tool_kind.is_some()
-                || road_width.is_some() =>
+                || road_width.is_some()
+                || utility_roads.is_some() =>
             {
                 None
             }
@@ -2795,6 +2860,18 @@ impl Viewport {
             self.road_tool.stop();
             None
         };
+        let utility_action = if let Some(roads) = utility_roads {
+            let action = if box_taken {
+                None
+            } else {
+                self.utility_line.input(ui, &response, &screen, roads)
+            };
+            utility_line::paint(&ui.painter_at(rect), &screen, &self.utility_line, roads);
+            action
+        } else {
+            self.utility_line.stop();
+            None
+        };
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
@@ -2829,6 +2906,7 @@ impl Viewport {
             face_tool: face_action,
             guide_tool: guide_action,
             road_tool: road_action,
+            utility_line: utility_action,
             spline,
             plan,
             sketch,
