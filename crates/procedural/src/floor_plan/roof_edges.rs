@@ -37,6 +37,10 @@ const HANGER: (f32, f32) = (0.1, 0.02);
 const CAP: f32 = 0.03;
 /// Units thick the board closing a boxed eave's end is.
 const RETURN: f32 = 0.05;
+/// How far an eave return stands out past the ends (and under the
+/// underside) of the soffit and the roof lining it closes, so their faces
+/// never lie in one plane with its own.
+const RETURN_PROUD: f32 = 0.006;
 /// Units a downspout's middle stands off the wall's face: its back just
 /// clear of it.
 pub(super) const OFF_WALL: f32 = 0.09;
@@ -408,12 +412,18 @@ impl Eaves<'_> {
                     -along.perp()
                 };
                 let wall = edge + inward * self.overhang;
-                let low = top - SOFFIT;
+                // A hair under the soffit's underside, which it would
+                // otherwise lie on.
+                let low = top - SOFFIT - RETURN_PROUD;
                 // Its back, past the gable: a board along the eave wall's
                 // face from the rake line back to the gable wall, from the
                 // soffit's underside up to the slope's underside there, so
                 // the box closes against the wall instead of the return's
                 // edge hanging in the air beside the corner.
+                // Each a hair out past the soffit's and lining's ends, so
+                // its face isn't in one plane with theirs (flicker).
+                let edge = edge - along * RETURN_PROUD;
+                let wall = wall - along * RETURN_PROUD;
                 if self.overhang > RETURN {
                     let middle = wall + along * (self.overhang / 2.0) + inward * (RETURN / 2.0);
                     out.push(Block {
