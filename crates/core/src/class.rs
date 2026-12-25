@@ -3977,6 +3977,11 @@ impl ClassName {
                 ),
                 ("LanesEachWay", Value::Number(1.0)),
                 ("EdgeLines", Value::Bool(false)),
+                // Changes to those lines one by one and stretch by stretch
+                // (procedural `lane_lines`): `;` between changes, each
+                // `Line [from-to]: [Style] [Colour] [Wear N]`, such as
+                // "Center 1.5-3: DoubleSolid". Empty: as the settings say.
+                ("LineMarkings", Value::String(String::new())),
                 // A concrete curb and gutter along each edge, CurbHeight
                 // units tall, and a sidewalk SidewalkWidth wide behind it
                 // (0 for none).
@@ -4097,6 +4102,16 @@ impl ClassName {
                     "StreetLightColor",
                     Value::Color3(Color3::new(1.0, 0.87, 0.7)),
                 ),
+                // On, its streetlights stand as StreetFixtures inside it,
+                // each one to select, move or delete, instead of being
+                // drawn as part of it (`procedural::road_lights`). Off in a
+                // road saved before there were separate streetlights; the
+                // Roads panel turns it on.
+                ("StreetLightsSeparate", Value::Bool(false)),
+                // The spots it has stood a separate streetlight on, so one
+                // deleted from it stays gone (kept for the road, not set by
+                // hand).
+                ("PlacedLights", Value::String(String::new())),
                 // Delineators (None, WhitePosts, YellowPosts or
                 // SnowPoles) marking its edges where no barrier stands, on
                 // DelineatorSides, DelineatorSpacing units apart on the
@@ -4234,6 +4249,9 @@ impl ClassName {
                 // for the road, not set by hand): moved or changed since,
                 // it stays where it is when the road changes.
                 ("RoadSpot", Value::String(String::new())),
+                // The colour its lights shine (a streetlight's lamp glows in
+                // it too); black keeps the piece's own.
+                ("LightColor", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
@@ -4801,6 +4819,11 @@ impl ClassName {
                 // A model for the straps holding the downspouts to the
                 // wall, in place of plain bands; "" for none.
                 ("DownspoutStrapModel", Value::String(String::new())),
+                // Roof handles: which of a gable roof's edges are gable
+                // ends, by a plan point `x z` on each (split by commas);
+                // "none" for none (a hip all round), "" for the short
+                // ends, worked out.
+                ("GableEnds", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

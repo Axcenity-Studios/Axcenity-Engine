@@ -502,6 +502,13 @@ impl TextureSource for ImageTexture {
             _ => &[],
         }
     }
+    fn bc7_level_rgba(&self, level: usize) -> Option<Vec<u8>> {
+        let blocks = self.bc7_levels().get(level)?;
+        // The held levels start that many down from the full size.
+        let down = self.0.levels_left_out() + level as u32;
+        let size = |full: u32| full.checked_shr(down).unwrap_or(0).max(1);
+        axcenity_assets::decode_bc7_level(blocks, size(self.0.width), size(self.0.height))
+    }
     fn levels_left_out(&self) -> u32 {
         self.0.levels_left_out()
     }
