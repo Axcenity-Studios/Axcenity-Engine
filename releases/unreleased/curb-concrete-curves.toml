@@ -1,0 +1,8 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Curbs in formed concrete, and no stretched textures round bends"
+details = "A road's curbs and gutter pans are now drawn in the engine's own formed concrete: smoother and denser than the sidewalk's broomed slabs, with the float's faint strokes along the curb and small air voids. The editor writes its material file into the project the first time a road has curbs. Swept pieces now measure their texture along their own middle line, so a sidewalk or curb no longer stretches round the outside of a bend or squashes round the inside: on a tight street curve its texture stays within a few percent of its size, where it was off by up to half."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []

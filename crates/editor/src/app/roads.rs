@@ -230,6 +230,29 @@ fn sidewalk_material() -> axcenity_assets::MaterialFile {
     photographed_material(&SIDEWALK_MAPS, 1.5 / 0.35, None)
 }
 
+/// The curb's formed concrete (`assets/roads/textures/curb.py` makes it),
+/// by the path each map is written to in a project.
+const CURB_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/curb_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/curb_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/curb_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/curb_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/curb_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/curb_rough_ao.jpg"),
+    ),
+];
+
+/// The curb concrete's material file: its maps cover 1.5 m (4.3 units)
+/// each way, the float's strokes along the curb.
+fn curb_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&CURB_MAPS, 1.5 / 0.35, None)
+}
+
 /// The brick pavers of a planting strip (`assets/roads/textures/pavers.py`
 /// makes them), by the path each map is written to in a project.
 const PAVER_MAPS: [(&str, &[u8]); 3] = [
@@ -284,11 +307,12 @@ fn road_paint_material() -> axcenity_assets::MaterialFile {
 /// The street materials a road's pieces can be drawn in, written into a
 /// project when they're first used: each one's material file, maps and
 /// material.
-fn street_materials() -> [Photographed; 3] {
+fn street_materials() -> [Photographed; 4] {
     use axcenity_procedural::bikeways::PAINT_MATERIAL;
-    use axcenity_procedural::streetscape::{PAVER_MATERIAL, SIDEWALK_MATERIAL};
+    use axcenity_procedural::streetscape::{CURB_MATERIAL, PAVER_MATERIAL, SIDEWALK_MATERIAL};
     [
         (&SIDEWALK_MAPS, SIDEWALK_MATERIAL, sidewalk_material()),
+        (&CURB_MAPS, CURB_MATERIAL, curb_material()),
         (&PAVER_MAPS, PAVER_MATERIAL, paver_material()),
         (&ROAD_PAINT_MAPS, PAINT_MATERIAL, road_paint_material()),
     ]
@@ -808,9 +832,10 @@ impl EditorApp {
     }
 
     /// Writes the street materials ([`street_materials`]: the sidewalk's
-    /// broom-finished concrete, a planting strip's brick pavers) into the
-    /// project, each once, when a road's pieces first use it and it isn't
-    /// there (a project's own edit is kept). Run after the generators.
+    /// broom-finished concrete, the curbs' formed concrete, a planting
+    /// strip's brick pavers) into the project, each once, when a road's
+    /// pieces first use it and it isn't there (a project's own edit is
+    /// kept). Run after the generators.
     pub(super) fn install_used_street_materials(&mut self) {
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;

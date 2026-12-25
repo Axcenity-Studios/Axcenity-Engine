@@ -174,6 +174,16 @@ cat > "$app/Info.plist" <<PLIST
   <key>UIRequiresFullScreen</key><true/>
   <key>UIStatusBarHidden</key><true/>
   <key>UIApplicationSupportsIndirectInputEvents</key><true/>
+  <!-- UIKit's scene life cycle, which the iOS 27 SDK requires (player/src/ios_scene.rs). -->
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key><false/>
+    <key>UISceneConfigurations</key>
+    <dict>
+      <key>UIWindowSceneSessionRoleApplication</key>
+      <array><dict><key>UISceneConfigurationName</key><string>Default</string></dict></array>
+    </dict>
+  </dict>
   <key>UISupportedInterfaceOrientations</key>
   <array>
 $orientation_list  </array>
@@ -277,7 +287,9 @@ if [ "$phone" -eq 0 ]; then
             xcrun simctl boot "$device"
         fi
     fi
-    open -a Simulator
+    # Its window, where there's a Simulator app to show it (Xcode 27 has
+    # none of its own); the game runs in the booted device either way.
+    open -a Simulator 2>/dev/null || echo "== (no Simulator app to open; the game runs without its window)"
     echo "== installing in the Simulator"
     xcrun simctl install "$device" "$app"
     [ "$run" -eq 1 ] || exit 0

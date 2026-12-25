@@ -16,7 +16,7 @@ use axcenity_core::spline::Elevation;
 use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
-use axcenity_procedural::bikeways::{self, BikeLane};
+use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::paths::{Railing, Surface};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
@@ -69,6 +69,8 @@ pub(crate) struct RoadOptions {
     pub bike_lanes: BikeLane,
     pub bike_lane_green: bool,
     pub bike_lane_junctions: bool,
+    /// What stands in a buffered lane's buffer.
+    pub bike_separator: Separator,
     pub crosswalks: bool,
     /// What it puts up where it meets a bigger road
     /// (`procedural::junction_control`).
@@ -166,6 +168,7 @@ impl RoadOptions {
             bike_lanes: BikeLane::from_name(&item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
+            bike_separator: Separator::from_name(&item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
             junctions: JunctionControl::from_name(&item("JunctionControl")),
             follow_ground: on("FollowGround"),
@@ -277,6 +280,10 @@ impl RoadOptions {
             ),
             ("BikeLaneGreen", Value::Bool(self.bike_lane_green)),
             ("BikeLaneJunctions", Value::Bool(self.bike_lane_junctions)),
+            (
+                "BikeLaneSeparator",
+                enum_value("TerrainPathBikeSeparator", self.bike_separator.name()),
+            ),
             ("Crosswalks", Value::Bool(self.crosswalks)),
             (
                 "JunctionControl",
@@ -1419,6 +1426,41 @@ fn bike_options(
     );
     crate::widgets::toggle(ui, &mut options.bike_lane_junctions);
     ui.end_row();
+    if options.bike_lanes == BikeLane::Buffered {
+        row(
+            ui,
+            tr("Separators"),
+            "BikeLaneSeparator",
+            tr(
+                "What stands down the buffer to keep cars out of the bike lane. \
+                They stop short of each junction so turning cars can cross.",
+            ),
+        );
+        wrapped_in_cell(ui, |ui| {
+            for (kind, name, tip) in [
+                (Separator::None, tr("None"), tr("Paint only.")),
+                (
+                    Separator::FlexPosts,
+                    tr("Flex posts"),
+                    tr("White posts that bend when hit, every 6 m."),
+                ),
+                (
+                    Separator::Armadillos,
+                    tr("Armadillos"),
+                    tr("Low rubber humps with reflective ends, every 2.4 m."),
+                ),
+                (
+                    Separator::CurbBlocks,
+                    tr("Curb blocks"),
+                    tr("Concrete blocks 1.8 m long and 150 mm high, with gaps between."),
+                ),
+            ] {
+                ui.selectable_value(&mut options.bike_separator, kind, name)
+                    .tip(tip);
+            }
+        });
+        ui.end_row();
+    }
     let edge_lines = options
         .kind
         .properties()

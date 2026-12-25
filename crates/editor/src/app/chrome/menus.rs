@@ -296,6 +296,17 @@ impl EditorApp {
             {
                 self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER);
             }
+            let photo = egui::Button::new(item(ui, icons::CAMERA, tr("Match Photo…")));
+            if ui
+                .add_enabled(editing, photo)
+                .tip(tr(
+                    "Line up the Scene View with a photo of the site: draw its edges over it and a Camera is put where the photo was taken.",
+                ))
+                .on_disabled_hover_text(not_editing)
+                .clicked()
+            {
+                self.open_photo_match(ui.ctx());
+            }
 
             ui.separator();
             widgets::section_label(ui, tr("Export"));
@@ -348,6 +359,17 @@ impl EditorApp {
                 .clicked()
             {
                 self.open_print_window(ui.ctx());
+            }
+            let panorama = egui::Button::new(item(ui, icons::PANORAMA, tr("Export 360° Panorama…")));
+            if ui
+                .add_enabled(editing, panorama)
+                .tip(tr(
+                    "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.",
+                ))
+                .on_disabled_hover_text(not_editing)
+                .clicked()
+            {
+                self.export_panorama_with_dialog();
             }
 
             ui.separator();
