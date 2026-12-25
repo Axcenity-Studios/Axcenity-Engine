@@ -210,8 +210,29 @@ fn a_projects_light_along_a_walk() {
     enough_memory(least, "before loading");
     let assets = Assets::new(&folder);
     let mut loaded = axcenity_project::load(&folder).unwrap().world;
-    axcenity_procedural::Generators::default().update(&mut loaded, &assets);
+    // Kept alive: dropping the generators would take the swept models
+    // they put in `assets` back out, and floor plans would draw without
+    // their door and window trim.
+    let mut generators = axcenity_procedural::Generators::default();
+    generators.update(&mut loaded, &assets);
+    std::mem::forget(generators);
     enough_memory(least, "after loading");
+    // The world's own auto exposure settings, to tell a room the exposure
+    // couldn't brighten far enough (held at MaxExposure) from a dark one.
+    let lighting = loaded.get(loaded.lighting()).unwrap();
+    let setting = |name: &str| {
+        lighting
+            .property(name)
+            .map_or_else(|| "unset".to_owned(), |value| format!("{value:?}"))
+    };
+    println!(
+        "walk exposure settings: AutoExposure {}, MinExposure {}, MaxExposure {}, ExposureDarkKeep {}, ExposureCompensation {}",
+        setting("AutoExposure"),
+        setting("MinExposure"),
+        setting("MaxExposure"),
+        setting("ExposureDarkKeep"),
+        setting("ExposureCompensation")
+    );
 
     for variant in variants.split(',').map(str::trim).filter(|v| !v.is_empty()) {
         let mut world = loaded.clone();
@@ -346,6 +367,15 @@ fn a_projects_light_along_a_walk() {
                         report.allocations.len()
                     )
                 },
+            );
+            println!(
+                "walk {variant} step {step:2} exposure {:.2} stops{}",
+                stats.exposure.max(f32::MIN_POSITIVE).log2(),
+                if stats.exposure_adapting {
+                    " (still adapting)"
+                } else {
+                    ""
+                }
             );
             println!("walk {variant} step {step:2} memory {}", memory_line(began));
             println!(
