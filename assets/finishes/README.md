@@ -8,7 +8,7 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 - `<name>_normal.jpg`: the OpenGL normal map.
 - `<name>_rough_ao.jpg`: roughness in red, ambient occlusion in green, metalness in blue (linear).
 
-`brick_units.json`, `fieldstone_units.json` and `painted_brick_units.json` are each brick's or stone's outline over one copy of the map, in units across and up from its bottom left, traced from the set's displacement map (`bake.py` `units`), so the wall's 3D bricks and stones (`floor_plan/wall_sides/relief/units.rs`) stand where the picture draws them. `ashlar_units.json` is found course by course (`coursed_units`: bed joints, then each course's head joints), and `ledgestone_units.json` and `concrete_block_units.json` are written as the script draws the stones and blocks. Limewashed brick uses the red brick's.
+`brick_units.json` and `fieldstone_units.json` are each brick's or stone's outline over one copy of the map, in units across and up from its bottom left, traced from the set's displacement map (`bake.py` `units`), so the wall's 3D bricks and stones (`floor_plan/wall_sides/relief/units.rs`) stand where the picture draws them. `ashlar_units.json` is found course by course (`coursed_units`: bed joints, then each course's head joints), and `ledgestone_units.json`, `concrete_block_units.json` and `painted_brick_units.json` are written as the script draws the stones, blocks and bricks. Limewashed brick uses the red brick's.
 
 | Files | Source | Copies across a map |
 |---|---|---|
@@ -29,10 +29,10 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 | `subway_tile_*` | drawn by `bake.py` (3 × 6 inch tiles, running bond) | |
 | `venetian_plaster_*` | ambientCG Plaster005, brought to warm taupe | 1 |
 | `ashlar_*` | ambientCG Bricks038 (cut limestone, 0.28 m courses), most of its small dark pits filled (`filled_pits`) | 1 |
-| `ledgestone_*` | drawn by `bake.py` (split stones 3.5 to 16 cm tall, dry-stacked almost touching, broken corners, ragged edges and stepped split faces in tan, rust, buff, brown or grey), each face the grain of ambientCG Rock030 | |
+| `ledgestone_*` | drawn by `bake.py` (split stones 3.5 to 16 cm tall, dry-stacked almost touching (3 mm gaps), broken corners, ragged edges and stepped split faces in tan, rust, buff, brown or grey), each face the grain of ambientCG Rock030 | |
 | `concrete_block_*` | drawn by `bake.py` (40 × 20 cm blocks, 1 cm tooled joints in a grey mortar close to the blocks'), each face a piece of ambientCG Concrete017 | |
-| `painted_brick_*` | drawn by `bake.py` from ambientCG Bricks060's bricks: white paint filling the joints and rounding the arrises | 2 |
-| `limewashed_brick_*` | `brick_*` (Bricks059) under a limewash drawn by `bake.py`, brick by brick: some nearly bare, some thin, most well covered | 3 |
+| `painted_brick_*` | drawn by `bake.py` (modular bricks in running bond, every course the same height, white paint filling the joints and rounding the arrises), the faint grain of ambientCG Bricks060 | |
+| `limewashed_brick_*` | `brick_*` (Bricks059) under a limewash drawn by `bake.py`, brick by brick: a few nearly bare in loose clusters, some thin, most well covered | 3 |
 | `adobe_*` | drawn by `bake.py`: warm earth orange with soft broad swells and a few fine cracks, the fine grain of ambientCG Plaster006 | 1 |
 
 Every ambientCG set is by Lennart Demes (https://ambientcg.com), CC0 1.0 Universal (see `LICENSE.txt`); the drawn ones are the engine's own, CC0 too. Remake them all with
