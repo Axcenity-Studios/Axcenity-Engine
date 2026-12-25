@@ -328,6 +328,29 @@ pub(in crate::app) const ROAD_PAINT_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
+/// The railway ballast photographs (crushed granite), by the path
+/// they're written to in a project.
+const BALLAST_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/rail/textures/ballast_color.jpg",
+        include_bytes!("../../../../assets/rail/textures/ballast_color.jpg"),
+    ),
+    (
+        "assets/rail/textures/ballast_normal.jpg",
+        include_bytes!("../../../../assets/rail/textures/ballast_normal.jpg"),
+    ),
+    (
+        "assets/rail/textures/ballast_rough_ao.jpg",
+        include_bytes!("../../../../assets/rail/textures/ballast_rough_ao.jpg"),
+    ),
+];
+
+/// A railway bed's ballast material file: its maps cover 2 m (5.7 units)
+/// each way, stones about 45 mm across.
+fn ballast_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None)
+}
+
 /// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
 /// each way.
 fn road_paint_material() -> axcenity_assets::MaterialFile {
@@ -416,7 +439,7 @@ pub(super) fn built_in(file: &str) -> Option<Photographed> {
         .into_iter()
         .chain(ground_materials())
         .chain(
-            [Surface::Asphalt, Surface::Cobblestone]
+            [Surface::Asphalt, Surface::Cobblestone, Surface::Track]
                 .into_iter()
                 .filter_map(photographed),
         )
@@ -431,6 +454,11 @@ fn photographed(surface: Surface) -> Option<Photographed> {
             &COBBLESTONE_MAPS,
             COBBLESTONE_MATERIAL,
             cobblestone_material(),
+        )),
+        Surface::Track => Some((
+            &BALLAST_MAPS,
+            axcenity_procedural::rail::BALLAST_MATERIAL,
+            ballast_material(),
         )),
         Surface::None | Surface::Concrete | Surface::Planks => None,
     }
@@ -574,6 +602,10 @@ pub(crate) fn preset_label(preset: PathPreset) -> &'static str {
         PathPreset::Boardwalk => tr("Boardwalk"),
         PathPreset::Footpath => tr("Footpath"),
         PathPreset::Trail => tr("Trail"),
+        PathPreset::Railway => tr("Railway"),
+        PathPreset::BranchLine => tr("Branch Line"),
+        PathPreset::Siding => tr("Siding"),
+        PathPreset::DoubleTrack => tr("Double Track"),
     }
 }
 
@@ -615,6 +647,20 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
         PathPreset::Footpath => tr_key("A gravel footpath painted into the ground."),
         PathPreset::Trail => tr_key(
             "A worn dirt trail that dips in the middle, with plants growing close to its edges.",
+        ),
+        PathPreset::Railway => tr_key(
+            "A main line railway: one track of steel rails on concrete ties, in a bed of \
+             crushed stone ballast.",
+        ),
+        PathPreset::BranchLine => tr_key(
+            "A country branch line: one track on wooden ties held by spiked tie plates, in a \
+             stone ballast bed.",
+        ),
+        PathPreset::Siding => {
+            tr_key("A little-used siding: rusty rails on old wooden ties, in a stone ballast bed.")
+        }
+        PathPreset::DoubleTrack => tr_key(
+            "Two railway tracks side by side, 4.1 m apart, on concrete ties in one ballast bed.",
         ),
     }
 }

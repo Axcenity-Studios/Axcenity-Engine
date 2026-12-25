@@ -1409,6 +1409,7 @@ impl EditorApp {
         if self.road_tool.is_some() {
             self.road_lines.refresh(&self.world, self.laying_road);
         }
+        self.refresh_utility_line();
         self.update_sequence_preview();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
@@ -1616,6 +1617,10 @@ impl EditorApp {
                             road_tool: self.road_tool.map(|_| {
                                 self.road_draw.drawing(&self.road_options, &self.road_lines)
                             }),
+                            utility_line: self
+                                .utility_line
+                                .as_deref()
+                                .filter(|_| self.road_tool.is_none()),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
