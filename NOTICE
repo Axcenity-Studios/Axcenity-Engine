@@ -310,20 +310,21 @@ leaves and moss laid out into new plants, recoloured to measured albedo.
 Licence of every source: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - BarkChips.glb: from Bark014 (https://ambientcg.com/a/Bark014).
-- Bilberry.glb: from LeafSet024 (https://ambientcg.com/a/LeafSet024).
+- Bilberry.glb: drawn by bake.py, no third-party source.
 - Cattails.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- CloverPatch.glb: drawn by bake.py, no third-party source.
+- Dandelion.glb: drawn by bake.py, no third-party source.
 - Duckweed.glb: drawn by bake.py, no third-party source.
 - DuneGrass.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
 - DuneScrub.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
-- Fern.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
-  (https://polyhaven.com/a/fern_02).
-- FernSmall.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
-  (https://polyhaven.com/a/fern_02).
+- Fern.glb: drawn by bake.py, no third-party source.
+- FernSmall.glb: drawn by bake.py, no third-party source.
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MeadowGrass.glb: drawn by bake.py, no third-party source.
 - MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -331,12 +332,25 @@ Licence of every source: CC0 1.0 Universal
 - NeedleCarpet.glb: drawn by bake.py, no third-party source.
 - OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
 - PineCones.glb: from Bark014 (https://ambientcg.com/a/Bark014).
+- Plantain.glb: drawn by bake.py, no third-party source.
 - SedgeTuft.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- SowThistle.glb: drawn by bake.py, no third-party source.
 - SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
-- WoodSorrel.glb: from Shrub Sorrel 01 by Rico Cilliers
-  (https://polyhaven.com/a/shrub_sorrel_01).
+- WoodSorrel.glb: drawn by bake.py, no third-party source.
+
+Ivy leaves
+----------
+assets/ivy/textures/ (built into the editor and written into projects with
+the ivy it grows on parts) are laid out by bake.py into one leaf atlas from
+ambientCG's 2K leaf scans by Lennart Demes (https://ambientcg.com): mature
+ivy from LeafSet017 (https://ambientcg.com/a/LeafSet017) and young ivy from
+LeafSet029 (https://ambientcg.com/a/LeafSet029); the dead ivy's leaves are
+the same scans dried brown. Licence of every source: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- ivy_dead_leaves.png, ivy_leaves.png, ivy_leaves_normal.jpg,
+  ivy_leaves_orm.jpg.
 
 Wall finishes
 -------------

@@ -253,14 +253,15 @@ pub(crate) struct Wanting<'a> {
 
 /// The pack each of `materials` takes from `packs`, if any: the longest
 /// pack name that holds the material's name, or the folder's only pack for
-/// the only material without maps.
+/// the only material without maps, unless another material is named for
+/// that pack (a plant's leaf maps beside it aren't its untextured stems').
 pub(crate) fn choose(packs: &[Pack], materials: &[Wanting<'_>]) -> Vec<Option<usize>> {
     let mapless = materials.iter().filter(|m| !m.has_maps).count();
-    materials
+    let named: Vec<Option<usize>> = materials
         .iter()
         .map(|material| {
             let key = maps::name_key(material.name);
-            let named = (key.len() >= 3)
+            (key.len() >= 3)
                 .then(|| {
                     packs
                         .iter()
@@ -269,9 +270,14 @@ pub(crate) fn choose(packs: &[Pack], materials: &[Wanting<'_>]) -> Vec<Option<us
                         .max_by_key(|(_, pack)| pack.key.len())
                         .map(|(index, _)| index)
                 })
-                .flatten();
-            named.or((packs.len() == 1 && mapless == 1 && !material.has_maps).then_some(0))
+                .flatten()
         })
+        .collect();
+    let only_is_free = packs.len() == 1 && mapless == 1 && !named.contains(&Some(0));
+    named
+        .iter()
+        .zip(materials)
+        .map(|(named, material)| named.or((only_is_free && !material.has_maps).then_some(0)))
         .collect()
 }
 
@@ -450,5 +456,23 @@ mod tests {
             }],
         );
         assert_eq!(linked, [None]);
+        // Nor does an untextured material when another is named for the
+        // pack: ivy's stems beside its leaves' maps.
+        let folder = folder_with(&[
+            "textures/ivy_leaves_normal.jpg",
+            "textures/ivy_leaves_orm.jpg",
+        ]);
+        let packs = packs_in(&folder);
+        let ivy = [
+            Wanting {
+                name: "IvyStems",
+                has_maps: false,
+            },
+            Wanting {
+                name: "IvyLeaves",
+                has_maps: true,
+            },
+        ];
+        assert_eq!(choose(&packs, &ivy), [None, Some(0)]);
     }
 }

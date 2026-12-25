@@ -730,6 +730,10 @@ fn command_description(command: &Command) -> String {
         }
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
+        Command::GrowIvy(style) => return tr(style.description()).to_owned(),
+        Command::GrowEdgeWeeds(amount) => {
+            return tr(super::edge_weeds::description(*amount)).to_owned();
+        }
         Command::InsertStreetPiece(piece) => {
             return axcenity_procedural::street_kit::KIT
                 .iter()

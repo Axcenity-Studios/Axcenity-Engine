@@ -58,6 +58,7 @@ GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
 PLANTS = ASSETS / "plants"
+IVY = ASSETS / "ivy" / "textures"
 FINISHES = ASSETS / "finishes"
 ARCHITECTURE = ASSETS / "architecture"
 ROADS = ASSETS / "roads" / "textures"
@@ -165,9 +166,6 @@ SURFACE_MAPS = {
 # model and what it is made from, Poly Haven models as (title, id,
 # authors) and ambientCG sets by id.
 PLANT_MODELS = {
-    "Fern": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
-    "FernSmall": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
-    "WoodSorrel": ([("Shrub Sorrel 01", "shrub_sorrel_01", "Rico Cilliers")], []),
     "OakSeedling": ([], ["LeafSet016"]),
     "LeafLitter": ([], ["LeafSet012"]),
     "LeafLitterWide": ([], ["LeafSet012"]),
@@ -178,7 +176,6 @@ PLANT_MODELS = {
     "DuneGrass": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "DuneScrub": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "Cattails": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
-    "Bilberry": ([], ["LeafSet024"]),
     "PineCones": ([], ["Bark014"]),
     # The needle sprays are drawn by the tree textures' script; the stem
     # is the twigs' bark.
@@ -189,6 +186,15 @@ PLANT_MODELS = {
     # Drawn by bake.py itself.
     "Duckweed": ([], []),
     "NeedleCarpet": ([], []),
+    "WoodSorrel": ([], []),
+    "Fern": ([], []),
+    "FernSmall": ([], []),
+    "Bilberry": ([], []),
+    "Dandelion": ([], []),
+    "Plantain": ([], []),
+    "CloverPatch": ([], []),
+    "MeadowGrass": ([], []),
+    "SowThistle": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
@@ -595,6 +601,27 @@ def plants(credited: set[str], problems: Problems) -> list[str]:
             out.append(item(f"{name}: from {', '.join(sources)}."))
         else:
             out.append(item(f"{name}: drawn by bake.py, no third-party source."))
+    return out
+
+
+def ivy(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Ivy leaves")
+    out.append(
+        fill(
+            "assets/ivy/textures/ (built into the editor and written into projects "
+            "with the ivy it grows on parts) are laid out by bake.py into one leaf "
+            f"atlas from ambientCG's 2K leaf scans by Lennart Demes "
+            f"(https://ambientcg.com): mature ivy from {ambientcg('LeafSet017')} and "
+            f"young ivy from {ambientcg('LeafSet029')}; the dead ivy's leaves are the "
+            f"same scans dried brown. Licence of every source: {CC0}."
+        )
+    )
+    files = [path for path in tracked(IVY) if not path.endswith((".py", ".md", ".txt"))]
+    problems.need(not files or len(files) >= 4, "assets/ivy/textures/ is missing some of its maps")
+    for path in files:
+        credited.add(path)
+    if files:
+        out.append(item(", ".join(Path(path).name for path in files) + "."))
     return out
 
 
@@ -1030,6 +1057,7 @@ def generate() -> tuple[str, Problems]:
         surfaces(credited, problems),
         debris(credited, problems),
         plants(credited, problems),
+        ivy(credited, problems),
         finishes(credited, problems),
         architecture(credited, problems),
         wear_decals(credited, problems),

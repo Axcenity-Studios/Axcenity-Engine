@@ -98,6 +98,8 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |
 | Rocks and wood: the generator for boulders, rocks, stones, pebbles, slabs, outcrops, sticks, branches and logs (`.axdebris`), its six environments, Insert ▸ Nature ▸ Rocks and wood, Rocks and Wood scatter palettes, switching a scene to another environment | [editor/debris.md](editor/debris.md) |
+| Ivy grown over parts: the ivy generator (`.axivy`), Insert ▸ Nature ▸ Ivy on the selection (young, grown, overgrown and dead ivy), the ivy leaf pictures | [editor/ivy.md](editor/ivy.md) |
+| Edge weeds along the foot of walls, posts and kerbs: Insert ▸ Nature ▸ Edge weeds on the selection, where they go, the weed models | [editor/edge-weeds.md](editor/edge-weeds.md) |
 | The Scatter pane (painting a palette of props and models onto terrain), `.axscatter` palettes, the Scatter brush op, an item's masks (noise, slope, height, moisture), the Ground Clutter palette, the decal brush (Paint decals) | [editor/scatter.md](editor/scatter.md) |
 | Learn, the Documentation page, the API Reference page, `documentation/` (user docs and GitBook) or generating `documentation/api/` | [editor/learn-and-docs.md](editor/learn-and-docs.md) |
 | The illustrated HTML guides to the bigger tools (`guides/`), their screenshots or porting them to Axcenity Hub | [../guides/README.md](../guides/README.md) |
