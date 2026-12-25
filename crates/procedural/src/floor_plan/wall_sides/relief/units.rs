@@ -352,8 +352,9 @@ mod tests {
             ),
             (
                 Units::PaintedBrick,
-                color(
-                    include_bytes!("../../../../../../assets/finishes/painted_brick_color.jpg"),
+                // The paint fills the joints: only their hollow shows.
+                occlusion(
+                    include_bytes!("../../../../../../assets/finishes/painted_brick_rough_ao.jpg"),
                     4.0,
                 ),
             ),

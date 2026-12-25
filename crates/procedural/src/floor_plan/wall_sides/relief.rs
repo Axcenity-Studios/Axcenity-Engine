@@ -149,18 +149,18 @@ impl Finish {
             },
             Finish::Ledgestone => Relief::Units {
                 set: Units::Ledgestone,
-                out: 0.06,
-                bevel: 0.015,
+                out: 0.04,
+                bevel: 0.01,
             },
             Finish::ConcreteBlock => Relief::Units {
                 set: Units::ConcreteBlock,
-                out: 0.012,
-                bevel: 0.004,
+                out: 0.006,
+                bevel: 0.003,
             },
             Finish::PaintedBrick => Relief::Units {
                 set: Units::PaintedBrick,
-                out: 0.03,
-                bevel: 0.008,
+                out: 0.015,
+                bevel: 0.01,
             },
             Finish::LimewashedBrick => Relief::Units {
                 set: Units::Brick,

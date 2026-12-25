@@ -28,12 +28,12 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 | `wood_paneling_*` | ambientCG WoodFloor040 | 3 |
 | `subway_tile_*` | drawn by `bake.py` (3 × 6 inch tiles, running bond) | |
 | `venetian_plaster_*` | ambientCG Plaster005, brought to warm taupe | 1 |
-| `ashlar_*` | ambientCG Bricks038 (cut limestone, 0.28 m courses) | 1 |
-| `ledgestone_*` | drawn by `bake.py` (split stones 4 to 12 cm tall, dry-stacked), each face the grain of ambientCG Rock030 | |
-| `concrete_block_*` | drawn by `bake.py` (40 × 20 cm blocks, 1 cm tooled joints), each face a piece of ambientCG Concrete017 | |
-| `painted_brick_*` | ambientCG Bricks060, brought to white | 2 |
-| `limewashed_brick_*` | `brick_*` (Bricks059) under a limewash drawn by `bake.py` | 3 |
-| `adobe_*` | ambientCG Plaster006, brought to earth brown | 1 |
+| `ashlar_*` | ambientCG Bricks038 (cut limestone, 0.28 m courses), most of its small dark pits filled (`filled_pits`) | 1 |
+| `ledgestone_*` | drawn by `bake.py` (split stones 3.5 to 16 cm tall, dry-stacked almost touching, broken corners, ragged edges and stepped split faces in tan, rust, buff, brown or grey), each face the grain of ambientCG Rock030 | |
+| `concrete_block_*` | drawn by `bake.py` (40 × 20 cm blocks, 1 cm tooled joints in a grey mortar close to the blocks'), each face a piece of ambientCG Concrete017 | |
+| `painted_brick_*` | drawn by `bake.py` from ambientCG Bricks060's bricks: white paint filling the joints and rounding the arrises | 2 |
+| `limewashed_brick_*` | `brick_*` (Bricks059) under a limewash drawn by `bake.py`, brick by brick: some nearly bare, some thin, most well covered | 3 |
+| `adobe_*` | drawn by `bake.py`: warm earth orange with soft broad swells and a few fine cracks, the fine grain of ambientCG Plaster006 | 1 |
 
 Every ambientCG set is by Lennart Demes (https://ambientcg.com), CC0 1.0 Universal (see `LICENSE.txt`); the drawn ones are the engine's own, CC0 too. Remake them all with
 

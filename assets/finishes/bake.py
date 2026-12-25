@@ -71,7 +71,7 @@ TWO_K = {set_id for set_id, copies, *_ in PHOTOS.values() if copies == 1}
 # Metal finishes: their metalness.
 METAL = {"metal_cladding": 0.9}
 # Finishes whose photo's normal map is softened: how much of its tilt kept.
-SOFTER = {"adobe": 0.5}
+SOFTER: dict = {}
 
 
 def fetch(folder: Path) -> None:
@@ -491,26 +491,52 @@ def picked(source: np.ndarray, rng: np.random.Generator, shape: tuple) -> np.nda
     return piece
 
 
+def inside_convex(corners: list, h: int, w: int) -> np.ndarray:
+    """How far each pixel of an `h` by `w` piece is inside the convex
+    outline `corners` ((x, y) in its pixels), in pixels: below 0 outside."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) + 0.5
+    cx = sum(x for x, _ in corners) / len(corners)
+    cy = sum(y for _, y in corners) / len(corners)
+    depth = np.full((h, w), np.inf, np.float32)
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+        dx, dy = bx - ax, by - ay
+        length = max(np.hypot(dx, dy), 1e-6)
+        nx, ny = -dy / length, dx / length
+        # The normal pointing in, towards the middle.
+        if (cx - ax) * nx + (cy - ay) * ny < 0:
+            nx, ny = -nx, -ny
+        depth = np.minimum(depth, (xx - ax) * nx + (yy - ay) * ny)
+    return depth
+
+
 def ledgestone(folder: Path, out: Path) -> None:
-    """Dry-stacked ledgestone: thin split stones 4 to 12 cm tall and 15 to
-    60 cm long in rough courses, tight dark gaps between them and no
-    mortar, each face the grain of a rock photo (ambientCG Rock030) in its
-    own shade of buff, grey or rust. Writes the stones' outlines
-    too, so they stand out where they're drawn."""
+    """Dry-stacked ledgestone: split stones 3.5 to 16 cm tall and 12 to 55
+    cm long in rough courses, stacked almost touching with no mortar, each
+    with broken corners and ragged edges, a split face in steps, and the
+    grain of a rock photo (ambientCG Rock030) in warm tan, rust, buff,
+    brown or grey, often streaked with a second. Writes the stones'
+    outlines too (convex: their broken corners cut off), so they stand out
+    where they're drawn."""
     rng = np.random.default_rng(23)
     # Only the photo's light and dark: each stone's colour is its own.
     rock = to_linear(tiled(find(folder, "Rock030", "Color"), 2, False))
     rock = rock @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    rock = (1.0 + 0.5 * (rock / max(float(rock.mean()), 1e-4) - 1.0))[..., None]
-    # Courses whose heights add up to the map's.
+    rock = (1.0 + 0.6 * (rock / max(float(rock.mean()), 1e-4) - 1.0))[..., None]
+    # Courses whose heights add up to the map's: mostly thin, some thick.
     heights = []
     while sum(heights) < TILE_METRES:
-        heights.append(rng.uniform(0.04, 0.12))
+        pick = rng.uniform()
+        heights.append(rng.uniform(0.035, 0.075) if pick < 0.55 else rng.uniform(0.075, 0.12) if pick < 0.9 else rng.uniform(0.12, 0.16))
     heights = np.array(heights) * TILE_METRES / sum(heights)
     color = np.zeros((SIZE, SIZE, 3), np.float32)
     height = np.zeros((SIZE, SIZE), np.float32)
-    gap = per_metre(0.007)
-    hues = [np.array(c, np.float32) for c in ((0.42, 0.36, 0.27), (0.33, 0.32, 0.30), (0.40, 0.30, 0.22), (0.47, 0.43, 0.36), (0.28, 0.26, 0.24))]
+    gap = per_metre(0.004)
+    # Linear: tan, rust, buff, brown, grey (photos of ledgestone veneer).
+    hues = [np.array(c, np.float32) for c in ((0.50, 0.35, 0.18), (0.45, 0.19, 0.07), (0.56, 0.46, 0.30), (0.33, 0.21, 0.11), (0.28, 0.27, 0.23))]
+    weights = np.array([0.3, 0.2, 0.2, 0.15, 0.15])
+    split = noise(rng, 40.0)
+    streaks = noise(rng, 25.0)
+    ragged = noise(rng, 5.0)
     shapes = []
     top = 0.0
     for course in heights:
@@ -518,32 +544,73 @@ def ledgestone(folder: Path, out: Path) -> None:
         start = rng.uniform(0, SIZE)
         x = start
         while x < start + SIZE - per_metre(0.1):
-            length = min(per_metre(rng.uniform(0.12, 0.45)), start + SIZE - x)
+            length = min(per_metre(rng.uniform(0.12, 0.55)), start + SIZE - x)
             if start + SIZE - (x + length) < per_metre(0.1):
                 length = start + SIZE - x
-            # This stone: a touch thinner than its course, its ends and
-            # faces a little out of square.
-            t0 = top + gap / 2 + rng.uniform(0, 0.25) * gap
-            t1 = bottom - gap / 2 - rng.uniform(0, 0.25) * gap
+            # This stone: a touch thinner than its course, its top and
+            # bottom a little out of level, its corners broken off.
+            t0 = top + gap / 2 + rng.uniform(0, 0.5) * gap
+            t1 = bottom - gap / 2 - rng.uniform(0, 0.5) * gap
             x0, x1 = x + gap / 2, x + length - gap / 2
-            lean = rng.uniform(-0.3, 0.3) * gap
-            corners = [(x0 + lean, t1), (x1 - lean, t1), (x1 + lean, t0), (x0 - lean, t0)]
-            h, w = int(np.ceil(t1 - t0)) + 2, int(np.ceil(x1 - x0)) + 4
-            face = picked(rock, rng, (h, w)) * hues[rng.integers(0, len(hues))] * rng.uniform(0.85, 1.15)
-            # Its face, domed a little and falling away at its edges.
-            yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-            v = (yy + 0.5) / h
-            u = (xx + 0.5) / w
-            edge = np.minimum(np.minimum(u * w, (1 - u) * w), np.minimum(v * h, (1 - v) * h))
-            rise = np.clip(edge / per_metre(0.012), 0, 1) ** 0.6
-            rows = (int(t0) + np.arange(h)) % SIZE
-            cols = (int(x0) - 2 + np.arange(w)) % SIZE
-            for r, row in enumerate(rows):
-                if not (t0 - 1 <= int(t0) + r <= t1 + 1):
+            tall = t1 - t0
+            lean = rng.uniform(-0.06, 0.06) * tall
+            # Each corner (bottom left, bottom right, top right, top left)
+            # cut back along the stone and up its end, or left square.
+            long_way = x1 - x0
+            cuts = [
+                (min(rng.uniform(0.05, 0.35) * tall, 0.3 * long_way), rng.uniform(0.1, 0.35) * tall)
+                if rng.uniform() < 0.55
+                else (0.0, 0.0)
+                for _ in range(4)
+            ]
+            # Out of level only inwards, so it never reaches into the next
+            # course.
+            lo, hi = max(lean, 0.0), max(-lean, 0.0)
+            box = [(x0, t1 - lo), (x1, t1 - hi), (x1, t0 + lo), (x0, t0 + hi)]
+            corners = []
+            for k, (cx, cy) in enumerate(box):
+                if cuts[k] == (0.0, 0.0):
+                    corners.append((cx, cy))
                     continue
+                along = cuts[k][0] * (1 if k in (0, 3) else -1)
+                up = cuts[k][1] * (-1 if k in (0, 1) else 1)
+                # Going round: bottom left comes in up its end, then along.
+                if k in (0, 2):
+                    corners += [(cx, cy + up), (cx + along, cy)]
+                else:
+                    corners += [(cx + along, cy), (cx, cy + up)]
+            ox, oy = int(np.floor(x0)) - 2, int(np.floor(min(t0 - abs(lean), t0))) - 2
+            w = int(np.ceil(x1)) - ox + 3
+            h = int(np.ceil(t1 + abs(lean))) - oy + 3
+            local = [(cx - ox, cy - oy) for cx, cy in corners]
+            depth = inside_convex(local, h, w)
+            rows = (oy + np.arange(h)) % SIZE
+            cols = (ox + np.arange(w)) % SIZE
+            # Ragged edges: here and there a chip broken out of the edge.
+            chip = np.clip(ragged[np.ix_(rows, cols)] * 3.0 - 1.2, 0, 1)
+            depth = depth - 0.3 - 3.0 * chip
+            rise = np.clip(depth / per_metre(0.01), 0, 1) ** 0.7
+            # A split face: the stone's own tilt and layers stepped off it.
+            tilt = rng.uniform(-1, 1, 2)
+            yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+            plane = 0.12 * (tilt[0] * (xx / max(w, 1) - 0.5) + tilt[1] * (yy / max(h, 1) - 0.5))
+            q = (split[np.ix_(rows, cols)] + 1.0) * 1.6 + rng.uniform(0, 1)
+            steps = np.floor(q) + np.clip((q - np.floor(q) - 0.8) / 0.2, 0, 1)
+            face_h = 0.62 + plane + 0.09 * (steps - steps.mean())
+            first, second = rng.choice(len(hues), 2, p=weights)
+            mix = np.clip(0.5 + 1.5 * streaks[np.ix_(rows, cols)] + rng.uniform(-0.6, 0.6), 0, 1)
+            mix = mix * rng.uniform(0.0, 0.8)
+            hue = hues[first] * (1 - mix[..., None]) + hues[second] * mix[..., None]
+            face = picked(rock, rng, (h, w)) * hue * rng.uniform(0.85, 1.12)
+            # Steps facing up catch a little light, down a little shade.
+            face = face * (0.92 + 0.16 * np.clip(steps - steps.mean(), -0.5, 0.5))[..., None] * 0.5 + face * 0.5
+            for r, row in enumerate(rows):
                 inside = rise[r] > 0
-                color[row, cols[inside]] = face[r, inside] * (0.55 + 0.45 * rise[r, inside])[:, None]
-                height[row, cols[inside]] = np.maximum(height[row, cols[inside]], 0.35 + 0.65 * rise[r, inside])
+                if not inside.any():
+                    continue
+                c = cols[inside]
+                color[row, c] = face[r, inside] * (0.6 + 0.4 * rise[r, inside])[:, None]
+                height[row, c] = np.maximum(height[row, c], (0.3 + 0.7 * rise[r, inside]) * face_h[r, inside] / 0.62)
             # In units, up from the map's bottom.
             k = 8.0 / SIZE
             # The copy whose middle is on the map (as `units` keeps one).
@@ -553,15 +620,14 @@ def ledgestone(folder: Path, out: Path) -> None:
         top = bottom
     # The gaps: deep shadow between the stones.
     gaps = height <= 0
-    color[gaps] = np.array([0.045, 0.04, 0.035], np.float32)
+    color[gaps] = np.array([0.075, 0.065, 0.05], np.float32)
     grain = noise(rng, 2.0)
-    height = height + 0.04 * grain * (height > 0)
+    height = np.clip(height, 0, 1.3) + 0.03 * grain * (height > 0)
     save(to_srgb(color), out / "ledgestone_color.jpg")
-    save(normals_of(height, 9.0), out / "ledgestone_normal.jpg")
-    ao = np.clip(0.25 + 0.75 * height, 0, 1)
+    save(normals_of(height, 8.0), out / "ledgestone_normal.jpg")
+    ao = np.clip(0.3 + 0.7 * np.minimum(height, 1.0), 0, 1)
     save(packed(0.85 + 0.05 * grain, 0.9, ao, 0.0), out / "ledgestone_rough_ao.jpg")
-    # Bottom left, bottom right, top right, top left: anticlockwise up the
-    # wall.
+    # Bottom left round to the top left: anticlockwise up the wall.
     write_units(out, "ledgestone", shapes)
 
 
@@ -574,7 +640,7 @@ def concrete_block(folder: Path, out: Path) -> None:
     # Only the photo's light and dark, on a warm grey of the block's own.
     grey = to_linear(tiled(find(folder, "Concrete017", "Color"), 2, False))
     grey = grey @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    grey = (grey / max(float(grey.mean()), 1e-4))[..., None]
+    grey = (1.0 + 0.5 * (grey / max(float(grey.mean()), 1e-4) - 1.0))[..., None]
     across, up = 7, 14
     w, h = SIZE / across, SIZE / up
     joint = per_metre(0.01)
@@ -595,12 +661,14 @@ def concrete_block(folder: Path, out: Path) -> None:
         piece = picked(grey, rng, (SIZE, SIZE))
         mask = block == b
         face[mask] = piece[mask] * base * rng.uniform(0.9, 1.08)
-    mortar = np.array([0.30, 0.295, 0.28], np.float32)
-    color = np.where((edge > joint / 2)[..., None], face, mortar * (0.8 + 0.2 * height)[..., None])
+    # Grey mortar close to the blocks' own colour, a little shaded in its
+    # hollow.
+    mortar = base * np.array([0.96, 0.97, 0.98], np.float32)
+    color = np.where((edge > joint / 2)[..., None], face, mortar * (0.9 + 0.1 * height)[..., None])
     grain = noise(rng, 1.5)
     save(to_srgb(color * (1.0 + 0.04 * grain)[..., None]), out / "concrete_block_color.jpg")
     save(normals_of(height + 0.02 * grain, 4.0), out / "concrete_block_normal.jpg")
-    ao = np.clip(0.55 + 0.45 * height, 0, 1)
+    ao = np.clip(0.8 + 0.2 * height, 0, 1)
     save(packed(0.9 + 0.04 * grain, 0.9, ao, 0.0), out / "concrete_block_rough_ao.jpg")
     k, j = 8.0 / across, 8.0 / up
     half = 0.01 / TILE_METRES * 8.0 / 2
@@ -652,29 +720,137 @@ def coursed_units(folder: Path, out: Path, name: str) -> None:
 
 def limewashed_brick(out: Path) -> None:
     """The red brick (`brick_*`, so its bricks stand where they did) under a
-    worn limewash: chalky white over most of it, thin on the bricks'
-    faces where the red shows through, thick in the joints."""
+    worn limewash, brick by brick: some nearly bare, some thinly washed,
+    many well covered, in broad patches where more has weathered off; the
+    joints full of it."""
+    import json
+
     rng = np.random.default_rng(31)
     color = to_linear(load(out / "brick_color.jpg"))
     normal = load(out / "brick_normal.jpg")
     rough_ao = load(out / "brick_rough_ao.jpg").copy()
-    lum = color @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    # Joints are the brick map's lighter mortar; the wash sits thicker in
-    # them, thinner on the bricks' proud faces.
-    mortar = np.clip((lum - np.quantile(lum, 0.6)) / max(np.quantile(lum, 0.95) - np.quantile(lum, 0.6), 1e-4), 0, 1)
-    patches = np.clip(0.5 + 0.8 * noise(rng, 50.0), 0, 1)
+    # Each brick's own wash: bare, thin or well covered.
+    cover = np.full((SIZE, SIZE), -1.0, np.float32)
+    scale = SIZE / 8.0
+    for shape in json.loads((out / "brick_units.json").read_text())["units"]:
+        xs, ys = [x for x, _ in shape], [y for _, y in shape]
+        pick = rng.uniform()
+        amount = rng.uniform(0.02, 0.2) if pick < 0.14 else rng.uniform(0.4, 0.7) if pick < 0.38 else rng.uniform(0.82, 0.97)
+        c0, c1 = int(round(min(xs) * scale)), int(round(max(xs) * scale))
+        r0, r1 = int(round((8.0 - max(ys)) * scale)), int(round((8.0 - min(ys)) * scale))
+        rows = np.arange(r0, r1) % SIZE
+        cols = np.arange(c0, c1) % SIZE
+        cover[np.ix_(rows, cols)] = amount
+    joints = cover < 0
+    # Broad patches where more has weathered off, and a brushed speckle.
+    patches = np.clip(0.75 + 0.6 * noise(rng, 260.0), 0.25, 1.0)
     speckle = 0.5 + 0.5 * noise(rng, 4.0)
-    wash = np.clip(0.25 + 0.6 * patches + 0.15 * speckle + 0.45 * mortar, 0, 0.95)
-    white = np.array([0.80, 0.79, 0.75], np.float32)
+    streak = noise(rng, 30.0)
+    brushed = 0.75 + 0.5 * (0.5 + 0.5 * noise(rng, 14.0))
+    wash = np.where(joints, 0.92, cover * patches * brushed + 0.12 * streak)
+    wash = np.clip(wash + 0.12 * (speckle - 0.5), 0, 0.97)
+    white = np.array([0.80, 0.78, 0.72], np.float32)
     washed = color * (1 - wash[..., None]) + white * wash[..., None] * (0.92 + 0.08 * speckle[..., None])
     save(to_srgb(washed), out / "limewashed_brick_color.jpg")
-    # The wash softens the brick's surface a little.
+    # The wash softens the brick's surface a little where it's thick.
     n = normal * 2 - 1
-    n[..., :2] *= 0.7
+    n[..., :2] *= (1.0 - 0.4 * wash)[..., None]
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     save((n + 1) / 2, out / "limewashed_brick_normal.jpg")
     rough_ao[..., 0] = np.clip(0.9 + 0.05 * speckle, 0, 1)
     save(rough_ao, out / "limewashed_brick_rough_ao.jpg")
+
+
+def painted_brick(folder: Path, out: Path) -> None:
+    """Brick under coats of white masonry paint (the bricks of ambientCG
+    Bricks060, as `painted_brick_units.json` traces them): the paint fills
+    the joints and rounds the bricks' arrises, so the joints are shallow,
+    soft hollows and the chips in the bricks' corners are filled; a faint
+    roller stipple over all of it. White, so a tint paints it."""
+    rng = np.random.default_rng(37)
+    set_id, copies, turn, *_ = PHOTOS["painted_brick"]
+    raw = tiled(find(folder, set_id, "Displacement"), copies, turn, "L")
+    lo, hi = np.quantile(raw, 0.05), np.quantile(raw, 0.6)
+    brick = np.clip((raw - lo) / max(hi - lo, 1e-4), 0, 1)
+    # Filled and rounded: blurred, then the joints only part as deep.
+    soft = np.clip(broad(brick, 10.0), 0, 1)
+    soft = soft * soft * (3 - 2 * soft)
+    height = 0.55 + 0.45 * soft
+    stipple = noise(rng, 2.5)
+    roll = noise(rng, 90.0)
+    height = height + 0.012 * stipple
+    white = np.array([0.80, 0.79, 0.76], np.float32)
+    shade = 0.9 + 0.1 * soft + 0.02 * stipple + 0.03 * roll
+    save(to_srgb(white * shade[..., None]), out / "painted_brick_color.jpg")
+    save(normals_of(height, 5.0), out / "painted_brick_normal.jpg")
+    ao = np.clip(0.8 + 0.2 * soft, 0, 1)
+    save(packed(0.78 + 0.05 * stipple, 0.78, ao, 0.0), out / "painted_brick_rough_ao.jpg")
+
+
+def adobe(folder: Path, out: Path) -> None:
+    """Adobe: earth plaster hand-floated over mud brick, warm earth orange
+    with soft, broad swells and hollows and a few fine cracks, the fine
+    grain of a plaster photo (ambientCG Plaster006) faint over it."""
+    rng = np.random.default_rng(41)
+    grain = to_linear(tiled(find(folder, "Plaster006", "Color"), 1, False))
+    grain = grain @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    grain = grain / max(float(grain.mean()), 1e-4) - 1.0
+    grain = grain - broad(grain, 40.0)
+    swell = 0.6 * noise(rng, 300.0) + 0.3 * noise(rng, 110.0) + 0.1 * noise(rng, 35.0)
+    # A few fine cracks, wandering, sometimes forking.
+    cracks = Image.new("L", (SIZE * 2, SIZE * 2), 0)
+    draw = ImageDraw.Draw(cracks)
+    for _ in range(5):
+        x, y = rng.uniform(0, SIZE), rng.uniform(0, SIZE)
+        heading = rng.uniform(0, 2 * np.pi)
+        for _ in range(int(rng.uniform(12, 35))):
+            heading += rng.normal(0, 0.45)
+            step = rng.uniform(3, 7)
+            nx, ny = x + np.cos(heading) * step, y + np.sin(heading) * step
+            for ox in (-SIZE, 0, SIZE):
+                for oy in (-SIZE, 0, SIZE):
+                    a = ((x % SIZE + ox) * 2, (y % SIZE + oy) * 2)
+                    b = (a[0] + (nx - x) * 2, a[1] + (ny - y) * 2)
+                    draw.line([a, b], fill=255, width=1)
+            x, y = nx, ny
+    crack = np.asarray(cracks.resize((SIZE, SIZE), Image.LANCZOS), np.float32) / 255.0
+    earth = np.array([0.46, 0.18, 0.07], np.float32)
+    mottle = noise(rng, 70.0)
+    tone = 1.0 + 0.12 * swell + 0.06 * mottle + 0.1 * grain - 0.25 * crack
+    save(to_srgb(earth * tone[..., None]), out / "adobe_color.jpg")
+    # Swells broad enough to need a steep scale to show at all.
+    broad_swell = noise(rng, 300.0) * 0.65 + noise(rng, 120.0) * 0.35
+    height = 2.2 * broad_swell + 0.1 * swell + 0.04 * grain - 0.08 * crack
+    save(normals_of(height, 3.0), out / "adobe_normal.jpg")
+    ao = np.clip(1.0 - 0.4 * crack, 0, 1)
+    save(packed(0.95 + 0.03 * noise(rng, 6.0), 0.95, ao, 0.0), out / "adobe_rough_ao.jpg")
+
+
+def filled_pits(out: Path, name: str, width: int = 9) -> None:
+    """Fills most of the small dark pits in a stone photo's maps (those
+    narrower than `width` pixels and well darker than round them), with
+    the colour and a flat normal from round them."""
+    color = load(out / f"{name}_color.jpg")
+    normal = load(out / f"{name}_normal.jpg")
+    lum = color @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+
+    def spread(values: np.ndarray, pick) -> np.ndarray:
+        result = values
+        for axis in (0, 1):
+            rolled = [np.roll(result, k, axis=axis) for k in range(-(width // 2), width // 2 + 1)]
+            result = pick(np.stack(rolled), axis=0)
+        return result
+
+    # A grey closing: what the stone would be with the dark spots gone.
+    closed = spread(spread(lum, np.max), np.min)
+    pit = np.clip((closed - lum - 0.04) / 0.08, 0, 1)
+    pit = np.clip(broad(pit, 3.0) * 1.5, 0, 1)
+    keep = 1.0 - pit
+    weight = np.maximum(broad(keep, 24.0), 1e-3)
+    round_them = np.stack([broad(color[..., c] * keep, 24.0) / weight for c in range(3)], axis=-1)
+    save(color * keep[..., None] + round_them * pit[..., None], out / f"{name}_color.jpg")
+    flat = np.array([0.5, 0.5, 1.0], np.float32)
+    save(normal * keep[..., None] + flat * pit[..., None], out / f"{name}_normal.jpg")
 
 
 # Finishes whose bricks or stones stand out of the wall as real shapes
@@ -873,10 +1049,12 @@ DRAWN = {
     "floral_wallpaper": lambda folder, out: floral_wallpaper(out),
     "geometric_wallpaper": lambda folder, out: geometric_wallpaper(out),
     "wainscoting": lambda folder, out: wainscoting(out),
-    "ashlar": lambda folder, out: coursed_units(folder, out, "ashlar"),
+    "ashlar": lambda folder, out: (coursed_units(folder, out, "ashlar"), filled_pits(out, "ashlar")),
     "ledgestone": ledgestone,
     "concrete_block": concrete_block,
     "limewashed_brick": lambda folder, out: limewashed_brick(out),
+    "painted_brick": painted_brick,
+    "adobe": adobe,
 }
 
 
