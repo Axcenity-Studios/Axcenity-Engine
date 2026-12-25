@@ -23,7 +23,7 @@
 //! Apply may already have raised its fill there), so a second cut changes
 //! nothing. Tests: `mouth_tests.rs`.
 
-use axcenity_core::{SampleRect, TerrainData};
+use axcenity_core::{ClassName, InstanceId, SampleRect, TerrainData, Value, World};
 use glam::{DVec2, DVec3, Vec2};
 
 use crate::Placement;
@@ -226,6 +226,72 @@ pub fn cut(data: &mut TerrainData, placement: &Placement, face: Mouth, clear: f6
     let planned = plan(data, placement, &face, clear);
     write(data, &planned);
     planned
+}
+
+/// The name of the Model the editor's Tunnel Mouth tool lines a mouth's
+/// bore with, and of the floor slab in it ([`mouths_on`] reads it).
+pub const MOUTH_MODEL: &str = "Tunnel Mouth";
+pub const MOUTH_FLOOR: &str = "TunnelFloor";
+/// The dark far end of its bore, which stands its whole height.
+pub const MOUTH_END: &str = "TunnelEnd";
+
+/// The "Tunnel Mouth" Models in `world`'s Workspace whose bore `line`
+/// (world points, in order) runs through: within `half_width` of the
+/// bore's sides and no more than its height over its floor. A road or
+/// railway tunnel laid through one replaces it with its own lining and
+/// portal, so there are never two at a mouth.
+pub fn mouths_on(world: &World, line: &[DVec3], half_width: f64) -> Vec<InstanceId> {
+    let mut found = Vec::new();
+    for model in world.descendants_iter(world.workspace()) {
+        let Some(instance) = world.get(model) else {
+            continue;
+        };
+        if instance.class() != ClassName::Model || instance.name() != MOUTH_MODEL {
+            continue;
+        }
+        let piece = |wanted: &str| {
+            instance
+                .children()
+                .iter()
+                .filter_map(|&id| world.get(id))
+                .find(|part| part.name() == wanted)
+        };
+        let vector = |part: Option<&axcenity_core::Instance>, name| {
+            part?
+                .property(name)
+                .and_then(Value::as_vector3)
+                .map(|v| DVec3::new(f64::from(v.x), f64::from(v.y), f64::from(v.z)))
+        };
+        let (floor, end) = (piece(MOUTH_FLOOR), piece(MOUTH_END));
+        let (Some(middle), Some(size)) = (vector(floor, "Position"), vector(floor, "Size")) else {
+            continue;
+        };
+        let turn = vector(floor, "Orientation")
+            .map_or(0.0, |o| o.y)
+            .to_radians();
+        let along = DVec2::new(turn.sin(), turn.cos());
+        let across = along.perp();
+        // From under the floor to the roof: the far end's height.
+        let (low, high) = match (vector(end, "Position"), vector(end, "Size")) {
+            (Some(at), Some(tall)) => (at.y - tall.y / 2.0, at.y + tall.y / 2.0),
+            _ => (middle.y - size.y, middle.y + 10.0),
+        };
+        let inside = |p: DVec3| {
+            let from = DVec2::new(p.x - middle.x, p.z - middle.z);
+            from.dot(along).abs() <= size.z / 2.0
+                && from.dot(across).abs() <= size.x / 2.0 + half_width
+                && p.y >= low - 1.0
+                && p.y <= high
+        };
+        let through = line.windows(2).any(|pair| {
+            let steps = (pair[0].distance(pair[1]) / 0.5).ceil().max(1.0) as usize;
+            (0..=steps).any(|i| inside(pair[0].lerp(pair[1], i as f64 / steps as f64)))
+        }) || (line.len() == 1 && inside(line[0]));
+        if through {
+            found.push(model);
+        }
+    }
+    found
 }
 
 #[cfg(test)]

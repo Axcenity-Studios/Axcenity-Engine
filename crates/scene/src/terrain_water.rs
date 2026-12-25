@@ -20,10 +20,13 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
+use axcenity_core::water::ground::{GROUND_SCALE, GROUND_UNKNOWN};
 use axcenity_core::{Instance, InstanceId, TerrainData, Value};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
-use axcenity_render::{DrawItem, Material, MeshSource, Shape, WATER_GRID, Water};
+use axcenity_render::{DrawItem, Material, MeshSource, Shape, WATER_GRID, Water, WaterGround};
 use axcenity_terrain::Placement;
+
+use crate::water_ground::GroundTexture;
 
 /// The water a Terrain draws: its look, and the level it floods to while
 /// its `Water` is on.
@@ -406,7 +409,10 @@ pub(crate) fn draw(
                 // the waves fade alike.
                 let transform =
                     Mat4::from_scale_rotation_translation(scale, Quat::IDENTITY, middle(0.0));
-                items.push(water_item(water, Shape::Mesh(mesh), transform));
+                let ground = mesh.ground.clone();
+                let mut item = water_item(water, Shape::Mesh(mesh), transform);
+                item.material.water_ground = ground;
+                items.push(item);
             }
         }
     }
@@ -466,6 +472,16 @@ pub(crate) struct PaintedWater {
     uvs: Vec<[f32; 2]>,
     tangents: Vec<[f32; 4]>,
     indices: Vec<u32>,
+    /// How deep the water is at each of the chunk's sample corners
+    /// ([`GroundMap::texels`](axcenity_core::water::GroundMap::texels)'
+    /// way: rows along X, 0 where the ground is at or over it), and how
+    /// many corners across and along. Its waves calm by it at the bank,
+    /// as a WaterVolume's do by its ground map: by what the screen shows,
+    /// a corner the bank hid read as deep, so its waves lifted it up
+    /// through the bank in white wedges (2026-12-25). One texel a sample
+    /// corner, centred on it, so read between them it slopes as the mesh
+    /// does.
+    ground: Option<WaterGround>,
 }
 
 impl PaintedWater {
@@ -538,7 +554,30 @@ impl PaintedWater {
             uvs: Vec::new(),
             tangents: Vec::new(),
             indices: Vec::new(),
+            ground: None,
         };
+        let mut depths = Vec::with_capacity((cells_x + 1) * (cells_z + 1));
+        // A shared corner is read from the same cells on both chunks, so
+        // their maps agree along the line between them.
+        for gz in rect.z0..=rect.z0 + cells_z {
+            for gx in rect.x0..=rect.x0 + cells_x {
+                let levels = [(-1isize, -1isize), (0, -1), (-1, 0), (0, 0)]
+                    .map(|(dx, dz)| cell_water(gx as isize + dx, gz as isize + dz));
+                let (sum, count) = levels
+                    .iter()
+                    .flatten()
+                    .fold((0.0f32, 0u32), |(sum, count), level| {
+                        (sum + level, count + 1)
+                    });
+                let depth = if count == 0 {
+                    0.0
+                } else {
+                    (sum / count as f32 - ground(gx, gz)).max(0.0)
+                };
+                let kept = (1.0 - (-depth / GROUND_SCALE).exp()) * 255.0;
+                depths.push(kept.round().clamp(0.0, f32::from(GROUND_UNKNOWN - 1)) as u8);
+            }
+        }
         for z in rect.z0..rect.z0 + cells_z {
             for x in rect.x0..rect.x0 + cells_x {
                 let Some(level) = data.water_at(x, z) else {
@@ -601,6 +640,17 @@ impl PaintedWater {
         let mut hasher = DefaultHasher::new();
         ("terrain painted water", id, cx, cz).hash(&mut hasher);
         mesh.key = hasher.finish();
+        let mut hasher = DefaultHasher::new();
+        ("terrain painted water ground", mesh.key, built).hash(&mut hasher);
+        let corners = ((cells_x + 1) as u32, (cells_z + 1) as u32);
+        let texture = GroundTexture::new(hasher.finish(), corners, &depths);
+        let cell = placement.cell_size(data);
+        let first = placement.sample_point(data, rect.x0, rect.z0);
+        mesh.ground = Some(WaterGround {
+            texture: Arc::new(texture),
+            min: [first.x - cell.x * 0.5, first.z - cell.y * 0.5],
+            size: [corners.0 as f32 * cell.x, corners.1 as f32 * cell.y],
+        });
         Some(mesh)
     }
 }
