@@ -168,20 +168,21 @@ pub struct PavedBeside {
     /// meet. Its surface is beyond the arc from the middle, between its
     /// ends, out to where the edges meet.
     pub corners: Vec<(Vec2, f32, Vec2, Vec2, f32)>,
+    /// The bigger roads it meets (each one's line and half its width),
+    /// whose surface its Apply leaves to them: their own Apply lays the
+    /// ground there at their height, which this road's own height near
+    /// its end would otherwise pull to a step.
+    pub bigger: Vec<(Vec<Vec2>, f32)>,
 }
 
 impl PavedBeside {
     /// Whether world `at` (X, Z) is on another road's surface (or gutter)
     /// or a corner's.
     pub fn covers(&self, at: Vec2) -> bool {
-        let on_road = self.roads.iter().any(|(line, half)| {
-            line.windows(2).any(|pair| {
-                let (a, b) = (pair[0], pair[1]);
-                let ab = b - a;
-                let t = ((at - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
-                (a + ab * t).distance(at) <= *half
-            })
-        });
+        let on_road = self
+            .roads
+            .iter()
+            .any(|(line, half)| on_line(line, *half, at));
         on_road
             || self
                 .corners
@@ -195,6 +196,24 @@ impl PavedBeside {
                     between && v.length() > radius && v.length() <= reach + 0.5
                 })
     }
+
+    /// Whether world `at` (X, Z) is on a bigger road's surface (or
+    /// gutter), which Apply leaves to that road.
+    pub fn under_bigger(&self, at: Vec2) -> bool {
+        self.bigger
+            .iter()
+            .any(|(line, half)| on_line(line, *half, at))
+    }
+}
+
+/// Whether `at` is within `half` of `line` (X, Z), seen from above.
+fn on_line(line: &[Vec2], half: f32, at: Vec2) -> bool {
+    line.windows(2).any(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        let ab = b - a;
+        let t = ((at - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        (a + ab * t).distance(at) <= half
+    })
 }
 
 /// What a TerrainPath lays on the ground.
@@ -651,8 +670,9 @@ fn segment_distance_squared(a: Vec2, b: Vec2, at: Vec2) -> f32 {
 /// The points the TerrainPath `path`'s road runs through, about `spacing`
 /// units apart along its Spline's curve. With `FollowGround` each point's
 /// height is the ground's beside the road (on both sides, just past its
-/// span and falloff, where Apply doesn't change it), smoothed along the
-/// road over [`GROUND_SMOOTHING`] units; elsewhere, and off any terrain,
+/// span and falloff, where Apply doesn't change it), or where another
+/// road's Apply shapes that, the ground under it; smoothed along the road
+/// over [`GROUND_SMOOTHING`] units; elsewhere, and off any terrain,
 /// it's the curve's. Stretches off the ground (each point's `Elevation`,
 /// [`elevation`](crate::elevation)) are at the curve's height, easing to
 /// it along a ramp from the ground. `None` without a curve or when it's
@@ -676,11 +696,48 @@ pub fn road_line_held(
         let terrains = ground(world);
         let read = settings.level_span() + settings.falloff + GROUND_READ;
         let shelf = crate::road_props::shelf_sides(world.get(path)?);
+        let others = shaped_by_others(world, path);
+        // Each side's ground, and whether another road's Apply shapes
+        // either (so it would move this road when that one is applied).
+        let mut shaped = vec![false; line.len()];
+        let mut beside: Vec<[Option<f32>; 2]> = vec![[None, None]; line.len()];
+        for i in 0..line.len() {
+            if held[i].lift > 0.0 {
+                continue;
+            }
+            let here = line[i];
+            let before = line[i.saturating_sub(1)];
+            let after = line[(i + 1).min(line.len() - 1)];
+            let along = Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
+            let right = Vec2::new(-along.y, along.x);
+            let at = Vec2::new(here.x, here.z);
+            for (side, out) in [right, -right].into_iter().enumerate() {
+                let spot = at + out * read;
+                shaped[i] |= others.iter().any(|other| other.shapes(spot));
+                beside[i][side] = ground_at(&terrains, spot);
+            }
+        }
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
                 if held[i].lift >= 1.0 {
                     // At the curve's own height: no need of the ground.
                     return None;
+                }
+                if held[i].lift <= 0.0 && shaped[i] {
+                    // Beside it another road shapes the ground: the ground
+                    // under it instead, which its own Apply lays at its
+                    // height (and a smaller road's leaves alone,
+                    // [`PavedBeside::under_bigger`]), so it keeps that.
+                    let at = Vec2::new(line[i].x, line[i].z);
+                    return ground_at(&terrains, at).map(|g| g - settings.ground_offset(0.0));
+                }
+                if held[i].lift <= 0.0 {
+                    let sides: Vec<f32> = beside[i].iter().flatten().copied().collect();
+                    return if sides.is_empty() {
+                        ground_at(&terrains, Vec2::new(line[i].x, line[i].z))
+                    } else {
+                        Some(sides.iter().sum::<f32>() / sides.len() as f32)
+                    };
                 }
                 let here = line[i];
                 let before = line[i.saturating_sub(1)];
@@ -691,9 +748,6 @@ pub fn road_line_held(
                 let sides: Vec<f32> = [(right, shelf[0]), (-right, shelf[1])]
                     .into_iter()
                     .filter_map(|(out, shelf)| {
-                        if held[i].lift <= 0.0 {
-                            return ground_at(&terrains, at + out * read);
-                        }
                         ramp_ground(
                             &terrains,
                             at,
@@ -723,6 +777,58 @@ pub fn road_line_held(
         road_line(world, major, spacing)
     });
     Some((line, held))
+}
+
+/// Another TerrainPath's line seen from above, and how far either side of
+/// it its Apply sets the ground's height.
+struct Shaped {
+    plan: Vec<Vec2>,
+    reach: f32,
+    low: Vec2,
+    high: Vec2,
+}
+
+impl Shaped {
+    /// Whether its Apply may change the ground at `spot`.
+    fn shapes(&self, spot: Vec2) -> bool {
+        if spot.cmplt(self.low - self.reach).any() || spot.cmpgt(self.high + self.reach).any() {
+            return false;
+        }
+        on_line(&self.plan, self.reach, spot)
+    }
+}
+
+/// Every TerrainPath but `path` whose Apply levels the ground: where it
+/// does, the ground isn't the land's own any more, and a road that read it
+/// would move when the other was applied (a side road levelling its
+/// corridor lowered the road it joins by up to a unit, leaving the ground
+/// standing over its asphalt; road check scene, 2026-12-24).
+fn shaped_by_others(world: &World, path: InstanceId) -> Vec<Shaped> {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .filter(|&other| other != path)
+        .filter_map(|other| {
+            let settings = PathSettings::of(world.get(other)?)?;
+            if !settings.flatten {
+                return None;
+            }
+            let curve = SplineCurve::of(world, spline_of(world, other)?)?;
+            let plan: Vec<Vec2> = curve_points(&curve, 2.0)
+                .into_iter()
+                .map(|p| Vec2::new(p.x, p.z))
+                .collect();
+            let low = plan.iter().copied().reduce(Vec2::min)?;
+            let high = plan.iter().copied().reduce(Vec2::max)?;
+            Some(Shaped {
+                plan,
+                // What it levels and falls off over, and a cell's diagonal.
+                reach: settings.level_span() + settings.falloff + GROUND_READ,
+                low,
+                high,
+            })
+        })
+        .collect()
 }
 
 /// The ground beside a point of a road part way up a ramp (`lift`, 0 to
@@ -1056,6 +1162,8 @@ pub fn apply_line_held(
                 }
             } else if away > level_reach {
                 // Only paint reaches out here.
+            } else if path.beside.under_bigger(at) {
+                // A bigger road's own Apply lays the ground under it.
             } else if path.flatten {
                 let amount = if away <= half {
                     1.0

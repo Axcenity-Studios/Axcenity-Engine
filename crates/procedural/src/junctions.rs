@@ -324,10 +324,13 @@ pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
         if met.is_empty() {
             continue;
         }
-        beside.roads.push((
-            other.plan.iter().map(|&p| flat(p)).collect(),
-            other.settings.width / 2.0,
-        ));
+        let line: Vec<_> = other.plan.iter().map(|&p| flat(p)).collect();
+        if other.outranks(&me) {
+            beside
+                .bigger
+                .push((line.clone(), other.settings.width / 2.0));
+        }
+        beside.roads.push((line, other.settings.width / 2.0));
         for mouth in &met {
             for (_, corner) in &mouth.corners {
                 beside.corners.push((
