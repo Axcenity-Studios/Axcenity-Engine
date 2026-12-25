@@ -13,14 +13,15 @@
     "Mouth_Smile_Left": 0.8,
     "Mouth_Smile_Right": 0.8,
     "Mouth_Wide": 0.8,
-    "Smile_Fold_Left": 0.96,
-    "Smile_Fold_Right": 0.96,
+    "Smile_Fold_Left": 0.3,
+    "Smile_Fold_Right": 0.3,
     "Upper_Lip_Raise": 0.7,
     "Mouth_Open": 0.4,
     "Lower_Lip_Thin": 1.0,
     "Lower_Lid_Raise_Left": 0.1,
     "Lower_Lid_Raise_Right": 0.1,
     "Eye_Wide_Left": 0.22,
-    "Eye_Wide_Right": 0.22
+    "Eye_Wide_Right": 0.22,
+    "Upper_Lip_Full": 0.8
   }
 }

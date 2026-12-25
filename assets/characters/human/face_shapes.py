@@ -175,7 +175,7 @@ SCULPTED = {
     "Dimple_{Side}": [("dimple", 1.0)],
     "Lower_Lid_Raise_{Side}": [("lower_lid", 1.0)],
     "Upper_Lip_Thin": [("upper_thin", 1.0)],
-    "Upper_Lip_Full": [("upper_full", 1.0)],
+    "Upper_Lip_Full": [("upper_full", 1.0), ("upper_evert", 1.0)],
     "Lower_Lip_Thin": [("lower_thin", 1.0)],
     "Lower_Lip_Full": [("lower_full", 1.0)],
     "Upper_Lip_Arc": [("upper_arc", 1.0)],
@@ -234,7 +234,7 @@ CHEEK_AT = (0.004, -0.026)
 #: and none up they still read flat at sheet size (the coordinator: push
 #: up as well as out, so the cheek crowds the lower lid): 6 mm out, 3 up,
 #: and `Cheek_Raise_*` takes the lower lid all the squint's way up (0.8).
-APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.011, 0.004, (0.002, -0.024), 0.014
+APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.014, 0.005, (0.002, -0.024), 0.014
 #: The dimpler (AU14, `Dimple_*`): the corner drawn back, in and a little
 #: up (metres), over `DIMPLE_SPREAD`, and a small dent into the skin
 #: `DIMPLE_OUT` beside the corner, `DIMPLE_DEPTH` deep over `DIMPLE_WIDTH`.
@@ -274,7 +274,7 @@ FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: The fold's own line drawn into the skin (metres), and how wide it is:
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
 #: and ours was a soft slope.
-FOLD_IN, FOLD_WIDTH = 0.0006, 0.0025
+FOLD_IN, FOLD_WIDTH = 0.0018, 0.004
 #: The share of the fold's length from the nose's wing over which it
 #: fades in: at a quarter it began halfway to the corner, a short patch
 #: beside the mouth where Paul's runs from the nostril.
@@ -349,8 +349,10 @@ UPPER_THIN = np.array([0.0, 0.002, -0.0015])
 #: it following less over `LOWER_THIN_FADE`.
 LOWER_THIN, LOWER_THIN_FADE = np.array([0.0, 0.002, 0.0]), 0.008
 THIN_MIDDLE = 0.5
-#: Filling out: the edge away from the border and forward, rolled out.
-UPPER_FULL, LOWER_FULL = np.array([0.0, -0.0015, 0.0015]), np.array([0.0, 0.0015, 0.0015])
+#: Filling out: the edge away from the border and forward, rolled out
+#: (the upper one only 0.5 mm down: turned out as well, more covered the
+#: teeth in the smiles).
+UPPER_FULL, LOWER_FULL = np.array([0.0, -0.0005, 0.0015]), np.array([0.0, 0.0015, 0.0015])
 #: The upper lip's arc: the whole lip up most toward the corners (full
 #: from `UPPER_ARC_AT` of the way out), and the lower lip's: the whole lip
 #: down, level out to `LOWER_ARC_FROM` of the way to the corner, rising
@@ -365,6 +367,10 @@ LOWER_ARC, LOWER_ARC_FROM = np.array([0.0, -0.003, -0.0005]), 0.45
 #: far in front of the teeth.
 LOWER_ROLL_AT, LOWER_ROLL = (-0.016, 0.004), 26.0
 UPPER_ROLL_AT, UPPER_ROLL = (0.013, 0.010), 20.0
+#: The upper lip turned out round the same line (degrees), part of
+#: Upper_Lip_Full: stretched over the teeth in a smile its red faced down
+#: and showed as a thin line, where Paul's keeps an even band to the corners.
+UPPER_EVERT = 16.0
 ROLL_CLEAR = 0.0008
 #: Rounds of holding the lips off the teeth and averaging them, and the
 #: averaging's rounds each time.
@@ -725,7 +731,7 @@ def sculpted(body, human, model):
     out["widen_both"] = widened + body.mirror(widened)
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
-    out["lip_roll_lower"], out["lip_roll_upper"] = lip_rolls(body, model, corner)
+    out["lip_roll_lower"], out["lip_roll_upper"], out["upper_evert"] = lip_rolls(body, model, corner)
     out.update(lip_controls(body, corner))
     return out
 
@@ -833,7 +839,8 @@ def jaw_arc(body, corner):
 def lip_rolls(body, model, corner):
     """The lower and the upper lip rolled in (both sides): each turned round
     a left-right line at its foot, most at its edge, toward the mouth's
-    corners less, and held in front of the teeth."""
+    corners less, and held in front of the teeth. Third, the upper lip
+    turned out round its line (`UPPER_EVERT`)."""
     from brows import part
     rest = body.rest
     width = smooth((abs(corner[0]) + 0.002 - np.abs(rest[:, 0])) / 0.01)
@@ -880,6 +887,11 @@ def lip_rolls(body, model, corner):
             if _ < ROLL_ROUNDS:
                 moves = relaxed(body, moves, ROLL_RELAX)
         out.append(moves)
+    # (Never down: turned out about that line its edge dropped over the
+    # upper teeth.)
+    evert = turn_about(rest, upper_at, x, -UPPER_EVERT * upper)
+    evert[:, 1] = np.maximum(evert[:, 1], 0.0)
+    out.append(relaxed(body, evert, 3))
     return out
 
 

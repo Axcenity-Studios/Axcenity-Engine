@@ -83,7 +83,7 @@ HAIR_LIGHT, HAIR_DARK = 1.3, 0.62
 #: inner end, the shape that kept the smiles worried, where his brows are
 #: one thickness from the inner end to the arch and thin out gradually.
 #: Version 4.
-THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.78, 0.72, 0.2, 0.62, 0.35
+THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.95, 1.0, 0.2, 0.62, 0.4
 #: Each column of the painting stretched or squeezed by at most this
 #: much toward that thickness (stretched further, the tail's hairs read as
 #: smears).
@@ -95,7 +95,7 @@ KEEP_LEAST, KEEP_MOST = 0.6, 1.5
 #: Paul asked for fuller, less patchy brows, 2026-12-24 04:59Z) and faded
 #: in over this share of the brow at the inner end, so the inner end is
 #: soft instead of a blunt dark edge.
-SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.75, 0.1
+SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.75, 0.2
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin
@@ -104,7 +104,7 @@ SEAT = 0.0007
 #: How far the brows' inner ends go up (metres), fading out over how far
 #: along the brow: laid over Paul's neutral face, ours slanted down to the
 #: nose where his are level at the inner end.
-INNER_UP, INNER_FADE = 0.0036, 0.028
+INNER_UP, INNER_FADE = 0.0042, 0.028
 #: The whole brow up (metres): measured against Paul's Neutral (2026-12-24,
 #: brow above the eye's corners, as a share of the eye's width) ours sat
 #: 1.2 mm lower at the middle and 1.7 mm at the inner end.
@@ -113,7 +113,7 @@ BROW_UP = 0.003
 #: end to the tail, over `PEAK_WIDTH` of it: beside Paul's references
 #: (2026-12-25) the cards' arch peaked sharply, with the inner half rising
 #: steeply to it, and every face read stern; his brows are nearly level.
-PEAK_DOWN, PEAK_AT, PEAK_WIDTH = 0.0012, 0.6, 0.25
+PEAK_DOWN, PEAK_AT, PEAK_WIDTH = 0.0003, 0.6, 0.25
 #: Points drawn on each skin triangle near the brows to find the skin under
 #: a corner (the same each run).
 SAMPLES = 200
