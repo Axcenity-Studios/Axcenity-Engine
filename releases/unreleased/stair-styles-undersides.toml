@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "editor"
+title = "Stair styles and what's under them"
+details = "Floor plan stairs come in Residential, Industrial, Concrete, Stone, Modern and Deck styles, each built the way the real thing is, picked from pictures in the Floor Plan panel, with their own materials for treads, risers and sides. Underneath, stairs and ramps can be solid, stand on supports that suit the style, be open with a finished underside, or leave room for your own posts, which reach up to meet them. Older stairs look the same until you change them."
+features = ["editor.floor-plans"]

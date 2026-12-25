@@ -502,6 +502,11 @@ pub struct PlanInput {
     gutter_eaves: gutters::Cache,
     /// What a click with them would do.
     gutter_hover: gutters::Hover,
+    // Stair styles and undersides:
+    /// How the stairs the Stairs tool makes are built, and what's under
+    /// them.
+    pub stair_style: axcenity_procedural::floor_plan::StairStyle,
+    pub stair_underside: axcenity_procedural::floor_plan::Underside,
 }
 
 impl Default for PlanInput {
@@ -535,6 +540,8 @@ impl Default for PlanInput {
             spout_press: None,
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
+            stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
+            stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
         }
     }
 }

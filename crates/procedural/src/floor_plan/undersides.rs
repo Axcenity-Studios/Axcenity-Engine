@@ -24,7 +24,7 @@
 use super::*;
 
 /// What's under stairs or a ramp.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Underside {
     #[default]
     Solid,
@@ -321,17 +321,17 @@ fn post_pair(
     let w = kit.kind.post();
     let across = d.perp();
     let mut post_top = top;
-    if let Some((beam_wide, beam_deep)) = kit.kind.beam() {
-        if !kit.middle {
-            out.push(Block {
-                name: "SupportBeam",
-                center: Vec3::new(at.x, top - beam_deep / 2.0, at.y),
-                rotation: turn(across),
-                size: Vec3::new(width, beam_deep, beam_wide),
-                look: kit.look.clone(),
-            });
-            post_top = top - beam_deep;
-        }
+    if let Some((beam_wide, beam_deep)) = kit.kind.beam()
+        && !kit.middle
+    {
+        out.push(Block {
+            name: "SupportBeam",
+            center: Vec3::new(at.x, top - beam_deep / 2.0, at.y),
+            rotation: turn(across),
+            size: Vec3::new(width, beam_deep, beam_wide),
+            look: kit.look.clone(),
+        });
+        post_top = top - beam_deep;
     }
     if kit.middle {
         post(out, at, (ground, post_top), kit);
@@ -460,7 +460,7 @@ fn up_into(block: &Block, foot: Vec3) -> Option<f32> {
                 let v = (c2 - p).perp_dot(a2 - p) / area;
                 let w = 1.0 - u - v;
                 (u >= -1e-5 && v >= -1e-5 && w >= -1e-5)
-                    .then(|| a.y * u + b.y * v + c.y * w - foot.y)
+                    .then_some(a.y * u + b.y * v + c.y * w - foot.y)
             })
             .filter(|&up| up >= 0.0)
             .min_by(f32::total_cmp);
@@ -531,7 +531,11 @@ mod tests {
         let mut out = Vec::new();
         supports(&mut out, &span(), &kit(SupportKind::Timber));
         let posts: Vec<&Block> = out.iter().filter(|b| b.name == "Support").collect();
-        assert!(posts.len() >= 2 && posts.len() % 2 == 0, "{}", posts.len());
+        assert!(
+            posts.len() >= 2 && posts.len().is_multiple_of(2),
+            "{}",
+            posts.len()
+        );
         for post in &posts {
             let foot = post.center.y - post.size.y / 2.0;
             assert!(foot.abs() < 1e-4, "post foot at {foot}");

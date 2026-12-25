@@ -344,6 +344,9 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Rise", tr_key("Climb")),
                     ("LandingDepth", tr_key("Landing depth")),
                     ("OpenRisers", tr_key("Open risers")),
+                    // Stair styles and undersides.
+                    ("Style", tr_key("Style")),
+                    ("Underside", tr_key("Underneath")),
                 ],
             ),
             (
@@ -354,7 +357,15 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallHandrail", tr_key("Handrail on the wall")),
                 ],
             ),
-            (LOOK, &[MATERIAL, COLOR]),
+            (
+                LOOK,
+                &[
+                    MATERIAL,
+                    COLOR,
+                    ("RiserColor", tr_key("Riser color")),
+                    ("SideColor", tr_key("Side color")),
+                ],
+            ),
         ],
         advanced: &[
             ("StepHeight", tr_key("Max step height")),
@@ -367,6 +378,8 @@ pub const LAYOUTS: &[Layout] = &[
             ("Start", tr_key("Foot")),
             ("End", tr_key("End of the first flight")),
             MATERIAL_FILE,
+            ("RiserMaterialVariant", tr_key("Riser material file")),
+            ("SideMaterialVariant", tr_key("Side material file")),
         ],
     },
     Layout {
@@ -400,6 +413,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Slope", tr_key("Steepest: 1 up in")),
                     ("MostRise", tr_key("Climb between landings")),
                     ("LandingLength", tr_key("Landing length")),
+                    ("Underside", tr_key("Underneath")),
                 ],
             ),
             (

@@ -41,7 +41,7 @@ use super::*;
 use crate::building::Swept;
 
 /// How a PlanStair is built.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum StairStyle {
     #[default]
     Basic,
@@ -171,61 +171,57 @@ impl StairStyle {
     }
 
     /// The settings it gives a PlanStair when it's picked: its pieces'
-    /// materials and colours, its nosing and its railing's look. The
-    /// material files are [`StairStyle::files`]'.
+    /// materials and paint colours, its nosing and how its risers are.
+    /// A piece drawn with one of [`StairStyle::files`] is drawn as its
+    /// file is pictured instead (its colour white), unless the file is
+    /// one to tint.
     pub fn settings(self) -> Vec<(&'static str, Value)> {
         let rgb = |r: f32, g: f32, b: f32| Value::Color3(Color3::new(r, g, b));
-        let paint = rgb(0.95, 0.94, 0.91);
-        let pictured = rgb(1.0, 1.0, 1.0);
+        let white = rgb(0.95, 0.94, 0.91);
+        let oak = rgb(0.62, 0.44, 0.27);
         let mut out = vec![("Style", item("PlanStairStyle", self.name()))];
         let (material, color, riser, side, nosing) = match self {
             StairStyle::Basic => (
                 Material::Wood,
                 rgb(0.55, 0.4, 0.28),
-                paint.clone(),
-                paint.clone(),
+                white.clone(),
+                white.clone(),
                 0.08,
             ),
-            StairStyle::Residential => (
-                Material::Wood,
-                pictured.clone(),
-                paint.clone(),
-                paint.clone(),
-                0.08,
-            ),
+            StairStyle::Residential => (Material::Wood, oak, white.clone(), white.clone(), 0.08),
             // Galvanized grating on dark grey painted steel.
             StairStyle::Industrial => (
                 Material::Metal,
                 rgb(0.6, 0.61, 0.62),
-                paint.clone(),
+                white.clone(),
                 rgb(0.24, 0.26, 0.28),
                 0.03,
             ),
             StairStyle::Concrete => (
                 Material::Concrete,
                 rgb(0.74, 0.73, 0.7),
-                paint.clone(),
+                white.clone(),
                 rgb(0.74, 0.73, 0.7),
                 0.03,
             ),
             StairStyle::Stone => (
                 Material::Slate,
-                pictured.clone(),
-                pictured.clone(),
+                rgb(0.85, 0.8, 0.71),
+                rgb(0.85, 0.8, 0.71),
                 rgb(0.8, 0.78, 0.74),
                 0.09,
             ),
             StairStyle::Modern => (
                 Material::Wood,
-                pictured.clone(),
-                paint.clone(),
-                pictured.clone(),
+                rgb(0.66, 0.48, 0.32),
+                white.clone(),
+                rgb(0.07, 0.07, 0.08),
                 0.08,
             ),
             // Pressure-treated wood weathering to a warm brown.
             StairStyle::Deck => (
                 Material::Wood,
-                pictured.clone(),
+                rgb(0.56, 0.45, 0.33),
                 rgb(0.56, 0.45, 0.33),
                 rgb(0.56, 0.45, 0.33),
                 0.08,
@@ -243,24 +239,43 @@ impl StairStyle {
     }
 
     /// The architectural library material each of its pieces' files is
-    /// (by its stem), or `None` for paint: `MaterialVariant` (treads),
-    /// `RiserMaterialVariant` and `SideMaterialVariant`.
-    pub fn files(self) -> [(&'static str, Option<&'static str>); 3] {
+    /// (by its stem, and whether it's tinted by the piece's colour), or
+    /// `None` for paint, with the colour property it goes with:
+    /// `MaterialVariant` and `Color` (treads), `RiserMaterialVariant` and
+    /// `RiserColor`, `SideMaterialVariant` and `SideColor`.
+    pub fn files(self) -> [StyleFile; 3] {
+        let painted = Some(("painted_satin_wood", true));
         let (treads, risers, sides) = match self {
             StairStyle::Basic | StairStyle::Industrial | StairStyle::Concrete => (None, None, None),
-            StairStyle::Residential => (
-                Some("stained_oak"),
-                Some("painted_satin_wood"),
-                Some("painted_satin_wood"),
+            StairStyle::Residential => (Some(("stained_oak", false)), painted, painted),
+            StairStyle::Stone => (
+                Some(("travertine_slab", false)),
+                Some(("travertine_slab", false)),
+                None,
             ),
-            StairStyle::Stone => (Some("travertine_slab"), Some("travertine_slab"), None),
-            StairStyle::Modern => (Some("stained_oak"), None, Some("matte_black_metal")),
-            StairStyle::Deck => (Some("deck_boards"), None, None),
+            StairStyle::Modern => (
+                Some(("stained_oak", false)),
+                None,
+                Some(("matte_black_metal", false)),
+            ),
+            StairStyle::Deck => (Some(("deck_boards", false)), None, None),
         };
         [
-            ("MaterialVariant", treads),
-            ("RiserMaterialVariant", risers),
-            ("SideMaterialVariant", sides),
+            StyleFile {
+                key: "MaterialVariant",
+                color: "Color",
+                file: treads,
+            },
+            StyleFile {
+                key: "RiserMaterialVariant",
+                color: "RiserColor",
+                file: risers,
+            },
+            StyleFile {
+                key: "SideMaterialVariant",
+                color: "SideColor",
+                file: sides,
+            },
         ]
     }
 
@@ -276,6 +291,16 @@ impl StairStyle {
             StairStyle::Deck => Some("Porch"),
         }
     }
+}
+
+/// A piece's material file in a style: its property, its colour's, and
+/// the library material (stem, and whether it's tinted) or `None` for
+/// paint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StyleFile {
+    pub key: &'static str,
+    pub color: &'static str,
+    pub file: Option<(&'static str, bool)>,
 }
 
 fn item(enum_name: &str, item: &str) -> Value {

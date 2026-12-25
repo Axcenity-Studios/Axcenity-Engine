@@ -81,7 +81,7 @@ pub use roofs::{
 };
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
-pub use stair_styles::{StairPart, StairStyle};
+pub use stair_styles::{StairPart, StairStyle, StyleFile};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
