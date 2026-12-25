@@ -78,6 +78,9 @@ pub enum ScatterAction {
     Delete,
     /// Open the Terrain Studio (there's no terrain to paint on).
     OpenTerrain,
+    /// Take away the painted plants standing in or growing into the
+    /// selected parts (a house a tree was painted inside).
+    ClearFromSelection,
 }
 
 /// What the pane needs to know about the editor.
@@ -126,6 +129,10 @@ pub struct ScatterPane {
     pub radius: f32,
     /// Shift erases any painted foliage, not only the palette's items.
     pub erase_everything: bool,
+    /// Strokes leave out spots where an item would stand in or grow into
+    /// an anchored, colliding part (a house's walls, floor and roof);
+    /// off, they paint overgrowth anywhere, inside a ruin too.
+    pub keep_off_parts: bool,
     /// The brush is armed in the viewport.
     pub painting: bool,
     /// A click on a prop or model in Assets adds it to the palette.
@@ -163,6 +170,7 @@ impl Default for ScatterPane {
             read_for: None,
             radius: 12.0,
             erase_everything: false,
+            keep_off_parts: true,
             painting: false,
             picking: false,
             decals: false,
@@ -291,7 +299,7 @@ impl ScatterPane {
                     }
                     self.paint_row(ui, cx, &mut actions);
                     let before = self.palette().cloned();
-                    self.brush_section(ui);
+                    self.brush_section(ui, &mut actions);
                     self.items_section(ui, cx, &mut actions);
                     self.decals_section(ui, cx, &mut actions);
                     if self.palette().cloned() != before {
@@ -478,9 +486,10 @@ impl ScatterPane {
         }
     }
 
-    fn brush_section(&mut self, ui: &mut egui::Ui) {
+    fn brush_section(&mut self, ui: &mut egui::Ui, actions: &mut Vec<ScatterAction>) {
         let radius = &mut self.radius;
         let erase_everything = &mut self.erase_everything;
+        let keep_off_parts = &mut self.keep_off_parts;
         let Some(palette) = self
             .palettes
             .get_mut(self.current)
@@ -531,7 +540,26 @@ impl ScatterPane {
                 ));
                 ui.checkbox(erase_everything, tr("Erase everything"));
                 ui.end_row();
+                field(ui, tr("Parts")).on_hover_text(tr(
+                    "Leaves out spots where an item would stand in or grow into an anchored, \
+                     colliding part, such as a house's walls, floor and roof, a fence or a rock, \
+                     by the item's own size, so trees and plants stay out of buildings. Turn it \
+                     off to paint overgrowth into a ruin on purpose.",
+                ));
+                ui.checkbox(keep_off_parts, tr("Keep off parts"));
+                ui.end_row();
             });
+            if ui
+                .button(tr("Clear plants from selection"))
+                .on_hover_text(tr(
+                    "Takes away the painted plants standing in or growing into the selected \
+                     parts or models, such as a tree painted inside a house or through its \
+                     walls. One undo step.",
+                ))
+                .clicked()
+            {
+                actions.push(ScatterAction::ClearFromSelection);
+            }
         });
     }
 

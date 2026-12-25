@@ -4090,6 +4090,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainLayer,
+        "RippleStrength",
+        "How deep the wind ripples drawn over the layer are, 0 to 1 (0, the default, draws none). Small crests across the way the wind blew, gentle on its side and steeper away from it, at three sizes, bent, forking and broken up; none on faces steeper than RippleMaxSlope or sheltered from the wind. They fade out smoothly as they get too small to see. Suits sand, snow and beaches; about 0.3 to 0.5 for dry sand.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleScale",
+        "Units from one ripple crest to the next (0.02 to 50; 0.4, about 14 cm, by default). Finer ripples ride on them and broad swells under them.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleDirection",
+        "The way the wind that made the ripples blew, in degrees around the up axis: 0 toward +X, 90 toward +Z (as the landscape generator's dune direction). The crests run across it. While the Workspace's GlobalWind blows and RippleFollowWind is on, the wind's own direction is used instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleFollowWind",
+        "Whether the ripples turn to the way the Workspace's GlobalWind blows (on by default). Off, or in still air, RippleDirection sets their way.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleBreakup",
+        "How irregular the ripples are, 0 to 1: at 0 they run in even rows; higher, their crests wander, fork and end, and they fade away in patches.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "RippleMaxSlope",
+        "Degrees from flat past which the ground holds no ripples (they thin out over the last 10 degrees): sand on a slip face slides instead.",
+    ),
+    (
+        ClassName::TerrainLayer,
         "AutoEnabled",
         "Whether the layer lays itself down by its height and slope rule.",
     ),
@@ -4562,6 +4592,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "BikeLaneJunctions",
         "Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BikeLaneSeparator",
+        "What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with white reflective strips on their ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.",
     ),
     (
         ClassName::TerrainPath,
@@ -7488,6 +7523,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FaceControls,
         "IdleMotion",
         "Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.",
+    ),
+    (
+        ClassName::FaceControls,
+        "Liveliness",
+        "How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.",
+    ),
+    (
+        ClassName::FaceControls,
+        "GlanceAway",
+        "The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.",
+    ),
+    (
+        ClassName::FaceControls,
+        "HeadMotion",
+        "The share of Liveliness, 0 to 1, that goes to the head: turning part of the way toward what the eyes look at (a little after them) and drifting by itself. It turns the Neck and Head bones of a humanoid skeleton.",
+    ),
+    (
+        ClassName::FaceControls,
+        "Breathing",
+        "The share of Liveliness, 0 to 1, that goes to breathing: the chest rising and falling 12 to 17 times a minute, the shoulders with it, and the upper body's small sway. Left alone while the character is a ragdoll.",
+    ),
+    (
+        ClassName::FaceControls,
+        "ExpressionStagger",
+        "How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.",
     ),
     (
         ClassName::FaceControls,

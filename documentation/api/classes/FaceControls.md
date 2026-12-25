@@ -134,6 +134,46 @@ FaceControls.IdleMotion: number
 
 Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.
 
+#### Liveliness
+
+```luau
+FaceControls.Liveliness: number
+```
+
+How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+
+#### GlanceAway
+
+```luau
+FaceControls.GlanceAway: number
+```
+
+The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.
+
+#### HeadMotion
+
+```luau
+FaceControls.HeadMotion: number
+```
+
+The share of Liveliness, 0 to 1, that goes to the head: turning part of the way toward what the eyes look at (a little after them) and drifting by itself. It turns the Neck and Head bones of a humanoid skeleton.
+
+#### Breathing
+
+```luau
+FaceControls.Breathing: number
+```
+
+The share of Liveliness, 0 to 1, that goes to breathing: the chest rising and falling 12 to 17 times a minute, the shoulders with it, and the upper body's small sway. Left alone while the character is a ragdoll.
+
+#### ExpressionStagger
+
+```luau
+FaceControls.ExpressionStagger: number
+```
+
+How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.
+
 #### VisemeMap
 
 ```luau

@@ -106,6 +106,7 @@ mod organize;
 mod overlaps;
 mod panorama;
 mod people_history;
+mod photo_match;
 mod plan_tool_icons;
 mod phases;
 mod plugins;
@@ -670,6 +671,8 @@ pub struct EditorApp {
     thumbnail_wanted: Option<bool>,
     /// File > Export > 360° Panorama…: asked for, and being drawn.
     panorama: panorama::Panorama,
+    /// File > Import > Match Photo…: the photo, its lines and its Camera.
+    photo_match: photo_match::PhotoMatch,
     /// Where the viewport was drawn last frame, to crop the thumbnail to.
     viewport_rect: Option<egui::Rect>,
     /// True while Help > About is open.
@@ -1548,6 +1551,7 @@ impl EditorApp {
             thumbnail: None,
             thumbnail_wanted: None,
             panorama: Default::default(),
+            photo_match: Default::default(),
             viewport_rect: None,
             about_open: false,
             native_menu: Default::default(),
@@ -2956,6 +2960,7 @@ impl EditorApp {
         self.group_mesh_window(ctx);
         self.print_window(ctx);
         self.overlaps_window(ctx);
+        self.photo_match_window(ctx);
         self.save_layout_dialog(ctx);
         self.references_window(ctx);
         self.phases_window(ctx);
@@ -3135,6 +3140,8 @@ mod joint_tests;
 mod layers_tests;
 #[cfg(test)]
 mod phases_tests;
+#[cfg(test)]
+mod photo_match_tests;
 #[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
