@@ -606,6 +606,39 @@ fn which_probes_light_a_point() {
         list.light_probe_volumes.len(),
         field_open_at(field, look)
     );
+    // The field round the point, a cell a character at the point's
+    // height: `#` a wall's (solid) cell, `.` outside the field, else its
+    // openness in tenths (0 closed, 9 open, `+` for 1). `@` is the point.
+    let reach = 14;
+    let (cx, cz) = (look.x.floor() as i32, look.z.floor() as i32);
+    let size = field.size as i32;
+    for dz in -reach..=reach {
+        let row: String = (-reach..=reach)
+            .map(|dx| {
+                let (x, z) = (cx + dx, cz + dz);
+                let gx = ((x as f32 + 0.5 - field.origin[0]) / field.cell_size).floor() as i32;
+                let gz = ((z as f32 + 0.5 - field.origin[1]) / field.cell_size).floor() as i32;
+                if (dx, dz) == (0, 0) {
+                    return '@';
+                }
+                if gx < 0 || gz < 0 || gx >= size || gz >= size {
+                    return '.';
+                }
+                let cell = field.cells[(gz * size + gx) as usize];
+                if (cell[3].max(0.0) / 1_048_576.0).floor() > 14.5 {
+                    return '#';
+                }
+                let open = field_open_at(field, Vec3::new(x as f32 + 0.5, look.y, z as f32 + 0.5));
+                if open >= 0.95 {
+                    '+'
+                } else {
+                    char::from(b'0' + (open * 10.0).clamp(0.0, 9.0) as u8)
+                }
+            })
+            .collect();
+        println!("field z {:6}: {row}", cz + dz);
+    }
+    println!("(x from {} to {})", cx - reach, cx + reach);
     for (n, volume) in list.light_probe_volumes.iter().enumerate() {
         let local = volume.rotation.inverse() * (look - volume.center);
         if local.abs().cmpgt(volume.half_size).any() {
