@@ -307,6 +307,24 @@ fn every_bridge_kind_lays_its_own_structure() {
             let foot = points(walls).map(|p| p.y).fold(f64::MAX, f64::min);
             assert!(foot < 0.0, "{foot}");
             assert!(!names_of(&pieces).contains(&"BridgeDeck"));
+            // Its stone is its true size everywhere, also up the steep
+            // sides of each opening: no face's texture is squeezed into a
+            // streak (a copy covers 6 units).
+            let body = &walls.body;
+            let squeezed = body
+                .indices
+                .chunks_exact(3)
+                .filter(|t| {
+                    let p = [t[0], t[1], t[2]]
+                        .map(|i| DVec3::from(body.positions[i as usize].map(f64::from)));
+                    let uv = [t[0], t[1], t[2]]
+                        .map(|i| DVec2::from(body.uvs[i as usize].map(f64::from)) * 6.0);
+                    let area = (p[1] - p[0]).cross(p[2] - p[0]).length() / 2.0;
+                    let mapped = (uv[1] - uv[0]).perp_dot(uv[2] - uv[0]).abs() / 2.0;
+                    area > 0.05 && mapped < 0.3 * area
+                })
+                .count();
+            assert_eq!(squeezed, 0, "faces with a streaked texture");
         }
         if kind == "Girder" || kind == "SteelGirder" {
             // Girders as deep as real ones for their span (1.4 to 1.8 m
