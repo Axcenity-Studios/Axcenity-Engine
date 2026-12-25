@@ -401,6 +401,23 @@ pub(crate) fn cap_culverts(culverts: &[culverts::Culvert], x: f32, z: f32) -> Op
     culverts::capped_at(culverts, x, z)
 }
 
+/// The terrain layer, by name, Apply paints round a box culvert's walls
+/// where the terrain has one (else the road's shoulder or own layer): the
+/// culvert's soil is drawn in its maps.
+pub const CULVERT_SOIL_LAYER: &str = "Dirt";
+
+/// The material file of a box culvert's soil (`CulvertBackfill`), which
+/// the editor writes from the terrain's layer Apply paints round it
+/// ([`CULVERT_SOIL_LAYER`]), so the soil looks like the ground it meets.
+/// Its texture coordinates are world X and Z in units.
+pub const CULVERT_SOIL_MATERIAL: &str = "assets/materials/roadside/Culvert soil.material.json";
+
+/// Whether Apply paints the ground at world (`x`, `z`) in the culverts'
+/// soil layer: see `culverts::soil_at`.
+pub(crate) fn culvert_soil_at(culverts: &[culverts::Culvert], x: f32, z: f32) -> bool {
+    culverts::soil_at(culverts, x, z)
+}
+
 /// The height Apply lowers the ground at world (`x`, `z`) to near one of
 /// `culverts`: see `culverts::lowered_at`.
 pub(crate) fn lower_culverts(

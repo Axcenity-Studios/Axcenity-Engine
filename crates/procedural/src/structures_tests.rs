@@ -384,8 +384,10 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
 fn apply(world: &mut World, path: InstanceId) -> usize {
     let land = world.all_below(world.workspace(), |c| c == ClassName::Terrain)[0];
     let mut settings = PathSettings::of(world.get(path).unwrap()).unwrap();
-    // Its slopes start past its barriers, as the editor sets them.
+    // Its slopes start past its barriers, as the editor sets them, and
+    // its culverts' soil is the third layer.
     settings.shelf = crate::road_props::shelf_sides(world.get(path).unwrap());
+    settings.soil_layer = Some(SOIL_LAYER);
     let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
     let (line, held) = road_line_held(world, path, 0.5).unwrap();
     let mut data = TerrainData::clone(world.terrain(land).unwrap());
@@ -400,6 +402,9 @@ fn apply(world: &mut World, path: InstanceId) -> usize {
     world.set_terrain(land, Arc::new(data));
     changed
 }
+
+/// The layer [`apply`] paints round culverts.
+const SOIL_LAYER: usize = 2;
 
 /// Flat ground at 20 with a stream's bed 8 deeper across the road at X 0.
 fn stream(x: f32) -> f32 {
@@ -802,6 +807,70 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
         soil_over.is_empty(),
         "soil over the wing walls {soil_over:?}"
     );
+    // The soil is one piece: where the soil over two cells meets, it's at
+    // the same height (no card standing out over the next).
+    let mut tops: Vec<DVec3> = Vec::new();
+    let soil_at = |i: u32| {
+        let v = soil[0].body.positions[i as usize];
+        DVec3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2]))
+    };
+    for t in soil[0].body.indices.chunks(3) {
+        let (a, b, c) = (soil_at(t[0]), soil_at(t[1]), soil_at(t[2]));
+        if (b - a).cross(c - a).normalize_or_zero().y.abs() > 0.1 {
+            tops.extend([a, b, c]);
+        }
+    }
+    tops.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let mut steps = Vec::new();
+    for (i, a) in tops.iter().enumerate() {
+        for b in tops[i + 1..].iter().take_while(|b| b.x - a.x < 1e-4) {
+            if (a.z - b.z).abs() < 1e-4 && (a.y - b.y).abs() > 1e-3 {
+                steps.push((
+                    a.x.round(),
+                    a.z.round(),
+                    ((a.y - b.y) * 100.0).round() / 100.0,
+                ));
+            }
+        }
+    }
+    assert!(steps.is_empty(), "the soil steps at {steps:?}");
+    // Its texture lies as the ground's paint does, and the ground round
+    // the walls is painted in its layer (though the ground there was
+    // painted otherwise).
+    assert_eq!(soil[0].variant, structures::CULVERT_SOIL_MATERIAL);
+    for c in &culverts {
+        for side in [0, 1] {
+            let sign = if side == 0 { 1.0 } else { -1.0 };
+            let face = c.middle + c.out * (sign * c.ends[side]);
+            // Beside a wing wall's root, out from the headwall's end.
+            let across = DVec3::new(-c.out.z, 0.0, c.out.x);
+            for at in [
+                face + across * (c.width / 2.0 + 4.0),
+                face - across * (c.width / 2.0 + 4.0),
+            ] {
+                let g = placement.to_grid(data, at.x as f32, at.z as f32);
+                let index = data.index(g.x.round() as usize, g.y.round() as usize);
+                assert_eq!(
+                    data.paint()[index][SOIL_LAYER],
+                    255,
+                    "not painted at {at:?}"
+                );
+            }
+            // The fill meets the headwall's top behind it, rather than
+            // lying over it.
+            let top = c.bed[side] + c.rise + 0.25 / 0.35 + 0.3 / 0.35;
+            let back = face - c.out * (sign * (0.3 / 0.35 + 0.5));
+            let ground =
+                crate::paths::solid_ground_y(&placement, data, back.x as f32, back.z as f32)
+                    .map_or(f64::MIN, f64::from);
+            let soil_y = cover_at(&soil, back.x, back.z).unwrap_or(f64::MIN);
+            assert!(
+                ground.max(soil_y) < top + 0.3,
+                "{} over the headwall's top {top}",
+                ground.max(soil_y)
+            );
+        }
+    }
     // And Apply again changes nothing.
     assert_eq!(apply(&mut world, path), 0);
     // No soil pokes out of a wall's inner face over an apron.

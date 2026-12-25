@@ -130,6 +130,14 @@ pub struct PathSettings {
     /// Whether it lays box culverts through its fill (`Culverts`), so
     /// Apply opens their mouths.
     pub culverts: bool,
+    /// The terrain layer (its place among the terrain's layers) Apply
+    /// paints round its culverts' walls, where their soil meets the
+    /// ground, or `None` to leave the paint: the culverts' soil is drawn
+    /// in that layer's maps. Not read from the path by [`of`](Self::of):
+    /// who applies the road sets it
+    /// ([`structures::CULVERT_SOIL_LAYER`](crate::structures::CULVERT_SOIL_LAYER)
+    /// if the terrain has it).
+    pub soil_layer: Option<usize>,
     /// What other roads pave beside it where they meet it, which Apply
     /// keeps at road level rather than raising to its curbs' top
     /// ([`junctions::paved_beside`](crate::junctions::paved_beside)). Not
@@ -313,6 +321,7 @@ impl PathSettings {
                 instance.property("Culverts"),
                 Some(Value::EnumItem(item)) if item.item == "Box"
             ),
+            soil_layer: None,
             beside: PavedBeside::default(),
         })
     }
@@ -1061,6 +1070,14 @@ pub fn apply_line_held(
                 {
                     weights = paint_sample(weights, operation, road_amount);
                 }
+            }
+            // Round a culvert's walls (over the road's paint), the layer its
+            // soil is drawn in.
+            if path.flatten
+                && let Some(soil) = path.soil_layer
+                && crate::structures::culvert_soil_at(&culverts, at.x, at.y)
+            {
+                weights = paint_sample(weights, &paint(soil), 1.0);
             }
             // Without edge noise every sample within reach counts, as it
             // always did; with it, only those the ragged edge reaches.
