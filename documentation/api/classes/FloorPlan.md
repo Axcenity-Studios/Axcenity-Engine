@@ -246,6 +246,14 @@ FloorPlan.InsideFinishColor: Color
 
 The color the inside finish is tinted; white (the default) shows it as pictured.
 
+#### TrimMaterialVariant
+
+```luau
+FloorPlan.TrimMaterialVariant: string
+```
+
+A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.
+
 ### Functions
 
 #### AddWalls

@@ -1,0 +1,101 @@
+{
+  "de": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "Ein 1,07 m hohes Geländer: Pfosten, ein Handlauf darauf und zwei Riegel dazwischen.",
+    "Bare edges.": "Offene Ränder.",
+    "Gap between boards": "Fuge zwischen Brettern",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "Wie weit die Pfosten auseinanderstehen. Jeder Abschnitt beginnt und endet mit einem Pfosten.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "Wie breit die Fugen zwischen den Brettern sind. 0 für dicht verlegte Bretter.",
+    "Low posts over a board on edge that stops wheels.": "Niedrige Pfosten über einem hochkant liegenden Brett, das Räder aufhält.",
+    "What stands along each edge of the boardwalk.": "Was an jedem Rand des Holzstegs steht."
+  },
+  "es": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "Una barandilla de 1,07 m de alto: postes, un pasamanos encima y dos travesaños entre ellos.",
+    "Bare edges.": "Bordes libres.",
+    "Gap between boards": "Junta entre tablas",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "A qué distancia están los postes. Cada tramo empieza y termina en un poste.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "Qué anchas son las juntas entre las tablas. 0 para tablas juntas.",
+    "Low posts over a board on edge that stops wheels.": "Postes bajos sobre una tabla de canto que detiene las ruedas.",
+    "What stands along each edge of the boardwalk.": "Lo que hay a lo largo de cada borde de la pasarela."
+  },
+  "fr": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "Un garde-corps de 1,07 m : des poteaux, une main courante dessus et deux lisses entre eux.",
+    "Bare edges.": "Bords nus.",
+    "Gap between boards": "Joint entre planches",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "L'écart entre les poteaux. Chaque tronçon commence et finit sur un poteau.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "La largeur des joints entre les planches. 0 pour des planches jointives.",
+    "Low posts over a board on edge that stops wheels.": "Poteaux bas au-dessus d'une planche de chant qui arrête les roues.",
+    "What stands along each edge of the boardwalk.": "Ce qui borde chaque côté du platelage."
+  },
+  "it": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "Una ringhiera alta 1,07 m: montanti, un corrimano sopra e due traversi in mezzo.",
+    "Bare edges.": "Bordi liberi.",
+    "Gap between boards": "Fuga tra le assi",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "Quanto distano i montanti. Ogni tratto inizia e finisce con un montante.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "Quanto sono larghe le fughe tra le assi. 0 per assi accostate.",
+    "Low posts over a board on edge that stops wheels.": "Paletti bassi sopra un'asse di costa che ferma le ruote.",
+    "What stands along each edge of the boardwalk.": "Cosa c'è lungo ogni bordo della passerella."
+  },
+  "ja": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "高さ1.07 mの手すり：支柱、その上の笠木、間の2本の横桟。",
+    "Bare edges.": "端に何も置かない。",
+    "Gap between boards": "板の隙間",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "支柱の間隔。各区間は支柱で始まり支柱で終わります。",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "板と板の隙間の幅。0で隙間なく敷きます。",
+    "Low posts over a board on edge that stops wheels.": "車輪を止める縦置きの板の上に立つ低い支柱。",
+    "What stands along each edge of the boardwalk.": "木道の両端に沿って立つもの。"
+  },
+  "ko": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "높이 1.07 m의 난간: 기둥, 그 위의 손잡이 레일, 사이의 가로대 두 개.",
+    "Bare edges.": "가장자리를 비워 둡니다.",
+    "Gap between boards": "판자 사이 간격",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "기둥 사이의 간격. 각 구간은 기둥으로 시작하고 끝납니다.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "판자 사이 틈의 너비. 0이면 틈 없이 깝니다.",
+    "Low posts over a board on edge that stops wheels.": "바퀴를 막는 세워 댄 판자 위의 낮은 기둥.",
+    "What stands along each edge of the boardwalk.": "데크길 양쪽 가장자리를 따라 서 있는 것."
+  },
+  "pl": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "Balustrada o wysokości 1,07 m: słupki, pochwyt na nich i dwie poprzeczki pomiędzy.",
+    "Bare edges.": "Puste krawędzie.",
+    "Gap between boards": "Szczelina między deskami",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "W jakich odstępach stoją słupki. Każdy odcinek zaczyna się i kończy słupkiem.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "Jak szerokie są szczeliny między deskami. 0 dla desek ułożonych na styk.",
+    "Low posts over a board on edge that stops wheels.": "Niskie słupki nad deską ustawioną na sztorc, która zatrzymuje koła.",
+    "What stands along each edge of the boardwalk.": "Co stoi wzdłuż każdej krawędzi kładki."
+  },
+  "pt-BR": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "Um guarda-corpo de 1,07 m: postes, um corrimão em cima e duas travessas entre eles.",
+    "Bare edges.": "Bordas livres.",
+    "Gap between boards": "Junta entre tábuas",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "A distância entre os postes. Cada trecho começa e termina num poste.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "A largura das juntas entre as tábuas. 0 para tábuas encostadas.",
+    "Low posts over a board on edge that stops wheels.": "Postes baixos sobre uma tábua de cutelo que segura as rodas.",
+    "What stands along each edge of the boardwalk.": "O que fica ao longo de cada borda da passarela."
+  },
+  "ru": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "Перила высотой 1,07 м: столбы, поручень на них и две перекладины между ними.",
+    "Bare edges.": "Открытые края.",
+    "Gap between boards": "Зазор между досками",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "Расстояние между столбами. Каждый участок начинается и заканчивается столбом.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "Ширина зазоров между досками. 0 — доски вплотную.",
+    "Low posts over a board on edge that stops wheels.": "Низкие столбики над доской на ребре, которая останавливает колёса.",
+    "What stands along each edge of the boardwalk.": "Что стоит вдоль каждого края деревянного настила."
+  },
+  "tr": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "1,07 m yüksekliğinde bir korkuluk: dikmeler, üstlerinde bir küpeşte ve aralarında iki kayıt.",
+    "Bare edges.": "Boş kenarlar.",
+    "Gap between boards": "Tahtalar arası boşluk",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "Dikmelerin aralığı. Her bölüm bir dikmeyle başlar ve biter.",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "Tahtalar arasındaki boşlukların genişliği. Bitişik tahtalar için 0.",
+    "Low posts over a board on edge that stops wheels.": "Tekerlekleri durduran, yan yatırılmış bir tahtanın üstünde alçak dikmeler.",
+    "What stands along each edge of the boardwalk.": "Ahşap yürüme yolunun her kenarı boyunca duranlar."
+  },
+  "zh-Hans": {
+    "A railing 1.07 m high: posts, a cap rail and two rails between.": "1.07 米高的栏杆：立柱、柱顶扶手和中间两道横杆。",
+    "Bare edges.": "边缘不设任何东西。",
+    "Gap between boards": "木板间隙",
+    "How far apart the posts stand. Each stretch starts and ends on a post.": "立柱的间距。每一段都以立柱开始和结束。",
+    "How wide the gaps between the boards are. 0 for boards laid tight.": "木板之间缝隙的宽度。0 表示木板紧密铺设。",
+    "Low posts over a board on edge that stops wheels.": "低矮立柱，下方是一块挡住车轮的侧立木板。",
+    "What stands along each edge of the boardwalk.": "栈道两侧边缘的设施。"
+  }
+}

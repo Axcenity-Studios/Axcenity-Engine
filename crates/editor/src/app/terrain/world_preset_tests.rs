@@ -171,3 +171,59 @@ fn a_terrain_saved_as_a_preset_is_listed_and_makes_the_same_setup() {
     assert_eq!(children(&app, terrain), setup);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn the_desert_thins_the_haze_only_where_it_was_the_default() {
+    use crate::terrain_studio::world_presets::DESERT_FOG_DENSITY;
+    let fog = |app: &EditorApp| {
+        let lighting = app.world.get(app.world.lighting()).unwrap();
+        let atmosphere = lighting
+            .children()
+            .iter()
+            .copied()
+            .find(|&id| app.world.get(id).unwrap().class() == ClassName::Atmosphere)
+            .expect("a new project's Atmosphere");
+        (
+            atmosphere,
+            app.world
+                .get(atmosphere)
+                .unwrap()
+                .property("FogDensity")
+                .cloned(),
+        )
+    };
+    let (mut app, folder, _) = app_with_terrain("desert-fog");
+    let desert = app
+        .world_presets
+        .list
+        .iter()
+        .position(|world| world.name == "Desert")
+        .unwrap();
+    let alpine = 1;
+    let (atmosphere, density) = fog(&app);
+    assert_eq!(density, Some(Value::Number(1.0)));
+    app.terrain_action(TerrainAction::ApplyWorldPreset(alpine));
+    assert_eq!(
+        fog(&app).1,
+        Some(Value::Number(1.0)),
+        "other worlds keep the air"
+    );
+    app.terrain_action(TerrainAction::ApplyWorldPreset(desert));
+    assert_eq!(fog(&app).1, Some(Value::Number(DESERT_FOG_DENSITY)));
+    app.undo();
+    assert_eq!(
+        fog(&app).1,
+        Some(Value::Number(1.0)),
+        "undone with the world"
+    );
+    app.world
+        .set_property(atmosphere, "FogDensity", Value::Number(2.0))
+        .unwrap();
+    app.terrain_action(TerrainAction::ApplyWorldPreset(desert));
+    assert_eq!(
+        fog(&app).1,
+        Some(Value::Number(2.0)),
+        "a density set by hand stays"
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}

@@ -87,6 +87,7 @@ pub const DEFAULT_LIGHT_COLOR: Color3 = Color3::new(1.0, 0.87, 0.7);
 
 mod delineators;
 pub use delineators::Delineators;
+pub(crate) use delineators::{flexible_post, flexible_post_cap};
 
 /// What runs along a road's edges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
