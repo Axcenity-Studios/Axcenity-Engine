@@ -50,8 +50,15 @@ pub struct ArrowInput {
     face: Option<Face>,
     hover: bool,
     dragging: Option<Dragging>,
-    /// A distance being typed while the arrow is dragged.
+    /// A distance being typed while the arrow is dragged, or (while a
+    /// solid is being made, `shaping`) the depth it should have.
     pub typed: String,
+    /// A solid is being made or changed (`app/shaping.rs`): the arrow
+    /// shows its depth and takes a typed one.
+    pub shaping: bool,
+    /// Where the arrow stands when there's no Extrude: on the picked flat
+    /// shape, to pull it into a solid (or push it into a cut).
+    pub shape_face: Option<Face>,
 }
 
 /// The arrow's two ends on the screen, standing on `face`.
@@ -102,7 +109,12 @@ fn distance_to(p: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
 impl ArrowInput {
     /// Forgets the arrow and anything being dragged or typed.
     pub fn stop(&mut self) {
-        *self = Self::default();
+        let (shaping, shape_face) = (self.shaping, self.shape_face.take());
+        *self = Self {
+            shaping,
+            shape_face,
+            ..Self::default()
+        };
     }
 
     /// Whether the arrow is being dragged (it takes typed distances, Enter
@@ -132,6 +144,7 @@ impl ArrowInput {
         let pointer = pointer.filter(|_| response.contains_pointer());
         if self.dragging.is_none() {
             let before = self.face.take();
+            let shape_face = self.shape_face.clone();
             self.face = extrude.and_then(|id| {
                 let cap = pull::far_cap(world, id);
                 if !any_face {
@@ -152,6 +165,9 @@ impl ArrowInput {
                 });
                 hovered.or(kept).or(cap)
             });
+            if extrude.is_none() {
+                self.face = shape_face;
+            }
         }
         self.hover = false;
         let Some(face) = self.face.clone() else {
@@ -199,6 +215,14 @@ impl ArrowInput {
             }
             return Some(None);
         }
+        // While a solid is being made, a depth typed (no drag needed) sets
+        // how deep it goes.
+        if self.shaping
+            && let pull::Target::Cap { extrude, .. } = face.target
+            && let Some(done) = self.typed_depth(ui, world, extrude, &face)
+        {
+            return Some(done);
+        }
         if modifiers.alt {
             return None;
         }
@@ -226,6 +250,45 @@ impl ArrowInput {
             held,
         });
         Some(None)
+    }
+
+    /// A depth typed for Extrude `extrude` with the arrow on `face`, not
+    /// dragged: Enter pulls the cap so its Distance is that long (that
+    /// deep, for a cut), Escape clears it. `None` when nothing is typed.
+    fn typed_depth(
+        &mut self,
+        ui: &egui::Ui,
+        world: &World,
+        extrude: InstanceId,
+        face: &Face,
+    ) -> Option<Option<(Face, f32)>> {
+        if ui.ctx().egui_wants_keyboard_input() {
+            return None;
+        }
+        pull::take_typed(ui, &mut self.typed);
+        if self.typed.is_empty() {
+            return None;
+        }
+        let pressed = |key| ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
+        if pressed(egui::Key::Escape) {
+            self.typed.clear();
+            return Some(None);
+        }
+        if !pressed(egui::Key::Enter) {
+            return Some(None);
+        }
+        let wanted = math::typed_distance(&self.typed).map(f64::from);
+        self.typed.clear();
+        // The Distance is a straight line in how far the cap is pulled.
+        let now = distance_after(world, extrude, 0.0)?;
+        let per = distance_after(world, extrude, 1.0)? - now;
+        // Typed as a length: a downward (or cut) Extrude stays downward.
+        let wanted = wanted?.abs() * if now < 0.0 { -1.0 } else { 1.0 };
+        if per.abs() < 1e-9 {
+            return Some(None);
+        }
+        let by = ((wanted - now) / per) as f32;
+        Some((by.abs() > 1e-6).then(|| (face.clone(), by)))
     }
 
     /// A distance typed while dragging: Enter pulls that far, Escape
@@ -279,6 +342,34 @@ fn distance_after(world: &World, extrude: InstanceId, by: f32) -> Option<f64> {
     .map(|(distance, _)| distance)
 }
 
+/// From a Cut's far cap back up to where it starts, in the world.
+fn cut_depth(world: &World, extrude: InstanceId) -> Vec3 {
+    let Some(instance) = world.get(extrude) else {
+        return Vec3::ZERO;
+    };
+    let number = |name, default| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(default)
+    };
+    let symmetric = matches!(instance.property("Direction"),
+        Some(Value::EnumItem(item)) if item.item == "Symmetric");
+    let distance = number("Distance", 4.0);
+    let (low, high) = math::cap_heights(symmetric, distance, number("StartOffset", 0.0));
+    let up = symmetric || distance >= 0.0;
+    let (far, near) = if up {
+        (low.max(high), low.min(high))
+    } else {
+        (low.min(high), low.max(high))
+    };
+    let Some(sketch) = axcenity_procedural::sketch::sketch_of(world, extrude) else {
+        return Vec3::ZERO;
+    };
+    let (_, turn) = axcenity_procedural::sketch::frame(world, sketch);
+    turn * Vec3::Y * (far - near) as f32
+}
+
 /// Draws the arrow (lit under the mouse), and while it's dragged the cap
 /// where it would go with the new Distance by it.
 pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &ArrowInput) {
@@ -304,8 +395,46 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
             }
             _ => None,
         });
-    let cutting = after.is_some_and(|(_, cuts)| cuts);
+    // A Cut's arrow is red too, and so is a flat shape pushed into the
+    // part it's drawn on.
+    let cut_extrude = match face.target {
+        pull::Target::Cap { extrude, .. } => world
+            .get(extrude)
+            .is_some_and(axcenity_procedural::sketch::is_cut)
+            .then_some(extrude),
+        _ => None,
+    };
+    let pushed_in = input.dragging.as_ref().is_some_and(|dragging| {
+        matches!(
+            dragging.face.target,
+            pull::Target::Shape { host: Some(_), .. }
+        ) && dragging.distance < 0.0
+    });
+    let cutting = after.is_some_and(|(_, cuts)| cuts) || cut_extrude.is_some() || pushed_in;
     let drag_color = if cutting { CUT_COLOR } else { HOT_COLOR };
+    // How deep the cut goes: its outline at the sketch and at the bottom,
+    // joined at the corners, over whatever hides the hole.
+    if let Some(extrude) = cut_extrude {
+        let rim = Stroke::new(1.5_f32, CUT_COLOR);
+        let depth = cut_depth(world, extrude) + offset;
+        for points in &face.loops {
+            let count = points.len();
+            for i in 0..count {
+                let (a, b) = (points[i] + offset, points[(i + 1) % count] + offset);
+                for (a, b) in [(a, b), (a - depth, b - depth)] {
+                    if let Some(line) = screen.line(a, b) {
+                        painter.line_segment(line, rim);
+                    }
+                }
+                // Corners only, not every point of a curve.
+                if (count <= 8 || i % (count / 8).max(1) == 0)
+                    && let Some(line) = screen.line(a, a - depth)
+                {
+                    painter.line_segment(line, rim);
+                }
+            }
+        }
+    }
     let shadow = Stroke::new(5.0_f32, Color32::from_black_alpha(140));
     if input.dragging.is_some() {
         for points in &face.loops {
@@ -370,14 +499,44 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
             }
         })
     });
+    let shape_pull = input.dragging.as_ref().and_then(|dragging| {
+        matches!(dragging.face.target, pull::Target::Shape { .. }).then(|| {
+            let text = axcenity_editor_kit::lengths::text(f64::from(dragging.distance.abs()));
+            if pushed_in {
+                format!("Cut {text}")
+            } else {
+                text
+            }
+        })
+    });
+    // While a solid is being made its depth stays by the arrow, and so
+    // does a Cut's, whose hole may hide it.
+    let resting = match face.target {
+        pull::Target::Cap { extrude, .. } if input.shaping || cut_extrude.is_some() => {
+            distance_after(world, extrude, 0.0).map(|length| {
+                let text = axcenity_editor_kit::lengths::text(length.abs());
+                if cut_extrude.is_some() {
+                    format!("Cut {text}")
+                } else {
+                    text
+                }
+            })
+        }
+        _ => None,
+    };
     let text = match &input.dragging {
-        Some(_) if !input.typed.is_empty() => Some(format!("{} ⏎", input.typed)),
+        _ if !input.typed.is_empty() => Some(format!("{} ⏎", input.typed)),
         Some(_) if side_moved.is_some() => side_moved,
+        Some(_) if shape_pull.is_some() => shape_pull,
         Some(_) => after.map(|(length, cuts)| {
-            let text = axcenity_editor_kit::lengths::text(length);
-            if cuts { format!("Cut {text}") } else { text }
+            let text = axcenity_editor_kit::lengths::text(length.abs());
+            if cuts || cut_extrude.is_some() {
+                format!("Cut {text}")
+            } else {
+                text
+            }
         }),
-        None => None,
+        None => resting,
     };
     if let Some(text) = text {
         let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
@@ -568,7 +727,7 @@ mod tests {
         assert!((face.normal + Vec3::Y).length() < 1e-4);
         assert!((face.anchor.y + 3.0).abs() < 1e-4);
         assert_eq!(distance_after(&scene.world, scene.extrude, 1.0), Some(-4.0));
-        // A Cut has no arrow.
+        // A Cut keeps its arrow on the same cap, pointing into the part.
         scene
             .world
             .set_property(
@@ -580,7 +739,8 @@ mod tests {
                 }),
             )
             .unwrap();
-        assert!(pull::far_cap(&scene.world, scene.extrude).is_none());
+        let cut = pull::far_cap(&scene.world, scene.extrude).expect("a cut has an arrow");
+        assert!(cut.normal.y < -0.9, "{:?}", cut.normal);
     }
 
     #[test]

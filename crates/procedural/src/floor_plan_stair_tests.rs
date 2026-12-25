@@ -1275,7 +1275,7 @@ fn every_railing_post_and_baluster_stands_on_something() {
         ],
     );
     let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
-    let blocks = crate::floor_plan::ramp_blocks(&read.ramps[0]);
+    let blocks = crate::floor_plan::ramp_blocks(&read, &read.ramps[0]);
     let floating = floating_feet(&blocks, 0.0);
     assert!(floating.is_empty(), "ramp: {floating:?}");
     let blocks = crate::floor_plan::railing_blocks(&read, &read.railings[0]);

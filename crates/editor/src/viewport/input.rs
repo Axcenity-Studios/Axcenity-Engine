@@ -808,8 +808,13 @@ impl Viewport {
                 .hit(pointer)
                 .or_else(|| light_at(lights, pointer).filter(|id| !self.unpickable(world, *id)))
                 .or_else(|| {
-                    self.pick_unlocked(world, screen.ray(pointer))
-                        .map(|hit| hit.part)
+                    let ray = screen.ray(pointer);
+                    let hit = self.pick_unlocked(world, ray);
+                    // A flat sketch's shape, on or in front of what's hit.
+                    let sketch = super::pull::flat_sketch_under(world, ray)
+                        .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
+                        .map(|(_, sketch)| sketch);
+                    sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
                 .map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id))

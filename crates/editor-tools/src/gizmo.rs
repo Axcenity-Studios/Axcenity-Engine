@@ -100,9 +100,7 @@ pub enum Tool {
     Transform,
     Paint,
     Material,
-    Anchor,
     Lighting,
-    Emission,
     /// Places copies of a part at an angle, like Archimedes (`angular.rs`).
     Angular,
 }
@@ -118,16 +116,9 @@ impl Tool {
     ];
 
     /// Paint through Angular: the tools on the Shape tab.
-    pub const BUILD: [Tool; 6] = [
-        Tool::Paint,
-        Tool::Material,
-        Tool::Anchor,
-        Tool::Lighting,
-        Tool::Emission,
-        Tool::Angular,
-    ];
+    pub const BUILD: [Tool; 4] = [Tool::Paint, Tool::Material, Tool::Lighting, Tool::Angular];
 
-    pub const ALL: [Tool; 11] = [
+    pub const ALL: [Tool; 9] = [
         Tool::Select,
         Tool::Move,
         Tool::Scale,
@@ -135,9 +126,7 @@ impl Tool {
         Tool::Transform,
         Tool::Paint,
         Tool::Material,
-        Tool::Anchor,
         Tool::Lighting,
-        Tool::Emission,
         Tool::Angular,
     ];
 
@@ -150,9 +139,7 @@ impl Tool {
             Tool::Transform => tr("Transform"),
             Tool::Paint => tr("Paint"),
             Tool::Material => tr("Material"),
-            Tool::Anchor => tr("Anchor"),
             Tool::Lighting => tr("Lighting"),
-            Tool::Emission => tr("Emission"),
             Tool::Angular => tr("Angular"),
         }
     }
@@ -882,6 +869,37 @@ fn distance_to_segment(point: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
         ((point - a).dot(along) / length_squared).clamp(0.0, 1.0)
     };
     point.distance(a + along * t)
+}
+
+/// The dark edge round [`paint_outlined`]'s handles.
+const HANDLE_EDGE: egui::Color32 = egui::Color32::from_rgba_premultiplied(13, 15, 20, 200);
+
+/// [`paint`] with a dark edge round every handle, so they read on any
+/// background: the Sketch view's blue or grey paper, where a blue or green
+/// arrow alone would fade into it.
+pub fn paint_outlined(painter: &egui::Painter, shapes: &[Shape], highlighted: Option<Handle>) {
+    let edge = egui::Stroke::new(LINE_WIDTH + 3.0, HANDLE_EDGE);
+    for shape in shapes {
+        for &line in &shape.lines {
+            painter.line_segment(line, edge);
+        }
+        match shape.end {
+            End::Arrow { tip, toward } => {
+                let across = toward.rot90() * ARROW_HALF_WIDTH;
+                let points = vec![tip + toward * ARROW_LENGTH, tip + across, tip - across];
+                painter.add(egui::Shape::convex_polygon(
+                    points,
+                    HANDLE_EDGE,
+                    egui::Stroke::new(3.0, HANDLE_EDGE),
+                ));
+            }
+            End::Ball(center) => {
+                painter.circle_filled(center, BALL_RADIUS + 1.5, HANDLE_EDGE);
+            }
+            End::Cube(_) | End::None => {}
+        }
+    }
+    paint(painter, shapes, highlighted);
 }
 
 /// Draws the handles, with `highlighted` (hovered or being dragged) in yellow.
