@@ -1119,7 +1119,7 @@ def cushion_maps(src: Path, out: Path):
             reach = rng.uniform(26, 44) * over
             # Yellow-green where the shoot catches the light, olive inside.
             light = rng.uniform(0.0, 1.0)
-            tip = (int(146 + 40 * light), int(172 + 26 * light), int(84 + 30 * light))
+            tip = (int(132 + 36 * light), int(160 + 26 * light), int(74 + 26 * light))
             base = (int(84 + 16 * light), int(116 + 18 * light), 40)
             spikes = rng.randint(6, 9)
             turn = rng.uniform(0, math.tau)
@@ -1151,10 +1151,10 @@ def cushion_maps(src: Path, out: Path):
     colour = Image.new("RGB", (big, big), (60, 90, 28))
     alpha = Image.new("L", (big, big), 0)
     paint, cut = ImageDraw.Draw(colour), ImageDraw.Draw(alpha)
-    for k in range(7):
-        a = math.radians(-38 + 76 * (k + rng.uniform(0.2, 0.8)) / 7)
+    for k in range(11):
+        a = math.radians(-40 + 80 * (k + rng.uniform(0.2, 0.8)) / 11)
         length = big * rng.uniform(0.7, 0.95)
-        width = big * 0.062
+        width = big * 0.04
         x0, y0 = big / 2 + rng.uniform(-0.08, 0.08) * big, big
         steps = 12
         for i in range(steps):
@@ -1165,7 +1165,7 @@ def cushion_maps(src: Path, out: Path):
             nx, ny = math.cos(a), math.sin(a)
             quad = [(p0[0] - nx * w0, p0[1] - ny * w0), (p1[0] - nx * w1, p1[1] - ny * w1), (p1[0] + nx * w1, p1[1] + ny * w1), (p0[0] + nx * w0, p0[1] + ny * w0)]
             g = f1 ** 1.5
-            paint.polygon(quad, fill=(int(96 + 100 * g), int(126 + 84 * g), int(44 + 92 * g)))
+            paint.polygon(quad, fill=(int(92 + 76 * g), int(124 + 68 * g), int(42 + 66 * g)))
             cut.polygon(quad, fill=255)
     c = np.asarray(colour.resize((256, 256), Image.LANCZOS), np.float32) / 255.0
     a = np.where(np.asarray(alpha.resize((256, 256), Image.LANCZOS), np.float32) / 255.0 > 0.45, 1.0, 0.0)
@@ -1272,15 +1272,17 @@ def cushion(name, maps, radius, height, seed):
         tufts = Builder()
         tufts.normals = []
         place = random.Random(seed + 1)
-        count = [380, 150, 0][level]
+        # Many short tufts (the engine shots, 2026-12-25: 3 to 5 cm
+        # shoots made the cushion read as a grass tuft).
+        count = [560, 220, 0][level]
         for _ in range(count):
             t = math.sqrt(place.uniform(0.0, 0.97))
             a = place.uniform(0, math.tau)
             p, n = point(t, a), normal(t, a)
             lean = (place.uniform(-0.35, 0.35), place.uniform(-0.35, 0.35), 0.0)
             up = scale(add(n, lean), 1.0 / math.sqrt(sum(c * c for c in add(n, lean))))
-            tall = place.uniform(0.032, 0.05) * metre * (1.4 if level else 1.0)
-            wide = tall * 1.15
+            tall = place.uniform(0.014, 0.024) * metre * (1.4 if level else 1.0)
+            wide = tall * 1.3
             foot = add(p, scale(up, 0.004 * metre))
             turn = place.uniform(0, math.pi)
             for cross in (0.0, math.pi / 2):
@@ -2118,15 +2120,17 @@ def bilberry_maps(out: Path):
         w = half * math.sin(math.pi * f) ** 0.8 * (1 - 0.25 * f)
         outline.append((big / 2 + w, y))
     outline += [(big - x, y) for x, y in reversed(outline)]
-    paint.polygon(outline, fill=(116, 166, 46))
+    # A mid green (a shaded bilberry leaf measures about 77, 105, 27; the
+    # engine shots, 2026-12-25: 116, 166, 46 read as saturated lime).
+    paint.polygon(outline, fill=(86, 122, 36))
     cut.polygon(outline, fill=255)
     for i in range(1, 7):
         f = i / 7
         y = foot + (top - foot) * f
         w = half * math.sin(math.pi * f) ** 0.8 * 0.8
         for sign in (-1, 1):
-            paint.line([(big / 2, y), (big / 2 + sign * w, y - 0.08 * big)], fill=(100, 142, 48), width=over)
-    paint.line([(big / 2, foot), (big / 2, top + 0.05 * big)], fill=(112, 150, 58), width=2 * over)
+            paint.line([(big / 2, y), (big / 2 + sign * w, y - 0.08 * big)], fill=(76, 108, 34), width=over)
+    paint.line([(big / 2, foot), (big / 2, top + 0.05 * big)], fill=(98, 128, 50), width=2 * over)
     paint.rectangle([0, 0.94 * big, big, big], fill=(84, 112, 44))
     cut.rectangle([0, 0.94 * big, big, big], fill=255)
     c = np.asarray(colour.resize((size, size), Image.LANCZOS), np.float32) / 255.0
