@@ -353,6 +353,89 @@ pub(crate) struct FaceLayers {
     pub overrides: Vec<(usize, f32)>,
     pub order: Vec<FaceLayer>,
     pub settings: Vec<FaceLayerSetting>,
+    /// The character's own lid placement, over everything.
+    pub lids: LidPlacement,
+}
+
+/// The MeshPart attributes that place a character's lids at rest (set by
+/// the Upper lid height and Lower lid height sliders): `UpperLidHeight`
+/// from -1 (heavy) to 1 (wide), `LowerLidHeight` from 0 to 1 (raised).
+pub const LID_ATTRIBUTES: [&str; 2] = ["UpperLidHeight", "LowerLidHeight"];
+
+/// How much of each eye control a lid slider at 1 adds: the upper lid
+/// raised takes `Eye_Wide`, lowered `Eye_Closed`, the lower lid raised
+/// `Eye_Squint`.
+const UPPER_RAISED: f32 = 0.5;
+const UPPER_LOWERED: f32 = 0.3;
+const LOWER_RAISED: f32 = 0.5;
+
+/// A character's own lid placement (Paul, 2026-12-24: "upper and lower
+/// eyelid placement"). It isn't a shape baked into the face: an upper lid
+/// moved by a shape would no longer meet the lower one in a blink, or
+/// would pass it. It adds to the eye controls instead, by as much of the
+/// eye as is still open, so a blink or a closed eye shuts as it always
+/// does and the placement comes back as the eye opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct LidPlacement {
+    /// -1 (heavy) to 1 (wide).
+    pub upper: f32,
+    /// 0 to 1 (raised).
+    pub lower: f32,
+}
+
+impl LidPlacement {
+    /// From the attributes `value` gives ([`LID_ATTRIBUTES`]); a missing
+    /// or non-finite one is 0, and each is kept to its range.
+    pub fn from_attributes(value: impl Fn(&str) -> Option<f64>) -> Self {
+        let read = |name| value(name).filter(|v| v.is_finite()).unwrap_or(0.0) as f32;
+        Self {
+            upper: read(LID_ATTRIBUTES[0]).clamp(-1.0, 1.0),
+            lower: read(LID_ATTRIBUTES[1]).clamp(0.0, 1.0),
+        }
+    }
+
+    /// Adds the placement to the face's controls `out` (composed, with
+    /// the blink already limited), each eye by how open it still is.
+    pub fn apply(&self, out: &mut [f32]) {
+        if *self == Self::default() {
+            return;
+        }
+        let room = blink_room(out);
+        let sides = [
+            (
+                "Blink_Left",
+                "Eye_Wide_Left",
+                "Eye_Closed_Left",
+                "Eye_Squint_Left",
+            ),
+            (
+                "Blink_Right",
+                "Eye_Wide_Right",
+                "Eye_Closed_Right",
+                "Eye_Squint_Right",
+            ),
+        ];
+        for (eye, (blink, wide, closed, squint)) in sides.into_iter().enumerate() {
+            let (Some(blink), Some(wide), Some(closed), Some(squint)) = (
+                face_control(blink),
+                face_control(wide),
+                face_control(closed),
+                face_control(squint),
+            ) else {
+                continue;
+            };
+            let open = (room[eye] - out[blink]).clamp(0.0, 1.0);
+            let mut add = |control: usize, amount: f32| {
+                out[control] = (out[control] + amount * open).clamp(0.0, 1.0);
+            };
+            if self.upper > 0.0 {
+                add(wide, self.upper * UPPER_RAISED);
+            } else {
+                add(closed, -self.upper * UPPER_LOWERED);
+            }
+            add(squint, self.lower * LOWER_RAISED);
+        }
+    }
 }
 
 /// How much of the way to shut each control already takes an eye at 1,
@@ -435,6 +518,7 @@ impl FaceLayers {
             };
             out[blink] = out[blink].min(blink_room(&out)[eye]);
         }
+        self.lids.apply(&mut out);
         out
     }
 

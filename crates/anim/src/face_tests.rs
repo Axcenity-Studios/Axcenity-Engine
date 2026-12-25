@@ -1042,3 +1042,98 @@ fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// The character's own lid placement adds to the eye controls by how open
+/// each eye still is, so blinks and closed eyes shut as before.
+mod lid_placement {
+    use axcenity_core::face::{FACE_CONTROLS, face_control};
+
+    use crate::face_play::LidPlacement;
+
+    fn at(out: &[f32], name: &str) -> f32 {
+        out[face_control(name).unwrap()]
+    }
+
+    fn controls(set: &[(&str, f32)]) -> Vec<f32> {
+        let mut out = vec![0.0; FACE_CONTROLS.len()];
+        for &(name, value) in set {
+            out[face_control(name).unwrap()] = value;
+        }
+        out
+    }
+
+    #[test]
+    fn none_changes_nothing() {
+        let mut out = controls(&[("Blink_Left", 0.4), ("Eye_Wide_Right", 0.2)]);
+        let before = out.clone();
+        LidPlacement::default().apply(&mut out);
+        assert_eq!(out, before);
+    }
+
+    #[test]
+    fn a_raised_upper_lid_opens_the_eye_and_still_blinks_shut() {
+        let lids = LidPlacement {
+            upper: 1.0,
+            lower: 0.0,
+        };
+        let mut open = controls(&[]);
+        lids.apply(&mut open);
+        assert!((at(&open, "Eye_Wide_Left") - 0.5).abs() < 1e-6);
+        assert!((at(&open, "Eye_Wide_Right") - 0.5).abs() < 1e-6);
+        // Mid-blink the placement is half there; shut, it's gone.
+        let mut half = controls(&[("Blink_Left", 0.5)]);
+        lids.apply(&mut half);
+        assert!((at(&half, "Eye_Wide_Left") - 0.25).abs() < 1e-6);
+        let mut shut = controls(&[("Blink_Left", 1.0), ("Eye_Closed_Right", 1.0)]);
+        lids.apply(&mut shut);
+        assert_eq!(at(&shut, "Eye_Wide_Left"), 0.0);
+        assert_eq!(at(&shut, "Eye_Wide_Right"), 0.0);
+    }
+
+    #[test]
+    fn a_heavy_upper_lid_never_closes_past_shut() {
+        let lids = LidPlacement {
+            upper: -1.0,
+            lower: 0.0,
+        };
+        let mut open = controls(&[]);
+        lids.apply(&mut open);
+        assert!((at(&open, "Eye_Closed_Left") - 0.3).abs() < 1e-6);
+        // A full blink adds nothing more: the lid still stops at the other.
+        let mut shut = controls(&[("Blink_Left", 1.0)]);
+        lids.apply(&mut shut);
+        assert_eq!(at(&shut, "Eye_Closed_Left"), 0.0);
+        assert!((at(&shut, "Eye_Closed_Right") - 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_raised_lower_lid_squints_an_open_eye_only() {
+        let lids = LidPlacement {
+            upper: 0.0,
+            lower: 1.0,
+        };
+        let mut out = controls(&[("Eye_Closed_Left", 1.0)]);
+        lids.apply(&mut out);
+        assert_eq!(at(&out, "Eye_Squint_Left"), 0.0);
+        assert!((at(&out, "Eye_Squint_Right") - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn attributes_are_kept_to_their_ranges() {
+        let lids = LidPlacement::from_attributes(|name| match name {
+            "UpperLidHeight" => Some(3.0),
+            "LowerLidHeight" => Some(-2.0),
+            _ => None,
+        });
+        assert_eq!(
+            lids,
+            LidPlacement {
+                upper: 1.0,
+                lower: 0.0
+            }
+        );
+        let lids =
+            LidPlacement::from_attributes(|name| (name == "UpperLidHeight").then_some(f64::NAN));
+        assert_eq!(lids, LidPlacement::default());
+    }
+}

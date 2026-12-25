@@ -307,16 +307,27 @@ pub fn apply_description(
     axcenity_anim::set_identity_key(world, body, body_key);
     set_marker(world, body, &resolved.body);
 
-    // Body sliders. One at 1 changes nothing, so it isn't written unless
-    // it has to undo an earlier value; one this base doesn't drive (left
-    // by another base model) goes back to 1.
+    // Body sliders, and the lids' placement. One at its rest (1 for a
+    // body slider, 0 for a lid) changes nothing, so it isn't written
+    // unless it has to undo an earlier value; one this base doesn't drive
+    // (left by another base model) goes back to its rest.
+    let rest = |name: &str| {
+        if axcenity_anim::LID_ATTRIBUTES.contains(&name) {
+            0.0
+        } else {
+            1.0
+        }
+    };
     let mut sliders = resolved.attributes.clone();
-    for name in axcenity_anim::BODY_SLIDERS {
+    for name in axcenity_anim::BODY_SLIDERS
+        .into_iter()
+        .chain(axcenity_anim::LID_ATTRIBUTES)
+    {
         let set = world
             .get(body)
             .is_some_and(|instance| instance.attribute(name).is_some());
         if set {
-            sliders.entry(name.to_owned()).or_insert(1.0);
+            sliders.entry(name.to_owned()).or_insert(rest(name) as f32);
         }
     }
     for (name, value) in &sliders {
@@ -325,7 +336,7 @@ pub fn apply_description(
             .and_then(|instance| instance.attribute(name))
             .and_then(Value::as_number);
         let value = f64::from(*value);
-        let neutral = (value - 1.0).abs() < 1e-6;
+        let neutral = (value - rest(name)).abs() < 1e-6;
         match now {
             Some(now) if (now - value).abs() < 1e-6 => {}
             None if neutral => {}
