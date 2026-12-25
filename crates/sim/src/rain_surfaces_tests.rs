@@ -159,8 +159,8 @@ fn under_a_roof_the_rain_on_its_windows_is_heard() {
             slab(
                 &mut world,
                 Material::Wood,
-                Vector3::new(9.0, 4.2, 0.0),
-                Vector3::new(10.0, 0.2, 10.0),
+                Vector3::new(10.0, 4.2, 0.0),
+                Vector3::new(12.0, 0.2, 24.0),
             );
         }
         let mut surfaces = RainSurfaces::default();
@@ -199,31 +199,33 @@ fn named(name: &str) -> axcenity_assets::ModelMaterial {
 
 /// An imported house as one model (Paul, 2026-12-25: "they are not
 /// actual window objects"): a room with a wooden roof, siding walls and,
-/// on its east side, a pane whose material is `east`.
+/// on its east side under the eaves, a pane whose material is `east`.
 fn house_model(east: axcenity_assets::ModelMaterial) -> Model {
-    let h = 0.5;
+    // Walls at 0.4 of the way out, under a roof overhanging them to 0.5:
+    // eaves, 0.8 units deep at 8 wide.
+    let (h, w) = (0.5, 0.4);
     let primitives = vec![
         quad(
             [[-h, h, -h], [-h, h, h], [h, h, h], [h, h, -h]],
-            named("RoofWoodShingles"),
+            named("Roof_WoodShingles"),
         ),
         quad(
-            [[-h, -h, -h], [h, -h, -h], [h, -h, h], [-h, -h, h]],
+            [[-w, -h, -w], [w, -h, -w], [w, -h, w], [-w, -h, w]],
             named("Floor"),
         ),
         quad(
-            [[-h, -h, -h], [-h, -h, h], [-h, h, h], [-h, h, -h]],
+            [[-w, -h, -w], [-w, -h, w], [-w, h, w], [-w, h, -w]],
             named("Siding"),
         ),
         quad(
-            [[-h, -h, -h], [-h, h, -h], [h, h, -h], [h, -h, -h]],
+            [[-w, -h, -w], [-w, h, -w], [w, h, -w], [w, -h, -w]],
             named("Siding"),
         ),
         quad(
-            [[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]],
+            [[-w, -h, w], [w, -h, w], [w, h, w], [-w, h, w]],
             named("Siding"),
         ),
-        quad([[h, -h, -h], [h, h, -h], [h, h, h], [h, -h, h]], east),
+        quad([[w, -h, -w], [w, h, -w], [w, h, w], [w, -h, w]], east),
     ];
     Model::from_primitives(primitives).unwrap()
 }
@@ -266,7 +268,8 @@ fn in_the_house(east: axcenity_assets::ModelMaterial, glass_materials: Option<&s
 #[test]
 fn an_imported_houses_windows_are_known_by_their_materials() {
     // Named as glass, or see-through.
-    let named_pane = in_the_house(named("WindowGlass"), None);
+    // As Overgrown Street's houses have it: "Old_Glass", blended.
+    let named_pane = in_the_house(named("Old_Glass"), None);
     assert!(named_pane.share(RainSurface::Glass) > 0.1, "{named_pane:?}");
     let clear = axcenity_assets::ModelMaterial {
         name: "M_07".into(),

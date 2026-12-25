@@ -47,6 +47,9 @@ const WINDOW_REACH: f32 = 10.0;
 const WINDOWS_PER_FRAME: usize = 2;
 /// A window near the listener counts as this many spots underfoot.
 const WINDOW: f32 = 2.0;
+/// How far past a window pane (units) the window rays look up for open
+/// sky: just past it, then past eaves.
+const PAST_THE_PANE: [f32; 3] = [0.5, 2.0, 4.0];
 /// A part at least this see-through (`Transparency`) is a pane.
 const SEE_THROUGH: f32 = 0.2;
 
@@ -268,14 +271,20 @@ fn window(world: &World, assets: &Assets, listener: Vector3, index: usize) -> f3
     if !glass {
         return 0.0;
     }
-    // Just past the pane, out in the rain: nothing over it.
-    let beyond = Vector3::new(
-        hit.position.x + way.x * 0.5,
-        hit.position.y,
-        hit.position.z + way.z * 0.5,
-    );
+    // Out past the pane, in the rain: open sky over it somewhere within a
+    // few units, past the eaves that overhang most windows (Overgrown
+    // Street's houses, 2026-12-25). A pane into another roofed room has
+    // roof over all of them.
     let up = Vector3::new(0.0, ABOVE, 0.0);
-    if axcenity_physics::raycast(world, assets, beyond, up, &params).is_some() {
+    let open = PAST_THE_PANE.iter().any(|&past| {
+        let beyond = Vector3::new(
+            hit.position.x + way.x * past,
+            hit.position.y,
+            hit.position.z + way.z * past,
+        );
+        axcenity_physics::raycast_faces(world, assets, beyond, up, &params).is_none()
+    });
+    if !open {
         return 0.0;
     }
     let [dx, dz] = [hit.position.x - listener.x, hit.position.z - listener.z];
