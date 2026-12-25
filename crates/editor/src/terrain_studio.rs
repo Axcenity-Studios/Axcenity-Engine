@@ -60,7 +60,9 @@ use crate::widgets::{self, Role};
 
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
-pub use coast::{BeachGround, CoastTool, shore_label};
+#[cfg(test)]
+pub use coast::BeachGround;
+pub use coast::{CoastTool, shore_label};
 pub use grade::{GradeShape, GradeTool, side_text};
 pub use grass::GrassPreset;
 pub use mouth::MouthTool;

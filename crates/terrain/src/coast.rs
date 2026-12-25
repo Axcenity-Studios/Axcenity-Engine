@@ -79,7 +79,9 @@ pub const CLIFF_TOP_VARIES: f32 = 0.22;
 /// How far a cliff's face is pushed in and out from place to place, in
 /// units, by noise across it as well as along: buttresses, gullies and
 /// cracks that run down it, and a broken top edge.
-pub const CLIFF_GULLIES: f32 = 2.5;
+pub const CLIFF_GULLIES: f32 = 3.0;
+/// The most [`CLIFF_GULLIES`] is multiplied by, either way.
+const PUSH_MOST: f32 = 2.3;
 /// How tall a cliff's beds of rock are, in units: where a cliff is bedded
 /// its face rises in steps, a steep riser and a ledge each.
 pub const CLIFF_BED: f32 = 5.0;
@@ -88,11 +90,11 @@ pub const CLIFF_BED: f32 = 5.0;
 const BED_RISER: f32 = 0.35;
 /// How much gentler a bedded face is on average (units across for each up),
 /// so its ledges are wide enough to see.
-const BED_RUN: f32 = 0.3;
+const BED_RUN: f32 = 0.35;
 /// How far out from a cliff's scree fallen blocks lie, in units, and how
 /// high over the water the biggest stand.
-pub const BLOCK_REACH: f32 = 7.0;
-pub const BLOCK_TOP: f32 = 2.4;
+pub const BLOCK_REACH: f32 = 9.0;
+pub const BLOCK_TOP: f32 = 3.2;
 /// How far from its ends a cliff comes down to the land beside it.
 pub const CLIFF_TAPER: f32 = 14.0;
 /// How far a cliff's edge wanders in and out of its line, in units.
@@ -171,7 +173,7 @@ impl Coast {
                 // Its tallest, gentlest face and scree, wandered out.
                 let tall = self.height.max(0.5) * CLIFF_LAND_MOST + CLIFF_FOOT;
                 let face = tall * CLIFF_RUN * 1.6 + tall * SCREE_SHARE * 1.3 * SCREE_RUN;
-                let shift = CLIFF_WANDER + CLIFF_GULLIES;
+                let shift = CLIFF_WANDER + PUSH_MOST * CLIFF_GULLIES;
                 (
                     CLIFF_TOP + shift,
                     face + tall * BED_RUN + shift + SEA_OUT.max(BLOCK_REACH),
@@ -203,8 +205,8 @@ impl Coast {
         let foot = self.water - CLIFF_FOOT;
         let scree_share = SCREE_SHARE * (1.0 + 0.5 * river::wobble(along, 26.0, 9.1));
         let scree = self.water + (top - self.water) * scree_share;
-        // About half of a cliff is bedded, in stretches.
-        let bedded = smoothstep((river::wobble(along, 45.0, 3.3) + 0.2) / 0.6);
+        // Most of a cliff is bedded, in stretches.
+        let bedded = smoothstep((river::wobble(along, 45.0, 3.3) + 0.5) / 0.6);
         let run = CLIFF_RUN * (1.0 + 0.6 * river::wobble(along, 33.0, 5.3)) + BED_RUN * bedded;
         // Small cliffs wander less.
         let wander = CLIFF_WANDER
@@ -221,6 +223,7 @@ impl Coast {
             // The beds dip gently along it.
             phase: (along * 0.012 + 0.3).rem_euclid(1.0),
             small: (height / 12.0).min(1.0),
+            along,
         }
     }
 
@@ -371,6 +374,8 @@ struct CliffAt {
     bedded: f32,
     phase: f32,
     small: f32,
+    /// Units along its line.
+    along: f32,
 }
 
 impl CliffAt {
@@ -378,16 +383,22 @@ impl CliffAt {
     /// with its buttresses and gullies, and how much of a fallen block
     /// lies there (0 to 1).
     fn shape(&self, inland: f32, at: Vec2) -> (f32, f32) {
-        let push = |at: Vec2| {
-            0.65 * (2.0 * speckle(at, 11.0) - 1.0)
-                + 0.35 * (2.0 * speckle(at + Vec2::new(31.0, 17.0), 4.5) - 1.0)
-        };
-        let inland = inland - self.wander - CLIFF_GULLIES * self.small * push(at);
+        // Gullies and cracks run straight down the face: narrow, sharp
+        // cuts where a sine along it crosses 0, every 15 or so units and
+        // finer between; buttresses stand out between them; and the rock
+        // is rough in and out all over.
+        let ridge =
+            |scale: f32, seed: f32| (1.0 - river::wobble(self.along, scale, seed).abs()).powi(6);
+        let gullies = ridge(5.0, 6.1) + 0.4 * ridge(2.1, 1.7);
+        let buttress = river::wobble(self.along, 9.0, 8.7);
+        let rough = 2.0 * speckle(at, 3.0) - 1.0;
+        let push = 0.55 * buttress - gullies + 0.35 * rough;
+        let inland = inland - self.wander - CLIFF_GULLIES * self.small * push;
         let blocks = 0.6 * speckle(at, 2.3) + 0.4 * speckle(at + Vec2::new(53.0, 11.0), 3.9);
         let out = -(inland + self.face + self.scree_run);
         let near = 1.0 - smoothstep(out / BLOCK_REACH);
         // Square-shouldered rather than domed.
-        (inland, smoothstep((blocks - 0.55) / 0.08).sqrt() * near)
+        (inland, smoothstep((blocks - 0.5) / 0.08).sqrt() * near)
     }
 
     /// How far up its face (0 to 1) a point `up` of the way across it is,
