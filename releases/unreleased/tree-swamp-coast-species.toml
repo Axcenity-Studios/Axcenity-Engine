@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Trees: five swamp and coastal species"
-details = "Five new species in the Tree Studio and Insert > Nature: Bald Cypress (a narrow, ragged crown of soft needles on a flared foot), Swamp Tupelo (a rounded crown on a swollen trunk), Monterey Cypress (a windswept, flat-topped crown of dark needles), Sea Grape (a rounded shrub of big round leaves) and Banksia (a stiff grey-green shrub with yellow flowers)."
+details = "Five new species in the Tree Studio and Insert > Nature: Bald Cypress (a narrow, ragged crown of soft needles on a flared foot), Swamp Tupelo (a rounded crown on a swollen trunk), Monterey Cypress (a windswept, flat-topped crown of dark needles), Sea Grape (a small leaning tree of big round leaves) and Banksia (a small stiff tree of grey-green leaves with yellow flowers)."
 features = ["renderer.foliage"]
 fixes = []
 introduces_issues = []

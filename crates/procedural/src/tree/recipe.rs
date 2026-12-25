@@ -899,9 +899,9 @@ pub enum Preset {
     SwampTupelo,
     /// A coastal Monterey cypress: a windswept, flat-topped crown of dark needles.
     MontereyCypress,
-    /// A sea grape: a rounded seaside shrub of big round leaves.
+    /// A sea grape: a small, leaning seaside tree of big round leaves.
     SeaGrape,
-    /// A coastal banksia: a stiff grey-green shrub with yellow flower spikes.
+    /// A coastal banksia: a small, stiff grey-green tree with yellow flowers.
     Banksia,
     /// A bare, broken tree.
     Dead,
@@ -987,9 +987,9 @@ impl Preset {
             Preset::MontereyCypress => {
                 "A Monterey cypress: a windswept, flat-topped crown of dark needles."
             }
-            Preset::SeaGrape => "A sea grape: a rounded seaside shrub of big round leaves.",
+            Preset::SeaGrape => "A sea grape: a small, leaning seaside tree of big round leaves.",
             Preset::Banksia => {
-                "A coastal banksia: a stiff grey-green shrub with yellow flower spikes."
+                "A coastal banksia: a small, stiff grey-green tree with yellow flowers."
             }
             Preset::Dead => "A bare, broken, weathered tree.",
         }
@@ -2067,24 +2067,36 @@ impl TreeRecipe {
                 (growth.fullness, growth.up, growth.gaps) = (2.0, 0.05, 0.55);
                 recipe
             }
-            // A sea grape (the coastal sheet): a rounded shrub of big,
-            // round, yellow-green leaves.
+            // A sea grape (the coastal sheet): a small, leaning tree, its
+            // short trunk parting low, in big, round, yellow-green leaves.
             Preset::SeaGrape => {
-                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                let mut recipe = TreeRecipe::preset(Preset::Oak);
                 recipe.name = preset.name().to_owned();
+                recipe.set_height(6.0);
+                let trunk = &mut recipe.trunk;
+                (trunk.lean, trunk.flare, trunk.sink) = (10.0, 0.4, 0.4);
+                trunk.radius = 0.22;
+                // A shrub's finer limbs and budget.
+                recipe.mesh = TreeRecipe::preset(Preset::Bush).mesh;
                 LeafLook::named("Broad (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
                 (leaves.size, leaves.per_cluster, leaves.clusters) = (0.75, 3, 1.0);
                 (leaves.pockets, leaves.pocket_size) = (0.4, 1.0);
                 leaves.color = [0.16, 0.24, 0.05];
-                recipe.growth.crown_width = 0.55;
+                let growth = &mut recipe.growth;
+                (growth.crown_base, growth.crown_width, growth.gaps) = (0.3, 0.45, 0.6);
                 recipe
             }
-            // A coastal banksia (the coastal sheet): a stiff, open shrub
-            // of narrow grey-green leaves with yellow flower spikes.
+            // A coastal banksia (the coastal sheet): a small, stiff tree of
+            // narrow grey-green leaves with yellow flowers.
             Preset::Banksia => {
-                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                let mut recipe = TreeRecipe::preset(Preset::Oak);
                 recipe.name = preset.name().to_owned();
+                recipe.set_height(5.0);
+                let trunk = &mut recipe.trunk;
+                (trunk.radius, trunk.flare, trunk.sink) = (0.2, 0.4, 0.4);
+                // A shrub's finer limbs and budget.
+                recipe.mesh = TreeRecipe::preset(Preset::Bush).mesh;
                 LeafLook::named("Narrow (willow)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
                 (leaves.size, leaves.droop, leaves.spread) = (0.45, 0.05, 50.0);
@@ -2098,7 +2110,7 @@ impl TreeRecipe {
                     roughness: 0.8,
                 });
                 let growth = &mut recipe.growth;
-                (growth.crown_width, growth.gaps, growth.crooked) = (0.45, 0.45, 0.8);
+                (growth.crown_base, growth.crown_width, growth.gaps) = (0.35, 0.45, 0.45);
                 recipe
             }
             Preset::Dead => TreeRecipe {
