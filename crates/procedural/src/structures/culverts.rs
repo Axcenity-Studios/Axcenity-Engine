@@ -738,6 +738,22 @@ fn backfill(
                 || (open[2] && near(v, 1.0))
                 || (open[3] && near(u, 0.0))
         };
+        // Each corner lit as the renderer lights the ground's (by the
+        // slope across its neighbours), so the soil and the ground round
+        // it shade alike where they meet, with no outline of cells.
+        let surface = |p: DVec2| height(&cell, p).map(|y| lift(DVec3::new(p.x, y, p.y), false).y);
+        let lit: Option<Vec<DVec3>> = cell
+            .iter()
+            .map(|&p| {
+                let along = |d: DVec2| -> Option<f64> {
+                    Some((surface(p + d)? - surface(p - d)?) / (2.0 * d.length()))
+                };
+                let (ga, gb) = (along(a)?, along(b)?);
+                let slope = a.normalize() * ga + b.normalize() * gb;
+                Some(DVec3::new(-slope.x, 1.0, -slope.y).normalize())
+            })
+            .collect();
+        let (edge_a, edge_b) = (a, b);
         let n = HOLE_PIECES as f64;
         let mut hull = Vec::new();
         for a in 0..HOLE_PIECES {
@@ -751,10 +767,52 @@ fn backfill(
                 let q = [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)];
                 for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
                     for part in outside_of(&outline, &tri) {
-                        let part: Vec<DVec3> =
-                            part.into_iter().map(|p| lift(p, on_open(p))).collect();
-                        hull.extend(part.iter().copied());
-                        shapes::upward(&mut body, &part);
+                        // Down from its edges along the apron's outline
+                        // (where it's cut, not at a cell's side), so
+                        // looking under it over the apron finds soil.
+                        let on_outline =
+                            |p: DVec3| outline_distance(&outline, DVec2::new(p.x, p.z)) < 1e-6;
+                        let lifted: Vec<DVec3> =
+                            part.iter().map(|&p| lift(p, on_open(p))).collect();
+                        let centre = lifted.iter().copied().sum::<DVec3>() / lifted.len() as f64;
+                        for k in 0..part.len() {
+                            let (p, q) = (part[k], part[(k + 1) % part.len()]);
+                            if !(on_outline(p) && on_outline(q) && on_outline((p + q) / 2.0)) {
+                                continue;
+                            }
+                            let (p, q) = (lifted[k], lifted[(k + 1) % part.len()]);
+                            let low =
+                                |v: DVec3| DVec3::new(v.x, v.y.min(at.y) - BACKFILL_THICK, v.z);
+                            let toward = (p + q) / 2.0 - centre;
+                            shapes::facing(
+                                &mut body,
+                                &[p, q, low(q), low(p)],
+                                DVec3::new(toward.x, 0.0, toward.z),
+                            );
+                        }
+                        hull.extend(lifted.iter().copied());
+                        let first = body.positions.len();
+                        shapes::upward(&mut body, &lifted);
+                        if let Some(lit) = &lit {
+                            for (position, normal) in body.positions[first..]
+                                .iter()
+                                .zip(&mut body.normals[first..])
+                            {
+                                let rel =
+                                    DVec2::new(f64::from(position[0]), f64::from(position[2]))
+                                        - cell[0];
+                                let (u, v) = (
+                                    (rel.dot(edge_a) / edge_a.length_squared()).clamp(0.0, 1.0),
+                                    (rel.dot(edge_b) / edge_b.length_squared()).clamp(0.0, 1.0),
+                                );
+                                let blend = (lit[0] * ((1.0 - u) * (1.0 - v))
+                                    + lit[1] * (u * (1.0 - v))
+                                    + lit[2] * (u * v)
+                                    + lit[3] * ((1.0 - u) * v))
+                                    .normalize();
+                                *normal = [blend.x as f32, blend.y as f32, blend.z as f32];
+                            }
+                        }
                     }
                 }
             }
