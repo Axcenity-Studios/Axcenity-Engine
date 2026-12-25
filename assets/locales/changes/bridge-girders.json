@@ -1,0 +1,68 @@
+{
+  "de": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Eine Betonfahrbahn auf Betonträgern und Stützen im Abstand von etwa 16 m: Bäche, Schluchten, Überführungen.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Eine Betonfahrbahn auf hohen Stahlträgern und Hammerkopfpfeilern im Abstand von etwa 25 m: Autobahnüberführungen und Anschlussstellen.",
+    "Could not write a bridge's pictures: {err}": "Die Bilder einer Brücke konnten nicht geschrieben werden: {err}",
+    "Steel girder": "Stahlträger"
+  },
+  "es": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Un tablero de hormigón sobre vigas y columnas de hormigón separadas unos 16 m: arroyos, barrancos, pasos elevados.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Un tablero de hormigón sobre vigas de acero de gran canto y pilas en martillo separadas unos 25 m: pasos elevados de autopista e intercambiadores.",
+    "Could not write a bridge's pictures: {err}": "No se pudieron escribir las imágenes de un puente: {err}",
+    "Steel girder": "Vigas de acero"
+  },
+  "fr": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Un tablier en béton sur des poutres et des colonnes en béton espacées d'environ 16 m : ruisseaux, ravins, passages supérieurs.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Un tablier en béton sur de hautes poutres en acier et des piles en marteau espacées d'environ 25 m : passages supérieurs d'autoroute et échangeurs.",
+    "Could not write a bridge's pictures: {err}": "Impossible d'écrire les images d'un pont : {err}",
+    "Steel girder": "Poutres en acier"
+  },
+  "it": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Un impalcato in calcestruzzo su travi e colonne in calcestruzzo a circa 16 m l'una dall'altra: torrenti, burroni, cavalcavia.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Un impalcato in calcestruzzo su alte travi in acciaio e pile a martello a circa 25 m l'una dall'altra: cavalcavia autostradali e svincoli.",
+    "Could not write a bridge's pictures: {err}": "Impossibile scrivere le immagini di un ponte: {err}",
+    "Steel girder": "Travi in acciaio"
+  },
+  "ja": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "約16 m間隔のコンクリート桁と柱に載るコンクリート床版：小川、峡谷、跨道橋。",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "約25 m間隔の深い鋼桁とT形橋脚に載るコンクリート床版：高速道路の跨道橋やインターチェンジ。",
+    "Could not write a bridge's pictures: {err}": "橋の画像を書き込めませんでした: {err}",
+    "Steel girder": "鋼桁"
+  },
+  "ko": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "약 16 m 간격의 콘크리트 거더와 기둥 위의 콘크리트 상판: 개울, 협곡, 고가도로.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "약 25 m 간격의 깊은 강철 거더와 T형 교각 위의 콘크리트 상판: 고속도로 고가도로와 인터체인지.",
+    "Could not write a bridge's pictures: {err}": "다리 이미지를 쓸 수 없습니다: {err}",
+    "Steel girder": "강철 거더"
+  },
+  "pl": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Betonowy pomost na betonowych dźwigarach i słupach co około 16 m: potoki, wąwozy, wiadukty.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Betonowy pomost na wysokich dźwigarach stalowych i filarach młotowych co około 25 m: wiadukty autostradowe i węzły.",
+    "Could not write a bridge's pictures: {err}": "Nie udało się zapisać obrazów mostu: {err}",
+    "Steel girder": "Dźwigary stalowe"
+  },
+  "pt-BR": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Um tabuleiro de concreto sobre vigas e pilares de concreto a cerca de 16 m: córregos, ravinas, viadutos.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Um tabuleiro de concreto sobre vigas de aço altas e pilares em martelo a cerca de 25 m: viadutos de rodovia e trevos.",
+    "Could not write a bridge's pictures: {err}": "Não foi possível gravar as imagens de uma ponte: {err}",
+    "Steel girder": "Vigas de aço"
+  },
+  "ru": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Бетонный настил на бетонных балках и колоннах примерно через 16 м: ручьи, овраги, путепроводы.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Бетонный настил на высоких стальных балках и Т-образных опорах примерно через 25 м: путепроводы и развязки автомагистралей.",
+    "Could not write a bridge's pictures: {err}": "Не удалось записать изображения моста: {err}",
+    "Steel girder": "Стальные балки"
+  },
+  "tr": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "Yaklaşık 16 m arayla beton kirişler ve kolonlar üzerinde beton tabliye: dereler, vadiler, üst geçitler.",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "Yaklaşık 25 m arayla derin çelik kirişler ve çekiç başlı ayaklar üzerinde beton tabliye: otoyol üst geçitleri ve kavşaklar.",
+    "Could not write a bridge's pictures: {err}": "Bir köprünün resimleri yazılamadı: {err}",
+    "Steel girder": "Çelik kiriş"
+  },
+  "zh-Hans": {
+    "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, overpasses.": "约 16 米间距的混凝土梁和立柱上的混凝土桥面：小溪、峡谷、跨线桥。",
+    "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: highway overpasses and interchanges.": "约 25 米间距的高钢板梁和 T 形桥墩上的混凝土桥面：高速公路跨线桥和立交。",
+    "Could not write a bridge's pictures: {err}": "无法写入桥梁的图片：{err}",
+    "Steel girder": "钢梁"
+  }
+}

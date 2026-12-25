@@ -294,6 +294,7 @@ fn a_projects_light_along_a_walk() {
                                 position: hit.position,
                                 normal: hit.normal,
                                 plant: hit.plant,
+                                crown: !hit.can_collide,
                                 part: Some(hit.instance),
                             })
                         })
@@ -451,6 +452,7 @@ fn a_projects_memory_over_frames() {
                         position: hit.position,
                         normal: hit.normal,
                         plant: hit.plant,
+                        crown: !hit.can_collide,
                         part: Some(hit.instance),
                     })
                 })

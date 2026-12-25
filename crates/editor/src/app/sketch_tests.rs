@@ -810,7 +810,7 @@ fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
         !shows(&texts, "Distance") && !shows(&texts, "Taper"),
         "{texts:?}"
     );
-    assert!(shows(&texts, "More options ▾"));
+    assert!(shows(&texts, "More options"));
     app.sketch_action(SketchAction::AddProfile {
         sketch,
         shape: plate(),
@@ -868,6 +868,50 @@ fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
     assert_eq!(app.selected, Some(sketch));
     let texts = panel_texts(&mut app);
     assert!(shows(&texts, "Rectangle"), "{texts:?}");
+}
+
+/// With `AXCENITY_SNAPSHOTS` set: the Sketch panel while drawing (its
+/// tools and Make row) and while shaping an Extrude, at twice its size, to
+/// see its pictures.
+#[test]
+fn the_sketch_panel_shows_its_pictures() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    let appearance = crate::theme::Appearance {
+        ui_scale: 2.0,
+        ..Default::default()
+    };
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 420.0));
+    crate::snapshot::snapshot(
+        &folder.join("sketch-panel-draw.png"),
+        rect.size(),
+        vec![Vec::new(); 3],
+        |ui| {
+            crate::theme::apply(ui.ctx(), &appearance);
+            app.sketch_panel(ui.ctx(), rect);
+        },
+    );
+    app.make_from_sketch(sketch, ClassName::Extrude, false);
+    app.viewport.sketch.more = true;
+    crate::snapshot::snapshot(
+        &folder.join("sketch-panel-extrude.png"),
+        egui::vec2(700.0, 700.0),
+        vec![Vec::new(); 3],
+        |ui| {
+            crate::theme::apply(ui.ctx(), &appearance);
+            app.sketch_panel(
+                ui.ctx(),
+                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 700.0)),
+            );
+        },
+    );
 }
 
 #[test]

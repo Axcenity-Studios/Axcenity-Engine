@@ -452,6 +452,7 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
                                 position: hit.position,
                                 normal: hit.normal,
                                 plant: hit.plant,
+                                crown: false,
                                 part: Some(hit.instance),
                             })
                         })
@@ -514,6 +515,7 @@ fn lit_pixels_with_walls(
                     position: hit.position,
                     normal: hit.normal,
                     plant: hit.plant,
+                    crown: !hit.can_collide,
                     part: Some(hit.instance),
                 })
             })
@@ -834,6 +836,7 @@ fn filled_field(world: &World) -> std::sync::Arc<axcenity_render::WeatherField> 
                         position: hit.position,
                         normal: hit.normal,
                         plant: hit.plant,
+                        crown: !hit.can_collide,
                         part: Some(hit.instance),
                     })
                 })
@@ -1143,6 +1146,7 @@ fn a_small_houses_field_round_its_walls() {
                         position: hit.position,
                         normal: hit.normal,
                         plant: hit.plant,
+                        crown: !hit.can_collide,
                         part: Some(hit.instance),
                     })
                 })
@@ -1292,6 +1296,7 @@ fn a_small_house_outside_with_each_darkening_off() {
                     position: hit.position,
                     normal: hit.normal,
                     plant: hit.plant,
+                    crown: !hit.can_collide,
                     part: Some(hit.instance),
                 })
             })
@@ -1390,6 +1395,7 @@ fn a_shaded_wall_keeps_its_brightness_from_near_to_far() {
                                 position: hit.position,
                                 normal: hit.normal,
                                 plant: hit.plant,
+                                crown: !hit.can_collide,
                                 part: Some(hit.instance),
                             })
                         })

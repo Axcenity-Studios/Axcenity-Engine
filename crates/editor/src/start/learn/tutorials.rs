@@ -767,7 +767,9 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 text: "Select a part, then press Point Light, Spot Light or Rect Light in the \
                        Lights & Sky group of the World tab. The light goes into the part. With \
                        nothing selected, it stands on its own where the camera looks, shown as \
-                       an icon: drag the icon, or use Move and Rotate, to place it.",
+                       an icon: drag the icon, or use Move and Rotate, to place it. Or pick a \
+                       light from the Lighting dropdown on the Build tab and click where it \
+                       should go.",
                 picture: Some(Picture::Ribbon {
                     tab: BuiltInTab::World,
                     buttons: &[
@@ -782,8 +784,10 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Tune it",
-                text: "Select the light and change its `Color`, `Brightness` and `Range` in \
-                       Properties; the viewport updates as you drag.",
+                text: "Select the light and drag its handles in the Scene view: how far it \
+                       reaches, a spot light's cone and a rect light's size. The bar under the \
+                       view sets its brightness, temperature, color and shadows; every setting \
+                       is in Properties too.",
                 picture: None,
             },
             Step {
