@@ -380,7 +380,7 @@ pub struct PlayCamera {
     /// The Camera Instance it looks through, whose lens draws the view
     /// (`scene::look_through_camera`).
     pub through: Option<InstanceId>,
-    /// The game's or the sequence's time, which that Camera's Shake is
+    /// The game's or the sequence's time, which that Camera's ShakeStyle is
     /// drawn at.
     pub shake_at: Option<f64>,
 }

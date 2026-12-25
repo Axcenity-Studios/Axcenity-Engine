@@ -20,9 +20,9 @@ use super::option_pictures::Scene;
 use super::*;
 
 // The pictures' own colours: illustrations, the same in either theme.
-const GRASS: Color32 = Color32::from_rgb(104, 146, 62);
-const GRASS_DARK: Color32 = Color32::from_rgb(74, 112, 44);
-const SOIL: Color32 = Color32::from_rgb(124, 90, 60);
+pub(super) const GRASS: Color32 = Color32::from_rgb(104, 146, 62);
+pub(super) const GRASS_DARK: Color32 = Color32::from_rgb(74, 112, 44);
+pub(super) const SOIL: Color32 = Color32::from_rgb(124, 90, 60);
 const ASPHALT: Color32 = Color32::from_rgb(84, 86, 90);
 const CONCRETE: Color32 = Color32::from_rgb(192, 188, 180);
 const JOINT: Color32 = Color32::from_rgb(140, 136, 128);
@@ -71,7 +71,7 @@ fn scene() -> Scene {
 }
 
 /// 0 to 1, the same for the same `seed`.
-fn noise(seed: u32) -> f32 {
+pub(super) fn noise(seed: u32) -> f32 {
     let mut x = seed.wrapping_mul(0x9E37_79B9);
     x ^= x >> 15;
     x = x.wrapping_mul(0x85EB_CA6B);
@@ -81,7 +81,7 @@ fn noise(seed: u32) -> f32 {
 
 /// A block of ground from `x0` to `x1` across and `z0` to `z1` along, its
 /// grass top at 0 and soil down to `-deep`.
-fn ground(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), deep: f32) {
+pub(super) fn ground(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), deep: f32) {
     scene.layer = 0.0;
     let lip = (deep * 0.14).max(0.5);
     scene.cuboid(Vec3::new(x0, -deep, z0), Vec3::new(x1, -lip, z1), SOIL);
@@ -105,7 +105,13 @@ fn mark(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), y: f32, c
 
 /// Tufts of grass over the block's top from `x0` to `x1`, kept off the
 /// road (`clear` either side of the middle).
-fn tufts(scene: &mut Scene, (x0, x1): (f32, f32), (z0, z1): (f32, f32), clear: f32, count: u32) {
+pub(super) fn tufts(
+    scene: &mut Scene,
+    (x0, x1): (f32, f32),
+    (z0, z1): (f32, f32),
+    clear: f32,
+    count: u32,
+) {
     scene.layer = 3.0;
     let stroke = Stroke::new(0.8, GRASS_DARK);
     for k in 0..count {

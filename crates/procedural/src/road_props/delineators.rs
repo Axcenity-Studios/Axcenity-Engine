@@ -51,6 +51,15 @@ const POST: &[(f64, f64)] = &[
     (0.0, 1230.0),
 ];
 const POST_BANDS: [(f64, f64); 3] = [(880.0, 960.0), (1000.0, 1080.0), (1120.0, 1200.0)];
+/// A flexible post's cap (radius and height in mm): a collar 3 mm proud
+/// of the tube, domed 12 mm over the post's own top.
+const POST_CAP: &[(f64, f64)] = &[
+    (41.0, 1204.0),
+    (41.0, 1220.0),
+    (38.0, 1230.0),
+    (28.0, 1238.0),
+    (0.0, 1242.0),
+];
 const POST_BASE: &[(f64, f64)] = &[
     (115.0, -20.0),
     (115.0, 18.0),
@@ -176,6 +185,13 @@ pub(crate) fn flexible_post(foot: DVec3) -> [Body; 3] {
         add(&mut bands, lathe(foot, &band_outline(38.0, band), 12));
     }
     [lathe(foot, POST, 12), bands, lathe(foot, POST_BASE, 12)]
+}
+
+/// A snap-on cap for a [`flexible_post`] standing at `foot`: a collar a
+/// little wider than the tube over its top, domed (a bike lane's posts
+/// wear one, so their tops read against the sky).
+pub(crate) fn flexible_post_cap(foot: DVec3) -> Body {
+    lathe(foot, POST_CAP, 12)
 }
 
 /// Units between delineators on a curve of `radius` units: the MUTCD's
