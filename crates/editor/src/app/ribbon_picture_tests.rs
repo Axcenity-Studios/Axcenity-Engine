@@ -53,6 +53,95 @@ fn the_tools_and_parts_buttons_draw_pictures() {
     assert!(shapes > 13 * 6, "{shapes} filled shapes");
 }
 
+/// Every Build tab picture (and each Part Tool's) draws in both themes
+/// without a point going NaN, which would stop the whole frame drawing.
+#[test]
+fn the_build_pictures_draw_finite_shapes() {
+    use crate::app::ribbon_pictures::{BuildPicture, draw_build, draw_part_tool};
+    for light in [false, true] {
+        let ctx = theme::test_context();
+        let appearance = Appearance {
+            theme: if light {
+                theme::ThemeChoice::Light
+            } else {
+                theme::ThemeChoice::Dark
+            },
+            ..Appearance::default()
+        };
+        theme::apply(&ctx, &appearance);
+        let mut pictures: Vec<(String, Box<dyn Fn(&egui::Painter, egui::Rect)>)> = Vec::new();
+        for which in BuildPicture::ALL {
+            pictures.push((
+                format!("{which:?}"),
+                Box::new(move |p, r| draw_build(p, r, which)),
+            ));
+        }
+        for tool in crate::gizmo::Tool::BUILD {
+            pictures.push((
+                format!("{tool:?}"),
+                Box::new(move |p, r| draw_part_tool(p, r, tool)),
+            ));
+        }
+        for (name, draw) in &pictures {
+            let output = crate::theme::run(&ctx, Default::default(), |ui| {
+                let rect =
+                    egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(34.0, 28.0));
+                draw(ui.painter(), rect);
+            });
+            let meshes = ctx.tessellate(output.shapes, 1.0);
+            for clipped in meshes {
+                if let egui::epaint::Primitive::Mesh(mesh) = clipped.primitive {
+                    assert!(
+                        mesh.vertices
+                            .iter()
+                            .all(|v| v.pos.x.is_finite() && v.pos.y.is_finite()),
+                        "{name} draws a NaN point (light theme: {light})"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// With `AXCENITY_SNAPSHOTS` set: every Build tab picture big, as none
+/// of them is greyed out, to look at each closely.
+#[test]
+fn the_build_pictures_show_big() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
+        return;
+    };
+    use crate::app::ribbon_pictures::{BuildPicture, draw_build, draw_part_tool};
+    let appearance = Appearance {
+        ui_scale: 4.0,
+        ..Appearance::default()
+    };
+    crate::snapshot::snapshot(
+        &folder.join("build-pictures-big.png"),
+        egui::vec2(560.0, 260.0),
+        vec![Vec::new(); 4],
+        |ui| {
+            theme::apply(ui.ctx(), &appearance);
+            egui::CentralPanel::default().show(ui, |ui| {
+                let origin = ui.max_rect().min;
+                let painter = ui.painter();
+                let size = egui::vec2(34.0, 28.0);
+                let at = |k: usize| {
+                    origin + egui::vec2((k % 12) as f32 * 44.0 + 4.0, (k / 12) as f32 * 40.0 + 4.0)
+                };
+                let mut k = 0;
+                for which in BuildPicture::ALL {
+                    draw_build(painter, egui::Rect::from_min_size(at(k), size), which);
+                    k += 1;
+                }
+                for tool in crate::gizmo::Tool::BUILD {
+                    draw_part_tool(painter, egui::Rect::from_min_size(at(k), size), tool);
+                    k += 1;
+                }
+            });
+        },
+    );
+}
+
 /// With `AXCENITY_SNAPSHOTS` set: every tab's ribbon at its real size, in
 /// both themes and densities, and twice as big to look closely.
 #[test]
@@ -67,6 +156,7 @@ fn the_ribbon_pictures_draw_in_both_themes() {
         ("ribbon-pictures-dark-2x", false, false, 2.0),
         // Wide enough for the whole Create tab, to see what runs off at 1920.
         ("ribbon-pictures-wide", false, false, 1.0),
+        ("ribbon-pictures-wide-2x", false, false, 2.0),
     ] {
         let mut app = EditorApp::new(Some(&example("touched")));
         // A part picked, so the buttons that act on one aren't greyed out.
@@ -88,12 +178,19 @@ fn the_ribbon_pictures_draw_in_both_themes() {
             ui_scale: ppp,
             ..Appearance::default()
         };
-        let width = if name.ends_with("wide") {
-            2600.0
+        let width = if name.contains("wide") {
+            3400.0
         } else {
             1920.0
         };
-        let size = egui::vec2(width, if compact { 420.0 } else { 640.0 });
+        let height = if compact {
+            420.0
+        } else if name.contains("wide") {
+            1000.0
+        } else {
+            640.0
+        };
+        let size = egui::vec2(width, height);
         crate::snapshot::snapshot(
             &folder.join(format!("{name}.png")),
             size,

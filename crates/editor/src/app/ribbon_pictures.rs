@@ -13,6 +13,7 @@ use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2
 
 use super::option_pictures::{INK, Scene};
 
+mod build;
 mod building;
 mod fx;
 mod gameplay;
@@ -22,6 +23,7 @@ mod snapping;
 mod tools;
 mod world;
 
+pub(crate) use build::{BuildPicture, draw_build, draw_part_tool};
 pub(crate) use building::{draw_floor_plan, draw_plan_tool, draw_roof};
 pub(crate) use interface::{
     draw_assets, draw_console, draw_explorer, draw_properties, draw_scene_panels,

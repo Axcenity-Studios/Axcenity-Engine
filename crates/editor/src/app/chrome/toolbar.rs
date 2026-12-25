@@ -1,6 +1,6 @@
 use super::ribbon_menus::{insert_hint, insert_items, insert_menu};
 use super::*;
-use crate::app::ribbon_pictures::{self, SnapPicture};
+use crate::app::ribbon_pictures::{self, BuildPicture, SnapPicture};
 use crate::widgets::Tip;
 use axcenity_locale::{tr, tr_key};
 
@@ -761,6 +761,11 @@ impl EditorApp {
                     ribbon_pictures::draw_tool(painter, rect, tool_picked)
                 });
             }
+            if Tool::BUILD.contains(tool) {
+                button = button.picture(move |painter, rect| {
+                    ribbon_pictures::draw_part_tool(painter, rect, tool_picked)
+                });
+            }
             if ui.add(button).tip(hover).clicked() {
                 self.toggle_tool(*tool);
             }
@@ -920,6 +925,9 @@ impl EditorApp {
                 ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
                     self.tool_buttons(ui, &Tool::BUILD);
                     let editor = RibbonButton::new(Pane::Material.icon(), tr("Material Editor"))
+                        .picture(|p, r| {
+                            ribbon_pictures::draw_build(p, r, BuildPicture::MaterialEditor)
+                        })
                         .switch()
                         .selected(self.layout.is_open(Pane::Material));
                     if ui
@@ -933,6 +941,9 @@ impl EditorApp {
                     self.layout.toggle(Pane::Material);
                 }
                     let drop = RibbonButton::new(icons::ARROW_LINE_DOWN, tr("Physics Drop"))
+                        .picture(|p, r| {
+                            ribbon_pictures::draw_build(p, r, BuildPicture::PhysicsDrop)
+                        })
                         .selected(self.physics_drop.active());
                     if ui
                         .add_enabled(self.can_physics_drop(), drop)
@@ -951,6 +962,9 @@ impl EditorApp {
                         self.start_physics_drop();
                     }
                     let paint = RibbonButton::new(icons::PAINT_ROLLER, tr("Paint Surfaces"))
+                        .picture(|p, r| {
+                            ribbon_pictures::draw_build(p, r, BuildPicture::PaintSurfaces)
+                        })
                         .selected(self.surface_brush.painting);
                     if ui
                         .add_enabled(!playing && !self.surface_brush_parts().is_empty(), paint)
@@ -1336,7 +1350,9 @@ impl EditorApp {
                     let parts = self.solid_parts();
                     for action in SolidAction::ALL {
                         let usable = action.usable(&self.world, &parts);
-                        let button = RibbonButton::new(action.icon(), action.label());
+                        let button = RibbonButton::new(action.icon(), action.label()).picture(
+                            move |p, r| ribbon_pictures::draw_build(p, r, solid_picture(action)),
+                        );
                         if ui
                             .add_enabled(!playing && usable, button)
                             .tip(action.hover())
@@ -1356,6 +1372,7 @@ impl EditorApp {
                 ribbon::group_tinted(ui, tr("Sketch"), Some(group.hue()), |ui| {
                     let placing = self.viewport.sketch.placing;
                     let button = RibbonButton::new(icons::PENCIL_RULER, tr("New Sketch"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::NewSketch))
                         .selected(placing || self.sketch_editing().is_some());
                     clicks.new_sketch = ui
                         .add_enabled(!playing, button)
@@ -1368,6 +1385,7 @@ impl EditorApp {
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
                     let button = RibbonButton::new(icons::ARROW_FAT_LINES_UP, tr("Pull"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Pull))
                         .selected(self.pull_tool.is_some());
                     clicks.pull = ui
                         .add_enabled(!playing, button)
@@ -1421,7 +1439,11 @@ impl EditorApp {
                         ),
                     ] {
                         let on = drawing.anywhere && drawing.tool == tool;
-                        let button = RibbonButton::new(icon, label).selected(on);
+                        let button = RibbonButton::new(icon, label)
+                            .picture(move |p, r| {
+                                ribbon_pictures::draw_build(p, r, sketch_picture(tool))
+                            })
+                            .selected(on);
                         if ui
                             .add_enabled(!playing, button)
                             .tip(tip)
@@ -1434,8 +1456,9 @@ impl EditorApp {
                     let offsetting = self.face_tool.as_ref().is_some_and(|tool| {
                         tool.kind == crate::viewport::face_tool::FaceToolKind::Offset
                     });
-                    let button =
-                        RibbonButton::new(icons::FRAME_CORNERS, tr("Offset")).selected(offsetting);
+                    let button = RibbonButton::new(icons::FRAME_CORNERS, tr("Offset"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Offset))
+                        .selected(offsetting);
                     clicks.offset = ui
                         .add_enabled(!playing, button)
                         .tip(tr(
@@ -1449,7 +1472,11 @@ impl EditorApp {
                     let flip = ui
                         .add_enabled(
                             !playing && has_selection,
-                            RibbonButton::new(icons::FLIP_HORIZONTAL, tr("Flip")).dropdown(),
+                            RibbonButton::new(icons::FLIP_HORIZONTAL, tr("Flip"))
+                                .picture(|p, r| {
+                                    ribbon_pictures::draw_build(p, r, BuildPicture::Flip)
+                                })
+                                .dropdown(),
                         )
                         .tip(tr(
                             "Mirror the selected parts left to right, upside down or front to \
@@ -1472,6 +1499,9 @@ impl EditorApp {
                         .add_enabled(
                             !playing,
                             RibbonButton::new(icons::LINE_SEGMENT, tr("Guides"))
+                                .picture(|p, r| {
+                                    ribbon_pictures::draw_build(p, r, BuildPicture::Guides)
+                                })
                                 .selected(self.guide_tool.is_some())
                                 .dropdown(),
                         )
@@ -1522,6 +1552,7 @@ impl EditorApp {
             RibbonGroup::Measure => {
                 ribbon::group_tinted(ui, tr("Measure"), Some(group.hue()), |ui| {
                     let button = RibbonButton::new(icons::RULER, tr("Measure"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Measure))
                         .selected(self.measure_tool.is_some());
                     clicks.measure = ui
                         .add_enabled(!playing, button)
@@ -1533,7 +1564,8 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
-                    let button = RibbonButton::new(icons::MAP_PIN, tr("Pin"));
+                    let button = RibbonButton::new(icons::MAP_PIN, tr("Pin"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Pin));
                     clicks.pin = ui
                         .add_enabled(!playing, button)
                         .tip(tr(
@@ -1545,7 +1577,9 @@ impl EditorApp {
                         .clicked();
                     let shown = super::phases::is_open(ui.ctx())
                         || self.viewport.phase_view != crate::phases::PhaseView::All;
-                    let button = RibbonButton::new(icons::BULLDOZER, tr("Phases")).selected(shown);
+                    let button = RibbonButton::new(icons::BULLDOZER, tr("Phases"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Phases))
+                        .selected(shown);
                     clicks.phases = ui
                         .add_enabled(!playing, button)
                         .tip(tr(
@@ -1559,7 +1593,10 @@ impl EditorApp {
                         .as_ref()
                         .is_some_and(|tool| tool.points.len() > 1);
                     let button =
-                        RibbonButton::new(icons::ARROWS_HORIZONTAL, tr("Keep as Dimensions"));
+                        RibbonButton::new(icons::ARROWS_HORIZONTAL, tr("Keep as Dimensions"))
+                            .picture(|p, r| {
+                                ribbon_pictures::draw_build(p, r, BuildPicture::KeepDimensions)
+                            });
                     clicks.keep_dimensions = ui
                         .add_enabled(!playing && measured, button)
                         .tip(tr(
@@ -1572,7 +1609,10 @@ impl EditorApp {
                             tr("Turn on Measure and click two or more points first.")
                         })
                         .clicked();
-                    let button = RibbonButton::new(icons::PRESENTATION, tr("Review Panel"));
+                    let button = RibbonButton::new(icons::PRESENTATION, tr("Review Panel"))
+                        .picture(|p, r| {
+                            ribbon_pictures::draw_build(p, r, BuildPicture::ReviewPanel)
+                        });
                     clicks.review_kit = ui
                         .add_enabled(!playing && self.project.is_some(), button)
                         .tip(tr(
@@ -1587,6 +1627,7 @@ impl EditorApp {
                         })
                         .clicked();
                     let button = RibbonButton::new(icons::SCISSORS, tr("Section"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Section))
                         .selected(self.section_cut().is_some());
                     clicks.section = ui
                         .add_enabled(!playing, button)
@@ -1598,7 +1639,8 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
-                    let button = RibbonButton::new(icons::INTERSECT, tr("Overlaps"));
+                    let button = RibbonButton::new(icons::INTERSECT, tr("Overlaps"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Overlaps));
                     clicks.check_overlaps = ui
                         .add(button)
                         .tip(tr(
@@ -1613,7 +1655,8 @@ impl EditorApp {
                 ribbon::group_tinted(ui, tr("Constraints"), Some(group.hue()), |ui| {
                     let can_weld =
                         !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
-                    let button = RibbonButton::new(icons::LINK_SIMPLE, tr("Weld"));
+                    let button = RibbonButton::new(icons::LINK_SIMPLE, tr("Weld"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Weld));
                     clicks.weld = ui
                         .add_enabled(!playing && can_weld, button)
                         .tip(tr(
@@ -1628,8 +1671,9 @@ impl EditorApp {
                         .clicked();
                     let active = self.constraint_tool.map(|tool| tool.class);
                     let icon = active.map_or(icons::DOOR_OPEN, theme::class_icon);
-                    let button =
-                        RibbonButton::new(icon, tr("Constraint")).selected(active.is_some());
+                    let button = RibbonButton::new(icon, tr("Constraint"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Constraint))
+                        .selected(active.is_some());
                     let button = ui
                     .add_enabled(!playing, button)
                     .tip(
@@ -1663,7 +1707,13 @@ impl EditorApp {
                         }
                     });
                     for what in Insertable::CONSTRAINTS {
-                        let button = RibbonButton::new(theme::insert_icon(what), what.label());
+                        let picture = if what == Insertable::Gear {
+                            BuildPicture::Gear
+                        } else {
+                            BuildPicture::Attachment
+                        };
+                        let button = RibbonButton::new(theme::insert_icon(what), what.label())
+                            .picture(move |p, r| ribbon_pictures::draw_build(p, r, picture));
                         if ui
                             .add_enabled(!playing, button)
                             .tip(insert_hint(what))
@@ -1677,13 +1727,17 @@ impl EditorApp {
             }
             RibbonGroup::Import => {
                 ribbon::group_tinted(ui, tr("Models"), Some(group.hue()), |ui| {
-                    let button = RibbonButton::new(icons::FILE_ARROW_DOWN, tr("Import…"));
+                    let button = RibbonButton::new(icons::FILE_ARROW_DOWN, tr("Import…"))
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Import));
                     clicks.import = ui
                         .add_enabled(!playing, button)
                         .tip(IMPORT_HOVER)
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
                     let studio = RibbonButton::new(Pane::ModelStudio.icon(), tr("Model Studio"))
+                        .picture(|p, r| {
+                            ribbon_pictures::draw_build(p, r, BuildPicture::ModelStudio)
+                        })
                         .switch()
                         .selected(self.layout.is_open(Pane::ModelStudio));
                     if ui
@@ -1697,6 +1751,7 @@ impl EditorApp {
                     self.layout.open(Pane::ModelStudio);
                 }
                     let depot = RibbonButton::new(Pane::Toolbox.icon(), Pane::Toolbox.label())
+                        .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Depot))
                         .switch()
                         .selected(self.layout.is_open(Pane::Toolbox));
                     if ui
@@ -2561,4 +2616,31 @@ fn fitted(ui: &egui::Ui, groups: &[RibbonGroup], salt: &str, scene: bool, room: 
         }
     }
     fits
+}
+
+/// The Build tab picture for a Combine action.
+fn solid_picture(action: crate::app::solid::SolidAction) -> BuildPicture {
+    use crate::app::solid::SolidAction;
+    match action {
+        SolidAction::Union => BuildPicture::Union,
+        SolidAction::Negate => BuildPicture::Negate,
+        SolidAction::Intersect => BuildPicture::Intersect,
+        SolidAction::Separate => BuildPicture::Separate,
+        SolidAction::GroupAsMesh => BuildPicture::GroupAsMesh,
+        SolidAction::UngroupMesh => BuildPicture::UngroupMesh,
+        SolidAction::ToTerrain => BuildPicture::ToTerrain,
+        SolidAction::ConformToTerrain => BuildPicture::ConformToTerrain,
+        SolidAction::BlendIntoTerrain => BuildPicture::BlendIntoTerrain,
+    }
+}
+
+/// The Build tab picture for a sketch drawing tool.
+fn sketch_picture(tool: crate::viewport::sketch::SketchTool) -> BuildPicture {
+    use crate::viewport::sketch::SketchTool;
+    match tool {
+        SketchTool::Rectangle => BuildPicture::Rectangle,
+        SketchTool::Circle => BuildPicture::Circle,
+        SketchTool::Arc => BuildPicture::Arc,
+        _ => BuildPicture::Line,
+    }
 }
