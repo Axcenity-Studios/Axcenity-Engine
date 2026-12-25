@@ -403,3 +403,226 @@ fn the_sketch_inks_outlines_on_white_clay_and_runs_them_past_corners() {
     let far = brightness(at(left.saturating_sub(16), top));
     assert!(far > 235, "the top edge runs on too far ({far})");
 }
+
+/// Cut-out surfaces (leaves) draw no lines where they lie in front of
+/// one another, or a tree would be nothing but ink, but keep their
+/// outline against the paper.
+#[test]
+fn the_sketch_draws_no_lines_among_leaves_but_their_outline() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    // A block, and another in front of it to its lower right: the front
+    // one's top and left edges cross the back one.
+    let mut ink = |cut_out: bool| {
+        let mut blocks = vec![
+            big_block_at(Vec3::new(-1.0, 1.0, -14.0)),
+            big_block_at(Vec3::new(0.8, -0.8, -10.0)),
+        ];
+        for block in &mut blocks {
+            block.material.alpha_cutoff = if cut_out { 0.5 } else { 0.0 };
+        }
+        let mut list = list_of(blocks);
+        list.ambient.intensity = 0.5;
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            let name = if cut_out {
+                "sketch-leaves.rgba"
+            } else {
+                "sketch-solid.rgba"
+            };
+            std::fs::write(std::path::Path::new(&folder).join(name), &pixels).unwrap();
+        }
+        let dark = |x: u32, y: u32| {
+            let p = &pixels[((y * size + x) * 4) as usize..][..3];
+            (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3 < 150
+        };
+        let all = (0..size)
+            .flat_map(|y| (0..size).map(move |x| (x, y)))
+            .filter(|&(x, y)| dark(x, y))
+            .count();
+        // The top edge of the back block, against the paper, along the
+        // column through its middle.
+        let outline = (0..64).any(|y| dark(52, y));
+        (all, outline)
+    };
+    let (solid, solid_outline) = ink(false);
+    let (leaves, leaves_outline) = ink(true);
+    assert!(
+        solid_outline && leaves_outline,
+        "outlines against the paper"
+    );
+    assert!(
+        leaves * 10 < solid * 9,
+        "the leaves' lines over each other are still drawn ({leaves} dark pixels, {solid} solid)"
+    );
+}
+
+/// Specks draw no line: a row of studs a few pixels across, far off, is
+/// left as clay, as the tiny sides of road paint are, while a block beside
+/// them keeps its outline.
+#[test]
+fn the_sketch_draws_no_lines_round_specks() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    let mut items = vec![big_block_at(Vec3::new(0.0, 2.0, -14.0))];
+    // Studs 0.4 units across, about three pixels each, five or so apart:
+    // a row of specks, not a line.
+    for i in -4..=4 {
+        let at = Vec3::new(i as f32 * 1.2, -2.6, -14.0);
+        items.push(DrawItem {
+            transform: Mat4::from_scale_rotation_translation(
+                Vec3::splat(0.4),
+                glam::Quat::IDENTITY,
+                at,
+            ),
+            ..big_block_at(at)
+        });
+    }
+    let mut list = list_of(items);
+    list.ambient.intensity = 0.5;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        std::fs::write(
+            std::path::Path::new(&folder).join("sketch-specks.rgba"),
+            &pixels,
+        )
+        .unwrap();
+    }
+    let brightness = |x: u32, y: u32| {
+        let p = &pixels[((y * size + x) * 4) as usize..][..3];
+        (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
+    };
+    // The block's outline: its top edge down the middle column.
+    let darkest = (0..64).map(|y| brightness(64, y)).min().unwrap();
+    assert!(
+        darkest < 120,
+        "the block lost its outline: darkest {darkest}"
+    );
+    // The studs, below it: clay, never ink.
+    let band = || (74..90).flat_map(|y| (16..112).map(move |x| (x, y)));
+    let studs = band().map(|(x, y)| brightness(x, y)).min().unwrap();
+    let clay = band().filter(|&(x, y)| brightness(x, y) < 235).count();
+    assert!(
+        clay > 20,
+        "no studs in the picture ({clay} pixels off the paper)"
+    );
+    assert!(studs > 150, "the studs are inked: darkest {studs}");
+}
+
+/// A twig in front of leaves is part of the foliage and draws no outline,
+/// but a solid block in front of them keeps its own.
+#[test]
+fn the_sketch_leaves_twigs_over_leaves_unlined_but_not_walls() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    let mut leaves = big_block_at(Vec3::new(0.0, 0.0, -14.0));
+    leaves.material.alpha_cutoff = 0.5;
+    let scaled = |scale: Vec3, at: Vec3| DrawItem {
+        transform: Mat4::from_scale_rotation_translation(scale, glam::Quat::IDENTITY, at),
+        ..big_block_at(at)
+    };
+    // A twig three pixels wide across the leaves, and a block over their
+    // right side.
+    let twig = scaled(Vec3::new(0.3, 5.0, 0.3), Vec3::new(-0.5, 0.0, -10.0));
+    let wall = scaled(Vec3::splat(2.0), Vec3::new(1.8, 0.0, -10.0));
+    let mut list = list_of(vec![leaves, twig, wall]);
+    list.ambient.intensity = 0.5;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        std::fs::write(
+            std::path::Path::new(&folder).join("sketch-twig.rgba"),
+            &pixels,
+        )
+        .unwrap();
+    }
+    let brightness = |x: u32, y: u32| {
+        let p = &pixels[((y * size + x) * 4) as usize..][..3];
+        (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
+    };
+    let darkest = |xs: std::ops::Range<u32>, ys: std::ops::Range<u32>| {
+        ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
+            .map(|(x, y)| brightness(x, y))
+            .min()
+            .unwrap()
+    };
+    let twig_ink = darkest(54..64, 56..72);
+    assert!(
+        twig_ink > 150,
+        "the twig over the leaves is outlined: darkest {twig_ink}"
+    );
+    let wall_ink = darkest(68..77, 58..70);
+    assert!(
+        wall_ink < 120,
+        "the block over the leaves lost its outline: darkest {wall_ink}"
+    );
+}
+
+/// A line that ends behind something nearer (a curb behind a post) stops
+/// at its outline: it doesn't run on across the post, as it does past a
+/// real corner.
+#[test]
+fn the_sketch_runs_no_line_on_across_what_is_in_front_of_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    let scaled = |scale: Vec3, at: Vec3| DrawItem {
+        transform: Mat4::from_scale_rotation_translation(scale, glam::Quat::IDENTITY, at),
+        ..big_block_at(at)
+    };
+    // A wide low wall, and a post standing in front of it, up past its top.
+    let wall = scaled(Vec3::new(12.0, 4.0, 1.0), Vec3::new(0.0, 0.0, -16.0));
+    let post = scaled(Vec3::new(0.6, 8.0, 0.6), Vec3::new(0.0, 0.0, -10.0));
+    let mut list = list_of(vec![wall, post]);
+    list.ambient.intensity = 0.5;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        std::fs::write(
+            std::path::Path::new(&folder).join("sketch-post.rgba"),
+            &pixels,
+        )
+        .unwrap();
+    }
+    let brightness = |x: u32, y: u32| {
+        let p = &pixels[((y * size + x) * 4) as usize..][..3];
+        (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
+    };
+    // The wall's top edge, well left of the post: its darkest row.
+    let (edge, darkest) = (20..64)
+        .map(|y| (y, brightness(40, y)))
+        .min_by_key(|&(_, b)| b)
+        .unwrap();
+    assert!(darkest < 120, "the wall has no top edge: darkest {darkest}");
+    // The post's middle on that row: clay, no ink run on from the edge.
+    let across = (edge - 1..=edge + 1)
+        .flat_map(|y| (63..66).map(move |x| (x, y)))
+        .map(|(x, y)| brightness(x, y))
+        .min()
+        .unwrap();
+    assert!(
+        across > 150,
+        "the wall's edge runs on across the post: darkest {across}"
+    );
+}
