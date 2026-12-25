@@ -716,6 +716,21 @@ fn run_on(
     }
     let (d, dn) = (wall.direction(), lower.direction());
     let along = (corner - wall.start).dot(d);
+    // Run on to `to`, but `SHORT` of it where that's the wall's own end
+    // with no cap, whose end face the skin's would lie in.
+    let settle = |to: f32| {
+        let bare_end = square_ends(plan, layout, index)
+            .into_iter()
+            .any(|end| (end - to).abs() < 2e-3)
+            && !open_ends(plan, layout, index)
+                .iter()
+                .any(|open| (open.at - to).abs() < 2e-3);
+        if bare_end {
+            to - SHORT * (to - along).signum()
+        } else {
+            to
+        }
+    };
     if d.dot(dn).abs() > 0.99 {
         return None;
     }
@@ -782,7 +797,7 @@ fn run_on(
                 })
             })
             .unwrap_or(middle);
-        return Some((height, (to - along).abs()));
+        return Some((height, (settle(to) - along).abs()));
     }
     let lower_at = (corner - lower.start).dot(dn);
     let end = square_ends(plan, layout, other)
@@ -806,7 +821,7 @@ fn run_on(
             .map(|_| end)?,
         None => middle,
     };
-    Some((height, (to - along).abs()))
+    Some((height, (settle(to) - along).abs()))
 }
 
 /// A skin over `face` (the outside on its left), from `near` (negative:
@@ -966,7 +981,14 @@ pub(super) fn skin(
                     point(short, depth),
                     point(reach, depth * reach / short),
                 ];
-                for corners in [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]] {
+                // (From the corner itself or a hair from it, one
+                // triangle: the other has next to no area, and its
+                // sliver's faces lay all but in the first's.)
+                let triangles = if reach > SHORT { 2 } else { 1 };
+                for corners in [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]]
+                    .into_iter()
+                    .take(triangles)
+                {
                     out.extend(super::prism(name, corners, (low, high), look));
                 }
             }

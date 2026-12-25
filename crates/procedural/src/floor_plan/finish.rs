@@ -74,10 +74,11 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             let mut past_end = None;
             for (index, wall) in plan.walls.iter().enumerate() {
                 let wd = wall.direction();
-                // Along this face, with its middle half a wall behind it.
-                if wd.perp_dot(d).abs() > 1e-3
-                    || ((wall.start - a).dot(normal) + wall.thickness / 2.0).abs() > 0.05
-                {
+                // Along this face, with its middle half a wall behind it at
+                // both ends (a short face's way is a little off for
+                // rounding where the outline turns, a hair, at a T).
+                let off = |p: Vec2| ((wall.start - p).dot(normal) + wall.thickness / 2.0).abs();
+                if wd.perp_dot(d).abs() > 1e-2 || off(a) > 0.05 || off(b) > 0.05 {
                     continue;
                 }
                 // The one whose middle line covers the face's middle.
