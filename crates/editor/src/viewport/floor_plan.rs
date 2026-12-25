@@ -480,6 +480,12 @@ pub struct PlanInput {
     pub stair_turn_left: bool,
     /// The stairs the Stairs tool makes have railings on both sides.
     pub stair_railings: bool,
+    // Drawn roofs:
+    /// The type of roof the Roof tool draws.
+    pub roof_shape: RoofShape,
+    /// The corners clicked so far with the Roof tool, for an outline of
+    /// any shape.
+    roof_points: Vec<Vec2>,
     /// The outlines of the parts round the plan seen from above, on the
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
@@ -513,12 +519,6 @@ pub struct PlanInput {
     gutter_eaves: gutters::Cache,
     /// What a click with them would do.
     gutter_hover: gutters::Hover,
-    // Drawn roofs:
-    /// The type of roof the Roof tool draws.
-    pub roof_shape: RoofShape,
-    /// The corners clicked so far with the Roof tool, for an outline of
-    /// any shape.
-    roof_points: Vec<Vec2>,
 }
 
 impl Default for PlanInput {
@@ -539,6 +539,8 @@ impl Default for PlanInput {
             stair_shape: StairShape::Straight,
             stair_turn_left: true,
             stair_railings: true,
+            roof_shape: RoofShape::Gable,
+            roof_points: Vec::new(),
             part_lines: Vec::new(),
             parts_end: 0,
             underlay_lines: Vec::new(),
@@ -552,8 +554,6 @@ impl Default for PlanInput {
             spout_press: None,
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
-            roof_shape: RoofShape::Gable,
-            roof_points: Vec::new(),
         }
     }
 }

@@ -242,6 +242,8 @@ struct Asks {
     saved: Option<SavedAsk>,
     finish: Option<(&'static str, bool)>,
     own_roof: bool,
+    // Drawn roofs:
+    draw_by_hand: bool,
     roof_shape: Option<RoofShape>,
     roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
     change: Option<OpeningChange>,
@@ -250,8 +252,6 @@ struct Asks {
     // Gutter layout:
     fewer_gutters: bool,
     gutters: Option<super::plan_gutters::GutterChoice>,
-    // Drawn roofs:
-    draw_by_hand: bool,
 }
 
 impl EditorApp {
@@ -908,6 +908,9 @@ impl EditorApp {
         if asks.own_roof {
             self.give_rooms_a_roof(plan, rooms);
         }
+        if let (true, Some(roof)) = (asks.draw_by_hand, roof) {
+            self.draw_roof_by_hand(plan, roof.id);
+        }
         if let (Some(shape), Some(roof)) = (asks.roof_shape, roof) {
             self.change_roof_shape(roof.id, shape);
         }
@@ -919,9 +922,6 @@ impl EditorApp {
         }
         if let (Some(choice), Some(roof)) = (asks.gutters, roof) {
             self.choose_gutters(plan, roof.id, choice);
-        }
-        if let (true, Some(roof)) = (asks.draw_by_hand, roof) {
-            self.draw_roof_by_hand(plan, roof.id);
         }
     }
 }
