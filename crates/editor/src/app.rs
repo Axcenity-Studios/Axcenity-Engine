@@ -104,6 +104,9 @@ mod nav_overlay;
 mod next_step;
 mod open;
 mod openers;
+mod opening_canopies;
+#[cfg(test)]
+mod opening_canopies_tests;
 mod opening_surrounds;
 #[cfg(test)]
 mod opening_surrounds_tests;

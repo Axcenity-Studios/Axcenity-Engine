@@ -128,6 +128,37 @@ impl CanopyStyle {
         }
     }
 
+    /// What the Floor Plan panel calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            CanopyStyle::None => "None",
+            CanopyStyle::Fabric => "Awning",
+            CanopyStyle::Striped => "Striped",
+            CanopyStyle::Metal => "Metal",
+            CanopyStyle::Hood => "Door hood",
+            CanopyStyle::Chains => "On chains",
+        }
+    }
+
+    /// Its hover in the Floor Plan panel.
+    pub fn tip(self) -> &'static str {
+        match self {
+            CanopyStyle::None => "Nothing over it outside.",
+            CanopyStyle::Fabric => {
+                "A canvas awning on a thin steel frame, with a valance along its front."
+            }
+            CanopyStyle::Striped => "The canvas awning in stripes of its two colors.",
+            CanopyStyle::Metal => "A standing-seam metal canopy held up by two tie rods.",
+            CanopyStyle::Hood => "A painted wooden hood on two curved brackets.",
+            CanopyStyle::Chains => "A flat metal canopy hung from the wall on two chains.",
+        }
+    }
+
+    /// Whether it's a canvas awning, with a valance and sides.
+    pub fn is_fabric(self) -> bool {
+        matches!(self, CanopyStyle::Fabric | CanopyStyle::Striped)
+    }
+
     pub(super) fn of(value: Option<&Value>) -> CanopyStyle {
         match value {
             Some(Value::EnumItem(item)) => CanopyStyle::ALL
@@ -169,6 +200,14 @@ impl Valance {
         match self {
             Valance::Scalloped => "Scalloped",
             Valance::Straight => "Straight",
+        }
+    }
+
+    /// Its hover in the Floor Plan panel.
+    pub fn tip(self) -> &'static str {
+        match self {
+            Valance::Scalloped => "The valance cut in round scallops, hemmed along them.",
+            Valance::Straight => "The valance cut straight, with a hem.",
         }
     }
 

@@ -669,6 +669,7 @@ FINISH_MAPS = {
     "limewashed_brick": "Bricks059",
     "wood_shingles": None,
     "subway_tile": None,
+    "awning_canvas": None,
     "floral_wallpaper": None,
     "geometric_wallpaper": None,
     "wainscoting": None,
@@ -683,8 +684,8 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             "when a floor plan uses one) are baked by bake.py: fourteen from "
             "ambientCG's 1K and 2K JPEG photo sets by Lennart Demes "
             "(https://ambientcg.com), the colour, OpenGL normal, roughness and "
-            "ambient occlusion maps; the wood shingles, subway tile, both "
-            "wallpapers and the wainscoting drawn by the script itself; the "
+            "ambient occlusion maps; the wood shingles, subway tile, awning canvas, "
+            "both wallpapers and the wainscoting drawn by the script itself; the "
             "concrete's form joints and tie holes, the limewash over the brick, "
             "and the ledgestone and concrete block faces drawn over ambientCG "
             "photos (Rock030, Concrete017, Bricks059). Licence "

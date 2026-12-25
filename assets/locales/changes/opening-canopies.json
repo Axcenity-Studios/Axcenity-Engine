@@ -2,56 +2,78 @@
   "de": {
     "Awning or canopy": "Markise oder Vordach",
     "Closed sides": "Geschlossene Seiten",
-    "Stripe color": "Streifenfarbe"
+    "Stripe color": "Streifenfarbe",
+    "Valance": "Volant",
+    "Added the awning canvas to this project.": "Der Markisenstoff wurde diesem Projekt hinzugefügt."
   },
   "es": {
     "Awning or canopy": "Toldo o marquesina",
     "Closed sides": "Laterales cerrados",
-    "Stripe color": "Color de las rayas"
+    "Stripe color": "Color de las rayas",
+    "Valance": "Faldón",
+    "Added the awning canvas to this project.": "Se añadió la lona de toldo a este proyecto."
   },
   "fr": {
     "Awning or canopy": "Store ou auvent",
     "Closed sides": "Côtés fermés",
-    "Stripe color": "Couleur des rayures"
+    "Stripe color": "Couleur des rayures",
+    "Valance": "Lambrequin",
+    "Added the awning canvas to this project.": "La toile de store a été ajoutée à ce projet."
   },
   "it": {
     "Awning or canopy": "Tenda o pensilina",
     "Closed sides": "Lati chiusi",
-    "Stripe color": "Colore delle strisce"
+    "Stripe color": "Colore delle strisce",
+    "Valance": "Mantovana",
+    "Added the awning canvas to this project.": "Il tessuto per tende è stato aggiunto a questo progetto."
   },
   "ja": {
     "Awning or canopy": "オーニング・庇",
     "Closed sides": "側面を閉じる",
-    "Stripe color": "ストライプの色"
+    "Stripe color": "ストライプの色",
+    "Valance": "バランス",
+    "Added the awning canvas to this project.": "オーニングの帆布をこのプロジェクトに追加しました。"
   },
   "ko": {
     "Awning or canopy": "차양 또는 캐노피",
     "Closed sides": "옆면 닫기",
-    "Stripe color": "줄무늬 색"
+    "Stripe color": "줄무늬 색",
+    "Valance": "밸런스",
+    "Added the awning canvas to this project.": "차양 캔버스를 이 프로젝트에 추가했습니다."
   },
   "pl": {
     "Awning or canopy": "Markiza lub daszek",
     "Closed sides": "Zamknięte boki",
-    "Stripe color": "Kolor pasów"
+    "Stripe color": "Kolor pasów",
+    "Valance": "Falbana",
+    "Added the awning canvas to this project.": "Do projektu dodano płótno markizy."
   },
   "pt-BR": {
     "Awning or canopy": "Toldo ou marquise",
     "Closed sides": "Laterais fechadas",
-    "Stripe color": "Cor das listras"
+    "Stripe color": "Cor das listras",
+    "Valance": "Sanefa",
+    "Added the awning canvas to this project.": "A lona de toldo foi adicionada a este projeto."
   },
   "ru": {
     "Awning or canopy": "Маркиза или козырёк",
     "Closed sides": "Закрытые бока",
-    "Stripe color": "Цвет полос"
+    "Stripe color": "Цвет полос",
+    "Valance": "Ламбрекен",
+    "Added the awning canvas to this project.": "Ткань для маркиз добавлена в этот проект."
   },
   "tr": {
     "Awning or canopy": "Tente veya saçak",
     "Closed sides": "Kapalı yanlar",
-    "Stripe color": "Şerit rengi"
+    "Stripe color": "Şerit rengi",
+    "Valance": "Saçak",
+    "Added the awning canvas to this project.": "Tente kumaşı bu projeye eklendi."
   },
   "zh-Hans": {
     "Awning or canopy": "遮阳篷或雨棚",
     "Closed sides": "封闭侧面",
-    "Stripe color": "条纹颜色"
+    "Stripe color": "条纹颜色",
+    "Valance": "垂边",
+    "Added the awning canvas to this project.": "已将遮阳篷帆布添加到此项目。"
   }
 }

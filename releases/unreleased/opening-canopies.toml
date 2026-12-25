@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Awnings and canopies over doors and windows"
-details = "A floor plan's doors and windows can now have an awning or canopy outside: a fabric awning, plain or striped, with open or closed sides; a standing-seam metal canopy on tie rods; a painted wooden door hood on two curved brackets; or a flat canopy hung on chains. Pick one under Awning or canopy in the opening's properties, with its depth, colour and stripe colour. It sits just over the frame or casing and stands off the wall over any cladding."
+details = "A floor plan's doors and windows can now have an awning or canopy outside: a canvas awning, plain or striped, on a thin steel frame, its cloth sagging a little between the rafters, with a scalloped or straight hemmed valance and open or closed sides; a standing-seam metal canopy on tie rods; a painted wooden door hood on two curved brackets; or a flat canopy hung on chains. Pick one in the Floor Plan panel's Doors & Windows step, with its valance, sides and colours. Pale canvas glows in its colour seen from below, as material files can now let light through thin cloth."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []
