@@ -4773,6 +4773,11 @@ impl ClassName {
                 // A model for the straps holding the downspouts to the
                 // wall, in place of plain bands; "" for none.
                 ("DownspoutStrapModel", Value::String(String::new())),
+                // Roof handles: which of a gable roof's edges are gable
+                // ends, by a plan point `x z` on each (split by commas);
+                // "none" for none (a hip all round), "" for the short
+                // ends, worked out.
+                ("GableEnds", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
