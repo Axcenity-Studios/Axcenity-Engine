@@ -82,9 +82,10 @@ fn feature_label(class: ClassName) -> &'static str {
 
 /// The strip naming the steps, the one being done lit. Returns true when
 /// Draw was clicked from a later step (go back to drawing).
-fn strip(ui: &mut egui::Ui, step: Step) -> bool {
+fn strip(ui: &mut egui::Ui, step: Step, cut: bool) -> bool {
     let palette = crate::theme::palette(ui.ctx());
     let made = match step {
+        Step::Shape(_) if cut => "Cut",
         Step::Shape(class) => feature_label(class),
         _ => "Make",
     };
@@ -129,7 +130,7 @@ fn strip(ui: &mut egui::Ui, step: Step) -> bool {
 pub(super) fn header(
     ui: &mut egui::Ui,
     step: Step,
-    (has_shapes, name): (bool, &str),
+    (has_shapes, name, cut): (bool, &str, bool),
     ask: &mut PanelAsk,
 ) {
     let title = match step {
@@ -137,6 +138,8 @@ pub(super) fn header(
         // Which sketch the shapes go into.
         Step::Draw if !name.is_empty() => format!("Drawing in {name}"),
         Step::Draw => "Sketch".to_owned(),
+        // A Cut is an Extrude that cuts: named as what it does.
+        Step::Shape(_) if cut => "Cut".to_owned(),
         Step::Shape(class) => feature_label(class).to_owned(),
     };
     ui.horizontal(|ui| {
@@ -150,7 +153,7 @@ pub(super) fn header(
         }
         ui.label(egui::RichText::new(&title).strong());
         ui.separator();
-        if strip(ui, step) {
+        if strip(ui, step, cut) {
             ask.edit_sketch = true;
         }
     });

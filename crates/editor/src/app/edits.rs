@@ -149,12 +149,9 @@ impl EditorApp {
                 return;
             }
             &Edit::Reset(name) => {
-                let default = instance
-                    .class()
-                    .default_properties()
-                    .into_iter()
-                    .find(|(property, _)| *property == name);
-                if let Some((_, default)) = default {
+                let default =
+                    crate::properties::normal_value(shown(&self.world, &self.play), instance, name);
+                if let Some(default) = default {
                     self.apply(id, Edit::Property(name, default));
                 }
                 return;
@@ -525,11 +522,7 @@ impl EditorApp {
                     .filter(|&&id| can_change(id, name))
                     .filter_map(|&id| {
                         let instance = world.get(id)?;
-                        let (_, default) = instance
-                            .class()
-                            .default_properties()
-                            .into_iter()
-                            .find(|(property, _)| *property == name)?;
+                        let default = crate::properties::normal_value(world, instance, name)?;
                         (instance.property(name)? != &default)
                             .then(|| (id, vec![Edit::Property(name, default)]))
                     })

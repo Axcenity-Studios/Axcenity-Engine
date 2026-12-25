@@ -106,14 +106,16 @@ mod organize;
 mod overlaps;
 mod panorama;
 mod people_history;
-mod phases;
 mod photo_match;
+mod plan_pick;
 mod plan_tool_icons;
+mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
 mod probe_fill;
 mod probes;
+mod project_materials;
 mod project_upgrade;
 mod pull;
 mod quantities;
@@ -158,15 +160,17 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_drawn_roofs;
+mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
-mod plan_materials;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
-pub(crate) mod ribbon_pictures;
+mod porch_options;
 mod road_panel;
 mod road_pictures;
+pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
@@ -1239,6 +1243,8 @@ const ASSISTANT_MODELS_KEY: &str = "assistant models";
 const ASSISTANT_ACTIVE_KEY: &str = "assistant active";
 const ASSISTANT_MODE_KEY: &str = "assistant mode";
 const GRID_KEY: &str = "grid";
+/// The Sketch view's paper (`Paper::key`).
+const SKETCH_PAPER_KEY: &str = "sketch paper";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
 /// Settings > Units: the unit lengths are shown in (`LengthUnit::key`).
@@ -1744,6 +1750,12 @@ impl EditorApp {
                 self.steam_sdk = text;
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
+            if let Some(paper) = storage
+                .get_string(SKETCH_PAPER_KEY)
+                .and_then(|key| crate::viewport::paper::Paper::from_key(&key))
+            {
+                self.viewport.sketch_paper = paper;
+            }
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
@@ -1957,6 +1969,7 @@ impl eframe::App for EditorApp {
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
+        storage.set_string(SKETCH_PAPER_KEY, self.viewport.sketch_paper.key());
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
@@ -3080,6 +3093,8 @@ mod block_undo_tests;
 #[cfg(test)]
 mod bookmark_tests;
 #[cfg(test)]
+mod box_select_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3114,6 +3129,8 @@ mod floor_plan_panel_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]
+mod plan_pick_tests;
+#[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]
 mod game_tests_tests;
@@ -3146,6 +3163,10 @@ mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
+mod phases_tests;
+#[cfg(test)]
+mod photo_match_tests;
+#[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
 mod mover_tests;
@@ -3172,11 +3193,9 @@ mod palette_tests;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
-mod phases_tests;
-#[cfg(test)]
-mod photo_match_tests;
-#[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
@@ -3193,6 +3212,8 @@ mod play_tests;
 mod plugin_api3_tests;
 #[cfg(test)]
 mod plugin_tests;
+#[cfg(test)]
+mod porch_options_tests;
 #[cfg(test)]
 mod posing_tests;
 #[cfg(test)]
@@ -3231,6 +3252,8 @@ mod template_tests;
 mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
+#[cfg(test)]
+mod hover_steady_tests;
 #[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]

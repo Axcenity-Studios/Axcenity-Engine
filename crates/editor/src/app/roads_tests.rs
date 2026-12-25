@@ -873,7 +873,11 @@ fn todays_asphalt_and_paint_maps_are_none_of_the_old_ones_they_replace() {
     use super::roads::{
         ASPHALT_MAPS, OLD_ASPHALT_MAPS, OLD_ROAD_PAINT_MAPS, ROAD_PAINT_MAPS, fnv1a,
     };
-    let sets: [(&[(&str, &[u8])], &[(&str, usize, u64)]); 2] = [
+    // Each set's maps (file and bytes) and the old maps it replaces (file,
+    // length and hash).
+    type Maps = &'static [(&'static str, &'static [u8])];
+    type Olds = &'static [(&'static str, usize, u64)];
+    let sets: [(Maps, Olds); 2] = [
         (&ASPHALT_MAPS, &OLD_ASPHALT_MAPS),
         (&ROAD_PAINT_MAPS, &OLD_ROAD_PAINT_MAPS),
     ];

@@ -251,7 +251,7 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         PlanTool::Window => tr("Click a wall to put a window in it."),
         PlanTool::Opening => tr("Click a wall to cut an opening in it."),
         PlanTool::Stairs => tr("Drag from the foot of the stairs up their first flight."),
-        PlanTool::Ramp => tr("Drag from the foot of the ramp to its top."),
+        PlanTool::Ramp => tr("Click the foot of the ramp, then a point at each turn."),
         PlanTool::Column => tr("Click to stand a column there."),
         PlanTool::Beam => tr("Drag from one end of the beam to the other."),
         PlanTool::Porch => {
@@ -263,6 +263,9 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         }
         PlanTool::Downspout => tr(
             "Click along a gutter to add a downspout, click one to take it off, or drag one to move it.",
+        ),
+        PlanTool::Roof => tr(
+            "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.",
         ),
     }
 }
