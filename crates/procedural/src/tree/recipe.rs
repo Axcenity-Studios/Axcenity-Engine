@@ -1295,34 +1295,40 @@ impl TreeRecipe {
                     ..Trunk::default()
                 },
                 levels: vec![
-                    // Boughs in whorls, the lowest dead stubs.
-                    // Limbs in loose whorls up the top half, rising, the
-                    // middle ones longest.
+                    // Boughs in seven loose whorls up the top two thirds,
+                    // the lowest dead stubs: out level, then rising, the
+                    // lower ones longest, the top ones still long enough
+                    // for a full crown.
                     BranchLevel {
-                        count: 60,
-                        whorls: 12,
-                        bare_below: 0.4,
-                        start: 0.33,
-                        end: 0.98,
-                        angle: 75.0,
+                        count: 26,
+                        whorls: 7,
+                        bare_below: 0.36,
+                        start: 0.3,
+                        end: 0.96,
+                        angle: 80.0,
                         angle_spread: 6.0,
-                        length: 0.3,
-                        length_along: Curve::new(&[[0.0, 0.85], [0.4, 1.0], [1.0, 0.3]]),
-                        radius: 0.35,
-                        gravity: 0.3,
+                        length: 0.36,
+                        length_along: Curve::new(&[
+                            [0.0, 1.0],
+                            [0.5, 0.85],
+                            [0.85, 0.55],
+                            [1.0, 0.45],
+                        ]),
+                        radius: 0.4,
+                        gravity: 0.4,
                         upward: 0.45,
                         randomness: 0.35,
                         ..level.clone()
                     },
-                    // Twigs on each limb's outer half, so its needles are a
-                    // clump at its end.
+                    // Many twigs out level on each bough's outer half, so its
+                    // needles are a pad at its end.
                     BranchLevel {
-                        count: 20,
+                        count: 36,
                         start: 0.5,
-                        angle: 40.0,
-                        length: 0.35,
-                        gravity: 0.1,
-                        upward: 0.3,
+                        angle: 70.0,
+                        length: 0.3,
+                        gravity: 0.3,
+                        upward: 0.1,
                         terminal: true,
                         ..twigs.clone()
                     },
@@ -1335,37 +1341,42 @@ impl TreeRecipe {
                     // reference sheet).
                     color: [0.6, 0.66, 0.74],
                     upper: Some(UpperBark {
-                        color: [1.0, 0.6, 0.36],
+                        // Above 1 in green and red: the smooth bark's
+                        // picture is pale grey, a Scots pine's top is orange.
+                        color: [1.6, 0.75, 0.35],
                         roughness: 0.85,
                         texture: textures::SMOOTH_BARK.to_owned(),
                         normal_map: textures::SMOOTH_BARK_NORMAL.to_owned(),
                         orm_map: textures::SMOOTH_BARK_ORM.to_owned(),
-                        from: 0.45,
+                        from: 0.3,
                         ragged: 0.8,
                     }),
                     ..BarkLook::named("Plated (pine)").bark()
                 },
-                // Many brushes of needles pointing on along the twigs,
-                // blue-green.
+                // Tufts: each a star of five needle cards (starbursts and
+                // narrow bundles of needles drawn in 3D) round its twig, so
+                // it stays spiky from every side and in the farther copies
+                // (wide cards of needles melted into leaf-shaped blobs, 2026-12-25);
+                // a blue-green, pads with sky between, full to the top.
                 leaves: Leaves {
-                    clusters: 5.0,
-                    per_cluster: 2,
-                    size: 1.4,
+                    clusters: 3.0,
+                    per_cluster: 5,
+                    size: 1.7,
                     size_jitter: 0.2,
-                    spread: 20.0,
-                    droop: 0.06,
-                    fold: 0.03,
+                    spread: 55.0,
+                    droop: 0.0,
+                    fold: 0.0,
                     face_out: 0.0,
-                    twig_start: 0.3,
-                    limb_start: 0.7,
-                    top_scale: 0.6,
-                    top_lift: 0.3,
+                    twig_start: 0.2,
+                    limb_start: 0.4,
+                    top_scale: 1.3,
+                    top_lift: 0.6,
                     crossed: 0.0,
-                    pockets: 0.3,
-                    pocket_size: 6.0,
+                    pockets: 0.4,
+                    pocket_size: 5.0,
                     shade_thinning: 0.6,
                     translucency: 0.4,
-                    color: [0.17, 0.23, 0.15],
+                    color: [0.15, 0.22, 0.14],
                     ..LeafLook::named("Pine needles (any color)").leaves()
                 },
                 // Grown, its limbs looped and its crown came out a round
@@ -1403,7 +1414,15 @@ impl TreeRecipe {
                     leafy_below: 1.5,
                 },
                 mesh: MeshDetail {
-                    triangles: 100_000,
+                    // Its tufts stand out on short stalks: shallower shells.
+                    lods: MeshDetail::default()
+                        .lods
+                        .into_iter()
+                        .zip([0.45, 0.5, 0.6])
+                        .map(|(lod, shell)| LodDetail { shell, ..lod })
+                        .collect(),
+                    // Its tufts of many narrow cards (about 100,000).
+                    triangles: 110_000,
                     ..MeshDetail::default()
                 },
                 ..base
