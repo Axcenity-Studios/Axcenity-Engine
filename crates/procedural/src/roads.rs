@@ -62,8 +62,6 @@ pub(crate) const MEDIAN_LINE: f64 = 2.4;
 const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
 const TILE: f64 = 8.0;
-/// Units a smaller road's surface sinks under a bigger one's it runs into.
-const SINK: f64 = 0.03;
 /// Units across a stop line (about 30 cm), and a zebra crossing's stripes
 /// (about 50 cm) and the gaps between them.
 const STOP_WIDTH: f64 = 0.9;
@@ -730,34 +728,21 @@ fn pieces(
     let mut pieces: Vec<Piece> = Vec::new();
     for (name, outline, flip) in outlines(path) {
         if name == "Surface" {
-            // Sunk a little where it runs under a bigger road.
-            let sunk: Vec<DVec3> = if closed {
-                line.to_vec()
-            } else {
-                let mut walked = 0.0;
-                open.iter()
-                    .enumerate()
-                    .map(|(i, &p)| {
-                        if i > 0 {
-                            walked += flat(open[i - 1], p);
-                        }
-                        let under = cuts.sink.iter().any(|&(a, b)| walked >= a && walked <= b);
-                        if under { p - DVec3::Y * SINK } else { p }
-                    })
-                    .collect()
-            };
-            let sunk_runs = if closed {
-                vec![sunk]
+            let surface_runs = if closed {
+                vec![line.to_vec()]
             } else {
                 kept(length, &[&cuts.surface])
                     .into_iter()
-                    .map(|(a, b)| cut(&sunk, a, b))
+                    .map(|(a, b)| cut(&open, a, b))
                     .filter(|run| run.len() >= 2)
                     .collect()
             };
-            for run in sunk_runs {
-                let part = profile::sweep(&outline, &run, &how(flip))?;
-                put(&mut pieces, name, part, || solid_piece(path, name));
+            for run in surface_runs {
+                let mut part = profile::sweep(&outline, &run, &how(flip))?;
+                cut_away_under(&mut part, &cuts.under);
+                if !part.indices.is_empty() {
+                    put(&mut pieces, name, part, || solid_piece(path, name));
+                }
             }
             continue;
         }
@@ -1952,12 +1937,111 @@ fn cut_triangle(
     at: DVec2,
     ahead: DVec2,
 ) -> Option<[Vec<[u32; 3]>; 2]> {
-    const ON: f64 = 1e-3;
     let side = |body: &Body, i: u32| {
         let p = body.positions[i as usize];
         (DVec2::new(f64::from(p[0]), f64::from(p[2])) - at).dot(ahead)
     };
     let d = triangle.map(|i| side(body, i));
+    split_triangle(body, triangle, d)
+}
+
+/// `body` with what lies inside any of `under` (the bigger roads a smaller
+/// one runs into, seen from above) cut away along the edge of each one's
+/// surface: the smaller road's surface then ends flush with the bigger
+/// one's, where until 2026-12-24 it sank 0.03 under it from where its
+/// middle crossed the edge, leaving a step of up to 3 cm on the side of
+/// an angled mouth that sank before it got there. Where the bigger road
+/// has curbs, its edge is its gutter's (the curb and gutter are cut away
+/// at the mouth, so the smaller road's surface fills that).
+fn cut_away_under(body: &mut Body, under: &[Paved]) {
+    if under.is_empty() {
+        return;
+    }
+    const ON: f64 = 1e-3;
+    // How far each vertex is inside each bigger road's surface edge,
+    // measured from the side `towards` (1 or -1) the vertex's triangle
+    // comes in on. (Measured from either side, the distance folds over at
+    // the bigger road's middle, and a cut placed between two corners on
+    // either side of it would land short of the edge.)
+    let inside = |p: [f32; 3], towards: &[f64]| -> f64 {
+        let at = DVec2::new(f64::from(p[0]), f64::from(p[2]));
+        under
+            .iter()
+            .zip(towards)
+            .filter_map(|(major, &towards)| {
+                let near = major.near(at)?;
+                let half = f64::from(major.settings.width) / 2.0;
+                let gutter = if major.settings.curbs {
+                    f64::from(crate::paths::GUTTER).min(half)
+                } else {
+                    0.0
+                };
+                near.beside.then_some(half - gutter - near.offset * towards)
+            })
+            .fold(f64::MIN, f64::max)
+    };
+    // Which side of each bigger road a point is on.
+    let sides = |p: [f32; 3]| -> Vec<f64> {
+        let at = DVec2::new(f64::from(p[0]), f64::from(p[2]));
+        under
+            .iter()
+            .map(|major| {
+                major
+                    .near(at)
+                    .map_or(1.0, |near| if near.offset < 0.0 { -1.0 } else { 1.0 })
+            })
+            .collect()
+    };
+    let indices = std::mem::take(&mut body.indices);
+    let mut kept = Vec::with_capacity(indices.len());
+    for triangle in indices.chunks(3) {
+        let triangle = [triangle[0], triangle[1], triangle[2]];
+        // Its corner farthest out says which side it comes in on.
+        let unsigned = triangle.map(|i| {
+            let p = body.positions[i as usize];
+            inside(p, &sides(p))
+        });
+        let outermost = (0..3).fold(0, |best, k| {
+            if unsigned[k] < unsigned[best] {
+                k
+            } else {
+                best
+            }
+        });
+        let towards = sides(body.positions[triangle[outermost] as usize]);
+        let d = triangle.map(|i| inside(body.positions[i as usize], &towards));
+        if d.iter().all(|&d| d <= ON) {
+            kept.extend(triangle);
+        } else if d.iter().all(|&d| d >= -ON) {
+            continue;
+        } else if let Some([outside, _]) = split_triangle(body, triangle, d) {
+            kept.extend(outside.into_iter().flatten());
+        }
+    }
+    // Only the corners still used, in their order.
+    let mut new_index = vec![u32::MAX; body.positions.len()];
+    let mut used = 0;
+    for &i in &kept {
+        if new_index[i as usize] == u32::MAX {
+            new_index[i as usize] = used;
+            used += 1;
+        }
+    }
+    let mut order: Vec<usize> = (0..body.positions.len())
+        .filter(|&i| new_index[i] != u32::MAX)
+        .collect();
+    order.sort_by_key(|&i| new_index[i]);
+    body.positions = order.iter().map(|&i| body.positions[i]).collect();
+    body.normals = order.iter().map(|&i| body.normals[i]).collect();
+    body.uvs = order.iter().map(|&i| body.uvs[i]).collect();
+    body.indices = kept.into_iter().map(|i| new_index[i as usize]).collect();
+}
+
+/// `triangle`'s part where `d` (at its corners, varying straight across
+/// it) is below 0, then where it's above, each as triangles, cut where it
+/// crosses 0; `None` if it doesn't cross.
+fn split_triangle(body: &mut Body, triangle: [u32; 3], d: [f64; 3]) -> Option<[Vec<[u32; 3]>; 2]> {
+    const ON: f64 = 1e-3;
     if d.iter().all(|&d| d >= -ON) || d.iter().all(|&d| d <= ON) {
         return None;
     }
