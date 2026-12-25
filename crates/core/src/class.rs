@@ -3981,6 +3981,19 @@ impl ClassName {
                 ("UtilityPoles", enum_item("TerrainPathUtilityPoles", "None")),
                 ("UtilityPoleSides", enum_item("TerrainPathSides", "Right")),
                 ("UtilityPoleSpacing", Value::Number(115.0)),
+                // On, its utility poles stand as StreetFixtures inside it,
+                // each one to select, move or delete, instead of being
+                // drawn as part of it (`procedural::road_poles`). Off in a
+                // road saved before there were separate poles, so it looks
+                // as it did; the Roads panel turns it on.
+                ("UtilityPolesSeparate", Value::Bool(false)),
+                // Separate poles on one side stand on the side picked the
+                // same way whichever way it was drawn; on, on the other.
+                ("UtilityPolesOtherSide", Value::Bool(false)),
+                // The spots it has stood a separate pole on, so a pole
+                // deleted from it stays gone (kept for the road, not set
+                // by hand).
+                ("PlacedPoles", Value::String(String::new())),
                 // What stands along its edges (road_props): a Barrier
                 // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
@@ -4033,6 +4046,9 @@ impl ClassName {
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),
+                // Culverts (None or Box): a concrete box through its fill
+                // at each low point the fill crosses, for water to pass.
+                ("Culverts", enum_item("TerrainPathCulvert", "None")),
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
@@ -4099,6 +4115,13 @@ impl ClassName {
                 // strings nothing.
                 ("LinesTo", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
+                // Off, the road it stands in strings no lines to or from
+                // it: left out of the road's run of poles.
+                ("JoinsRun", Value::Bool(true)),
+                // Where the road it stands in stood it, when it did (kept
+                // for the road, not set by hand): moved or changed since,
+                // it stays where it is when the road changes.
+                ("RoadSpot", Value::String(String::new())),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
@@ -4336,6 +4359,9 @@ impl ClassName {
                 // its handrail is above the steps' front edges.
                 ("Railing", enum_item("PlanStairRailing", "None")),
                 ("RailingHeight", Value::Number(3.0)),
+                // How its railings are built: Porch, Turned, Modern,
+                // Metal, Cable, Glass or Pipe.
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 // Filled in down to the floor; off, open treads on a
                 // stringer each side, and landings on posts.
                 ("Solid", Value::Bool(true)),
@@ -4376,6 +4402,9 @@ impl ClassName {
                 // The most units between balusters' middles: 0.39 leaves
                 // gaps under 100 mm, as building codes ask of a guard.
                 ("Spacing", Value::Number(0.39)),
+                // How it's built: Porch, Turned, Modern, Metal, Cable,
+                // Glass or Pipe.
+                ("Style", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -4400,6 +4429,7 @@ impl ClassName {
                 // Which sides have a railing, seen going up, and how high.
                 ("Railing", enum_item("PlanStairRailing", "Both")),
                 ("RailingHeight", Value::Number(2.6)),
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Concrete)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

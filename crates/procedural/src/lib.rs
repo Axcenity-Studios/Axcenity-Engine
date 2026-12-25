@@ -70,6 +70,8 @@ mod floor_plan_porch_tests;
 #[cfg(test)]
 mod floor_plan_drawn_roof_tests;
 #[cfg(test)]
+mod floor_plan_railing_style_tests;
+#[cfg(test)]
 mod floor_plan_ramp_tests;
 #[cfg(test)]
 mod floor_plan_roof_shape_tests;
@@ -121,6 +123,9 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
+pub mod road_poles;
+#[cfg(test)]
+mod road_poles_tests;
 pub mod road_props;
 #[cfg(test)]
 mod road_props_tests;
@@ -319,7 +324,17 @@ impl Generators {
                     terrains.hash(&mut hasher);
                 }
             }
-            let signature = hasher.finish();
+            let base = hasher.clone();
+            // The poles a road holds (`road_poles`), as they are once it has
+            // stood them, so standing them doesn't make it again.
+            let poles = |world: &World| {
+                let mut hasher = base.clone();
+                if class == ClassName::TerrainPath {
+                    road_poles::inputs(world, id, &mut hasher);
+                }
+                hasher.finish()
+            };
+            let signature = poles(world);
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
             let children = world
                 .get(id)
@@ -366,6 +381,11 @@ impl Generators {
                 _ => make_scatter(world, assets, id),
             };
             problems.extend(problem);
+            let signature = if class == ClassName::TerrainPath {
+                poles(world)
+            } else {
+                signature
+            };
             self.made.insert(
                 id,
                 Made {
@@ -461,11 +481,16 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
     };
     let signal = instance.class() == ClassName::TrafficSignal;
     let walk = instance.class() == ClassName::PedestrianSignal;
+    let road = instance.class() == ClassName::TerrainPath;
     for (name, value) in instance.properties() {
         // A signal's lamps change without making it again.
         if signal && signals::RUNNING.contains(&name)
             || walk && signals::pedestrian::RUNNING.contains(&name)
         {
+            continue;
+        }
+        // Where a road has stood its poles is its own note (`road_poles`).
+        if road && name == "PlacedPoles" {
             continue;
         }
         name.hash(hasher);
@@ -781,10 +806,18 @@ fn make_plan_item(
     }
     // Swept pieces (handrails): a model of their own each.
     let mut variants = Vec::new();
+    // Pieces sharing one solid (a railing's turned balusters) share its
+    // model.
+    let mut shared: Vec<(std::sync::Arc<building::Swept>, String)> = Vec::new();
     for block in &mut blocks {
         let Look::Swept(swept) = &block.look else {
             continue;
         };
+        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
+            block.look = Look::Model(id.clone());
+            continue;
+        }
+        let original = swept.clone();
         // (A moulding's maps were turned to run along it as it was swept,
         // `floor_plan::sweeps::swept`.)
         let swept = swept.clone();
@@ -802,6 +835,7 @@ fn make_plan_item(
                 );
                 assets.insert(&id, model);
                 block.look = Look::Model(id.clone());
+                shared.push((original, id.clone()));
                 if let Some(variant) = &swept.variant {
                     variants.push((id.clone(), variant.clone(), swept.clone()));
                 }

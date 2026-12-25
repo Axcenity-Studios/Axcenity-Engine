@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "Entlang eines Rands, hinter Bordstein und Gehweg: am Nordrand einer Straße von Ost nach West, am Ostrand einer Straße von Nord nach Süd, egal in welche Richtung sie gezeichnet wurde, und weiter durch angeschlossene Straßen.",
+    "Make poles separate": "Masten eigenständig machen",
+    "One side": "Eine Seite",
+    "Stand the poles along the road's other edge instead.": "Die Masten stattdessen am anderen Straßenrand aufstellen.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Die Leitungsmasten dieser Straße als eigene Masten aufstellen: Jeder kann ausgewählt, verschoben, gedreht, kopiert oder gelöscht werden, und die Leitungen folgen. Sie folgen weiter der Straße, ein verschobener dort, wo du ihn neben sie gestellt hast. Ein Rückgängig-Schritt."
+  },
+  "es": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "A lo largo de un borde, detrás del bordillo y la acera: el borde norte de una calle que va de este a oeste, el borde este de una que va de norte a sur, se haya dibujado en el sentido que sea, y siguiendo por las calles unidas a ella.",
+    "Make poles separate": "Separar los postes",
+    "One side": "Un lado",
+    "Stand the poles along the road's other edge instead.": "Colocar los postes en el otro borde de la calle.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Coloca los postes de servicio de esta calle como postes propios: cada uno se puede seleccionar, mover, girar, copiar o borrar, y los cables lo siguen. Siguen acompañando a la calle, uno movido donde lo pusiste junto a ella. Un paso de deshacer."
+  },
+  "fr": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "Le long d'un bord, derrière la bordure et le trottoir : le bord nord d'une route orientée est-ouest, le bord est d'une route orientée nord-sud, quel que soit le sens où elle a été tracée, et au-delà dans les routes qui s'y raccordent.",
+    "Make poles separate": "Rendre les poteaux indépendants",
+    "One side": "Un côté",
+    "Stand the poles along the road's other edge instead.": "Placer plutôt les poteaux le long de l'autre bord de la route.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Place les poteaux électriques de cette route comme des poteaux à part entière : chacun peut être sélectionné, déplacé, tourné, copié ou supprimé, et les lignes suivent. Ils continuent de suivre la route, un poteau déplacé là où vous l'avez mis à côté d'elle. Une seule étape d'annulation."
+  },
+  "it": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "Lungo un bordo, dietro il cordolo e il marciapiede: il bordo nord di una strada che va da est a ovest, il bordo est di una che va da nord a sud, in qualunque verso sia stata disegnata, e proseguendo nelle strade collegate.",
+    "Make poles separate": "Rendi i pali separati",
+    "One side": "Un lato",
+    "Stand the poles along the road's other edge instead.": "Metti invece i pali lungo l'altro bordo della strada.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Posiziona i pali della linea di questa strada come pali a sé: ognuno si può selezionare, spostare, ruotare, copiare o eliminare, e i cavi lo seguono. Continuano a seguire la strada, uno spostato dove l'hai messo accanto a essa. Un solo passo di annullamento."
+  },
+  "ja": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "片側の縁石と歩道の後ろに沿って立てます。東西に走る道路では北側、南北に走る道路では東側です。描いた向きに関係なく、つながった道路にも続きます。",
+    "Make poles separate": "電柱を個別にする",
+    "One side": "片側",
+    "Stand the poles along the road's other edge instead.": "電柱を道路の反対側に立てます。",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "この道路の電柱を個別の電柱として立てます。それぞれ選択、移動、回転、コピー、削除ができ、電線もついてきます。電柱は道路に合わせて動き続け、移動した電柱は道路の横の置いた位置を保ちます。元に戻す操作は1回です。"
+  },
+  "ko": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "한쪽 가장자리를 따라 연석과 보도 뒤에 세웁니다. 동서로 뻗은 도로는 북쪽, 남북으로 뻗은 도로는 동쪽이며, 그린 방향과 상관없이 이어진 도로까지 계속됩니다.",
+    "Make poles separate": "전봇대 따로 만들기",
+    "One side": "한쪽",
+    "Stand the poles along the road's other edge instead.": "대신 도로의 반대쪽 가장자리에 전봇대를 세웁니다.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "이 도로의 전봇대를 개별 전봇대로 세웁니다. 각각 선택, 이동, 회전, 복사, 삭제할 수 있으며 전선이 따라옵니다. 전봇대는 계속 도로를 따라가고, 옮긴 전봇대는 도로 옆에 놓은 자리를 유지합니다. 실행 취소 한 번."
+  },
+  "pl": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "Wzdłuż jednej krawędzi, za krawężnikiem i chodnikiem: przy północnej krawędzi drogi biegnącej ze wschodu na zachód, przy wschodniej krawędzi drogi biegnącej z północy na południe, niezależnie od kierunku rysowania, i dalej przez połączone z nią drogi.",
+    "Make poles separate": "Rozdziel słupy",
+    "One side": "Jedna strona",
+    "Stand the poles along the road's other edge instead.": "Postaw słupy wzdłuż drugiej krawędzi drogi.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Ustaw słupy energetyczne tej drogi jako osobne słupy: każdy można zaznaczyć, przesunąć, obrócić, skopiować lub usunąć, a przewody podążają za nim. Nadal podążają za drogą, przesunięty tam, gdzie postawiłeś go obok niej. Jeden krok cofania."
+  },
+  "pt-BR": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "Ao longo de uma borda, atrás do meio-fio e da calçada: a borda norte de uma via de leste a oeste, a borda leste de uma de norte a sul, seja qual for o sentido em que foi desenhada, e seguindo pelas vias ligadas a ela.",
+    "Make poles separate": "Separar os postes",
+    "One side": "Um lado",
+    "Stand the poles along the road's other edge instead.": "Colocar os postes ao longo da outra borda da via.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Coloca os postes desta via como postes próprios: cada um pode ser selecionado, movido, girado, copiado ou excluído, e os fios acompanham. Eles continuam seguindo a via, um poste movido onde você o colocou ao lado dela. Uma etapa de desfazer."
+  },
+  "ru": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "Вдоль одного края, за бордюром и тротуаром: у северного края дороги, идущей с востока на запад, у восточного края дороги, идущей с севера на юг, в каком бы направлении её ни нарисовали, и дальше по примыкающим дорогам.",
+    "Make poles separate": "Сделать столбы отдельными",
+    "One side": "Одна сторона",
+    "Stand the poles along the road's other edge instead.": "Поставить столбы вдоль другого края дороги.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Поставить столбы ЛЭП этой дороги как отдельные столбы: каждый можно выделить, переместить, повернуть, скопировать или удалить, и провода последуют за ним. Они продолжают следовать за дорогой, перемещённый — там, где вы поставили его рядом с ней. Один шаг отмены."
+  },
+  "tr": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "Bir kenar boyunca, bordür ve kaldırımın arkasında: doğu-batı uzanan bir yolun kuzey kenarı, kuzey-güney uzanan bir yolun doğu kenarı, hangi yönde çizilmiş olursa olsun ve ona bağlanan yollar boyunca.",
+    "Make poles separate": "Direkleri ayrı yap",
+    "One side": "Tek taraf",
+    "Stand the poles along the road's other edge instead.": "Direkleri bunun yerine yolun diğer kenarına dik.",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "Bu yolun elektrik direklerini ayrı direkler olarak dik: her biri seçilebilir, taşınabilir, döndürülebilir, kopyalanabilir veya silinebilir ve hatlar onu izler. Yolu izlemeye devam ederler; taşınmış olan, yolun yanında koyduğun yerde kalır. Tek geri alma adımı."
+  },
+  "zh-Hans": {
+    "Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it.": "沿一侧边缘，立在路缘石和人行道后面：东西向道路立在北侧，南北向道路立在东侧，与绘制方向无关，并延续到与其相连的道路。",
+    "Make poles separate": "将电线杆设为独立",
+    "One side": "一侧",
+    "Stand the poles along the road's other edge instead.": "改为沿道路另一侧立杆。",
+    "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.": "将这条道路的电线杆立为独立的电线杆：每根都可以选择、移动、旋转、复制或删除，电线会随之移动。它们会继续跟随道路，移动过的电线杆保持你在路旁放置的位置。一次撤销步骤。"
+  }
+}
