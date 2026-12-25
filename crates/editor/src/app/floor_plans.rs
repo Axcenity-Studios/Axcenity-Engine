@@ -479,6 +479,8 @@ impl EditorApp {
                     "Material",
                     "MaterialVariant",
                     "Color",
+                    // Stair styles and undersides.
+                    "Underside",
                 ] {
                     if let Some(value) = self
                         .world
@@ -706,6 +708,10 @@ impl EditorApp {
             ),
         ];
         stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
+        // Stair styles and undersides: the style picked, and what's under.
+        let (style, underside) = (input.stair_style, input.stair_underside);
+        stair_properties.extend(self.stair_style_settings(style));
+        stair_properties.push(("Underside", enum_value("PlanUnderside", underside.name())));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
