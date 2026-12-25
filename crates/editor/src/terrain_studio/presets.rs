@@ -90,7 +90,7 @@ pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
 /// `<name>_normal.jpg` and `<name>_height_rough_ao.jpg` (height in red,
 /// roughness in green, occlusion in blue).
 #[cfg_attr(not(test), allow(dead_code))]
-pub const GROUND_TEXTURES: [&str; 12] = [
+pub const GROUND_TEXTURES: [&str; 13] = [
     "grass",
     "dirt",
     "rock",
@@ -103,6 +103,7 @@ pub const GROUND_TEXTURES: [&str; 12] = [
     "swamp_mud",
     "dune_sand",
     "forest_moss",
+    "beach_sand",
 ];
 
 /// The files of the built-in ground textures `name`, relative to the
@@ -242,7 +243,7 @@ pub const BEACH_SAND: LayerPreset = LayerPreset {
     tile: 5.0,
     triplanar: false,
     rule: Rule::None,
-    textures: Some("dune_sand"),
+    textures: Some("beach_sand"),
     shore: Some(BEACH_SHORE),
     tint: WHITE,
     ripples: Some(RippleLook {

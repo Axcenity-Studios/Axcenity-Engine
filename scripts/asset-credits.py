@@ -136,6 +136,7 @@ GROUND_MAPS = {
     "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
     "dune_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
     "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
+    "beach_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
 }
 
 # The rocks and wood generator's stone and moss photographs
