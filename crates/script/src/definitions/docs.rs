@@ -4610,6 +4610,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "LineMarkings",
+        "Changes to its painted lines one by one, over the whole line or a stretch of it, over what CenterLine, LanesEachWay and EdgeLines paint. Changes are separated by `;`, each `Line [from-to]: [Style] [Color] [Wear N]`: Line is `Center`, `LaneR1`, `LaneL1`... (between lanes, counted out from the middle, right and left as the road runs from its Spline's first point) or `EdgeR`/`EdgeL`; from and to are places along the Spline (1.5 is half way from its second point to its third), `to` may be `end` (the road's end), and without them it is the whole line; Style is `None`, `Dashed` (passing allowed), `Solid`, `DoubleSolid` (no passing), `SolidDashed` (traffic on the right may pass) or `DashedSolid`; Color is `Yellow`, `White` or `#RRGGBB`; Wear 0 to 1 fades the paint and, from about 0.35, chips it. What a change leaves out stays as it was, and a later change wins where two overlap. For example `Center 1-2.5: DoubleSolid; EdgeL: None`. Empty by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "EdgeLines",
         "If true, a solid white line runs along each edge of a paved road, half a unit in from it (or from its gutter). False by default.",
     ),
@@ -4777,6 +4782,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "StreetLightColor",
         "The color of the streetlights' lamps and the light they shine. A warm white by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetLightsSeparate",
+        "If true, its streetlights stand as StreetFixtures inside it, each one to select, move or delete and shining its own light, instead of being drawn as part of the road. False in a road saved before there were separate streetlights, so it looks as it did; the Roads panel turns it on.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlacedLights",
+        "The spots it has stood a separate streetlight on, so one deleted from it stays gone. The road keeps it; it isn't set by hand. \"\" by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -5102,6 +5117,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::StreetFixture,
         "RoadSpot",
         "Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "LightColor",
+        "The color its lights shine and its lamps glow, for a piece that shines one (a streetlight, a parking lot light). Black, the default, keeps the piece's own color; a road sets its separate streetlights' to its StreetLightColor.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -6545,6 +6565,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "Outline",
         "A roof drawn by hand (the floor plan panel's Draw Roof tool): the outline it covers, as plan points `x z` split by commas (\"0 0, 30 0, 30 20, 0 20\"), along the walls' middles where it stands on walls; its eaves reach past it by its Overhang. It needn't follow rooms or walls: it can cover part of a house, reach past it or stand on posts, at the height of the lowest wall under its edges (or its own Base). Empty (the default) covers the outside of the plan's walls, or the rooms whose Roof names it. An outline with fewer than three corners, more than 64 or crossing itself is left empty.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GableEnds",
+        "Which edges of a gable, gambrel, saltbox, clipped gable or Dutch gable roof are gable ends, chosen by hand (the Scene view's end switches and ridge ring set it): a plan point `x z` on each end edge, split by commas (\"15 0, 15 20\" turns a 30 by 20 roof's ridge across). The other edges slope, so a gable roof with one end chosen is hipped at the other, and \"none\" slopes every edge, a hip roof. An edge is an end only if both its corners stick out and neither neighbour is already one. Empty (the default) puts them on the short ends, worked out.",
     ),
     (
         ClassName::PlanRoof,

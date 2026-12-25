@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **A blue ghost of the whole piece before it's placed, red with the reason when it can't be** (`editor` `viewport/ghost.rs` `Ghost`, `Scratch`, `GhostCache`; `app/plan_ghost.rs`; `procedural` `Generators::make_only`; `core` `World::copy_from_with`): every Floor Plan placing tool (doors, windows, openings, walls, rooms, stairs, railings, beams, porches, columns, skylights) draws the piece its click would add, made by the real generator on a copy of the plan, see-through in blue with its size, a door's wall with its hole and swing; red with a reason ("Overlaps Door", "Wall too short", "Crosses Wall2") when it can't go there, and then the click adds nothing. The module is shared so the road, sketch, roof, ramp, light and scatter tools show their ghosts the same way. **Decision:** the ghost is the real generator's output, not an outline, so what is shown is what is added. `docs/editor/floor-plans.md`.

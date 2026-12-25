@@ -253,7 +253,7 @@ impl GradePlan {
 }
 
 /// Height change, in units, under which a sample counts as unchanged.
-const UNCHANGED: f32 = 1e-3;
+pub(crate) const UNCHANGED: f32 = 1e-3;
 
 /// What `grade` would do to `data` (placed by `placement`), without
 /// changing it.
@@ -278,13 +278,27 @@ pub fn plan_by(
     bounds: (Vec2, Vec2),
     design: impl Fn(Vec2) -> Option<(f32, f32)>,
 ) -> GradePlan {
+    plan_with(data, placement, sides.reach(placement), bounds, |at| {
+        design(at).map(|(away, y)| (away, y, *sides))
+    })
+}
+
+/// [`plan_by`] with sides that change from place to place (a river's
+/// banks, steeper on the outside of a bend): `design` gives each point's
+/// sides too, and `reach` is how far past `bounds` to look.
+pub fn plan_with(
+    data: &TerrainData,
+    placement: &Placement,
+    reach: f32,
+    bounds: (Vec2, Vec2),
+    design: impl Fn(Vec2) -> Option<(f32, f32, Sides)>,
+) -> GradePlan {
     let mut out = GradePlan::default();
     let (min, max) = bounds;
     let (size_x, size_z) = data.size();
     if size_x == 0 || size_z == 0 {
         return out;
     }
-    let reach = sides.reach(placement);
     let low = placement
         .to_grid(data, min.x - reach, min.y - reach)
         .floor();
@@ -304,7 +318,7 @@ pub fn plan_by(
     for z in z0..z1 {
         for x in x0..x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
-            let Some((away, wanted_y)) = design(at) else {
+            let Some((away, wanted_y, sides)) = design(at) else {
                 continue;
             };
             let index = z * size_x + x;
@@ -377,7 +391,7 @@ fn smooth_max(a: f32, b: f32, k: f32) -> f32 {
 
 /// How far `at` is from `line` seen from above, and the line's height at
 /// its nearest point.
-fn nearest_on_line(line: &[Vec3], at: Vec2) -> Option<(f32, f32)> {
+pub(crate) fn nearest_on_line(line: &[Vec3], at: Vec2) -> Option<(f32, f32)> {
     match line {
         [] => None,
         [only] => Some((Vec2::new(only.x, only.z).distance(at), only.y)),
