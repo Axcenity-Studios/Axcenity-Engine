@@ -180,6 +180,9 @@ pub struct Roof {
     /// A trim band across each gable's foot, over the joint between the
     /// gable's finish and the wall's (`gables::belly_bands`).
     pub belly_band: bool,
+    /// The materials and colours chosen for its trim and flashing
+    /// (`roof_trim.rs`).
+    pub trim: super::roof_trim::RoofTrim,
     // Gutter layout:
     /// How its gutters and downspouts are laid out (`roof_edges.rs`).
     pub gutter_layout: super::roof_edges::GutterLayout,
@@ -652,7 +655,11 @@ fn parapet_blocks(
         grown(outline, &vec![half + cope; n]),
         shrink(outline, half + cope),
     );
-    let metal = part(Material::Metal, s.trim_color, 0.0);
+    let metal = super::roof_trim::dressed(
+        roof,
+        super::roof_trim::TrimPart::Flashing,
+        part(Material::Metal, s.trim_color, 0.0),
+    );
     for i in 0..n {
         let j = (i + 1) % n;
         let side = [outside[i], outside[j], inside[j], inside[i]];
@@ -705,7 +712,15 @@ fn parapet_blocks(
     if roof.gutters {
         let face = at + out_dir * half;
         let head = lift(face + out_dir * super::roof_edges::OFF_WALL, deck);
-        super::roof_edges::downspout(out, plan, &[head], out_dir, None, roof.splash_blocks);
+        super::roof_edges::downspout(
+            out,
+            plan,
+            &super::roof_trim::gutter_look(plan, roof),
+            &[head],
+            out_dir,
+            None,
+            roof.splash_blocks,
+        );
     }
 }
 
@@ -786,7 +801,7 @@ fn shed_edges(
         ends: Some([cut, cut]),
         ..super::sweeps::open()
     };
-    let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+    let trim = super::roof_trim::rake_look(plan, roof);
     let fascia = super::sweeps::profile_of(axcenity_mesh_edit::profile::Moulding::Fascia);
     out.extend(super::sweeps::swept("Rake", &fascia, &path, &how, &trim));
 }
@@ -806,16 +821,42 @@ fn gable_triangles(
 ) {
     let thick = plan.settings.wall_thickness;
     let shift = Vec3::new(inward.x, 0.0, inward.y) * (thick / 4.0);
-    let outside = super::gables::gable_look(plan, ends);
     let inside = super::gables::gable_inside_look(plan, ends, inward);
+    // Over a finished wall the gable is finished as it is: its skin as
+    // far out of the wall's face, its texture lined up with the wall's,
+    // and its bricks or siding courses carried on up to the roof.
+    match super::gables::gable_finish(plan, ends) {
+        Some((look, relief, proud)) if !triangles.is_empty() => {
+            let out_of = Vec3::new(-inward.x, 0.0, -inward.y);
+            let across = Vec3::new(-inward.y, 0.0, inward.x);
+            let middle = triangles[0][0].dot(out_of);
+            let flat = |p: Vec3| Vec2::new(p.dot(across), p.y);
+            let planes = (middle, middle + thick / 2.0 + proud);
+            for outline in gable_outlines(triangles, flat) {
+                out.extend(super::wall_sides::face_finish(
+                    "Gable",
+                    (across, out_of),
+                    &outline,
+                    planes,
+                    relief,
+                    &look,
+                ));
+            }
+        }
+        _ => {
+            let outside = super::gables::gable_look(plan, ends);
+            for corners in triangles {
+                triangle(
+                    out,
+                    "Gable",
+                    corners.map(|p| p - shift),
+                    thick / 2.0,
+                    &outside,
+                );
+            }
+        }
+    }
     for corners in triangles {
-        triangle(
-            out,
-            "Gable",
-            corners.map(|p| p - shift),
-            thick / 2.0,
-            &outside,
-        );
         triangle(
             out,
             "GableInside",
@@ -824,6 +865,61 @@ fn gable_triangles(
             &inside,
         );
     }
+}
+
+/// The convex outlines (`flat`: across and up on the gable's face) that
+/// a gable's `triangles` make: one round them all where they make one
+/// convex shape (a gable, a gambrel's five sided end), else each.
+fn gable_outlines(triangles: &[[Vec3; 3]], flat: impl Fn(Vec3) -> Vec2) -> Vec<Vec<Vec2>> {
+    let each: Vec<[Vec2; 3]> = triangles.iter().map(|t| t.map(&flat)).collect();
+    let area = |p: &[Vec2]| {
+        (0..p.len())
+            .map(|i| p[i].perp_dot(p[(i + 1) % p.len()]))
+            .sum::<f32>()
+            .abs()
+            / 2.0
+    };
+    let points: Vec<Vec2> = each.iter().flatten().copied().collect();
+    let hull = convex_hull(&points);
+    let total: f32 = each.iter().map(|t| area(t)).sum();
+    if hull.len() >= 3 && (area(&hull) - total).abs() <= total * 0.002 + 1e-4 {
+        return vec![hull];
+    }
+    each.into_iter()
+        .filter(|t| area(t) > 1e-5)
+        .map(|t| t.to_vec())
+        .collect()
+}
+
+/// The convex hull of `points`, anticlockwise (Andrew's monotone chain),
+/// with no corner on a straight side.
+fn convex_hull(points: &[Vec2]) -> Vec<Vec2> {
+    let mut points = points.to_vec();
+    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    points.dedup_by(|a, b| a.distance(*b) < 1e-4);
+    if points.len() < 3 {
+        return points;
+    }
+    let turn = |o: Vec2, a: Vec2, b: Vec2| (a - o).perp_dot(b - o);
+    let mut hull: Vec<Vec2> = Vec::new();
+    for pass in 0..2 {
+        let start = hull.len();
+        let ordered: Vec<Vec2> = if pass == 0 {
+            points.clone()
+        } else {
+            points.iter().rev().copied().collect()
+        };
+        for p in ordered {
+            while hull.len() >= start + 2
+                && turn(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 1e-5
+            {
+                hull.pop();
+            }
+            hull.push(p);
+        }
+        hull.pop();
+    }
+    hull
 }
 
 /// A triangle of roof `thick` thick, as wedges named `name`, in `out`.
@@ -876,7 +972,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 ));
                 // A fascia round its edge, over the slab's side.
                 if roof.fascia {
-                    super::roof_edges::flat_fascia(&mut out, plan, &over, top + thickness);
+                    super::roof_edges::flat_fascia(&mut out, plan, roof, &over, top + thickness);
                 }
             }
             RoofShape::Shed => {
@@ -976,7 +1072,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
         out.extend(super::roofing::blocks(plan, roof, &faces, &lines));
     }
     // Painted boards under it, so its covering never shows from below.
-    super::roof_edges::line_undersides(&mut out, plan);
+    super::roof_edges::line_undersides(&mut out, &super::roof_trim::soffit_look(plan, roof));
     out.truncate(MAX_BLOCKS);
     out
 }

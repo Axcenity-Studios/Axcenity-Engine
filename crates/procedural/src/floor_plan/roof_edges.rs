@@ -218,10 +218,17 @@ impl Eaves<'_> {
         if self.overhang <= 0.01 {
             return;
         }
-        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+        let trim = super::roof_trim::fascia_look(plan, roof);
         match roof.under_eaves {
-            UnderEaves::Boxed => self.soffits(out, &soffit_look(plan)),
-            UnderEaves::Open => self.rafters(out, &trim),
+            UnderEaves::Boxed => self.soffits(out, &super::roof_trim::soffit_look(plan, roof)),
+            UnderEaves::Open => self.rafters(
+                out,
+                &super::roof_trim::dressed(
+                    roof,
+                    super::roof_trim::TrimPart::Soffit,
+                    super::roof_trim::painted(plan),
+                ),
+            ),
             UnderEaves::Plain => {}
         }
         self.brackets(out, roof);
@@ -229,7 +236,7 @@ impl Eaves<'_> {
             return;
         }
         // Painted aluminium: a satin paint, not bare shiny metal.
-        let metal = gutter_look(plan);
+        let metal = super::roof_trim::gutter_look(plan, roof);
         let fascia = sweeps::profile_of(Moulding::Fascia);
         let gutter = gutter_profile();
         let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
@@ -265,7 +272,7 @@ impl Eaves<'_> {
                 // overhangs the fascia rather than the white board's top
                 // showing past it.
                 let drip = drip_edge(self.pitch);
-                let look = part(Material::Plastic, roof.color, 0.0);
+                let look = super::roof_trim::flashing_look(roof);
                 if closed {
                     out.extend(sweeps::swept("DripEdge", &drip, &path, &how, &look));
                 } else {
@@ -367,7 +374,7 @@ impl Eaves<'_> {
                         lift(wall, drop - back),
                     ];
                     let splash = roof.splash_blocks && porch_roof.is_none();
-                    downspout(out, plan, &head, out_dir, porch_roof, splash);
+                    downspout(out, plan, &metal, &head, out_dir, porch_roof, splash);
                 }
             }
         }
@@ -512,14 +519,13 @@ pub(super) fn soffit_look(plan: &Plan) -> Look {
 /// from below: not under a gable's rake or the eaves' overhang, nor from
 /// inside. Each lines its slab's whole underside, the same shape just
 /// under it.
-pub(super) fn line_undersides(out: &mut Vec<Block>, plan: &Plan) {
-    let look = soffit_look(plan);
+pub(super) fn line_undersides(out: &mut Vec<Block>, look: &Look) {
     let linings: Vec<Block> = out
         .iter()
         .filter(|block| block.name == "Roof")
         .flat_map(|block| match super::roof_slabs::model_slab(block) {
-            Some((_, under)) => model_lining(under, &look),
-            None => lining_under(block, &look).into_iter().collect(),
+            Some((_, under)) => model_lining(under, look),
+            None => lining_under(block, look).into_iter().collect(),
         })
         .collect();
     out.extend(linings);
@@ -579,8 +585,8 @@ fn lining_under(slab: &Block, look: &Look) -> Option<Block> {
     })
 }
 
-pub(super) fn flat_fascia(out: &mut Vec<Block>, plan: &Plan, over: &[Vec2], top: f32) {
-    let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+pub(super) fn flat_fascia(out: &mut Vec<Block>, plan: &Plan, roof: &Roof, over: &[Vec2], top: f32) {
+    let trim = super::roof_trim::fascia_look(plan, roof);
     let path: Vec<Vec3> = over.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();
     let how = Sweep {
         closed: true,
@@ -629,12 +635,6 @@ fn offset(points: &[Vec2], closed: bool, by: f32) -> Vec<Vec2> {
             }
         })
         .collect()
-}
-
-/// How a roof's gutters and downspouts look: painted aluminium (a satin
-/// paint in the trim colour), not bare shiny metal.
-pub(super) fn gutter_look(plan: &Plan) -> Look {
-    part(Material::Plastic, plan.settings.trim_color, 0.0)
 }
 
 /// A K-style gutter's section, drawn at the path's right as the mouldings
@@ -779,6 +779,7 @@ fn hangers(points: &[Vec2], closed: bool, rim: f32, look: &Look) -> Vec<Block> {
 pub(super) fn downspout(
     out: &mut Vec<Block>,
     plan: &Plan,
+    look: &Look,
     head: &[Vec3],
     out_dir: Vec2,
     stop_on: Option<f32>,
@@ -817,15 +818,14 @@ pub(super) fn downspout(
         joins: Joins::Round { radius: BEND },
         ..sweeps::open()
     };
-    let look = gutter_look(plan);
     out.extend(sweeps::swept(
         "Downspout",
         &spout_profile(),
         &path,
         &how,
-        &look,
+        look,
     ));
-    out.extend(straps(wall, out_dir, (foot + 0.5, last.y - 0.3), &look));
+    out.extend(straps(wall, out_dir, (foot + 0.5, last.y - 0.3), look));
     if splash {
         out.extend(splash_block(plan, wall - out_dir * OFF_WALL, out_dir));
     }

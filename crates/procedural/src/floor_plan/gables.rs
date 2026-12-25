@@ -38,6 +38,29 @@ pub(super) fn gable_look(plan: &Plan, (a, b): (Vec2, Vec2)) -> Look {
     }
 }
 
+/// The outside finish of the gable end over the outline edge `a`-`b`,
+/// as the wall under it is finished: its skin's look, the finish's
+/// relief (bricks, siding courses) and how far the skin stands out of the
+/// wall's face. None where the wall has no outside layer (a bare wall).
+pub(super) fn gable_finish(
+    plan: &Plan,
+    (a, b): (Vec2, Vec2),
+) -> Option<(Look, Option<super::wall_sides::Relief>, f32)> {
+    let index = wall_under(plan, (a + b) / 2.0);
+    let layer = match index {
+        Some(index) => outside_layer(plan, index),
+        None => plan.settings.cladding.clone(),
+    }?;
+    let relief = index
+        .and_then(|index| super::wall_sides::outside_finish(plan, index))
+        .and_then(|side| side.finish.relief());
+    let proud = match index {
+        Some(index) => outside_reach(plan, index) - relief.map_or(0.0, |r| r.out()),
+        None => 0.01,
+    };
+    Some((outside_look(&layer), relief, proud))
+}
+
 /// How the inside face of the gable end over the outline edge `a`-`b`
 /// looks, `inward` (unit, on the plan) pointing into the building: as the
 /// wall under it looks from the room inside (`wall_sides::inside_finish`),

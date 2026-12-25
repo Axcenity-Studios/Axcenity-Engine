@@ -715,7 +715,7 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
             PorchRoof::Shed | PorchRoof::Flat => roof_blocks(&mut out, plan, &at, porch),
             PorchRoof::Gable | PorchRoof::Hip => pitched_roof(&mut out, plan, &at, porch, w),
         }
-        super::roof_edges::line_undersides(&mut out, plan);
+        super::roof_edges::line_undersides(&mut out, &super::roof_edges::soffit_look(plan));
     }
     out.truncate(MAX_BLOCKS);
     out
@@ -901,6 +901,7 @@ fn stand_in_roof(id: InstanceId, pitch: f32, overhang: f32) -> Roof {
         gable_accent: None,
         covering: Covering::Plain,
         belly_band: false,
+        trim: Default::default(),
         gutter_layout: super::roof_edges::GutterLayout::Automatic,
         outline: Vec::new(),
     }

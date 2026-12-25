@@ -12,7 +12,10 @@
 //! - has no two pieces' faces in one plane where they show (flicker);
 //! - has rake boards reaching the eaves' edge, however far the eaves reach;
 //! - lays its covering up each slope the same way, with no jump where
-//!   two of its pieces meet.
+//!   two of its pieces meet;
+//! - has each trim (fascia, rakes, soffit, gutters, flashing) in one
+//!   material and colour where its pieces meet, and its gables finished
+//!   as the walls under them, raised bricks and courses and all.
 
 use axcenity_core::{EnumItem, InstanceId, Value, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -68,6 +71,8 @@ pub(crate) struct Case {
     /// Units.
     pub overhang: f32,
     pub l_shaped: bool,
+    /// The walls' outside finish (a PlanWallFinish); "" for none.
+    pub finish: &'static str,
 }
 
 /// The walls of a 20 by 14 rectangle, or an L of it with a 10 by 10 wing.
@@ -100,6 +105,11 @@ pub(crate) fn house(case: Case) -> (World, InstanceId, InstanceId) {
         );
     }
     room(&mut world, plan, (5.0, 5.0));
+    if !case.finish.is_empty() {
+        world
+            .set_property(plan, "OutsideFinish", item("PlanWallFinish", case.finish))
+            .unwrap();
+    }
     let roof = world.create(axcenity_core::ClassName::PlanRoof).unwrap();
     world
         .set_property(roof, "Shape", item("PlanRoofShape", case.shape))
@@ -904,6 +914,71 @@ fn covering_runs(built: &Built) -> Vec<String> {
 }
 
 /// Every fault the checks find on `case`.
+/// What a block is drawn in: material, colour (to 1/1000) and file.
+fn drawn_in(block: &Block) -> Option<String> {
+    let (material, color, variant) = match &block.look {
+        Look::Part {
+            material,
+            color,
+            variant,
+            ..
+        } => (material, color, variant),
+        Look::Swept(swept) => (&swept.material, &swept.color, &swept.variant),
+        _ => return None,
+    };
+    Some(format!(
+        "{material:?} {:.3} {:.3} {:.3} {variant:?}",
+        color.r, color.g, color.b
+    ))
+}
+
+/// The trims a piece is part of: pieces of one that touch must be drawn
+/// alike (Paul's gambrel: "why is this section a different color").
+/// A gable is its wall's outside finish, its relief the wall's relief.
+const TRIMS: [&[&str]; 7] = [
+    &["Fascia"],
+    &["Rake"],
+    &["Soffit", "RoofLining", "EaveReturn"],
+    &[
+        "Gutter",
+        "GutterCap",
+        "GutterHanger",
+        "Downspout",
+        "DownspoutStrap",
+    ],
+    &["Flashing", "ValleyFlashing", "DripEdge"],
+    &["Gable", "Cladding"],
+    &["Relief"],
+];
+
+/// Touching pieces of one trim drawn in different materials or colours.
+fn mismatched_trim(built: &Built) -> Vec<String> {
+    let mut faults = Vec::new();
+    for trim in TRIMS {
+        let pieces: Vec<(&Block, String, (Vec3, Vec3))> = built
+            .roof
+            .iter()
+            .chain(&built.walls)
+            .filter(|block| trim.contains(&block.name))
+            .filter_map(|block| Some((block, drawn_in(block)?, bounds(block, 0.02)?)))
+            .collect();
+        for (i, (a, look_a, (lo_a, hi_a))) in pieces.iter().enumerate() {
+            for (b, look_b, (lo_b, hi_b)) in &pieces[i + 1..] {
+                let touch = lo_a.cmple(*hi_b).all() && lo_b.cmple(*hi_a).all();
+                if touch && look_a != look_b {
+                    faults.push(format!(
+                        "{}/{} meet drawn unlike: {look_a} and {look_b}",
+                        a.name, b.name
+                    ));
+                }
+            }
+        }
+    }
+    faults.sort();
+    faults.dedup();
+    faults
+}
+
 pub(crate) fn faults(case: Case, with_daylight: bool) -> Vec<String> {
     let built = build(case);
     let mut out = Vec::new();
@@ -916,6 +991,7 @@ pub(crate) fn faults(case: Case, with_daylight: bool) -> Vec<String> {
     out.extend(rakes_short(&built));
     out.extend(light_under_caps(&built));
     out.extend(covering_runs(&built));
+    out.extend(mismatched_trim(&built));
     out
 }
 
@@ -961,6 +1037,7 @@ fn shapes_sweep(covering: &'static str) -> Vec<Case> {
                         pitch,
                         overhang,
                         l_shaped,
+                        finish: "",
                     });
                 }
             }
@@ -981,6 +1058,7 @@ fn coverings_sweep() -> Vec<Case> {
                     pitch: 30.0,
                     overhang: 1.5,
                     l_shaped,
+                    finish: "",
                 });
             }
         }
@@ -991,6 +1069,119 @@ fn coverings_sweep() -> Vec<Case> {
 /// Every roof shape at a low, usual and steep pitch with a usual and a
 /// wide overhang on a rectangle: nothing to see through, loose, poking
 /// out or flickering.
+/// The outside finishes with depth of their own (bricks, courses,
+/// battens, stones, ribs), each over every shape with gable ends.
+const FINISHES: [&str; 6] = [
+    "Brick",
+    "LapSiding",
+    "BoardAndBatten",
+    "Fieldstone",
+    "WoodShingles",
+    "MetalCladding",
+];
+
+fn finishes_sweep() -> Vec<Case> {
+    let mut cases = Vec::new();
+    for shape in [
+        "Gable",
+        "Gambrel",
+        "Saltbox",
+        "ClippedGable",
+        "DutchGable",
+        "Shed",
+    ] {
+        for finish in FINISHES {
+            cases.push(Case {
+                shape,
+                covering: "Slate",
+                pitch: 30.0,
+                overhang: 1.5,
+                l_shaped: false,
+                finish,
+            });
+        }
+    }
+    cases
+}
+
+/// A gable over a finished wall is finished as the wall is (Paul's
+/// gambrel: flat brick over raised brick read as a pale triangle): the
+/// same look, the finish's relief standing as far out of it as the
+/// wall's, cut to the gable so none of it shows over the roof.
+#[test]
+fn every_gable_is_finished_as_the_wall_under_it() {
+    for case in finishes_sweep() {
+        let built = build(case);
+        let found = mismatched_trim(&built);
+        assert!(found.is_empty(), "{case:?}: {}", found.join("\n"));
+        let farthest = |blocks: &[Block], name: &str| {
+            blocks
+                .iter()
+                .filter(|b| b.name == name)
+                .flat_map(triangles)
+                .flatten()
+                .map(|p| -p.x)
+                .fold(f32::MIN, f32::max)
+        };
+        // The gable end over the wall at x = 0 (its face looking -x):
+        // its skin in the plane of the wall's (but a Dutch gable's, set
+        // back on its hips), its relief as far out of that.
+        let skins = (
+            farthest(&built.walls, "Cladding"),
+            farthest(&built.roof, "Gable"),
+        );
+        let reliefs = (
+            farthest(&built.walls, "Relief"),
+            farthest(&built.roof, "Relief"),
+        );
+        assert!(reliefs.0 > skins.0, "{case:?}: the wall has no relief");
+        if case.shape != "DutchGable" {
+            assert!(
+                (skins.0 - skins.1).abs() < 1e-3,
+                "{case:?}: skins {skins:?}"
+            );
+        }
+        assert!(
+            ((reliefs.0 - skins.0) - (reliefs.1 - skins.1)).abs() < 1e-3,
+            "{case:?}: the gable's relief stands {}, the wall's {}",
+            reliefs.1 - skins.1,
+            reliefs.0 - skins.0
+        );
+        // None of it past its gable's edges, seen square on to the
+        // gable's face (each gable faces along x or z here).
+        let gables: Vec<[Vec3; 3]> = built
+            .roof
+            .iter()
+            .filter(|b| b.name == "Gable")
+            .flat_map(triangles)
+            .collect();
+        let within = |p: Vec3| {
+            gables.iter().any(|&[a, b, c]| {
+                let n = (b - a).cross(c - a).normalize_or_zero();
+                let flat = |q: Vec3| if n.x.abs() > 0.99 { q.zy() } else { q.xy() };
+                if (n.x.abs() < 0.99 && n.z.abs() < 0.99) || (p - a).dot(n).abs() > 0.2 {
+                    return false;
+                }
+                let (a, b, c, q) = (flat(a), flat(b), flat(c), flat(p));
+                let det = (b - a).perp_dot(c - a);
+                let u = (q - a).perp_dot(c - a) / det;
+                let v = (b - a).perp_dot(q - a) / det;
+                let e = 1e-3;
+                u >= -e && v >= -e && u + v <= 1.0 + e
+            })
+        };
+        for p in built
+            .roof
+            .iter()
+            .filter(|b| b.name == "Relief")
+            .flat_map(triangles)
+            .flatten()
+        {
+            assert!(within(p), "{case:?}: relief at {p} past its gable");
+        }
+    }
+}
+
 #[test]
 fn every_roof_shape_on_a_rectangle_is_built_whole() {
     let cases = shapes_sweep("Plain")
@@ -1017,8 +1208,71 @@ fn every_covering_on_a_rectangle_lies_right() {
 fn whole_sweep() {
     let mut found = report(shapes_sweep("Plain"), true);
     found.extend(report(coverings_sweep(), false));
+    found.extend(report(finishes_sweep(), false));
     for f in &found {
         println!("{f}");
     }
     assert!(found.is_empty(), "{} kinds of fault", found.len());
+}
+
+/// What's chosen for the roof's trim (`roof_trim.rs`) draws each of its
+/// parts: the whole roof's choice all but the ridge caps, a part set
+/// apart its own, and each trim still alike where its pieces meet.
+#[test]
+fn a_roof_s_trim_is_drawn_as_chosen() {
+    let case = Case {
+        shape: "Gambrel",
+        covering: "Slate",
+        pitch: 30.0,
+        overhang: 1.5,
+        l_shaped: false,
+        finish: "Brick",
+    };
+    let (mut world, plan, roof) = house(case);
+    world
+        .set_property(
+            roof,
+            "Trim",
+            Value::String(
+                "Trim: Wood 0.9 0.8 0.7; Gutters: Metal 0.2 0.2 0.2; RidgeCaps: Metal 1 1 1".into(),
+            ),
+        )
+        .unwrap();
+    let read = Plan::of(&world, plan).unwrap();
+    let layout = Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == roof).unwrap();
+    let outlines = layout.roof_outlines(&read, made);
+    let blocks = roof_blocks(&read, &outlines, made);
+    let looks = |name: &str| -> Vec<String> {
+        let mut looks: Vec<String> = blocks
+            .iter()
+            .filter(|b| b.name == name)
+            .filter_map(drawn_in)
+            .collect();
+        looks.sort();
+        looks.dedup();
+        looks
+    };
+    let wood = "Wood 0.900 0.800 0.700 None".to_owned();
+    let metal = "Metal 0.200 0.200 0.200 None".to_owned();
+    for name in [
+        "Fascia",
+        "Rake",
+        "Soffit",
+        "RoofLining",
+        "Flashing",
+        "DripEdge",
+    ] {
+        assert_eq!(looks(name), vec![wood.clone()], "{name}");
+    }
+    for name in ["Gutter", "Downspout"] {
+        assert_eq!(looks(name), vec![metal.clone()], "{name}");
+    }
+    // The slate's caps set apart, as a model of their own.
+    let covering = looks("Covering");
+    assert!(
+        covering.contains(&"Metal 1.000 1.000 1.000 None".to_owned()),
+        "{covering:?}"
+    );
+    assert!(covering.iter().all(|look| !look.starts_with("Slate")) || covering.len() == 2);
 }

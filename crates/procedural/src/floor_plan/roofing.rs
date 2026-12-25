@@ -594,15 +594,28 @@ pub fn blocks(plan: &Plan, roof: &Roof, faces: &[RoofFace], lines: &[RoofLine]) 
         Eave::None => {}
         eave => eaves(&mut pieces, &slopes, covering, eave),
     }
+    // The caps in the covering's own look, or as chosen for them
+    // (`roof_trim.rs`), then one model of their own.
+    let chosen = roof.trim.get(super::roof_trim::TrimPart::RidgeCaps);
+    let mut caps = Pieces::default();
     if roof.ridge_caps
         && let Some(cap) = covering.cap()
     {
+        let into = if chosen.is_some() {
+            &mut caps
+        } else {
+            &mut pieces
+        };
         let capped = straight_runs(lines);
         for line in &capped {
-            ridge_cap(&mut pieces, &slopes, &capped, line, cap);
+            ridge_cap(into, &slopes, &capped, line, cap);
         }
     }
-    pieces.block(&look(roof)).into_iter().collect()
+    let mut out: Vec<Block> = pieces.block(&look(roof)).into_iter().collect();
+    if let Some(chosen) = chosen {
+        out.extend(caps.block(&chosen.look()));
+    }
+    out
 }
 
 /// The ridges and hips of `lines`, each joined to any that carries it on
