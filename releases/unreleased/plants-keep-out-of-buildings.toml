@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "Painted plants and trees keep out of buildings"
 details = "The Scatter brush no longer paints plants inside houses or trees whose branches reach through walls: each item keeps out by its own size, and Keep off parts can be turned off to paint overgrowth into a ruin on purpose. Clear plants from selection takes painted plants out of the selected buildings in one undo step. Falling leaves stop at walls instead of blowing into a house or onto its roof."
 features = ["terrain.studio"]
-prs = []
+prs = [1597]
