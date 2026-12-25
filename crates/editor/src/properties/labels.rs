@@ -280,6 +280,13 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (
+                tr_key("Head and sill"),
+                &[
+                    ("HeadStyle", tr_key("Head outside")),
+                    ("SillStyle", tr_key("Sill outside")),
+                ],
+            ),
+            (
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),

@@ -78,6 +78,7 @@ fn hole(shape: OpeningTop, rise: f32) -> Hole {
         shape,
         rise,
         free: None,
+        surround: Default::default(),
     }
 }
 
