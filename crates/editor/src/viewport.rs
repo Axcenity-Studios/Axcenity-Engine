@@ -1803,7 +1803,7 @@ impl Viewport {
         // covers this while it's up), never wait for it, so the window
         // keeps answering.
         if self.target.is_none() && self.renderer_on_its_way() {
-            crate::loading::paint_scene_view_wait(ui, rect);
+            crate::loading::paint_scene_view_wait(ui, rect, axcenity_render::pipeline_builds());
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();
