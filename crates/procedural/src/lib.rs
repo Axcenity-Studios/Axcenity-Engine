@@ -52,6 +52,8 @@ mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
 #[cfg(test)]
+mod floor_plan_flicker_tests;
+#[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_free_shape_tests;
