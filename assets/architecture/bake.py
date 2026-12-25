@@ -63,7 +63,7 @@ PHOTOS = {
     "bluestone_flagstone": ("polyhaven:slate_driveway", 2.09, 0.5, None, 0.65, 0.0),
     "brick_pavers": ("polyhaven:brick_floor_02", 1.87, 0.6, (0.30, 0.12, 0.07), 0.75, 0.0),
     "pea_gravel": ("polyhaven:gravel_floor_02", 2.0, 0.8, None, 0.8, 0.0),
-    "poured_concrete": ("polyhaven:concrete_wall_006", 2.0, 0.8, (0.42, 0.41, 0.39), 0.8, 0.0),
+    "poured_concrete": ("polyhaven:concrete_wall_006", 2.0, 0.8, (0.47, 0.455, 0.42), 0.8, 0.0),
 }
 # Drawn here: name -> metres one copy covers.
 DRAWN = {
@@ -206,6 +206,7 @@ def joints(count: int, width_px: float) -> np.ndarray:
 PLANKS = {
     "light_oak_planks": (128.0, 66.5, "ao"),
     "dark_walnut_planks": (32.0, -1.0, "height"),
+    "deck_boards": (SIZE / 12, 4.0, "ao"),
 }
 
 
@@ -286,6 +287,19 @@ def photo(name: str, folder: Path, out: Path) -> None:
     rough = read(find(folder, sid, "Roughness"), "L")
     ao_path = find(folder, sid, "AmbientOcclusion")
     ao = read(ao_path, "L") if ao_path else np.ones((SIZE, SIZE), np.float32)
+    if name == "deck_boards":
+        # Each board slid along itself by its own amount, so its knots
+        # don't line up with the next board's.
+        pitch, top, _ = PLANKS[name]
+        rng = np.random.default_rng(17)
+        band = (np.floor((np.arange(SIZE) - top) / pitch).astype(int)) % 12
+        shift = rng.integers(0, SIZE, 12)
+        maps = [color, normal, rough, ao]
+        for k in range(12):
+            rows = band == k
+            for m in maps:
+                m[rows] = np.roll(m[rows], shift[k], axis=1)
+        color, normal, rough, ao = maps
     if name in PLANKS:
         raw_height = read(find(folder, sid, "Displacement"), "L") if find(folder, sid, "Displacement") else ao
         color, normal, ao, rough = toned(name, color, normal, ao, rough, ao, raw_height)
@@ -335,6 +349,10 @@ def photo(name: str, folder: Path, out: Path) -> None:
         # cooled, its pale veins kept.
         lum = color @ LUMA
         color = (0.6 * lum + 0.012)[..., None] * np.array([0.95, 1.0, 0.98])
+    if name == "poured_concrete":
+        # A formed wall is flat: the photo's deep occlusion only darkens
+        # it, and in shade a dark grey reads blue under the sky.
+        ao = 0.85 + 0.15 * ao
     if name == "bluestone_flagstone":
         # Grey mortar between the blue-grey stones, not the photo's brown.
         lum = color @ LUMA
