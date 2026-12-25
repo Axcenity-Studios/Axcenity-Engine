@@ -2486,6 +2486,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::SignalCabinet => icons::CIRCUITRY,
         ClassName::WorkZoneDevice => icons::TRAFFIC_CONE,
         ClassName::StreetFixture => icons::LIGHTNING,
+        ClassName::Intersection => icons::ARROWS_OUT_CARDINAL,
         ClassName::FloorPlan => icons::BLUEPRINT,
         ClassName::PlanWall => icons::WALL,
         ClassName::PlanOpening => icons::DOOR,
@@ -2654,6 +2655,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SignalCabinet
         | ClassName::WorkZoneDevice
         | ClassName::StreetFixture
+        | ClassName::Intersection
         | ClassName::FloorPlan
         | ClassName::PlanWall
         | ClassName::PlanOpening

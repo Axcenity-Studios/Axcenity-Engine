@@ -570,13 +570,17 @@ pub fn is_generator(class: ClassName) -> bool {
 /// paint), which is the user's paint on what it makes, and a Sketch drawn
 /// on a floor plan's wall or floor (`procedural::plan_sketches`), whose
 /// cuts cut it. And a StreetFixture a road stood as one of its utility
-/// poles (`procedural::road_poles`), which the user can move or delete.
+/// poles (`procedural::road_poles`), which the user can move or delete,
+/// and an Intersection, the user's changes to a junction it's in.
 /// They're kept when the generator makes its pieces again, and saved and
 /// sent like anything else (each and everything in it).
 pub fn kept_in_generator(class: ClassName) -> bool {
     matches!(
         class,
-        ClassName::SurfacePaint | ClassName::Sketch | ClassName::StreetFixture
+        ClassName::SurfacePaint
+            | ClassName::Sketch
+            | ClassName::StreetFixture
+            | ClassName::Intersection
     )
 }
 

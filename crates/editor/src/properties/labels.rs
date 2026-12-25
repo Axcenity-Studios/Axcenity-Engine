@@ -898,6 +898,24 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
     },
+    // An intersection: the few plain choices first, the finer ones
+    // under Advanced.
+    Layout {
+        class: ClassName::Intersection,
+        sections: &[(
+            tr_key("Intersection"),
+            &[
+                ("Crosswalks", tr_key("Crosswalks")),
+                ("StopLines", tr_key("Stop lines")),
+                ("Control", tr_key("Signs or signals")),
+            ],
+        )],
+        advanced: &[
+            ("CornerRadius", tr_key("Corner radius")),
+            ("MainRoad", tr_key("Main road")),
+            POSITION,
+        ],
+    },
     // A signal cabinet: which one, what stands beside it, its finish.
     Layout {
         class: ClassName::SignalCabinet,

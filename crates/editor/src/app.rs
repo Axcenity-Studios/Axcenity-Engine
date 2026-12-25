@@ -169,6 +169,7 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod porch_options;
+mod intersections;
 mod road_kinds;
 mod road_panel;
 mod road_pictures;
@@ -621,6 +622,17 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// A junction clicked in the Scene view that has no Intersection yet
+    /// (`app/intersections.rs`), and the intersection settings copied.
+    picked_junction: Option<axcenity_procedural::intersections::Junction>,
+    copied_intersection: Option<Vec<(&'static str, Value)>>,
+    /// The junction last shown, by the world's revision and the
+    /// Intersection selected, as working it out reads every road.
+    junction_cache: Option<(
+        u64,
+        Option<InstanceId>,
+        Option<axcenity_procedural::intersections::Junction>,
+    )>,
     /// The user's own road kinds and the project's (`app/road_kinds.rs`),
     /// the one the Roads panel's options are of, its Name and picture
     /// dialog while it's open, the one asked to be deleted, and the one
@@ -1547,6 +1559,9 @@ impl EditorApp {
             road_tool: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
+            picked_junction: None,
+            copied_intersection: None,
+            junction_cache: None,
             road_kinds: road_kinds::RoadKinds::default(),
             road_kind: None,
             road_kind_draft: None,
@@ -2839,7 +2854,8 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
-            if !dropped {
+            if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+                self.picked_junction = None;
                 self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             }
             // The panels were already drawn this frame, so draw again to
@@ -3243,6 +3259,8 @@ mod pull_tests;
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
+#[cfg(test)]
+mod intersections_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

@@ -74,7 +74,7 @@ impl Control {
     }
 
     /// Whether the bigger road's ways in get devices too.
-    fn every_way(self) -> bool {
+    pub(crate) fn every_way(self) -> bool {
         matches!(self, Control::AllWayStop | Control::Signals)
     }
 }
@@ -136,11 +136,19 @@ pub fn street_name(world: &World, id: InstanceId) -> String {
 pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)> {
     let own = Control::of(world, id);
     let asks = |road| Control::of(world, road) != Control::None;
+    let intersection_asks = |i: InstanceId| {
+        crate::intersections::Intersection::of(world, i)
+            .is_some_and(|i| i.control.is_some_and(|c| c != Control::None))
+    };
     if own == Control::None
         && !world
             .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
             .into_iter()
             .any(asks)
+        && !world
+            .all_below(world.workspace(), |class| class == ClassName::Intersection)
+            .into_iter()
+            .any(intersection_asks)
     {
         return Vec::new();
     }
@@ -155,11 +163,41 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
         .into_iter()
         .filter(|stop| stop.gives_way)
         .collect();
+    // The Intersections that change this road's junctions.
+    let held: Vec<(DVec2, Vec<InstanceId>, crate::intersections::Intersection)> =
+        if me.intersections.is_empty() && others.iter().all(|o| o.intersections.is_empty()) {
+            Vec::new()
+        } else {
+            crate::intersections::junctions(world)
+                .into_iter()
+                .filter(|junction| junction.roads.contains(&id))
+                .filter_map(|junction| {
+                    let held =
+                        crate::intersections::Intersection::of(world, junction.intersection?)?;
+                    Some((junction.middle, junction.roads, held))
+                })
+                .collect()
+        };
     let mut found = Vec::new();
     for group in junctions_of(me, &others, &meetings) {
-        let control = own.max(Control::of(world, group.major.id));
-        if control == Control::None {
+        // An Intersection there says what controls it, and whether this
+        // road has the way.
+        let over = held
+            .iter()
+            .filter(|(_, roads, _)| roads.contains(&group.major.id))
+            .map(|(middle, _, held)| (middle.distance(group.center), held))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, held)| held);
+        let control = over
+            .and_then(|i| i.control)
+            .unwrap_or_else(|| own.max(Control::of(world, group.major.id)));
+        let main = over.and_then(|i| i.main_road) == Some(id);
+        if control == Control::None || main && !control.every_way() {
             continue;
+        }
+        let mut settings = me.settings.clone();
+        if let Some(crosswalks) = over.and_then(|i| i.crosswalks) {
+            settings.crosswalks = crosswalks;
         }
         // Each mouth's stop line: the one ahead of it, facing the way in.
         let lines: Vec<(&Meeting, &StopLine)> = group
@@ -167,7 +205,7 @@ pub fn approaches(world: &World, id: InstanceId) -> Vec<(Control, Vec<Approach>)
             .iter()
             .filter_map(|meeting| {
                 let mouth = &meeting.mouth;
-                let reach = junctions::stop_distance(&me.settings) + mouth.clear();
+                let reach = junctions::stop_distance(&settings) + mouth.clear();
                 let line = mouth.point + mouth.out * reach;
                 let stop = stops
                     .iter()

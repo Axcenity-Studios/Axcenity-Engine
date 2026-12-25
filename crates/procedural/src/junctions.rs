@@ -73,6 +73,9 @@ pub struct Paved {
     pub closed: bool,
     /// What its `JunctionControl` asks for where it meets others.
     pub control: crate::junction_control::Control,
+    /// The Intersections inside it: what the junctions it's in do
+    /// differently from what their roads ask.
+    pub intersections: Vec<crate::intersections::Intersection>,
     name: String,
 }
 
@@ -117,6 +120,7 @@ impl Paved {
             lifted,
             closed,
             control: crate::junction_control::Control::of(world, id),
+            intersections: crate::intersections::Intersection::in_road(world, id),
             name: world.get(spline)?.name().to_owned(),
         })
     }
@@ -806,6 +810,32 @@ pub struct ArmStop {
     /// Whether traffic here gives way to the crossing (rather than only
     /// stopping for people on a crossing).
     pub gives_way: bool,
+    /// Whether a zebra crossing is painted in front of it: its road's
+    /// `Crosswalks`, or what an Intersection there says.
+    pub crosswalks: bool,
+    /// Whether its stop line is painted: `None` as its road says (its
+    /// `StopLines`, with a centre line), else as an Intersection there
+    /// says (also without a centre line).
+    pub stop_line: Option<bool>,
+}
+
+impl ArmStop {
+    /// The settings its road `path` paints it with.
+    pub fn settings(&self, path: &PathSettings) -> PathSettings {
+        let mut here = path.clone();
+        here.crosswalks = self.crosswalks;
+        match self.stop_line {
+            Some(true) => {
+                here.stop_lines = true;
+                if here.center_line == crate::paths::Line::None {
+                    here.center_line = crate::paths::Line::Solid;
+                }
+            }
+            Some(false) => here.stop_lines = false,
+            None => {}
+        }
+        here
+    }
 }
 
 /// The line an arm has where it comes into a crossing.
@@ -948,9 +978,22 @@ fn lay_crossing(
     };
     let length = road.length();
     let ring = biggest.settings.roundabout;
+    // What an Intersection there changes: its crosswalks, stop lines,
+    // control and the road with the way (`Crossing::priority`).
+    let over = crossing.intersection.as_ref();
+    let mut settings = road.settings.clone();
+    if let Some(crosswalks) = over.and_then(|i| i.crosswalks) {
+        settings.crosswalks = crosswalks;
+    }
+    let crosswalks = settings.crosswalks;
+    let chosen_main = over
+        .and_then(|i| i.main_road)
+        .is_some_and(|main| crossing.roads.contains(&main));
+    let has_way = road.id == crossing.priority;
     // Every way in stops where the roads are about the same (a crossing of
-    // equals), where the biggest doesn't go on through, or where any road
-    // there asks for an all-way stop or signals.
+    // equals) or the biggest doesn't go on through (unless a main road is
+    // chosen), or where any road there asks for an all-way stop or
+    // signals; or as an Intersection's control says.
     let second = crossing
         .roads
         .iter()
@@ -965,15 +1008,17 @@ fn lay_crossing(
     // The biggest road has the way only where it goes on through: where
     // it ends there among several others, nobody has it.
     let ends_among_others = crossing.arms.len() >= 3 && crossing.arms_of(biggest.id).count() < 2;
-    let every_way = equals
-        || ends_among_others
-        || crossing.roads.iter().filter_map(|&id| by_id(id)).any(|r| {
-            matches!(
-                r.control,
-                crate::junction_control::Control::AllWayStop
-                    | crate::junction_control::Control::Signals
-            )
-        });
+    let every_way = match over.and_then(|i| i.control) {
+        Some(control) => control.every_way(),
+        None => {
+            !chosen_main && (equals || ends_among_others)
+                || crossing
+                    .roads
+                    .iter()
+                    .filter_map(|&id| by_id(id))
+                    .any(|r| r.control.every_way())
+        }
+    };
     let is_biggest = road.id == biggest.id;
     // Its surface goes under every bigger road's there, also where its
     // line doesn't run into theirs (where several end at one spot).
@@ -990,8 +1035,8 @@ fn lay_crossing(
     // Its paint: from the middle out past each arm's stop line, and to its
     // end where it ends in the crossing.
     let paint_margin = |gives: bool| {
-        if gives || road.settings.crosswalks {
-            paint_reach(&road.settings, ring && !is_biggest)
+        if gives || crosswalks {
+            paint_reach(&settings, ring && !is_biggest)
         } else {
             0.0
         }
@@ -1001,9 +1046,9 @@ fn lay_crossing(
             (StopKind::None, false)
         } else if ring {
             (StopKind::GiveWay, true)
-        } else if !is_biggest || every_way {
+        } else if !has_way || every_way {
             (StopKind::Stop, true)
-        } else if road.settings.crosswalks {
+        } else if crosswalks {
             (StopKind::Stop, false)
         } else {
             (StopKind::None, false)
@@ -1066,7 +1111,7 @@ fn lay_crossing(
         }
     };
     wrap(&mut cuts.paint, lo.min(hi), hi.max(lo));
-    if road.settings.crosswalks {
+    if crosswalks {
         wrap(
             &mut cuts.crossings,
             lo_plain.min(hi_plain),
@@ -1197,6 +1242,8 @@ fn lay_crossing(
             forward: arm.forward,
             paint,
             gives_way,
+            crosswalks,
+            stop_line: over.and_then(|i| i.stop_lines),
         });
     }
     if is_biggest && crossing.outline.len() >= 3 {

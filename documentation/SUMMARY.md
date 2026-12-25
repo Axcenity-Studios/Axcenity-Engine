@@ -252,6 +252,7 @@
     * [GrassLayer](api/classes/GrassLayer.md)
     * [BuildingGenerator](api/classes/BuildingGenerator.md)
     * [StreetFixture](api/classes/StreetFixture.md)
+    * [Intersection](api/classes/Intersection.md)
     * [FloorPlan](api/classes/FloorPlan.md)
     * [PlanWall](api/classes/PlanWall.md)
     * [PlanOpening](api/classes/PlanOpening.md)

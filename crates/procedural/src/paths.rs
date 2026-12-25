@@ -117,6 +117,9 @@ pub struct PathSettings {
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
+    /// Stop lines across its lanes where it stops at a junction (with a
+    /// centre line).
+    pub stop_lines: bool,
     /// 0 to 1: the share of places along it that get a wear decal
     /// ([`roads`](crate::roads), `wear_decals::wear_along`).
     pub wear: f32,
@@ -586,6 +589,7 @@ impl PathSettings {
                 != Some(&Value::Bool(false)),
             bike_separator: crate::bikeways::Separator::from_name(item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
+            stop_lines: instance.property("StopLines") != Some(&Value::Bool(false)),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             tire_wear: number("TireWear", 0.5).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),

@@ -803,6 +803,7 @@ impl Viewport {
         }
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
+        let mut at = None;
         Some(Clicked {
             part: ui_scene
                 .hit(pointer)
@@ -814,6 +815,9 @@ impl Viewport {
                     let sketch = super::pull::flat_sketch_under(world, ray)
                         .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
                         .map(|(_, sketch)| sketch);
+                    if sketch.is_none() {
+                        at = hit.map(|hit| ray.origin + ray.direction * hit.distance);
+                    }
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
@@ -829,6 +833,7 @@ impl Viewport {
                 }),
             modifiers,
             keep_group: false,
+            at,
         })
     }
 
