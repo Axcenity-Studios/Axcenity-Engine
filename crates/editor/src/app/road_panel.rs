@@ -17,7 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
-use axcenity_procedural::paths::{Railing, Surface};
+use axcenity_procedural::paths::{Line, Railing, Surface};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
@@ -36,8 +36,8 @@ use axcenity_procedural::road_props::Delineators;
 
 /// Points across a kind's card and its picture's size: three cards
 /// fit across the panel at its usual width, two at its narrowest.
-const KIND_CARD_WIDTH: f32 = 96.0;
-const KIND_PICTURE: egui::Vec2 = vec2(84.0, 58.0);
+pub(super) const KIND_CARD_WIDTH: f32 = 96.0;
+pub(super) const KIND_PICTURE: egui::Vec2 = vec2(84.0, 58.0);
 
 /// The options the next road is drawn with: its kind's own, until they're
 /// changed in the panel.
@@ -45,6 +45,16 @@ const KIND_PICTURE: egui::Vec2 = vec2(84.0, 58.0);
 pub(crate) struct RoadOptions {
     /// The kind these are options of.
     pub kind: PathPreset,
+    /// What it's laid in: asphalt, concrete, stone setts or boards when
+    /// it's paved; nothing for a path painted into the ground, whose
+    /// ground `layer` (Gravel, Dirt) is then the path.
+    pub surface: Surface,
+    pub layer: String,
+    /// The paint down its middle, its colour (yellow or white), and
+    /// whether its edges are painted too.
+    pub center_line: Line,
+    pub line_color: Color3,
+    pub edge_lines: bool,
     pub width: f64,
     pub lanes: u32,
     pub curbs: bool,
@@ -124,12 +134,18 @@ impl RoadOptions {
     /// `kind`'s own options.
     pub fn of(kind: PathPreset) -> Self {
         let properties = kind.properties();
-        let get = |name: &str| {
+        Self::from_values(kind, |name| {
             properties
                 .iter()
                 .find(|(n, _)| *n == name)
                 .map(|(_, value)| value.clone())
-        };
+        })
+    }
+
+    /// The options a road of `kind` with these settings is drawn with:
+    /// `get` gives a TerrainPath setting by name (a road in the scene's,
+    /// or one of the user's own kinds'), `None` where it has none.
+    pub fn from_values(kind: PathPreset, get: impl Fn(&str) -> Option<Value>) -> Self {
         let number = |name: &str| get(name).and_then(|v| v.as_number()).unwrap_or(0.0);
         let on = |name: &str| get(name) == Some(Value::Bool(true));
         let item = |name: &str| match get(name) {
@@ -142,8 +158,30 @@ impl RoadOptions {
                 .find(|s| sides_name(*s) == item(name))
                 .unwrap_or_default()
         };
+        let text = |name: &str| match get(name) {
+            Some(Value::String(text)) => text,
+            _ => String::new(),
+        };
         Self {
             kind,
+            surface: match item("Surface").as_str() {
+                "Asphalt" => Surface::Asphalt,
+                "Concrete" => Surface::Concrete,
+                "Cobblestone" => Surface::Cobblestone,
+                "Planks" => Surface::Planks,
+                _ => Surface::None,
+            },
+            layer: text("Layer"),
+            center_line: match item("CenterLine").as_str() {
+                "Dashed" => Line::Dashed,
+                "Solid" => Line::Solid,
+                "DoubleSolid" => Line::DoubleSolid,
+                _ => Line::None,
+            },
+            line_color: get("CenterLineColor")
+                .and_then(|v| v.as_color3())
+                .unwrap_or(YELLOW_LINE),
+            edge_lines: on("EdgeLines"),
             width: number("Width"),
             lanes: number("LanesEachWay").max(1.0) as u32,
             curbs: on("Curbs"),
@@ -247,7 +285,25 @@ impl RoadOptions {
 
     /// The TerrainPath settings these set, over the kind's own.
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
-        let mut properties = vec![
+        // Two or more lanes each way are kept apart by a solid double
+        // centre line, as an undivided road that wide is marked, not by
+        // a dashed one that traffic may pass over.
+        let center_line = match self.center_line {
+            Line::Dashed if self.lanes >= 2 => Line::DoubleSolid,
+            line => line,
+        };
+        vec![
+            (
+                "Surface",
+                enum_value("TerrainPathSurface", surface_name(self.surface)),
+            ),
+            ("Layer", Value::String(self.layer.clone())),
+            (
+                "CenterLine",
+                enum_value("TerrainPathLine", line_name(center_line)),
+            ),
+            ("CenterLineColor", Value::Color3(self.line_color)),
+            ("EdgeLines", Value::Bool(self.edge_lines)),
             ("Width", Value::Number(self.width)),
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
@@ -358,20 +414,7 @@ impl RoadOptions {
             ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
-        ];
-        // Two or more lanes each way are kept apart by a solid double
-        // centre line, as an undivided road that wide is marked, not by
-        // the kind's dashed one that traffic may pass over.
-        let dashed = enum_value("TerrainPathLine", "Dashed");
-        let kinds_line = self
-            .kind
-            .properties()
-            .into_iter()
-            .find(|(name, _)| *name == "CenterLine");
-        if self.lanes >= 2 && kinds_line.is_some_and(|(_, line)| line == dashed) {
-            properties.push(("CenterLine", enum_value("TerrainPathLine", "DoubleSolid")));
-        }
-        properties
+        ]
     }
 
     /// From one outer edge to the other (units): the road, its curbs and
@@ -387,8 +430,8 @@ impl RoadOptions {
     }
 
     /// Whether the road is paved (so it has lanes, curbs and crossings).
-    fn paved(&self) -> bool {
-        self.kind.paved()
+    pub(super) fn paved(&self) -> bool {
+        self.surface != Surface::None
     }
 
     /// Whether cars drive on it, so it's offered lanes, curbs, crossings,
@@ -631,25 +674,24 @@ impl EditorApp {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for kind in PathPreset::ALL {
-                    let on = self.road_tool == Some(kind);
+                    let on = self.road_tool == Some(kind) && self.road_kind.is_none();
                     let response = kind_tile(ui, kind, on, !playing);
                     if response.clicked() && !playing {
                         picked = Some(kind);
                     }
                 }
             });
-            if let Some(kind) = picked
-                && self.road_tool != Some(kind)
-            {
-                self.toggle_road_tool(kind);
+            if let Some(kind) = picked {
+                self.pick_built_in_kind(kind);
             }
             ui.add_space(6.0);
-            let kind = self.road_options.kind;
+            let mut ask = self.own_kinds_section(ui, playing);
+            ui.add_space(6.0);
             crate::widgets::section_label(
                 ui,
                 &tr_args(
                     "Options for the next {kind}",
-                    &[("kind", &super::road_preset_label(kind))],
+                    &[("kind", &self.road_kind_label())],
                 ),
             );
             let mut options = self.road_options.clone();
@@ -657,18 +699,13 @@ impl EditorApp {
             ui.add_space(6.0);
             roadside_options(ui, &mut options);
             ui.add_space(4.0);
-            if options != RoadOptions::of(kind)
-                && ui
-                    .button(tr("Back to its own options"))
-                    .tip(tr_args(
-                        "Set every option back to the {kind}'s own.",
-                        &[("kind", &super::road_preset_label(kind))],
-                    ))
-                    .clicked()
-            {
-                options = RoadOptions::of(kind);
+            if let Some(more) = self.kind_option_buttons(ui, &mut options, playing) {
+                ask = Some(more);
             }
             self.road_options = options;
+            if let Some(ask) = ask {
+                self.road_kind_ask(ask);
+            }
         });
     }
 }
@@ -916,6 +953,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
         .num_columns(2)
         .spacing(vec2(10.0, 6.0))
         .show(ui, |ui| {
+            look_options(ui, options, row);
             row(
                 ui,
                 tr("Width"),
@@ -982,7 +1020,7 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 junction_options(ui, options, row);
                 bike_options(ui, options, row);
             }
-            if options.kind.surface() == Surface::Planks {
+            if options.surface == Surface::Planks {
                 boardwalk_options(ui, options, row);
             }
             row(
@@ -1057,6 +1095,151 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             }
             ui.end_row();
         });
+}
+
+/// The rows for what the road is made of and painted with: its surface
+/// (or, for a path painted into the ground, which ground), its centre
+/// line and its colour, and its edge lines. A paved kind stays paved and
+/// a painted one painted: the rest of its settings are made for that.
+fn look_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    if options.paved() {
+        row(
+            ui,
+            tr("Surface"),
+            "Surface",
+            tr("What the road is laid in."),
+        );
+        wrapped_in_cell(ui, |ui| {
+            balanced_choices(
+                ui,
+                &mut options.surface,
+                &[
+                    (
+                        Surface::Asphalt,
+                        tr("Asphalt"),
+                        tr("Asphalt, like a road or a street."),
+                    ),
+                    (
+                        Surface::Concrete,
+                        tr("Concrete"),
+                        tr("Concrete slabs, like an alley or a path."),
+                    ),
+                    (
+                        Surface::Cobblestone,
+                        tr("Cobblestone"),
+                        tr("Stone setts in rows across it, like an old town street."),
+                    ),
+                    (
+                        Surface::Planks,
+                        tr("Boards"),
+                        tr("Wooden boards laid across it, like a boardwalk (Planks in scripts)."),
+                    ),
+                ],
+            );
+        });
+        ui.end_row();
+    } else {
+        row(
+            ui,
+            tr("Ground"),
+            "Layer",
+            tr("Which ground it's painted into the terrain with."),
+        );
+        let mut dirt = options.layer == "Dirt";
+        wrapped_in_cell(ui, |ui| {
+            balanced_choices(
+                ui,
+                &mut dirt,
+                &[
+                    (
+                        false,
+                        tr("Gravel"),
+                        tr("Loose gravel, like a footpath or a back road."),
+                    ),
+                    (
+                        true,
+                        tr("Dirt"),
+                        tr("Bare dirt, like a trail or a farm track."),
+                    ),
+                ],
+            );
+        });
+        options.layer = if dirt { "Dirt" } else { "Gravel" }.to_owned();
+        ui.end_row();
+    }
+    if !(options.paved() && options.for_traffic()) {
+        return;
+    }
+    row(
+        ui,
+        tr("Center line"),
+        "CenterLine",
+        tr(
+            "The paint down the middle. With two or more lanes each way a dashed line is \
+             painted double and solid, as a road that wide is marked.",
+        ),
+    );
+    wrapped_in_cell(ui, |ui| {
+        balanced_choices(
+            ui,
+            &mut options.center_line,
+            &[
+                (Line::None, tr("None"), tr("No paint down the middle.")),
+                (
+                    Line::Dashed,
+                    tr("Dashed"),
+                    tr("A dashed line traffic may cross to pass."),
+                ),
+                (Line::Solid, tr("Solid"), tr("One solid line.")),
+                (
+                    Line::DoubleSolid,
+                    tr("Double"),
+                    tr("Two solid lines: no passing (DoubleSolid in scripts)."),
+                ),
+            ],
+        );
+    });
+    ui.end_row();
+    if options.center_line != Line::None {
+        row(
+            ui,
+            tr("Line color"),
+            "CenterLineColor",
+            tr("The center line's color."),
+        );
+        let mut white = options.line_color == WHITE_LINE;
+        let was = white;
+        wrapped_in_cell(ui, |ui| {
+            balanced_choices(
+                ui,
+                &mut white,
+                &[
+                    (false, tr("Yellow"), tr("Yellow, as in North America.")),
+                    (
+                        true,
+                        tr("White"),
+                        tr("White, as in Europe and most of the world."),
+                    ),
+                ],
+            );
+        });
+        if white != was {
+            options.line_color = if white { WHITE_LINE } else { YELLOW_LINE };
+        }
+        ui.end_row();
+    }
+    row(
+        ui,
+        tr("Edge lines"),
+        "EdgeLines",
+        tr("A white line painted along each edge."),
+    );
+    crate::widgets::toggle(ui, &mut options.edge_lines);
+    ui.end_row();
 }
 
 /// The rows for a boardwalk: its railing, its posts' spacing and the gap
@@ -1559,6 +1742,31 @@ fn sides_name(sides: Sides) -> &'static str {
         Sides::Right => "Right",
         Sides::Left => "Left",
         Sides::Staggered => "Staggered",
+    }
+}
+
+/// A centre line's yellow (every built-in kind's) and white.
+pub(crate) const YELLOW_LINE: Color3 = Color3::new(0.93, 0.74, 0.12);
+pub(crate) const WHITE_LINE: Color3 = Color3::new(0.94, 0.94, 0.92);
+
+/// `surface`'s name in scripts (`Enum.TerrainPathSurface`).
+pub(crate) fn surface_name(surface: Surface) -> &'static str {
+    match surface {
+        Surface::None => "None",
+        Surface::Asphalt => "Asphalt",
+        Surface::Concrete => "Concrete",
+        Surface::Cobblestone => "Cobblestone",
+        Surface::Planks => "Planks",
+    }
+}
+
+/// `line`'s name in scripts (`Enum.TerrainPathLine`).
+fn line_name(line: Line) -> &'static str {
+    match line {
+        Line::None => "None",
+        Line::Dashed => "Dashed",
+        Line::Solid => "Solid",
+        Line::DoubleSolid => "DoubleSolid",
     }
 }
 
