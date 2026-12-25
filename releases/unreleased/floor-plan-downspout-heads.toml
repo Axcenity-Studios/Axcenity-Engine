@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Hopper heads and strap models on floor plan downspouts"
+details = "A floor plan roof's downspouts can have a hopper head where their run down the wall starts: a built-in plain head, or your own head model, and your own strap models in place of the plain bands, picked from pictures in the Floor Plan panel's Roof step under the gutter choices. One style covers the whole roof, and a downspout placed by hand can have a head of its own. Head and strap models in a gutters folder of the project or of an asset library show there; with no asset library connected the row says so and opens Settings to connect one. A flat roof's scupper is now an open metal channel through the parapet that spills into a head joined to its downspout, where it used to be a solid box with the pipe hanging under it."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

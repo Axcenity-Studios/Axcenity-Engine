@@ -190,6 +190,10 @@ pub struct Roof {
     /// The outline it covers, drawn by hand (`Outline`; anticlockwise, as
     /// the plan's outlines are); empty for the walls' or its rooms'.
     pub outline: Vec<Vec2>,
+    // Downspout heads and straps:
+    /// What its downspouts have at the top of their run down the wall and
+    /// what holds them to it (`hoppers.rs`).
+    pub downspouts: super::hoppers::Fittings,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -682,34 +686,84 @@ fn parapet_blocks(
         super::roof_trim::TrimPart::Flashing,
         part(Material::Metal, s.trim_color, 0.0),
     );
+    // A scupper through the parapet a little before the longest wall's
+    // end, if that wall is long enough for one.
+    let long = (0..n)
+        .max_by(|&a, &b| {
+            let length = |i: usize| outline[(i + 1) % n].distance(outline[i]);
+            length(a).total_cmp(&length(b))
+        })
+        .unwrap_or(0);
+    let (a, b) = (outline[long], outline[(long + 1) % n]);
+    let along = (b - a).normalize_or_zero();
+    let scupper = (a.distance(b) >= 3.0 * (half + 1.0)).then(|| b - along * (half + 1.0));
+    // Each side a plain box from `outer` in to `inner`, so its bricks run
+    // level (a mitred piece is wedge pairs, its bricks on end). At a square
+    // corner one side runs on to the outside corner and the next butts
+    // against it, so no faces lie in one plane; at any other corner both
+    // run on to the far point of their mitre, each one's end hidden inside
+    // the other.
+    let square = |k: usize| {
+        let d = |k: usize| (outline[k % n] - outline[(k + n - 1) % n]).normalize_or_zero();
+        d(k).dot(d(k + 1)).abs() < 0.01
+    };
+    let side_box = |i: usize, outer: &[Vec2], inner: &[Vec2]| {
+        let j = (i + 1) % n;
+        let along = (outline[j] - outline[i]).normalize_or_zero();
+        let inward = inner[i] - outer[i];
+        let inward = inward - along * inward.dot(along);
+        let at = |p: Vec2| (p - outer[i]).dot(along);
+        let start = at(outer[i]).min(at(inner[i]));
+        let (a, b) = (at(outer[j]), at(inner[j]));
+        let end = if square(j) { a.min(b) } else { a.max(b) };
+        let (p0, p1) = (outer[i] + along * start, outer[i] + along * end);
+        [p0, p1, p1 + inward, p0 + inward]
+    };
+    // The scupper's channel through a side: open either side of it, under
+    // it and over it.
+    let gap = SCUPPER.0 / 2.0 + SCUPPER_SHEET;
+    let hole = (deck - 0.005, deck + SCUPPER.1);
+    let pieces = |side: [Vec2; 4], cut_here: bool| -> Vec<([Vec2; 4], f32, f32)> {
+        let Some(at) = scupper.filter(|_| cut_here) else {
+            return vec![(side, top, crown - top)];
+        };
+        let cut = |line: Vec2, to: Vec2| line + along * (to - line).dot(along);
+        let [s0, s1, s2, s3] = side;
+        let (o0, o1) = (cut(s0, at - along * gap), cut(s0, at + along * gap));
+        let (i0, i1) = (cut(s3, at - along * gap), cut(s3, at + along * gap));
+        let middle = [o0, o1, i1, i0];
+        vec![
+            ([s0, o0, i0, s3], top, crown - top),
+            ([o1, s1, s2, i1], top, crown - top),
+            (middle, top, hole.0 - top),
+            (middle, hole.1, crown - hole.1),
+        ]
+    };
     for i in 0..n {
         let j = (i + 1) % n;
-        let side = [outside[i], outside[j], inside[j], inside[i]];
         let wall = super::gables::gable_look(plan, (outline[i], outline[j]));
-        match parapet_face(plan, outline, (i, j), (top, crown), &outside) {
-            // Over a finished wall: its inner half as before, its outer
-            // half the wall's skin and relief carried on up.
-            Some(face) => {
-                let inner = [outline[i], outline[j], inside[j], inside[i]];
-                out.extend(slab_blocks(
-                    "Parapet",
-                    &inner,
-                    top,
-                    crown - top,
-                    is_rectangle(&inner),
-                    &wall,
-                ));
-                out.extend(face);
-            }
-            None => out.extend(slab_blocks(
+        let through = (i == long).then_some(()).and(scupper).map(|at| {
+            let x = (at - outline[i]).dot(along);
+            ((x - gap, x + gap), hole)
+        });
+        // Over a finished wall: its inner half as a box, its outer half the
+        // wall's skin and relief carried on up; else one box.
+        let (side, face) =
+            match parapet_face(plan, outline, (i, j), (top, crown), &outside, through) {
+                Some(face) => (side_box(i, outline, &inside), face),
+                None => (side_box(i, &outside, &inside), Vec::new()),
+            };
+        for (piece, from, tall) in pieces(side, i == long) {
+            out.extend(slab_blocks(
                 "Parapet",
-                &side,
-                top,
-                crown - top,
-                is_rectangle(&side),
+                &piece,
+                from,
+                tall,
+                is_rectangle(&piece),
                 &wall,
-            )),
+            ));
         }
+        out.extend(face);
         let cap = [cope_out[i], cope_out[j], cope_in[j], cope_in[i]];
         out.extend(slab_blocks(
             "Coping",
@@ -720,39 +774,43 @@ fn parapet_blocks(
             &metal,
         ));
     }
-    // A scupper through the parapet a little before the longest wall's
-    // end, its lip out past the wall's face.
-    let long = (0..n)
-        .max_by(|&a, &b| {
-            let length = |i: usize| outline[(i + 1) % n].distance(outline[i]);
-            length(a).total_cmp(&length(b))
-        })
-        .unwrap_or(0);
-    let (a, b) = (outline[long], outline[(long + 1) % n]);
-    let along = (b - a).normalize_or_zero();
-    if a.distance(b) < 3.0 * (half + 1.0) {
+    let Some(at) = scupper else {
         return;
-    }
+    };
+    // Its channel: a floor and two sides, open on top, through the
+    // parapet and its lip out past the wall's face.
     let out_dir = -along.perp();
-    let at = b - along * (half + 1.0);
-    let lip = 0.15;
-    let (wide, high) = (0.6, 0.3);
     let x = Vec3::new(along.x, 0.0, along.y);
     let z = x.cross(Vec3::Y);
-    let centre = at + out_dir * lip / 2.0;
+    let rotation = Quat::from_mat3(&glam::Mat3::from_cols(x, Vec3::Y, z));
+    let (wide, high) = SCUPPER;
+    let sheet = SCUPPER_SHEET;
+    let depth = s.wall_thickness + SCUPPER_LIP;
+    let centre = at + out_dir * (SCUPPER_LIP / 2.0);
+    let floor = lift(centre, deck + sheet / 2.0);
     out.push(Block {
         name: "Scupper",
-        // A hair over the deck, so its foot isn't in one plane with a
-        // course's foot across the parapet's face.
-        center: Vec3::new(centre.x, deck + 0.006 + high / 2.0, centre.y),
-        rotation: Quat::from_mat3(&glam::Mat3::from_cols(x, Vec3::Y, z)),
-        size: Vec3::new(wide, high, s.wall_thickness + lip + 0.02),
-        look: metal,
+        center: floor,
+        rotation,
+        size: Vec3::new(wide + 2.0 * sheet, sheet, depth),
+        look: metal.clone(),
     });
+    for side in [-1.0, 1.0] {
+        let middle = centre + along * (side * (wide + sheet) / 2.0);
+        out.push(Block {
+            name: "Scupper",
+            center: lift(middle, deck + high / 2.0),
+            rotation,
+            size: Vec3::new(sheet, high, depth),
+            look: metal.clone(),
+        });
+    }
     if roof.gutters {
+        // Down the wall from a head just under its lip, which always has
+        // one to spill into.
         let face = at + out_dir * half;
-        let head = lift(face + out_dir * super::roof_edges::OFF_WALL, deck);
-        super::roof_edges::downspout(
+        let head = lift(face + out_dir * super::roof_edges::OFF_WALL, deck - 0.05);
+        super::roof_edges::downspout_with(
             out,
             plan,
             &super::roof_trim::gutter_look(plan, roof),
@@ -760,9 +818,16 @@ fn parapet_blocks(
             out_dir,
             None,
             roof.splash_blocks,
+            &roof.downspouts.with_a_head(),
         );
     }
 }
+
+/// A parapet's scupper channel: how wide and high it's open, how thick
+/// its sheet is, and how far its lip reaches past the wall's face.
+const SCUPPER: (f32, f32) = (0.6, 0.3);
+const SCUPPER_SHEET: f32 = 0.03;
+const SCUPPER_LIP: f32 = 0.15;
 
 /// How far a wall piece `half` thick, centred on `outline`'s edges, runs
 /// past `corner` along each edge so its outside face reaches the walls'
@@ -1003,13 +1068,15 @@ fn gable_triangles(
 /// out under it as a lit ledge). None over a bare wall. Like the walls'
 /// skins at an outside corner, each runs on past its start corner over the
 /// last side's half and skin, and stops at the middle of its end corner
-/// against the next one's.
+/// against the next one's. Open round `hole` (a scupper's channel: from
+/// and to along the edge from `i`, and up).
 fn parapet_face(
     plan: &Plan,
     outline: &[Vec2],
     (i, j): (usize, usize),
     (top, crown): (f32, f32),
     outside: &[Vec2],
+    hole: Option<((f32, f32), (f32, f32))>,
 ) -> Option<Vec<Block>> {
     let (look, relief, proud) = super::gables::gable_finish(plan, (outline[i], outline[j]))?;
     let along = (outline[j] - outline[i]).normalize_or_zero();
@@ -1034,20 +1101,49 @@ fn parapet_face(
     // runs on over it, its whole half (else their halves overlap there).
     let end = at(outside[j]).dot(across);
     let to = end.min(at(outline[j]).dot(across));
-    let corners = [
-        Vec2::new(from, top),
-        Vec2::new(to, top),
-        Vec2::new(to, crown),
-        Vec2::new(from, crown),
-    ];
-    let mut blocks = super::wall_sides::face_finish(
-        "Parapet",
-        (across, out_of),
-        &corners,
-        (middle, face + proud),
-        relief,
-        &look,
-    );
+    let rect = |(x0, x1): (f32, f32), (y0, y1): (f32, f32)| {
+        (x1 - x0 > 1e-3 && y1 - y0 > 1e-3).then(|| {
+            [
+                Vec2::new(x0, y0),
+                Vec2::new(x1, y0),
+                Vec2::new(x1, y1),
+                Vec2::new(x0, y1),
+            ]
+        })
+    };
+    // Round a scupper's channel (`hole`: from and to along `across`, and
+    // up) the face is open: either side of it, under it and over it.
+    let pieces: Vec<[Vec2; 4]> = match hole {
+        Some(((a, b), (low, high))) => {
+            let (a, b) = (
+                a + at(outline[i]).dot(across),
+                b + at(outline[i]).dot(across),
+            );
+            [
+                rect((from, a.max(from)), (top, crown)),
+                rect((b.min(to), to), (top, crown)),
+                rect((a.max(from), b.min(to)), (top, low)),
+                rect((a.max(from), b.min(to)), (high, crown)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
+        }
+        None => rect((from, to), (top, crown)).into_iter().collect(),
+    };
+    let mut blocks: Vec<Block> = pieces
+        .iter()
+        .flat_map(|corners| {
+            super::wall_sides::face_finish(
+                "Parapet",
+                (across, out_of),
+                corners,
+                (middle, face + proud),
+                relief,
+                &look,
+            )
+        })
+        .collect();
     // The wall's corner boards carried on up each outside corner to the
     // coping, so its courses end under them up here too.
     if relief.is_some_and(|r| r.wants_corner_boards()) {

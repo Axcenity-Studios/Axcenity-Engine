@@ -217,7 +217,7 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
 fn dragging(dragged: Dragged) -> &'static str {
     match dragged {
         Dragged::Handle(Handle::Move(_)) => tr(
-            "Drag along the arrow, or type a distance and press Enter. Ctrl: no snapping. Escape puts it back.",
+            "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.",
         ),
         Dragged::Handle(Handle::Scale(..)) => tr(
             "Drag to move that face, or type the new size and press Enter. Shift: no steps. Escape puts it back.",
@@ -229,7 +229,7 @@ fn dragging(dragged: Dragged) -> &'static str {
             "Drag round the ring, or type an angle and press Enter. Shift: finer. Escape puts it back.",
         ),
         Dragged::Body => tr(
-            "Drag it onto a surface, or type a distance and press Enter. Ctrl: no snapping. Escape puts it back.",
+            "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.",
         ),
         Dragged::Pivot => tr("Drag to move the pivot point. Escape puts it back."),
         Dragged::Ui => tr("Drag to move or resize it. Escape puts it back."),

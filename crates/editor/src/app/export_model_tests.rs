@@ -291,7 +291,7 @@ fn the_export_window_opens_in_front_of_the_floor_plan_panel() {
     for _ in 0..3 {
         frame(&mut app);
     }
-    let panel_id = egui::Id::new("floor plan panel");
+    let panel_id = super::tool_panel::menu_id(Pane::FloorPlan);
     let (panel, window) = ctx.memory(|memory| {
         let panel = memory
             .area_rect(panel_id)

@@ -1,7 +1,7 @@
 //! Wall finishes in the editor (Paul's "inside and outside walls"): the
-//! Floor Plan panel's Walls row, which picks the finish on the house's
-//! outside and inside, a room's side of its walls or the selected walls'
-//! own; and the finishes' maps, built in (`assets/finishes/`), written into
+//! Floor Plan panel's Walls rows of finish tiles (`quick_tiles.rs`), which
+//! pick the finish on the house's outside and inside, a room's side of its
+//! walls or the selected walls' own; and the finishes' maps, built in (`assets/finishes/`), written into
 //! the project with a material file the first time one is used
 //! (`built_in_materials.rs`). The finishes themselves are the procedural
 //! crate's `floor_plan::WallFinish`.
@@ -15,6 +15,8 @@ use axcenity_core::{EnumItem, Value};
 use axcenity_procedural::floor_plan::{Plan, WallFinish};
 
 use super::built_in_materials::{self, BuiltInMaterial};
+use super::material_picker::TilePicture;
+use super::quick_tiles::{self, Clicked, QuickTile};
 use super::*;
 use crate::widgets::Tip;
 
@@ -143,48 +145,129 @@ pub(super) fn thumbnail(ctx: &egui::Context, finish: WallFinish) -> Option<egui:
         .clone()
 }
 
-/// The finish menu for `target`, `current` ticked: the side's own sheet
-/// first, then the other's.
-fn finish_menu(
+/// The finishes a side's row shows before More: the everyday ones for an
+/// outside, or for an inside.
+const OUTSIDE_BASICS: [WallFinish; 5] = [
+    WallFinish::Brick,
+    WallFinish::LapSiding,
+    WallFinish::BoardAndBatten,
+    WallFinish::Stucco,
+    WallFinish::Fieldstone,
+];
+const INSIDE_BASICS: [WallFinish; 5] = [
+    WallFinish::Drywall,
+    WallFinish::WoodPaneling,
+    WallFinish::Wainscoting,
+    WallFinish::SubwayTile,
+    WallFinish::VenetianPlaster,
+];
+
+/// The tiles for `target` with `current` on it: Match house or Match room
+/// (not for the house itself) and Plain wall, the everyday finishes for
+/// its side, and `current` if it isn't one of them. `plain` is what a
+/// plain wall is drawn in.
+fn finish_tiles(
+    ctx: &egui::Context,
+    target: Target,
+    current: Option<WallFinish>,
+    plain: Color3,
+) -> Vec<QuickTile<WallFinish>> {
+    let mut tiles = Vec::new();
+    if !matches!(target, Target::House { .. }) {
+        // A wall's own inside takes its room's finish first.
+        let (name, icon) = match target {
+            Target::Walls { outside: false } => ("Match room", icons::ARMCHAIR),
+            _ => ("Match house", icons::HOUSE),
+        };
+        tiles.push(QuickTile {
+            key: WallFinish::Default,
+            name: name.to_owned(),
+            hover: WallFinish::Default.tip().to_owned(),
+            picture: TilePicture::Icon(icon),
+        });
+    }
+    tiles.push(QuickTile {
+        key: WallFinish::Plain,
+        name: WallFinish::Plain.label().to_owned(),
+        hover: WallFinish::Plain.tip().to_owned(),
+        picture: quick_tiles::swatch(plain),
+    });
+    let basics = if target.outside() {
+        OUTSIDE_BASICS
+    } else {
+        INSIDE_BASICS
+    };
+    let mut shown = basics.to_vec();
+    if let Some(current) = current
+        && !matches!(current, WallFinish::Default | WallFinish::Plain)
+        && !shown.contains(&current)
+    {
+        shown.insert(0, current);
+    }
+    tiles.extend(
+        shown
+            .into_iter()
+            .map(|finish| quick_tiles::finish_tile(ctx, finish, finish)),
+    );
+    tiles
+}
+
+/// One side's row: its tiles and More, which opens every other finish
+/// under them, the side's own sheet first. Gives the finish picked.
+fn finish_row(
     ui: &mut egui::Ui,
     target: Target,
     current: Option<WallFinish>,
+    plain: Color3,
 ) -> Option<WallFinish> {
+    let ctx = ui.ctx().clone();
+    let salt = format!("walls {target:?}");
+    let open = quick_tiles::is_open(&ctx, &salt);
+    let tiles = finish_tiles(&ctx, target, current, plain);
     let mut picked = None;
-    let own = |finish: &WallFinish| finish.is_outside() == target.outside();
-    let mut row = |ui: &mut egui::Ui, finish: WallFinish| {
-        let on = current == Some(finish);
-        let clicked = ui
-            .horizontal(|ui| {
-                if let Some(picture) = thumbnail(ui.ctx(), finish) {
-                    ui.image((picture.id(), egui::vec2(24.0, 24.0)));
-                }
-                ui.selectable_label(on, finish.label())
-                    .tip(finish.tip())
-                    .clicked()
-            })
-            .inner;
-        if clicked {
-            picked = Some(finish);
-            ui.close();
+    match quick_tiles::tile_row(ui, &tiles, current.as_ref(), Some(open)) {
+        Some(Clicked::Pick(finish)) => picked = Some(finish),
+        Some(Clicked::More) => quick_tiles::set_open(&ctx, &salt, !open),
+        None => {}
+    }
+    if open {
+        let shown: Vec<WallFinish> = tiles.iter().map(|tile| tile.key).collect();
+        let sheet = |outside: bool| -> Vec<QuickTile<WallFinish>> {
+            WallFinish::looks()
+                .filter(|f| f.is_outside() == outside && !shown.contains(f))
+                .map(|finish| quick_tiles::finish_tile(&ctx, finish, finish))
+                .collect()
+        };
+        let own = target.outside();
+        for (outside, title) in [
+            (
+                own,
+                if own {
+                    "Outside finishes"
+                } else {
+                    "Inside finishes"
+                },
+            ),
+            (
+                !own,
+                if own {
+                    "Also for insides"
+                } else {
+                    "Also for outsides"
+                },
+            ),
+        ] {
+            let tiles = sheet(outside);
+            if tiles.is_empty() {
+                continue;
+            }
+            ui.label(egui::RichText::new(title).small().strong());
+            if let Some(Clicked::Pick(finish)) =
+                quick_tiles::tile_row(ui, &tiles, current.as_ref(), None)
+            {
+                picked = Some(finish);
+            }
         }
-    };
-    if target != (Target::House { outside: true }) && target != (Target::House { outside: false }) {
-        row(ui, WallFinish::Default);
-    }
-    row(ui, WallFinish::Plain);
-    ui.separator();
-    for finish in WallFinish::looks().filter(own) {
-        row(ui, finish);
-    }
-    ui.separator();
-    ui.label(if target.outside() {
-        "Also for outsides"
-    } else {
-        "Also for insides"
-    });
-    for finish in WallFinish::looks().filter(|f| !own(f)) {
-        row(ui, finish);
     }
     picked
 }
@@ -254,35 +337,30 @@ impl EditorApp {
             ]
         };
         let mut pick = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(theme::with_icon(icons::WALL, "Walls"))
-                .on_hover_text("Each side of a wall has its own finish: pick one for the whole house, a selected room's side of its walls, or the selected walls. The nearest one wins: a wall's own, then its room's, then the house's.");
-            for (label, target, side) in choices {
-                let current = side.map(|side| side.finish);
-                let shown = match current {
-                    Some(WallFinish::Default) if matches!(target, Target::House { .. }) => {
-                        WallFinish::Plain.label()
-                    }
-                    // A wall's own Default takes its room's finish first.
-                    Some(WallFinish::Default) if matches!(target, Target::Walls { .. }) => {
-                        "Match room"
-                    }
-                    Some(finish) => finish.label(),
-                    None => "Mixed",
-                };
-                ui.menu_button(format!("{label}: {shown}"), |ui| {
-                    if let Some(finish) = finish_menu(ui, target, current) {
-                        pick = Some(Pick::Finish(target, finish));
-                    }
-                })
-                .response
-                .tip(match target {
+        ui.label(theme::with_icon(icons::WALL, "Walls"))
+            .on_hover_text("Each side of a wall has its own finish: pick one for the whole house, a selected room's side of its walls, or the selected walls. The nearest one wins: a wall's own, then its room's, then the house's.");
+        for (label, target, side) in choices {
+            let current = side.map(|side| side.finish);
+            let shown = match current {
+                Some(WallFinish::Default) if matches!(target, Target::House { .. }) => {
+                    WallFinish::Plain.label()
+                }
+                // A wall's own Default takes its room's finish first.
+                Some(WallFinish::Default) if target == (Target::Walls { outside: false }) => {
+                    "Match room"
+                }
+                Some(finish) => finish.label(),
+                None => "Mixed",
+            };
+            ui.horizontal(|ui| {
+                ui.label(label).tip(match target {
                     Target::House { outside: true } => "The finish on the outside of the house's outside walls.",
                     Target::House { outside: false } => "The finish on the inside of every wall, unless a room or a wall has its own.",
                     Target::Rooms => "The finish on the selected rooms' side of the walls round them, so each side of a wall can differ.",
                     Target::Walls { outside: true } => "The selected walls' own outside finish, over the house's.",
                     Target::Walls { outside: false } => "The selected walls' own inside finish, over their rooms' and the house's.",
                 });
+                ui.label(egui::RichText::new(shown).strong());
                 if let Some(side) = side
                     && !matches!(side.finish, WallFinish::Default | WallFinish::Plain)
                 {
@@ -294,8 +372,18 @@ impl EditorApp {
                         pick = Some(Pick::Tint(target, srgb_to_color(rgb)));
                     }
                 }
+            });
+            // A house's Default is drawn plain.
+            let marked = match current {
+                Some(WallFinish::Default) if matches!(target, Target::House { .. }) => {
+                    Some(WallFinish::Plain)
+                }
+                other => other,
+            };
+            if let Some(finish) = finish_row(ui, target, marked, read.settings.wall_color) {
+                pick = Some(Pick::Finish(target, finish));
             }
-        });
+        }
         if let Some(pick) = pick {
             self.apply_wall_finish(plan, &walls_ids(&walls), &rooms_ids(&rooms), pick);
         }

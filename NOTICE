@@ -547,6 +547,17 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   (https://polyhaven.com/a/rust_coarse_01): weathering_steel_color.jpg,
   weathering_steel_normal.jpg, weathering_steel_rough_ao.jpg.
 
+Railway ballast photographs
+---------------------------
+assets/rail/textures/ (built into the editor and written into a project with
+the material file of a railway's ballast bed) are baked by bake.py from
+ambientCG's 1K maps: the colour, the OpenGL normal map, and roughness and
+ambient occlusion packed into one. Licence: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Rocks 006 from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Rocks006): ballast_color.jpg,
+  ballast_normal.jpg, ballast_rough_ao.jpg.
+
 Footstep sounds
 ---------------
 assets/sounds/footsteps/ (built into the editor and the player, played as
