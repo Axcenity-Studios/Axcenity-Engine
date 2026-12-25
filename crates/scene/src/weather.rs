@@ -1887,7 +1887,7 @@ impl WeatherState {
             && let Some(grid) = &self.sky_grid
             && grid.origin == origin
         {
-            for (cell, &sky) in cells.iter_mut().zip(grid.roof_drift.sky_codes()) {
+            for (cell, &sky) in cells.iter_mut().zip(&grid.roof_drift.sky_codes()) {
                 cell[2] += SKY_STEP * f32::from(sky);
             }
         }
@@ -4070,6 +4070,54 @@ mod tests {
         ] {
             assert_eq!(sky(x, z), 0.0, "in the closed room at ({x}, {z})");
         }
+    }
+
+    /// A room with an opening in one wall takes some of the sky's light
+    /// all round it, carried in through the opening (`fill_in`), and the
+    /// same room closed takes none.
+    #[test]
+    fn daylight_through_an_opening_is_carried_round_the_room() {
+        let world = World::new();
+        let solids = [
+            (
+                Vec3::new(-200.0, -1.0, -200.0),
+                Vec3::new(200.0, 0.0, 200.0),
+            ),
+            // A room 10 by 10 inside, 6 tall, with a hole 3 wide from 1 to
+            // 4 up in its west wall.
+            (Vec3::new(49.0, 0.0, 9.0), Vec3::new(50.0, 1.0, 21.0)),
+            (Vec3::new(49.0, 4.0, 9.0), Vec3::new(50.0, 6.0, 21.0)),
+            (Vec3::new(49.0, 1.0, 9.0), Vec3::new(50.0, 4.0, 13.5)),
+            (Vec3::new(49.0, 1.0, 16.5), Vec3::new(50.0, 4.0, 21.0)),
+            (Vec3::new(60.0, 0.0, 9.0), Vec3::new(61.0, 6.0, 21.0)),
+            (Vec3::new(49.0, 0.0, 9.0), Vec3::new(61.0, 6.0, 10.0)),
+            (Vec3::new(49.0, 0.0, 20.0), Vec3::new(61.0, 6.0, 21.0)),
+            (Vec3::new(49.0, 6.0, 9.0), Vec3::new(61.0, 6.5, 21.0)),
+        ];
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(55.0, 2.0, 15.0)));
+        for _ in 0..400 {
+            state.update(&world, 0.016, &mut random, &mut surfaces);
+        }
+        let field = state.field().expect("weather field populated");
+        let sky = |x: f32, z: f32| {
+            let gx = (x - field.origin[0]).floor() as usize;
+            let gz = (z - field.origin[1]).floor() as usize;
+            (field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+                / roof_drift::SKY_LEVELS
+        };
+        let near = sky(51.5, 15.5);
+        let far = sky(58.5, 15.5);
+        let corner = sky(58.5, 10.5);
+        eprintln!(
+            "in the room: {near} by the opening, {far} across from it, {corner} in a far corner"
+        );
+        assert!(near > 0.1, "by the opening: {near}");
+        assert!(far > 0.03, "across the room: {far}");
+        assert!(near > far, "{near} against {far}");
     }
 
     #[test]

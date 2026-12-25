@@ -79,12 +79,38 @@ fn free_gb() -> Option<f32> {
     Some(kb / 1024.0 / 1024.0)
 }
 
-/// Stops the run if free memory is under `least` GB.
-fn enough_memory(least: f32, at: &str) {
+/// This process's own resident memory (VmRSS), in GB, where Linux says.
+fn own_gb() -> Option<f32> {
+    let text = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = text.lines().find(|l| l.starts_with("VmRSS:"))?;
+    let kb: f32 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb / 1024.0 / 1024.0)
+}
+
+/// The run's memory limits: the least free memory the machine keeps
+/// (`AXCENITY_WALK_LEAST_FREE_GB`, default 6) and the most this process
+/// takes (`AXCENITY_WALK_MOST_GB`, default 8), in GB.
+#[derive(Clone, Copy)]
+struct Limits {
+    least_free: f32,
+    most_own: f32,
+}
+
+/// Stops the run if free memory is under its floor, or the run's own over
+/// its ceiling.
+fn enough_memory(limits: Limits, at: &str) {
     if let Some(free) = free_gb() {
         assert!(
-            free >= least,
-            "stopped {at}: {free:.1} GB free, under {least} GB"
+            free >= limits.least_free,
+            "stopped {at}: {free:.1} GB free, under {} GB",
+            limits.least_free
+        );
+    }
+    if let Some(own) = own_gb() {
+        assert!(
+            own <= limits.most_own,
+            "stopped {at}: this run takes {own:.1} GB, over {} GB",
+            limits.most_own
         );
     }
 }
@@ -141,10 +167,20 @@ fn a_projects_light_along_a_walk() {
     } else {
         super::tests::test_gpu().expect("a graphics adapter")
     };
-    let least: f32 = std::env::var("AXCENITY_WALK_LEAST_FREE_GB")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(6.0);
+    let gb = |name: &str, default: f32| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let least = Limits {
+        least_free: gb("AXCENITY_WALK_LEAST_FREE_GB", 6.0),
+        most_own: gb("AXCENITY_WALK_MOST_GB", 8.0),
+    };
+    // How many frames the models get to load in, at most; and whether the
+    // camera stays at the walk's start (to tell what moving costs).
+    let warm_up = number("AXCENITY_WALK_WARM_UP", 600);
+    let still = std::env::var("AXCENITY_WALK_STILL").is_ok_and(|v| v == "1");
     enough_memory(least, "before loading");
     let assets = Assets::new(&folder);
     let mut loaded = axcenity_project::load(&folder).unwrap().world;
@@ -202,19 +238,25 @@ fn a_projects_light_along_a_walk() {
                         .collect()
                 });
             }
-            let items = list.items.len();
+            let counts = (
+                list.items.len(),
+                list.lights.len(),
+                list.light_probe_volumes.len(),
+                list.reflection_probes.len(),
+            );
             renderer.render(&list).unwrap();
-            items
+            counts
         };
         // Models load the first times they're drawn: draw from the start
-        // until the count of items has held for a while (at most 600 frames).
+        // until the count of items has held for a while (at most `warm_up`
+        // frames).
         let start = FlyCamera::looking_at(from, look);
         let (mut held, mut last) = (0, usize::MAX);
-        for frame in 0..600 {
+        for frame in 0..warm_up {
             if frame % 30 == 0 {
                 enough_memory(least, "loading models");
             }
-            let items = draw(&world, &start, &mut renderer);
+            let (items, ..) = draw(&world, &start, &mut renderer);
             held = if items == last { held + 1 } else { 0 };
             last = items;
             if held >= 30 {
@@ -223,11 +265,12 @@ fn a_projects_light_along_a_walk() {
         }
         for step in 0..steps {
             let t = step as f32 / (steps - 1) as f32;
-            let at = from.lerp(to, t);
+            let at = if still { from } else { from.lerp(to, t) };
             let camera = FlyCamera::looking_at(at, look);
             enough_memory(least, "walking");
+            let mut counts = (0, 0, 0, 0);
             for _ in 0..frames {
-                draw(&world, &camera, &mut renderer);
+                counts = draw(&world, &camera, &mut renderer);
             }
             let pixels = renderer.read_pixels();
             let mut light = brightness(&pixels);
@@ -237,13 +280,39 @@ fn a_projects_light_along_a_walk() {
             let dark = light[..tenth].iter().sum::<f32>() / tenth as f32;
             let bright = light[light.len() - tenth..].iter().sum::<f32>() / tenth as f32;
             println!(
-                "walk {variant} step {step:2} at ({:.1}, {:.1}, {:.1}) distance {:.1}: mean {mean:.1}, darkest tenth {dark:.1}, brightest tenth {bright:.1}",
+                "walk {variant} step {step:2} at ({:.1}, {:.1}, {:.1}) distance {:.1}: mean {mean:.1}, darkest tenth {dark:.1}, brightest tenth {bright:.1}, run takes {:.2} GB",
                 at.x,
                 at.y,
                 at.z,
-                at.distance(look)
+                at.distance(look),
+                own_gb().unwrap_or(0.0)
             );
             save(&out.join(format!("{variant}-{step:02}.png")), &pixels);
+            // What the step holds, to see what grows: the draw list, the
+            // renderer's own GPU memory counts and wgpu's allocator.
+            let stats = renderer.stats();
+            let allocator = device.generate_allocator_report().map_or_else(
+                || "allocator: not reported".to_owned(),
+                |report| {
+                    format!(
+                        "allocator {:.0} MB in use of {:.0} MB taken, {} allocations",
+                        report.total_allocated_bytes as f64 / 1048576.0,
+                        report.total_reserved_bytes as f64 / 1048576.0,
+                        report.allocations.len()
+                    )
+                },
+            );
+            println!(
+                "walk {variant} step {step:2} holds: {} items ({} drawn), {} lights, {} light probe volumes, {} reflection probes, {} textures reading, {} gpu particles; {}; {allocator}",
+                counts.0,
+                stats.items_drawn,
+                counts.1,
+                counts.2,
+                counts.3,
+                stats.texture_reads_waiting,
+                stats.gpu_particles,
+                stats.memory_note()
+            );
         }
         if let Some(free) = free_gb() {
             println!("walk {variant} done: {free:.1} GB free");

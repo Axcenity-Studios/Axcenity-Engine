@@ -66,21 +66,26 @@ pub(super) const SKY_LEVELS: f32 = 15.0;
 /// round it (2026-12-25, Paul's Overgrown Street house: with ray traced GI
 /// off, every preset, a room with two windows and an open door had a
 /// black floor and ceiling, since only the sky a floor sees straight
-/// through an opening lit it). From [`FILL_HEIGHT`] over each overhang's
-/// floor, [`WAYS`] ways round at each of [`FILL_TILTS`] (degrees from
-/// level, up positive), out to [`FILL_REACH`]: a ray that leaves through an
-/// opening sees the daylit outside ([`FILL_OUTSIDE`] of the sky's light,
-/// by its tilt: the ground below, the street and the walls level, the
-/// sky above); one that meets something sees it lit by the sky there,
-/// [`FILL_BOUNCE`] of it given back. Their mean, times [`FILL_SHARE`], is
-/// the least share of the sky's light the cell takes. A closed room's rays
-/// all meet its walls, unlit, and it stays dark.
-const FILL_HEIGHT: f32 = 1.2;
-const FILL_TILTS: [f32; 3] = [-25.0, 0.0, 25.0];
-const FILL_OUTSIDE: [f32; 3] = [0.35, 0.6, 0.9];
-const FILL_REACH: f32 = 24.0;
-const FILL_BOUNCE: f32 = 0.35;
-const FILL_SHARE: f32 = 0.6;
+/// through an opening lit it). Each overhang's cell is linked to each of
+/// its four neighbours that a level ray between their middles reaches, at
+/// any of [`FILL_HEIGHTS`] over its floor, and through a wall's cell to
+/// the one beyond it the same way (the wall stops it, a door or a window
+/// in it lets it by). Over updates, a cell takes [`FILL_KEEPS`]
+/// of the mean of what its linked neighbours have: the open ground's whole
+/// daylight, or another overhang's (at least its own sky share), so the
+/// light spreads in through an opening and fades across the room. A closed
+/// room has no link out and stays dark. [`FILL_SHARE`] of what a cell ends
+/// with is the least share of the sky's light it takes.
+const FILL_HEIGHTS: [f32; 2] = [1.0, 3.5];
+const FILL_KEEPS: f32 = 0.99;
+const FILL_SHARE: f32 = 0.5;
+/// How many times an update spreads the light one cell further.
+const FILL_SPREADS: usize = 16;
+/// Link bits: to the next cell east (+x), west, south (+z), north; then
+/// through it to the one beyond, the same ways; and that they're known.
+const LINKED: u16 = 0x100;
+const BEYOND: usize = 4;
+const LINK_WAYS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 /// How closely the falling snow keeps to the way it comes from: a ray's
 /// share of it is `exp(GATHERED × the cosine of its angle from that way)`.
 /// In still air that's 0.46, 0.31, 0.16 and 0.07 of the snow at the four
@@ -121,6 +126,13 @@ pub(super) struct RoofDrift {
     /// How much of the sky's light reaches the floor under each cell's top,
     /// 0 to [`SKY_LEVELS`] (0 for a solid cell, or one not looked under).
     sky: Vec<u8>,
+    /// Each overhang's floor (units), for its links; NaN for other cells.
+    floor: Vec<f32>,
+    /// Which neighbours each overhang reaches (`LINK_WAYS`' bits), and
+    /// whether that's known yet ([`LINKED`]).
+    links: Vec<u16>,
+    /// The daylight carried round to each overhang, 0 to 1.
+    fill: Vec<f32>,
     /// What's known of each cell: nothing yet ([`UNKNOWN`]), that it doesn't
     /// stand over the ground round it ([`PASSED_BY`], by the cells the grid
     /// held then), or what its rays found ([`LOOKED_UNDER`]).
@@ -146,6 +158,9 @@ impl RoofDrift {
         Self {
             code: vec![0; count],
             sky: vec![0; count],
+            floor: vec![f32::NAN; count],
+            links: vec![0; count],
+            fill: vec![0.0; count],
             known: vec![UNKNOWN; count],
             nearest,
             from: Vec3::Y,
@@ -157,9 +172,18 @@ impl RoofDrift {
         &self.code
     }
 
-    /// Each cell's sky code, 0 to [`SKY_LEVELS`] (`sky_of`).
-    pub(super) fn sky_codes(&self) -> &[u8] {
-        &self.sky
+    /// Each cell's sky code, 0 to [`SKY_LEVELS`] (`sky_of`): the sky its
+    /// floor sees, or what's carried round to it through the openings
+    /// ([`FILL_SHARE`]), whichever is more.
+    pub(super) fn sky_codes(&self) -> Vec<u8> {
+        self.sky
+            .iter()
+            .zip(&self.fill)
+            .map(|(&sky, &fill)| {
+                let filled = ((fill * FILL_SHARE).clamp(0.0, 1.0) * SKY_LEVELS).round() as u8;
+                sky.max(filled)
+            })
+            .collect()
     }
 
     /// The share of the snow that reaches the floor under cell `index`'s
@@ -173,6 +197,9 @@ impl RoofDrift {
     pub(super) fn shift(&mut self, dx: i32, dz: i32, side: usize) {
         let mut code = vec![0; side * side];
         let mut sky = vec![0; side * side];
+        let mut floor = vec![f32::NAN; side * side];
+        let mut links = vec![0; side * side];
+        let mut fill = vec![0.0; side * side];
         let mut known = vec![UNKNOWN; side * side];
         for z in 0..side as i32 {
             for x in 0..side as i32 {
@@ -186,6 +213,9 @@ impl RoofDrift {
                 );
                 code[new] = self.code[old];
                 sky[new] = self.sky[old];
+                floor[new] = self.floor[old];
+                links[new] = self.links[old];
+                fill[new] = self.fill[old];
                 known[new] = self.known[old];
             }
         }
@@ -204,6 +234,9 @@ impl RoofDrift {
         }
         self.code = code;
         self.sky = sky;
+        self.floor = floor;
+        self.links = links;
+        self.fill = fill;
         self.known = known;
     }
 
@@ -240,6 +273,7 @@ impl RoofDrift {
             self.from = from;
             self.known.fill(UNKNOWN);
         }
+        self.spread(surfaces, roof_y, side, origin);
         if !self.known.contains(&UNKNOWN) {
             return;
         }
@@ -253,6 +287,9 @@ impl RoofDrift {
             if !(known_top(roof_y[index]) && roof_y[index] - lowest[index] >= SHELTER_LOW.0) {
                 self.code[index] = 0;
                 self.sky[index] = 0;
+                self.floor[index] = f32::NAN;
+                self.links[index] = 0;
+                self.fill[index] = 0.0;
                 self.known[index] = PASSED_BY;
                 continue;
             }
@@ -306,12 +343,15 @@ impl RoofDrift {
                 None => self.code[index] = 0,
             }
             self.sky[index] = 0;
+            self.floor[index] = f32::NAN;
+            self.links[index] = 0;
             self.known[index] = LOOKED_UNDER;
         }
         let under: Vec<bool> = surfaces(None, &up).iter().map(Option::is_some).collect();
         let mut overhangs = Vec::new();
         for ((index, floor), under) in rooms.into_iter().zip(under) {
             if under {
+                self.floor[index] = floor;
                 overhangs.push((index, floor));
             } else {
                 self.code[index] = SOLID;
@@ -377,103 +417,119 @@ impl RoofDrift {
             self.sky[index] = (sky.clamp(0.0, 1.0) * SKY_LEVELS).round() as u8;
             self.code[index] = drift_code(share * (1.0 - UNDER_ROOF_KEEPS));
         }
-        self.fill_in(surfaces, &overhangs, roof_y, side, origin, middle);
     }
 
-    /// Raises each overhang's sky share to what comes in through the
-    /// openings round it and is carried on ([`FILL_SHARE`]).
-    fn fill_in(
-        &mut self,
-        surfaces: &mut Surfaces,
-        overhangs: &[(usize, f32)],
-        roof_y: &[f32],
-        side: usize,
-        origin: [i32; 2],
-        middle: impl Fn(usize) -> Vec3,
-    ) {
-        let ways = fill_ways();
-        let rays: Vec<(Vector3, Vector3)> = overhangs
-            .iter()
-            .flat_map(|&(index, floor)| {
-                let lift = FILL_HEIGHT.min((roof_y[index] - floor) * 0.5);
-                let from = middle(index) + Vec3::Y * (floor + lift);
-                ways.iter().map(move |&(way, _)| {
-                    let to = from + way * FILL_REACH;
-                    (
-                        Vector3::new(from.x, from.y, from.z),
-                        Vector3::new(to.x, to.y, to.z),
-                    )
-                })
-            })
-            .collect();
-        let back: Vec<(Vector3, Vector3)> = rays.iter().map(|&(from, to)| (to, from)).collect();
-        let hits = surfaces(None, &rays);
-        let hits_back = surfaces(None, &back);
-        // How lit by the sky what a ray meets is: the cell it's in front
-        // of, by the sky share its floor takes (or all of it in the open).
-        let lit_at = |at: Vec3| -> f32 {
-            let (x, z) = (
-                (at.x.floor() as i32) - origin[0],
-                (at.z.floor() as i32) - origin[1],
-            );
-            if x < 0 || z < 0 || x >= side as i32 || z >= side as i32 {
-                return 0.0;
-            }
-            let cell = (z * side as i32 + x) as usize;
-            if self.known[cell] == LOOKED_UNDER {
-                if self.code[cell] >= SOLID {
-                    0.0
-                } else {
-                    f32::from(self.sky[cell]) / SKY_LEVELS
-                }
-            } else if known_top(roof_y[cell]) && at.y < roof_y[cell] - 0.6 {
-                0.0
-            } else {
-                1.0
-            }
+    /// Links the overhangs not yet linked (a few each update) and spreads
+    /// the daylight [`FILL_SPREADS`] cells further round ([`FILL_KEEPS`]).
+    fn spread(&mut self, surfaces: &mut Surfaces, roof_y: &[f32], side: usize, origin: [i32; 2]) {
+        let count = self.links.len().min(roof_y.len());
+        let at = |index: usize, height: f32| {
+            Vector3::new(
+                (origin[0] + (index % side) as i32) as f32 + 0.5,
+                height,
+                (origin[1] + (index / side) as i32) as f32 + 0.5,
+            )
         };
-        let per_cell = ways.len();
-        let mut fills = Vec::with_capacity(overhangs.len());
-        for (cell, _) in overhangs.iter().enumerate() {
-            let mut light = 0.0;
-            for ray in cell * per_cell..(cell + 1) * per_cell {
-                let (from, to) = rays[ray];
-                let (from, to) = (
-                    Vec3::new(from.x, from.y, from.z),
-                    Vec3::new(to.x, to.y, to.z),
-                );
-                let way = (to - from) / FILL_REACH;
-                light += match (&hits[ray], &hits_back[ray]) {
-                    (Some(hit), _) if hit.plant.is_none() => {
-                        let at = Vec3::new(hit.position.x, hit.position.y, hit.position.z);
-                        FILL_BOUNCE * lit_at(at - way * 0.5)
+        let neighbour = |index: usize, (dx, dz): (i32, i32), cells: i32| {
+            let (x, z) = (
+                (index % side) as i32 + dx * cells,
+                (index / side) as i32 + dz * cells,
+            );
+            (x >= 0 && z >= 0 && x < side as i32 && z < side as i32)
+                .then(|| (z * side as i32 + x) as usize)
+        };
+        // Link up to CELLS_AN_UPDATE overhangs: each way, at each height
+        // under its top, and back (a ray that starts in a wall passes out).
+        let unlinked: Vec<usize> = (0..count)
+            .filter(|&i| !self.floor[i].is_nan() && self.links[i] & LINKED == 0)
+            .take(CELLS_AN_UPDATE)
+            .collect();
+        if !unlinked.is_empty() {
+            let mut rays = Vec::new();
+            for &index in &unlinked {
+                let floor = self.floor[index];
+                for cells in [1, 2] {
+                    for way in LINK_WAYS {
+                        for height in FILL_HEIGHTS {
+                            let y = (floor + height).min(roof_y[index] - 0.2);
+                            let to = neighbour(index, way, cells).unwrap_or(index);
+                            rays.push((at(index, y), at(to, y)));
+                        }
                     }
-                    // Started inside a wall: it sees nothing lit.
-                    (_, Some(hit)) if hit.plant.is_none() => 0.0,
-                    _ => ways[ray - cell * per_cell].1,
+                }
+            }
+            let back: Vec<(Vector3, Vector3)> = rays.iter().map(|&(a, b)| (b, a)).collect();
+            let hits = surfaces(None, &rays);
+            let hits_back = surfaces(None, &back);
+            let clear = |ray: usize| {
+                let pass =
+                    |hit: &Option<SurfaceHit>| hit.as_ref().is_none_or(|h| h.plant.is_some());
+                pass(&hits[ray]) && pass(&hits_back[ray])
+            };
+            let per_way = FILL_HEIGHTS.len();
+            let per_cell = 2 * LINK_WAYS.len() * per_way;
+            for (cell, &index) in unlinked.iter().enumerate() {
+                let mut links = LINKED;
+                for (far, cells) in [1, 2].into_iter().enumerate() {
+                    for (w, way) in LINK_WAYS.iter().enumerate() {
+                        let first = cell * per_cell + (far * LINK_WAYS.len() + w) * per_way;
+                        if neighbour(index, *way, cells).is_some()
+                            && (first..first + per_way).any(clear)
+                        {
+                            links |= 1 << (far * BEYOND + w);
+                        }
+                    }
+                }
+                self.links[index] = links;
+            }
+        }
+        // Spread: each overhang takes FILL_KEEPS of the mean of its linked
+        // neighbours' light, at least its own sky share.
+        for _ in 0..FILL_SPREADS {
+            for index in 0..count {
+                let floor = self.floor[index];
+                if floor.is_nan() || self.links[index] & LINKED == 0 {
+                    continue;
+                }
+                // What light a linked cell gives: another overhang what's
+                // reached it, the open ground its whole daylight; a wall,
+                // or the inside of something not looked under, none.
+                let light = |n: usize| {
+                    if !self.floor[n].is_nan() {
+                        Some(self.fill[n].max(f32::from(self.sky[n]) / SKY_LEVELS))
+                    } else if self.known[n] == PASSED_BY && roof_y[n] < floor + FILL_HEIGHTS[0] {
+                        Some(1.0)
+                    } else {
+                        None
+                    }
+                };
+                let links = self.links[index];
+                let (mut sum, mut seen) = (0.0, 0);
+                for (w, way) in LINK_WAYS.iter().enumerate() {
+                    let next = neighbour(index, *way, 1).filter(|_| links & (1 << w) != 0);
+                    let beyond =
+                        neighbour(index, *way, 2).filter(|_| links & (1 << (BEYOND + w)) != 0);
+                    // Through the next cell when it's a wall with an
+                    // opening the light passes.
+                    let given = match next.and_then(light) {
+                        Some(given) => Some(given),
+                        None if next.is_some() => beyond.and_then(light),
+                        None => None,
+                    };
+                    if let Some(given) = given {
+                        sum += given;
+                        seen += 1;
+                    }
+                }
+                let own = f32::from(self.sky[index]) / SKY_LEVELS;
+                self.fill[index] = if seen == 0 {
+                    own
+                } else {
+                    (FILL_KEEPS * sum / seen as f32).max(own)
                 };
             }
-            fills.push(light / per_cell as f32);
-        }
-        for (&(index, _), fill) in overhangs.iter().zip(fills) {
-            let filled = ((fill * FILL_SHARE).clamp(0.0, 1.0) * SKY_LEVELS).round() as u8;
-            self.sky[index] = self.sky[index].max(filled);
         }
     }
-}
-
-/// The rays [`RoofDrift::fill_in`] casts round a room: each way, and the
-/// light it sees when it leaves through an opening ([`FILL_OUTSIDE`]).
-fn fill_ways() -> Vec<(Vec3, f32)> {
-    let mut out = Vec::with_capacity(WAYS * FILL_TILTS.len());
-    for (&tilt, &outside) in FILL_TILTS.iter().zip(&FILL_OUTSIDE) {
-        let (sin, cos) = tilt.to_radians().sin_cos();
-        for way in 0..WAYS {
-            let turn = (way as f32 + 0.5) / WAYS as f32 * std::f32::consts::TAU;
-            out.push((Vec3::new(turn.cos() * cos, sin, turn.sin() * cos), outside));
-        }
-    }
-    out
 }
 
 /// The way the falling snow comes from in `wind` (a unit long, pointing
