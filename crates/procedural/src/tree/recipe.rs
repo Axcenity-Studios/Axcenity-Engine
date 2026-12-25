@@ -839,12 +839,14 @@ pub enum Preset {
     BlueSpruce,
     /// A shrub: many stems from the ground, leafy all over.
     Bush,
+    /// A rounded boxwood: a dense ball of tiny leaves.
+    Boxwood,
     /// A bare, broken tree.
     Dead,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 11] = [
+    pub const ALL: [Preset; 12] = [
         Preset::Oak,
         Preset::Maple,
         Preset::Birch,
@@ -855,6 +857,7 @@ impl Preset {
         Preset::Spruce,
         Preset::BlueSpruce,
         Preset::Bush,
+        Preset::Boxwood,
         Preset::Dead,
     ];
 
@@ -870,6 +873,7 @@ impl Preset {
             Preset::Spruce => "Spruce",
             Preset::BlueSpruce => "Blue Spruce",
             Preset::Bush => "Bush",
+            Preset::Boxwood => "Boxwood",
             Preset::Dead => "Dead Tree",
         }
     }
@@ -889,6 +893,7 @@ impl Preset {
             Preset::WhitePine => "A white pine: flat, layered tiers of soft blue-green needles.",
             Preset::BlueSpruce => "A blue spruce: a stiff, broad cone of silver-blue needles.",
             Preset::Bush => "A low shrub of many stems, leafy all over.",
+            Preset::Boxwood => "A rounded boxwood: a dense ball of tiny leaves.",
             Preset::Dead => "A bare, broken, weathered tree.",
         }
     }
@@ -1819,6 +1824,22 @@ impl TreeRecipe {
                 leaves.color = [0.62, 0.8, 1.0];
                 let growth = &mut recipe.growth;
                 (growth.crown_width, growth.twig_droop, growth.droop) = (0.27, 0.6, 0.3);
+                recipe
+            }
+            // A rounded boxwood shrub (Paul's sheet): the Bush's stems
+            // under a dense, round ball of tiny leaves all over.
+            Preset::Boxwood => {
+                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                recipe.name = preset.name().to_owned();
+                recipe.trunk.length = 3.5;
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.clusters, leaves.per_cluster) = (0.2, 2.3, 5);
+                (leaves.pockets, leaves.shade_thinning) = (0.0, 0.3);
+                leaves.color = [0.75, 0.85, 0.7];
+                let growth = &mut recipe.growth;
+                (growth.crown_width, growth.widest, growth.fullness) = (0.55, 0.5, 2.0);
+                (growth.lobes, growth.gaps, growth.buds) = (0.15, 0.0, 1800);
+                growth.leafy_below = Growth::default().leafy_below;
                 recipe
             }
             Preset::Dead => TreeRecipe {

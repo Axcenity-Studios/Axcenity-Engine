@@ -278,7 +278,7 @@ impl Gallery {
                         Subject::Species(
                             Preset::Pine | Preset::WhitePine | Preset::Spruce | Preset::BlueSpruce,
                         ) => icons::TREE_EVERGREEN,
-                        Subject::Species(Preset::Bush) => icons::PLANT,
+                        Subject::Species(Preset::Bush | Preset::Boxwood) => icons::PLANT,
                         _ => icons::TREE,
                     };
                     painter.text(

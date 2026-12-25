@@ -205,7 +205,8 @@ impl EditorApp {
                     | axcenity_procedural::tree::Preset::WhitePine
                     | axcenity_procedural::tree::Preset::Spruce
                     | axcenity_procedural::tree::Preset::BlueSpruce => icons::TREE_EVERGREEN,
-                    axcenity_procedural::tree::Preset::Bush => icons::PLANT,
+                    axcenity_procedural::tree::Preset::Bush
+                    | axcenity_procedural::tree::Preset::Boxwood => icons::PLANT,
                     _ => icons::TREE,
                 };
                 if ui
