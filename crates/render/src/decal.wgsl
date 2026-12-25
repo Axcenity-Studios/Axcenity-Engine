@@ -263,15 +263,23 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
         lit = shade_surface(world, n, weather.normal, in.clip_position.xy, base_color, 0.0,
             rough, screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false);
     } else {
-        // Wet, a film of water only: no puddles or gathered water of its own
-        // (lying in them, its leaves and grime glittered pale). Painted on
-        // the surface, so it lies under the snow: where snow lies on it, it
-        // gives way to the surface's own snow, shaded by the surface's own
-        // maps. Until 2026-12-23 a decal drew snow of its own over itself,
-        // lit without the ground's occlusion map, so under falling snow on
-        // Paul's Overgrown Street its fallen-leaf decals showed as round,
-        // pale blotches on the road's greyer, cracked snow.
-        let weather = weathered_lying(world, n, false, false, false, cavity, shading, base_color,
+        // Wet as the surface under it is: a film, water gathered in the
+        // world's broad low spots and in its own (its height map's cracks
+        // and holes, so a pothole fills with rain) and the same puddles,
+        // all from the same world-space noise the surface reads, so a
+        // decal neither stays dry in a wet road nor shows its own puddles.
+        // Until 2026-12-24 it had a film only: a patch stayed matte and
+        // drier-looking than the soaked road round it (Paul's PC stills).
+        // (Before decals had their own maps, gathered water half-levelled
+        // over a flat picture glittered pale; `WET_GATHERED_LEVEL` levels
+        // the bumps under it now.) Painted on the surface, so it lies
+        // under the snow: where snow lies on it, it gives way to the
+        // surface's own snow, shaded by the surface's own maps. Until
+        // 2026-12-23 a decal drew snow of its own over itself, lit without
+        // the ground's occlusion map, so under falling snow on Paul's
+        // Overgrown Street its fallen-leaf decals showed as round, pale
+        // blotches on the road's greyer, cracked snow.
+        let weather = weathered_lying(world, n, true, false, false, cavity, shading, base_color,
             0.0, rough);
         alpha *= 1.0 - weather.snow;
         if alpha <= 1.0 / 512.0 {

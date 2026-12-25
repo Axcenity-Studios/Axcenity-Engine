@@ -45,6 +45,7 @@ pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
 }
 pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
 pub use decal::{Decal, DecalRole, DecalSurface, decal_quad};
+pub use draw_list::ShoreField;
 pub use draw_list::terrain_ground_texel;
 pub use draw_list::{
     Aging, AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
