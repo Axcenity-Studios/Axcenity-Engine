@@ -2798,7 +2798,7 @@ impl Viewport {
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
-        if let Some(typed) = self.light_typing_box(ui, &light_handles) {
+        if let Some(typed) = self.light_typing_box(ui, &screen, &light_handles) {
             light_edit = Some(typed);
         }
         let light_aim = if editing {

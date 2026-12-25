@@ -126,3 +126,11 @@ PlanRamp.Color: Color
 
 Its color.
 
+#### Underside
+
+```luau
+PlanRamp.Underside: any
+```
+
+What's under it (`PlanUnderside`): Solid (the default) fills it in down to the ground, Supports stands it on concrete posts and beams, Open leaves nothing under it, and Custom leaves room for your own PlanColumns and PlanBeams.
+
