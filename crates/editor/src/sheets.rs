@@ -330,11 +330,7 @@ impl TextBox {
         let (p, q) = (local(a), local(b));
         let d = q - p;
         let crossing = d.length() > 1e-6 && (d.x / d.length()).abs() < 0.9;
-        let clear = if crossing {
-            CROSSING_CLEAR
-        } else {
-            TEXT_CLEAR
-        };
+        let clear = if crossing { CROSSING_CLEAR } else { TEXT_CLEAR };
         let (mut from, mut to) = (0.0f32, 1.0f32);
         for (delta, low, high, at) in [
             (d.x, -clear, self.length + clear, p.x),

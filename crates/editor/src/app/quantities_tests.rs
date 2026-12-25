@@ -107,6 +107,9 @@ fn marking_a_phase_splits_the_takeoff_by_phase() {
         .into_iter()
         .map(|(text, _)| text)
         .collect();
-    assert!(texts.iter().any(|t| t == "BY RENOVATION PHASE"), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t == "BY RENOVATION PHASE"),
+        "{texts:?}"
+    );
     assert!(texts.iter().any(|t| t == "Demolish"), "{texts:?}");
 }
