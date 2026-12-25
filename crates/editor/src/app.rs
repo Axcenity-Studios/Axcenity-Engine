@@ -164,6 +164,8 @@ mod physics_drop;
 mod plan_drawing;
 mod plan_drawn_roofs;
 mod plan_materials;
+mod stair_pictures;
+mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
 mod plan_presets;
@@ -3244,6 +3246,8 @@ mod pull_tests;
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
+#[cfg(test)]
+mod road_structures_project_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

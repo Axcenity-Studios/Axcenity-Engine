@@ -52,11 +52,13 @@ mod roofing;
 mod roofs;
 mod shutters;
 mod skylights;
+mod stair_styles;
 mod stairs;
 mod structure;
 mod styles;
 mod sweeps;
 mod trims;
+mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
 pub(crate) use cladding::wall_faces;
@@ -92,12 +94,14 @@ pub use roofs::{
 };
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
+pub use stair_styles::{StairPart, StairStyle, StyleFile};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
-pub use styles::{STYLES, Style};
+pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
+pub use undersides::{Underside, first_above};
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,
@@ -781,6 +785,8 @@ impl Plan {
                     material: material(item, "Material", Material::Concrete),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
+                    // Stair styles and undersides:
+                    underside: Underside::of(item.property("Underside")),
                 }),
                 ClassName::PlanColumn => columns.push(Column {
                     id: child,
@@ -884,7 +890,7 @@ impl Plan {
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
                     railing_style: railings::Style::of(item.property("RailingStyle")),
-                    solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
+                    solid: stair_underside(item) == Underside::Solid,
                     nosing: number(item, "Nosing", 0.1).clamp(0.0, 0.5),
                     open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
                     landing_depth: number(item, "LandingDepth", 0.0).clamp(0.0, 100.0),
@@ -900,6 +906,15 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
                     flight: Flight::default(),
+                    // Stair styles and undersides:
+                    style: StairStyle::of(item.property("Style")),
+                    underside: stair_underside(item),
+                    legacy_open: matches!(item.property("Solid"), Some(Value::Bool(false)))
+                        && Underside::of(item.property("Underside")) == Underside::Solid,
+                    riser_color: color(item, "RiserColor", Color3::new(0.95, 0.94, 0.91)),
+                    riser_variant: path(item, "RiserMaterialVariant"),
+                    side_color: color(item, "SideColor", Color3::new(0.95, 0.94, 0.91)),
+                    side_variant: path(item, "SideMaterialVariant"),
                 }),
                 _ => {}
             }
@@ -1190,6 +1205,19 @@ pub(crate) fn trim_look(settings: &PlanSettings, material: Material) -> Look {
     match &settings.trim_variant {
         Some(path) => part(material, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path)),
         None => part(material, settings.trim_color, 0.0),
+    }
+}
+
+/// What's under a PlanStair: its Underside, but open stairs saved
+/// before Underside (Solid off) stand on posts under their landings,
+/// as Supports.
+fn stair_underside(item: &axcenity_core::Instance) -> Underside {
+    let underside = Underside::of(item.property("Underside"));
+    let open = matches!(item.property("Solid"), Some(Value::Bool(false)));
+    if open && underside == Underside::Solid {
+        Underside::Supports
+    } else {
+        underside
     }
 }
 
