@@ -411,7 +411,7 @@ pub(crate) fn kept(length: f64, out: &[&[(f64, f64)]]) -> Vec<(f64, f64)> {
     runs
 }
 
-fn add(into: &mut Body, part: Body) {
+pub(crate) fn add(into: &mut Body, part: Body) {
     let base = into.positions.len() as u32;
     into.positions.extend(part.positions);
     into.normals.extend(part.normals);
@@ -1707,7 +1707,19 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     };
     // Off the ground, what holds it up is laid even without a surface.
     let holds = structures::any(&structure, &held);
-    if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds {
+    // A painted path over a part, or off the terrain, lays its own ground.
+    let strip = match crate::bare_paths::pieces(world, &path, &line) {
+        Ok(strip) => strip,
+        Err(why) => {
+            return (
+                Vec::new(),
+                Vec::new(),
+                Some(format!("The road of `{name}` can't be made: {why}.")),
+            );
+        }
+    };
+    let bare = !strip.is_empty();
+    if !path.builds() && props.is_none() && path.wear <= 0.0 && !holds && !bare {
         return nothing;
     }
     if line.len() < 2 {
@@ -1725,7 +1737,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             seed.rotate_left(7),
         ));
     }
-    if !path.builds() && props.is_none() && !holds {
+    if !path.builds() && props.is_none() && !holds && !bare {
         // Only its wear (a worn trail).
         let results = wear
             .iter()
@@ -1756,6 +1768,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     let mut trees = Vec::new();
     let made = pieces(&path, &line, closed, &cuts, &meetings, &lights, &mut trees).and_then(
         |mut pieces| {
+            pieces.extend(strip);
             if let Some(props) = &props {
                 let ground = road_props::ground_reader(world);
                 pieces.extend(road_props::pieces(
