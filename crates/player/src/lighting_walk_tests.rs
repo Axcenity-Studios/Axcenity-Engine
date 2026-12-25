@@ -489,3 +489,154 @@ fn a_projects_memory_over_frames() {
         }
     }
 }
+
+/// How open the weather field's cell over `(x, z)` says a point `y` high
+/// is, 0 to 1, as the shader's `weather_cell_open` reads it facing up;
+/// below 0 outside the field or in a wall's cell (`field_cell_open`).
+fn field_open_at(field: &axcenity_render::WeatherField, at: Vec3) -> f32 {
+    let gx = ((at.x - field.origin[0]) / field.cell_size).floor();
+    let gz = ((at.z - field.origin[1]) / field.cell_size).floor();
+    let size = field.size as f32;
+    if gx < 0.0 || gz < 0.0 || gx >= size || gz >= size {
+        return -1.0;
+    }
+    let cell = field.cells[gz as usize * field.size as usize + gx as usize];
+    if (cell[3].max(0.0) / 1_048_576.0).floor() > 14.5 {
+        return -1.0;
+    }
+    if cell[1] < -0.5 {
+        return 0.0;
+    }
+    if cell[1] > 0.5 || cell[0] <= -1.0e8 {
+        return 1.0;
+    }
+    let t = ((at.y - (cell[0] - 0.6)) / 0.5).clamp(0.0, 1.0);
+    let above = t * t * (3.0 - 2.0 * t);
+    let up = ((cell[2].max(0.0) / 2.0).floor() % 16.0) / 15.0;
+    above.max(up * up)
+}
+
+/// Diagnostic (ignored, CPU only): the baked light probes round one point
+/// of a project and what the weather field, filled as in Play, says of
+/// each, to tell why a room inside a street's probe volume still takes
+/// its light (PR 1730's walk into Overgrown Street's HouseFarWest).
+/// `AXCENITY_WALK_PROJECT`, `AXCENITY_WALK_FROM` (the camera),
+/// `AXCENITY_WALK_LOOK` (the point), `AXCENITY_WALK_FIELD_FRAMES`
+/// (default 1200). Prints each volume holding the point and its eight
+/// probes round it: place, light (the constant coefficient), whether it's
+/// left out as inside a solid, and the field's openness there.
+#[test]
+#[ignore = "diagnostic: needs a project (AXCENITY_WALK_PROJECT)"]
+fn which_probes_light_a_point() {
+    let Ok(folder) = std::env::var("AXCENITY_WALK_PROJECT") else {
+        eprintln!("AXCENITY_WALK_PROJECT not set");
+        return;
+    };
+    let from = vec3_from_env("AXCENITY_WALK_FROM");
+    let look = vec3_from_env("AXCENITY_WALK_LOOK");
+    let frames: usize = std::env::var("AXCENITY_WALK_FIELD_FRAMES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1200);
+    let assets = Assets::new(&folder);
+    let mut world = axcenity_project::load(std::path::Path::new(&folder))
+        .unwrap()
+        .world;
+    let mut generators = axcenity_procedural::Generators::default();
+    generators.update(&mut world, &assets);
+    std::mem::forget(generators);
+    let camera = FlyCamera::looking_at(from, look);
+    let mut kept = axcenity_scene::TerrainCache::new();
+    let poses = axcenity_scene::Poses::new();
+    let mut particles = Particles::new();
+    let mut list = None;
+    for frame in 0..=frames {
+        let mut built = axcenity_scene::build_draw_list_posed(
+            &world,
+            &assets,
+            camera.to_render_camera(),
+            &poses,
+            &mut kept,
+        );
+        particles.add_weather(&mut built);
+        particles.update_against(&world, 1.0 / 60.0, &mut |skip, paths| {
+            axcenity_physics::surface_hits(&world, &assets, skip, paths)
+                .into_iter()
+                .map(|hit| {
+                    hit.map(|hit| axcenity_scene::SurfaceHit {
+                        position: hit.position,
+                        normal: hit.normal,
+                        plant: hit.plant,
+                        crown: !hit.can_collide,
+                        part: Some(hit.instance),
+                    })
+                })
+                .collect()
+        });
+        if (frame % 300 == 0 || frame == frames)
+            && let Some(field) = &built.weather_field
+        {
+            println!(
+                "frame {frame}: the field says the point is {:.2} open",
+                field_open_at(field, look)
+            );
+        }
+        list = Some(built);
+    }
+    let list = list.expect("a draw list");
+    let Some(field) = list.weather_field.as_ref() else {
+        println!("no weather field");
+        return;
+    };
+    println!(
+        "{} light probe volumes; the point {look} is {:.2} open by the field",
+        list.light_probe_volumes.len(),
+        field_open_at(field, look)
+    );
+    for (n, volume) in list.light_probe_volumes.iter().enumerate() {
+        let local = volume.rotation.inverse() * (look - volume.center);
+        if local.abs().cmpgt(volume.half_size).any() {
+            continue;
+        }
+        let counts = volume.probes.counts;
+        let size = Vec3::new(counts[0] as f32, counts[1] as f32, counts[2] as f32);
+        println!(
+            "volume {n}: middle {}, half size {}, {:?} probes ({:.1} units apart), blend {}",
+            volume.center,
+            volume.half_size,
+            counts,
+            (volume.half_size * 2.0 / size).max_element(),
+            volume.blend_distance
+        );
+        // The probe grid's coordinates of the point, and the eight round it.
+        let at = (local / (volume.half_size * 2.0) + 0.5) * size - 0.5;
+        let low = at.floor();
+        for corner in 0..8u32 {
+            let step = Vec3::new(
+                (corner & 1) as f32,
+                ((corner >> 1) & 1) as f32,
+                ((corner >> 2) & 1) as f32,
+            );
+            let probe = (low + step).clamp(Vec3::ZERO, size - 1.0);
+            let index = probe.x as u32 + counts[0] * (probe.y as u32 + counts[1] * probe.z as u32);
+            let place = volume.center
+                + volume.rotation * (((probe + 0.5) / size - 0.5) * 2.0 * volume.half_size);
+            let light = volume.probes.probes[index as usize][0];
+            let left_out = volume.probes.invalid.contains(&index);
+            let weight = (1.0 - (at - (low + step)).abs()).clamp(Vec3::ZERO, Vec3::ONE);
+            println!(
+                "  probe {index} at {place:.1}: light {:.3} {:.3} {:.3}, weight {:.2}{}, field {:.2} open",
+                light[0],
+                light[1],
+                light[2],
+                weight.x * weight.y * weight.z,
+                if left_out {
+                    ", left out (in a solid)"
+                } else {
+                    ""
+                },
+                field_open_at(field, place)
+            );
+        }
+    }
+}
