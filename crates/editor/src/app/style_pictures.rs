@@ -10,8 +10,18 @@
 //! on a thread ([`StylePictures`]), one style a frame, so the editor never
 //! waits. The pictures are made again when the building changes while the
 //! menu is open.
+//!
+//! A style draws with the editor's own materials (roof coverings, wall
+//! finishes, the architectural materials), which setting it writes into
+//! the project. The pictures don't write anything: their own
+//! [`PreviewAssets`] read the project's files and hold the editor's
+//! materials the project hasn't got yet in memory, so each picture shows
+//! the style as setting it would. They're lit by a plain white sun under
+//! a neutral sky, whatever the place's own lighting.
 
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -71,6 +81,107 @@ pub(crate) struct StylePictures {
     drawing: Option<(usize, u64)>,
     /// The thread drawing them, once started.
     painter: Option<Painter>,
+    /// What they're drawn with, made once.
+    assets: Option<PreviewAssets>,
+}
+
+/// What the pictures are drawn with: the project's files (its folder, if
+/// there's one), and in memory the editor's own materials a style uses
+/// that the project hasn't got yet.
+pub(crate) struct PreviewAssets {
+    assets: axcenity_assets::Assets,
+    folder: Option<PathBuf>,
+    /// The material files already looked at.
+    seen: HashSet<String>,
+}
+
+impl PreviewAssets {
+    pub(crate) fn new(folder: Option<PathBuf>) -> PreviewAssets {
+        // With no project, a folder that isn't there: nothing is read
+        // from it, and the editor's materials still come from memory.
+        let assets = axcenity_assets::Assets::new(
+            folder
+                .clone()
+                .unwrap_or_else(|| std::env::temp_dir().join("axcenity-style-pictures-none")),
+        );
+        PreviewAssets {
+            assets,
+            folder,
+            seen: HashSet::new(),
+        }
+    }
+
+    /// Gives each material file `world` names that the project hasn't got
+    /// but the editor brings (as a style sets it) from memory.
+    fn bring(&mut self, world: &World) {
+        for id in world.descendants_iter(world.root()) {
+            let Some(instance) = world.get(id) else {
+                continue;
+            };
+            for (_, value) in instance.properties() {
+                let Value::String(path) = value else {
+                    continue;
+                };
+                if !path.ends_with(".material.json") || !self.seen.insert(path.clone()) {
+                    continue;
+                }
+                let on_disk = self
+                    .folder
+                    .as_ref()
+                    .is_some_and(|folder| folder.join(path).exists());
+                if on_disk {
+                    continue;
+                }
+                let Some((material, file)) = built_in_materials::editor_material(path) else {
+                    continue;
+                };
+                for (map, bytes) in [&material.color, &material.normal, &material.rough_ao_metal] {
+                    match axcenity_assets::decode_texture(bytes, map) {
+                        Ok(image) => self.assets.put_texture(map, image),
+                        Err(error) => log::warn!("couldn't read {map}: {error}"),
+                    }
+                }
+                self.assets.put_material_file(path, Some(file));
+            }
+        }
+    }
+
+    /// What the pictures read their files from.
+    #[cfg(test)]
+    pub(crate) fn assets(&self) -> &axcenity_assets::Assets {
+        &self.assets
+    }
+
+    /// `world` (a [`styled_copy`]) made by the generators and drawn from
+    /// `camera` in plain daylight, as a picture shows it.
+    pub(crate) fn picture_list(&mut self, world: &mut World, camera: Camera) -> DrawList {
+        self.bring(world);
+        // Kept until the list is built: the generators' swept pieces
+        // (mouldings, gutters) are theirs.
+        let mut generators = axcenity_procedural::Generators::default();
+        let _ = generators.update(world, &self.assets);
+        self.bring(world);
+        let mut list = axcenity_scene::build_draw_list(world, &self.assets, camera);
+        daylight(&mut list);
+        let _ = self.assets.take_errors();
+        list
+    }
+}
+
+/// Plain daylight: a white sun over the camera's left shoulder, low enough to reach under a porch, and
+/// a neutral sky, no fog, so every style's colours show as they are.
+fn daylight(list: &mut DrawList) {
+    list.time = 0.0;
+    list.fog = Default::default();
+    list.sky.top_color = [0.66, 0.67, 0.69];
+    list.sky.horizon_color = [0.76, 0.76, 0.76];
+    list.sky.ground_color = [0.32, 0.31, 0.29];
+    list.sky.image = None;
+    list.sky.atmosphere = None;
+    list.sky.daylight = 1.0;
+    list.sky.stars = 0.0;
+    list.sun.direction = Vec3::new(-0.5, 0.75, 1.0).normalize();
+    list.sun.color = [1.0, 1.0, 1.0];
 }
 
 /// A thread with one offscreen renderer of its own, which draws each
@@ -123,6 +234,7 @@ impl EditorApp {
                     pictures: Vec::new(),
                     drawing: None,
                     painter: None,
+                    assets: None,
                 }))
             })
             .clone()
@@ -183,11 +295,14 @@ impl EditorApp {
                 .iter()
                 .position(|p| matches!(p, Picture::Waiting))
         {
+            let folder = self.project.as_ref().map(|p| p.folder.clone());
+            if state.assets.as_ref().is_none_or(|a| a.folder != folder) {
+                state.assets = Some(PreviewAssets::new(folder));
+            }
+            let assets = state.assets.as_mut().expect("just made");
             match styled_copy(&self.world, root, &STYLES[index]) {
                 Some((mut world, camera)) => {
-                    let _ =
-                        axcenity_procedural::Generators::default().update(&mut world, &self.assets);
-                    let list = axcenity_scene::build_draw_list(&world, &self.assets, camera);
+                    let list = assets.picture_list(&mut world, camera);
                     if painter.lists.send(list).is_ok() {
                         state.drawing = Some((index, state.key));
                     } else {
@@ -468,7 +583,7 @@ pub(crate) fn styled_copy(
     let radius = (span.length() / 2.0).max(top - ground);
     let fov = 35.0_f32;
     let distance = radius / (fov.to_radians() / 2.0).tan() * 1.05;
-    let direction = Vec3::new(-0.75, 0.42, 1.0).normalize();
+    let direction = Vec3::new(-0.6, 0.3, 1.0).normalize();
     Some((
         copy,
         Camera {
@@ -506,7 +621,8 @@ fn extent(world: &World, root: InstanceId) -> (Vec2, Vec2, f32) {
 }
 
 /// A small house to show the styles on before there are walls: 24 by 16
-/// units, an inside wall, a front door, four windows, a gable roof.
+/// units, an inside wall, a front door under a small porch, four
+/// windows, a gable roof, so a picture shows everything a style changes.
 pub(crate) fn sample_house(world: &mut World) -> InstanceId {
     let workspace = world.workspace();
     let plan = world
@@ -560,15 +676,29 @@ pub(crate) fn sample_house(world: &mut World) -> InstanceId {
             ],
         );
     };
-    // The front is the wall along Y = 16, seen from the camera's side.
-    opening(world, walls[2], "Door", 12.0);
+    // The front is the wall along Y = 16, seen from the camera's side,
+    // running from X = 24 to 0: the door in the left-hand room, nearest
+    // the camera (clear of the inside wall at X = 14), with a window
+    // beside it and one in the other room.
+    opening(world, walls[2], "Door", 19.0);
+    opening(world, walls[2], "Window", 12.0);
     opening(world, walls[2], "Window", 5.0);
-    opening(world, walls[2], "Window", 19.0);
     opening(world, walls[3], "Window", 8.0);
     opening(world, walls[0], "Window", 12.0);
     item(world, ClassName::PlanRoom, vec![("Point", v2(7.0, 8.0))]);
     item(world, ClassName::PlanRoom, vec![("Point", v2(19.0, 8.0))]);
     item(world, ClassName::PlanRoof, vec![]);
+    // A porch over the front door, out from the front wall, its posts
+    // either side of the door as the camera sees it.
+    item(
+        world,
+        ClassName::PlanPorch,
+        vec![
+            ("Start", v2(8.5, 16.0)),
+            ("End", v2(0.5, 16.0)),
+            ("Depth", Value::Number(4.0)),
+        ],
+    );
     plan
 }
 
