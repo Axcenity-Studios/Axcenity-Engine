@@ -787,6 +787,41 @@ fn shed_edges(
     out.extend(super::sweeps::swept("Rake", &fascia, &path, &how, &trim));
 }
 
+/// A gable end's `triangles` (on the walls' middle line over the
+/// outline edge `ends`, `inward` pointing into the building), a wall
+/// thick: its outer half in the wall's outside finish
+/// (`gables::gable_look`), its inner half (`GableInside`) as the wall
+/// looks from the room under it (`gables::gable_inside_look`), so a room
+/// open to its roof doesn't show the brick or siding.
+fn gable_triangles(
+    out: &mut Vec<Block>,
+    plan: &Plan,
+    ends: (Vec2, Vec2),
+    inward: Vec2,
+    triangles: &[[Vec3; 3]],
+) {
+    let thick = plan.settings.wall_thickness;
+    let shift = Vec3::new(inward.x, 0.0, inward.y) * (thick / 4.0);
+    let outside = super::gables::gable_look(plan, ends);
+    let inside = super::gables::gable_inside_look(plan, ends, inward);
+    for corners in triangles {
+        triangle(
+            out,
+            "Gable",
+            corners.map(|p| p - shift),
+            thick / 2.0,
+            &outside,
+        );
+        triangle(
+            out,
+            "GableInside",
+            corners.map(|p| p + shift),
+            thick / 2.0,
+            &inside,
+        );
+    }
+}
+
 /// A triangle of roof `thick` thick, as wedges named `name`, in `out`.
 fn triangle(out: &mut Vec<Block>, name: &'static str, corners: [Vec3; 3], thick: f32, look: &Look) {
     let [a, b, c] = corners;
@@ -884,10 +919,10 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
                     let wall = super::gables::gable_look(plan, (middle_a, middle_b));
+                    let outward = -along.perp() * area.signum();
                     // Where the roof climbs on out over the wall (the high
                     // side), a wedge on the outer half of its top meets
                     // the roof's underside at its outside face.
-                    let outward = -along.perp() * area.signum();
                     let climb = half * rise * outward.dot(d.perp());
                     if climb > 0.005 {
                         let t = (corners[2] - corners[3]).normalize_or_zero();
@@ -911,20 +946,9 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                             look: as_wedge(&wall),
                         });
                     }
-                    triangle(
-                        &mut out,
-                        "Gable",
-                        [corners[0], corners[1], corners[2]],
-                        s.wall_thickness,
-                        &wall,
-                    );
-                    triangle(
-                        &mut out,
-                        "Gable",
-                        [corners[0], corners[2], corners[3]],
-                        s.wall_thickness,
-                        &wall,
-                    );
+                    let ends = (middle_a, middle_b);
+                    let triangles = [[0, 1, 2], [0, 2, 3]].map(|three| three.map(|k| corners[k]));
+                    gable_triangles(&mut out, plan, ends, -outward, &triangles);
                 }
                 shed_edges(&mut out, plan, roof, (&outline, &over, low, top), |p| {
                     height(inwards(p)) + lift_off
@@ -1024,9 +1048,9 @@ fn pitched_parts(
                 * back;
             // Up to the underside of the band over each corner.
             let at = |(p, t): (Vec2, f32)| lift(p + pull, surface(t) - upright(profile.rise_at(t)));
-            let [a, b, c] = corners.map(at);
-            let wall = super::gables::gable_look(plan, (outline[edge], outline[(edge + 1) % n]));
-            triangle(out, "Gable", [a, b, c], s.wall_thickness, &wall);
+            let inward = pull.normalize_or_zero();
+            let ends = (outline[edge], outline[(edge + 1) % n]);
+            gable_triangles(out, plan, ends, inward, &[corners.map(at)]);
             continue;
         }
         let at = |(p, t): (Vec2, f32)| lift(p, surface(t));
