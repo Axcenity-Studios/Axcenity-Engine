@@ -262,9 +262,11 @@ fn branch(
     let t = if terminal {
         1.0
     } else if let Some((tier, _, _, tiers)) = whorl {
-        // A tier's limbs all start at about one height.
-        (start + (end - start) * ((tier as f32 + 0.5 + jitter * 0.15) / tiers as f32))
-            .clamp(0.0, 1.0)
+        // A tier's limbs all start at about one height, the tiers closer
+        // together toward the end as far as `crowding` says.
+        let along = ((tier as f32 + 0.5 + jitter * 0.15) / tiers as f32).clamp(0.0, 1.0);
+        let along = 1.0 - (1.0 - along).powf(1.0 + level.crowding.max(0.0));
+        (start + (end - start) * along).clamp(0.0, 1.0)
     } else {
         (start + (end - start) * ((i as f32 + 0.5 + jitter) / count)).clamp(0.0, 1.0)
     };

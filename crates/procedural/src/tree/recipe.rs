@@ -214,6 +214,10 @@ pub struct BranchLevel {
     /// tier's limbs evenly round it, with bare trunk between; 0 spreads
     /// them one by one.
     pub whorls: u32,
+    /// How much those tiers crowd closer together toward the level's end,
+    /// as a spruce's short top whorls do: 0 evenly spaced, 1 each gap
+    /// shrinking until the last is a fraction of the first.
+    pub crowding: f32,
     /// Limbs growing below this place on their parent (0 to 1) are dead
     /// stubs, snapped off short with nothing growing on them (a conifer's
     /// shaded-out lower limbs).
@@ -240,6 +244,7 @@ impl Default for BranchLevel {
             terminal: false,
             broken: 0.0,
             whorls: 0,
+            crowding: 0.0,
             bare_below: 0.0,
         }
     }
@@ -1892,33 +1897,37 @@ impl TreeRecipe {
                     ..Trunk::default()
                 },
                 levels: vec![
-                    // Boughs in whorls nearly down to the ground, drooping
-                    // a little with their tips turned up, their lengths
-                    // fitted to the reference's outline: a straight cone
-                    // over a narrow spire, widest a fifth of the way up.
+                    // Boughs in whorls of six down to a short bare foot,
+                    // drooping from the trunk with their tips turned up,
+                    // the whorls closer and shorter toward the top so the
+                    // spire is solid; their lengths fitted to the
+                    // reference's outline: a straight cone over a narrow
+                    // spire, widest a fifth of the way up.
                     BranchLevel {
-                        count: 75,
-                        whorls: 15,
-                        bare_below: 0.09,
-                        start: 0.09,
+                        count: 144,
+                        whorls: 24,
+                        crowding: 0.6,
+                        bare_below: 0.12,
+                        start: 0.12,
                         end: 0.98,
                         angle: 80.0,
                         angle_spread: 6.0,
-                        length: 0.27,
+                        length: 0.29,
                         length_along: Curve::new(&[
                             [0.0, 0.8],
                             [0.2, 1.0],
                             [0.45, 0.86],
-                            [0.6, 0.72],
-                            [0.7, 0.58],
-                            [0.8, 0.42],
-                            [0.9, 0.24],
-                            [1.0, 0.1],
+                            [0.6, 0.7],
+                            [0.7, 0.55],
+                            [0.8, 0.36],
+                            [0.9, 0.17],
+                            [1.0, 0.06],
                         ]),
                         radius: 0.3,
-                        gravity: 0.25,
-                        upward: 0.45,
-                        randomness: 0.3,
+                        gravity: 0.4,
+                        upward: 0.55,
+                        // Little, so no bough strays far out of the cone.
+                        randomness: 0.15,
                         ..level.clone()
                     },
                     // The hanging twigs of a Norway spruce's boughs, to each
@@ -1926,12 +1935,13 @@ impl TreeRecipe {
                     // each time, as the Pine's), so each bough is a frond
                     // and the crown reads in tiers with the trunk between.
                     BranchLevel {
-                        count: 18,
+                        count: 12,
                         start: 0.3,
-                        angle: 65.0,
+                        angle: 70.0,
                         roll: 180.0,
                         length: 0.3,
-                        gravity: 0.8,
+                        // Hanging down like a curtain.
+                        gravity: 1.2,
                         upward: 0.0,
                         terminal: true,
                         ..twigs.clone()
@@ -1950,7 +1960,7 @@ impl TreeRecipe {
                 // crown); light that follows the crown a little, so each
                 // tier is lit on top and shaded below.
                 leaves: Leaves {
-                    clusters: 6.0,
+                    clusters: 5.0,
                     per_cluster: 3,
                     size: 1.0,
                     size_jitter: 0.2,
@@ -1961,13 +1971,15 @@ impl TreeRecipe {
                     flat: 0.0,
                     crossed: 0.0,
                     twig_start: 0.0,
-                    limb_start: 0.4,
-                    top_scale: 1.0,
+                    // Close to the trunk too, so no holes to the sky beside
+                    // it; small toward the top, a thin spire.
+                    limb_start: 0.15,
+                    top_scale: 0.6,
                     top_lift: 0.0,
                     soft_normals: 0.2,
-                    pockets: 0.15,
                     pocket_size: 2.0,
-                    color: [0.11, 0.17, 0.06],
+                    // A fresh mid green (the picture's shoot tips lighter).
+                    color: [0.15, 0.24, 0.08],
                     ..LeafLook::named("Needles (any color)").leaves()
                 },
                 // Grown limbs left it a pole with sparse tufts: its

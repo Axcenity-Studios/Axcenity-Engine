@@ -1107,7 +1107,16 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
              conifer's; 0 spreads them one by one.",
             ),
             &mut level.whorls,
-            0..=20,
+            0..=40,
+        );
+        share(
+            ui,
+            tr("Crowding"),
+            tr(
+                "How much the whorls crowd closer together toward the tip, as at a \
+             spruce's top: 0 evenly spaced.",
+            ),
+            &mut level.crowding,
         );
         share(
             ui,

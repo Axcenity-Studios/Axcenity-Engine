@@ -2131,3 +2131,26 @@ fn a_pines_leader_ends_inside_a_tuft() {
         "no tuft at the leader's tip {tip}"
     );
 }
+
+#[test]
+fn crowded_whorls_are_closer_together_toward_the_top() {
+    let recipe = TreeRecipe::preset(Preset::Spruce);
+    assert!(recipe.levels[0].crowding > 0.0);
+    let tree = generate(&recipe, 0);
+    let mut heights: Vec<f32> = tree
+        .skeleton
+        .stems
+        .iter()
+        .filter(|s| s.level == 1)
+        .map(|s| s.parent.expect("a bough grows on the trunk").1)
+        .collect();
+    heights.sort_by(f32::total_cmp);
+    // One height per tier (a tier's boughs start within a little of it).
+    heights.dedup_by(|a, b| (*a - *b).abs() < 0.008);
+    let gaps: Vec<f32> = heights.windows(2).map(|w| w[1] - w[0]).collect();
+    let (low, high) = (
+        gaps[..3].iter().sum::<f32>(),
+        gaps[gaps.len() - 3..].iter().sum::<f32>(),
+    );
+    assert!(high < low * 0.7, "top gaps {high} against bottom {low}");
+}

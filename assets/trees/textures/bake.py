@@ -674,7 +674,8 @@ def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every,
 
 def spruce_spray(canvas: Canvas, rng, target):
     """A spruce or fir spray: a flat, branching twig densely set with short
-    needles to both sides, pointing a little forward."""
+    needles to both sides, pointing a little forward, the last fifth of
+    each shoot this year's growth, a lighter, fresher green."""
     w, h = canvas.w, canvas.h
     base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
     stem = curve(base, rotate(np.array([0, -1.0]), rng.normal(0, 0.1)), h * 0.9, rng.normal(0, 0.25), 24, rng)
@@ -709,16 +710,17 @@ def spruce_spray(canvas: Canvas, rng, target):
                 ang = side * math.radians(rng.uniform(30, 80))
                 nd = rotate(d, ang)
                 length = h * 0.05 * scale * rng.uniform(0.6, 1.25) * (1.0 - 0.3 * t)
-                items.append((rng.uniform(), p, nd, length))
+                items.append((rng.uniform(), p, nd, length, t))
             if rng.uniform() < 0.5:
                 # One seen end on, pointing up out of the spray: short.
                 nd = rotate(d, rng.normal(0, 0.6))
-                items.append((rng.uniform() + 1.0, p, nd, h * 0.015))
+                items.append((rng.uniform() + 1.0, p, nd, h * 0.015, t))
         items.sort(key=lambda x: x[0])
-        for depth, p, nd, length in items:
+        for depth, p, nd, length, t in items:
             v = rng.uniform(0.7, 1.15) * (0.8 + 0.2 * min(depth, 1.0))
-            needle(canvas, p, nd, length, rng.uniform(2.6, 3.4) * SUPER, green * v,
-                   green * v * np.array([1.2, 1.3, 1.15]), rng)
+            young = 1.0 + np.clip((t - 0.75) / 0.2, 0.0, 1.0) * np.array([0.7, 0.75, 0.3], np.float32)
+            needle(canvas, p, nd, length, rng.uniform(2.6, 3.4) * SUPER, green * v * young,
+                   green * v * young * np.array([1.2, 1.3, 1.15]), rng)
 
 
 def fit(canvas: Canvas, cw: int, ch: int) -> Canvas:
