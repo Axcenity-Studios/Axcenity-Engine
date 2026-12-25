@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Added a material for roads to this project.": "Diesem Projekt wurde ein Material für Straßen hinzugefügt.",
+    "Added a roof covering to this project.": "Diesem Projekt wurde eine Dacheindeckung hinzugefügt.",
+    "Added a wall finish to this project.": "Diesem Projekt wurde eine Wandoberfläche hinzugefügt.",
+    "Added {count} materials for roads to this project.": "Diesem Projekt wurden {count} Materialien für Straßen hinzugefügt.",
+    "Added {count} roof coverings to this project.": "Diesem Projekt wurden {count} Dacheindeckungen hinzugefügt.",
+    "Added {count} wall finishes to this project.": "Diesem Projekt wurden {count} Wandoberflächen hinzugefügt.",
+    "The material {file} couldn't be added to the project: {error}.": "Das Material {file} konnte dem Projekt nicht hinzugefügt werden: {error}."
+  },
+  "es": {
+    "Added a material for roads to this project.": "Se añadió un material para carreteras a este proyecto.",
+    "Added a roof covering to this project.": "Se añadió un revestimiento de tejado a este proyecto.",
+    "Added a wall finish to this project.": "Se añadió un acabado de pared a este proyecto.",
+    "Added {count} materials for roads to this project.": "Se añadieron {count} materiales para carreteras a este proyecto.",
+    "Added {count} roof coverings to this project.": "Se añadieron {count} revestimientos de tejado a este proyecto.",
+    "Added {count} wall finishes to this project.": "Se añadieron {count} acabados de pared a este proyecto.",
+    "The material {file} couldn't be added to the project: {error}.": "No se pudo añadir el material {file} al proyecto: {error}."
+  },
+  "fr": {
+    "Added a material for roads to this project.": "Un matériau pour les routes a été ajouté à ce projet.",
+    "Added a roof covering to this project.": "Une couverture de toit a été ajoutée à ce projet.",
+    "Added a wall finish to this project.": "Une finition murale a été ajoutée à ce projet.",
+    "Added {count} materials for roads to this project.": "{count} matériaux pour les routes ont été ajoutés à ce projet.",
+    "Added {count} roof coverings to this project.": "{count} couvertures de toit ont été ajoutées à ce projet.",
+    "Added {count} wall finishes to this project.": "{count} finitions murales ont été ajoutées à ce projet.",
+    "The material {file} couldn't be added to the project: {error}.": "Le matériau {file} n'a pas pu être ajouté au projet : {error}."
+  },
+  "it": {
+    "Added a material for roads to this project.": "Aggiunto a questo progetto un materiale per le strade.",
+    "Added a roof covering to this project.": "Aggiunta a questo progetto una copertura del tetto.",
+    "Added a wall finish to this project.": "Aggiunta a questo progetto una finitura per pareti.",
+    "Added {count} materials for roads to this project.": "Aggiunti a questo progetto {count} materiali per le strade.",
+    "Added {count} roof coverings to this project.": "Aggiunte a questo progetto {count} coperture del tetto.",
+    "Added {count} wall finishes to this project.": "Aggiunte a questo progetto {count} finiture per pareti.",
+    "The material {file} couldn't be added to the project: {error}.": "Impossibile aggiungere il materiale {file} al progetto: {error}."
+  },
+  "ja": {
+    "Added a material for roads to this project.": "このプロジェクトに道路用のマテリアルを追加しました。",
+    "Added a roof covering to this project.": "このプロジェクトに屋根材を追加しました。",
+    "Added a wall finish to this project.": "このプロジェクトに壁の仕上げを追加しました。",
+    "Added {count} materials for roads to this project.": "このプロジェクトに道路用のマテリアルを {count} 個追加しました。",
+    "Added {count} roof coverings to this project.": "このプロジェクトに屋根材を {count} 個追加しました。",
+    "Added {count} wall finishes to this project.": "このプロジェクトに壁の仕上げを {count} 個追加しました。",
+    "The material {file} couldn't be added to the project: {error}.": "マテリアル {file} をプロジェクトに追加できませんでした: {error}。"
+  },
+  "ko": {
+    "Added a material for roads to this project.": "이 프로젝트에 도로용 머티리얼을 추가했습니다.",
+    "Added a roof covering to this project.": "이 프로젝트에 지붕 마감재를 추가했습니다.",
+    "Added a wall finish to this project.": "이 프로젝트에 벽 마감재를 추가했습니다.",
+    "Added {count} materials for roads to this project.": "이 프로젝트에 도로용 머티리얼 {count}개를 추가했습니다.",
+    "Added {count} roof coverings to this project.": "이 프로젝트에 지붕 마감재 {count}개를 추가했습니다.",
+    "Added {count} wall finishes to this project.": "이 프로젝트에 벽 마감재 {count}개를 추가했습니다.",
+    "The material {file} couldn't be added to the project: {error}.": "머티리얼 {file}을(를) 프로젝트에 추가할 수 없습니다: {error}."
+  },
+  "pl": {
+    "Added a material for roads to this project.": "Dodano do projektu materiał dla dróg.",
+    "Added a roof covering to this project.": "Dodano do projektu pokrycie dachu.",
+    "Added a wall finish to this project.": "Dodano do projektu wykończenie ściany.",
+    "Added {count} materials for roads to this project.": "Dodano do projektu materiały dla dróg: {count}.",
+    "Added {count} roof coverings to this project.": "Dodano do projektu pokrycia dachu: {count}.",
+    "Added {count} wall finishes to this project.": "Dodano do projektu wykończenia ścian: {count}.",
+    "The material {file} couldn't be added to the project: {error}.": "Nie udało się dodać materiału {file} do projektu: {error}."
+  },
+  "pt-BR": {
+    "Added a material for roads to this project.": "Um material para estradas foi adicionado a este projeto.",
+    "Added a roof covering to this project.": "Uma cobertura de telhado foi adicionada a este projeto.",
+    "Added a wall finish to this project.": "Um acabamento de parede foi adicionado a este projeto.",
+    "Added {count} materials for roads to this project.": "{count} materiais para estradas foram adicionados a este projeto.",
+    "Added {count} roof coverings to this project.": "{count} coberturas de telhado foram adicionadas a este projeto.",
+    "Added {count} wall finishes to this project.": "{count} acabamentos de parede foram adicionados a este projeto.",
+    "The material {file} couldn't be added to the project: {error}.": "Não foi possível adicionar o material {file} ao projeto: {error}."
+  },
+  "ru": {
+    "Added a material for roads to this project.": "В проект добавлен материал для дорог.",
+    "Added a roof covering to this project.": "В проект добавлено покрытие крыши.",
+    "Added a wall finish to this project.": "В проект добавлена отделка стен.",
+    "Added {count} materials for roads to this project.": "В проект добавлено материалов для дорог: {count}.",
+    "Added {count} roof coverings to this project.": "В проект добавлено покрытий крыши: {count}.",
+    "Added {count} wall finishes to this project.": "В проект добавлено отделок стен: {count}.",
+    "The material {file} couldn't be added to the project: {error}.": "Не удалось добавить материал {file} в проект: {error}."
+  },
+  "tr": {
+    "Added a material for roads to this project.": "Bu projeye yollar için bir malzeme eklendi.",
+    "Added a roof covering to this project.": "Bu projeye bir çatı kaplaması eklendi.",
+    "Added a wall finish to this project.": "Bu projeye bir duvar kaplaması eklendi.",
+    "Added {count} materials for roads to this project.": "Bu projeye yollar için {count} malzeme eklendi.",
+    "Added {count} roof coverings to this project.": "Bu projeye {count} çatı kaplaması eklendi.",
+    "Added {count} wall finishes to this project.": "Bu projeye {count} duvar kaplaması eklendi.",
+    "The material {file} couldn't be added to the project: {error}.": "{file} malzemesi projeye eklenemedi: {error}."
+  },
+  "zh-Hans": {
+    "Added a material for roads to this project.": "已向此项目添加一种道路材质。",
+    "Added a roof covering to this project.": "已向此项目添加一种屋面材料。",
+    "Added a wall finish to this project.": "已向此项目添加一种墙面饰面。",
+    "Added {count} materials for roads to this project.": "已向此项目添加 {count} 种道路材质。",
+    "Added {count} roof coverings to this project.": "已向此项目添加 {count} 种屋面材料。",
+    "Added {count} wall finishes to this project.": "已向此项目添加 {count} 种墙面饰面。",
+    "The material {file} couldn't be added to the project: {error}.": "无法将材质 {file} 添加到项目：{error}。"
+  }
+}

@@ -130,6 +130,10 @@ pub const ZONOS_VOICES: &[Preset] = &[
 pub const DEFAULT_DESCRIPTION: &str =
     "A woman in her early thirties with a warm, clear, natural American voice";
 
+/// [`DEFAULT_DESCRIPTION`] for a man's body.
+pub const DEFAULT_MAN_DESCRIPTION: &str =
+    "A man in his early thirties with a warm, clear, natural American voice";
+
 /// Which voice says a line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceChoice {

@@ -423,6 +423,14 @@ pub enum ClassName {
     /// button bound to its input map `Action`, and holding that for
     /// `HoldDuration` seconds fires `Triggered`.
     ProximityPrompt,
+    /// How InteractPrompts look on screen: a template a game maker adjusts
+    /// in the Properties panel instead of writing CSS. The first one in the
+    /// game styles every prompt that doesn't name its own (`PromptStyle`
+    /// on the prompt), floor plan doors' and windows' prompts included:
+    /// its `Size`, where it shows (`Placement`, `Offset`), whether it has a
+    /// background and the object's name, and its colours. A project's CSS
+    /// still wins over it.
+    PromptStyle,
     /// Makes the part it's parented to clickable (Phase 44): `MouseClick`
     /// and `RightMouseClick` fire when the mouse clicks it from within
     /// `MaxActivationDistance`, and the cursor turns to `CursorIcon` over it.
@@ -867,6 +875,7 @@ impl ClassName {
         ClassName::Fracture,
         ClassName::Health,
         ClassName::ProximityPrompt,
+        ClassName::PromptStyle,
         ClassName::ClickDetector,
         ClassName::Mechanism,
         ClassName::Tool,
@@ -1069,6 +1078,7 @@ impl ClassName {
             ClassName::Fracture => "Fracture",
             ClassName::Health => "Health",
             ClassName::ProximityPrompt => "InteractPrompt",
+            ClassName::PromptStyle => "PromptStyle",
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
             ClassName::Tool => "Tool",
@@ -3638,6 +3648,11 @@ impl ClassName {
                 // 0 to 1: its colour and roughness drift in large patches,
                 // so a field isn't one flat tone.
                 ("MacroVariation", Value::Number(0.3)),
+                // Units above the nearest water the ground stays damp: darker,
+                // then glossy wet mud at the waterline. 0 keeps it dry.
+                ("ShoreWetness", Value::Number(0.0)),
+                // Tints it under water (algae, silt); white leaves it as it is.
+                ("SubmergedColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
                 // Units its HeightMap's darkest sits below its lightest, seen
@@ -3955,6 +3970,8 @@ impl ClassName {
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
+                // Percent its surface falls from the crown to each edge.
+                ("Camber", Value::Number(2.0)),
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
@@ -4207,10 +4224,11 @@ impl ClassName {
                 // How a door opens: swinging on hinges, sliding along its
                 // wall or rolling up into its head.
                 ("Operation", enum_item("PlanDoorOperation", "Hinged")),
-                // Whether a door is open: in Play it swings, slides or
-                // rolls there, on every device.
+                // Whether a door (or a window that opens) is open: in Play
+                // it swings, slides or rolls there, on every device.
                 ("IsOpen", Value::Bool(false)),
-                // Degrees a hinged door's leaves swing to when IsOpen.
+                // Degrees a hinged door's leaves swing to when IsOpen; a
+                // casement window's sashes up to 90, an awning's up to 45.
                 ("SwingAngle", Value::Number(90.0)),
                 // A locked door's prompt says so and won't open it; scripts
                 // can still set IsOpen. (`Locked` is the editor's lock.)
@@ -4218,7 +4236,8 @@ impl ClassName {
                 // A player holding an item or Tool of this name unlocks a
                 // locked door with its prompt. "" for none.
                 ("KeyItem", Value::String(String::new())),
-                // Players open and close a door with a prompt in Play.
+                // Players open and close a door, or a window that opens,
+                // with a prompt in Play.
                 ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
                 // which side a window's ledge is on.
@@ -4354,8 +4373,9 @@ impl ClassName {
                 ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
-                // The most units between balusters.
-                ("Spacing", Value::Number(0.5)),
+                // The most units between balusters' middles: 0.39 leaves
+                // gaps under 100 mm, as building codes ask of a guard.
+                ("Spacing", Value::Number(0.39)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -4559,6 +4579,11 @@ impl ClassName {
                     "GutterLayout",
                     enum_item("PlanRoofGutterLayout", "Automatic"),
                 ),
+                // Drawn roofs: the outline it covers, drawn by hand (plan
+                // points `x z`, split by commas, along the walls' middles
+                // where it stands on walls; its eaves reach past it by the
+                // Overhang). "" covers the walls' outline, or its rooms'.
+                ("Outline", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -5223,6 +5248,39 @@ impl ClassName {
                 // A `.dialogue.json` file it starts when triggered, with no
                 // script (Phase 77). Empty: none.
                 ("Dialogue", Value::String(String::new())),
+                // The PromptStyle it's drawn with. None: the game's first.
+                ("PromptStyle", Value::Instance(None)),
+            ],
+            ClassName::PromptStyle => vec![
+                // How big the whole prompt is: 1 is the standard size.
+                ("Size", Value::Number(1.0)),
+                // Where it shows: over its part (OnObject), just under the
+                // middle of the screen (BelowCenter), or near the bottom
+                // (Bottom).
+                ("Placement", enum_item("PromptPlacement", "OnObject")),
+                // Pixels it's moved from there, right and down.
+                ("Offset", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A rounded box behind its key and text.
+                ("ShowBackground", Value::Bool(true)),
+                (
+                    "BackgroundColor",
+                    Value::Color3(Color3::new(0.06, 0.06, 0.07)),
+                ),
+                ("BackgroundTransparency", Value::Number(0.1)),
+                // Pixels round its box's corners, at Size 1.
+                ("CornerRadius", Value::Number(8.0)),
+                // Its ObjectText after its ActionText ("Open · Door"), or
+                // the ActionText alone.
+                ("ShowObjectText", Value::Bool(true)),
+                ("TextColor", Value::Color3(Color3::new(0.925, 0.925, 0.937))),
+                // The round key cap, its letter, and the ring that fills
+                // as the key is held.
+                ("KeyColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                (
+                    "KeyTextColor",
+                    Value::Color3(Color3::new(0.067, 0.067, 0.078)),
+                ),
+                ("RingColor", Value::Color3(Color3::new(0.54, 0.635, 1.0))),
             ],
             ClassName::ClickDetector => vec![
                 // Units from the player character (or the camera, with no
@@ -5801,6 +5859,7 @@ impl ClassName {
             | ClassName::LowPassSoundEffect
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
+            | ClassName::PromptStyle
             | ClassName::GearConstraint
             | ClassName::Rope
             | ClassName::Cloth
@@ -6249,7 +6308,7 @@ fn collision_fidelity(item: &str) -> Value {
 /// are found by (Phase 38).
 /// How water looks: a Terrain's flood and painted water, and a WaterVolume
 /// (`docs/rendering/water.md`).
-fn water_look_properties() -> [(&'static str, Value); 10] {
+fn water_look_properties() -> [(&'static str, Value); 14] {
     [
         ("WaterColor", Value::Color3(Color3::new(0.02, 0.16, 0.22))),
         ("WaterClarity", Value::Number(4.0)),
@@ -6263,6 +6322,19 @@ fn water_look_properties() -> [(&'static str, Value); 10] {
         ("SwellHeight", Value::Number(0.0)),
         ("SwellLength", Value::Number(160.0)),
         ("SwellDirection", Value::Number(0.0)),
+        // Silt, clay or algae held in the water (0 to 1): it clouds sooner
+        // and takes that colour. None by default, as before.
+        ("WaterTurbidity", Value::Number(0.0)),
+        (
+            "TurbidityColor",
+            Value::Color3(Color3::new(0.42, 0.36, 0.26)),
+        ),
+        // 0 to 1: how much what's seen through it takes the water's colour
+        // as it gets deeper (amber through tannin, cyan through the sea).
+        ("DepthTint", Value::Number(0.0)),
+        // 0 to 1: small rings now and then on calm water (insects,
+        // bubbles, drips).
+        ("Disturbance", Value::Number(0.0)),
     ]
 }
 

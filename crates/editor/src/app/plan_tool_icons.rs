@@ -63,6 +63,7 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
         }
         PlanTool::Opening => draw_openings(painter, rect),
         PlanTool::Stairs => draw_stairs(painter, rect, accent, StairShape::Straight, false),
+        PlanTool::Roof => draw_drawn_roof(painter, rect, accent),
         tool => {
             let mut scene = house_view();
             match tool {
@@ -79,6 +80,32 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
             scene.paint(painter, rect);
         }
     }
+}
+
+/// A hip roof over the dashed outline it was drawn on, in the accent.
+fn draw_drawn_roof(painter: &Painter, rect: Rect, accent: Color32) {
+    let outline = Rect::from_min_max(
+        pos2(rect.min.x + 1.0, rect.center().y + 2.0),
+        pos2(rect.max.x - 1.0, rect.max.y - 1.0),
+    );
+    let corners = [
+        outline.left_top(),
+        outline.right_top(),
+        outline.right_bottom(),
+        outline.left_bottom(),
+        outline.left_top(),
+    ];
+    painter.extend(Shape::dashed_line(
+        &corners,
+        Stroke::new(1.2, accent),
+        2.5,
+        1.5,
+    ));
+    super::option_pictures::draw_roof(
+        painter,
+        rect.shrink2(vec2(4.0, 3.0)).translate(vec2(0.0, -2.0)),
+        RoofShape::Hip,
+    );
 }
 
 /// Seen as the roof pictures are: from the front right, lit from the

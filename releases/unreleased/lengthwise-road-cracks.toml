@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Roads crack along their wheel paths, joints and edges"
+details = "A worn asphalt road now cracks the way real ones do: long cracks run along it in broken runs that overlap and step to one side, down the outer wheel paths, along the joint between the lanes of a two-way road and in from both edges, with fatigue (alligator) cracking in the wheel paths of a road worn hard by heavy traffic. There is a new Lengthwise cracks wear decal for them in Insert, and roads scatter fewer of the random wandering cracks."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

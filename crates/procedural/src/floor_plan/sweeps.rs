@@ -81,6 +81,16 @@ pub(super) fn swept(
     };
     let points: Vec<DVec3> = path.iter().map(|p| p.as_dvec3()).collect();
     let mut body = profile::sweep(outline, &points, how).ok()?;
+    // A material file's grain runs up its maps; the sweep lays its maps
+    // across the profile, so turn them to run along the path, along the
+    // moulding or rail (a turn, not a flip, so the normal map stays
+    // right-handed). Only here: a finish's relief, a roof's covering, a
+    // column or a shaped opening lays its maps as the skin's already.
+    if variant.is_some() {
+        for uv in &mut body.uvs {
+            *uv = [uv[1], -uv[0]];
+        }
+    }
     // Round its box's centre, as a MeshPart's model is.
     let (low, high) = body.positions.iter().fold(
         (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),

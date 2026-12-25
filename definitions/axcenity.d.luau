@@ -1800,6 +1800,18 @@ declare extern type EnumProximityPromptExclusivityItems with
 	function GetEnumItems(self): { EnumProximityPromptExclusivity }
 end
 
+--- One choice of `Enum.PromptPlacement`.
+declare extern type EnumPromptPlacement extends EnumItem with
+end
+
+--- The choices of `Enum.PromptPlacement`.
+declare extern type EnumPromptPlacementItems with
+	OnObject: EnumPromptPlacement
+	BelowCenter: EnumPromptPlacement
+	Bottom: EnumPromptPlacement
+	function GetEnumItems(self): { EnumPromptPlacement }
+end
+
 --- One choice of `Enum.HumanoidStateType`.
 declare extern type EnumHumanoidStateType extends EnumItem with
 end
@@ -2428,6 +2440,7 @@ declare extern type EnumLibrary with
 	FractureDamageMode: EnumFractureDamageModeItems
 	CollisionFidelity: EnumCollisionFidelityItems
 	ProximityPromptExclusivity: EnumProximityPromptExclusivityItems
+	PromptPlacement: EnumPromptPlacementItems
 	HumanoidStateType: EnumHumanoidStateTypeItems
 	ReverbType: EnumReverbTypeItems
 	RollOffMode: EnumRollOffModeItems
@@ -7484,6 +7497,8 @@ declare extern type InteractPrompt extends Instance with
 	Exclusivity: EnumProximityPromptExclusivity | "OnePerButton" | "OneGlobally" | "AlwaysShow"
 	--- A dialogue file (`assets/dialogue/Farmer.dialogue.json`) it starts when triggered, with no script, said by the Model it's in. Empty starts none.
 	Dialogue: string
+	--- The PromptStyle it's drawn with. None (the default) uses the first PromptStyle in the game, or the standard look when there's none.
+	PromptStyle: Instance?
 	--- Fires with the Player when the action is pressed on a showing prompt (HoldDuration 0) or held for HoldDuration. Once per press: hold on and it doesn't fire again.
 	Triggered: Signal
 	--- Fires with the Player when the action that triggered it is let go, or the prompt hides.
@@ -7497,6 +7512,39 @@ declare extern type InteractPrompt extends Instance with
 	--- Fires with the Player when a hold ends: let go early, the prompt hid, or HoldDuration was reached (just before Triggered).
 	PromptButtonHoldEnded: Signal
 	[string]: any
+end
+
+--- How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it.
+declare extern type PromptStyle extends Instance with
+	--- How big the whole prompt is, its text, key and box together: 1 is the standard size, 0.5 half and 2 twice (from 0.25 to 4). Players' text size setting scales it too.
+	Size: number
+	--- `Enum.PromptPlacement`: OnObject (the default) shows each prompt over its part; BelowCenter shows it just under the middle of the screen, where the crosshair is; Bottom near the bottom of the screen. Prompts placed on the screen stack when more than one shows.
+	Placement: EnumPromptPlacement | "OnObject" | "BelowCenter" | "Bottom"
+	--- Pixels the prompt is moved from where Placement puts it: X to the right, Y down (scaled by Size). Move it off a door's middle so it doesn't cover the view.
+	Offset: Vector2
+	--- If true (the default), a rounded box is drawn behind the key and text. Off shows the key and text on their own.
+	ShowBackground: boolean
+	--- The colour of the box behind the prompt.
+	BackgroundColor: Color
+	--- How see-through the box is: 0 solid, 1 invisible.
+	BackgroundTransparency: number
+	--- Pixels the box's corners are rounded by, at Size 1.
+	CornerRadius: number
+	--- If true (the default), the prompt says its ObjectText after its ActionText ("Open · Door"); off, only the ActionText ("Open").
+	ShowObjectText: boolean
+	--- The colour of the prompt's text.
+	TextColor: Color
+	--- The colour of the round cap the key or button is shown in.
+	KeyColor: Color
+	--- The colour of the key's letter on its cap.
+	KeyTextColor: Color
+	--- The colour of the ring round the key that fills while it's held (for a prompt with a HoldDuration).
+	RingColor: Color
+	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
 --- Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count.
@@ -8770,6 +8818,8 @@ declare extern type TerrainPath extends Instance with
 	TireWear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
+	--- Percent the road's surface falls from its crown (its middle, or each side of a median) down to each edge, so rain runs off, 0 to 8. Its edges stay where they are, so curbs, sidewalks and the ground beside it don't move. Where it comes into a bigger road it flattens over its last 10 units to meet that road's edge. A boardwalk has none. 2 by default.
+	Camber: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
 	FollowGround: boolean
 	--- Utility poles beside the road, strung with their lines: `Enum.TerrainPathUtilityPoles.None` (the default), `Wood` (12 m creosoted wooden poles with a timber crossarm and porcelain insulators) or `Concrete` (11 m spun concrete poles with a steel crossarm and polymer insulators). Each pole carries three primary lines, a neutral, three secondaries on a rack and two phone or cable lines, each sagging between poles; about one pole in four carries a transformer, and the poles at the ends of a row and where it turns are guyed to the ground.
@@ -9084,15 +9134,15 @@ declare extern type PlanOpening extends Instance with
 	Open: number
 	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
 	Operation: any
-	--- Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.
+	--- Whether a door, or a window that opens (any WindowType but Fixed), is open. In Play it moves there over about a second on every device; set it from a server Script to open or close it for everyone. Players' prompts toggle it unless it IsLocked.
 	IsOpen: boolean
-	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).
+	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default). A casement window's sashes swing out this far (up to 90), an awning window's up to 45.
 	SwingAngle: number
 	--- A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.
 	IsLocked: boolean
 	--- The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. "" for none.
 	KeyItem: string
-	--- Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.
+	--- Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.
 	Interactive: boolean
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
@@ -9104,7 +9154,7 @@ declare extern type PlanOpening extends Instance with
 	DeadboltModel: string
 	--- A model file in the project stretched across the foot of each leaf's outside face, 0.12 units in from its edges and 0.03 above its foot, as tall as the model (at most a quarter of the leaf). Its `Kickplate` object is used if it has one. Empty (the default) for none.
 	KickplateModel: string
-	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.
 	WindowType: any
 	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
 	Glass: any
@@ -9279,6 +9329,8 @@ declare extern type PlanRoof extends Instance with
 	BellyBand: boolean
 	--- How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.
 	GutterLayout: any
+	--- A roof drawn by hand (the floor plan panel's Draw Roof tool): the outline it covers, as plan points `x z` split by commas ("0 0, 30 0, 30 20, 0 20"), along the walls' middles where it stands on walls; its eaves reach past it by its Overhang. It needn't follow rooms or walls: it can cover part of a house, reach past it or stand on posts, at the height of the lowest wall under its edges (or its own Base). Empty (the default) covers the outside of the plan's walls, or the rooms whose Roof names it. An outline with fewer than three corners, more than 64 or crossing itself is left empty.
+	Outline: string
 	[string]: any
 end
 
@@ -9294,7 +9346,7 @@ declare extern type PlanRailing extends Instance with
 	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
-	--- The most units between balusters (0.5).
+	--- The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.
 	Spacing: number
 	--- What it's made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
@@ -10053,6 +10105,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Fracture") -> Fracture)
 		& ((className: "Health") -> Health)
 		& ((className: "InteractPrompt") -> InteractPrompt)
+		& ((className: "PromptStyle") -> PromptStyle)
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Tool") -> Tool)
