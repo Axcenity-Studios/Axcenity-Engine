@@ -500,9 +500,16 @@ pub(crate) struct RoadDrawSettings {
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
-    /// What holds the next road up, and how far above the ground it is
-    /// off it (below, for a tunnel).
+    /// What holds the next road up: `Automatic` (picked from each
+    /// point's height, raised by `raise`) or `Ground`. Scripts and tests
+    /// may pick the others, held `height` above the ground (below, for a
+    /// tunnel) all along.
     pub elevation: Elevation,
+    /// Automatic: units the next point is raised over what's under it
+    /// (lowered, below 0), by Page Up and Page Down while drawing.
+    pub raise: f64,
+    /// Units a press of Page Up or Page Down raises it (five with Shift).
+    pub raise_step: f64,
     pub height: f64,
     /// Whether a road off the ground ramps down to it at its ends.
     pub ramps: bool,
@@ -523,7 +530,9 @@ impl Default for RoadDrawSettings {
             keep_options: true,
             snaps: RoadSnaps::default(),
             block: 120.0,
-            elevation: Elevation::Ground,
+            elevation: Elevation::Automatic,
+            raise: 0.0,
+            raise_step: RAISE_STEP,
             height: 20.0,
             ramps: true,
             bridge: BridgeKind::Girder,
@@ -534,13 +543,34 @@ impl Default for RoadDrawSettings {
     }
 }
 
+/// Units a press of Page Up or Page Down raises the next point at first:
+/// 1 m.
+pub(crate) const RAISE_STEP: f64 = 1.0 / axcenity_core::units::METRES_PER_UNIT as f64;
+/// The most units the next point may be raised or lowered by the keys.
+pub(crate) const RAISE_MOST: f64 = 500.0;
+
 impl RoadDrawSettings {
+    /// Raises the next point `steps` presses of Page Up (lowers it, below
+    /// 0), on whole steps: only with an Automatic height.
+    pub fn raise_by(&mut self, steps: f64) {
+        if self.elevation != Elevation::Automatic {
+            return;
+        }
+        let step = self.raise_step.max(0.01);
+        let raised = ((self.raise / step).round() + steps) * step;
+        self.raise = raised.clamp(-RAISE_MOST, RAISE_MOST);
+        if self.raise.abs() < step * 0.01 {
+            self.raise = 0.0;
+        }
+    }
+
     /// Units the next road's points are raised (lowered, for a tunnel),
     /// and over how far along it ramps from the ground at each end, for a
     /// road of `kind`: as steep as that kind may climb. `None` on the
     /// ground.
     pub fn lift(&self, kind: PathPreset) -> Option<(f32, Option<f32>)> {
-        if self.elevation == Elevation::Ground || self.height <= 0.0 {
+        if matches!(self.elevation, Elevation::Ground | Elevation::Automatic) || self.height <= 0.0
+        {
             return None;
         }
         let height = self.height as f32;
@@ -574,8 +604,17 @@ impl RoadDrawSettings {
                 ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
             ],
             Elevation::Tunnel => vec![("Tunnel", item("TerrainPathTunnel", self.tunnel.name()))],
+            // Any of them, as its points' heights make them.
+            Elevation::Automatic => vec![
+                ("Bridge", item("TerrainPathBridge", self.bridge.name())),
+                ("Tunnel", item("TerrainPathTunnel", self.tunnel.name())),
+                ("EmbankmentSides", item("TerrainPathEmbankment", sides)),
+            ],
         };
-        let raised = matches!(self.elevation, Elevation::Embankment | Elevation::Bridge);
+        let raised = matches!(
+            self.elevation,
+            Elevation::Embankment | Elevation::Bridge | Elevation::Automatic
+        );
         if raised && self.sides == EmbankmentSides::Riprap {
             out.push(("RiprapDensity", Value::Number(self.riprap_density)));
         }
@@ -686,6 +725,7 @@ impl RoadDrawSettings {
             block: self.block as f32,
             roads: &lines.roads,
             lay_as_you_go: self.lay_as_you_go,
+            raise: (self.elevation == Elevation::Automatic).then_some(self.raise as f32),
         }
     }
 }
@@ -915,8 +955,11 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         });
 }
 
-/// What holds the next road up: the ground, raised earth, a bridge or a
-/// tunnel, how high (or deep) and whether it ramps down at its ends.
+/// What holds the next road up: Automatic (each point's height picks the
+/// ground, raised earth, a bridge, a cutting or a tunnel, raised by Page
+/// Up and Page Down while drawing) or always on the ground; with
+/// Automatic, how high the next point is, the step a key press moves it
+/// and what its bridges, tunnels and raised earth's sides are.
 fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
     ui.add_space(4.0);
     ui.label(tr("Height")).on_hover_text(scripted(
@@ -926,51 +969,51 @@ fn height_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
         ),
         "SplinePoint.Elevation",
     ));
-    let kinds = [
-        (Elevation::Ground, tr("Ground")),
-        (Elevation::Embankment, tr("Raised")),
-        (Elevation::Bridge, tr("Bridge")),
-        (Elevation::Tunnel, tr("Tunnel")),
-    ];
-    let tips = [
-        tr("On the ground, following it with Follow the ground."),
-        tr(
-            "On raised earth: Apply fills the ground up to it, with sloped sides (Embankment in \
-             scripts).",
+    let choices = [
+        (
+            Elevation::Automatic,
+            tr("Automatic"),
+            tr(
+                "Page Up and Page Down raise and lower the next point while you draw. Each \
+                 stretch is picked from its height: on the ground, on raised earth, a bridge \
+                 where it's high enough over a dip or a road, a cutting, or a tunnel where it's \
+                 deep enough.",
+            ),
         ),
-        tr("Over the ground, which Apply leaves alone under it. Roads under it don't join it."),
-        tr("Under the ground, which Apply leaves alone over it. Roads over it don't join it."),
+        (
+            Elevation::Ground,
+            tr("On the ground"),
+            tr("Always on the ground, following it with Follow the ground."),
+        ),
     ];
-    // In even rows, as the four don't fit across a narrow panel.
-    let choices: Vec<_> = kinds
-        .iter()
-        .zip(tips)
-        .map(|((elevation, name), tip)| (*elevation, *name, tip))
-        .collect();
     balanced_choices(ui, &mut draw.elevation, &choices);
-    if draw.elevation == Elevation::Ground {
+    if draw.elevation != Elevation::Automatic {
         return;
     }
     egui::Grid::new("road height")
         .num_columns(2)
         .spacing(vec2(10.0, 6.0))
         .show(ui, |ui| {
-            let (name, tip) = if draw.elevation == Elevation::Tunnel {
-                (
-                    tr("How deep"),
-                    tr("How far under the ground the road runs."),
-                )
-            } else {
-                (tr("How high"), tr("How far over the ground the road runs."))
-            };
-            ui.label(name).on_hover_text(tip);
-            length_box(ui, &mut draw.height, 1.0, 500.0);
-            ui.end_row();
-            ui.label(tr("Ramps at the ends")).on_hover_text(tr(
-                "Ease down to the ground at each end, as steep as this kind of road may climb, \
-                 so it joins the roads there. Off, it's at its height all along.",
+            ui.label(tr("Next point")).on_hover_text(tr(
+                "How far over the ground the next point is (under it, below 0). Page Up and Page \
+                 Down change it while you draw, a step a press, or five steps with Shift.",
             ));
-            crate::widgets::toggle(ui, &mut draw.ramps);
+            ui.horizontal(|ui| {
+                ui.label(crate::viewport::road::raise_text(draw.raise));
+                if draw.raise != 0.0
+                    && ui
+                        .small_button(tr("On the ground"))
+                        .on_hover_text(tr("Put the next point back on the ground."))
+                        .clicked()
+                {
+                    draw.raise = 0.0;
+                }
+            });
+            ui.end_row();
+            ui.label(tr("Step")).on_hover_text(tr(
+                "How far a press of Page Up or Page Down raises or lowers the next point.",
+            ));
+            length_box(ui, &mut draw.raise_step, 0.1, 100.0);
             ui.end_row();
             structure_settings(ui, draw);
         });
@@ -1006,9 +1049,37 @@ fn structure_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             });
             ui.end_row();
         }
-        Elevation::Ground | Elevation::Embankment => {}
+        Elevation::Ground | Elevation::Embankment | Elevation::Automatic => {}
     }
-    if matches!(draw.elevation, Elevation::Embankment | Elevation::Bridge) {
+    if draw.elevation == Elevation::Automatic {
+        // Any of them may be made, as the points' heights pick them.
+        ui.label(tr("Bridge type")).on_hover_text(scripted(
+            tr("What a bridge is built as, where the road stands high enough over the ground."),
+            "Bridge",
+        ));
+        wrapped_in_cell(ui, |ui| {
+            for kind in BridgeKind::ALL {
+                let (name, tip) = bridge_label(kind);
+                ui.selectable_value(&mut draw.bridge, kind, name).tip(tip);
+            }
+        });
+        ui.end_row();
+        ui.label(tr("Tunnel type")).on_hover_text(scripted(
+            tr("What a tunnel is built as, where the road runs deep enough under the ground."),
+            "Tunnel",
+        ));
+        wrapped_in_cell(ui, |ui| {
+            for kind in TunnelKind::ALL {
+                let (name, tip) = tunnel_label(kind);
+                ui.selectable_value(&mut draw.tunnel, kind, name).tip(tip);
+            }
+        });
+        ui.end_row();
+    }
+    if matches!(
+        draw.elevation,
+        Elevation::Embankment | Elevation::Bridge | Elevation::Automatic
+    ) {
         ui.label(tr("Sides")).on_hover_text(scripted(
             tr("What covers the raised earth's sloped sides."),
             "EmbankmentSides",

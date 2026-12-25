@@ -9,6 +9,16 @@
 //! other point says. So points Ground, Bridge, Bridge, Ground make a bridge
 //! with a ramp at each end.
 //!
+//! An `Automatic` point (the Roads panel's default) is picked from its
+//! height over what's under it ([`automatic`]): within
+//! [`ON_GROUND_WITHIN`] of the ground (or a block's top) it's on the
+//! ground; higher it's a `Bridge` (raised earth where it's low, a span
+//! where it's high enough over a dip); lower, a `Tunnel` (a cutting, then
+//! a bore where it's deep enough). The ground it's read against is beside
+//! the road, where its own Apply doesn't change it
+//! ([`point_elevations`](crate::paths::point_elevations)), so Apply never
+//! turns a raised point into one on the ground.
+//!
 //! Two roads only meet where they're at about the same height
 //! ([`MEET_HEIGHT`]), so a bridge passes over a road under it.
 //!
@@ -50,6 +60,25 @@ pub const SHORTEST_SPAN: f32 = 12.0;
 /// and the tunnel's bore starts, with a portal where the cutting stops.
 /// Every bore's lining fits under this much hill (about 6.3 m).
 pub const TUNNEL_COVER: f32 = 18.0;
+
+/// Units an `Automatic` point may be over or under the ground and still be
+/// on it (about 0.35 m): a step of Page Up (1 m) lifts it off.
+pub const ON_GROUND_WITHIN: f32 = 1.0;
+
+/// What an `Automatic` point at height `y` is, with the ground (or a
+/// block's top) under it at `under`: on the ground within
+/// [`ON_GROUND_WITHIN`] of it, or off any ground; over it a `Bridge`,
+/// under it a `Tunnel`. Any other Elevation is kept.
+pub fn automatic(elevation: Elevation, y: f32, under: Option<f32>) -> Elevation {
+    if elevation != Elevation::Automatic {
+        return elevation;
+    }
+    match under {
+        Some(g) if y - g > ON_GROUND_WITHIN => Elevation::Bridge,
+        Some(g) if g - y > ON_GROUND_WITHIN => Elevation::Tunnel,
+        _ => Elevation::Ground,
+    }
+}
 
 /// What holds one point of a road's line up.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -187,7 +216,8 @@ pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
         return Shape::Skirted;
     };
     match held.elevation {
-        Elevation::Ground => Shape::Ground,
+        // An Automatic point read nothing to be over or under.
+        Elevation::Ground | Elevation::Automatic => Shape::Ground,
         Elevation::Embankment => Shape::Skirted,
         Elevation::Bridge if y - under > BRIDGE_CLEAR => Shape::Left,
         Elevation::Tunnel if under - y > TUNNEL_COVER => Shape::Left,
@@ -287,6 +317,20 @@ mod tests {
                 .iter()
                 .all(Held::on_ground)
         );
+    }
+
+    #[test]
+    fn an_automatic_point_is_on_the_ground_raised_or_lowered_by_its_height() {
+        use Elevation::*;
+        assert_eq!(automatic(Automatic, 10.5, Some(10.0)), Ground);
+        assert_eq!(automatic(Automatic, 9.2, Some(10.0)), Ground);
+        assert_eq!(automatic(Automatic, 13.0, Some(10.0)), Bridge);
+        assert_eq!(automatic(Automatic, 4.0, Some(10.0)), Tunnel);
+        // Off any ground, nothing to be over.
+        assert_eq!(automatic(Automatic, 40.0, None), Ground);
+        // Picked by hand: kept.
+        assert_eq!(automatic(Embankment, 10.0, Some(10.0)), Embankment);
+        assert_eq!(automatic(Ground, 30.0, Some(10.0)), Ground);
     }
 
     #[test]

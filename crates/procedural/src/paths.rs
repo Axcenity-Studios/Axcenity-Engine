@@ -24,7 +24,7 @@ use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
 use crate::bikeways::BikeLane;
-use crate::elevation::{Held, Shape, held_along, nearest_on, skirt};
+use crate::elevation::{Held, Shape, held_for, nearest_on, skirt};
 use crate::streetscape::{GrateShape, VergeSurface};
 use crate::strip_furniture::StreetTree;
 use crate::terrain_scatter::fnv;
@@ -926,6 +926,72 @@ pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Ve
     road_line_held(world, path, spacing).map(|(line, _)| line)
 }
 
+/// What holds the road of `settings` on the Spline `spline` up from each
+/// of its points, in the order its curve passes them: each point's
+/// `Elevation`, an `Automatic` one as its height over the ground makes it
+/// ([`elevation::automatic`](crate::elevation::automatic)). The ground is
+/// read on both sides of the point, just past the road's span and
+/// falloff, where its own Apply doesn't change it (as [`road_line`] reads
+/// it), or it's the top of a block the point is on.
+pub fn point_elevations(
+    world: &World,
+    settings: &PathSettings,
+    spline: InstanceId,
+) -> Vec<axcenity_core::spline::Elevation> {
+    use axcenity_core::spline::{ControlPoint, Elevation};
+    let Some(instance) = world.get(spline) else {
+        return Vec::new();
+    };
+    let points: Vec<(Elevation, Vec3)> = instance
+        .children()
+        .iter()
+        .filter(|&&child| {
+            world
+                .get(child)
+                .is_some_and(|c| c.class() == ClassName::SplinePoint)
+        })
+        .filter_map(|&child| {
+            let point = ControlPoint::of(world, child)?;
+            Some((Elevation::of(world, child), v3(point.position)))
+        })
+        .collect();
+    if points.iter().all(|(e, _)| *e != Elevation::Automatic) {
+        return points.into_iter().map(|(e, _)| e).collect();
+    }
+    let terrains = ground(world);
+    let tops = crate::part_tops::Tops::of(world);
+    let read = settings.level_span() + settings.falloff + GROUND_READ;
+    (0..points.len())
+        .map(|i| {
+            let (elevation, p) = points[i];
+            if elevation != Elevation::Automatic {
+                return elevation;
+            }
+            let at = Vec2::new(p.x, p.z);
+            let terrain = ground_at(&terrains, at);
+            let top = tops
+                .at(at, p.y + crate::part_tops::TOP_REACH)
+                .filter(|&top| terrain.is_none_or(|g| top > g));
+            let under = top.or_else(|| {
+                let before = points[i.saturating_sub(1)].1;
+                let after = points[(i + 1).min(points.len() - 1)].1;
+                let along = Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
+                let right = Vec2::new(-along.y, along.x);
+                let sides: Vec<f32> = [right, -right]
+                    .into_iter()
+                    .filter_map(|out| ground_at(&terrains, at + out * read))
+                    .collect();
+                if sides.is_empty() {
+                    terrain
+                } else {
+                    Some(sides.iter().sum::<f32>() / sides.len() as f32)
+                }
+            });
+            crate::elevation::automatic(elevation, p.y, under)
+        })
+        .collect()
+}
+
 /// [`road_line`], with what holds each point up.
 pub fn road_line_held(
     world: &World,
@@ -936,7 +1002,8 @@ pub fn road_line_held(
     let spline = spline_of(world, path)?;
     let curve = SplineCurve::of(world, spline)?;
     let mut line = curve_points(&curve, spacing);
-    let mut held = held_along(world, spline, &curve, line.len());
+    let points = point_elevations(world, &settings, spline);
+    let mut held = held_for(&points, &curve, line.len());
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         // The blocks it may lie on, and which points lie on one: a block's
