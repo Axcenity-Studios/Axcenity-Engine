@@ -92,12 +92,109 @@ pub(crate) fn wall_faces(plan: &Plan, outline: &[Vec2], outward: bool) -> Vec<Ve
             let before = (k + n - 1) % n;
             let (a, b) = ((normal(before), half(before)), (normal(k), half(k)));
             if a.0.perp_dot(b.0).abs() < 1e-4 && a.0.dot(b.0) > 0.0 && (a.1 - b.1).abs() > 1e-3 {
-                vec![outline[k] - a.0 * a.1, outline[k] - b.0 * b.1]
+                // A step, where the thicker ends: at the corner, or past a
+                // T-junction's stem there (`floor_plan::tee_stem`).
+                let at = outline[k];
+                let thin = if b.1 < a.1 {
+                    outline[(k + 1) % n] - at
+                } else {
+                    outline[before] - at
+                }
+                .normalize_or_zero();
+                let foot = match tee(plan, at) {
+                    Some(tee) => at + thin * tee.past,
+                    None => at,
+                };
+                vec![foot - a.0 * a.1, foot - b.0 * b.1]
+            } else if let Some(tee) = tee(plan, outline[k]).filter(|tee| {
+                let way = |p: Vec2| (p - outline[k]).normalize_or_zero();
+                let (x, y) = (way(outline[before]), way(outline[(k + 1) % n]));
+                (x.dot(tee.thin) > 0.999 && y.dot(tee.stem) > 0.999)
+                    || (y.dot(tee.thin) > 0.999 && x.dot(tee.stem) > 0.999)
+            }) {
+                // Between the thinner of a T-junction's two walls running
+                // on through it and its stem: the thicker one's end past
+                // the stem, stepping down to the thinner one.
+                let at = outline[k];
+                let foot = at + tee.thin * tee.past;
+                let across = tee.thin.perp() * tee.thin.perp().dot(tee.stem).signum();
+                let along = |p: Vec2| (p - at).dot(tee.thin);
+                let corner = if along(tee.corners[0]) > along(tee.corners[1]) {
+                    tee.corners[0]
+                } else {
+                    tee.corners[1]
+                };
+                let mut points = vec![
+                    foot + across * tee.halves.0,
+                    foot + across * tee.halves.1,
+                    corner,
+                ];
+                let way = (outline[before] - at).normalize_or_zero();
+                if way.dot(tee.stem) > 0.999 {
+                    points.reverse();
+                }
+                points
             } else {
                 vec![outline[k] - roofs::velocity(a, b)]
             }
         })
         .collect()
+}
+
+/// A T-junction at a corner of the plan whose two walls running on through
+/// it differ in thickness (`floor_plan::tee_stem`).
+struct Tee {
+    /// The way the thinner one and the stem run away from it.
+    thin: Vec2,
+    stem: Vec2,
+    /// Half the thinner one's thickness and half the thicker one's.
+    halves: (f32, f32),
+    /// The stem's corners against the thicker one.
+    corners: [Vec2; 2],
+    /// How far along `thin` the thicker one runs on past it.
+    past: f32,
+}
+
+/// The T-junction at `at` whose two walls running on through it differ in
+/// thickness, if there's one there.
+fn tee(plan: &Plan, at: Vec2) -> Option<Tee> {
+    let ends: Vec<(Vec2, f32)> = plan
+        .walls
+        .iter()
+        .filter_map(|wall| {
+            let d = wall.direction();
+            let half = wall.thickness / 2.0;
+            if wall.start.distance(at) <= JOIN {
+                Some((d, half))
+            } else if wall.end.distance(at) <= JOIN {
+                Some((-d, half))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let [x, y, z] = ends.as_slice() else {
+        return None;
+    };
+    let [(a, a_half), (b, b_half), (stem, stem_half)] = [[*x, *y, *z], [*y, *z, *x], [*z, *x, *y]]
+        .into_iter()
+        .find(|[a, b, c]| a.0.dot(b.0) < -0.999 && c.0.dot(a.0).abs() < 0.99)?;
+    if (a_half - b_half).abs() < 1e-4 {
+        return None;
+    }
+    let (thin, halves) = if a_half < b_half {
+        (a, (a_half, b_half))
+    } else {
+        (b, (b_half, a_half))
+    };
+    let (corners, past) = tee_stem(at, (thin, halves.0, halves.1), (stem, stem_half));
+    Some(Tee {
+        thin,
+        stem,
+        halves,
+        corners,
+        past,
+    })
 }
 
 /// How a skin ends at one of its face's corners (`skin_ends`): `cut`
@@ -107,6 +204,15 @@ pub(super) struct SkinEnd {
     pub cut: f32,
     pub height: f32,
     pub above: f32,
+    // Angled corners:
+    /// Up to `height` it meets the next face's skin on the line halving
+    /// an angled inside corner (`skin`), from the corner itself.
+    pub mitre: bool,
+    /// Over `high` it stops `higher` short instead (a T-junction's stem
+    /// over the wall it stands on, its skin running on over a lower one
+    /// beside that).
+    pub high: f32,
+    pub higher: f32,
 }
 
 impl SkinEnd {
@@ -115,11 +221,16 @@ impl SkinEnd {
         cut: 0.0,
         height: f32::INFINITY,
         above: 0.0,
+        mitre: false,
+        high: f32::INFINITY,
+        higher: 0.0,
     };
 
     /// How far short of the corner it stops at `y` up.
     pub(super) fn at(self, y: f32) -> f32 {
-        if y >= self.height - 1e-4 {
+        if y >= self.high - 1e-4 {
+            self.higher
+        } else if y >= self.height - 1e-4 {
             self.above
         } else {
             self.cut
@@ -217,21 +328,83 @@ pub(super) fn open_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<OpenE
                 // A T-junction's stem, against the side of the wall the
                 // other two make (as thick as each other: `Layout::mitre`
                 // runs them on square through it, with no hub).
-                [(a, top_a, other_t), (b, top_b, b_t)]
-                    if a.dot(b) < -0.999
-                        && a.dot(d).abs() < 0.01
-                        && (other_t - b_t).abs() < 1e-3 =>
+                // Where those two differ in thickness, it stands on the
+                // thicker one's side alone, which runs on past it.
+                [(a, top_a, a_t), (b, top_b, b_t)]
+                    if a.dot(b) < -0.999 && a.dot(d).abs() < 0.01 =>
                 {
-                    (full, top_a.min(top_b), other_t)
+                    let low = if (a_t - b_t).abs() < 1e-3 {
+                        top_a.min(top_b)
+                    } else if a_t > b_t {
+                        top_a
+                    } else {
+                        top_b
+                    };
+                    (full, low, a_t.max(b_t))
+                }
+                // A stem at an angle: over the lower wall its wedge stops
+                // and it ends square, its longer face's corner further on
+                // (`floor_plan::mitre_top`).
+                [(a, top_a, a_t), (b, top_b, b_t)] if a.dot(b) < -0.999 => {
+                    let Some(low) = mitre_top(plan, layout, segment, k) else {
+                        continue;
+                    };
+                    let (x, y) = if k == 0 {
+                        (segment.start_a, segment.start_b)
+                    } else {
+                        (segment.end_a, segment.end_b)
+                    };
+                    // Not out over its face on the side of one as high:
+                    // that face's skin runs on to its corner there.
+                    let (mut from, mut to) = full;
+                    for (way, top) in [(a, top_a), (b, top_b)] {
+                        if top >= wall.top_at(at) - TOP_LIP - 0.01 {
+                            if way.dot(d.perp()) > 0.0 {
+                                to = t / 2.0;
+                            } else {
+                                from = -t / 2.0;
+                            }
+                        }
+                    }
+                    ((from, to), low, (x - y).abs() + a_t.max(b_t))
                 }
                 // Running on through a T-junction, beside the stem: over the
-                // wall running on from it, as thick.
+                // wall running on from it, as running on straight.
                 [(a, top_a, a_t), (b, top_b, b_t)]
-                    if (a.dot(ahead) > 0.99 && (a_t - t).abs() < 1e-3)
-                        || (b.dot(ahead) > 0.99 && (b_t - t).abs() < 1e-3) =>
+                    if a.dot(ahead) > 0.99 || b.dot(ahead) > 0.99 =>
                 {
-                    let top = if a.dot(ahead) > 0.99 { top_a } else { top_b };
-                    (full, top, 0.0)
+                    let (top, other_t, (stem, stem_top)) = if a.dot(ahead) > 0.99 {
+                        (top_a, a_t, (b, top_b))
+                    } else {
+                        (top_b, b_t, (a, top_a))
+                    };
+                    let (mut from, mut to) = if t > other_t + 1e-3 {
+                        (-other_t / 2.0, other_t / 2.0)
+                    } else {
+                        full
+                    };
+                    // Not out over the face on the stem's side where the
+                    // stem stands as high: its skin runs on past the end
+                    // to the stem.
+                    if stem_top >= wall.top_at(at) - TOP_LIP - 0.01 {
+                        if stem.dot(d.perp()) > 0.0 {
+                            to = to.min(t / 2.0);
+                        } else {
+                            from = from.max(-t / 2.0);
+                        }
+                    }
+                    ((from, to), top, 0.0)
+                }
+                // Mitred round a corner to a lower wall: over it the wall
+                // ends square at its straight middle's end, its longer
+                // face's corner further on (`floor_plan::mitre_top`).
+                [(_, top, _)] if mitre_top(plan, layout, segment, k).is_some() => {
+                    let (a, b) = if k == 0 {
+                        (segment.start_a, segment.start_b)
+                    } else {
+                        (segment.end_a, segment.end_b)
+                    };
+                    (full, top, (a - b).abs())
                 }
                 _ => continue,
             };
@@ -302,8 +475,11 @@ pub(super) fn skin_ends(
     let cap_at = |corner: Vec2| {
         let wall = &plan.walls[face.wall?];
         let along = (corner - wall.start).dot(wall.direction());
+        // (The nearest: a sharp T-junction's cap at the wall's other end
+        // reaches far along it.)
         open.iter()
-            .find(|end| (end.at - along).abs() <= end.reach + 2e-3)
+            .filter(|end| (end.at - along).abs() <= end.reach + 2e-3)
+            .min_by(|x, y| (x.at - along).abs().total_cmp(&(y.at - along).abs()))
             .map(|end| (*end, along))
     };
     let end = |corner: Vec2, reflex: bool, next: Option<&Face>, last: bool| {
@@ -317,6 +493,14 @@ pub(super) fn skin_ends(
         });
         let flush_here = flush(face, corner);
         let cap = cap_at(corner);
+        // Where the face's wall ends short of the corner over a cap's
+        // foot (a T-junction's stem on the thicker of two): from how high,
+        // and how far short.
+        let stops_short = cap
+            .filter(|(cap, along)| (along - cap.at) * cap.out > 1e-3)
+            // (Just under the cap's foot, which lies in the plane of the
+            // top of the wall under it.)
+            .map(|(cap, along)| (cap.low - TOP_LIP, (along - cap.at).abs()));
         if straight {
             // Over the next wall's top, where its end ends here, its end
             // face shows: there an end cap covers it, else the skin stops
@@ -330,8 +514,57 @@ pub(super) fn skin_ends(
                     cut: 0.0,
                     height,
                     above: if cap.is_some() { 0.0 } else { SHORT },
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
                 _ => SkinEnd::CORNER,
+            };
+        }
+        // Into an inside corner at an angle (neither straight nor
+        // square): up to the next face's skin the two meet on the line
+        // halving the corner (`SkinEnd::mitre`); over it this one runs on
+        // to the corner, or to its wall's end where that ends square short
+        // of it (over a lower wall: `floor_plan::mitre_top`), its cap
+        // there; flush with a square end and no cap, `SHORT` of it.
+        let angled = next.is_some_and(|next| {
+            let (u, v) = (
+                (face.b - face.a).normalize_or_zero(),
+                (next.b - next.a).normalize_or_zero(),
+            );
+            u.perp_dot(v).abs() > 1e-4 && u.dot(v).abs() > 1e-4
+        });
+        if !reflex && angled {
+            let below = next.and_then(|next| cover(next, corner));
+            // Past a lower stem at an angle, on over it to its middle.
+            if let Some((_, run)) = next
+                .filter(|_| !flush_here)
+                .and_then(|next| run_on(plan, layout, face, next, corner))
+            {
+                let (high, higher) = stops_short.unwrap_or((f32::INFINITY, 0.0));
+                return SkinEnd {
+                    cut: 0.0,
+                    height: below.unwrap_or(f32::NEG_INFINITY),
+                    above: -run,
+                    mitre: below.is_some(),
+                    high,
+                    higher,
+                };
+            }
+            return SkinEnd {
+                cut: 0.0,
+                height: below.unwrap_or(f32::NEG_INFINITY),
+                above: match cap {
+                    // Its wall ends square short of the corner there: the
+                    // skin stops at that end, where the cap is.
+                    Some((cap, along)) if (along - cap.at) * cap.out > 1e-3 => {
+                        (along - cap.at).abs()
+                    }
+                    Some(_) => 0.0,
+                    None if flush_here => SHORT,
+                    None => 0.0,
+                },
+                mitre: below.is_some(),
+                ..SkinEnd::CORNER
             };
         }
         if !reflex {
@@ -352,18 +585,36 @@ pub(super) fn skin_ends(
                 .filter(|_| !flush_here)
                 .and_then(|next| run_on(plan, layout, face, next, corner))
             {
+                let (high, higher) = stops_short.unwrap_or((f32::INFINITY, 0.0));
                 return SkinEnd {
                     cut,
                     height,
                     above: -run,
+                    mitre: false,
+                    high,
+                    higher,
                 };
             }
-            // Over the lower wall it stops against, an end cap closes it.
+            // Over the lower wall it stops against, an end cap closes it:
+            // where its wall ends short of the corner there (a T-junction's
+            // stem standing on the thicker of two), the skin stops at that
+            // end, where the cap is.
             match cap {
+                Some((cap, along)) if (along - cap.at) * cap.out > 1e-3 => SkinEnd {
+                    cut,
+                    // (Just under the cap's foot, in the plane of the top
+                    // of the wall under it.)
+                    height: cap.low - TOP_LIP,
+                    above: (along - cap.at).abs(),
+                    mitre: false,
+                    ..SkinEnd::CORNER
+                },
                 Some((cap, _)) => SkinEnd {
                     cut,
                     height: cap.low,
                     above: 0.0,
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
                 // Right to the corner, flush with its wall's end: over
                 // the next wall, with no cap, it stops `SHORT` of it.
@@ -376,11 +627,15 @@ pub(super) fn skin_ends(
                         })
                         .unwrap_or(f32::INFINITY),
                     above: SHORT,
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
                 None => SkinEnd {
                     cut,
                     height: f32::INFINITY,
                     above: cut,
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
             }
         } else if flush_here {
@@ -392,11 +647,15 @@ pub(super) fn skin_ends(
                     cut: if below.is_some() { 0.0 } else { SHORT },
                     height: cap.low,
                     above: 0.0,
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
                 None => SkinEnd {
                     cut: 0.0,
                     height: below.unwrap_or(f32::NEG_INFINITY),
                     above: SHORT,
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
             }
         } else {
@@ -414,11 +673,15 @@ pub(super) fn skin_ends(
                     cut,
                     height: cap.low - TOP_LIP,
                     above: (along - cap.at).abs(),
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
                 _ => SkinEnd {
                     cut,
                     height: f32::INFINITY,
                     above: cut,
+                    mitre: false,
+                    ..SkinEnd::CORNER
                 },
             }
         }
@@ -452,15 +715,80 @@ fn run_on(
         return None;
     }
     let (d, dn) = (wall.direction(), lower.direction());
-    if d.dot(dn).abs() > 0.01 {
+    let along = (corner - wall.start).dot(d);
+    if d.dot(dn).abs() > 0.99 {
         return None;
+    }
+    if d.dot(dn).abs() > 0.01 {
+        // A T-junction's stem at an angle, against this face: on to where
+        // its middle line meets the face.
+        let reach = 4.0 * wall.thickness.max(lower.thickness);
+        let node = (0..layout.nodes.len()).find(|&n| {
+            let at = |w: Option<usize>| {
+                layout
+                    .segments
+                    .iter()
+                    .filter(|s| w.is_none_or(|w| s.wall == w) && s.nodes.contains(&n))
+                    .count()
+            };
+            at(None) == 3
+                && at(Some(other)) == 1
+                && at(Some(index)) >= 1
+                && layout.nodes[n].distance(corner) < reach
+        })?;
+        let at = layout.nodes[node];
+        let height = lower.top_at((at - lower.start).dot(dn));
+        if height > wall.top_at(along) - TOP_LIP - 0.01 {
+            return None;
+        }
+        let u = (face.b - face.a).normalize_or_zero();
+        let middle = (at + dn * ((face.a - at).perp_dot(u) / dn.perp_dot(u)) - wall.start).dot(d);
+        // Or on to its own end near the middle, under the stem (its cap
+        // there), where the wall running on from it is lower: past the
+        // middle, or short of it where the stem leans away.
+        let past = middle - along;
+        let capped = |end: &f32| {
+            open_ends(plan, layout, index)
+                .iter()
+                .any(|open| (open.at - end).abs() < 2e-3)
+        };
+        let ends = square_ends(plan, layout, index);
+        // A taller wall running on from this one there comes back to
+        // the joint between them (its cap), and so this one stops there.
+        let taller_on = layout.segments.iter().any(|s| {
+            let on = &plan.walls[s.wall];
+            s.nodes.contains(&node)
+                && s.wall != index
+                && on.direction().dot(d).abs() > 0.999
+                && on.top_at((at - on.start).dot(on.direction())) > wall.top_at(along) + 0.01
+        });
+        let joint = (at - wall.start).dot(d);
+        let short = ends
+            .iter()
+            .copied()
+            .find(|end| {
+                let into = (end - along) * past.signum();
+                into > 1e-3 && into < past.abs() - 1e-3 && capped(end)
+            })
+            .or_else(|| {
+                let into = (joint - along) * past.signum();
+                (taller_on && into > 1e-3 && into < past.abs() - 1e-3).then_some(joint)
+            });
+        let to = short
+            .or_else(|| {
+                ends.iter().copied().find(|end| {
+                    let beyond = (end - middle) * past.signum();
+                    beyond > 1e-3 && beyond <= past.abs() + 2e-3 && capped(end)
+                })
+            })
+            .unwrap_or(middle);
+        return Some((height, (to - along).abs()));
     }
     let lower_at = (corner - lower.start).dot(dn);
     let end = square_ends(plan, layout, other)
         .into_iter()
         .find(|end| (end - lower_at).abs() < 2e-3)?;
     let height = lower.top_at(end);
-    let along = (corner - wall.start).dot(d);
     if height > wall.top_at(along) - TOP_LIP - 0.01 {
         return None;
     }
@@ -513,23 +841,52 @@ pub(super) fn skin(
         bottom
     };
     if face.reflex.0 && far > 0.0 && post_top - bottom >= 0.01 {
-        let middle = face.a + d * (-far / 2.0) + normal * (far / 2.0);
-        out.push(Block {
-            name,
-            center: Vec3::new(middle.x, (bottom + post_top) / 2.0, middle.y),
-            rotation: turn(d),
-            size: Vec3::new(far, post_top - bottom, far),
-            look: look.clone(),
-        });
+        let before = face.beside.0;
+        if before.dot(d).abs() < 1e-4 {
+            let middle = face.a + d * (-far / 2.0) + normal * (far / 2.0);
+            out.push(Block {
+                name,
+                center: Vec3::new(middle.x, (bottom + post_top) / 2.0, middle.y),
+                rotation: turn(d),
+                size: Vec3::new(far, post_top - bottom, far),
+                look: look.clone(),
+            });
+        } else {
+            // Round a corner at another angle the space between the two
+            // skins' proud layers is a kite, from the corner out to where
+            // their faces meet.
+            let (p, q) = (face.a + before.perp() * far, face.a + normal * far);
+            let cross = before.perp_dot(d);
+            if cross.abs() > 1e-4 {
+                let meet = p + before * ((q - p).perp_dot(d) / cross);
+                for corners in [[face.a, p, meet], [face.a, meet, q]] {
+                    out.extend(super::prism(name, corners, (bottom, post_top), look));
+                }
+            }
+        }
     }
+    // How far short of a sharp outside corner (turning more than square)
+    // the part in behind the face stops, on the line halving the corner.
+    let short = |reflex: bool, cos: f32| {
+        if !reflex || near >= 0.0 || cos >= -1e-4 {
+            return 0.0;
+        }
+        (-near * (cos.clamp(-1.0, 1.0).acos() / 2.0).tan()).min(length)
+    };
+    let behind = (
+        short(face.reflex.0, face.beside.0.dot(d)),
+        short(face.reflex.1, face.beside.1.dot(d)),
+    );
     let mut piece = |from: f32, to: f32, low: f32, high: f32| {
         // A piece at a corner ends there as `ends` says, in bands split
         // where that changes.
         let (at_start, at_end) = (from <= start + 1e-4, to >= end - 1e-4);
         let mut cuts = vec![low, high];
         for (here, e) in [(at_start, ends.0), (at_end, ends.1)] {
-            if here && e.height > low + 0.01 && e.height < high - 0.01 {
-                cuts.push(e.height);
+            for height in [e.height, e.high] {
+                if here && height > low + 0.01 && height < high - 0.01 {
+                    cuts.push(height);
+                }
             }
         }
         cuts.sort_by(f32::total_cmp);
@@ -544,14 +901,75 @@ pub(super) fn skin(
             if to - from < 0.01 || high - low < 0.01 {
                 continue;
             }
-            let middle = face.a + d * ((from + to) / 2.0) + normal * ((near + far) / 2.0);
-            out.push(Block {
-                name,
-                center: Vec3::new(middle.x, (low + high) / 2.0, middle.y),
-                rotation: turn(d),
-                size: Vec3::new(to - from, high - low, far - near),
-                look: look.clone(),
-            });
+            // Round a sharp outside corner the part in behind the face
+            // stops short, where it would poke out through the next face;
+            // into an angled inside corner the part out of it stops short,
+            // meeting the next face's skin on the line halving the corner.
+            let tan = |cos: f32| (cos.clamp(-1.0, 1.0).acos() / 2.0).tan();
+            let mitred = |here: bool, e: SkinEnd, cos: f32| {
+                if here && e.mitre && low < e.height - 1e-4 {
+                    (far * tan(cos)).min(length)
+                } else {
+                    0.0
+                }
+            };
+            let buried = (
+                if at_start { behind.0 } else { 0.0 },
+                if at_end { behind.1 } else { 0.0 },
+            );
+            let proud = (
+                mitred(at_start, ends.0, face.beside.0.dot(d)),
+                mitred(at_end, ends.1, face.beside.1.dot(d)),
+            );
+            let mut slab = |from: f32, to: f32, (near, far): (f32, f32)| {
+                if to - from < 0.01 || far - near < 1e-4 {
+                    return;
+                }
+                let middle = face.a + d * ((from + to) / 2.0) + normal * ((near + far) / 2.0);
+                out.push(Block {
+                    name,
+                    center: Vec3::new(middle.x, (low + high) / 2.0, middle.y),
+                    rotation: turn(d),
+                    size: Vec3::new(to - from, high - low, far - near),
+                    look: look.clone(),
+                });
+            };
+            if buried == (0.0, 0.0) && proud == (0.0, 0.0) {
+                slab(from, to, (near, far));
+                continue;
+            }
+            slab(
+                from.max(start + buried.0.max(proud.0)),
+                to.min(end - buried.1.max(proud.1)),
+                (near, far),
+            );
+            // Out of the face only, where the part behind stops short.
+            slab(from, to.min(start + buried.0), (0.0, far));
+            slab(from.max(end - buried.1), to, (0.0, far));
+            // Between, a prism to the halving line: from the corner `at`
+            // (along the face) going `way`, it reaches `short` along at
+            // `depth` (in behind the face, or out of it).
+            for (short, depth, at, way, edge) in [
+                (buried.0, near, start, 1.0, from),
+                (buried.1, near, end, -1.0, to),
+                (proud.0, far, start, 1.0, from),
+                (proud.1, far, end, -1.0, to),
+            ] {
+                let reach = (edge - at) * way;
+                if short == 0.0 || reach >= short - 1e-4 {
+                    continue;
+                }
+                let point = |s: f32, h: f32| face.a + d * (at + s * way) + normal * h;
+                let quad = [
+                    point(reach, 0.0),
+                    point(short, 0.0),
+                    point(short, depth),
+                    point(reach, depth * reach / short),
+                ];
+                for corners in [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]] {
+                    out.extend(super::prism(name, corners, (low, high), look));
+                }
+            }
         }
     };
     let mut at = start;
@@ -601,10 +1019,23 @@ fn corner_boards(plan: &Plan, face: &Face, (bottom, top): (f32, f32)) -> Vec<Blo
         if !corner || top - bottom < 0.01 {
             continue;
         }
-        let (from, to) = if at_start {
-            (-(PROUD + out), wide - PROUD - out)
+        let look = part(Material::Wood, plan.settings.trim_color, 0.0);
+        // Round a corner at another angle than square, each board stops
+        // at the corner, the two not overlapping (a notch between them
+        // over the skins' corner: not mitred yet).
+        let square = (if at_start {
+            face.beside.0
         } else {
-            (length - wide, length + PROUD)
+            face.beside.1
+        })
+        .dot(d)
+        .abs()
+            < 1e-4;
+        let (from, to) = match (at_start, square) {
+            (true, true) => (-(PROUD + out), wide - PROUD - out),
+            (true, false) => (0.0, wide - PROUD - out),
+            (false, true) => (length - wide, length + PROUD),
+            (false, false) => (length - wide, length),
         };
         let middle = face.a + d * ((from + to) / 2.0) + normal * (PROUD + out / 2.0);
         boards.push(Block {
@@ -612,7 +1043,7 @@ fn corner_boards(plan: &Plan, face: &Face, (bottom, top): (f32, f32)) -> Vec<Blo
             center: Vec3::new(middle.x, (bottom + top) / 2.0, middle.y),
             rotation: turn(d),
             size: Vec3::new(to - from, top - bottom, out),
-            look: part(Material::Wood, plan.settings.trim_color, 0.0),
+            look,
         });
     }
     boards
@@ -667,6 +1098,7 @@ fn strip(face: &Face, from: f32, to: f32) -> Face {
         reflex: (false, false),
         wall: face.wall,
         shapes,
+        beside: (d.perp(), d.perp()),
     }
 }
 
@@ -699,6 +1131,7 @@ fn with_decks(face: &Face, decks: &[(f32, f32)]) -> Face {
         reflex: face.reflex,
         wall: face.wall,
         shapes,
+        beside: face.beside,
     }
 }
 
@@ -914,6 +1347,7 @@ pub(super) fn end_cap(
         reflex: (false, false),
         wall: Some(index),
         shapes: Vec::new(),
+        beside: (d.perp(), d.perp()),
     };
     let along = (b - a).normalize_or_zero();
     skin(

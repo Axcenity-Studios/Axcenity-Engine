@@ -135,6 +135,7 @@ impl Step {
             Step::Structure => &[
                 PlanTool::Select,
                 PlanTool::Porch,
+                PlanTool::Fence,
                 PlanTool::Column,
                 PlanTool::Beam,
             ],
@@ -161,9 +162,10 @@ impl Step {
             | ClassName::PlanSkylight
             | ClassName::PlanGutter
             | ClassName::PlanDownspout => Some(Step::Roof),
-            ClassName::PlanPorch | ClassName::PlanColumn | ClassName::PlanBeam => {
-                Some(Step::Structure)
-            }
+            ClassName::PlanPorch
+            | ClassName::PlanFence
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam => Some(Step::Structure),
             ClassName::PlanWall | ClassName::PlanRoom => Some(Step::Walls),
             _ => None,
         }
@@ -233,7 +235,6 @@ pub(crate) fn show_step(ctx: &egui::Context, step: Step) {
 /// drawn.
 #[derive(Default)]
 struct Asks {
-    dock: bool,
     top_view: bool,
     level_above: bool,
     roof_click: bool,
@@ -254,6 +255,8 @@ struct Asks {
     gutters: Option<super::plan_gutters::GutterChoice>,
     // Simple porches:
     porch: Option<super::porch_options::PorchAsk>,
+    // Downspout pieces:
+    gutter_pieces: Option<super::plan_gutter_pieces::PieceAsk>,
 }
 
 impl EditorApp {
@@ -309,7 +312,7 @@ impl EditorApp {
         }
         let mut asks = Asks::default();
 
-        self.panel_header(ui, plan, docked, &mut asks);
+        self.panel_header(ui, plan, &mut asks);
         ui.add_space(2.0);
         crate::widgets::divider(ui);
         ui.add_space(4.0);
@@ -716,20 +719,25 @@ impl EditorApp {
                                 "This plan has an inside corner, so its slopes can't all meet in one point: it's built as a hip roof.",
                             );
                         }
-                        ui.horizontal_wrapped(|ui| {
-                            asks.roof_covering =
-                                super::roof_coverings::covering_menu(ui, roof.covering);
-                        });
+                        asks.roof_covering =
+                            super::roof_coverings::covering_menu(ui, roof.covering);
+                        self.roof_trim_rows(ui, roof);
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
                         }
+                        asks.gutter_pieces = super::plan_gutter_pieces::Pieces {
+                            browser: &mut self.asset_browser,
+                            world: &self.world,
+                            selection: &self.selection,
+                        }
+                        .rows(ui, roof);
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
                     });
                 }
-                if input.tool == PlanTool::Select && !rooms.is_empty() {
+                if tool == PlanTool::Select && !rooms.is_empty() {
                     let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
                     options(ui, &selection_title("Room", &ids, &self.world), |ui| {
                         ui.horizontal_wrapped(|ui| {
@@ -799,9 +807,9 @@ impl EditorApp {
         }
     }
 
-    /// The panel's top line: its name and level, the view buttons and
-    /// Dock.
-    fn panel_header(&mut self, ui: &mut egui::Ui, plan: InstanceId, docked: bool, asks: &mut Asks) {
+    /// The panel's top line: its level, the grid and the view buttons
+    /// (its name, Dock and close are the shared header's).
+    fn panel_header(&mut self, ui: &mut egui::Ui, plan: InstanceId, asks: &mut Asks) {
         let level = self
             .world
             .get(plan)
@@ -812,11 +820,8 @@ impl EditorApp {
         let input = &mut self.viewport.plan;
         ui.horizontal_wrapped(|ui| {
             let colors = theme::palette(ui.ctx());
-            ui.label(
-                egui::RichText::new(theme::with_icon(icons::BLUEPRINT, "Floor Plan"))
-                    .strong()
-                    .color(colors.text_strong),
-            );
+            // The menu's name, Dock and close are in the shared header
+            // (`app/tool_panel.rs`).
             if level != "Floor Plan" {
                 ui.label(egui::RichText::new(level).color(colors.text_weak))
                     .tip("The level being edited. Select something on another level, or pick its tab over the drawing, to edit that one.");
@@ -851,16 +856,6 @@ impl EditorApp {
             }
             super::plan_drawing::drawing_toggle(ui);
             super::clearances::code_checks::toggle(ui, code_checks, to_review);
-            // Over the view it can be docked; as a tab it closes from its
-            // tab, which puts it back over the view.
-            if !docked
-                && ui
-                    .button(icons::SIDEBAR_SIMPLE)
-                    .tip("Dock this panel as a tab beside Properties, to move like any panel. Drag it by its edge to move it over the view.")
-                    .clicked()
-            {
-                asks.dock = true;
-            }
         });
     }
 
@@ -908,9 +903,6 @@ impl EditorApp {
     ) {
         if asks.top_view {
             self.look_down_at_plan(plan);
-        }
-        if asks.dock {
-            self.layout.open(Pane::FloorPlan);
         }
         if let Some(change) = asks.change {
             self.change_openings(chosen, change);
@@ -961,53 +953,82 @@ impl EditorApp {
         if let Some(ask) = asks.porch {
             self.do_porch_ask(plan, ask);
         }
+        if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
+            self.do_piece_ask(roof.id, ask);
+        }
     }
 }
 
 impl EditorApp {
-    /// The rooms' floor material: its name, and a Change button that opens
-    /// the material picker under it. Gives the material picked.
+    /// The rooms' Floor row: what the floor is made of, then tiles (the
+    /// project's most used floors, then a basic set) and More, which opens
+    /// the material picker under them. Gives the material picked.
     fn floor_picker(&mut self, ui: &mut egui::Ui, rooms: &[Room]) -> Option<PickedMaterial> {
+        use super::quick_tiles::{self, Clicked};
         let floor = |room: &Room| match &room.floor_variant {
             Some(path) => PickedMaterial::File(path.clone()),
             None => PickedMaterial::BuiltIn(room.floor_material),
         };
         let current = floor(&rooms[0]);
         let same = rooms.iter().all(|room| floor(room) == current);
-        let open_id = floor_picker_id();
-        let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+        let ctx = ui.ctx().clone();
+        let open = quick_tiles::is_open(&ctx, FLOOR_ROW);
         ui.horizontal(|ui| {
-            ui.label("Floor");
+            ui.label("Floor").tip("Pick what the floor is made of: one of these, or under More a built-in material, one of the project's material files, or a new one from your own pictures.");
             let name = if same {
                 current.name()
             } else {
                 "Mixed".to_owned()
             };
             ui.label(egui::RichText::new(name).strong());
-            // The button keeps to the row's right end, clear of the
-            // material's name.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = if open { "Done" } else { "Change…" };
-                if ui
-                    .selectable_label(open, button)
-                    .tip("Pick what the floor is made of: a built-in material, one of the project's material files, or a new one from your own pictures.")
-                    .clicked()
-                {
-                    open = !open;
-                }
-            });
         });
-        ui.data_mut(|d| d.insert_temp(open_id, open));
-        if !open {
-            return None;
+        let basic: Vec<String> = FLOOR_BASICS
+            .iter()
+            .filter_map(|stem| super::architectural_materials::entry(stem))
+            .map(|entry| entry.material_file())
+            .collect();
+        let files = quick_tiles::first_then(
+            quick_tiles::most_used(&self.world, "FloorMaterialVariant", quick_tiles::MOST_USED),
+            basic,
+        );
+        let mut picks: Vec<PickedMaterial> = files.into_iter().map(PickedMaterial::File).collect();
+        if same && !picks.contains(&current) {
+            picks.insert(0, current.clone());
         }
-        self.material_picker(ui, "floor plan floors", same.then_some(&current), 300.0)
+        let tiles: Vec<_> = picks
+            .into_iter()
+            .map(|pick| match pick.clone() {
+                PickedMaterial::File(path) => self.file_tile(&ctx, &path, pick),
+                PickedMaterial::BuiltIn(material) => quick_tiles::QuickTile {
+                    name: pick.name(),
+                    hover: "Built in: the floor's color tints it.".to_owned(),
+                    picture: super::material_picker::built_in_tile_picture(&ctx, material),
+                    key: pick,
+                },
+            })
+            .collect();
+        let mut picked = None;
+        match quick_tiles::tile_row(ui, &tiles, same.then_some(&current), Some(open)) {
+            Some(Clicked::Pick(pick)) => picked = Some(pick),
+            Some(Clicked::More) => quick_tiles::set_open(&ctx, FLOOR_ROW, !open),
+            None => {}
+        }
+        if open
+            && let Some(pick) =
+                self.material_picker(ui, "floor plan floors", same.then_some(&current), 300.0)
+        {
+            picked = Some(pick);
+        }
+        picked
     }
 
     /// Gives `rooms` floors of `pick`, as one undo step. A material file
     /// draws the floor white, since the file carries its colour; a built-in
     /// material keeps the floor's colour.
     pub(super) fn set_room_floors(&mut self, rooms: &[Room], pick: &PickedMaterial) {
+        if let PickedMaterial::File(path) = pick {
+            self.install_library_file(path);
+        }
         let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
             .iter()
             .map(|room| {
@@ -1061,15 +1082,23 @@ impl EditorApp {
     }
 }
 
-/// Where the panel keeps whether the floor picker is open.
-fn floor_picker_id() -> egui::Id {
-    egui::Id::new("floor plan floor picker open")
-}
+/// The Floor row's name for whether its picker is open.
+const FLOOR_ROW: &str = "floor plan floors";
 
-/// Opens the floor picker, as its Change button does.
+/// The architectural floors the Floor row offers after the most used.
+const FLOOR_BASICS: [&str; 6] = [
+    "light_oak_planks",
+    "dark_walnut_planks",
+    "herringbone_parquet",
+    "large_porcelain_tile",
+    "low_pile_carpet",
+    "polished_concrete",
+];
+
+/// Opens the floor picker, as its More tile does.
 #[cfg(test)]
 pub(super) fn open_floor_picker(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(floor_picker_id(), true));
+    super::quick_tiles::set_open(ctx, FLOOR_ROW, true);
 }
 
 /// What an undo step calls `rooms`: the room's name, or "3 Rooms".

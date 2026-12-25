@@ -219,8 +219,12 @@ pub enum Action {
     /// M: anchor the selected parts, or let them go if all are anchored
     /// (the Build tab's Anchor button; F3X's letter for its Anchor tool).
     Anchor,
-    /// Ctrl held while moving a part: no snapping (`Snap::free`).
+    /// Shift held while moving a part: no snapping (`Snap::free`), the
+    /// free key of every tool (shared building-tool rule 7).
     MoveFreely,
+    /// Ctrl held as a move is let go: a copy goes there and the original
+    /// stays (`app/copy_drag.rs`).
+    CopyWhileMoving,
     /// Ctrl+1 to 9: jump the Scene view to that teleport bookmark.
     JumpToBookmark,
     /// Ctrl+Shift+1 to 9: save the view as that bookmark. The editor reads
@@ -416,6 +420,7 @@ impl Action {
             UseTool,
             Anchor,
             MoveFreely,
+            CopyWhileMoving,
             JumpToBookmark,
             SaveBookmark,
             DropToSurface,
@@ -636,7 +641,7 @@ impl Action {
             PutToolDown => keys![NONE Escape],
             UseTool => keys![NONE Enter],
             Anchor => keys![NONE M],
-            MoveFreely => &[],
+            MoveFreely | CopyWhileMoving => &[],
             JumpToBookmark => keys![
                 CMD Num1, CMD Num2, CMD Num3, CMD Num4, CMD Num5, CMD Num6, CMD Num7, CMD Num8,
                 CMD Num9,
@@ -793,7 +798,8 @@ impl Action {
             Action::FlySlower => "Shift while flying",
             Action::Pan => "Middle-drag",
             Action::Orbit => "Alt + left-drag",
-            Action::MoveFreely => "Ctrl while moving a part",
+            Action::MoveFreely => "Shift while moving a part",
+            Action::CopyWhileMoving => "Ctrl while moving a part",
             Action::BoxSelectScene => "Ctrl + Alt + left-drag (Shift adds)",
             Action::FlySpeed => "Shift + wheel",
             Action::AddToSelection => "Shift or Ctrl + click",
@@ -809,7 +815,9 @@ impl Action {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
             | StepOver | StepInto | StepOut | DevConsole => Context::Everywhere,
             Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool
-            | Anchor | MoveFreely | JumpToBookmark | SaveBookmark => Context::Scene,
+            | Anchor | MoveFreely | CopyWhileMoving | JumpToBookmark | SaveBookmark => {
+                Context::Scene
+            }
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
             | ExplorerRename => Context::Explorer,
             LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed | BoxSelectScene => {
@@ -875,6 +883,7 @@ impl Action {
             UseTool => "Angular tool: extend",
             Anchor => "Anchor the selected parts, or let them go",
             MoveFreely => "Move without snapping",
+            CopyWhileMoving => "Copy what's moved, leaving the original",
             JumpToBookmark => "Jump the view to bookmark 1 to 9",
             SaveBookmark => "Save the view as bookmark 1 to 9",
             DropToSurface => "Drop the selection onto the surface below",

@@ -17,14 +17,15 @@ const CURB_RED: Color3 = Color3::new(0.66, 0.1, 0.08);
 const STENCIL_WHITE: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// How wide each letter is, as a share of its height, and the gap after.
-const LETTER_WIDTH: f64 = 0.6;
+pub(crate) const LETTER_WIDTH: f64 = 0.6;
 const LETTER_GAP: f64 = 0.22;
 /// A stroke's width, as a share of the letter's height.
 const STROKE: f64 = 0.15;
 
 /// A letter's strokes: polylines in a box `LETTER_WIDTH` wide and 1 tall,
-/// from its bottom left. Only the capitals and digits the kit's signs use.
-fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
+/// from its bottom left. Only the capitals and digits the kit's signs and
+/// the road's pavement words use.
+pub(crate) fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
     let w = LETTER_WIDTH;
     match letter {
         'A' => vec![
@@ -162,6 +163,11 @@ fn strokes(letter: char) -> Vec<Vec<(f64, f64)>> {
             (w, 0.2),
             (w, 1.0),
         ]],
+        'X' => vec![vec![(0.0, 1.0), (w, 0.0)], vec![(0.0, 0.0), (w, 1.0)]],
+        'Y' => vec![
+            vec![(0.0, 1.0), (w / 2.0, 0.5), (w, 1.0)],
+            vec![(w / 2.0, 0.5), (w / 2.0, 0.0)],
+        ],
         '.' => vec![vec![(w * 0.4, 0.0), (w * 0.4, 0.12)]],
         '0'..='9' => digit(letter, w),
         _ => Vec::new(),
@@ -249,9 +255,41 @@ pub fn letters(
     up: DVec3,
     depth: f64,
 ) -> Body {
+    stroked(text, height, STROKE, false, origin, right, up, depth)
+}
+
+/// [`letters`] as cast in iron: strokes `stroke` of `height` wide (0.15
+/// there; bolder, since thin ones are lost at a distance) meeting in
+/// rounded joints, with no corners sticking out where two meet at a
+/// slant, and ending square.
+pub fn weighted_letters(
+    text: &str,
+    height: f64,
+    stroke: f64,
+    origin: DVec3,
+    right: DVec3,
+    up: DVec3,
+    depth: f64,
+) -> Body {
+    stroked(text, height, stroke, true, origin, right, up, depth)
+}
+
+/// [`letters`] with strokes `stroke` of `height` wide, their joints
+/// `round` or square (each stroke run on half its width past its ends).
+#[allow(clippy::too_many_arguments)]
+fn stroked(
+    text: &str,
+    height: f64,
+    stroke: f64,
+    round: bool,
+    origin: DVec3,
+    right: DVec3,
+    up: DVec3,
+    depth: f64,
+) -> Body {
     let mut body = Body::default();
     let out = right.cross(up).normalize();
-    let half = height * STROKE / 2.0;
+    let half = height * stroke / 2.0;
     for (k, letter) in text.chars().enumerate() {
         let start = k as f64 * (LETTER_WIDTH + LETTER_GAP);
         // Strokes keep inside the letter's box: pulled in by half a stroke.
@@ -263,17 +301,41 @@ pub fn letters(
             origin + right * p.x + up * p.y + out * (depth / 2.0)
         };
         for line in strokes(letter) {
+            if round {
+                // A disc where two strokes meet fills the notch outside
+                // the bend; the ends stay square.
+                // (A gentle bend, round a curve, leaves no notch to see.)
+                let closed = line.len() > 2 && line.first() == line.last();
+                let n = line.len();
+                let bends = (0..n).filter_map(|k| {
+                    let (before, after) = match k {
+                        0 if closed => (line[n - 2], line[1]),
+                        k if k > 0 && k + 1 < n => (line[k - 1], line[k + 1]),
+                        _ => return None,
+                    };
+                    let p = DVec2::from(line[k]);
+                    let (a, b) = (p - DVec2::from(before), DVec2::from(after) - p);
+                    let turn = a.normalize_or_zero().dot(b.normalize_or_zero());
+                    (turn < 0.9).then_some(line[k])
+                });
+                for point in bends {
+                    let foot = at(point) - out * (depth / 2.0);
+                    let rings = [(0.0, half), (depth, half)];
+                    shapes::add(&mut body, shapes::lathe(foot, out, &rings, 6, false));
+                }
+            }
+            // Square, each stroke runs half its width past its ends, so
+            // corners close.
+            let past = if round { 0.0 } else { half };
             for pair in line.windows(2) {
                 let (a, b) = (at(pair[0]), at(pair[1]));
                 let along = (b - a).normalize_or_zero();
-                // Each stroke runs half its width past its ends, so corners
-                // close.
                 shapes::add(
                     &mut body,
                     bar(
-                        a - along * half,
-                        b + along * half,
-                        height * STROKE,
+                        a - along * past,
+                        b + along * past,
+                        height * stroke,
                         depth,
                         out,
                         0.0,
