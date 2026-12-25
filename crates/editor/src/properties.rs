@@ -307,6 +307,7 @@ pub fn show(
                     | ClassName::PlanStair
                     | ClassName::PlanRoof
                     | ClassName::PlanRailing
+                    | ClassName::PlanFence
                     | ClassName::PlanRamp
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam

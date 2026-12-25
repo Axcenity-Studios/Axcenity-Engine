@@ -34,6 +34,7 @@ mod brackets;
 mod chimneys;
 mod cladding;
 mod drawn_roofs;
+mod fences;
 mod finish;
 mod foundation;
 mod gable_accents;
@@ -49,21 +50,28 @@ mod roof_edges;
 mod roof_faces;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
+mod roof_trim;
 mod roofing;
 mod roofs;
 mod shutters;
 mod skylights;
+mod stair_styles;
 mod stairs;
 mod structure;
 mod styles;
 mod sweeps;
 mod trims;
+mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+};
+pub use fences::{
+    Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
+    Style as FenceStyle, fence_along, fence_blocks, gate_between,
 };
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
@@ -87,19 +95,22 @@ pub use ramp_chains::{
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
-pub use roof_shapes::{Profile, is_upright};
+pub use roof_shapes::{Profile, is_upright, pyramid_fits};
+pub use roof_trim::{RoofTrim, TrimLook, TrimPart};
 pub use roofing::Covering as RoofCovering;
 pub use roofs::{
     Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
 };
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
+pub use stair_styles::{StairPart, StairStyle, StyleFile};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
-pub use styles::{STYLES, Style};
+pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
+pub use undersides::{Underside, first_above};
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,
@@ -471,6 +482,8 @@ pub struct Plan {
     pub stairs: Vec<Stair>,
     pub roofs: Vec<Roof>,
     pub railings: Vec<Railing>,
+    /// Its PlanFences, round its plot.
+    pub fences: Vec<Fence>,
     pub ramps: Vec<Ramp>,
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
@@ -625,6 +638,7 @@ impl Plan {
         let mut stairs = Vec::new();
         let mut roofs = Vec::new();
         let mut railings = Vec::new();
+        let mut fences = Vec::new();
         let mut ramps = Vec::new();
         let mut columns = Vec::new();
         let mut beams = Vec::new();
@@ -769,6 +783,8 @@ impl Plan {
                     covering: roofing::Covering::of(item.property("Covering")),
                     // Belly band:
                     belly_band: flag(item, "BellyBand", true),
+                    // Roof trim and flashing:
+                    trim: roof_trim::RoofTrim::of(&path(item, "Trim").unwrap_or_default()),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                     // Drawn roofs:
@@ -790,6 +806,8 @@ impl Plan {
                     material: material(item, "Material", Material::Concrete),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
+                    // Stair styles and undersides:
+                    underside: Underside::of(item.property("Underside")),
                 }),
                 ClassName::PlanColumn => columns.push(Column {
                     id: child,
@@ -887,6 +905,19 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
                 }),
+                ClassName::PlanFence => fences.push(Fence {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(20.0, 0.0)),
+                    style: fences::Style::of(item.property("Style")),
+                    height: number(item, "Height", fences::Style::Picket.height()).clamp(0.5, 20.0),
+                    slope: fences::Slope::of(item.property("Slope")),
+                    gate: fences::Gate::of(item.property("Gate")),
+                    gate_at: number(item, "GateAt", 0.5).clamp(0.0, 1.0),
+                    material: material(item, "Material", Material::Wood),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", fences::Style::Picket.finish().1),
+                }),
                 ClassName::PlanStair => stairs.push(Stair {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -910,7 +941,7 @@ impl Plan {
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
                     railing_style: railings::Style::of(item.property("RailingStyle")),
-                    solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
+                    solid: stair_underside(item) == Underside::Solid,
                     nosing: number(item, "Nosing", 0.1).clamp(0.0, 0.5),
                     open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
                     landing_depth: number(item, "LandingDepth", 0.0).clamp(0.0, 100.0),
@@ -926,6 +957,15 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
                     flight: Flight::default(),
+                    // Stair styles and undersides:
+                    style: StairStyle::of(item.property("Style")),
+                    underside: stair_underside(item),
+                    legacy_open: matches!(item.property("Solid"), Some(Value::Bool(false)))
+                        && Underside::of(item.property("Underside")) == Underside::Solid,
+                    riser_color: color(item, "RiserColor", Color3::new(0.95, 0.94, 0.91)),
+                    riser_variant: path(item, "RiserMaterialVariant"),
+                    side_color: color(item, "SideColor", Color3::new(0.95, 0.94, 0.91)),
+                    side_variant: path(item, "SideMaterialVariant"),
                 }),
                 _ => {}
             }
@@ -945,6 +985,7 @@ impl Plan {
             stairs,
             roofs,
             railings,
+            fences,
             ramps,
             columns,
             beams,
@@ -1236,6 +1277,19 @@ pub(crate) fn trim_look(settings: &PlanSettings, material: Material) -> Look {
     }
 }
 
+/// What's under a PlanStair: its Underside, but open stairs saved
+/// before Underside (Solid off) stand on posts under their landings,
+/// as Supports.
+fn stair_underside(item: &axcenity_core::Instance) -> Underside {
+    let underside = Underside::of(item.property("Underside"));
+    let open = matches!(item.property("Solid"), Some(Value::Bool(false)));
+    if open && underside == Underside::Solid {
+        Underside::Supports
+    } else {
+        underside
+    }
+}
+
 fn part(material: Material, color: Color3, transparency: f32) -> Look {
     Look::Part {
         wedge: false,
@@ -1413,7 +1467,9 @@ impl Layout {
             // (`right[k]`), looking away from the corner.
             let mut left = vec![Vec2::ZERO; count];
             let mut right = vec![Vec2::ZERO; count];
-            let mut gap = false;
+            // Whether the faces of each pair of neighbours (`k`, `k + 1`)
+            // were stopped short of meeting.
+            let mut gaps = vec![false; count];
             for k in 0..count {
                 let (e, f) = (list[k], list[(k + 1) % count]);
                 let p = at + e.normal() * e.half;
@@ -1431,30 +1487,48 @@ impl Layout {
                     None => {
                         left[k] = p;
                         right[(k + 1) % count] = q;
-                        gap |= p.distance(q) > 1e-3;
+                        gaps[k] = p.distance(q) > 1e-3;
                     }
                 }
             }
-            // A T-junction, square: two ends running on straight through
-            // it, as thick, and one square to them. The two run on to
-            // meet square in its middle, the third stops square against
-            // their side, and no hub fills it: a hub stands as tall as
-            // the tallest wall there, and its sides over a lower wall
-            // showed bare.
+            // A T-junction: two ends running on straight through it, and
+            // a third (the stem) at any angle to them, meeting their side
+            // without stopping short. The two run on square and the stem
+            // stops against their side, and no hub fills it: a hub stands
+            // as tall as the tallest wall there, and its sides over a lower
+            // wall showed bare. Where the two differ in thickness, the
+            // thicker runs on past the stem, so the stem stands on its
+            // side alone, and the thinner stops square against its end (a
+            // step, as running on straight).
             let tee = (count == 3)
                 .then(|| {
                     (0..3).find(|&k| {
                         let (e, f, g) = (list[(k + 1) % 3], list[(k + 2) % 3], list[k]);
                         e.direction.dot(f.direction) < -0.999
-                            && (e.half - f.half).abs() < 1e-3
-                            && g.direction.dot(e.direction).abs() < 0.01
+                            && g.direction.dot(e.direction).abs() < 0.99
+                            && !gaps[k]
+                            && !gaps[(k + 2) % 3]
                     })
                 })
                 .flatten();
+            // (The two running on through it stop short of each other only
+            // where they differ in thickness: a step, no hub.)
+            let gap = tee.is_none() && gaps.iter().any(|&gap| gap);
             if let Some(stem) = tee {
+                let (e, f, g) = (list[(stem + 1) % 3], list[(stem + 2) % 3], list[stem]);
+                let (thick, thin) = if e.half >= f.half { (e, f) } else { (f, e) };
+                let ([g_left, g_right], past) = tee_stem(
+                    at,
+                    (thin.direction, thin.half, thick.half),
+                    (g.direction, g.half),
+                );
+                left[stem] = g_left;
+                right[stem] = g_right;
                 for k in (0..3).filter(|&k| k != stem) {
-                    left[k] = at + list[k].normal() * list[k].half;
-                    right[k] = at - list[k].normal() * list[k].half;
+                    let end = list[k];
+                    let foot = at + thin.direction * past;
+                    left[k] = foot + end.normal() * end.half;
+                    right[k] = foot - end.normal() * end.half;
                 }
             }
             for (k, end) in list.iter().enumerate() {
@@ -1889,6 +1963,108 @@ fn core_span(plan: &Plan, layout: &Layout, segment: &Segment) -> (f32, f32, [boo
     (core_from, core_to, butt)
 }
 
+/// A T-junction's stem at `at`, running `stem` (a direction and half its
+/// thickness) away from the two walls running on through it, the thinner
+/// running `thin` (direction, half thickness) and the thicker `thick_half`
+/// thick (`Layout::mitre`): the stem's corners on its left and right, on
+/// the thicker one's side, and how far along `thin` the thicker runs on
+/// past `at` (past the stem's far side by half its thickness, so the stem
+/// stands on it alone).
+pub(super) fn tee_stem(
+    at: Vec2,
+    (thin, thin_half, thick_half): (Vec2, f32, f32),
+    (stem, stem_half): (Vec2, f32),
+) -> ([Vec2; 2], f32) {
+    let across = thin.perp();
+    let line = at + across * across.dot(stem).signum() * thick_half;
+    let hit = |off: Vec2| {
+        let p = at + off;
+        p + stem * ((line - p).perp_dot(thin) / stem.perp_dot(thin))
+    };
+    let corners = [hit(stem.perp() * stem_half), hit(-stem.perp() * stem_half)];
+    // A little past it, so its step down to the thinner one is a face of
+    // its own, not in line with the stem's side.
+    let past = if thick_half > thin_half + 1e-4 {
+        corners
+            .iter()
+            .map(|p| (*p - at).dot(thin))
+            .fold(0.0, f32::max)
+            + thick_half
+    } else {
+        0.0
+    };
+    (corners, past)
+}
+
+/// Where the end `k` (0 at its start, 1 at its end) of `segment` is
+/// mitred round a corner of just two walls, the other lower there, or is
+/// a T-junction's stem cut at an angle against a lower wall's side: how
+/// high that lower wall's top is. Over that the end's wedge stops, and the wall
+/// ends square at its straight middle's end, its end face showing (an end
+/// cap covers it: `cladding::open_ends`).
+pub(super) fn mitre_top(plan: &Plan, layout: &Layout, segment: &Segment, k: usize) -> Option<f32> {
+    let (core_from, core_to, butt) = core_span(plan, layout, segment);
+    let core = if k == 0 { core_from } else { core_to };
+    // (Mitred square across by chance, too: no wedge, but its end shows.)
+    if butt[k] {
+        return None;
+    }
+    let node = segment.nodes[k];
+    let mut others = layout
+        .segments
+        .iter()
+        .filter(|other| other.nodes.contains(&node) && !std::ptr::eq(*other, segment));
+    let (other, second) = (others.next()?, others.next());
+    let (wall, lower) = (&plan.walls[segment.wall], &plan.walls[other.wall]);
+    let at = layout.nodes[node];
+    let top_of = |wall: &Wall| wall.top_at((at - wall.start).dot(wall.direction()));
+    // A T-junction's stem at an angle (`Layout::mitre`): its end stands on
+    // the side of the thicker of the two running on through it.
+    if let Some(second) = second {
+        if others.next().is_some() {
+            return None;
+        }
+        let (a, b) = (lower, &plan.walls[second.wall]);
+        if a.direction().dot(b.direction()).abs() < 0.999
+            || a.direction().dot(wall.direction()).abs() > 0.99
+        {
+            return None;
+        }
+        let top = if (a.thickness - b.thickness).abs() < 1e-3 {
+            top_of(a).min(top_of(b))
+        } else if a.thickness > b.thickness {
+            top_of(a)
+        } else {
+            top_of(b)
+        };
+        return (top < wall.top_at(core) - 0.01).then_some(top);
+    }
+    // Mitred: the two share both corners there (not stopped short of a
+    // very sharp corner, with a hub between).
+    let corners = |segment: &Segment, k: usize| {
+        let wall = &plan.walls[segment.wall];
+        let (d, n) = (
+            wall.direction(),
+            wall.direction().perp() * wall.thickness / 2.0,
+        );
+        let (a, b) = if k == 0 {
+            (segment.start_a, segment.start_b)
+        } else {
+            (segment.end_a, segment.end_b)
+        };
+        [wall.start + d * a + n, wall.start + d * b - n]
+    };
+    let theirs = corners(other, if other.nodes[0] == node { 0 } else { 1 });
+    if !corners(segment, k)
+        .iter()
+        .all(|p| theirs.iter().any(|q| q.distance(*p) < 1e-3))
+    {
+        return None;
+    }
+    let top = top_of(lower);
+    (top < wall.top_at(core) - 0.01).then_some(top)
+}
+
 /// Where along it the wall at `index` ends square (a butt joint's box, a
 /// free end, an end cut straight across): its body has an end face across
 /// its whole thickness there, which a skin on its face mustn't end in the
@@ -1897,11 +2073,32 @@ pub(super) fn square_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<f32
     let mut out = Vec::new();
     for segment in layout.segments.iter().filter(|s| s.wall == index) {
         let (from, to, butt) = core_span(plan, layout, segment);
-        if butt[0] || (segment.start_a - segment.start_b).abs() < 0.01 {
-            out.push(from);
-        }
-        if butt[1] || (segment.end_a - segment.end_b).abs() < 0.01 {
-            out.push(to);
+        // Over a lower wall it's mitred to, too (`mitre_top`); not where
+        // it runs on straight into a wall as thick and as tall (the two
+        // pieces of a wall either side of a T-junction): no end shows
+        // there.
+        let mitred = |k: usize| mitre_top(plan, layout, segment, k).is_some();
+        let wall = &plan.walls[index];
+        let runs_on = |k: usize| {
+            let node = segment.nodes[k];
+            let top = wall.top_at(if k == 0 { from } else { to });
+            layout.segments.iter().any(|other| {
+                let there = &plan.walls[other.wall];
+                !std::ptr::eq(other, segment)
+                    && other.nodes.contains(&node)
+                    && there.direction().dot(wall.direction()).abs() > 0.999
+                    && (there.thickness - wall.thickness).abs() < 1e-3
+                    && there.top_at((layout.nodes[node] - there.start).dot(there.direction()))
+                        >= top - 1e-3
+            })
+        };
+        for (k, at, square) in [
+            (0, from, (segment.start_a - segment.start_b).abs() < 0.01),
+            (1, to, (segment.end_a - segment.end_b).abs() < 0.01),
+        ] {
+            if butt[k] || mitred(k) || (square && !runs_on(k)) {
+                out.push(at);
+            }
         }
     }
     out
@@ -1948,11 +2145,14 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             continue;
         }
         // The triangles the mitres add at each end.
-        for (butt, a, b, core) in [
+        for (k, (butt, a, b, core)) in [
             (butt[0], segment.start_a, segment.start_b, core_from),
             (butt[1], segment.end_a, segment.end_b, core_to),
-        ] {
-            if butt || (a - b).abs() < 0.01 {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if butt || (a - b).abs() < 1e-4 {
                 continue;
             }
             let short = if (a - core).abs() > (b - core).abs() {
@@ -1963,7 +2163,12 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism(
                 "Wall",
                 [face(a, 1.0), face(b, -1.0), short],
-                (base, wall.top_at(core)),
+                // Only as high as a lower wall it's mitred to.
+                (
+                    base,
+                    mitre_top(plan, layout, segment, k)
+                        .map_or(wall.top_at(core), |top| top.min(wall.top_at(core))),
+                ),
                 &look,
             ));
         }
