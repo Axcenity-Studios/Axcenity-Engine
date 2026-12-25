@@ -437,6 +437,7 @@ fn cascade_visibility(
     let layer = i32(index);
     // One texel of depth, as the map stores it.
     let texel_depth = texel / depth_range;
+    // PHONE INSTEAD: return vec2<f32>(phone_sun_visibility(uv, size, layer, receiver - texel_depth * (1.0 + 0.75 * slope), rotation), edge);
 
     // Without TAA (`frame.noise.y` 0: MSAA, FXAA or none, as Character
     // Studio's preview, thumbnails and a VR headset draw) the samples'
@@ -508,6 +509,26 @@ fn cascade_visibility(
         lit = mix(1.0, lit, smoothstep(0.0, 1.0, blockers));
     }
     return vec2<f32>(lit, edge);
+    // PHONE END
+}
+
+// A phone's soft shadow edge (`cascade_visibility`'s phone cut): four
+// comparisons `PHONE_SHADOW_TEXELS` round the point, each filtered between
+// four texels by the comparison sampler and turned per pixel by
+// `rotation`, in place of the blocker search and the 32 to 64 comparisons
+// that follow it. Shadows don't soften with distance from their caster
+// there. On a software GPU the full filter was a third of a lit pixel's
+// cost without TAA (2026-12-25), and phones paid it on every pixel.
+const PHONE_SHADOW_TEXELS: f32 = 1.5;
+fn phone_sun_visibility(uv: vec2<f32>, size: f32, layer: i32, compare: f32,
+    rotation: mat2x2<f32>) -> f32 {
+    var lit = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        let disc = rotation * POISSON[k * 4u] * PHONE_SHADOW_TEXELS;
+        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + disc / size, layer,
+            compare);
+    }
+    return lit * 0.25;
 }
 
 // How many samples a soft sun shadow's edge is averaged over without TAA
