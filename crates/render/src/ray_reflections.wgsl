@@ -136,7 +136,7 @@ fn cs_trace_reflections(@builtin(global_invocation_id) id: vec3<u32>) {
     let pixel = min(vec2<i32>(id.xy * size.z), full - 1);
     let depth = textureLoad(reflection_depth, pixel, 0);
     // The sky.
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return;
     }
     // Only plain solid pixels keep their roughness (1 plus it); a

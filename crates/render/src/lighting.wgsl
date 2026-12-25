@@ -856,7 +856,7 @@ fn contact_visibility(
         }
         let texel = min(vec2<i32>(uv * vec2<f32>(size)), size - vec2<i32>(1));
         let depth = textureLoad(prepass_depth, texel, 0);
-        if depth >= 1.0 {
+        if depth <= 0.0 {
             continue;
         }
         // What's on screen there, back in world space.
@@ -886,7 +886,7 @@ fn contact_blocked(
         return 0.0;
     }
     let depth = textureLoad(prepass_depth, texel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return 0.0;
     }
     let seen = frame.inv_view_proj * vec4<f32>(ndc, depth, 1.0);

@@ -2682,7 +2682,7 @@ impl ScenePipeline {
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &occlusion.depth_view,
                         depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
+                            load: wgpu::LoadOp::Clear(DEPTH_CLEAR),
                             store: wgpu::StoreOp::Store,
                         }),
                         stencil_ops: None,
@@ -4835,7 +4835,7 @@ fn begin_scene_pass<'a>(
     let depth_load = if load_depth {
         wgpu::LoadOp::Load
     } else {
-        wgpu::LoadOp::Clear(1.0)
+        wgpu::LoadOp::Clear(DEPTH_CLEAR)
     };
     let kept = if keep {
         wgpu::StoreOp::Store

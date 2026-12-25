@@ -6,6 +6,19 @@ use rustc_hash::FxHashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// The camera's depth is reversed: 1 at the near plane, 0 at the far one
+/// (`lighting::view_matrices`). A float's steps are finest near 0, so this
+/// puts them where distance makes depth's own steps coarsest: a step is
+/// about 1.2e-7 of the distance, not 6e-7 × distance² as with 0 near
+/// (17 mm at 100 m), which made surfaces a few millimetres apart flicker
+/// far off. So the camera's depth is cleared to 0 (the far plane, the sky)
+/// and a nearer surface has the greater depth. Shadow maps keep their
+/// depth the usual way round (their own projections, `Less`, cleared to 1).
+pub(super) const DEPTH_CLEAR: f32 = 0.0;
+/// The camera's depth test for a surface nearer than what's drawn.
+pub(super) const NEARER: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
+/// The camera's depth test for a surface as near or nearer.
+pub(super) const NEARER_OR_SAME: wgpu::CompareFunction = wgpu::CompareFunction::GreaterEqual;
 /// A [`TextureRenderer`]'s texture, as shown (see `create_target_texture`).
 pub(super) const TARGET_SHOW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// A [`TextureRenderer`]'s texture, as drawn into.

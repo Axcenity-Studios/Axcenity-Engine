@@ -30,6 +30,7 @@ mod decals;
 mod depth_from_prepass;
 mod detail_maps;
 mod environment_maps;
+mod far_depth;
 mod fog;
 mod foliage_data;
 mod foliage_light;
