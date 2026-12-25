@@ -131,6 +131,14 @@ controls Humanoid has (lower is better):
 | Ours, prompts but no head-turn step | 0.041 | 0.073 | 0.47 | 0.025 |
 | Ours, full calibration | **0.040** | **0.059** | **0.47** | **0.014** |
 
+To run it again (about 8 minutes for the 114 renders on two cores):
+`scripts/face-capture/humanoid_spec.py <dir>`, then `humanoid_render.py`
+in a Python with `bpy` (Blender as a module), then
+`cargo run --release -p axcenity-facecap --example facecap-track --
+<models> <dir>/out <result.json> --calibration <dir>/prompts.json` (also
+`prompts-no-turn.json`, `prompts-neutral.json`), then `humanoid_score.py`.
+Renders stay out of git.
+
 Found of the true amount, by control (full calibration): Jaw_Open 98 %,
 Mouth_Press 94 %, eye turns sideways 83 %, Mouth_Pucker 77 %, Blink 74 %,
 Mouth_Wide 72 %, Mouth_Smile 41 %, brows 16 to 41 %, eyes up 29 % and down
