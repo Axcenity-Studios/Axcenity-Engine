@@ -387,7 +387,7 @@ impl Viewport {
         } else {
             (Vec::new(), None)
         };
-        let (pressed, down, pointer, press_origin, alt, shift, free) = ui.input(|input| {
+        let (pressed, down, pointer, press_origin, alt, shift, copy) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
@@ -395,10 +395,15 @@ impl Viewport {
                 input.pointer.press_origin(),
                 input.modifiers.alt,
                 input.modifiers.shift,
-                // Ctrl (Cmd on a Mac) held while a part is moved: no snapping.
+                // Ctrl (Cmd on a Mac) held while a part is moved: let go
+                // and a copy goes there, the original stays (shared rule 7,
+                // as SketchUp's Move does).
                 input.modifiers.command && !input.modifiers.alt,
             )
         });
+        // Shift held while a part is moved: no snapping (shared rule 7,
+        // the same free key as every drawing tool).
+        let free = shift && !alt;
         let snap = if free && self.drag.is_some() {
             snap.free()
         } else {
@@ -606,6 +611,16 @@ impl Viewport {
             (None, _) => {}
         }
         if let Some(dragging) = &mut self.drag {
+            // Only moves copy: a body, an icon or a Move arrow.
+            let copies = copy
+                && match dragging {
+                    Dragging::Body(..) | Dragging::Icon(..) => true,
+                    Dragging::Handle(drag) => matches!(drag.handle, Handle::Move(_)),
+                    Dragging::Pivot(_) | Dragging::Ui(_) => false,
+                };
+            if copies {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Copy);
+            }
             // A number typed over a move, a resize or a turn makes it exact
             // (`exact.rs`); Enter keeps it and ends the drag.
             let measure = match dragging {
@@ -643,6 +658,7 @@ impl Viewport {
                 self.exact.typed.clear();
                 self.drag = None;
                 input.released = true;
+                input.copy = copies;
             } else if let Some(pointer) = pointer {
                 let ray = screen.ray(pointer);
                 input.edit = match dragging {
@@ -750,6 +766,7 @@ impl Viewport {
                     self.exact.typed.clear();
                     self.drag = None;
                     input.released = true;
+                    input.copy = copies;
                 }
             }
         }
