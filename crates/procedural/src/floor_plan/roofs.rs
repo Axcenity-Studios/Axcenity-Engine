@@ -918,15 +918,16 @@ fn shed_edges(
 /// A gable end's `triangles` (on the walls' middle line over the
 /// outline edge `ends`, `inward` pointing into the building), a wall
 /// thick: its outer half in the wall's outside finish
-/// (`gables::gable_look`), its inner half (`GableInside`) as the wall
-/// looks from the room under it (`gables::gable_inside_look`), so a room
-/// open to its roof doesn't show the brick or siding.
+/// (`gables::gable_look`), its inner half (`GableInside`, over `inner`
+/// where that half reaches less far) as the wall looks from the room
+/// under it (`gables::gable_inside_look`), so a room open to its roof
+/// doesn't show the brick or siding.
 fn gable_triangles(
     out: &mut Vec<Block>,
     plan: &Plan,
     ends: (Vec2, Vec2),
     inward: Vec2,
-    triangles: &[[Vec3; 3]],
+    (triangles, inner): (&[[Vec3; 3]], &[[Vec3; 3]]),
 ) {
     let thick = plan.settings.wall_thickness;
     let shift = Vec3::new(inward.x, 0.0, inward.y) * (thick / 4.0);
@@ -973,7 +974,14 @@ fn gable_triangles(
             }
         }
     }
-    for corners in triangles {
+    for corners in inner {
+        if (corners[1] - corners[0])
+            .cross(corners[2] - corners[0])
+            .length()
+            <= 1e-5
+        {
+            continue;
+        }
         triangle(
             out,
             "GableInside",
@@ -1040,19 +1048,27 @@ fn parapet_face(
     // The wall's corner boards carried on up each outside corner to the
     // coping, as the wall's own are (`cladding::corner_boards`), so its
     // courses end under them up here too: on from under the wall's to
-    // under the coping, each face's along its own face, the one starting
-    // at the corner reaching over it.
+    // under the coping, each face's along its own face. The one that
+    // reaches over the corner is the one the walls' does: the face
+    // starting there when walked with the outside on its left (the walls'
+    // way round), which this side may be walked against.
     if relief.is_some_and(|r| r.wants_corner_boards()) {
         let (out, wide) = super::cladding::CORNER_BOARD;
         let short = super::cladding::SHORT;
         let (bottom, high) = (top - short, crown - short);
-        let ends = [
-            (
-                from < start,
-                (start - (proud + out), start + wide - proud - out),
-            ),
-            (end > to, (end - wide, end + proud)),
-        ];
+        let reach = proud + out;
+        let walls_way = along.perp().dot(Vec2::new(out_of.x, out_of.z)) > 0.0;
+        let ends = if walls_way {
+            [
+                (from < start, (start - reach, start - reach + wide)),
+                (end > to, (end - wide, end + proud)),
+            ]
+        } else {
+            [
+                (from < start, (start - proud, start + wide)),
+                (end > to, (end + reach - wide, end + reach)),
+            ]
+        };
         for (_, (a, b)) in ends.into_iter().filter(|(corner, _)| *corner) {
             let middle = across * ((a + b) / 2.0) + out_of * (face + proud + out / 2.0);
             blocks.push(Block {
@@ -1202,11 +1218,15 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     let at = |p: Vec2| lift(p, height(inwards(p)));
                     triangle(&mut out, "Roof", [at(a), at(b), at(c)], thickness, &look);
                 }
-                // The walls filled up to the roof's underside, each out to
-                // the outside corner at its end so neighbours close round
-                // them, and at its start (an outside corner) in to the
-                // last one's inside face, so no two fill one corner (their
-                // faces there in one plane flicker).
+                // The walls filled up to the roof's underside, so no two
+                // fill one part of a corner (their faces there in one plane
+                // flicker) and each face shows its own look. At an outside
+                // corner, the outer half of the wall starting there runs
+                // out to the corner and the one ending there stops at its
+                // middle; the inner half starting there starts at the last
+                // one's inside face and the one ending there runs to the
+                // next one's middle (to the outside corner, it showed its
+                // inside look on the outside there).
                 let area: f32 = (0..n)
                     .map(|i| outline[i].perp_dot(outline[(i + 1) % n]))
                     .sum();
@@ -1218,19 +1238,22 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     // their faces aren't in one plane.
                     let hair = if roof.overhang <= 0.01 { 0.006 } else { 0.0 };
                     let start = corner_reach(&outline, i, half);
-                    let a = middle_a - along * if start > 0.0 { -start } else { start };
-                    let end = corner_reach(&outline, (i + 1) % n, half);
-                    let b = middle_b + along * (end + if end > 0.0 { hair } else { 0.0 });
                     let outward = -along.perp() * area.signum();
-                    let (a, b) = (a + outward * hair, b + outward * hair);
+                    let a = middle_a - along * if start > 0.0 { start + hair } else { 0.0 };
+                    let a_inner = middle_a + along * start;
                     let up = |p: Vec2| height(inwards(p)) - lift_off;
                     // (Never under the walls' top, where a hair out past a
                     // low corner the roof's underside is lower.)
-                    let (ta, tb) = (up(a).max(top), up(b).max(top));
-                    if ta.max(tb) - top < 0.01 {
+                    let quad = |a: Vec2, b: Vec2| {
+                        let (a, b) = (a + outward * hair, b + outward * hair);
+                        let (ta, tb) = (up(a).max(top), up(b).max(top));
+                        [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)]
+                    };
+                    let corners = quad(a, middle_b);
+                    let inner = quad(a_inner, middle_b);
+                    if corners[2].y.max(corners[3].y) - top < 0.01 {
                         continue;
                     }
-                    let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
                     let wall = super::gables::gable_look(plan, (middle_a, middle_b));
                     // Where the roof climbs on out over the wall (the high
                     // side), a wedge on the outer half of its top meets
@@ -1259,8 +1282,10 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         });
                     }
                     let ends = (middle_a, middle_b);
-                    let triangles = [[0, 1, 2], [0, 2, 3]].map(|three| three.map(|k| corners[k]));
-                    gable_triangles(&mut out, plan, ends, -outward, &triangles);
+                    let halves =
+                        |q: [Vec3; 4]| [[0, 1, 2], [0, 2, 3]].map(|three| three.map(|k| q[k]));
+                    let (triangles, inner) = (halves(corners), halves(inner));
+                    gable_triangles(&mut out, plan, ends, -outward, (&triangles, &inner));
                 }
                 shed_edges(&mut out, plan, roof, (&outline, &over, low, top), |p| {
                     height(inwards(p)) + lift_off
@@ -1379,7 +1404,8 @@ fn pitched_parts(
             let at = |(p, t): (Vec2, f32)| lift(p + pull, surface(t) - upright(profile.rise_at(t)));
             let inward = pull.normalize_or_zero();
             let ends = (outline[edge], outline[(edge + 1) % n]);
-            gable_triangles(out, plan, ends, inward, &[corners.map(at)]);
+            let triangles = [corners.map(at)];
+            gable_triangles(out, plan, ends, inward, (&triangles, &triangles));
             continue;
         }
         let at = |(p, t): (Vec2, f32)| lift(p, surface(t));

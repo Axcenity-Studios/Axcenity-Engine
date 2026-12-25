@@ -1487,11 +1487,84 @@ fn a_parapet_s_corner_boards_run_up_to_its_coping() {
     // As on the walls under them: a board on each face at each outside
     // corner.
     assert_eq!(boards.len(), 8, "two at each outside corner");
+    let under: Vec<(Vec3, Vec3)> = built
+        .walls
+        .iter()
+        .filter(|b| b.name == "CornerBoard")
+        .filter_map(|b| bounds(b, 0.0))
+        .collect();
     for (low, high) in boards {
         assert!(low.y < built.base + 0.05, "starts down at the walls' top");
+        // In line with the wall's own board under it.
+        assert!(
+            under.iter().any(|(l, h)| {
+                (l.xz() - low.xz()).length() < 0.005 && (h.xz() - high.xz()).length() < 0.005
+            }),
+            "no wall board under the one at {low}..{high}"
+        );
         assert!(
             (high.y - coping).abs() < 0.1,
             "ends under the coping ({coping}), not at {high}"
         );
+    }
+}
+
+/// A gable's inner half, in the room's look, never makes part of the
+/// walls' outside faces: at a shed's high corner it ran out to the corner
+/// and showed there as a pale strip.
+#[test]
+fn a_gable_s_inside_never_shows_outside() {
+    for shape in ["Gable", "Gambrel", "Saltbox", "Shed"] {
+        for (l_shaped, overhang) in [(false, 0.0), (false, 1.5), (true, 0.0)] {
+            let built = build(Case {
+                shape,
+                covering: "Plain",
+                pitch: 30.0,
+                overhang,
+                l_shaped,
+                finish: "LapSiding",
+            });
+            let middles: Vec<Vec2> = outline(l_shaped)
+                .into_iter()
+                .map(|(x, z)| Vec2::new(x, z))
+                .collect();
+            let n = middles.len();
+            let turn: f32 = (0..n)
+                .map(|k| middles[k].perp_dot(middles[(k + 1) % n]))
+                .sum::<f32>()
+                .signum();
+            // Each wall's outer face: a point on it, its way out, and its
+            // ends along it.
+            let faces: Vec<(Vec2, Vec2, Vec2, Vec2)> = (0..n)
+                .map(|k| {
+                    let (a, b) = (middles[k], middles[(k + 1) % n]);
+                    let out = -(b - a).normalize().perp() * turn;
+                    (a + out * 0.5, out, a, b)
+                })
+                .collect();
+            for block in built.roof.iter().filter(|b| b.name == "GableInside") {
+                for t in triangles(block) {
+                    let area = (t[1] - t[0]).cross(t[2] - t[0]).length() / 2.0;
+                    if area < 1e-3 {
+                        continue;
+                    }
+                    for &(on, out, a, b) in &faces {
+                        let d = (b - a).normalize();
+                        let lying = t.iter().all(|p| {
+                            let along = (p.xz() - a).dot(d);
+                            (p.xz() - on).dot(out).abs() < 0.02
+                                && along > -0.6
+                                && along < a.distance(b) + 0.6
+                        });
+                        assert!(
+                            !lying,
+                            "{shape} L {l_shaped} overhang {overhang}: GableInside on an \
+                             outside face at {:?}",
+                            t
+                        );
+                    }
+                }
+            }
+        }
     }
 }
