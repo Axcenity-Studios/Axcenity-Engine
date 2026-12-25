@@ -20,6 +20,7 @@ use crate::snapshot::Recorder;
 use egui::{PointerButton, Rect, pos2};
 
 mod flows;
+mod voices;
 
 /// The window's size, in points (and pixels).
 const SIZE: egui::Vec2 = egui::vec2(1600.0, 900.0);
@@ -442,6 +443,7 @@ fn guide_steps() {
     let nothing = || -> Box<dyn Fn(&mut EditorApp)> { Box::new(|_| {}) };
 
     flows::all(&flow, &nothing);
+    voices::voices(&flow);
 
     let _ = std::fs::remove_dir_all(
         std::env::temp_dir().join(format!("axcenity-guide-{}", std::process::id())),

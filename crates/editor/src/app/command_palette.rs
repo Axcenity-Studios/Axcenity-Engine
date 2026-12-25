@@ -178,6 +178,9 @@ pub(super) enum Command {
     Input,
     CloseProject,
     Import,
+    /// File > Import > Match Photo…: the Scene View's camera found from a
+    /// site photo (`app/photo_match.rs`).
+    MatchPhoto,
     /// File > Export as Model…: the selection (or the world) as a .glb or
     /// .obj for other programs (`app/export_model.rs`).
     ExportModel,
@@ -187,6 +190,9 @@ pub(super) enum Command {
     /// File > Export > Print Floor Plan…: the building's levels laid out
     /// on paper, saved as PDF or SVG (`app/plan_print.rs`).
     PrintFloorPlan,
+    /// File > Export > 360° Panorama…: the scene all round the editor's
+    /// camera as one picture (`app/panorama.rs`).
+    ExportPanorama,
     /// `None`: for this OS.
     BuildGame(Option<ExportTarget>),
     /// File ▸ Build Game's build profile, by name (R13).
@@ -630,6 +636,21 @@ impl EditorApp {
             when(editing, not_editing),
         );
         add(
+            Command::MatchPhoto,
+            tr_key("Match Photo…"),
+            tr_key("File"),
+            &[
+                "photo",
+                "camera match",
+                "vanishing point",
+                "site photo",
+                "background image",
+                "perspective",
+            ],
+            None,
+            when(editing, not_editing),
+        );
+        add(
             Command::ExportModel,
             tr_key("Export as Model…"),
             tr_key("File"),
@@ -675,6 +696,21 @@ impl EditorApp {
             ],
             None,
             when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::ExportPanorama,
+            tr_key("Export 360° Panorama…"),
+            tr_key("File"),
+            &[
+                "360",
+                "panorama",
+                "equirectangular",
+                "photo sphere",
+                "vr",
+                "render",
+            ],
+            None,
+            when(editing, not_editing),
         );
         add(
             Command::BuildGame(None),
@@ -2146,9 +2182,11 @@ impl EditorApp {
             Command::Input => self.input_settings.open = true,
             Command::CloseProject => self.request_and_go_ahead(ctx, Discard::CloseProject),
             Command::Import => self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER),
+            Command::MatchPhoto => self.open_photo_match(ctx),
             Command::ExportModel => self.export_model_with_dialog(),
             Command::ExportQuantities(format) => self.export_quantities(format),
             Command::PrintFloorPlan => self.open_print_window(ctx),
+            Command::ExportPanorama => self.export_panorama_with_dialog(),
             Command::BuildGame(None) => self.export_game_with_dialog(),
             Command::BuildGame(Some(target)) => self.export_game_for_with_dialog(target),
             Command::BuildProfile(name) => self.pick_build_profile(&name),

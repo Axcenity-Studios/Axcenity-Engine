@@ -409,6 +409,10 @@ struct FavouritesFile {
     /// out until they drag its edge).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     panel_width: Option<f32>,
+    /// How alive the preview is (`life.rs`'s key; left out until the
+    /// person picks one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    life: Option<String>,
 }
 
 fn read_file(folder: &Path) -> FavouritesFile {
@@ -453,6 +457,16 @@ pub fn read_panel_width(folder: &Path) -> Option<f32> {
 /// Keeps the panel's width in `folder` (the favourites are kept).
 pub fn write_panel_width(folder: &Path, width: f32) {
     update_file(folder, |file| file.panel_width = Some(width));
+}
+
+/// How alive the person last had the preview, by `life.rs`'s key.
+pub fn read_life(folder: &Path) -> Option<String> {
+    read_file(folder).life
+}
+
+/// Keeps how alive the preview is in `folder` (the favourites are kept).
+pub fn write_life(folder: &Path, key: &str) {
+    update_file(folder, |file| file.life = Some(key.to_owned()));
 }
 
 /// The browsers' favourite items and recently used items in `folder`

@@ -534,6 +534,21 @@ impl WearDecal {
         props
     }
 
+    /// The size in units of its look's own mesh (the bank or the raised
+    /// repair, [`WearDecalFiles::bank`]) at `scale`, for one that has one:
+    /// the same for every look (the picture's width, its field's reach of
+    /// its height, from its sink under the ground to its top), so it can be
+    /// placed without reading the file.
+    pub fn mesh_size(self, scale: f32) -> Option<[f32; 3]> {
+        let field = self.bank_field()?;
+        let [length, depth] = self.size().map(|side| side * scale);
+        Some([
+            length,
+            (field.top + field.sink) * UNITS_A_METRE * scale,
+            depth * field.reach,
+        ])
+    }
+
     /// The ProjectedDecal properties that make its look `seed`, but for
     /// where it is (`Position`, `Orientation`): its maps, size and depth.
     /// `scale` multiplies its real size.
@@ -852,6 +867,30 @@ impl PlacedWear {
         let props = self.decal.props(self.seed, self.scale);
         let (width_along, normal) = self.axes();
         prop_parts(&props, self.position, normal, width_along, size_of)
+    }
+
+    /// The MeshPart properties of the pieces a road lays with it without
+    /// reading any file: its look's own mesh (the bank or the raised
+    /// repair, [`WearDecal::mesh_size`]), not the plants' leaf litter, whose
+    /// size is in its file. Each with its part's name.
+    pub fn road_parts(&self) -> Vec<(&'static str, Vec<(&'static str, Value)>)> {
+        let props: Vec<WearProp> = self
+            .decal
+            .props(self.seed, self.scale)
+            .into_iter()
+            .filter(|prop| prop.model.starts_with("assets/decals/"))
+            .collect();
+        let size = self.decal.mesh_size(1.0);
+        let (width_along, normal) = self.axes();
+        let parts = prop_parts(&props, self.position, normal, width_along, |_| size);
+        props
+            .iter()
+            .map(|prop| match prop.name() {
+                "DirtBank" => "DirtBank",
+                _ => "RaisedPatch",
+            })
+            .zip(parts)
+            .collect()
     }
 
     /// The ProjectedDecal properties of the damp band up the curb's foot
@@ -1578,6 +1617,38 @@ mod tests {
         assert_eq!(half, fewer_skids(all.clone(), 0.5, 9));
         assert_eq!(skids(&fewer_skids(all.clone(), 0.0, 9)), 0);
         assert_eq!(fewer_skids(all.clone(), 1.0, 9), all);
+    }
+
+    #[test]
+    fn a_looks_own_mesh_is_the_size_its_kind_says_for_every_look() {
+        // So a road can place it without reading the file.
+        let grounds = Grounds::new(|_| None);
+        for decal in WearDecal::ALL {
+            let Some(size) = decal.mesh_size(1.0) else {
+                assert!(decal.generate(5, &grounds).bank.is_empty(), "{decal:?}");
+                continue;
+            };
+            for seed in [5, 9] {
+                let maps = decal.generate(seed, &grounds);
+                let Some(finest) = maps.bank.first() else {
+                    continue;
+                };
+                let (min, max) = finest
+                    .silt
+                    .positions
+                    .iter()
+                    .chain(&finest.leaves.positions)
+                    .fold(
+                        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                        |(lo, hi), p| (lo.min(Vec3::from(*p)), hi.max(Vec3::from(*p))),
+                    );
+                let got = max - min;
+                assert!(
+                    got.abs_diff_eq(Vec3::from_array(size), 1e-3),
+                    "{decal:?} {seed}: {got} against {size:?}"
+                );
+            }
+        }
     }
 
     #[test]

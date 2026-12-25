@@ -71,6 +71,8 @@ pub(in super::super) fn page(ui: &mut egui::Ui, workspace: &CharacterWorkspace) 
     ui.add_space(8.0);
     intents.extend(face_preview(ui, workspace));
     ui.add_space(8.0);
+    intents.extend(super::speech::section(ui, workspace));
+    ui.add_space(8.0);
     intents.extend(tiles(ui, workspace));
     ui.add_space(4.0);
     intents.extend(controls(ui, workspace));

@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Every rule above": "Jede Regel darüber",
+    "Gathers round": "Sammelt sich um",
+    "Keeps clear of": "Hält Abstand zu",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "Um welche Regel darüber sich der Sammelradius legt: Zapfen und Nadeln unter den Bäumen, nicht um das Moos",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "Von welcher Regel darüber der Abstand gemessen wird: Jungbäume halten Abstand zu den Bäumen, nicht zum Moos"
+  },
+  "es": {
+    "Every rule above": "Todas las reglas de arriba",
+    "Gathers round": "Se agrupa alrededor de",
+    "Keeps clear of": "Se aleja de",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "Alrededor de qué regla de arriba se agrupa: piñas y agujas bajo los árboles, no alrededor del musgo",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "Desde qué regla de arriba se mide la distancia: los brotes se alejan de los árboles, no del musgo"
+  },
+  "fr": {
+    "Every rule above": "Toutes les règles au-dessus",
+    "Gathers round": "Se regroupe autour de",
+    "Keeps clear of": "S'écarte de",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "La règle au-dessus autour de laquelle on se regroupe : pommes de pin et aiguilles sous les arbres, pas autour de la mousse",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "La règle au-dessus dont on garde ses distances : les jeunes pousses s'écartent des arbres, pas de la mousse"
+  },
+  "it": {
+    "Every rule above": "Tutte le regole sopra",
+    "Gathers round": "Si raccoglie attorno a",
+    "Keeps clear of": "Sta lontano da",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "Attorno a quale regola sopra si raccoglie: pigne e aghi sotto gli alberi, non attorno al muschio",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "Da quale regola sopra si misura la distanza: le piantine stanno lontane dagli alberi, non dal muschio"
+  },
+  "ja": {
+    "Every rule above": "上のすべてのルール",
+    "Gathers round": "集まる対象",
+    "Keeps clear of": "離れる対象",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "周りに集まる上のルール：松ぼっくりと針葉は木の下に、苔の周りではない",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "距離を取る上のルール：若木は木から離れ、苔からは離れない"
+  },
+  "ko": {
+    "Every rule above": "위의 모든 규칙",
+    "Gathers round": "모일 대상",
+    "Keeps clear of": "떨어질 대상",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "주변에 모일 위의 규칙: 솔방울과 솔잎은 나무 아래에, 이끼 주변이 아님",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "거리를 둘 위의 규칙: 어린나무는 나무와 떨어지되 이끼와는 떨어지지 않음"
+  },
+  "pl": {
+    "Every rule above": "Każda reguła powyżej",
+    "Gathers round": "Skupia się wokół",
+    "Keeps clear of": "Trzyma się z dala od",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "Wokół której reguły powyżej się skupia: szyszki i igły pod drzewami, nie wokół mchu",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "Od której reguły powyżej mierzony jest odstęp: siewki z dala od drzew, ale nie od mchu"
+  },
+  "pt-BR": {
+    "Every rule above": "Todas as regras acima",
+    "Gathers round": "Agrupa-se ao redor de",
+    "Keeps clear of": "Mantém distância de",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "Ao redor de qual regra acima se agrupa: pinhas e agulhas sob as árvores, não ao redor do musgo",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "De qual regra acima a distância é medida: mudas longe das árvores, mas não do musgo"
+  },
+  "ru": {
+    "Every rule above": "Все правила выше",
+    "Gathers round": "Собирается вокруг",
+    "Keeps clear of": "Держится подальше от",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "Вокруг какого правила выше собирается: шишки и хвоя под деревьями, а не вокруг мха",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "От какого правила выше отсчитывается отступ: подрост держится подальше от деревьев, но не от мха"
+  },
+  "tr": {
+    "Every rule above": "Üstteki tüm kurallar",
+    "Gathers round": "Etrafında toplandığı",
+    "Keeps clear of": "Uzak durduğu",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "Etrafında toplanılan üstteki kural: kozalaklar ve iğneler ağaçların altında, yosunun etrafında değil",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "Uzaklığın ölçüldüğü üstteki kural: fidanlar ağaçlardan uzak durur, yosundan değil"
+  },
+  "zh-Hans": {
+    "Every rule above": "上方的所有规则",
+    "Gathers round": "聚集于",
+    "Keeps clear of": "避开",
+    "Which rule above it Gather radius keeps round: cones and needles under the trees, not round the moss": "聚集所围绕的上方规则：松果和针叶在树下，而不是围绕苔藓",
+    "Which rule above it Keep clear measures from: saplings clear of the trees but not of the moss": "保持距离所针对的上方规则：幼树避开树木，但不避开苔藓"
+  }
+}

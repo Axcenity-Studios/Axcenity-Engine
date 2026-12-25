@@ -581,6 +581,24 @@ fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
     for texture in &textures {
         assert!(folder.join(texture).is_file(), "{texture}");
     }
+    // Its raised patches and silt banks stand on their looks' own meshes,
+    // written with the pictures.
+    let meshes: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let part = app.world.get(id)?;
+            matches!(part.name(), "RaisedPatch" | "DirtBank")
+                .then(|| part.property("MeshId")?.as_str().map(str::to_owned))?
+        })
+        .collect();
+    assert!(!meshes.is_empty());
+    for mesh in &meshes {
+        assert!(folder.join(mesh).is_file(), "{mesh}");
+    }
     // A road uses a few looks of each kind, not one a decal.
     let mut looks = textures.clone();
     looks.sort();
@@ -836,7 +854,7 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
     std::fs::create_dir_all(painted.parent().unwrap()).unwrap();
     std::fs::write(&painted, b"the project's own picture").unwrap();
 
-    let replaced = super::roads::refresh_old_asphalt(&folder);
+    let replaced = super::roads::refresh_old_road_maps(&folder);
     assert_eq!(replaced, [super::roads::ASPHALT_MATERIAL]);
     // Today's: the finer photo, 1.2 m a copy.
     let today = std::fs::read_to_string(&material).unwrap();
@@ -847,25 +865,31 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
         b"the project's own picture"
     );
     // And again changes nothing.
-    assert!(super::roads::refresh_old_asphalt(&folder).is_empty());
+    assert!(super::roads::refresh_old_road_maps(&folder).is_empty());
 }
 
 #[test]
-fn todays_asphalt_maps_are_none_of_the_old_ones_they_replace() {
-    use super::roads::{ASPHALT_MAPS, OLD_ASPHALT_MAPS, fnv1a};
-    for (file, bytes) in ASPHALT_MAPS {
-        assert!(
-            !OLD_ASPHALT_MAPS
-                .iter()
-                .any(|(old, length, hash)| *old == file
-                    && *length == bytes.len()
-                    && *hash == fnv1a(bytes)),
-            "{file} would be replaced by itself every time a project opens"
-        );
-    }
-    // Every old map is one of the asphalt's own files.
-    for (old, _, _) in OLD_ASPHALT_MAPS {
-        assert!(ASPHALT_MAPS.iter().any(|(file, _)| *file == old), "{old}");
+fn todays_asphalt_and_paint_maps_are_none_of_the_old_ones_they_replace() {
+    use super::roads::{
+        ASPHALT_MAPS, OLD_ASPHALT_MAPS, OLD_ROAD_PAINT_MAPS, ROAD_PAINT_MAPS, fnv1a,
+    };
+    let sets: [(&[(&str, &[u8])], &[(&str, usize, u64)]); 2] = [
+        (&ASPHALT_MAPS, &OLD_ASPHALT_MAPS),
+        (&ROAD_PAINT_MAPS, &OLD_ROAD_PAINT_MAPS),
+    ];
+    for (maps, olds) in sets {
+        for &(file, bytes) in maps {
+            assert!(
+                !olds.iter().any(|&(old, length, hash)| old == file
+                    && length == bytes.len()
+                    && hash == fnv1a(bytes)),
+                "{file} would be replaced by itself every time a project opens"
+            );
+        }
+        // Every old map is one of the set's own files.
+        for &(old, _, _) in olds {
+            assert!(maps.iter().any(|(file, _)| *file == old), "{old}");
+        }
     }
 }
 

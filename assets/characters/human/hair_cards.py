@@ -46,9 +46,13 @@ It takes about half a minute a hairstyle. The files grow from 6-10 MB to
 one of them).
 
 Run it after `hair_detail.py` (it takes the shell's normal and data maps
-from there). Only the hairstyles in `STYLES` are rebuilt; it marks each
-(`extras.axcenity_hair_cards` on the material), so a second run changes
-nothing.
+from there), on the shells as `hair_detail.py` left them: it adds cards to
+whatever mesh it finds. Only the hairstyles in `STYLES` are rebuilt; it
+marks each (`extras.axcenity_hair_cards` on the material), so a second
+run changes nothing. To build a new version, take the shells from before
+the cards (`git show 12ee8b9c0:assets/characters/human/hair/<name>/<file>.glb`).
+Version 2 (2026-12-24): cards without straight edges (`EDGE_SPREAD`,
+`LATE_ROOTS`, `ROOT_WIDTH`).
 """
 
 import argparse
@@ -67,7 +71,7 @@ from hair_detail import add_image, blur, crown_distance, image_of  # noqa: E402
 from refine import Writer, read  # noqa: E402
 
 FOLDER = "hair"
-MARK, VERSION = "axcenity_hair_cards", 1
+MARK, VERSION = "axcenity_hair_cards", 2
 SEED = 20261219
 #: The hairstyles rebuilt, and for each: a card's width and its longest
 #: length (metres), and how long a strip of the atlas is taken to be (a
@@ -113,6 +117,18 @@ TILES = 3 * (QUARTER // TILE)
 #: Where in a strip its strands end: spread down its last part, so a card
 #: thins out toward its tip rather than ending in a line.
 TIPS_FROM = 0.5
+#: How a strip's strands are spread so a card has no straight edge (PC
+#: pictures, 2026-12-24: once the highlight lay on the right side, bob02's
+#: crown showed its cards as light rectangles): fewer toward the strip's
+#: sides (a strand's place across it is drawn from a beta(EDGE_SPREAD,
+#: EDGE_SPREAD), so its sides are a few strands, not a cut), and this
+#: share of them starting anywhere down the strip's upper `ROOTS_DOWN`, so
+#: a card that starts partway down (a short one) begins with a few strands.
+EDGE_SPREAD = 1.8
+LATE_ROOTS, ROOTS_DOWN = 0.35, 0.6
+#: A card narrows to this share of its width at its root, over the first
+#: `ROOT_TAPER` of its length, so its root end is a point, not a cut.
+ROOT_WIDTH, ROOT_TAPER = 0.25, 0.2
 #: The colour the strands are drawn in: `hair.py`'s `AUTHORED` (the colour
 #: every hairstyle's texture is brought to, so the variants mean the same)
 #: and how far each strand's own shade may differ from it.
@@ -399,7 +415,8 @@ def ribbons(shell, cards, layers_of, style, rng):
         length = run[-1]
         share = run / max(length, 1e-9)
         # Narrower toward the tip; the outer layers lift a little there.
-        half = 0.5 * width * (1.0 - 0.3 * share)[:, None]
+        rooted = ROOT_WIDTH + (1.0 - ROOT_WIDTH) * np.clip(share / ROOT_TAPER, 0.0, 1.0) ** 0.5
+        half = 0.5 * width * ((1.0 - 0.3 * share) * rooted)[:, None]
         lift = (layer["height"] + rng.uniform(-0.0003, 0.0003) + 0.0012 * share * (layer["height"] > 0.002))[:, None]
         centre = middle + normal * lift
         first = sum(len(p) for p in places)
@@ -443,7 +460,7 @@ def strip(rng):
     clumps = rng.uniform(8, w - 8, rng.integers(3, 6))
     count = int(rng.integers(55, 85))
     for k in range(count):
-        x0 = rng.uniform(4, w - 4)
+        x0 = 4 + (w - 8) * rng.beta(EDGE_SPREAD, EDGE_SPREAD)
         to = clumps[np.argmin(np.abs(clumps - x0))]
         pull = rng.uniform(0.25, 0.75)
         wave = rng.uniform(0.0, 2.0)
@@ -451,7 +468,7 @@ def strip(rng):
         phase = rng.uniform(0, 2 * np.pi)
         x = x0 + (to - x0) * pull * rows ** 1.6 + wave * np.sin(2 * np.pi * rows / period + phase)
         width = rng.uniform(1.0, 2.2)
-        root = rng.uniform(0.0, 0.05) if rng.random() < 0.9 else rng.uniform(0.05, 0.5)
+        root = rng.uniform(0.0, 0.05) if rng.random() > LATE_ROOTS else rng.uniform(0.05, ROOTS_DOWN)
         tip = 1.0 - (1.0 - TIPS_FROM) * rng.random() ** 1.5
         along = np.clip((rows - root) / max(tip - root, 1e-3), 0.0, 1.0)
         half = 0.5 * width * np.clip((1.0 - along) / 0.15, 0.25, 1.0)

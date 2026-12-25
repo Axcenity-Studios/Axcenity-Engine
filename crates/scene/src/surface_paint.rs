@@ -639,6 +639,7 @@ fn own_layer(material: &Material) -> TerrainLayer {
         macro_variation: 0.0,
         height_blend: 0.5,
         parallax_depth: 0.0,
+        ripples: axcenity_render::Ripples::OFF,
         debug_color: DEBUG_COLORS[0],
         mesh_uv: true,
     }

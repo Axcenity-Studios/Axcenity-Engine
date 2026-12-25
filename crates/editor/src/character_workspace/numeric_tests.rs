@@ -437,7 +437,7 @@ fn a_face_row_follows_the_same_rule() {
 #[test]
 fn the_expression_rows_follow_the_same_rule() {
     use super::expressions::ROWS;
-    let mut studio = Studio::new("numeric-expressions", vec2(1440.0, 1400.0));
+    let mut studio = Studio::new("numeric-expressions", vec2(1440.0, 2400.0));
     studio
         .workspace
         .apply(Intent::PickCategory(Category::Expressions));
