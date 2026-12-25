@@ -1579,7 +1579,9 @@ fn bike_options(
     // own under it.
     let room = ui.clip_rect().right() - ui.cursor().left() - 2.0;
     if choices_width(ui, &choices) <= room {
-        ui.horizontal(|ui| balanced_choices(ui, &mut options.bike_lanes, &choices));
+        wrapped_in_cell(ui, |ui| {
+            balanced_choices(ui, &mut options.bike_lanes, &choices)
+        });
         ui.end_row();
     } else {
         ui.end_row();

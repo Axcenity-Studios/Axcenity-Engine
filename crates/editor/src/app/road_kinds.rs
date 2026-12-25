@@ -1579,7 +1579,8 @@ impl EditorApp {
                     Some(_) => (
                         tr("Name and picture"),
                         tr(
-                            "Its name and the picture on its card. Roads drawn as it stay linked to it.",
+                            "Change its name and the picture on its card. Roads you've drawn with \
+                             this kind keep it after a rename.",
                         ),
                     ),
                     None => (
