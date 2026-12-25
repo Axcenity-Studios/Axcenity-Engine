@@ -22,6 +22,12 @@ https://claude.ai/artifact/FwArKJiATDotGDAjAfhrmt (stages C1 to C5 below).
 - **Accuracy comes from our own solver (C2), not Google's 52 weights.**
   The weights move by up to 0.5 when the crop around the face shifts by a
   pixel or two (measured below), so they are one input among several.
+- **iPhone depth camera: Epic's Live Link Face** (Paul, 2026-12-25): free
+  and the usual app for it. Its licence isn't published online (the App
+  Store's link is blank and its pages frame it for Unreal Engine), so Paul
+  reads the in-app licence on the phone during C5 before games rely on
+  it. The engine only reads the network stream it sends; nothing of Epic's
+  is in our repositories.
 - **Sides are the performer's own** (a puppet, not a mirror; mirror is an
   option). Google's weights use the same sides as Apple's: closing the eye
   on the picture's left, the performer's right, raises `eyeBlinkRight`.
@@ -34,7 +40,7 @@ https://claude.ai/artifact/FwArKJiATDotGDAjAfhrmt (stages C1 to C5 below).
 | C2 | Per-performer calibration, solver onto `FACE_CONTROLS`, blinks, gaze, lip seal, filters, lost face | Built |
 | C3 | Editor: Face source in the Mocap view, camera, live preview, calibration prompts, record `.facetake`, bake to clips | Built (camera untested on hardware until C5) |
 | C3b | A playing face take holds the parts it moves (`FaceState::captured`), and the face's life and speech step aside for them | Built |
-| C4 | iPhone depth camera through Live Link Face's network stream, same calibration, side-by-side compare tool | |
+| C4 | iPhone depth camera through Live Link Face's network stream: the Face camera's iPhone source, takes and clips as the webcam's | Built (no phone tried yet; a side-by-side compare tool waits for C5) |
 | C5 | Paul's check on the Fedora PC: webcam, Pixel as USB webcam, iPhone; webcam against depth on the same Live Link Face video | |
 
 ## C1 measurements (2026-12-24, cloud, one 2.1 GHz Xeon core)
@@ -230,3 +236,39 @@ the face").
 No script method: a game plays a take with an Animation like any clip. A
 script that drives the face from a live feed (C4) would need one; that
 waits until there is such a feed.
+
+## C4: the iPhone depth camera
+
+The Face camera's **iPhone depth camera** source listens on UDP port
+11111 for Epic's Live Link Face app (Live Link (ARKit) mode, with this
+computer's address added as a target in its Live Link settings; the panel
+shows the address). `facecap::live_link` reads each packet (version 6:
+the phone's id and subject name, frame number and rate, then 61
+big-endian floats: ARKit's 52 weights in the app's order, the head's yaw,
+pitch and roll, and each eye's; a little-endian sender is told apart
+because a weight read the wrong way round is huge or vanishingly small),
+and `Receiver` keeps the newest frame.
+
+There is no walk-through: ARKit already fits each face, so the only
+calibration is the performer's **resting face** (1.5 s held still,
+averaged; saved as `phone-neutral.json` beside the webcam's calibration).
+`live_link::solve` gives the same `Solved` as the webcam's solver: each
+control is the mean of its ARKit weights counted from the resting face
+(`(v - rest) / (1 - rest)`; Brow_Raise from the outer brow, Brow_Inward
+from the inner, Lip_Corner_Pull from the dimple, Chin_Raise from the lower
+shrug, Mouth_Narrow from the funnel, Tongue_Out from the tongue, which the
+webcam can't see), the eyes' turn from the look weights over the face
+profile's look limits, the lips sealed while the jaw's opening is within
+0.05 of ARKit's lips-together weight, and the head's turn from where it
+rested.
+
+Takes are format 2: a depth take keeps the resting face in its header
+and, per frame, the time and the 61 numbers (not the webcam's points), so
+it can be solved again (Mirror). Clips are made the same way as a
+webcam's.
+
+**To check on a phone (C5):** the head's yaw, pitch and roll are read as
+radians, turning toward the performer's left, down and toward the left
+shoulder; neither the unit nor the signs is confirmed. Then the
+side-by-side: the webcam against the depth camera on the same
+performance.

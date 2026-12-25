@@ -89,6 +89,51 @@ pub fn shape(name: &str) -> Option<usize> {
     SHAPES.iter().position(|s| *s == name)
 }
 
+/// What the depth camera measured of a face in one frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DepthFace {
+    /// ARKit's weights, 0 to 1, in [`SHAPES`] order.
+    pub shapes: [f32; 52],
+    /// The head's yaw, pitch and roll as sent.
+    pub head: Vec3,
+    /// Each eye's yaw, pitch and roll as sent, left then right.
+    pub eyes: [Vec3; 2],
+}
+
+impl DepthFace {
+    /// A face's numbers in a packet and a take: the weights, then the
+    /// head's and each eye's turn.
+    pub const NUMBERS: usize = VALUES;
+
+    pub fn get(&self, name: &str) -> f32 {
+        shape(name).map_or(0.0, |i| self.shapes[i])
+    }
+
+    pub fn numbers(&self) -> [f32; VALUES] {
+        let mut out = [0.0; VALUES];
+        out[..52].copy_from_slice(&self.shapes);
+        for (i, turn) in [self.head, self.eyes[0], self.eyes[1]].iter().enumerate() {
+            out[52 + i * 3..55 + i * 3].copy_from_slice(&turn.to_array());
+        }
+        out
+    }
+
+    /// From [`numbers`](Self::numbers) (at least [`Self::NUMBERS`] of them).
+    pub fn from_numbers(values: &[f32]) -> Option<DepthFace> {
+        let values = values.get(..VALUES)?;
+        let mut shapes = [0.0; 52];
+        for (shape, v) in shapes.iter_mut().zip(values) {
+            *shape = v.clamp(0.0, 1.0);
+        }
+        let turn = |i: usize| Vec3::new(values[i], values[i + 1], values[i + 2]);
+        Some(DepthFace {
+            shapes,
+            head: turn(52),
+            eyes: [turn(55), turn(58)],
+        })
+    }
+}
+
 /// One frame from the phone.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LiveLinkFrame {
@@ -99,17 +144,12 @@ pub struct LiveLinkFrame {
     pub frame: u32,
     /// Frames a second, as numerator and denominator.
     pub rate: (u32, u32),
-    /// ARKit's weights, 0 to 1, in [`SHAPES`] order.
-    pub shapes: [f32; 52],
-    /// The head's yaw, pitch and roll as sent.
-    pub head: Vec3,
-    /// Each eye's yaw, pitch and roll as sent, left then right.
-    pub eyes: [Vec3; 2],
+    pub face: DepthFace,
 }
 
 impl LiveLinkFrame {
     pub fn get(&self, name: &str) -> f32 {
-        shape(name).map_or(0.0, |i| self.shapes[i])
+        self.face.get(name)
     }
 }
 
@@ -171,20 +211,13 @@ pub fn parse(packet: &[u8]) -> Result<LiveLinkFrame, PacketError> {
         .into_iter()
         .find(|v| weights(v))
         .ok_or(PacketError::NotWeights)?;
-    let mut shapes = [0.0; 52];
-    for (shape, v) in shapes.iter_mut().zip(&values) {
-        *shape = v.clamp(0.0, 1.0);
-    }
-    let turn = |i: usize| Vec3::new(values[i], values[i + 1], values[i + 2]);
     Ok(LiveLinkFrame {
         version,
         device,
         subject,
         frame,
         rate,
-        shapes,
-        head: turn(52),
-        eyes: [turn(55), turn(58)],
+        face: DepthFace::from_numbers(&values).ok_or(PacketError::Short)?,
     })
 }
 
@@ -308,7 +341,7 @@ pub fn controls() -> Vec<&'static str> {
 /// than ARKit's lips-together weight, or less.
 const SEALED_WITHIN: f32 = 0.05;
 
-/// The performer's frame `frame` as the engine's controls, each eye's
+/// The performer's face `frame` as the engine's controls, each eye's
 /// turn and the head's turn. `neutral` is the performer's still face (a
 /// frame taken while they look ahead, relaxed): each weight then counts
 /// from it, and the head turns from where it was. `limits` are the face
@@ -318,8 +351,8 @@ const SEALED_WITHIN: f32 = 0.05;
 /// performer's left, down and toward their left shoulder; to check on a
 /// phone (C5).
 pub fn solve(
-    frame: &LiveLinkFrame,
-    neutral: Option<&LiveLinkFrame>,
+    frame: &DepthFace,
+    neutral: Option<&DepthFace>,
     limits: LookLimits,
     mirror: bool,
 ) -> Solved {
@@ -426,7 +459,11 @@ mod tests {
         assert_eq!((frame.frame, frame.rate), (1234, (60, 1)));
         assert_eq!(frame.get("jawOpen"), 0.6);
         assert_eq!(frame.get("tongueOut"), 0.25);
-        assert_eq!(frame.head, Vec3::new(0.1, -0.2, 0.05));
+        assert_eq!(frame.face.head, Vec3::new(0.1, -0.2, 0.05));
+        assert_eq!(
+            DepthFace::from_numbers(&frame.face.numbers()),
+            Some(frame.face)
+        );
         // Written little-endian, it still reads.
         let frame = parse(&packet(&[("jawOpen", 0.6)], [0.0; 3], true)).unwrap();
         assert_eq!(frame.get("jawOpen"), 0.6);
@@ -453,7 +490,7 @@ mod tests {
             false,
         ))
         .unwrap();
-        let solved = solve(&frame, Some(&still), limits(), false);
+        let solved = solve(&frame.face, Some(&still.face), limits(), false);
         let get = |name| solved.get(name).unwrap();
         // From the still face's 0.2: half of the rest of the way.
         assert!((get("Mouth_Smile_Left") - 0.5).abs() < 1e-5);
@@ -471,7 +508,7 @@ mod tests {
             assert!(axcenity_core::face::face_control(name).is_some(), "{name}");
         }
         // Mirrored, the sides swap.
-        let mirrored = solve(&frame, Some(&still), limits(), true);
+        let mirrored = solve(&frame.face, Some(&still.face), limits(), true);
         assert_eq!(mirrored.get("Blink_Left"), Some(1.0));
     }
 

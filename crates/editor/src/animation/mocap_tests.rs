@@ -893,3 +893,117 @@ fn the_face_camera_shows_the_face_on_the_character_and_saves_a_take_and_its_clip
     assert!(jaw.is_some_and(|v| (v - 1.0).abs() < 1e-3), "{jaw:?}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A Live Link Face packet with ARKit's `weights` set (the rest 0).
+fn live_link_packet(weights: &[(&str, f32)]) -> Vec<u8> {
+    let mut p = vec![6u8];
+    for text in ["test-phone", "iPhone"] {
+        p.extend((text.len() as u32).to_be_bytes());
+        p.extend(text.as_bytes());
+    }
+    for n in [1u32, 0, 60, 1] {
+        p.extend(n.to_be_bytes());
+    }
+    p.push(61);
+    let mut values = [0.0f32; 61];
+    for (name, v) in weights {
+        values[axcenity_facecap::live_link::shape(name).unwrap()] = *v;
+    }
+    for v in values {
+        p.extend(v.to_be_bytes());
+    }
+    p
+}
+
+#[test]
+fn the_iphone_depth_camera_takes_a_resting_face_and_records_a_take() {
+    use super::mocap::Kind;
+    let (root, assets, world, body) = character("face-phone");
+    let mut mocap = Mocap::default();
+    mocap.kind = Kind::FaceCamera;
+    mocap.face.open();
+    // A port nothing else uses, for the pretend phone to send to.
+    let port = std::net::UdpSocket::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    mocap.face.listen_on(port);
+    let phone = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let mut now = 0.0;
+    let mut send = |mocap: &mut Mocap, jaw: f32, frames: usize| {
+        for _ in 0..frames {
+            phone
+                .send_to(
+                    &live_link_packet(&[("jawOpen", jaw), ("mouthSmileLeft", 0.1)]),
+                    ("127.0.0.1", port),
+                )
+                .unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(17));
+            now += 1.0 / 60.0;
+            mocap.face.update(now);
+        }
+        now
+    };
+    // Its resting face first: the smile it holds still counts as rest.
+    send(&mut mocap, 0.0, 5);
+    assert!(mocap.face.filming());
+    mocap.face.hold_still();
+    send(&mut mocap, 0.0, 120);
+    let neutral = mocap.face.phone_neutral().expect("the resting face taken");
+    assert!((neutral.get("mouthSmileLeft") - 0.1).abs() < 1e-5);
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &PathBuf::from(folder).join("mocap-face-phone.png"),
+            egui::vec2(900.0, 640.0),
+            vec![Vec::new(); 2],
+            |ui| {
+                mocap.show(
+                    ui,
+                    &root,
+                    &assets,
+                    None,
+                    &world,
+                    Some(body),
+                    &mut Output::default(),
+                    &mut Vec::new(),
+                );
+            },
+        );
+    }
+    // Record the jaw opening.
+    let at = send(&mut mocap, 0.0, 1);
+    mocap.face.record(at).unwrap();
+    send(&mut mocap, 0.0, (3.2 * 60.0) as usize);
+    let at = send(&mut mocap, 0.8, 30);
+    mocap.face.finish_recording(at);
+    let (take, _) = mocap.face.recorded.clone().expect("a take recorded");
+    assert!(take.depth.is_some(), "a depth camera's take");
+    let jaw = take.control("Jaw_Open").unwrap();
+    let smile = take.control("Mouth_Smile_Left").unwrap();
+    let last = take.solved.last().unwrap();
+    assert!(
+        (last.controls[jaw] - 0.8).abs() < 1e-5,
+        "{}",
+        last.controls[jaw]
+    );
+    assert!(last.controls[smile] < 1e-5, "the rest's smile taken out");
+
+    mocap.face.name = "Phone".into();
+    let clip_path = mocap.face.save(&root, None, &mut Vec::new()).unwrap();
+    let saved = axcenity_facecap::FaceTake::from_bytes(
+        &std::fs::read(root.join("assets/mocap/Phone.facetake")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved.depth, take.depth);
+    let clip =
+        ClipFile::from_json(&std::fs::read_to_string(root.join(&clip_path)).unwrap()).unwrap();
+    assert!(
+        clip.tracks
+            .iter()
+            .any(|t| t.property == axcenity_anim::files::PropertyName::face("Jaw_Open").unwrap()),
+        "the clip keys the jaw"
+    );
+    mocap.face.stop();
+    assert!(!mocap.face.filming());
+}

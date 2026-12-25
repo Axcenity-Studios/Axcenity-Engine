@@ -7,6 +7,11 @@
 //! so it can be solved again) and a clip keying the character's
 //! FaceControls and head, which plays like any other clip.
 //!
+//! An iPhone's depth camera can be the source instead (stage C4): Epic's
+//! Live Link Face app sends what ARKit measures over the local network
+//! (`axcenity_facecap::live_link`), and the performer's still face stands
+//! in for the calibration.
+//!
 //! The camera and the tracker run on a thread of their own; pictures stay
 //! on this computer and are shown only here. The design:
 //! `docs/research/face-capture.md`.
@@ -24,6 +29,7 @@ use axcenity_assets::{Assets, BoneTransform, Model, Rig};
 use axcenity_camera::{CameraInfo, Request};
 use axcenity_core::face::{CapturePart, FACE_CONTROLS, face_control};
 use axcenity_facecap::calibrate::CalibrationStep;
+use axcenity_facecap::live_link::{self, DepthFace, LiveLinkFrame};
 use axcenity_facecap::{
     Calibration, Calibrator, Face, FaceRecorded, FaceTake, Picture, Prompt, Solved, Solver,
     SolverOptions, TakeFrame, Tracker, TrackerOptions, models,
@@ -35,6 +41,9 @@ use eframe::egui;
 use super::super::store;
 use super::super::{Output, StudioAction, remember};
 use crate::theme::{self, icons};
+
+/// Seconds the performer holds still for their phone's neutral face.
+const HOLD_STILL: f64 = 1.5;
 
 /// The camera picture is shown this wide (pixels), at most.
 const PREVIEW_WIDTH: u32 = 480;
@@ -121,15 +130,32 @@ struct Seen {
     size: [u32; 2],
 }
 
+/// One frame from the phone, and when it came (seconds since listening).
+struct Heard {
+    time: f64,
+    frame: LiveLinkFrame,
+}
+
 enum Message {
     Started(String),
     Seen(Box<Seen>),
+    Heard(Box<Heard>),
     Failed(String),
 }
 
-/// The camera thread: films, tracks and sends what it saw.
+/// Where the face comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::animation) enum Source {
+    /// A webcam (or a phone used as one), tracked here.
+    Webcam,
+    /// An iPhone's depth camera through Live Link Face.
+    Phone,
+}
+
+/// The camera (or phone) thread: films, tracks and sends what it saw.
 struct Capture {
-    camera: CameraInfo,
+    /// The camera's or phone's name, for the take.
+    name: String,
     stop: Arc<AtomicBool>,
     messages: Receiver<Message>,
     thread: Option<JoinHandle<()>>,
@@ -139,23 +165,85 @@ struct Capture {
 
 impl Capture {
     fn start(camera: CameraInfo, models: PathBuf) -> Capture {
+        let name = camera.name.clone();
+        Capture::on_thread(name, "face camera", move |stop, send| {
+            film(&camera, &models, stop, send)
+        })
+    }
+
+    /// Listens for Live Link Face on `port`.
+    fn listen(port: u16) -> Capture {
+        Capture::on_thread(tr("iPhone").to_owned(), "face phone", move |stop, send| {
+            listen(port, stop, send)
+        })
+    }
+
+    fn on_thread(
+        name: String,
+        thread: &str,
+        work: impl FnOnce(&AtomicBool, &mpsc::Sender<Message>) + Send + 'static,
+    ) -> Capture {
         let stop = Arc::new(AtomicBool::new(false));
         let (send, messages) = mpsc::channel();
         let thread = {
-            let (camera, stop) = (camera.clone(), stop.clone());
+            let stop = stop.clone();
             std::thread::Builder::new()
-                .name("face camera".into())
-                .spawn(move || film(&camera, &models, &stop, &send))
+                .name(thread.into())
+                .spawn(move || work(&stop, &send))
                 .ok()
         };
         Capture {
-            camera,
+            name,
             stop,
             messages,
             thread,
             describe: None,
         }
     }
+}
+
+/// The phone thread's work until `stop`.
+fn listen(port: u16, stop: &AtomicBool, send: &mpsc::Sender<Message>) {
+    let mut receiver = match live_link::Receiver::open(port) {
+        Ok(receiver) => receiver,
+        Err(why) => {
+            let _ = send.send(Message::Failed(format!(
+                "Can't listen for the phone on port {port}: {why}."
+            )));
+            return;
+        }
+    };
+    let _ = send.send(Message::Started(format!(
+        "Listening on port {}",
+        receiver.port()
+    )));
+    let started = std::time::Instant::now();
+    while !stop.load(Ordering::Relaxed) {
+        match receiver.next(Duration::from_millis(250)) {
+            Ok(Some(frame)) => {
+                let heard = Heard {
+                    time: started.elapsed().as_secs_f64(),
+                    frame,
+                };
+                if send.send(Message::Heard(Box::new(heard))).is_err() {
+                    return;
+                }
+            }
+            Ok(None) => {}
+            Err(why) => {
+                let _ = send.send(Message::Failed(why.to_string()));
+                return;
+            }
+        }
+    }
+}
+
+/// This computer's address on the local network, for the phone to send
+/// to: the one a connection out would use (nothing is sent).
+fn local_address() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.168.0.1:9").ok()?;
+    Some(socket.local_addr().ok()?.ip()).filter(|ip| !ip.is_unspecified())
 }
 
 impl Drop for Capture {
@@ -270,6 +358,15 @@ pub(in crate::animation) struct FaceMocap {
     /// Clips saved here, newest last.
     pub saved: Vec<String>,
     problem: Option<String>,
+    pub source: Source,
+    /// The phone's newest frame.
+    heard: Option<Heard>,
+    /// The performer's still face from the phone, once taken.
+    phone_neutral: Option<DepthFace>,
+    /// Taking it: since when, and the faces so far.
+    holding_still: Option<(Option<f64>, Vec<DepthFace>)>,
+    /// The phone's faces recorded, with their times from the start.
+    phone_frames: Vec<(f64, Option<DepthFace>)>,
 }
 
 impl Default for FaceMocap {
@@ -295,6 +392,11 @@ impl Default for FaceMocap {
             framed: false,
             saved: Vec::new(),
             problem: None,
+            source: Source::Webcam,
+            heard: None,
+            phone_neutral: None,
+            holding_still: None,
+            phone_frames: Vec::new(),
         }
     }
 }
@@ -317,6 +419,9 @@ impl FaceMocap {
         {
             self.solver = Some(Solver::new(calibration, self.options));
         }
+        if self.phone_neutral.is_none() {
+            self.phone_neutral = load_phone_neutral();
+        }
         self.framed = false;
     }
 
@@ -337,8 +442,15 @@ impl FaceMocap {
         self.capture.is_some()
     }
 
-    /// Starts the chosen camera.
+    /// Starts the chosen camera, or listening for the phone.
     pub fn start(&mut self) -> Result<(), String> {
+        if self.source == Source::Phone {
+            self.problem = None;
+            self.heard = None;
+            self.rate = 0.0;
+            self.capture = Some(Capture::listen(live_link::PORT));
+            return Ok(());
+        }
         let Models::Ready(folder) = &self.models else {
             return Err(tr("Download the face models first.").to_owned());
         };
@@ -365,6 +477,8 @@ impl FaceMocap {
         }
         self.phase = Phase::Idle;
         self.seen = None;
+        self.heard = None;
+        self.holding_still = None;
     }
 
     /// Takes in what the camera thread and the model download sent.
@@ -407,12 +521,14 @@ impl FaceMocap {
                     self.stop();
                 }
                 Message::Seen(seen) => self.take_in(*seen, now),
+                Message::Heard(heard) => self.hear(*heard),
             }
         }
         if let Phase::Counting { at } = self.phase
             && now >= at
         {
             self.frames.clear();
+            self.phase_frames_clear();
             self.phase = Phase::Recording { since: None };
         }
     }
@@ -448,6 +564,48 @@ impl FaceMocap {
         self.seen = Some(seen);
     }
 
+    fn phase_frames_clear(&mut self) {
+        self.phone_frames.clear();
+    }
+
+    /// One frame from the phone: its still face, solved and recorded.
+    fn hear(&mut self, heard: Heard) {
+        let dt = self
+            .heard
+            .as_ref()
+            .map_or(1.0 / 60.0, |last| (heard.time - last.time).max(1e-3) as f32);
+        self.rate += (1.0 / dt - self.rate) * 0.1;
+        let face = heard.frame.face;
+        if let Some((since, faces)) = &mut self.holding_still {
+            faces.push(face);
+            if heard.time - *since.get_or_insert(heard.time) >= HOLD_STILL {
+                let neutral = mean_face(faces);
+                save_phone_neutral(&neutral);
+                self.phone_neutral = Some(neutral);
+                self.holding_still = None;
+            }
+        }
+        if let Some(neutral) = &self.phone_neutral {
+            self.solved = Some(live_link::solve(
+                &face,
+                Some(neutral),
+                self.options.look_limits,
+                self.options.mirror,
+            ));
+        }
+        if let Phase::Recording { since } = &mut self.phase {
+            let start = *since.get_or_insert(heard.time);
+            self.phone_frames.push((heard.time - start, Some(face)));
+        }
+        self.heard = Some(heard);
+    }
+
+    /// Takes the performer's still face from the phone (over
+    /// [`HOLD_STILL`] seconds).
+    pub fn hold_still(&mut self) {
+        self.holding_still = Some((None, Vec::new()));
+    }
+
     /// Starts the calibration walk-through: every face, or the neutral
     /// face only (`quick`).
     pub fn calibrate(&mut self, quick: bool) {
@@ -460,7 +618,13 @@ impl FaceMocap {
 
     /// Starts recording after the countdown.
     pub fn record(&mut self, now: f64) -> Result<(), String> {
-        if self.solver.is_none() {
+        if self.source == Source::Phone && self.phone_neutral.is_none() {
+            return Err(tr(
+                "Take your neutral face first: the character copies your face from your resting face.",
+            )
+            .to_owned());
+        }
+        if self.source == Source::Webcam && self.solver.is_none() {
             return Err(tr(
                 "Calibrate first: the character copies your face from your neutral face.",
             )
@@ -479,6 +643,28 @@ impl FaceMocap {
     /// Stops recording: the take is solved and plays on the character.
     pub fn finish_recording(&mut self, now: f64) {
         self.phase = Phase::Idle;
+        if self.source == Source::Phone {
+            let faces = std::mem::take(&mut self.phone_frames);
+            if let (Some(neutral), true) = (self.phone_neutral, faces.len() >= 2) {
+                let recorded = FaceRecorded {
+                    camera: self.heard.as_ref().map_or_else(
+                        || tr("iPhone").to_owned(),
+                        |h| format!("Live Link Face: {}", h.frame.subject),
+                    ),
+                    ..Default::default()
+                };
+                let take = FaceTake::solve_depth(
+                    &self.name,
+                    recorded,
+                    faces,
+                    neutral,
+                    self.options.look_limits,
+                    self.options.mirror,
+                );
+                self.recorded = Some((take, now));
+            }
+            return;
+        }
         let frames = std::mem::take(&mut self.frames);
         let Some(solver) = &self.solver else {
             return;
@@ -490,7 +676,7 @@ impl FaceMocap {
             camera: self
                 .capture
                 .as_ref()
-                .map(|c| c.camera.name.clone())
+                .map(|c| c.name.clone())
                 .unwrap_or_default(),
             width: self.seen.as_ref().map_or(0, |s| s.size[0]),
             height: self.seen.as_ref().map_or(0, |s| s.size[1]),
@@ -507,15 +693,8 @@ impl FaceMocap {
 
     /// Solves the recorded take again (after Mirror changed).
     pub fn resolve(&mut self) {
-        if let Some((take, _)) = &mut self.recorded {
-            let frames = std::mem::take(&mut take.frames);
-            *take = FaceTake::solve(
-                &take.name,
-                take.recorded.clone(),
-                frames,
-                take.calibration.clone(),
-                self.options,
-            );
+        if let Some((take, since)) = self.recorded.take() {
+            self.recorded = Some((take.solved_again(self.options), since));
         }
         if let Some(solver) = &self.solver {
             self.solver = Some(Solver::new(solver.calibration().clone(), self.options));
@@ -622,6 +801,19 @@ impl FaceMocap {
         Ok(path)
     }
 
+    /// Listens for the phone on `port` (tests: not the usual one).
+    #[cfg(test)]
+    pub fn listen_on(&mut self, port: u16) {
+        self.source = Source::Phone;
+        self.capture = Some(Capture::listen(port));
+    }
+
+    /// The phone's still face, once taken (tests).
+    #[cfg(test)]
+    pub fn phone_neutral(&self) -> Option<DepthFace> {
+        self.phone_neutral
+    }
+
     /// Calibrates to `calibration` without the walk-through (tests).
     #[cfg(test)]
     pub fn use_calibration(&mut self, calibration: Calibration) {
@@ -643,6 +835,34 @@ impl FaceMocap {
             );
         });
         self.models = Models::Downloading(done);
+    }
+}
+
+/// The mean of `faces` (at least one).
+fn mean_face(faces: &[DepthFace]) -> DepthFace {
+    let mut sum = [0.0f32; DepthFace::NUMBERS];
+    for face in faces {
+        for (s, v) in sum.iter_mut().zip(face.numbers()) {
+            *s += v;
+        }
+    }
+    let n = faces.len().max(1) as f32;
+    DepthFace::from_numbers(&sum.map(|s| s / n)).expect("all its numbers")
+}
+
+/// The performer's still face from the phone, saved.
+fn load_phone_neutral() -> Option<DepthFace> {
+    let path = data_folder()?.join("phone-neutral.json");
+    let numbers: Vec<f32> = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    DepthFace::from_numbers(&numbers)
+}
+
+fn save_phone_neutral(face: &DepthFace) {
+    if let Some(folder) = data_folder()
+        && let Ok(json) = serde_json::to_vec(&face.numbers().to_vec())
+        && std::fs::create_dir_all(&folder).is_ok()
+    {
+        let _ = std::fs::write(folder.join("phone-neutral.json"), json);
     }
 }
 
@@ -825,6 +1045,18 @@ impl FaceMocap {
     fn camera_section(&mut self, ui: &mut egui::Ui, output: &mut Output) {
         let palette = theme::palette(ui.ctx());
         ui.strong(format!("{} Face camera", icons::WEBCAM));
+        ui.add_enabled_ui(!self.filming(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.source, Source::Webcam, tr("Webcam"))
+                    .on_hover_text(tr("Any webcam, or a phone used as one."));
+                ui.selectable_value(&mut self.source, Source::Phone, tr("iPhone depth camera"))
+                    .on_hover_text(tr("An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue."));
+            });
+        });
+        if self.source == Source::Phone {
+            self.phone_section(ui, output);
+            return;
+        }
         ui.label(tr("Film your face with a webcam (or a phone used as one) and the character copies it: its face, eyes and head."));
         match &self.models {
             Models::Ready(_) => {}
@@ -942,9 +1174,92 @@ impl FaceMocap {
         ));
     }
 
+    /// The phone as the source: how to send to this computer, and whether
+    /// it does.
+    fn phone_section(&mut self, ui: &mut egui::Ui, output: &mut Output) {
+        let palette = theme::palette(ui.ctx());
+        ui.label(tr("In Live Link Face on your iPhone, choose Live Link (ARKit). In its settings, under Live Link, add a target with this computer's address and port 11111. The phone and this computer must be on the same network."));
+        let address =
+            local_address().map_or_else(|| tr("not on a network").to_owned(), |ip| ip.to_string());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("This computer:"));
+            ui.strong(format!("{address}   port {}", live_link::PORT));
+        });
+        if let Some(problem) = &self.problem {
+            ui.colored_label(
+                palette.error,
+                format!("{} {problem}", icons::WARNING_CIRCLE),
+            );
+        }
+        if self.filming() {
+            match &self.heard {
+                None => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(tr("Listening: nothing from the phone yet."));
+                    });
+                    ui.ctx().request_repaint_after(Duration::from_millis(250));
+                }
+                Some(heard) => {
+                    ui.colored_label(
+                        palette.success,
+                        format!(
+                            "{} {} · {:.0} a second",
+                            icons::CHECK_CIRCLE,
+                            heard.frame.subject,
+                            self.rate
+                        ),
+                    );
+                }
+            }
+            if ui
+                .button(format!("{} Stop listening", icons::STOP))
+                .clicked()
+            {
+                self.stop();
+            }
+        } else if ui
+            .button(format!("{} Start listening", icons::WIFI_HIGH))
+            .clicked()
+            && let Err(why) = self.start()
+        {
+            output.warning(why);
+        }
+        ui.weak(tr("Live Link Face is Epic's app, under its own terms. Only the face's numbers come over the network, never video."));
+    }
+
     fn calibrate_section(&mut self, ui: &mut egui::Ui) {
         let palette = theme::palette(ui.ctx());
         ui.strong(format!("{} Calibrate", icons::SCAN_SMILEY));
+        if self.source == Source::Phone {
+            if self.holding_still.is_some() {
+                ui.label(
+                    egui::RichText::new(tr("Hold still and look ahead with a relaxed face"))
+                        .strong(),
+                );
+                ui.spinner();
+                return;
+            }
+            if self.phone_neutral.is_some() {
+                ui.colored_label(
+                    palette.success,
+                    format!("{} Your resting face is set", icons::CHECK_CIRCLE),
+                );
+            } else {
+                ui.label(tr("The depth camera needs only your resting face: hold still for a moment, looking ahead."));
+            }
+            if ui
+                .add_enabled(
+                    self.heard.is_some(),
+                    egui::Button::new(format!("{} Neutral face", icons::SCAN_SMILEY)),
+                )
+                .on_disabled_hover_text(tr("Start listening, and send from the phone first."))
+                .clicked()
+            {
+                self.hold_still();
+            }
+            return;
+        }
         if let Some(calibrator) = &mut self.calibrator {
             if let CalibrationStep::Hold { prompt, progress } = calibrator.step() {
                 ui.label(egui::RichText::new(prompt_text(prompt)).strong());
@@ -1038,7 +1353,14 @@ impl FaceMocap {
         }
         ui.horizontal_wrapped(|ui| match self.phase {
             Phase::Idle => {
-                let can = self.filming() && self.solver.is_some() && self.calibrator.is_none();
+                let calibrated = match self.source {
+                    Source::Webcam => self.solver.is_some(),
+                    Source::Phone => self.phone_neutral.is_some(),
+                };
+                let can = self.filming()
+                    && calibrated
+                    && self.calibrator.is_none()
+                    && self.holding_still.is_none();
                 if ui
                     .add_enabled(
                         can,
@@ -1111,7 +1433,12 @@ impl FaceMocap {
         let big = egui::FontId::proportional(theme::type_scale::TITLE * 1.5);
         let top = rect.center_top() + egui::vec2(0.0, theme::space::L * 2.0);
         let calibrating = self.calibrator.as_ref().map(Calibrator::step);
+        let still = self.holding_still.is_some();
         let headline = match (calibrating, self.phase) {
+            _ if still => Some((
+                tr("Hold still and look ahead with a relaxed face").to_owned(),
+                palette.text,
+            )),
             (Some(CalibrationStep::Hold { prompt, progress }), _) => Some((
                 format!("{} {:.0} %", prompt_text(prompt), progress * 100.0),
                 palette.text,
@@ -1120,7 +1447,10 @@ impl FaceMocap {
                 Some((format!("{:.0}", (at - now).ceil().max(1.0)), palette.text))
             }
             (_, Phase::Recording { .. }) => {
-                let seconds = self.frames.last().map_or(0.0, |f| f.time);
+                let seconds = match self.source {
+                    Source::Phone => self.phone_frames.last().map_or(0.0, |f| f.0),
+                    Source::Webcam => self.frames.last().map_or(0.0, |f| f.time),
+                };
                 Some((
                     format!("{} REC {seconds:.1} s", icons::RECORD),
                     palette.error,

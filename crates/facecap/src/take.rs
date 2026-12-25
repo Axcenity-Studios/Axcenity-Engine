@@ -15,6 +15,10 @@
 //!   face weights were read, the 478 points (`x y z` in picture pixels),
 //!   the 52 weights, the head's turn (`x y z w`), size and place (`x y z`),
 //!   and the crop (centre `x y`, size `x y`, turn);
+//!   A depth camera's take (format 2, an iPhone through Live Link Face)
+//!   has the performer's still face in its header (`depth_neutral`) and
+//!   raw frames of [`DEPTH_STRIDE`] numbers instead: the time, 1 if a face
+//!   was measured, and its [`DepthFace::numbers`];
 //! - the solved frames: each control's value in the header's order, the
 //!   head's turn (`x y z w`), each eye's turn in degrees (right `x y`, left
 //!   `x y`), 1 if the lips are sealed, and the confidence.
@@ -22,6 +26,8 @@
 use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::live_link::DepthFace;
+use crate::solve::LookLimits;
 use crate::{
     BLENDSHAPE_NAMES, Calibration, Face, HeadPose, POINTS, Region, Solved, Solver, SolverOptions,
 };
@@ -29,12 +35,14 @@ use crate::{
 /// The extension of a face take file, lowercase.
 pub const FACE_TAKE_EXTENSION: &str = "facetake";
 /// The format version this engine writes, and the newest it reads.
-pub const FACE_TAKE_FORMAT: u32 = 1;
+pub const FACE_TAKE_FORMAT: u32 = 2;
 
 const MAGIC: &[u8; 8] = b"AXFACETK";
 
 /// Numbers in one raw frame.
 pub const RAW_STRIDE: usize = 4 + POINTS * 3 + BLENDSHAPE_NAMES.len() + 8 + 5;
+/// Numbers in one raw frame of a depth camera's take.
+pub const DEPTH_STRIDE: usize = 2 + DepthFace::NUMBERS;
 /// Numbers in one solved frame after its controls.
 const SOLVED_TAIL: usize = 4 + 4 + 2;
 
@@ -95,6 +103,16 @@ pub struct FaceTake {
     pub controls: Vec<String>,
     /// One per raw frame.
     pub solved: Vec<SolvedFrame>,
+    /// A depth camera's take: what it measured, one per raw frame (whose
+    /// `face` is then `None`), and the performer's still face.
+    pub depth: Option<DepthTake>,
+}
+
+/// What a depth camera measured in a take.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DepthTake {
+    pub neutral: DepthFace,
+    pub faces: Vec<Option<DepthFace>>,
 }
 
 /// A face take file's header.
@@ -108,6 +126,9 @@ struct Header {
     mirror: bool,
     frames: usize,
     controls: Vec<String>,
+    /// A depth camera's take: the performer's still face's numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    depth_neutral: Option<Vec<f32>>,
 }
 
 /// A face take file that can't be read.
@@ -154,6 +175,89 @@ impl FaceTake {
                 .map(str::to_owned)
                 .collect(),
             solved,
+            depth: None,
+        }
+    }
+
+    /// A depth camera's take of `faces` (each with its time from the
+    /// start; `None` where no face was measured), solved from the
+    /// performer's still face `neutral` (see [`crate::live_link::solve`]).
+    pub fn solve_depth(
+        name: &str,
+        recorded: FaceRecorded,
+        faces: Vec<(f64, Option<DepthFace>)>,
+        neutral: DepthFace,
+        limits: LookLimits,
+        mirror: bool,
+    ) -> FaceTake {
+        let still = crate::live_link::solve(&neutral, Some(&neutral), limits, mirror);
+        let mut last = SolvedFrame::of(&still);
+        last.confidence = 0.0;
+        let solved = faces
+            .iter()
+            .map(|(_, face)| {
+                if let Some(face) = face {
+                    let solved = crate::live_link::solve(face, Some(&neutral), limits, mirror);
+                    last = SolvedFrame::of(&solved);
+                    last.clone()
+                } else {
+                    // Lost for a moment: held, unsure.
+                    SolvedFrame {
+                        confidence: 0.0,
+                        ..last.clone()
+                    }
+                }
+            })
+            .collect();
+        FaceTake {
+            name: name.to_owned(),
+            recorded,
+            calibration: Calibration {
+                neutral: crate::calibrate::Signals(Vec::new()),
+                neutral_head: Quat::IDENTITY,
+                prompts: Default::default(),
+                turn: None,
+            },
+            mirror,
+            frames: faces
+                .iter()
+                .map(|&(time, _)| TakeFrame { time, face: None })
+                .collect(),
+            controls: crate::live_link::controls()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            solved,
+            depth: Some(DepthTake {
+                neutral,
+                faces: faces.into_iter().map(|(_, face)| face).collect(),
+            }),
+        }
+    }
+
+    /// The take solved again (another `mirror`, a depth take's `limits`),
+    /// from what it keeps.
+    pub fn solved_again(self, options: SolverOptions) -> FaceTake {
+        match self.depth {
+            Some(depth) => FaceTake::solve_depth(
+                &self.name,
+                self.recorded,
+                self.frames
+                    .iter()
+                    .map(|f| f.time)
+                    .zip(depth.faces)
+                    .collect(),
+                depth.neutral,
+                options.look_limits,
+                options.mirror,
+            ),
+            None => FaceTake::solve(
+                &self.name,
+                self.recorded,
+                self.frames,
+                self.calibration,
+                options,
+            ),
         }
     }
 
@@ -189,6 +293,7 @@ impl FaceTake {
             mirror: self.mirror,
             frames: self.frames.len(),
             controls: self.controls.clone(),
+            depth_neutral: self.depth.as_ref().map(|d| d.neutral.numbers().to_vec()),
         };
         let header = serde_json::to_vec(&header).expect("a face take header writes");
         let mut out = Vec::with_capacity(
@@ -200,8 +305,12 @@ impl FaceTake {
         out.extend_from_slice(&(header.len() as u32).to_le_bytes());
         out.extend_from_slice(&header);
         let mut put = |v: f32| out.extend_from_slice(&v.to_le_bytes());
-        for frame in &self.frames {
-            for v in raw_row(frame) {
+        for (i, frame) in self.frames.iter().enumerate() {
+            let row = match &self.depth {
+                Some(depth) => depth_row(frame.time, depth.faces.get(i).copied().flatten()),
+                None => raw_row(frame),
+            };
+            for v in row {
                 put(v);
             }
         }
@@ -248,9 +357,18 @@ impl FaceTake {
             serde_json::from_slice(bytes.get(16..header_end).ok_or(TakeError::Short)?)
                 .map_err(|e| TakeError::Header(e.to_string()))?;
         let solved_stride = header.controls.len() + SOLVED_TAIL;
+        let depth_neutral = match &header.depth_neutral {
+            Some(numbers) => Some(DepthFace::from_numbers(numbers).ok_or(TakeError::Short)?),
+            None => None,
+        };
+        let raw_stride = if depth_neutral.is_some() {
+            DEPTH_STRIDE
+        } else {
+            RAW_STRIDE
+        };
         let need = header
             .frames
-            .checked_mul((RAW_STRIDE + solved_stride) * 4)
+            .checked_mul((raw_stride + solved_stride) * 4)
             .and_then(|n| n.checked_add(header_end))
             .ok_or(TakeError::Short)?;
         if bytes.len() < need {
@@ -260,8 +378,28 @@ impl FaceTake {
             .chunks_exact(4)
             .map(|b| f32::from_le_bytes(b.try_into().expect("4 bytes")))
             .collect();
-        let (raw, solved) = numbers.split_at(header.frames * RAW_STRIDE);
-        let frames = raw.chunks_exact(RAW_STRIDE).map(frame_of).collect();
+        let (raw, solved) = numbers.split_at(header.frames * raw_stride);
+        let (frames, depth) = match depth_neutral {
+            Some(neutral) => {
+                let rows = raw.chunks_exact(DEPTH_STRIDE);
+                let frames = rows
+                    .clone()
+                    .map(|row| TakeFrame {
+                        time: f64::from(row[0]),
+                        face: None,
+                    })
+                    .collect();
+                let faces = rows
+                    .map(|row| {
+                        (row[1] > 0.5)
+                            .then(|| DepthFace::from_numbers(&row[2..]))
+                            .flatten()
+                    })
+                    .collect();
+                (frames, Some(DepthTake { neutral, faces }))
+            }
+            None => (raw.chunks_exact(RAW_STRIDE).map(frame_of).collect(), None),
+        };
         let solved = solved
             .chunks_exact(solved_stride)
             .map(|row| {
@@ -283,8 +421,22 @@ impl FaceTake {
             frames,
             controls: header.controls,
             solved,
+            depth,
         })
     }
+}
+
+fn depth_row(time: f64, face: Option<DepthFace>) -> Vec<f32> {
+    let mut row = Vec::with_capacity(DEPTH_STRIDE);
+    row.push(time as f32);
+    match face {
+        Some(face) => {
+            row.push(1.0);
+            row.extend(face.numbers());
+        }
+        None => row.resize(DEPTH_STRIDE, 0.0),
+    }
+    row
 }
 
 fn raw_row(frame: &TakeFrame) -> Vec<f32> {
@@ -477,5 +629,45 @@ mod tests {
             FaceTake::from_bytes(&full[..full.len() - 4]),
             Err(TakeError::Short)
         ));
+    }
+
+    #[test]
+    fn a_depth_cameras_take_keeps_what_it_measured_through_saving() {
+        let mut still = DepthFace::from_numbers(&[0.0; DepthFace::NUMBERS]).unwrap();
+        still.shapes[crate::live_link::shape("mouthSmileLeft").unwrap()] = 0.2;
+        let mut open = still;
+        open.shapes[crate::live_link::shape("jawOpen").unwrap()] = 0.7;
+        open.head = Vec3::new(0.2, 0.0, 0.0);
+        let limits = SolverOptions::default().look_limits;
+        let take = FaceTake::solve_depth(
+            "Phone",
+            FaceRecorded {
+                camera: "iPhone".into(),
+                ..Default::default()
+            },
+            vec![
+                (0.0, Some(still)),
+                (1.0 / 60.0, None),
+                (2.0 / 60.0, Some(open)),
+            ],
+            still,
+            limits,
+            false,
+        );
+        let jaw = take.control("Jaw_Open").unwrap();
+        assert_eq!(take.solved[2].controls[jaw], 0.7);
+        assert_eq!(take.solved[1].confidence, 0.0, "lost: held, unsure");
+        let back = FaceTake::from_bytes(&take.to_bytes()).unwrap();
+        assert_eq!(back.depth, take.depth);
+        assert_eq!(back.solved, take.solved);
+        assert_eq!(back.frames.len(), 3);
+        // Solved again mirrored, from what it kept.
+        let options = SolverOptions {
+            mirror: true,
+            ..Default::default()
+        };
+        let again = back.solved_again(options);
+        assert!(again.mirror);
+        assert_eq!(again.solved[2].controls[jaw], 0.7);
     }
 }
