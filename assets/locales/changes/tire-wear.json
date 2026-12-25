@@ -1,0 +1,46 @@
+{
+  "de": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Wie viel dieser Abnutzung von Reifen stammt: abgefahrene Radspuren in den Fahrstreifen und Bremsspuren. 0 % für keine, 100 % für eine viel befahrene Straße.",
+    "Tire wear": "Reifenabnutzung"
+  },
+  "es": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Cuánto de ese desgaste viene de los neumáticos: rodadas gastadas a lo largo de los carriles y marcas de frenazo. 0 % para nada, 100 % para una calle muy transitada.",
+    "Tire wear": "Desgaste de neumáticos"
+  },
+  "fr": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Part de cette usure due aux pneus : traces de roues usées le long des voies et traces de freinage. 0 % pour aucune, 100 % pour une route très fréquentée.",
+    "Tire wear": "Usure des pneus"
+  },
+  "it": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Quanta di quell'usura viene dagli pneumatici: solchi delle ruote lungo le corsie e segni di frenata. 0% per niente, 100% per una strada trafficata.",
+    "Tire wear": "Usura degli pneumatici"
+  },
+  "ja": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "その摩耗のうちタイヤによるものの割合：車線に沿ってすり減った轍とスキッド痕。0% でなし、100% で交通量の多い道路。",
+    "Tire wear": "タイヤ摩耗"
+  },
+  "ko": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "그 마모 중 타이어로 인한 비율: 차선을 따라 닳은 바퀴 자국과 스키드 자국. 0%는 없음, 100%는 통행량이 많은 도로.",
+    "Tire wear": "타이어 마모"
+  },
+  "pl": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Jaka część tego zużycia pochodzi od opon: wyjeżdżone koleiny wzdłuż pasów i ślady hamowania. 0% – brak, 100% – ruchliwa droga.",
+    "Tire wear": "Zużycie od opon"
+  },
+  "pt-BR": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Quanto desse desgaste vem dos pneus: trilhas de rodas gastas ao longo das faixas e marcas de derrapagem. 0% para nenhum, 100% para uma via movimentada.",
+    "Tire wear": "Desgaste de pneus"
+  },
+  "ru": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Какая часть этого износа от шин: накатанные колеи вдоль полос и следы торможения. 0% — нет, 100% — оживлённая дорога.",
+    "Tire wear": "Износ от шин"
+  },
+  "tr": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "Bu aşınmanın ne kadarının lastiklerden geldiği: şeritler boyunca aşınmış tekerlek izleri ve fren izleri. Hiç yoksa %0, yoğun bir yol için %100.",
+    "Tire wear": "Lastik aşınması"
+  },
+  "zh-Hans": {
+    "How much of that wear is from tires: worn wheel paths down the lanes and skid marks. 0% for none, 100% for a busy road.": "这些磨损中来自轮胎的比例：沿车道磨出的轮迹和刹车痕。0% 为无，100% 为繁忙道路。",
+    "Tire wear": "轮胎磨损"
+  }
+}

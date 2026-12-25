@@ -53,15 +53,23 @@ fn the_floor_plan_panel_in_each_state() {
     app.select_from_viewport(Some(plan));
     let ctx_steps = [
         (
+            plan,
             super::floor_plan_panel::Step::Finishes,
             "panel-8-finishes.png",
         ),
         (
+            plan,
             super::floor_plan_panel::Step::Structure,
             "panel-9-porch-beams.png",
         ),
+        (
+            room,
+            super::floor_plan_panel::Step::Finishes,
+            "panel-10-room-finishes.png",
+        ),
     ];
-    for (step, name) in ctx_steps {
+    for (selected, step, name) in ctx_steps {
+        app.select_from_viewport(Some(selected));
         if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
             let path = std::path::PathBuf::from(folder).join(name);
             let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
@@ -221,4 +229,75 @@ fn the_docked_panel_fits_a_narrow_tab() {
             });
         }
     }
+}
+
+#[test]
+fn a_floor_picked_in_finishes_goes_on_every_selected_room_in_one_undo_step() {
+    use super::material_picker::PickedMaterial;
+    use axcenity_core::{Material, Value};
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.history.seal();
+    let ids = children_of(&app, plan, ClassName::PlanRoom);
+    let floor = |app: &EditorApp, id| {
+        let room = app.world.get(id).unwrap();
+        (
+            room.property("FloorMaterial").cloned(),
+            room.property("FloorMaterialVariant").cloned(),
+        )
+    };
+    let before: Vec<_> = ids.iter().map(|&id| floor(&app, id)).collect();
+    let rooms: Vec<_> = axcenity_procedural::floor_plan::Plan::of(&app.world, plan)
+        .unwrap()
+        .rooms;
+    app.set_room_floors(&rooms, &PickedMaterial::BuiltIn(Material::Marble));
+    for &id in &ids {
+        assert_eq!(floor(&app, id).0, Some(Value::Material(Material::Marble)));
+    }
+    let file = "assets/materials/oak.material".to_owned();
+    app.set_room_floors(&rooms, &PickedMaterial::File(file.clone()));
+    for &id in &ids {
+        assert_eq!(floor(&app, id).1, Some(Value::String(file.clone())));
+    }
+    app.undo();
+    app.undo();
+    let after: Vec<_> = ids.iter().map(|&id| floor(&app, id)).collect();
+    assert_eq!(after, before, "two picks undo in two steps");
+}
+
+#[test]
+fn the_floor_picker_opens_in_finishes_for_a_selected_room() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.history.seal();
+    let room = children_of(&app, plan, ClassName::PlanRoom)[0];
+    app.rename_plan_item(room, "Living Room".to_owned());
+    app.select_from_viewport(Some(room));
+    let ctx = egui::Context::default();
+    draw_once(&mut app, &ctx);
+    super::floor_plan_panel::show_step(&ctx, super::floor_plan_panel::Step::Finishes);
+    super::floor_plan_panel::open_floor_picker(&ctx);
+    draw_once(&mut app, &ctx);
+    assert_eq!(
+        super::floor_plan_panel::shown_step(&ctx),
+        super::floor_plan_panel::Step::Finishes
+    );
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+        return;
+    };
+    let path = std::path::PathBuf::from(folder).join("panel-10-floor-picker.png");
+    let size = egui::vec2(1000.0, 760.0);
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    let mut first = true;
+    crate::snapshot::snapshot(&path, size, vec![Vec::new(); 4], |ui| {
+        if first {
+            app.floor_plan_panel(ui.ctx(), viewport);
+            super::floor_plan_panel::show_step(ui.ctx(), super::floor_plan_panel::Step::Finishes);
+            super::floor_plan_panel::open_floor_picker(ui.ctx());
+            first = false;
+        }
+        let colors = crate::theme::palette(ui.ctx());
+        ui.painter().rect_filled(viewport, 0.0, colors.inset);
+        app.floor_plan_panel(ui.ctx(), viewport);
+    });
 }

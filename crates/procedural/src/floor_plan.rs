@@ -258,10 +258,11 @@ impl OpeningKind {
         }
     }
 
-    /// A new one's `Width`, `Height` and `Sill`, in units.
+    /// A new one's `Width`, `Height` and `Sill`, in units: its kind's
+    /// first preset ([`PRESETS`]).
     pub fn defaults(self) -> (f32, f32, f32) {
         match self {
-            OpeningKind::Door => (4.0, 7.5, 0.0),
+            OpeningKind::Door => (2.95, 6.0, 0.0),
             OpeningKind::Window => (4.0, 4.0, 3.0),
             OpeningKind::Opening => (5.0, 7.5, 0.0),
         }
@@ -291,6 +292,9 @@ pub struct PlanSettings {
     pub trim_color: Color3,
     /// The `.trim.json` its trims are drawn with, if any.
     pub trim_sheet: Option<String>,
+    /// A material file the trims round openings and rooms are drawn with
+    /// instead of `trim_color`'s paint (`TrimMaterialVariant`), if any.
+    pub trim_variant: Option<String>,
     pub floor_thickness: f32,
     pub can_collide: bool,
     /// A layer on the outside of its outside walls, if any.
@@ -371,6 +375,9 @@ pub struct Opening {
     pub interactive: bool,
     pub flip: bool,
     pub leaf_color: Color3,
+    /// A material file its leaves are drawn with instead of `leaf_color`'s
+    /// paint (`LeafMaterialVariant`), if any.
+    pub leaf_variant: Option<String>,
     /// A model file stretched over it instead of its frame.
     pub model: Option<String>,
     /// How a window opens.
@@ -585,6 +592,8 @@ impl Plan {
                 }
                 _ => None,
             },
+            // Architectural materials:
+            trim_variant: path(instance, "TrimMaterialVariant"),
             // Wall sides:
             outside_finish: wall_sides::Side::of(instance, "OutsideFinish", "OutsideFinishColor"),
             inside_finish: wall_sides::Side::of(instance, "InsideFinish", "InsideFinishColor"),
@@ -669,6 +678,7 @@ impl Plan {
                     interactive: flag(item, "Interactive", true),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
+                    leaf_variant: path(item, "LeafMaterialVariant"),
                     window: WindowType::of(item.property("WindowType")),
                     glass: GlassKind::of(item.property("Glass")),
                     stool: flag(item, "Stool", true),
@@ -1146,6 +1156,16 @@ impl Frame {
 /// `look`, as a wedge.
 fn as_wedge(look: &Look) -> Look {
     look.as_wedge()
+}
+
+/// How a plan's trims round openings and rooms look: its trim material
+/// file as pictured (white, so its own colours show), else `material`
+/// painted `TrimColor`.
+pub(crate) fn trim_look(settings: &PlanSettings, material: Material) -> Look {
+    match &settings.trim_variant {
+        Some(path) => part(material, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path)),
+        None => part(material, settings.trim_color, 0.0),
+    }
 }
 
 fn part(material: Material, color: Color3, transparency: f32) -> Look {

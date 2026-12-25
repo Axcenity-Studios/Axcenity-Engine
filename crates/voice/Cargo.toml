@@ -1,0 +1,19 @@
+[package]
+name = "axcenity-voice"
+description = "Optional voices for typed lines: Qwen3-TTS and ZONOS3-Mini, downloaded from Hugging Face and set up on the developer's computer when asked (Settings > Voices). Editor only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+axcenity-updater = { workspace = true, features = ["http"] }
+axcenity-release.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+zip.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true

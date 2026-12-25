@@ -9,7 +9,7 @@ use glam::{DVec2, DVec3};
 use crate::Generators;
 use crate::paths::{PathSettings, road_line_held};
 use crate::road_props::{self, PropSettings};
-use crate::roads::{Piece, SPACING};
+use crate::roads::{Copied, Piece, SPACING};
 use crate::structures::{self, Part, StructureSettings};
 
 fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
@@ -134,6 +134,33 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
     let props = PropSettings::of(instance).filter(PropSettings::any);
     let (line, held) = road_line_held(world, path, SPACING).unwrap();
     let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+    let mut copied = Vec::new();
+    let mut pieces = structures::pieces(
+        &settings,
+        &kinds,
+        props.as_ref(),
+        &line,
+        &held,
+        &ground_of(world),
+        &crate::road_props::cell_top_reader(world),
+        &crate::road_props::hole_cell_reader(world),
+        &mut copied,
+    )
+    .unwrap();
+    // (riprap's stones too, with their far copies checked on their own)
+    pieces.extend(copied.into_iter().map(|c| c.piece));
+    pieces
+}
+
+/// The pieces `path` lays with their own far copies, and those copies.
+fn copied(world: &World, path: InstanceId) -> Vec<Copied> {
+    let instance = world.get(path).unwrap();
+    let settings = PathSettings::of(instance).unwrap();
+    let kinds = StructureSettings::of(instance).unwrap();
+    let props = PropSettings::of(instance).filter(PropSettings::any);
+    let (line, held) = road_line_held(world, path, SPACING).unwrap();
+    let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+    let mut copied = Vec::new();
     structures::pieces(
         &settings,
         &kinds,
@@ -143,8 +170,10 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         &ground_of(world),
         &crate::road_props::cell_top_reader(world),
         &crate::road_props::hole_cell_reader(world),
+        &mut copied,
     )
-    .unwrap()
+    .unwrap();
+    copied
 }
 
 fn named<'a>(pieces: &'a [Piece], name: &str) -> &'a Piece {
@@ -1002,24 +1031,56 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
     let spread = off_slope.iter().fold(f64::MIN, |a, &b| a.max(b))
         - off_slope.iter().fold(f64::MAX, |a, &b| a.min(b));
     assert!(spread > 1.0, "{spread}");
-    // Loose stones from the debris generator lie down both sides, out to
-    // the foot, and don't collide.
-    let stones = named(&pieces, "RiprapStones");
-    assert!(!stones.collides);
-    let (near, far) = points(stones)
+    // Loose stones from the debris generator lie down both sides, from
+    // below the soil at the top out to the foot, and don't collide. They
+    // come in sections along the road, each in the stone's material file,
+    // with two simpler copies made of each stone's own simpler copy.
+    let copies = copied(&world, path);
+    let sections: Vec<&Piece> = copies.iter().map(|c| &c.piece).collect();
+    let lods: Vec<&Vec<axcenity_mesh_edit::profile::Body>> =
+        copies.iter().map(|c| &c.lods).collect();
+    assert!(sections.len() >= 4, "{}", sections.len());
+    let stone_points = || sections.iter().flat_map(|s| points(s));
+    let (near, far) = stone_points()
         .filter(|p| p.x.abs() < 40.0)
         .fold((f64::MAX, 0.0_f64), |(a, b), p| {
             (a.min(p.z.abs()), b.max(p.z.abs()))
         });
-    assert!(near > 9.0 && far > 26.0 && far < 38.0, "{near} {far}");
-    assert!(points(stones).any(|p| p.z < 0.0) && points(stones).any(|p| p.z > 0.0));
+    assert!(near > 10.5 && far > 26.0 && far < 38.0, "{near} {far}");
+    assert!(stone_points().any(|p| p.z < 0.0) && stone_points().any(|p| p.z > 0.0));
+    let soil = named(&pieces, "RiprapSoil");
+    let soil_out = points(soil)
+        .filter(|p| p.x.abs() < 5.0)
+        .map(|p| p.z.abs())
+        .fold(0.0, f64::max);
+    assert!(soil_out > 11.0 && soil_out < 13.5, "{soil_out}");
+    for (section, lods) in sections.iter().zip(&lods) {
+        assert!(!section.collides);
+        assert_eq!(section.variant, structures::RIPRAP_STONE_MATERIAL);
+        let triangles = |body: &axcenity_mesh_edit::profile::Body| body.indices.len() / 3;
+        assert_eq!(lods.len(), 2);
+        let (full, middle, far) = (
+            triangles(&section.body),
+            triangles(&lods[0]),
+            triangles(&lods[1]),
+        );
+        assert!(
+            full >= 2 * middle && middle >= 2 * far && far > 0,
+            "{full} {middle} {far}"
+        );
+        assert!(full <= 65_536, "{full}");
+    }
+    // Small stones (0.3 to 0.6 m), so thousands of them on a 120-unit
+    // causeway.
+    let stones_seen = lods.iter().map(|l| l[1].positions.len()).sum::<usize>();
+    assert!(stones_seen > 2000, "{stones_seen}");
     // Packed: no spot of the slope is far from a stone.
-    let near_stone: Vec<DVec2> = points(stones).map(|p| DVec2::new(p.x, p.z)).collect();
-    for z in 12..26 {
+    let near_stone: Vec<DVec2> = stone_points().map(|p| DVec2::new(p.x, p.z)).collect();
+    for z in 13..26 {
         for x in -20..20 {
             let spot = DVec2::new(f64::from(x), f64::from(z));
             assert!(
-                near_stone.iter().any(|p| p.distance(spot) < 1.5),
+                near_stone.iter().any(|p| p.distance(spot) < 0.8),
                 "bare slope at {spot}"
             );
         }

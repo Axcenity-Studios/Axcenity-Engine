@@ -31,6 +31,8 @@ mod culverts;
 mod shapes;
 mod tunnels;
 
+pub use causeway::RIPRAP_STONE_MATERIAL;
+
 use axcenity_core::spline::Elevation;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
 use axcenity_terrain::Placement;
@@ -39,7 +41,7 @@ use glam::{DVec2, DVec3, Vec3};
 use crate::elevation::{BRIDGE_CLEAR, Held, TUNNEL_COVER};
 use crate::paths::{PathSettings, SURFACE_RISE};
 use crate::road_props::PropSettings;
-use crate::roads::Piece;
+use crate::roads::{Copied, Piece};
 use shapes::Frame;
 
 /// The fewest points a part runs through to get a structure.
@@ -330,9 +332,9 @@ pub(crate) fn prop_gaps(
 /// (world points, as the road's own pieces are; `held` says what holds
 /// each up), reading the ground through `ground` (its cells' highest
 /// corners through `tops`, and the holed cell round a point through
-/// `hole_cell`); `props`
-/// are its roadside settings, which a deck makes room for. An error says
-/// why one can't be made.
+/// `hole_cell`); `props` are its roadside settings, which a deck makes
+/// room for. Pieces with their own far copies (riprap's stones) go into
+/// `copied`. An error says why one can't be made.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pieces(
     path: &PathSettings,
@@ -343,6 +345,7 @@ pub(crate) fn pieces(
     ground: &impl Fn(DVec2) -> Option<f64>,
     tops: &impl Fn(DVec2) -> Option<f64>,
     hole_cell: &impl Fn(DVec2) -> Option<[DVec2; 4]>,
+    copied: &mut Vec<Copied>,
 ) -> Result<Vec<Piece>, String> {
     let mut out = Vec::new();
     if line.len() < 2 {
@@ -355,7 +358,7 @@ pub(crate) fn pieces(
             Part::Span => bridges::bridge(path, settings.bridge, props, run, ground, &mut out),
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
-                causeway::riprap(path, run, ground, &mut out);
+                causeway::riprap(path, run, ground, &mut out, copied);
             }
             Part::Fill => {}
         }

@@ -185,6 +185,67 @@ fn a_t_junction_has_one_mouth_with_two_rounded_corners() {
 }
 
 #[test]
+fn a_curving_side_roads_corners_leave_its_own_edge_and_meet_the_other_smoothly() {
+    // A road without curbs bending hard as it meets another (Paul's first
+    // road): each corner's arc must leave the side road's real edge, along
+    // it, not a straight line on from the mouth.
+    for curbs in [false, true] {
+        let mut world = World::new();
+        let major = road(
+            &mut world,
+            &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+            20.0,
+            curbs,
+        );
+        let minor = road(
+            &mut world,
+            &[
+                (-60.0, 0.0, 70.0),
+                (-30.0, 0.0, 50.0),
+                (-12.0, 0.0, 22.0),
+                (0.0, 0.0, 0.0),
+            ],
+            20.0,
+            curbs,
+        );
+        let (a, b) = (paved(&world, major), paved(&world, minor));
+        let found = mouths(&b, &a);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].corners.len(), 2, "curbs {curbs}");
+        for &(side, corner) in &found[0].corners {
+            let r = corner.radius;
+            // Its middle a radius from each road's edge, 10 out.
+            let on_minor = b.near(corner.center).unwrap();
+            let on_major = a.near(corner.center).unwrap();
+            assert!(
+                (on_minor.offset.abs() - (10.0 + r)).abs() < 0.02,
+                "{side} curbs {curbs}: {corner:?}"
+            );
+            assert!(
+                (on_major.offset.abs() - (10.0 + r)).abs() < 0.02,
+                "{side} curbs {curbs}: {corner:?}"
+            );
+            // Its ends on each edge, and along it there.
+            for (tangent, near) in [(corner.minor_tangent, &b), (corner.major_tangent, &a)] {
+                let edge = near.near(tangent).unwrap();
+                assert!(
+                    (edge.offset.abs() - 10.0).abs() < 0.02,
+                    "{side} curbs {curbs}: {corner:?}"
+                );
+                let radial = (tangent - corner.center).normalize();
+                assert!(
+                    radial.dot(edge.tangent).abs() < 0.02,
+                    "{side} curbs {curbs}: not along the edge"
+                );
+            }
+            // And the side road's own line there is where its curb stops.
+            let on_line = b.near(corner.minor_tangent).unwrap();
+            assert!((corner.minor_along - on_line.along).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
 fn the_street_sinks_and_stops_at_the_avenue_and_the_avenue_opens_its_curb() {
     let mut world = World::new();
     let (major, minor) = tee(&mut world, true);
@@ -553,9 +614,13 @@ fn applying_curbed_roads_that_meet_keeps_their_corners_and_each_others_asphalt_a
         let at = ground(x, z);
         assert!(at < road + SURFACE_RISE, "avenue ({x}, {z}) at {at}");
     }
-    // Behind the corner's curb, on the block, the sidewalk's ground is
-    // still at the curbs' top.
-    let block = ground(60.0, 18.0);
+    // Along the avenue, under its curb and sidewalk (solid down into the
+    // ground), the ground stays low, so the terrain's cells don't stand up
+    // in front of the curb; past them, on the block, it's at the curbs' top.
+    let avenue = PathSettings::of(world.get(major).unwrap()).unwrap();
+    let under = ground(60.0, avenue.width / 2.0 + 1.0);
+    assert!(under < road + SURFACE_RISE, "under the sidewalk at {under}");
+    let block = ground(60.0, avenue.level_span() + 1.0);
     assert!(block > road + 0.3, "block at {block}");
 }
 

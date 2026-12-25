@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Clothes pulled taut over the body as it moves"
+details = "A character's clothes that lie on the body now follow the skin under them and are pulled taut where the body's moves stretch them, so a loose shirt's back no longer shows lumps and a ridge between the shoulder blades when landing or crouching."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1439]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
