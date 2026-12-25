@@ -13,6 +13,20 @@ use glam::{Vec2, Vec3};
 use crate::debris::Picture;
 use crate::rng::Rng;
 
+/// A loose stone lying on a canvas, drawn on it and made a real mesh over
+/// the drawing: in metres, its middle, its radius across and how much
+/// longer it is along `angle` (radians from the picture's right), and how
+/// high it stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Pebble {
+    pub centre: Vec2,
+    pub radius: f32,
+    pub stretch: f32,
+    pub angle: f32,
+    pub height: f32,
+    pub seed: u64,
+}
+
 /// What a decal looks like, pixel by pixel, while it's drawn.
 pub(super) struct Canvas {
     pub w: usize,
@@ -37,6 +51,9 @@ pub(super) struct Canvas {
     /// Metres a real mesh of heaped dirt stands up here (`bank.rs`): empty
     /// but for what heaps one.
     pub heap: Vec<f32>,
+    /// Loose stones lying on it that are real meshes too
+    /// ([`super::bank::pebble_levels`]): empty but for what scatters them.
+    pub pebbles: Vec<Pebble>,
     /// The next noise's own numbers.
     salt: u64,
 }
@@ -61,6 +78,7 @@ impl Canvas {
             rough: vec![0.85; n],
             detail: vec![Vec2::ZERO; n],
             heap: Vec::new(),
+            pebbles: Vec::new(),
             salt: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
         }
     }

@@ -32,6 +32,7 @@ use crate::v3;
 
 mod brackets;
 mod cladding;
+mod drawn_roofs;
 mod finish;
 mod foundation;
 mod gable_accents;
@@ -59,6 +60,10 @@ mod trims;
 mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
+pub(crate) use cladding::wall_faces;
+pub use drawn_roofs::{
+    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+};
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
@@ -753,6 +758,8 @@ impl Plan {
                     belly_band: flag(item, "BellyBand", true),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
+                    // Drawn roofs:
+                    outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -836,7 +843,7 @@ impl Plan {
                     base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
                     rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
-                    spacing: number(item, "Spacing", 0.5).clamp(0.1, 20.0),
+                    spacing: number(item, "Spacing", 0.39).clamp(0.1, 20.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
@@ -1452,6 +1459,10 @@ impl Layout {
     /// covers. A room with `has_roof` false is under none (a courtyard);
     /// spaces joined round one keep their own outlines.
     pub fn roof_outlines(&self, plan: &Plan, roof: &Roof) -> Vec<Vec<Vec2>> {
+        // Drawn by hand: its own, wherever the walls are.
+        if !roof.outline.is_empty() {
+            return vec![roof.outline.clone()];
+        }
         let spaces = self.spaces(plan);
         let space_of = |point: Vec2| smallest_round(&spaces, point).cloned();
         let own: Vec<Vec<Vec2>> = plan
@@ -1772,6 +1783,71 @@ fn prism(
         .collect()
 }
 
+/// The straight middle of `segment` (a piece of wall), from and to along
+/// its wall, and whether each end is a butt joint. A square corner of two
+/// walls as thick is a butt joint instead of a mitre: plain boxes, no
+/// wedges. The wall nearer along X runs on over the corner and the other
+/// stops at its face, the same choice seen from either wall.
+fn core_span(plan: &Plan, layout: &Layout, segment: &Segment) -> (f32, f32, [bool; 2]) {
+    let wall = &plan.walls[segment.wall];
+    let d = wall.direction();
+    let mut core_from = segment.start_a.max(segment.start_b);
+    let mut core_to = segment.end_a.min(segment.end_b);
+    let along_x = d.x.abs() > d.y.abs() + 0.01;
+    let along_y = d.y.abs() > d.x.abs() + 0.01;
+    // Only one other wall at the corner, square to this one and as thick.
+    let square = |node: usize| {
+        let mut others = layout
+            .segments
+            .iter()
+            .filter(|other| other.nodes.contains(&node) && !std::ptr::eq(*other, segment));
+        match (others.next(), others.next()) {
+            (Some(other), None) => {
+                let wall_there = &plan.walls[other.wall];
+                wall_there.direction().dot(d).abs() < 0.01
+                    && (wall_there.thickness - wall.thickness).abs() < 0.01
+            }
+            _ => false,
+        }
+    };
+    let mut butt = [false, false];
+    if square(segment.nodes[0]) && (along_x || along_y) {
+        core_from = if along_x {
+            segment.start_a.min(segment.start_b)
+        } else {
+            segment.start_a.max(segment.start_b)
+        };
+        butt[0] = true;
+    }
+    if square(segment.nodes[1]) && (along_x || along_y) {
+        core_to = if along_x {
+            segment.end_a.max(segment.end_b)
+        } else {
+            segment.end_a.min(segment.end_b)
+        };
+        butt[1] = true;
+    }
+    (core_from, core_to, butt)
+}
+
+/// Where along it the wall at `index` ends square (a butt joint's box, a
+/// free end, an end cut straight across): its body has an end face across
+/// its whole thickness there, which a skin on its face mustn't end in the
+/// plane of (`cladding::skin_ends`).
+pub(super) fn square_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<f32> {
+    let mut out = Vec::new();
+    for segment in layout.segments.iter().filter(|s| s.wall == index) {
+        let (from, to, butt) = core_span(plan, layout, segment);
+        if butt[0] || (segment.start_a - segment.start_b).abs() < 0.01 {
+            out.push(from);
+        }
+        if butt[1] || (segment.end_a - segment.end_b).abs() < 0.01 {
+            out.push(to);
+        }
+    }
+    out
+}
+
 /// What the wall at `index` makes, on the plan: for each of its pieces,
 /// boxes round its holes and wedge pairs at its mitred ends, and the hubs
 /// it fills.
@@ -1797,47 +1873,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     };
     let mut out = Vec::new();
     for segment in layout.segments.iter().filter(|s| s.wall == index) {
-        let mut core_from = segment.start_a.max(segment.start_b);
-        let mut core_to = segment.end_a.min(segment.end_b);
-        // A square corner of two walls as thick is a butt joint instead
-        // of a mitre: plain boxes, no wedges. The wall nearer along X
-        // runs on over the corner and the other stops at its face, the
-        // same choice seen from either wall.
-        let along_x = d.x.abs() > d.y.abs() + 0.01;
-        let along_y = d.y.abs() > d.x.abs() + 0.01;
-        // Only one other wall at the corner, square to this one and as
-        // thick.
-        let square = |node: usize| {
-            let mut others = layout
-                .segments
-                .iter()
-                .filter(|other| other.nodes.contains(&node) && !std::ptr::eq(*other, segment));
-            match (others.next(), others.next()) {
-                (Some(other), None) => {
-                    let wall_there = &plan.walls[other.wall];
-                    wall_there.direction().dot(d).abs() < 0.01
-                        && (wall_there.thickness - wall.thickness).abs() < 0.01
-                }
-                _ => false,
-            }
-        };
-        let mut butt = [false, false];
-        if square(segment.nodes[0]) && (along_x || along_y) {
-            core_from = if along_x {
-                segment.start_a.min(segment.start_b)
-            } else {
-                segment.start_a.max(segment.start_b)
-            };
-            butt[0] = true;
-        }
-        if square(segment.nodes[1]) && (along_x || along_y) {
-            core_to = if along_x {
-                segment.end_a.max(segment.end_b)
-            } else {
-                segment.end_a.min(segment.end_b)
-            };
-            butt[1] = true;
-        }
+        let (core_from, core_to, butt) = core_span(plan, layout, segment);
         if core_to - core_from < 0.01 {
             // Too short for a straight middle: the whole piece as prisms.
             let quad = [
@@ -1910,7 +1946,7 @@ fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
     for guard in guards {
         // Its posts on the floor at the well's edge, and two railings
         // that meet at a corner of it sharing one there.
-        let half = railings::POST / 2.0;
+        let half = railings::INSET;
         let u = (guard.b - guard.a).normalize_or_zero();
         let (a, b) = (
             guard.a + (guard.out - u) * half,
@@ -1959,7 +1995,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     let thickness = plan.settings.floor_thickness;
     // In from the walls' middles to their faces: the walls run down
     // through the floor and up to the ceiling.
-    let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+    let inner = wall_faces(plan, &outline, false);
     let mut out = finish_blocks(plan, &inner, room);
     guard_blocks(&mut out, &inner, &plan.guards_below);
     if thickness < 0.01 {
