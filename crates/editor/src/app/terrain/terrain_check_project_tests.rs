@@ -55,6 +55,14 @@ fn make_terrain_check_project() {
         }
     }
     app.terrain_action(TerrainAction::AddLayer(crate::terrain_studio::SAND));
+    // The sand's own rule (all ground under its height) broken up, as a
+    // person would, so the lake floor isn't one even sheet of it.
+    let sand = *axcenity_terrain::materials::layers(&app.world, terrain)
+        .last()
+        .unwrap();
+    app.world
+        .set_property(sand, "RuleNoise", Value::Number(0.7))
+        .unwrap();
     let flood = p.y + 4.0;
     app.world
         .set_property(terrain, "Water", Value::Bool(true))
@@ -177,8 +185,8 @@ fn make_terrain_check_project() {
         ),
         view(
             "ramp",
-            (120.0, g(&app, 155.0, 45.0) + 25.0, 0.0),
-            (155.0, g(&app, 155.0, 45.0), 45.0),
+            (177.0, g(&app, 177.0, 84.0) + 12.0, 84.0),
+            (152.0, g(&app, 152.0, 46.0), 46.0),
         ),
         view(
             "mouth",
