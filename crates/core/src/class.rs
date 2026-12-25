@@ -639,6 +639,11 @@ pub enum ClassName {
     /// balcony's, a porch's, round a stairwell): posts, balusters and a
     /// handrail. Made again whenever the plan changes and never saved.
     PlanRailing,
+    /// Inside a FloorPlan: a fence from `Start` to `End` on the plan,
+    /// round its plot, standing on the ground under it: posts, rails and
+    /// pickets, boards or rails in its `Style`, with a gate if it has one.
+    /// Made again whenever the plan changes and never saved.
+    PlanFence,
     /// Inside a FloorPlan: a ramp from `Start` up to `End`, never steeper
     /// than its `Slope`, with rest landings. Made again whenever the plan
     /// changes and never saved.
@@ -936,6 +941,7 @@ impl ClassName {
         ClassName::PlanStair,
         ClassName::PlanRoof,
         ClassName::PlanRailing,
+        ClassName::PlanFence,
         ClassName::PlanRamp,
         ClassName::PlanColumn,
         ClassName::PlanBeam,
@@ -1135,6 +1141,7 @@ impl ClassName {
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
+            ClassName::PlanFence => "PlanFence",
             ClassName::PlanRamp => "PlanRamp",
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
@@ -4407,6 +4414,27 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
+            ClassName::PlanFence => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
+                // How it's built: Picket, Privacy, Ranch, SplitRail or
+                // Metal.
+                ("Style", enum_item("PlanFenceStyle", "Picket")),
+                // From the ground to the top of its pickets or boards:
+                // 3.05 is 3 1/2 ft.
+                ("Height", Value::Number(3.05)),
+                // On a slope: Follow the ground, or Step down it.
+                ("Slope", enum_item("PlanFenceSlope", "Follow")),
+                // A gate in it: None, Walk (one leaf) or Drive (two).
+                ("Gate", enum_item("PlanFenceGate", "None")),
+                // Where the gate's middle is: 0 its Start, 1 its End.
+                ("GateAt", Value::Number(0.5)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.88))),
+            ],
             ClassName::PlanRamp => vec![
                 // The middle of its foot and of its top, on the plan.
                 ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -5963,6 +5991,7 @@ impl ClassName {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam

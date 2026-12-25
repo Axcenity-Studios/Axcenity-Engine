@@ -6221,6 +6221,44 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Color",
         "The color of its posts, balusters and handrail.",
     ),
+    (ClassName::PlanFence, "Start", "One end, on the plan."),
+    (ClassName::PlanFence, "End", "The other end, on the plan."),
+    (
+        ClassName::PlanFence,
+        "Style",
+        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts) or Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal).",
+    ),
+    (
+        ClassName::PlanFence,
+        "Height",
+        "Units from the ground to the top of its pickets, boards or top rail (3.05: 3 1/2 ft). Its posts stand on the ground under them and reach a little into it.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Slope",
+        "On sloping ground (`PlanFenceSlope`): Follow (the default: racked, its rails parallel to the ground from post to post) or Step (each bay level on the higher ground at its ends, stepping down the slope).",
+    ),
+    (
+        ClassName::PlanFence,
+        "Gate",
+        "A gate in it (`PlanFenceGate`): None (the default), Walk (one leaf 40 inches wide) or Drive (two leaves, 12 ft across), between heavier gate posts, on strap hinges with a latch.",
+    ),
+    (
+        ClassName::PlanFence,
+        "GateAt",
+        "Where the gate's middle is along it: 0 at its Start, 1 at its End (0.5, the middle). A gate keeps clear of its end posts.",
+    ),
+    (ClassName::PlanFence, "Material", "What it's made of."),
+    (
+        ClassName::PlanFence,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Color",
+        "The color of its posts, rails and pickets or boards (white paint by default).",
+    ),
     (
         ClassName::PlanStair,
         "Material",
@@ -10945,6 +10983,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRailing => {
             "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanFence => {
+            "Inside a FloorPlan: a fence from Start to End on the plan, round its plot, standing on the ground under it (terrain, or the part it stands on): posts at its ends and evenly between, no more than its Style's bay apart, its rails and its pickets, boards or rails, following the ground or stepping down it (Slope), with a walk or drive Gate if it has one. Fences that meet share the post there. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRamp => {
             "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."

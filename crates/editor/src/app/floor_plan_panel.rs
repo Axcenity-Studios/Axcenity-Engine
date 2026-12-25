@@ -135,6 +135,7 @@ impl Step {
             Step::Structure => &[
                 PlanTool::Select,
                 PlanTool::Porch,
+                PlanTool::Fence,
                 PlanTool::Column,
                 PlanTool::Beam,
             ],
@@ -161,9 +162,10 @@ impl Step {
             | ClassName::PlanSkylight
             | ClassName::PlanGutter
             | ClassName::PlanDownspout => Some(Step::Roof),
-            ClassName::PlanPorch | ClassName::PlanColumn | ClassName::PlanBeam => {
-                Some(Step::Structure)
-            }
+            ClassName::PlanPorch
+            | ClassName::PlanFence
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam => Some(Step::Structure),
             ClassName::PlanWall | ClassName::PlanRoom => Some(Step::Walls),
             _ => None,
         }

@@ -2087,6 +2087,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
+            crate::viewport::floor_plan::PlanTool::Fence,
             crate::viewport::floor_plan::PlanTool::Column,
             crate::viewport::floor_plan::PlanTool::Beam,
             crate::viewport::floor_plan::PlanTool::Porch,
