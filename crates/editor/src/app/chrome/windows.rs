@@ -562,6 +562,9 @@ impl EditorApp {
             || self.viewport.sketch.arrow_busy()
             || shaping_keys
             || array_typing;
+        // An open menu or popup closes on Escape; the tool stays (the menus
+        // are drawn after this, so one open last frame is still open here).
+        let menu_open = egui::Popup::is_any_open(ctx);
         // Escape steps back one layer a press (shared rule 3): the tools
         // above take a typed number and the line being drawn, then the
         // tool goes back to Select, and only then is the selection
@@ -569,7 +572,7 @@ impl EditorApp {
         let clears = self.tool == Tool::Select
             && !self.tool_armed()
             && self.explorer.renaming().is_none()
-            && !egui::Popup::is_any_open(ctx)
+            && !menu_open
             && ctx.memory(|memory| memory.top_modal_layer().is_none());
         let tool_key = |input: &mut egui::InputState| {
             if playing || animating || !scene || pulling {
@@ -579,7 +582,7 @@ impl EditorApp {
             match shortcuts::consume_first(input, &tools) {
                 Some(Action::Tool(tool)) => (Some(tool), false),
                 _ => {
-                    let escape = shortcuts::pressed(input, Action::PutToolDown);
+                    let escape = shortcuts::pressed(input, Action::PutToolDown) && !menu_open;
                     (escape.then_some(Tool::Select), escape && clears)
                 }
             }

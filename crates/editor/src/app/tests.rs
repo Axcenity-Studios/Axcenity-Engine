@@ -2167,6 +2167,43 @@ pub(super) fn press(app: &mut EditorApp, modifiers: egui::Modifiers, key: egui::
 }
 
 #[test]
+fn escape_closes_an_open_menu_and_leaves_the_tool_on() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    app.tool = Tool::Material;
+    let ctx = crate::theme::test_context();
+    let menu = egui::Id::new("a menu");
+    let escape = |modifiers| egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }],
+        ..Default::default()
+    };
+    let _ = crate::theme::run(&ctx, Default::default(), |ui| {
+        egui::Popup::open_id(ui.ctx(), menu);
+    });
+    assert!(egui::Popup::is_any_open(&ctx));
+    // The Scene view counts as shown (as in a normal frame).
+    app.scene_drawn_pass = Some(crate::theme::frame_number(&ctx));
+    let _ = crate::theme::run(&ctx, escape(egui::Modifiers::NONE), |ui| {
+        let ctx = ui.ctx().clone();
+        app.shortcuts(&ctx);
+    });
+    assert_eq!(app.tool, Tool::Material, "Escape only closed the menu");
+    // With nothing open, Escape puts the tool down.
+    egui::Popup::close_all(&ctx);
+    app.scene_drawn_pass = Some(crate::theme::frame_number(&ctx));
+    let _ = crate::theme::run(&ctx, escape(egui::Modifiers::NONE), |ui| {
+        let ctx = ui.ctx().clone();
+        app.shortcuts(&ctx);
+    });
+    assert_eq!(app.tool, Tool::Select);
+}
+
+#[test]
 fn keys_1_to_5_pick_the_tools_as_in_studio_and_ctrl_z_and_ctrl_y_undo_and_redo() {
     let mut app = EditorApp::new(Some(&example("touched")));
     let command = egui::Modifiers::COMMAND;
