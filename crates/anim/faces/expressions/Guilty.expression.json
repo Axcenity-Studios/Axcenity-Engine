@@ -10,8 +10,8 @@
     "Chin_Raise": 0.15,
     "Eye_Closed_Left": 0.15,
     "Eye_Closed_Right": 0.15,
-    "Eye_Look_Down": 0.45,
-    "Eye_Look_Right": 0.25,
+    "Eye_Look_Down": 0.8,
+    "Eye_Look_Right": 0.5,
     "Mouth_Frown_Left": 0.4,
     "Mouth_Frown_Right": 0.4,
     "Mouth_Press": 0.25

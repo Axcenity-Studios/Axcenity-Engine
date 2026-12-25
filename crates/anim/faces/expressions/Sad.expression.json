@@ -11,7 +11,8 @@
     "Eye_Closed_Left": 0.12,
     "Eye_Closed_Right": 0.12,
     "Lower_Lip_Lower": 0.05,
-    "Mouth_Frown_Left": 0.85,
-    "Mouth_Frown_Right": 0.85
+    "Mouth_Frown_Left": 0.7,
+    "Mouth_Frown_Right": 0.7,
+    "Mouth_Wide": 0.35
   }
 }

@@ -876,7 +876,8 @@ mod tests {
         sad.presence = 1.0;
         state.expressions.push(sad);
         let layer = advance_expressions(&mut state, &project, 0.0, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.85, 1.0));
+        let frown = preset("Sad", "Mouth_Frown_Left");
+        assert_eq!(at(&layer, "Mouth_Frown_Left"), (frown, 1.0));
         assert_eq!(
             at(&layer, "Mouth_Smile_Left"),
             (smile, 1.0),

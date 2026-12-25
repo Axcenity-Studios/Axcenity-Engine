@@ -39,7 +39,7 @@ MARK, VERSION = "axcenity_awake", 1
 #: was short of Paul's neutral. 0.33 since 2026-12-25: measured from the
 #: eyeball's middle (the tracker's iris point drifts with the lids), 0.45
 #: left the iris's top uncovered, which read as a stare.
-OPEN = 0.22
+OPEN = 0.16
 #: The rest lips (2026-12-25, beside Paul's Neutral and his smiles: our
 #: upper lip read thin and flat, the lower one heavy): the rest face takes
 #: these shares of the lip-thickness shapes, which keep their own moves.
