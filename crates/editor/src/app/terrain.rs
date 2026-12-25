@@ -606,3 +606,5 @@ mod tile_tests;
 mod world_preset_tests;
 #[cfg(test)]
 mod terrain_check_project_tests;
+#[cfg(test)]
+mod coast_check_project_tests;
