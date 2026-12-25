@@ -225,7 +225,7 @@ num-rational = { version = "0.4", default-features = false, features = ["num-big
 objc2 = { version = "0.6" }
 objc2-core-foundation = { version = "0.3", features = ["CFBase"] }
 objc2-foundation = { version = "0.3" }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIGeometry", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneSession", "UIView", "UIWindow", "UIWindowScene", "objc2-core-foundation", "std"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIGeometry", "UIOrientation", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneSession", "UIView", "UIViewController", "UIWindow", "UIWindowScene", "objc2-core-foundation", "std"] }
 
 [target.aarch64-apple-ios.build-dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }
@@ -241,7 +241,7 @@ num-rational = { version = "0.4", default-features = false, features = ["num-big
 objc2 = { version = "0.6" }
 objc2-core-foundation = { version = "0.3", features = ["CFBase"] }
 objc2-foundation = { version = "0.3" }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIGeometry", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneSession", "UIView", "UIWindow", "UIWindowScene", "objc2-core-foundation", "std"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIGeometry", "UIOrientation", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneSession", "UIView", "UIViewController", "UIWindow", "UIWindowScene", "objc2-core-foundation", "std"] }
 
 [target.aarch64-apple-ios-sim.build-dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }

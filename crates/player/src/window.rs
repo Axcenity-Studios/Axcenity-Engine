@@ -420,22 +420,19 @@ pub(crate) fn drawn_size(window: &Window) -> winit::dpi::PhysicalSize<u32> {
     }
 }
 
-/// On iOS, how far the safe area winit reports (`inner_position`,
-/// `inner_size`) is in from each edge of the screen (`outer_size`): left,
-/// top, right, bottom in physical pixels. `None` elsewhere.
+/// On iOS, what the notch or Dynamic Island and the home bar cover of the
+/// window: left, top, right, bottom in physical pixels, from the view's
+/// own safe area (`ios_scene::safe_area`; winit's `inner_position` and
+/// `inner_size` gave an iPhone held sideways the upright insets). `None`
+/// elsewhere.
 fn ios_safe_area(window: &Window) -> Option<[f32; 4]> {
-    if !cfg!(target_os = "ios") {
-        return None;
+    #[cfg(target_os = "ios")]
+    return crate::ios_scene::safe_area(window);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = window;
+        None
     }
-    let at = window.inner_position().ok()?;
-    let (inside, whole) = (window.inner_size(), window.outer_size());
-    let (left, top) = (at.x.max(0) as f32, at.y.max(0) as f32);
-    Some([
-        left,
-        top,
-        (whole.width as f32 - left - inside.width as f32).max(0.0),
-        (whole.height as f32 - top - inside.height as f32).max(0.0),
-    ])
 }
 
 /// Keeps `fingers` (the fingers on the screen and where) up to date with
@@ -1291,11 +1288,19 @@ impl App {
                 None => "this card doesn't say how much memory it has".to_owned(),
             },
         );
-        // A web page's canvas has its size only once the page has laid it
-        // out, which may be after the renderer was started at 1 × 1; the
-        // `Resized` that said so came while there was no renderer.
-        if cfg!(target_arch = "wasm32") {
-            let size = drawn_size(&window);
+        // The window may have changed size while the renderer was made,
+        // and the `Resized` that said so came while there was none: a web
+        // page's canvas has its size only once the page has laid it out
+        // (the renderer started at 1 × 1), and an iOS window takes its
+        // scene's size half a second in, while the pipelines are built.
+        let size = drawn_size(&window);
+        if cfg!(target_arch = "wasm32") || renderer.size() != (size.width, size.height) {
+            log::info!(
+                "the window is {} x {} now (the renderer started at {:?})",
+                size.width,
+                size.height,
+                renderer.size()
+            );
             fit_canvas(&window, size);
             renderer.resize(size.width, size.height);
         }
