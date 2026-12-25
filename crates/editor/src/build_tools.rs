@@ -671,6 +671,9 @@ fn choice<T: Copy + PartialEq>(
     options: &[(T, &str, &str, PanelPicture)],
 ) {
     ui.horizontal_wrapped(|ui| {
+        // Close together, so three choices with pictures fit the panel.
+        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.spacing_mut().button_padding.x = 3.0;
         ui.label(label);
         for &(option, text, hover, picture) in options {
             if ribbon::picture_choice(ui, *value == option, text, |p, r| {
