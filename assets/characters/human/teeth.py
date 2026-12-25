@@ -220,7 +220,9 @@ SHADE_KEPT = 0.9
 ARCH_FROM, ARCH_BEND = 0.008, 0.001
 #: How far each upper tooth's sides are drawn back from its face's middle
 #: (metres), and how much wider it is at its biting edge than at its gum.
-CONVEX, EDGE_WIDER = 0.0004, 0.24
+CONVEX, EDGE_WIDER = 0.0002, 0.3
+#: 0.2 mm and 0.3 since late on 2026-12-25 (0.4 mm, 0.24): each crown read
+#: as a separate rounded block beside Paul's even row.
 #: The same for each lower tooth (its edge is its top): left square and
 #: apart, the lower row showed a dark outline round every tooth when bared.
 LOWER_CONVEX, LOWER_EDGE_WIDER = 0.0004, 0.2

@@ -26,6 +26,9 @@
     "Eye_Squint_Left": 0.0,
     "Eye_Squint_Right": 0.0,
     "Brow_Inward_Left": 0.08,
-    "Brow_Inward_Right": 0.08
+    "Brow_Inward_Right": 0.08,
+    "Lip_Roll_Upper": 0.2,
+    "Lower_Lip_Lower": 0.15,
+    "Upper_Lip_Arc": 0.3
   }
 }

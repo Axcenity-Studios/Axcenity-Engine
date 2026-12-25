@@ -47,7 +47,9 @@ OPEN = 0.16
 #: The upper lip's share 0.2 since the evening of 2026-12-25 (0.35): turned
 #: out, its border stood as a ledge over the skin (Paul: "not as seamless
 #: as it should").
-LIPS = (("Upper_Lip_Full", 0.2), ("Lower_Lip_Thin", 0.3))
+#: The lower lip's 0.5 (0.3): it read fuller than his on most faces (the
+#: coordinator, late on 2026-12-25).
+LIPS = (("Upper_Lip_Full", 0.2), ("Lower_Lip_Thin", 0.5))
 #: The rest mouth set back and the chin a little forward, with MakeHuman's
 #: own controls (version 2; Paul, 2026-12-25: "the mouth also looks like it
 #: is coming out rather than in"): the lips sat on the line from the nose's
