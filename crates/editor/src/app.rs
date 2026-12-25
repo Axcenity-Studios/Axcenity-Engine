@@ -164,6 +164,8 @@ mod physics_drop;
 mod plan_drawing;
 mod plan_drawn_roofs;
 mod plan_materials;
+mod stair_pictures;
+mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
 mod plan_presets;
