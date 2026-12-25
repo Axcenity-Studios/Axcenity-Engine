@@ -598,6 +598,13 @@ impl EditorApp {
                     && !pull_typing
                     && shortcuts::consume_first(input, &[Action::UseTool, Action::ExplorerRename])
                         .is_some(),
+                // End: the selection drops onto the surface below.
+                drop_to_surface: !playing
+                    && !animating
+                    && !graph
+                    && scene
+                    && !pulling
+                    && shortcuts::consume(input, Action::DropToSurface),
                 // Taken before the viewport sees them, so Ctrl+D doesn't
                 // also fly the camera right.
                 duplicate: !graph && shortcuts::consume(input, Action::Duplicate),
@@ -617,6 +624,9 @@ impl EditorApp {
         }
         if keys.anchor {
             self.toggle_anchored();
+        }
+        if keys.drop_to_surface {
+            self.drop_selection_to_surface();
         }
         if let Some(tool) = keys.tool {
             if tool == Tool::Select {
