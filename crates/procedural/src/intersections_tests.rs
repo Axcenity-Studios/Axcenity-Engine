@@ -208,6 +208,70 @@ fn an_all_way_stop_stops_every_way_in_with_signs() {
     assert_eq!(signs, 3, "a sign on every way in");
 }
 
+/// How many places across the street (X) its white paint has corners at,
+/// within 2 units of `z`: a solid stop line and the edge lines make few,
+/// a yield line's dashes many.
+fn white_places_near(world: &World, assets: &Assets, street: InstanceId, z: f32) -> usize {
+    let mut places: Vec<i32> = corners_of(world, assets, street, "WhiteLines")
+        .into_iter()
+        .filter(|p| (p.z - z).abs() < 2.0)
+        .map(|p| (p.x * 20.0).round() as i32)
+        .collect();
+    places.sort_unstable();
+    places.dedup();
+    places.len()
+}
+
+#[test]
+fn yield_paints_a_dashed_yield_line_where_the_stop_line_stood() {
+    let mut world = World::new();
+    let (avenue, street) = tee(&mut world);
+    let (_generators, assets) = update(&mut world);
+    let stop = junctions::stop_lines(&world, street)[0];
+    let solid = white_places_near(&world, &assets, street, stop.middle.z);
+
+    intersection(
+        &mut world,
+        street,
+        (0.0, 0.0),
+        &[("Control", control("Yield"))],
+    );
+    let (_generators, assets) = update(&mut world);
+    let stops = junctions::stop_lines(&world, street);
+    assert_eq!(stops.len(), 1, "{stops:?}");
+    let yields = stops[0];
+    assert!(yields.gives_way && !yields.roundabout, "{yields:?}");
+    // Where the stop line stood, not out where a roundabout's would.
+    assert!(
+        (yields.middle.z - stop.middle.z).abs() < 0.5,
+        "{yields:?} {stop:?}"
+    );
+    // Two rows of dashes across the lanes coming in, not one solid bar.
+    let dashed = white_places_near(&world, &assets, street, yields.middle.z);
+    assert!(dashed >= solid + 6, "{solid} -> {dashed}");
+    // And a YIELD sign stands by it, no STOP.
+    assert_eq!(named(&world, street, ClassName::RoadSign, "YieldSign"), 1);
+    assert_eq!(named(&world, street, ClassName::RoadSign, "StopSign"), 0);
+    // The avenue goes on through.
+    assert_eq!(giving_way(&world, avenue), 0);
+}
+
+#[test]
+fn a_road_asking_for_yield_signs_paints_yield_lines_too() {
+    let mut world = World::new();
+    let (_avenue, street) = tee(&mut world);
+    set(
+        &mut world,
+        street,
+        "JunctionControl",
+        item("TerrainPathJunctionControl", "Yield"),
+    );
+    let (_generators, assets) = update(&mut world);
+    let stop = junctions::stop_lines(&world, street)[0];
+    assert!(stop.gives_way && !stop.roundabout, "{stop:?}");
+    assert!(white_places_near(&world, &assets, street, stop.middle.z) >= 8);
+}
+
 #[test]
 fn signals_chosen_at_one_junction_put_up_signals_there() {
     let mut world = World::new();

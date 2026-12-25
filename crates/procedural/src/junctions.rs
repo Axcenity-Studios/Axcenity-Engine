@@ -843,7 +843,11 @@ impl ArmStop {
 pub enum StopKind {
     None,
     Stop,
+    /// Coming into a roundabout: its give-way line, out by the ring.
     GiveWay,
+    /// Where the junction is controlled by YIELD signs: the same two rows
+    /// of dashes, where its stop line would stand.
+    Yield,
 }
 
 impl Cuts {
@@ -1019,6 +1023,22 @@ fn lay_crossing(
                     .any(|r| r.control.every_way())
         }
     };
+    // Where YIELD signs control it (an Intersection set to Yield, or the
+    // most its roads ask for), the ways in that give way paint a yield
+    // line instead of a stop line.
+    let yields = !every_way
+        && match over.and_then(|i| i.control) {
+            Some(control) => control == crate::junction_control::Control::Yield,
+            None => {
+                crossing
+                    .roads
+                    .iter()
+                    .filter_map(|&id| by_id(id))
+                    .map(|r| r.control)
+                    .max()
+                    == Some(crate::junction_control::Control::Yield)
+            }
+        };
     let is_biggest = road.id == biggest.id;
     // Its surface goes under every bigger road's there, also where its
     // line doesn't run into theirs (where several end at one spot).
@@ -1046,6 +1066,8 @@ fn lay_crossing(
             (StopKind::None, false)
         } else if ring {
             (StopKind::GiveWay, true)
+        } else if yields && !has_way {
+            (StopKind::Yield, true)
         } else if !has_way || every_way {
             (StopKind::Stop, true)
         } else if crosswalks {
