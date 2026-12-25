@@ -364,6 +364,13 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
         for at in &lights {
             assert!(at.y > 10.0 && at.y < hill(at.x) - 3.0, "{kind} {at:?}");
         }
+        // Evenly lit: one at every lamp, close enough that each reaches
+        // well past the next, with no dark stretch between.
+        let mut along: Vec<f32> = lights.iter().map(|at| at.x).collect();
+        along.sort_by(f32::total_cmp);
+        for pair in along.windows(2) {
+            assert!(pair[1] - pair[0] < 10.0, "{kind} lights {pair:?} apart");
+        }
         // Off: neither lamps nor lights.
         set(&mut world, path, "TunnelLights", Value::Bool(false));
         assert!(!names_of(&structure(&world, path)).contains(&"TunnelLamps"));
