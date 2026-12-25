@@ -1407,7 +1407,7 @@ impl EditorApp {
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
         if self.road_tool.is_some() {
-            self.road_lines.refresh(&self.world);
+            self.road_lines.refresh(&self.world, self.laying_road);
         }
         self.update_sequence_preview();
         // Looking through a Camera, outside the Sequencer's preview (which

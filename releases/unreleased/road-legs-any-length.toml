@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Road legs can be any length"
+details = "With Lay as you go, the road being drawn snapped to itself: a click within its own width of its end counted as a click on a road, so it joined itself and ended. No leg could be shorter than about the road's width. The road being drawn is no longer snapped to, so a leg of any length carries it on."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

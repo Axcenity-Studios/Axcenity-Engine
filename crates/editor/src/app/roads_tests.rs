@@ -136,6 +136,41 @@ fn laid_as_it_is_drawn_each_leg_extends_one_road_and_is_its_own_undo_step() {
 }
 
 #[test]
+fn a_leg_of_any_length_carries_on_the_road_being_laid_rather_than_ending_it() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw::{self, Snapped};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    // A first leg 1.5 units long.
+    let a = Vec3::new(0.0, 20.0, 0.0);
+    let b = Vec3::new(1.5, 20.15, 0.0);
+    app.road_action(RoadAction::Lay(vec![a, b]));
+    let path = app.laying_road.expect("a road being laid");
+    // The road being laid isn't snapped to: a click 3 units on, well
+    // inside its width, was a click "on a road" that joined it and ended
+    // it.
+    app.road_lines.refresh(&app.world, app.laying_road);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    let c = Vec3::new(4.5, 20.45, 1.0);
+    assert_eq!(
+        road_draw::snap_to_roads(c, drawing.roads, drawing.snaps),
+        None
+    );
+    // Once it's done, it is.
+    app.road_lines.refresh(&app.world, None);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    assert!(matches!(
+        road_draw::snap_to_roads(c, drawing.roads, drawing.snaps),
+        Some((_, Snapped::End | Snapped::Road))
+    ));
+    // So the short leg carries it on.
+    app.road_action(RoadAction::Lay(vec![a, b, c]));
+    assert_eq!(app.laying_road, Some(path));
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
+}
+
+#[test]
 fn a_kind_button_sets_a_path_up_as_another_kind_in_one_step() {
     let (mut app, terrain) = sloped_ground();
     let path = app
@@ -373,7 +408,7 @@ fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
     );
     assert_eq!(app.history.undo_label(), Some("Draw Street Grid"));
     // The tool snaps to them: a road's middle, and a road's end first.
-    app.road_lines.refresh(&app.world);
+    app.road_lines.refresh(&app.world, None);
     assert_eq!(app.road_lines.roads.len(), 3);
     let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
     assert_eq!(drawing.mode, DrawMode::Line);
@@ -404,7 +439,7 @@ fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
                 == ClassName::TerrainPath)
             .is_empty()
     );
-    app.road_lines.refresh(&app.world);
+    app.road_lines.refresh(&app.world, None);
     assert!(app.road_lines.roads.is_empty());
     // The tab in Grid mode, for a look.
     app.road_draw.mode = DrawMode::Grid;

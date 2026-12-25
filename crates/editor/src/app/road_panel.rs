@@ -544,10 +544,11 @@ impl RoadDrawSettings {
 }
 
 /// The roads in the edited world, as the Draw Road tool snaps to them:
-/// made again only when the world changes.
+/// made again only when the world changes, or when another road is being
+/// laid.
 #[derive(Default)]
 pub(crate) struct RoadLines {
-    revision: Option<u64>,
+    revision: Option<(u64, Option<InstanceId>)>,
     pub roads: Vec<NearbyRoad>,
 }
 
@@ -555,15 +556,22 @@ pub(crate) struct RoadLines {
 const SNAP_SPACING: f32 = 4.0;
 
 impl RoadLines {
-    /// Every TerrainPath's road in `world`, unless they're up to date.
-    pub fn refresh(&mut self, world: &axcenity_core::World) {
-        if self.revision == Some(world.revision_version()) {
+    /// Every TerrainPath's road in `world` but `laying` (the road being
+    /// laid as it's drawn), unless they're up to date. The road being laid
+    /// isn't snapped to: its own end is under the mouse as the next leg
+    /// starts, and a click anywhere within its width joined it and ended
+    /// it, so no leg could be shorter than about the road's width (Paul's
+    /// "it has to be a certain length").
+    pub fn refresh(&mut self, world: &axcenity_core::World, laying: Option<InstanceId>) {
+        let key = (world.revision_version(), laying);
+        if self.revision == Some(key) {
             return;
         }
-        self.revision = Some(world.revision_version());
+        self.revision = Some(key);
         self.roads = world
             .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
             .into_iter()
+            .filter(|&path| Some(path) != laying)
             .filter_map(|path| {
                 let settings = axcenity_procedural::PathSettings::of(world.get(path)?)?;
                 let line = axcenity_procedural::paths::road_line(world, path, SNAP_SPACING)?;
