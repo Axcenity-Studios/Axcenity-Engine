@@ -932,7 +932,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FollowOffset", tr_key("Follow offset")),
                     ("FollowDamping", tr_key("Follow smoothing")),
                     ("LookAtTarget", tr_key("Look at")),
-                    ("Shake", tr_key("Shake")),
+                    ("ShakeStyle", tr_key("Shake")),
                     ("ShakeAmount", tr_key("Shake amount")),
                 ],
             ),

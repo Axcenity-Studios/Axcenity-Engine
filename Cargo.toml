@@ -504,9 +504,12 @@ strip = "debuginfo"
 
 # rapier with one Axcenity fix: pairs whose contact hook only sets friction
 # and restitution keep their contacts between steps (vendor/README.md).
+# accesskit_macos carries upstream's fix for the macOS abort when a window
+# closes (Touch Bar key-value observers, vendor/README.md).
 [patch.crates-io]
 rapier3d = { path = "vendor/rapier3d" }
 egui-wgpu = { path = "vendor/egui-wgpu" }
 wgpu-hal = { path = "vendor/wgpu-hal" }
 mlua = { path = "vendor/mlua" }
 tract-tflite = { path = "vendor/tract-tflite" }
+accesskit_macos = { path = "vendor/accesskit_macos" }
