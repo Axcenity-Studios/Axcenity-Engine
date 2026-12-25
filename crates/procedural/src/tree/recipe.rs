@@ -1473,7 +1473,7 @@ impl TreeRecipe {
             Preset::Poplar => TreeRecipe {
                 trunk: Trunk {
                     length: 36.0,
-                    radius: 0.8,
+                    radius: 0.65,
                     tip_radius: 0.08,
                     flare: 0.35,
                     lean: 1.5,
@@ -1513,7 +1513,7 @@ impl TreeRecipe {
                 leaves: Leaves {
                     clusters: 1.2,
                     per_cluster: 3,
-                    size: 1.0,
+                    size: 0.8,
                     size_jitter: 0.2,
                     spread: 40.0,
                     droop: 0.08,
@@ -1522,6 +1522,8 @@ impl TreeRecipe {
                     limb_start: 0.3,
                     face_out: 0.45,
                     flutter: 0.12,
+                    pockets: 0.3,
+                    pocket_size: 2.5,
                     ..LeafLook::named("Small (birch)").leaves()
                 },
                 // A narrow crown is all shell: the farther copies leave
@@ -1538,9 +1540,9 @@ impl TreeRecipe {
                 growth: Growth {
                     method: GrowthMethod::Grown,
                     crown_base: 0.15,
-                    crown_width: 0.085,
-                    widest: 0.45,
-                    fullness: 2.4,
+                    crown_width: 0.095,
+                    widest: 0.32,
+                    fullness: 1.7,
                     lobes: 0.6,
                     buds: 2600,
                     leader: 0.9,
