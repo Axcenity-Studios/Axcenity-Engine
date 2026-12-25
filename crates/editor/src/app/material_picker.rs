@@ -156,10 +156,11 @@ enum Group {
 }
 
 impl Group {
-    const ALL: [Group; 6] = [
+    const ALL: [Group; 7] = [
         Group::Project,
         Group::BuiltIn,
         Group::Library(Shelf::Floors),
+        Group::Library(Shelf::Trim),
         Group::WallFinishes,
         Group::RoofCoverings,
         Group::Prototype,

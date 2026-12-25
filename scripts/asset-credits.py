@@ -134,6 +134,7 @@ GROUND_MAPS = {
     "needle_litter": ("Forest Ground 03", "forrest_ground_03", "Rob Tuytel"),
     "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
     "dune_sand": ("Aerial Beach 01", "aerial_beach_01", "Rob Tuytel"),
+    "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
 }
 
 # The rocks and wood generator's stone and moss photographs
@@ -183,6 +184,7 @@ PLANT_MODELS = {
     # is the twigs' bark.
     "SpruceSeedling": ([], ["Bark016"]),
     "MossDrift": ([], ["Moss002"]),
+    "MossCushion": ([], ["Moss002"]),
     "BarkChips": ([], ["Bark014"]),
     # Drawn by bake.py itself.
     "Duckweed": ([], []),
@@ -674,6 +676,14 @@ ARCHITECTURE_MAPS = {
     "polished_concrete": None,
     "garage_epoxy": ("polyhaven", "garage_floor", "Jenelle van Heerden"),
     "vinyl_sheet": ("polyhaven", "linoleum_brown", "Rob Tuytel"),
+    "painted_satin_wood": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
+    "stained_oak": ("polyhaven", "oak_veneer_01", "Jenelle van Heerden"),
+    "dark_walnut": ("polyhaven", "american_walnut_veneer", "Jenelle van Heerden"),
+    "matte_black_metal": None,
+    "brushed_brass": None,
+    "brushed_stainless": None,
+    "clear_glass": None,
+    "frosted_glass": None,
 }
 
 
@@ -686,7 +696,8 @@ def architecture(credited: set[str], problems: Problems) -> list[str]:
             "(https://polyhaven.com) and ambientCG's (https://ambientcg.com) 1K "
             "JPEG photo sets: the colour, OpenGL normal, roughness and ambient "
             "occlusion maps, some brought to a light colour to be tinted; the "
-            "large porcelain tile and polished concrete drawn by the script, and "
+            "large porcelain tile, polished concrete, metals and glass drawn by the "
+            "script, and "
             "the travertine's joints and the epoxy's flakes drawn over their "
             f"photos. Licence of every set: {CC0}."
         )

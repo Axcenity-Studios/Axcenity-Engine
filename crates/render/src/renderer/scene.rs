@@ -4671,6 +4671,12 @@ impl ScenePipeline {
         }
     }
 
+    /// The automatic exposure it last drew with (a multiplier), once it
+    /// has metered the scene; `None` while the world's exposure is fixed.
+    pub(super) fn auto_exposure_now(&self) -> Option<f32> {
+        self.auto_exposure.as_ref()?.current()
+    }
+
     /// How many background uploads are still on their way.
     pub(super) fn pending_uploads(&self) -> usize {
         self.uploader

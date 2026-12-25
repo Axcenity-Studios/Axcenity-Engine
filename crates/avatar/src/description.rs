@@ -38,10 +38,26 @@ pub struct Description {
     /// as made.
     #[serde(default, skip_serializing_if = "Skin::is_empty")]
     pub skin: Skin,
+    /// The voice its lines are made in, with the optional voice add-on
+    /// (Character Studio's Speak a line). Optional: absent, the character's
+    /// lines are mouthed without a voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<Voice>,
     /// Fields this version doesn't know, kept as they were: a field a newer
     /// minor addition writes survives a round trip through this version.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// A character's voice: one of the voice add-on's models and a voice of it.
+/// Only the editor makes speech with it; games play the lines it saved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Voice {
+    /// The model's ID: `qwen3-described`, `qwen3-preset` or `zonos3`.
+    pub model: String,
+    /// For `qwen3-described`, what the voice sounds like in words; for the
+    /// others, a preset voice's name.
+    pub voice: String,
 }
 
 /// An item worn: its ID, the variant chosen, values for its materials
@@ -125,6 +141,7 @@ impl Description {
             items: Vec::new(),
             materials: BTreeMap::new(),
             skin: Skin::default(),
+            voice: None,
             extra: BTreeMap::new(),
         }
     }

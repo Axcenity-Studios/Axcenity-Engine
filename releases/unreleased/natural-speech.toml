@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Characters say typed lines with natural mouth movement and stress"
+details = "A typed line becomes a lip sync on its own: words are looked up in the CMU Pronouncing Dictionary, timed with stress and pauses at punctuation, and the words said with weight are marked for the face (put a word in *stars* to stress it). With a recording the sounds are aligned to it. The mouth now blends its shapes per jaw, lips and tongue, so lips round ahead of an oo and close on a short b. Scripts call FaceControls:Say(text, { Mood, Rate, Weight, Sound }), and Character Studio's Expressions page has a Speak a line test. No voice is built in yet: a typed line moves the face silently unless a sound is given."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

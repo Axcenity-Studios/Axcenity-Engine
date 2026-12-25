@@ -23,6 +23,14 @@ The conventions, so the set stays small and alike:
 | Polished concrete | `polished_concrete` | drawn by `bake.py` (soft clouds, faint cut aggregate, satin) | 2 m |
 | Garage epoxy | `garage_epoxy` | Poly Haven garage_floor, levelled under a glossy coat, with fine chips drawn in it | 1.89 m |
 | Vinyl sheet | `vinyl_sheet` | Poly Haven linoleum_brown, brought to light grey | 2 m |
+| Painted wood | `painted_satin_wood` | Poly Haven white_maple_veneer, painted off-white: its grain only in the normal map, faintly, turned to run up | 1 m |
+| Stained oak | `stained_oak` | Poly Haven oak_veneer_01 | 1.83 m |
+| Dark walnut | `dark_walnut` | Poly Haven american_walnut_veneer, brought to walnut brown, turned to run up | 1 m |
+| Matte black metal | `matte_black_metal` | drawn by `bake.py` (powder coat, faint orange peel) | 0.5 m |
+| Brushed brass | `brushed_brass` | drawn by `bake.py` (scratches up the map, metal) | 0.5 m |
+| Brushed stainless | `brushed_stainless` | drawn by `bake.py` (scratches up the map, metal) | 0.5 m |
+| Clear glass | `clear_glass` | drawn by `bake.py`; its material file makes it 15% opaque | 1 m |
+| Frosted glass | `frosted_glass` | drawn by `bake.py` (fine etched grain); 85% opaque, since the renderer draws what is behind see-through parts sharp, not blurred | 1 m |
 
 Licence of every set: CC0 1.0 Universal (see `LICENSE.txt`). Remake them all with
 

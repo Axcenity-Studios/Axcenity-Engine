@@ -26,6 +26,7 @@ use glam::{Vec2, Vec3};
 use crate::bikeways::BikeLane;
 use crate::elevation::{Held, Shape, held_along, nearest_on, skirt};
 use crate::streetscape::{GrateShape, VergeSurface};
+use crate::strip_furniture::StreetTree;
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
@@ -89,10 +90,19 @@ pub struct PathSettings {
     /// only with a sidewalk.
     pub verge: f32,
     pub verge_surface: VergeSurface,
-    /// Units between tree grates in a paver strip, 0 for none, and their
-    /// shape.
+    /// Units between the street trees in the planting strip, 0 for none
+    /// ([`strip_furniture`](crate::strip_furniture)), the shape of their
+    /// grates in a paver strip, their kind, and whether a paver strip
+    /// holds benches.
     pub tree_grates: f32,
     pub grate_shape: GrateShape,
+    pub street_tree: StreetTree,
+    pub strip_benches: bool,
+    /// A boardwalk's edges ([`Railing`]), units between their posts, and
+    /// units between its boards.
+    pub railing: Railing,
+    pub railing_posts: f32,
+    pub plank_gap: f32,
     /// Curb ramps with tactile pads at its curbed corners.
     pub curb_ramps: bool,
     /// Bike lanes along each edge ([`bikeways`](crate::bikeways)), and
@@ -311,6 +321,11 @@ impl PathSettings {
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
             grate_shape: GrateShape::from_name(item("TreeGrateShape")),
+            street_tree: StreetTree::from_name(item("StreetTree")),
+            strip_benches: instance.property("StripBenches") != Some(&Value::Bool(false)),
+            railing: Railing::from_name(item("BoardwalkRailing")),
+            railing_posts: number("RailingPostSpacing", 5.0).clamp(2.0, 60.0),
+            plank_gap: number("PlankGap", 0.05).clamp(0.0, 0.3),
             curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
             bike_lanes: BikeLane::from_name(item("BikeLanes")),
             bike_lane_green: on("BikeLaneGreen"),
@@ -326,6 +341,41 @@ impl PathSettings {
             shelf: [0.0; 2],
             beside: PavedBeside::default(),
         })
+    }
+}
+
+/// What stands along a boardwalk's edges (only on a [`Surface::Planks`]
+/// path): nothing, low posts over an edge board, or a railing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Railing {
+    /// Bare edges.
+    #[default]
+    None,
+    /// Posts 600 mm high along each edge over a board on edge (a wheel
+    /// stop), as on a boardwalk through a marsh.
+    Posts,
+    /// A guard 1.07 m high: posts, a flat cap rail on them, two rails
+    /// between and the edge board.
+    Railing,
+}
+
+impl Railing {
+    pub const NAMES: [&'static str; 3] = ["None", "Posts", "Railing"];
+
+    pub fn from_name(name: &str) -> Railing {
+        match name {
+            "Posts" => Railing::Posts,
+            "Railing" => Railing::Railing,
+            _ => Railing::None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Railing::None => "None",
+            Railing::Posts => "Posts",
+            Railing::Railing => "Railing",
+        }
     }
 }
 

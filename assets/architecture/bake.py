@@ -48,9 +48,22 @@ PHOTOS = {
     "loop_carpet": ("ambientcg:Carpet015", 0.4, 0.95, (0.42, 0.40, 0.37), 0.95, 0.0),
     "garage_epoxy": ("polyhaven:garage_floor", 1.89, 0.95, (0.22, 0.23, 0.24), 0.12, 0.0),
     "vinyl_sheet": ("polyhaven:linoleum_brown", 2.0, 0.9, (0.62, 0.60, 0.56), 0.35, 0.0),
+    # Trim & doors. Wood grain runs up each map, as the built-in Wood's
+    # does, so a door's is upright and the plan turns pieces lying across.
+    "painted_satin_wood": ("polyhaven:white_maple_veneer", 1.0, 0.98, (0.80, 0.79, 0.76), 0.4, 0.0),
+    "stained_oak": ("polyhaven:oak_veneer_01", 1.83, 0.6, None, 0.45, 0.0),
+    "dark_walnut": ("polyhaven:american_walnut_veneer", 1.0, 0.6, (0.10, 0.052, 0.024), 0.4, 0.0),
 }
 # Drawn here: name -> metres one copy covers.
-DRAWN = {"large_porcelain_tile": 2.4, "polished_concrete": 2.0}
+DRAWN = {
+    "large_porcelain_tile": 2.4,
+    "polished_concrete": 2.0,
+    "matte_black_metal": 0.5,
+    "brushed_brass": 0.5,
+    "brushed_stainless": 0.5,
+    "clear_glass": 1.0,
+    "frosted_glass": 1.0,
+}
 
 
 def set_id(source: str) -> str:
@@ -296,6 +309,19 @@ def photo(name: str, folder: Path, out: Path) -> None:
         normal = (n / np.linalg.norm(n, axis=-1, keepdims=True) + 1) / 2
         rough = 0.5 + 0.05 * (rough - rough.mean())
         ao = 0.9 + 0.1 * ao
+    if name == "painted_satin_wood":
+        # Paint fills the grain: only a faint trace of it shows through.
+        n = normal * 2 - 1
+        n[..., 0:2] *= 0.3
+        normal = (n / np.linalg.norm(n, axis=-1, keepdims=True) + 1) / 2
+        ao = 0.85 + 0.15 * ao
+        mean = color.reshape(-1, 3).mean(axis=0)
+        color = mean + 0.12 * (color - mean)
+    if name in ("painted_satin_wood", "dark_walnut"):
+        # Its grain runs across the photo: turned to run up like the rest.
+        color, rough, ao = (np.rot90(m) for m in (color, rough, ao))
+        n = np.rot90(normal) * 2 - 1
+        normal = (np.stack([-n[..., 1], n[..., 0], n[..., 2]], axis=-1) + 1) / 2
     save(to_srgb(color), out / f"{name}_color.jpg")
     save(normal, out / f"{name}_normal.jpg")
     save(packed(rough, rough_mean, ao, metal), out / f"{name}_rough_ao.jpg")
@@ -350,6 +376,47 @@ def polished_concrete(out: Path) -> None:
     save(packed(rough, 0.16, np.full_like(rough, 1.0), 0.0), out / "polished_concrete_rough_ao.jpg")
 
 
+def brushed(name: str, color, rough_mean: float, seed: int, out: Path) -> None:
+    """Brushed metal: fine scratches all one way (up the map, as wood's
+    grain), a soft satin sheen."""
+    rng = np.random.default_rng(seed)
+    rows = rng.standard_normal(SIZE).astype(np.float32)
+    rows = np.real(np.fft.ifft(np.fft.fft(rows) * np.exp(-((np.fft.fftfreq(SIZE) * 3.0) ** 2))))
+    streaks = rows[:, None] * (1 + 0.3 * noise(rng, 200.0))
+    streaks += 0.4 * np.real(np.fft.ifft(np.fft.fft(rng.standard_normal((SIZE, SIZE)), axis=1)
+                                       * np.exp(-((np.fft.fftfreq(SIZE) * 60.0) ** 2))[None, :], axis=1))
+    streaks /= max(np.abs(streaks).max(), 1e-6)
+    streaks = np.ascontiguousarray(streaks.T)
+    tone = np.array(color, dtype=np.float32) * (1 + 0.05 * streaks + 0.03 * noise(rng, 300.0))[..., None]
+    save(to_srgb(tone), out / f"{name}_color.jpg")
+    save(normals_of(0.15 * streaks, 1.0), out / f"{name}_normal.jpg")
+    rough = rough_mean + 0.06 * streaks
+    save(packed(rough, rough_mean, np.ones_like(rough), 1.0), out / f"{name}_rough_ao.jpg")
+
+
+def matte_black_metal(out: Path) -> None:
+    """Black powder-coated steel: a faint orange-peel bumpiness, matte."""
+    rng = np.random.default_rng(13)
+    peel = 0.7 * noise(rng, 6.0) + 0.3 * noise(rng, 2.0)
+    color = np.full((SIZE, SIZE, 3), 0.025, np.float32) * (1 + 0.08 * noise(rng, 120.0))[..., None]
+    save(to_srgb(color), out / "matte_black_metal_color.jpg")
+    save(normals_of(0.01 * peel, 2.0), out / "matte_black_metal_normal.jpg")
+    rough = 0.62 + 0.04 * peel
+    save(packed(rough, 0.62, np.ones_like(rough), 0.0), out / "matte_black_metal_rough_ao.jpg")
+
+
+def glass(name: str, frosted: bool, out: Path) -> None:
+    """Architectural glass, nearly white so a tint colours it: clear and
+    smooth, or frosted (acid-etched) with a fine even grain."""
+    rng = np.random.default_rng(17)
+    grain = noise(rng, 1.5) if frosted else np.zeros((SIZE, SIZE), np.float32)
+    color = np.full((SIZE, SIZE, 3), 0.90, np.float32) * np.array([0.97, 1.0, 0.99])
+    save(to_srgb(color), out / f"{name}_color.jpg")
+    save(normals_of(0.02 * grain, 1.0), out / f"{name}_normal.jpg")
+    rough = (0.45 + 0.03 * grain) if frosted else np.full((SIZE, SIZE), 0.03, np.float32)
+    save(packed(rough, 0.45 if frosted else 0.03, np.ones((SIZE, SIZE), np.float32), 0.0), out / f"{name}_rough_ao.jpg")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if args[:1] == ["--fetch"]:
@@ -365,6 +432,12 @@ def main() -> None:
     print("large_porcelain_tile")
     polished_concrete(out)
     print("polished_concrete")
+    matte_black_metal(out)
+    brushed("brushed_brass", (0.80, 0.62, 0.34), 0.32, 21, out)
+    brushed("brushed_stainless", (0.55, 0.56, 0.57), 0.3, 23, out)
+    glass("clear_glass", False, out)
+    glass("frosted_glass", True, out)
+    print("trim and doors")
 
 
 if __name__ == "__main__":

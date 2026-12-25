@@ -3696,6 +3696,10 @@ impl ClassName {
                 // Units round what the rules before it placed that it
                 // keeps within (pebbles round a tuft); 0 for anywhere.
                 ("GatherRadius", Value::Number(0.0)),
+                // The rule above it (by name) AvoidRadius keeps clear of and
+                // GatherRadius gathers round; empty for every rule above it.
+                ("AvoidRule", Value::String(String::new())),
+                ("GatherRule", Value::String(String::new())),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
                 // Whether it floats: it places only on water (the
@@ -3750,6 +3754,12 @@ impl ClassName {
                 // 0 to 1: breaks its edges up with noise NoiseScale units across.
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
+                // A second TerrainLayer (by name) laid in patches over
+                // PatchAmount (0 to 1) of its automatic ground, each about
+                // PatchScale units across. Empty or 0: none.
+                ("PatchLayer", Value::String(String::new())),
+                ("PatchAmount", Value::Number(0.0)),
+                ("PatchScale", Value::Number(10.0)),
             ],
             ClassName::GrassLayer => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3880,11 +3890,12 @@ impl ClassName {
                 ("StreetName", Value::String(String::new())),
                 // A planting strip Verge units wide between the curb and
                 // the sidewalk (only with a sidewalk): Grass (the ground),
-                // Mulch or Pavers; cast iron tree grates every
-                // TreeGrateSpacing units in a paver strip (0 for none),
-                // Square or Round (TreeGrateShape);
-                // and, on, curb ramps with yellow tactile pads at its
-                // curbed corners.
+                // Mulch or Pavers; street trees (StreetTree: Maple, Oak,
+                // Birch or Poplar) every TreeGrateSpacing units in it (0
+                // for none), in a paver strip each in a cast iron grate,
+                // Square or Round (TreeGrateShape), and with StripBenches
+                // benches between them; and, on, curb ramps with yellow
+                // tactile pads at its curbed corners.
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
@@ -3892,7 +3903,19 @@ impl ClassName {
                     "TreeGrateShape",
                     enum_item("TerrainPathTreeGrate", "Square"),
                 ),
+                ("StreetTree", enum_item("TerrainPathStreetTree", "Maple")),
+                ("StripBenches", Value::Bool(true)),
                 ("CurbRamps", Value::Bool(true)),
+                // A boardwalk's (Surface Planks) edges: None, Posts (low
+                // posts over an edge board) or Railing (a 1.07 m guard),
+                // RailingPostSpacing units between their posts; and
+                // PlankGap units between its boards.
+                (
+                    "BoardwalkRailing",
+                    enum_item("TerrainPathBoardwalkRailing", "None"),
+                ),
+                ("RailingPostSpacing", Value::Number(5.0)),
+                ("PlankGap", Value::Number(0.05)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
                 // hatched 600 mm buffer); BikeLaneGreen paints them green;
@@ -4110,6 +4133,11 @@ impl ClassName {
                     "InsideFinishColor",
                     Value::Color3(Color3::new(1.0, 1.0, 1.0)),
                 ),
+                // Architectural materials: a material file the trims round
+                // its openings and rooms (frames, casings, sills,
+                // baseboards and crown) are drawn with, as pictured, its
+                // grain along each piece. "" for TrimColor's paint.
+                ("TrimMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -4207,6 +4235,10 @@ impl ClassName {
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
                 ("ShapePoints", Value::String(String::new())),
+                // Architectural materials: a material file a door's leaves
+                // are drawn with, as pictured, its grain up the leaf. ""
+                // for LeafColor's paint.
+                ("LeafMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space
@@ -5029,6 +5061,12 @@ impl ClassName {
                     ("VisemeMap", Value::String(String::new())),
                     ("LipSyncSmoothing", Value::Number(0.06)),
                     ("LipSyncAnticipation", Value::Number(0.04)),
+                    // Speech: how mouth shapes run together (Natural or
+                    // Simple, the cross-fade lip syncs had before), and how
+                    // much the brows and head mark a line's stressed words
+                    // (0 none, 1 normal, 2 strong).
+                    ("LipSyncStyle", Value::String("Natural".to_owned())),
+                    ("SpeechExpressiveness", Value::Number(1.0)),
                     // Blinking, gaze and idle motion together (F7): off,
                     // the face shows only what's set and played on it.
                     ("ProceduralEnabled", Value::Bool(true)),
