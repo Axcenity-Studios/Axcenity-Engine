@@ -6695,6 +6695,18 @@ declare extern type TerrainLayer extends Instance with
 	HeightBlend: number
 	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
 	ParallaxDepth: number
+	--- How deep the wind ripples drawn over the layer are, 0 to 1 (0, the default, draws none). Small crests across the way the wind blew, gentle on its side and steeper away from it, at three sizes, bent, forking and broken up; none on faces steeper than RippleMaxSlope or sheltered from the wind. They fade out smoothly as they get too small to see. Suits sand, snow and beaches; about 0.3 to 0.5 for dry sand.
+	RippleStrength: number
+	--- Units from one ripple crest to the next (0.02 to 50; 0.4, about 14 cm, by default). Finer ripples ride on them and broad swells under them.
+	RippleScale: number
+	--- The way the wind that made the ripples blew, in degrees around the up axis: 0 toward +X, 90 toward +Z (as the landscape generator's dune direction). The crests run across it. While the Workspace's GlobalWind blows and RippleFollowWind is on, the wind's own direction is used instead.
+	RippleDirection: number
+	--- Whether the ripples turn to the way the Workspace's GlobalWind blows (on by default). Off, or in still air, RippleDirection sets their way.
+	RippleFollowWind: boolean
+	--- How irregular the ripples are, 0 to 1: at 0 they run in even rows; higher, their crests wander, fork and end, and they fade away in patches.
+	RippleBreakup: number
+	--- Degrees from flat past which the ground holds no ripples (they thin out over the last 10 degrees): sand on a slip face slides instead.
+	RippleMaxSlope: number
 	--- Whether the layer lays itself down by its height and slope rule.
 	AutoEnabled: boolean
 	--- The rule's lowest height, in units above the terrain's bottom.

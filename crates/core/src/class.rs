@@ -3643,6 +3643,19 @@ impl ClassName {
                 // Units its HeightMap's darkest sits below its lightest, seen
                 // as depth (parallax occlusion mapping); 0 keeps it flat.
                 ("ParallaxDepth", Value::Number(0.0)),
+                // Wind ripples drawn over its maps (sand, snow, a beach): 0
+                // to 1 how deep (0 none); RippleScale units from crest to
+                // crest; RippleDirection the degrees the wind blew toward
+                // (0 +X, 90 +Z), which the Workspace's GlobalWind takes over
+                // while it blows unless RippleFollowWind is off; 0 to 1 how
+                // broken up, bent and forking; none steeper than
+                // RippleMaxSlope degrees.
+                ("RippleStrength", Value::Number(0.0)),
+                ("RippleScale", Value::Number(0.4)),
+                ("RippleDirection", Value::Number(0.0)),
+                ("RippleFollowWind", Value::Bool(true)),
+                ("RippleBreakup", Value::Number(0.5)),
+                ("RippleMaxSlope", Value::Number(28.0)),
                 // The automatic rule: where this layer covers the layers
                 // before it. Heights are units above the terrain's bottom,
                 // slopes degrees from flat. The fades soften each edge.

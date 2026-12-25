@@ -133,7 +133,7 @@ GROUND_MAPS = {
     "leaf_litter": ("Dry Decay Leaves", "dry_decay_leaves", "Amal Kumar"),
     "needle_litter": ("Forest Ground 03", "forrest_ground_03", "Rob Tuytel"),
     "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
-    "dune_sand": ("Aerial Beach 01", "aerial_beach_01", "Rob Tuytel"),
+    "dune_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
     "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
 }
 
