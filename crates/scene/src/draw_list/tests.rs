@@ -641,6 +641,96 @@ fn a_light_with_no_part_shines_from_its_own_position_and_turn() {
 }
 
 #[test]
+fn a_light_that_keeps_its_place_on_a_part_shines_from_its_offset_and_follows_the_part() {
+    let mut world = World::new();
+    let car = part(
+        &mut world,
+        vec![
+            ("Size", vector(4.0, 2.0, 8.0)),
+            ("Position", vector(10.0, 1.0, 0.0)),
+        ],
+    );
+    let light = world.create(ClassName::SpotLight).unwrap();
+    world.set_parent(light, Some(car)).unwrap();
+    world
+        .set_property(light, "SitsOnPart", Value::Bool(false))
+        .unwrap();
+    // A headlight: on the car's front, pointing ahead along -Z.
+    world
+        .set_property(light, "Position", vector(1.5, 0.0, -4.1))
+        .unwrap();
+    world
+        .set_property(light, "Orientation", vector(90.0, 0.0, 0.0))
+        .unwrap();
+    let lit = |world: &World| build_draw_list(world, &Assets::default(), camera()).lights[0];
+    let light_now = lit(&world);
+    assert!(
+        light_now
+            .position
+            .abs_diff_eq(Vec3::new(11.5, 1.0, -4.1), 1e-4),
+        "{}",
+        light_now.position
+    );
+    let beam = light_now.cone.unwrap().direction;
+    assert!(beam.abs_diff_eq(Vec3::NEG_Z, 1e-5), "{beam}");
+    let marker = &light_markers(&world)[0];
+    assert_eq!(marker.part, Some(car));
+    assert!(marker.offset, "it has an icon of its own");
+
+    // The car turns a quarter and moves: the light goes with it.
+    world
+        .set_property(car, "Position", vector(0.0, 1.0, 20.0))
+        .unwrap();
+    world
+        .set_property(car, "Orientation", vector(0.0, 90.0, 0.0))
+        .unwrap();
+    let moved = lit(&world);
+    assert!(
+        moved.position.abs_diff_eq(Vec3::new(-4.1, 1.0, 18.5), 1e-4),
+        "{}",
+        moved.position
+    );
+    let beam = moved.cone.unwrap().direction;
+    assert!(beam.abs_diff_eq(Vec3::NEG_X, 1e-5), "{beam}");
+
+    // Sitting on the part again (the default), it's on top as ever, and
+    // only then does the part glow as its fixture.
+    let glows = |world: &World| {
+        build_draw_list(world, &Assets::default(), camera())
+            .items
+            .iter()
+            .any(|item| item.material.emissive != [0.0; 3])
+    };
+    assert!(!glows(&world), "a headlight doesn't light the car up");
+    world
+        .set_property(light, "SitsOnPart", Value::Bool(true))
+        .unwrap();
+    assert!((lit(&world).position - Vec3::new(0.0, 2.05, 20.0)).length() < 1e-4);
+    assert!(!light_markers(&world)[0].offset);
+    assert!(glows(&world));
+}
+
+#[test]
+fn a_lights_temperature_tints_the_light_it_gives() {
+    let mut world = World::new();
+    let light = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(light, Some(world.workspace())).unwrap();
+    let color =
+        |world: &World| build_draw_list(world, &Assets::default(), camera()).lights[0].color;
+    assert_eq!(color(&world), [1.0; 3], "6500 K is white");
+    world
+        .set_property(light, "Temperature", Value::Number(2700.0))
+        .unwrap();
+    let warm = color(&world);
+    assert!(warm[0] > warm[1] && warm[1] > warm[2], "{warm:?}");
+    assert_eq!(
+        light_markers(&world)[0].color,
+        warm,
+        "its gizmo shows it too"
+    );
+}
+
+#[test]
 fn a_rect_light_in_a_part_sits_on_the_face_it_looks_out_of() {
     let mut world = World::new();
     let panel = part(

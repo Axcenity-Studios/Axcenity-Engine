@@ -55,6 +55,7 @@ flowchart LR
 |---|---|---|
 | Sun shadows | Cascades (High: three 2048² layers), texel-snapped spheres, casters 500 units toward the sun; PCSS soft shadows (16+16 Poisson samples); fade over the last 20% | Shadow quality Off→Ultra; far cascades alternate frames past 12,000 casters |
 | Spot / point shadows | Per-light maps; `near` offset so a lamp doesn't shade its own beam | Count and size by shadow quality |
+| Lamps in the editor | Lights stand on their own or sit on a part; `SitsOnPart` false keeps one's own offset on the part, like an Attachment (`scene` `Mount::Offset`, 2026-12-25). `Temperature` tints `Color` by a black body (6500 K exactly white). The editor places them with a click from the Lighting dropdown and shows drag handles for reach, cone, inner cone (`ConeSoftness`), size and bulb, plus a quick bar (`editor` `app/lights.rs`, `viewport/light_handles.rs`) | No cost: one tint per light on the CPU |
 | Contact shadows | Screen-space, need the prepass depth | High and Ultra |
 | Environment | Sky baked into a cubemap only when it changes; GGX-filtered mips; spherical harmonics on the CPU | Reflection quality Low (analytic, no maps) → Ultra (256²) |
 | New projects' sky | New Ground and Empty projects get an Atmosphere and Clouds (Cover 0.3) in Lighting, `ClockTime` 13.4, latitude 40 (`project/src/templates.rs`); no sky picture since 2026-12-23 (the built-in Poly Haven HDRI was removed) | Projects made under the old HDRI keep their own copy of it |

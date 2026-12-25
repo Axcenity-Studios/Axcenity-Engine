@@ -64,8 +64,10 @@ const SNOW_SPEED: f32 = 5.0;
 const SNOW_SWAY: f32 = 1.5;
 /// A drop this near the camera (in units) isn't drawn, and it fades in out
 /// to the second distance: one a hand's width from the lens would cross
-/// the whole picture as a bar (rain) or a disc (snow).
-const RAIN_NEAR: (f32, f32) = (2.0, 10.0);
+/// the whole picture as a bar (rain) or a disc (snow). Rain's streak is
+/// thin enough since 2026-12-25 to come nearer: out to 10 units (until
+/// round 3) it hid the very streaks wide enough to be seen.
+const RAIN_NEAR: (f32, f32) = (1.5, 5.0);
 const SNOW_NEAR: (f32, f32) = (2.5, 9.0);
 /// The most a thing counts as standing over the ground for the snow that
 /// drifts against it (units), and how many cells round a cell are searched
@@ -102,6 +104,24 @@ const FLAKE_BLUR: (f32, f32) = (14.0, 2.6);
 /// they dim with the day and under cloud, and keep a quarter of their own
 /// color, so falling snow still shows against a night sky.
 const WEATHER_LIGHT: f32 = 0.75;
+/// Rain is lit by the scene's light alone, as clear water is, and no
+/// brighter than the light round it: with a quarter of its own white kept
+/// (`WEATHER_LIGHT`, until 2026-12-25) the drops among the dark trees of
+/// Paul's rainy forest read as thick white sticks over everything. How
+/// solid one of its streaks is at most, and how much darker a drop is
+/// under a whole canopy, lit by the light that gets through the crowns.
+const RAIN_LIGHT: f32 = 1.0;
+const RAIN_OPACITY: f32 = 0.3;
+const RAIN_UNDER_CROWNS: f32 = 0.45;
+/// A streak far off is thinner than a pixel, and only that share of the
+/// pixel shows it: from the first distance (units) it's drawn more solid,
+/// as a pixel-wide line as faint as it would show, up to the second times
+/// as solid. Without it (until 2026-12-25 round 3) rain on Paul's PC at
+/// 1080p was drawn but showed under one 8-bit level anywhere.
+const RAIN_INK: (f32, f32) = (4.0, 6.0);
+/// How solid a drip from a crown is at most (0.75 until 2026-12-25, with
+/// the rain's old light: white beads under every tree).
+const DRIP_OPACITY: f32 = 0.45;
 
 /// Side length of the sky-visibility / surface-mask / footprint grid around the
 /// camera, in cells.
@@ -2090,11 +2110,7 @@ impl WeatherState {
         let mut share = if self.is_sheltered(position) {
             0.0
         } else {
-            let canopy = match &self.sky_grid {
-                Some(grid) if self.occlusion_enabled => grid.canopy_at(position),
-                _ => 0.0,
-            };
-            1.0 - CANOPY_DROPS * canopy
+            1.0 - CANOPY_DROPS * self.canopy_over(position)
         };
         for volume in &self.volumes {
             let weight = volume.inside(position);
@@ -2104,6 +2120,15 @@ impl WeatherState {
             }
         }
         share
+    }
+
+    /// How much of what falls at `position` the crowns over it catch (0
+    /// with occlusion off).
+    fn canopy_over(&self, position: Vec3) -> f32 {
+        match &self.sky_grid {
+            Some(grid) if self.occlusion_enabled => grid.canopy_at(position),
+            _ => 0.0,
+        }
     }
 
     /// Whether a roof, an Interior volume or a cell painted Interior keeps
@@ -2153,8 +2178,9 @@ impl WeatherState {
             size: 0.95,
             color: rain_color,
             // Rain is seen as a veil of many faint streaks, each a
-            // different length and strength (below), not as lines.
-            opacity: 0.45,
+            // different length and strength (below), not as lines
+            // (`RAIN_OPACITY`).
+            opacity: RAIN_OPACITY,
             texture: streak.clone(),
             near: RAIN_NEAR,
             streak: true,
@@ -2216,15 +2242,32 @@ impl WeatherState {
                         }),
                     )
                 };
+                // A drop is lit by the light round it: all of it the
+                // scene's (`RAIN_LIGHT`), and under the crowns only what
+                // gets through them (`RAIN_UNDER_CROWNS`).
+                let (brightness, influence) = if look.streak {
+                    (
+                        1.0 - RAIN_UNDER_CROWNS * self.canopy_over(position),
+                        RAIN_LIGHT,
+                    )
+                } else {
+                    (1.0, WEATHER_LIGHT)
+                };
+                let ink = if look.streak {
+                    (distance / RAIN_INK.0).clamp(1.0, RAIN_INK.1)
+                } else {
+                    1.0
+                };
                 sprites.push(Sprite {
                     position,
                     size: look.size * size,
                     rotation_degrees,
                     color: look.color,
-                    opacity: look.opacity * faint * (1.0 - out * out) * near * near,
-                    brightness: 1.0,
+                    opacity: (look.opacity * faint * (1.0 - out * out) * near * near * ink)
+                        .min(1.0),
+                    brightness,
                     light_emission: 0.0,
-                    light_influence: WEATHER_LIGHT,
+                    light_influence: influence,
                     texture: Some(look.texture.clone()),
                     frame,
                 });
@@ -2322,10 +2365,12 @@ impl WeatherState {
                 size: length,
                 rotation_degrees: 0.0,
                 color: rain_color,
-                opacity: 0.75 * near * far,
-                brightness: 1.0,
+                // Lit like the rain (`RAIN_LIGHT`), under the crowns it
+                // drips from.
+                opacity: DRIP_OPACITY * near * far,
+                brightness: 1.0 - RAIN_UNDER_CROWNS * self.canopy_over(position),
                 light_emission: 0.0,
-                light_influence: WEATHER_LIGHT,
+                light_influence: RAIN_LIGHT,
                 texture: Some(streak.clone()),
                 frame: None,
             });
@@ -2349,9 +2394,9 @@ impl WeatherState {
                 rotation_degrees: splash.tilt,
                 color: rain_color,
                 opacity: SPLASH_OPACITY * (0.33 + 0.67 * heft) * (1.0 - age).powf(1.5) * far * near,
-                brightness: 1.0,
+                brightness: 1.0 - RAIN_UNDER_CROWNS * self.canopy_over(position),
                 light_emission: 0.0,
-                light_influence: WEATHER_LIGHT,
+                light_influence: RAIN_LIGHT,
                 texture: Some(picture.clone()),
                 frame: Some(FlipbookFrame {
                     grid: SPLASH_GRID,
@@ -3099,7 +3144,7 @@ mod tests {
                 .filter(|drop| (drop.position - camera).length() <= RAIN_NEAR.0)
                 .all(|drop| drop.opacity == 0.0)
         );
-        assert!(leaning.iter().any(|drop| drop.opacity > 0.3));
+        assert!(leaning.iter().any(|drop| drop.opacity > 0.2));
 
         // Half as hard, half as many; snow in place of rain once it's eased.
         set(&mut world, weather, "Intensity", Value::Number(0.5));
@@ -3126,6 +3171,7 @@ mod tests {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3197,6 +3243,7 @@ mod tests {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal,
                         plant: plant.then(|| Vector3::new(from.x, 0.0, from.z)),
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3330,6 +3377,7 @@ mod tests {
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3397,6 +3445,7 @@ mod tests {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3528,6 +3577,7 @@ mod tests {
                         position: Vector3::new(from.x, 0.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3598,6 +3648,7 @@ mod tests {
                         position: Vector3::new(from.x, top, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3684,6 +3735,7 @@ mod tests {
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3735,6 +3787,7 @@ mod tests {
                             let x = if top == 14.0 { -5.3 } else { -15.3 };
                             Vector3::new(x, 0.0, 0.4)
                         }),
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3788,6 +3841,34 @@ mod tests {
             "rain falls under the crown: {under} of {beside}"
         );
         assert!(under < 0.75 * beside, "but less of it: {under} of {beside}");
+        // Each drop is lit by the scene alone, faint, and darker under the
+        // crowns than beside them: in Paul's rainy forest (2026-12-25) a
+        // quarter of their own white drew them as white sticks among the
+        // dark trees.
+        let brightness = |inside: &dyn Fn(Vec3) -> bool| {
+            let lit: Vec<f32> = drops
+                .iter()
+                .filter(|drop| inside(drop.position))
+                .map(|drop| drop.brightness)
+                .collect();
+            lit.iter().sum::<f32>() / lit.len() as f32
+        };
+        let shaded = brightness(&|p| low(p) && (-10.0..-1.0).contains(&p.x));
+        assert_eq!(brightness(&|p| low(p) && (1.0..10.0).contains(&p.x)), 1.0);
+        assert!(shaded < 0.85, "darker under the crown: {shaded}");
+        assert!(
+            drops.iter().all(|drop| drop.light_influence == RAIN_LIGHT),
+            "rain's own light"
+        );
+        // Faint near the camera; only far off, thinner than a pixel, drawn
+        // more solid (`RAIN_INK`).
+        assert!(
+            drops
+                .iter()
+                .filter(|drop| (drop.position - camera).length() < RAIN_INK.0)
+                .all(|drop| drop.opacity <= DRIP_OPACITY),
+            "faint near the camera"
+        );
 
         // And drips fall from the crowns, landing on the ground.
         for _ in 0..30 {
@@ -3824,6 +3905,7 @@ mod tests {
                         position: Vector3::new(from.x, 0.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3859,6 +3941,7 @@ mod tests {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -3904,6 +3987,7 @@ mod tests {
                             position: Vector3::new(from.x, 0.0, from.z),
                             normal: Vector3::new(0.0, 1.0, 0.0),
                             plant: None,
+                            crown: false,
                             part: None,
                         })
                     } else {
@@ -3961,6 +4045,7 @@ mod tests {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -4178,6 +4263,7 @@ mod tests {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -4236,6 +4322,7 @@ mod tests {
                         position: Vector3::new(from.x, 0.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
@@ -4301,6 +4388,7 @@ mod tests {
                         position: Vector3::new(at.x, at.y, at.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     }
                 })

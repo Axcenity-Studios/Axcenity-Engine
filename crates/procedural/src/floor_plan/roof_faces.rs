@@ -105,6 +105,7 @@ impl Worked {
             profile: &self.pitch.profile,
             top: self.top,
             overhang,
+            speeds: &self.pitch.speeds,
         }
     }
 
