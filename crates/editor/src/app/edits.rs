@@ -726,22 +726,6 @@ impl EditorApp {
                 self.pending_emits
                     .extend(emitters.into_iter().map(|id| (id, 20)));
             }
-            ToolAction::SetLight {
-                class,
-                property,
-                value,
-            } => {
-                let lights = build_tools::lights_in(&self.world, &parts, class);
-                let edits = lights
-                    .into_iter()
-                    .map(|id| (id, vec![Edit::Property(property, value.clone())]))
-                    .collect();
-                self.change_many(
-                    Field::Property(property),
-                    format!("Change {property} of {class}s"),
-                    edits,
-                );
-            }
             ToolAction::ToggleEditPivot => {
                 self.edit_pivot = !self.edit_pivot;
             }
@@ -1039,7 +1023,6 @@ impl EditorApp {
         }
     }
 
-    /// Whether a building tool with settings is in use.
     /// A building tool with a menu is picked: not Select, and not
     /// Lighting, which has no menu (its lights are set by their handles
     /// and the light bar, `app/lights.rs`).

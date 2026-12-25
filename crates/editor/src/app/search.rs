@@ -790,7 +790,7 @@ fn tool_description(tool: Tool) -> String {
         Tool::Transform => tr_key("Move, resize and rotate handles together."),
         Tool::Paint => tr_key("Click parts to paint them the picked color."),
         Tool::Material => tr_key("Click parts to give them the picked material."),
-        Tool::Lighting => tr_key("Click parts to add or change the light in them."),
+        Tool::Lighting => tr_key("Click in the Scene view to place a light."),
         Tool::Angular => tr_key("Place copies of a part at an angle around a point."),
     };
     let text = tr(text);
