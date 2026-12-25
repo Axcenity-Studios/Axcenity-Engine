@@ -43,7 +43,10 @@ use crate::road_props::PropSettings;
 use crate::roads::{Copied, Piece};
 use shapes::Frame;
 
-pub use bridges::{BRIDGE_CONCRETE_MATERIAL, WEATHERING_STEEL_MATERIAL};
+pub use bridges::{
+    BRIDGE_CONCRETE_MATERIAL, BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL,
+    WEATHERING_STEEL_MATERIAL,
+};
 /// Units one copy of a structure's texture coordinates covers (a
 /// photographed look's `tiling` fits its photo to it).
 pub const TEXTURE_UNITS: f64 = shapes::TILE;

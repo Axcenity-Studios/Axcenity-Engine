@@ -1012,6 +1012,8 @@ fn a_bridge_writes_its_concrete_and_weathering_steel_into_the_project() {
     app.road_draw.elevation = Elevation::Bridge;
     app.road_draw.height = 12.0;
     app.road_draw.bridge = BridgeKind::SteelGirder;
+    // Held up to its ends, so its abutments stand the full height.
+    app.road_draw.ramps = false;
     let points = [Vec3::new(-110.0, 10.0, 0.0), Vec3::new(110.0, 10.0, 0.0)];
     let road = app.draw_road(PathPreset::Road, &points).unwrap();
     app.generate_frame();
@@ -1035,6 +1037,26 @@ fn a_bridge_writes_its_concrete_and_weathering_steel_into_the_project() {
             Some(BRIDGE_CONCRETE_MATERIAL),
             "{name}"
         );
+    }
+    // Its abutments' panels, in batches a shade apart (each batch may be
+    // cut into more than one stretch), each one's file written.
+    let mut panels: Vec<String> = app
+        .world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| app.world.get(id))
+        .filter(|child| child.name().starts_with("AbutmentPanels"))
+        .filter_map(|child| child.property("MaterialVariant").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    panels.sort();
+    panels.dedup();
+    assert_eq!(panels.len(), 3, "{panels:?}");
+    for file in &panels {
+        assert!(folder.join(file).is_file(), "{file}");
+        assert!(app.assets.material(file).is_some(), "{file}");
     }
     for (file, prefix) in [
         (BRIDGE_CONCRETE_MATERIAL, "bridge_concrete"),
