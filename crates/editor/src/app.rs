@@ -794,6 +794,8 @@ pub struct EditorApp {
     grade_view: terrain::GradeView,
     /// The River tool's hover and preview (`app/terrain/rivers.rs`).
     river_view: terrain::RiverView,
+    /// The Tunnel Mouth tool's hover and preview (`app/terrain/mouths.rs`).
+    mouth_view: terrain::MouthView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1625,6 +1627,7 @@ impl EditorApp {
             terrain: TerrainStudio::default(),
             grade_view: terrain::GradeView::default(),
             river_view: terrain::RiverView::default(),
+            mouth_view: terrain::MouthView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),

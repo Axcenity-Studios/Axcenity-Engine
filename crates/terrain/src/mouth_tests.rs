@@ -1,0 +1,158 @@
+use super::*;
+use glam::Vec3;
+
+/// A 257-sample terrain, 1 unit between samples, flat land at world Y 10
+/// for x > 0 and a hill rising 0.8 a unit towards -X.
+fn hillside() -> (TerrainData, Placement) {
+    let mut data = TerrainData::flat(257, 257, 0.0).unwrap();
+    let placement = Placement {
+        position: Vec3::ZERO,
+        size: Vec3::new(256.0, 100.0, 256.0),
+    };
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let world_x = x as f32 - 128.0;
+            heights[z * size_x + x] = placement.height_of(10.0 + (-world_x).max(0.0) * 0.8);
+        }
+    }
+    (data, placement)
+}
+
+fn ground(data: &TerrainData, placement: &Placement, x: f32, z: f32) -> Option<f32> {
+    placement.ground_y(data, x, z)
+}
+
+/// A mouth 8 wide and 6 high whose face is 20 units into the hill
+/// (16 units of ground over it there), facing out to +X.
+fn mouth() -> Mouth {
+    Mouth {
+        at: DVec3::new(-20.0, 10.0, 0.0),
+        facing: DVec2::X,
+        width: 8.0,
+        height: 6.0,
+        trim_back: 10.0,
+    }
+}
+
+#[test]
+fn a_mouth_cuts_a_level_cutting_up_to_an_upright_face_and_holes_the_opening() {
+    let (mut data, placement) = hillside();
+    let before = data.clone();
+    let made = cut(&mut data, &placement, mouth(), OPENING_CLEAR);
+    assert!(made.any());
+    assert!(made.ground.cut > 0.0);
+    assert_eq!(made.ground.fill, 0.0, "it never builds up");
+    assert!(
+        (made.cover - (16.0 - 6.5)).abs() < 1.0,
+        "cover {}",
+        made.cover
+    );
+    // The cutting's floor in front of the face is level with the opening's.
+    for x in [-18.5f32, -15.0, -11.0] {
+        for z in [-3.0f32, 0.0, 3.0] {
+            let y = ground(&data, &placement, x, z).unwrap();
+            assert!((y - 10.0).abs() < 1e-3, "floor at ({x}, {z}): {y}");
+        }
+    }
+    // Behind the face the hill is untouched: the face stands up from the
+    // floor at x = -20 (beside the opening, where it isn't holed).
+    for z in [-20.0f32, 0.0, 20.0] {
+        assert_eq!(
+            data.heights()[(z as usize + 128) * 257 + 128 - 22],
+            before.heights()[(z as usize + 128) * 257 + 128 - 22],
+        );
+    }
+    let face = ground(&data, &placement, -21.0, 8.0).unwrap();
+    assert!(
+        face > 25.0,
+        "the face beside the opening stands {face} high"
+    );
+    // Its sides slope back up at 1 in 2.
+    let side = ground(&data, &placement, -15.0, 10.5).unwrap();
+    assert!(
+        (side - (10.0 + (10.5 - 4.5) / 2.0)).abs() < 0.3,
+        "side {side}"
+    );
+    // The opening is holed where the face crosses it, and nowhere else.
+    assert!(!made.holed.is_empty());
+    for &(x, z) in &made.holed {
+        let (wx, wz) = (x as f32 - 128.0, z as f32 - 128.0);
+        assert!((-21.0..=-19.0).contains(&wx), "hole at x {wx}");
+        assert!(wz.abs() <= 5.0, "hole at z {wz}");
+        assert!(data.is_hole(x, z));
+    }
+    assert!(
+        ground(&data, &placement, -20.5, 0.5).is_none(),
+        "seen into at its middle"
+    );
+    // Nothing is ever raised.
+    for (index, &height) in data.heights().iter().enumerate() {
+        assert!(
+            height <= before.heights()[index] + 1e-6,
+            "raised at {index}"
+        );
+    }
+}
+
+#[test]
+fn cutting_the_same_mouth_again_changes_nothing() {
+    let (mut data, placement) = hillside();
+    cut(&mut data, &placement, mouth(), OPENING_CLEAR);
+    let once = data.clone();
+    let again = cut(&mut data, &placement, mouth(), OPENING_CLEAR);
+    assert!(
+        !again.any(),
+        "{} changes, {} holes",
+        again.ground.changes.len(),
+        again.holed.len()
+    );
+    assert_eq!(data.heights(), once.heights());
+    assert_eq!(data.holes(), once.holes());
+}
+
+#[test]
+fn ground_already_lower_than_the_cutting_stays_as_it_is() {
+    // A road's Apply dug the approach deeper already: the mouth leaves it.
+    let (mut data, placement) = hillside();
+    let (size_x, _) = data.size();
+    let index = 128 * size_x + 128 - 12;
+    data.heights_mut_in(SampleRect::new(0, 0, size_x, size_x))[index] = placement.height_of(7.0);
+    cut(&mut data, &placement, mouth(), OPENING_CLEAR);
+    assert!((placement.world_y(data.heights()[index]) - 7.0).abs() < 1e-3);
+}
+
+#[test]
+fn with_too_little_hill_over_it_the_cover_says_so() {
+    let (data, placement) = hillside();
+    // 4 units in, the hill is 3.2 over the floor: under the opening's top.
+    let shallow = Mouth {
+        at: DVec3::new(-4.0, 10.0, 0.0),
+        ..mouth()
+    };
+    let planned = plan(&data, &placement, &shallow, OPENING_CLEAR);
+    assert!(planned.cover < 0.0, "{}", planned.cover);
+    assert!(planned.cover < LEAST_COVER);
+}
+
+#[test]
+fn a_mouth_with_no_size_or_way_out_does_nothing() {
+    let (data, placement) = hillside();
+    for face in [
+        Mouth {
+            width: 0.0,
+            ..mouth()
+        },
+        Mouth {
+            height: 0.0,
+            ..mouth()
+        },
+        Mouth {
+            facing: DVec2::ZERO,
+            ..mouth()
+        },
+    ] {
+        assert!(!plan(&data, &placement, &face, OPENING_CLEAR).any());
+    }
+}

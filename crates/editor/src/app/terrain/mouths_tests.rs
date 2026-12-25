@@ -1,0 +1,101 @@
+use super::*;
+
+/// A terrain 256 units square, flat for x > 0 and a hill rising 0.8 a
+/// unit towards -X, with the Tunnel Mouth tool picked.
+fn app_with_hill(name: &str) -> (EditorApp, InstanceId, std::path::PathBuf) {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-mouth-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Mouth Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.terrain_action(TerrainAction::Create {
+        width: 256.0,
+        length: 256.0,
+        height: 96.0,
+        samples: 129,
+    });
+    let terrain = app.terrain.target.expect("the new terrain is the target");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let world_x = x as f32 * 2.0 - 128.0;
+            heights[z * size_x + x] =
+                placement.height_of(placement.position.y + 10.0 + (-world_x).max(0.0) * 0.8);
+        }
+    }
+    app.terrain.pick(Some(TerrainTool::Mouth));
+    (app, terrain, parent)
+}
+
+fn ground_point(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> Vec3 {
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain(terrain).unwrap();
+    let (x, z) = (placement.position.x + x, placement.position.z + z);
+    Vec3::new(x, placement.ground_y(data, x, z).unwrap(), z)
+}
+
+fn pointer(point: Vec3, pressed: bool) -> TerrainPointer {
+    TerrainPointer {
+        point: Some(point),
+        pressed,
+        down: pressed,
+        seconds: 1.0 / 60.0,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_click_at_the_foot_of_a_slope_cuts_a_mouth_shown_first_and_undone_as_one_step() {
+    let (mut app, terrain, folder) = app_with_hill("cut");
+    // On the slope a little way up: the face goes on into the hill.
+    let click = ground_point(&app, terrain, -4.0, 0.0);
+    app.terrain_pointer(pointer(click, false));
+    let ghost = app
+        .mouth_view
+        .shown(&app.terrain)
+        .expect("a preview")
+        .clone();
+    assert!(ghost.fits, "{}", ghost.label);
+    assert!(
+        ghost.label.contains("wide") && ghost.label.contains("face"),
+        "{}",
+        ghost.label
+    );
+    assert!(!ghost.outline.is_empty() && !ghost.convex);
+    assert!(app.terrain.mouth.earth.is_some_and(|dug| dug > 0.0));
+    // Its face is uphill (-X), where the hill stands over the opening.
+    let face = ghost.points[1];
+    assert!(face.x < click.x - 5.0, "face at {face}, click at {click}");
+    let before = app.world.terrain(terrain).unwrap().clone();
+    assert!(!before.has_holes());
+    app.terrain_pointer(pointer(click, true));
+    let data = app.world.terrain(terrain).unwrap();
+    assert!(data.has_holes(), "the opening is holed");
+    assert_eq!(app.history.undo_label(), Some("Cut Tunnel Mouth"));
+    assert_eq!(app.terrain.tool, Some(TerrainTool::Mouth), "still armed");
+    app.undo();
+    let data = app.world.terrain(terrain).unwrap();
+    assert!(!data.has_holes());
+    assert_eq!(data.heights(), before.heights());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn on_flat_ground_it_shows_red_and_cuts_nothing() {
+    let (mut app, terrain, folder) = app_with_hill("flat");
+    let click = ground_point(&app, terrain, 60.0, 0.0);
+    app.terrain_pointer(pointer(click, false));
+    let ghost = app.mouth_view.shown(&app.terrain).unwrap().clone();
+    assert!(!ghost.fits);
+    assert!(ghost.label.contains("slope"), "{}", ghost.label);
+    app.terrain_pointer(pointer(click, true));
+    assert!(!app.world.terrain(terrain).unwrap().has_holes());
+    assert_ne!(app.history.undo_label(), Some("Cut Tunnel Mouth"));
+    std::fs::remove_dir_all(folder).unwrap();
+}

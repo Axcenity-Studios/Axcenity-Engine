@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Klicke an den Fuß eines Hangs, wo ein Tunnel beginnt. Es gräbt einen ebenen Einschnitt in den Hügel bis zu einer senkrechten Wand und öffnet dort das Tunnelportal.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Klicke an den Fuß eines Hangs, wo der Tunnel beginnt. Die blaue Linie zeigt den Einschnitt und die Öffnung an seiner Wand.",
+    "How high the tunnel's opening is.": "Wie hoch die Öffnung des Tunnels ist.",
+    "How wide the tunnel's opening is.": "Wie breit die Öffnung des Tunnels ist.",
+    "This one digs {dug}.": "Hier wird {dug} ausgehoben.",
+    "Tunnel Mouth": "Tunnelportal"
+  },
+  "es": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Haz clic al pie de una ladera donde empieza un túnel. Excava una trinchera llana en la colina hasta una pared vertical y abre allí la boca del túnel.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Haz clic al pie de una ladera donde empieza el túnel. El contorno azul es la trinchera y la abertura en su pared.",
+    "How high the tunnel's opening is.": "La altura de la abertura del túnel.",
+    "How wide the tunnel's opening is.": "El ancho de la abertura del túnel.",
+    "This one digs {dug}.": "Esta excava {dug}.",
+    "Tunnel Mouth": "Boca de túnel"
+  },
+  "fr": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Clique au pied d'une pente là où commence un tunnel. Une tranchée plane est creusée dans la colline jusqu'à une paroi verticale où s'ouvre l'entrée du tunnel.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Clique au pied d'une pente là où commence le tunnel. Le contour bleu montre la tranchée et l'ouverture dans sa paroi.",
+    "How high the tunnel's opening is.": "La hauteur de l'ouverture du tunnel.",
+    "How wide the tunnel's opening is.": "La largeur de l'ouverture du tunnel.",
+    "This one digs {dug}.": "Celle-ci creuse {dug}.",
+    "Tunnel Mouth": "Entrée de tunnel"
+  },
+  "it": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Fai clic ai piedi di un pendio dove inizia un tunnel. Scava una trincea piana nella collina fino a una parete verticale e lì apre l'imbocco del tunnel.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Fai clic ai piedi di un pendio dove inizia il tunnel. Il contorno blu è la trincea e l'apertura sulla sua parete.",
+    "How high the tunnel's opening is.": "Quanto è alta l'apertura del tunnel.",
+    "How wide the tunnel's opening is.": "Quanto è larga l'apertura del tunnel.",
+    "This one digs {dug}.": "Questo scava {dug}.",
+    "Tunnel Mouth": "Imbocco del tunnel"
+  },
+  "ja": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "トンネルが始まる斜面のふもとをクリックします。丘に平らな切り通しを掘り、垂直な壁にトンネルの坑口を開けます。",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "トンネルが始まる斜面のふもとをクリックします。青い線は切り通しと、その壁の開口部です。",
+    "How high the tunnel's opening is.": "トンネルの開口部の高さ。",
+    "How wide the tunnel's opening is.": "トンネルの開口部の幅。",
+    "This one digs {dug}.": "これは{dug}を掘ります。",
+    "Tunnel Mouth": "トンネル坑口"
+  },
+  "ko": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "터널이 시작되는 비탈 아래를 클릭하세요. 언덕에 평평한 절개지를 수직 벽까지 파고 그곳에 터널 입구를 엽니다.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "터널이 시작되는 비탈 아래를 클릭하세요. 파란 윤곽선은 절개지와 그 벽의 입구입니다.",
+    "How high the tunnel's opening is.": "터널 입구의 높이입니다.",
+    "How wide the tunnel's opening is.": "터널 입구의 너비입니다.",
+    "This one digs {dug}.": "이 작업은 {dug}를 팝니다.",
+    "Tunnel Mouth": "터널 입구"
+  },
+  "pl": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Kliknij u stóp zbocza, gdzie zaczyna się tunel. Wykopie poziomy przekop w zboczu aż do pionowej ściany i otworzy tam wlot tunelu.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Kliknij u stóp zbocza, gdzie zaczyna się tunel. Niebieski obrys to przekop i otwór w jego ścianie.",
+    "How high the tunnel's opening is.": "Jak wysoki jest otwór tunelu.",
+    "How wide the tunnel's opening is.": "Jak szeroki jest otwór tunelu.",
+    "This one digs {dug}.": "Ten wykopie {dug}.",
+    "Tunnel Mouth": "Wlot tunelu"
+  },
+  "pt-BR": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Clique no pé de uma encosta onde um túnel começa. Escava um corte plano no morro até uma parede vertical e abre ali a boca do túnel.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Clique no pé de uma encosta onde o túnel começa. O contorno azul é o corte e a abertura na sua parede.",
+    "How high the tunnel's opening is.": "A altura da abertura do túnel.",
+    "How wide the tunnel's opening is.": "A largura da abertura do túnel.",
+    "This one digs {dug}.": "Este escava {dug}.",
+    "Tunnel Mouth": "Boca do túnel"
+  },
+  "ru": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Щёлкните у подножия склона, где начинается тоннель. В холме выкапывается ровная выемка до вертикальной стенки, и там открывается портал тоннеля.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Щёлкните у подножия склона, где начинается тоннель. Синий контур — выемка и проём в её стенке.",
+    "How high the tunnel's opening is.": "Высота проёма тоннеля.",
+    "How wide the tunnel's opening is.": "Ширина проёма тоннеля.",
+    "This one digs {dug}.": "Здесь будет вынуто {dug}.",
+    "Tunnel Mouth": "Портал тоннеля"
+  },
+  "tr": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "Tünelin başladığı yamacın eteğine tıkla. Tepeye dik bir yüze kadar düz bir yarma kazar ve tünelin ağzını orada açar.",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "Tünelin başladığı yamacın eteğine tıkla. Mavi çizgi yarmayı ve yüzündeki açıklığı gösterir.",
+    "How high the tunnel's opening is.": "Tünel açıklığının yüksekliği.",
+    "How wide the tunnel's opening is.": "Tünel açıklığının genişliği.",
+    "This one digs {dug}.": "Bu {dug} kazar.",
+    "Tunnel Mouth": "Tünel ağzı"
+  },
+  "zh-Hans": {
+    "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.": "点击隧道开始处的山坡脚下。它会在山中挖出一条平坦的路堑，直到一面竖直的洞门墙，并在那里打开隧道口。",
+    "Click at the foot of a slope where the tunnel starts. The blue outline is the cutting and the opening at its face.": "点击隧道开始处的山坡脚下。蓝色轮廓是路堑及其洞门墙上的开口。",
+    "How high the tunnel's opening is.": "隧道开口的高度。",
+    "How wide the tunnel's opening is.": "隧道开口的宽度。",
+    "This one digs {dug}.": "这次会挖走{dug}。",
+    "Tunnel Mouth": "隧道口"
+  }
+}
