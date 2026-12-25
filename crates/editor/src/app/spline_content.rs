@@ -41,15 +41,15 @@ impl EditorApp {
             generators.run_signals(world, axcenity_procedural::signal_clock(), false);
             problems
         });
+        // Before anything new is drawn, so it finds its material files.
+        self.install_generated_materials();
         for problem in problems {
             self.output.warning(problem);
         }
         self.install_used_bridge_looks();
         self.install_used_road_wear();
         self.install_used_riprap();
-        self.install_used_street_materials();
         self.install_used_street_trees();
-        self.install_used_roadside_materials();
         self.install_used_culvert_soil();
     }
 

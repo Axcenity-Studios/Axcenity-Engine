@@ -119,18 +119,26 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
             // A fairly even floor: lumps on it smear into streaks in
             // parallax at a low angle.
             let floor = 0.82 + 0.1 * floor_noise[i] + 0.03 * (base.height - 0.5);
-            let drop = 0.65 * smooth(1.0, 0.9, t) + 0.35 * smooth(0.9, 0.55, t);
+            let drop = 0.55 * smooth(1.0, 0.84, t) + 0.45 * smooth(0.84, 0.45, t);
             let sunk = floor * drop;
             // The asphalt's broken layer in the wall, then the base below.
             let layer = smooth(0.45, 0.25, sunk);
-            let shade = 0.55 + 0.45 * smooth(0.97, 0.7, t);
+            // Shadowed under its broken lip, darkest just under the edge,
+            // the floor out in the open lighter.
+            let lip = smooth(0.78, 0.96, t) * smooth(1.0, 0.96, t);
+            let shade = (0.5 + 0.5 * smooth(0.98, 0.7, t)) * (1.0 - 0.4 * lip);
             // Dry and gravelly: the road's base, dust and grit, lighter and
             // browner than the asphalt round it. Rain wets it as it does
             // the road.
-            let dirt = base.color.lerp(mud.read(p).color, 0.3);
+            let dirt = base.color.lerp(mud.read(p).color, 0.2);
             let grey = Vec3::splat(dirt.dot(Vec3::splat(1.0 / 3.0)));
-            let mut color = dirt.lerp(grey, 0.45) * 0.6 * shade;
-            color = color.lerp(ground.color * 0.5, layer);
+            // Its gravel's stones lighter and darker, not a smooth sand.
+            let stones = 0.8 + 0.5 * (base.height - 0.5);
+            let mut color = dirt.lerp(grey, 0.4) * 0.62 * stones * shade;
+            // The wall's broken layer in broad tones only: fine grain
+            // there stretches into streaks down it in parallax.
+            let wall = asphalt.read(p * 0.2).color * (0.42 + 0.16 * floor_noise[i]);
+            color = color.lerp(wall, layer);
             canvas.paint(i, 1.0, color, 0.92);
             canvas.dig(i, sunk, depth_m);
             canvas.detail[i] = base.lean * (1.0 - layer);
@@ -164,7 +172,7 @@ pub(super) fn open_pothole(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         let a = rng.range(0.0, TAU);
         let r = rng.range(0.0, 1.2);
         let at = centre + Vec2::new(a.cos() * radii.x, a.sin() * radii.y) * r;
-        let size = rng.range(0.04, 0.14) * if r > 1.0 { 0.5 } else { 1.0 };
+        let size = rng.range(0.03, 0.1) * if r > 1.0 { 0.5 } else { 1.0 };
         let color = asphalt.read(at).color * rng.range(0.45, 0.7);
         chunk(canvas, &mut rng, at, size, color);
     }
@@ -411,7 +419,10 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         Vec2::new(w / 2.0, h / 2.0) + Vec2::new(rng.range(-0.1, 0.1), rng.range(-0.05, 0.05));
     // Room left round it in its picture for the road's cracks out of it.
     let half = Vec2::new(w * rng.range(0.33, 0.4), h * rng.range(0.2, 0.28));
-    let turn = rng.range(-0.04, 0.04);
+    // Square to the picture (the decal turns it), so its sawn edge runs
+    // along the raised mesh's rows and columns, not stepping across them.
+    let _ = rng.range(-0.04, 0.04);
+    let turn = 0.0f32;
     let (sin, cos) = turn.sin_cos();
     let local = |p: Vec2| {
         let p = p - centre;
@@ -425,6 +436,7 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
     let wear = canvas.noise(0.3, 4);
     let stains = canvas.noise(0.5, 3);
     let edge_noise = canvas.noise(0.02, 3);
+    let aggregate = canvas.noise(0.006, 2);
     // Traffic's grime streaked across it, the way the wheels run.
     let grime = canvas.noise_along(0.25, 4, 4.0, turn + std::f32::consts::FRAC_PI_2);
     // Most are filled with hot mix, darker and finer than the worn road
@@ -446,32 +458,43 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
             && q.x.abs() < half.x + overcut[if q.x > 0.0 { 0 } else { 1 }];
         let along_y = (q.x.abs() - half.x).abs() < 0.002
             && q.y.abs() < half.y + overcut[if q.y > 0.0 { 2 } else { 3 }];
-        if inside > 0.0 {
+        if inside > -0.003 {
             let dirty = (1.0 - 0.3 * smooth(0.5, 0.9, stains[i]))
                 * (1.0 - 0.3 * smooth(0.4, 0.85, grime[i]));
             let (fill, color) = if hot_mix {
                 // Newer asphalt: darker than the road, its own finer grain,
                 // dusted grey where the wheels run over it.
-                let fill = asphalt.read(p * 1.4 + fill_offset);
+                // Finer than the worn road, but not smooth: its stones show
+                // through the binder where traffic has worn it.
+                let mut fill = asphalt.read(p * 1.4 + fill_offset);
+                fill.lean = fill.lean * 0.8 + asphalt.read(p).lean * 0.4;
                 let dust = 1.0 + 0.25 * smooth(0.5, 0.9, grime[i]);
-                (fill, fill.color * (0.45 + 0.2 * wear[i]) * dust)
+                let stones = 0.9 + 0.25 * (aggregate[i] - 0.5) * smooth(0.3, 0.8, wear[i]);
+                (fill, fill.color * (0.45 + 0.2 * wear[i]) * dust * stones)
             } else {
                 // Old concrete in a road goes grey with dirt and rubber:
                 // about as light as worn asphalt, not a sidewalk's white.
-                let fill = concrete.read(p * 0.8);
+                // Worn to its aggregate: the road's coarse grain through
+                // it, the stones a little darker and lighter.
+                let mut fill = concrete.read(p * 0.8);
+                let road = asphalt.read(p);
+                fill.lean = fill.lean * 0.5 + road.lean * 0.7;
                 let grey = Vec3::splat(fill.color.dot(Vec3::splat(1.0 / 3.0)));
+                let aggregate = 0.85 + 0.3 * (road.height - 0.5) + 0.2 * (aggregate[i] - 0.5);
                 (
                     fill,
-                    fill.color.lerp(grey, 0.4) * (0.2 + 0.08 * wear[i]) * dirty,
+                    fill.color.lerp(grey, 0.4) * (0.2 + 0.08 * wear[i]) * dirty * aggregate,
                 )
             };
-            canvas.paint(i, 1.0, color, fill.rough.max(0.7));
+            // Its edge softened over a few pixels, not a hard line.
+            let shows = smooth(-0.003, 0.003, inside);
+            canvas.paint(i, shows, color, fill.rough.max(0.8));
             // Proud of the road, settled a little lower in its middle; its
             // sawn edge a sharp step (a few millimetres in).
             let mut height = proud
                 * (1.0 - 0.4 * settle * smooth(0.0, half.y, inside))
-                * smooth(0.0, 0.004, inside);
-            canvas.detail[i] = fill.lean;
+                * smooth(0.0, 0.008, inside);
+            canvas.detail[i] = canvas.detail[i].lerp(fill.lean, shows);
             // Its edge chipped in a few places: a shadowed break in the
             // picture, the mesh's lip left whole (a notch cut in it showed
             // the picture stretched down its side as pale tabs).
@@ -607,4 +630,93 @@ pub(super) fn trench_patch(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32)
         fresh: 0.2,
     };
     draw_cracks(canvas, grounds, &corners, &look, depth_m);
+}
+
+/// A road's edge crumbling away (its top edge, y = 0, at the edge): where
+/// it has no support and the water gets in, the binder and fine stuff are
+/// gone so its stones stand out, pieces have broken off right at the edge,
+/// and a crack runs along behind it, the band ragged and wider here and
+/// there, tapering off at both ends so pieces overlap along a road.
+pub(super) fn crumbled_edge(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 36);
+    let asphalt = grounds.get(GroundKind::Asphalt);
+    let gravel = grounds.get(GroundKind::Gravel);
+    canvas.lay_grain(asphalt, 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let reach = canvas.noise_along(0.45, 3, 4.0, 0.0);
+    let fray = canvas.noise(0.03, 2);
+    let grit = canvas.noise(0.006, 2);
+    let (chunk_edge, chunk_id) = cells(canvas, 0.06, 0.025);
+    let mut band = vec![0.0f32; canvas.w * canvas.h];
+    for i in 0..canvas.w * canvas.h {
+        let p = canvas.at(i);
+        let taper = smooth(0.0, 0.6, p.x.min(w - p.x));
+        // How far in it has crumbled here.
+        let into = (0.06 + 0.3 * reach[i] * reach[i]) * taper + 0.02 * (fray[i] - 0.5);
+        if into <= 0.0 {
+            continue;
+        }
+        let r = smooth(into, into - 0.025, p.y);
+        band[i] = r;
+        if r <= 0.0 {
+            continue;
+        }
+        // Its coarse stones standing out of what's left of the binder.
+        let coarse = asphalt.read(p * 0.55);
+        let stones = smooth(0.5, 0.75, grit[i]);
+        let color = coarse.color * (0.7 + 0.25 * stones) + Vec3::splat(0.05 * stones);
+        canvas.paint(i, 0.9 * r, color, 0.97);
+        canvas.dig(i, r * (0.2 + 0.15 * (1.0 - stones)), depth_m);
+        canvas.detail[i] = coarse.lean * 1.2;
+        // Right at the edge pieces have broken off to the base under it.
+        let chunk_hash = (chunk_id[i] >> 8) as f32 / (1u32 << 24) as f32;
+        if p.y < 0.45 * into && chunk_hash < 0.5 * taper {
+            let wall = smooth(0.0, 0.012, chunk_edge[i]);
+            let base = gravel.read(p * 1.4);
+            canvas.paint(i, 1.0, base.color * (0.35 + 0.2 * wall), 0.95);
+            canvas.dig(i, 0.55 + 0.35 * wall + 0.1 * base.height, depth_m);
+            canvas.detail[i] = base.lean;
+        }
+    }
+    // A crack along behind it, where the edge has started to go.
+    let mut strokes = Strokes::new(canvas);
+    let behind = 0.16 + rng.range(0.0, 0.12);
+    let spec = Network {
+        mains: (1, 1),
+        length: (2.0, 2.8),
+        wander: 0.12,
+        jag: 0.002,
+        half: (0.002, 0.006),
+        branching: 0.6,
+        branch: (0.05, 0.15),
+    };
+    let heading = if rng.unit() < 0.5 {
+        0.0
+    } else {
+        std::f32::consts::PI
+    };
+    let start = Vec2::new(w * rng.range(0.4, 0.6), behind.min(h * 0.6));
+    network(canvas, &mut rng, &mut strokes, &spec, &[(start, heading)]);
+    let look = CrackLook {
+        ground: GroundKind::Asphalt,
+        spall: 0.015,
+        spall_depth: 0.2,
+        chunk: 0.01,
+        floor: srgb(38, 36, 34),
+        grime: 0.03,
+        fresh: 0.1,
+    };
+    draw_cracks(canvas, grounds, &strokes, &look, depth_m);
+    // Loose stones and grit lying in it.
+    let palette: Vec<Vec3> = stone_palette().iter().map(|c| *c * 0.8).collect();
+    let grid = canvas.grid();
+    scatter_stones(
+        canvas,
+        &mut rng,
+        260,
+        (0.004, 0.016),
+        &palette,
+        false,
+        |p| 0.8 * grid.read(&band, p, 0.0),
+    );
 }

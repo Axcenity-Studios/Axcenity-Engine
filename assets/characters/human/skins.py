@@ -22,6 +22,8 @@ import os
 
 from PIL import Image
 
+import lips
+
 FOLDER = "skins"
 MATERIAL = "Skin"
 #: The model file's own colour map, drawn until a character's skin is read
@@ -103,6 +105,8 @@ def write(assets, out, size=2048, quality=90):
                 image = Image.open(texture).convert("RGB")
                 if max(image.size) > size:
                     image = image.resize((size, size), Image.LANCZOS)
+                # The light skins' pale lips deepened (`lips.py`).
+                image = lips.deepened(image)
                 file = f"{FOLDER}/{name}.jpg"
                 image.save(os.path.join(out, file), quality=quality, optimize=True)
                 written[name] = file

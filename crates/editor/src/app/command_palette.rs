@@ -272,6 +272,14 @@ pub(super) enum Command {
     ResetPivot,
     /// The ribbon's Physics Drop: drop the selected parts under physics.
     PhysicsDrop,
+    /// Build ▸ Anchor: anchor the selected parts, or let them go.
+    Anchor,
+    /// Effects ▸ Particles: a ParticleEmitter set up as this kind in each
+    /// selected part.
+    AddParticles(axcenity_core::ParticleType),
+    /// Effects ▸ Particles ▸ Burst: 20 particles from the selected parts'
+    /// emitters.
+    ParticleBurst,
     /// The ribbon's Paint Surfaces: the scene paint brush on or off.
     PaintSurfaces,
     Snap(SnapSwitch),
@@ -1377,6 +1385,56 @@ impl EditorApp {
                 },
             ),
         );
+        let parts = self.tool_parts();
+        add(
+            Command::Anchor,
+            tr_key("Anchor"),
+            &ribbon(tr_key("Build")),
+            &["Anchored", "Unanchor", "Pin", "Freeze", "Lock in place"],
+            Some(shortcuts::Action::Anchor.menu_text(ctx)),
+            when(
+                !playing && !parts.is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select the parts to anchor.")
+                },
+            ),
+        );
+        for kind in axcenity_core::ParticleType::ALL {
+            add(
+                Command::AddParticles(kind),
+                &tr_args("{kind} Particles", &[("kind", &kind.as_str())]),
+                &ribbon(tr_key("Effects")),
+                &["ParticleEmitter", "Emitter", "Emission", "Effect"],
+                None,
+                when(
+                    !playing && !parts.is_empty(),
+                    if playing {
+                        tr_key("Press Stop to edit.")
+                    } else {
+                        tr_key("Select the parts to give it to.")
+                    },
+                ),
+            );
+        }
+        add(
+            Command::ParticleBurst,
+            tr_key("Burst from the selected parts"),
+            &ribbon(tr_key("Effects")),
+            &["Emit", "Particles", "Test particles"],
+            None,
+            when(
+                !playing
+                    && !build_tools::lights_in(&self.world, &parts, ClassName::ParticleEmitter)
+                        .is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("The selected parts have no ParticleEmitter.")
+                },
+            ),
+        );
         add(
             Command::PaintSurfaces,
             tr_key("Paint Surfaces"),
@@ -2035,6 +2093,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Skylight,
             crate::viewport::floor_plan::PlanTool::Gutter,
             crate::viewport::floor_plan::PlanTool::Downspout,
+            crate::viewport::floor_plan::PlanTool::Roof,
         ] {
             let label = tool.label();
             add(
@@ -2334,6 +2393,11 @@ impl EditorApp {
             Command::Tool(tool) => self.toggle_tool(tool),
             Command::PhysicsDrop if !playing => self.start_physics_drop(),
             Command::PhysicsDrop => {}
+            Command::Anchor => self.toggle_anchored(),
+            Command::AddParticles(kind) => {
+                self.apply_tool_action(build_tools::ToolAction::AddEmitter(kind))
+            }
+            Command::ParticleBurst => self.apply_tool_action(build_tools::ToolAction::Burst),
             Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),

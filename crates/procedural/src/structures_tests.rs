@@ -195,6 +195,63 @@ fn points(piece: &Piece) -> impl Iterator<Item = DVec3> + '_ {
         .map(|p| DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])))
 }
 
+/// Looking along -z at points 0.02 apart over `xs` and `ys`, how many
+/// first meet one of `bodies` other than the last, and how many meet any.
+fn first_seen_along_z(
+    bodies: &[&axcenity_mesh_edit::profile::Body],
+    xs: (f64, f64),
+    ys: (f64, f64),
+) -> (usize, usize) {
+    const STEP: f64 = 0.02;
+    let (nx, ny) = (
+        ((xs.1 - xs.0) / STEP) as usize,
+        ((ys.1 - ys.0) / STEP) as usize,
+    );
+    // (nearest z, from which body)
+    let mut seen = vec![(f64::MIN, usize::MAX); nx * ny];
+    for (b, body) in bodies.iter().enumerate() {
+        let at = |i: u32| {
+            let p = body.positions[i as usize];
+            DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+        };
+        for t in body.indices.chunks_exact(3) {
+            let [p, q, r] = [at(t[0]), at(t[1]), at(t[2])];
+            let low = p.min(q).min(r);
+            let high = p.max(q).max(r);
+            if high.x < xs.0 || low.x > xs.1 || high.y < ys.0 || low.y > ys.1 {
+                continue;
+            }
+            let i0 = ((low.x - xs.0) / STEP).ceil().max(0.0) as usize;
+            let i1 = (((high.x - xs.0) / STEP).floor() as usize).min(nx - 1);
+            let j0 = ((low.y - ys.0) / STEP).ceil().max(0.0) as usize;
+            let j1 = (((high.y - ys.0) / STEP).floor() as usize).min(ny - 1);
+            let area = (q.x - p.x) * (r.y - p.y) - (r.x - p.x) * (q.y - p.y);
+            if area.abs() < 1e-12 {
+                continue;
+            }
+            for i in i0..=i1 {
+                for j in j0..=j1 {
+                    let (x, y) = (xs.0 + i as f64 * STEP, ys.0 + j as f64 * STEP);
+                    let w1 = ((x - p.x) * (r.y - p.y) - (r.x - p.x) * (y - p.y)) / area;
+                    let w2 = ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / area;
+                    if w1 < 0.0 || w2 < 0.0 || w1 + w2 > 1.0 {
+                        continue;
+                    }
+                    let z = p.z + w1 * (q.z - p.z) + w2 * (r.z - p.z);
+                    let cell = &mut seen[i * ny + j];
+                    if z > cell.0 {
+                        *cell = (z, b);
+                    }
+                }
+            }
+        }
+    }
+    let last = bodies.len() - 1;
+    let met = seen.iter().filter(|(_, b)| *b != usize::MAX);
+    let rays = met.clone().count();
+    (met.filter(|(_, b)| *b != last).count(), rays)
+}
+
 /// The children of `path` (what the road maker made), by name.
 fn made(world: &World, path: InstanceId) -> Vec<String> {
     world
@@ -1476,6 +1533,16 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
             assert!(p.y < highest, "stone out of its basket at {p}");
         }
     }
+    // Packed tight: looking straight at the top basket's face, stones hide
+    // nearly all of the dark core behind them.
+    let near: Vec<&axcenity_mesh_edit::profile::Body> = stones
+        .iter()
+        .map(|c| &c.piece.body)
+        .chain([&core.body])
+        .collect();
+    let (stone_seen, rays) = first_seen_along_z(&near, (-2.0, 2.0), (top - 1.0, top - 0.2));
+    let hidden = stone_seen as f64 / rays as f64;
+    assert!(hidden > 0.95, "stones hide {hidden:.2} of the core");
 
     // Once Apply has filled the embankment (keeping its shelf for a
     // barrier's posts), the same baskets stand on it.

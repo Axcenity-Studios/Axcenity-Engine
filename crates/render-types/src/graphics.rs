@@ -1003,6 +1003,12 @@ pub struct GraphicsSettings {
     /// nearer the eyes, where the wearer's own hands are. Never saved.
     #[serde(skip)]
     pub headset: bool,
+    /// How many of the screen's pixels make one of its points, where the
+    /// host says: 2 on a Mac's Retina screen, 1.5 at 150% scaling on
+    /// Windows. With a card built into the processor it lowers the
+    /// preset's render scale ([`Self::render_scale_on`]). Never saved.
+    #[serde(skip)]
+    pub pixels_per_point: Option<f32>,
 }
 
 impl GraphicsSettings {
@@ -1153,6 +1159,32 @@ impl GraphicsSettings {
             .map_or(preset, |scale| {
                 scale.clamp(*RENDER_SCALE_RANGE.start(), *RENDER_SCALE_RANGE.end())
             })
+    }
+
+    /// The render scale on `capabilities`: [`Self::render_scale`], except
+    /// that a card built into the processor ([`Capabilities::integrated`])
+    /// draws a dense screen ([`Self::pixels_per_point`] at
+    /// [`DENSE_SCREEN_PIXELS_PER_POINT`] or more) at about as many pixels
+    /// as a standard screen of its size, unless a render scale is set:
+    /// half each way on a Retina screen. Such a card pays for every pixel,
+    /// and a Retina screen has four for each point. A MacBook Pro's base
+    /// M1 drew a new project at 20 to 30 frames a second in a 2560 × 1600
+    /// window (2026-12-25).
+    pub fn render_scale_on(&self, capabilities: &Capabilities) -> f32 {
+        match self.dense_screen_scale(capabilities) {
+            Some(scale) if self.render_scale.is_none() => scale.min(self.render_scale()),
+            _ => self.render_scale(),
+        }
+    }
+
+    /// The render scale a dense screen lowers the preset's to on
+    /// `capabilities` ([`Self::render_scale_on`]), or `None` where it
+    /// doesn't.
+    pub fn dense_screen_scale(&self, capabilities: &Capabilities) -> Option<f32> {
+        let density = self
+            .pixels_per_point
+            .filter(|density| density.is_finite() && *density >= DENSE_SCREEN_PIXELS_PER_POINT)?;
+        (capabilities.integrated && !capabilities.phone).then(|| (1.0 / density).max(0.5))
     }
 
     /// The upscaler: the override, or Automatic.
@@ -1689,12 +1721,20 @@ impl GraphicsSettings {
             );
         }
         let dynamic_resolution = dynamic_resolution.filter(|_| capabilities.timestamp_queries);
+        let render_scale = self.render_scale_on(capabilities);
+        if render_scale < self.render_scale() {
+            notes.push(format!(
+                "The scene is drawn at {}% on this sharp screen: built-in graphics draw about as \
+                 many pixels as a standard screen has, and the picture is upscaled. Set Render \
+                 scale to change it.",
+                (render_scale * 100.0).round(),
+            ));
+        }
         EffectiveGraphics {
             shadow_quality,
             shadow_distance: self.shadow_distance(),
             post_processing: self.post_processing(),
-            render_scale: dynamic_resolution
-                .map_or(self.render_scale(), |dynamic| dynamic.max_scale),
+            render_scale: dynamic_resolution.map_or(render_scale, |dynamic| dynamic.max_scale),
             dynamic_resolution,
             upscaler,
             upscale_sharpness: self.upscale_sharpness(),
@@ -1759,6 +1799,11 @@ impl GraphicsSettings {
 /// pixels, which a phone's small, sharp screen hides well with Light's
 /// upscale.
 pub const PHONE_RENDER_SCALE: f32 = 0.5;
+
+/// The pixels per point from which a screen counts as dense
+/// ([`GraphicsSettings::render_scale_on`]): a Retina screen's 2, and 150%
+/// scaling on Windows.
+pub const DENSE_SCREEN_PIXELS_PER_POINT: f32 = 1.5;
 
 /// What the GPU device can do, read once when a renderer is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2507,6 +2552,7 @@ mod tests {
             ray_traced_reflections: Some(RayTracedReflections::High),
             ray_tracing: Some(true),
             headset: false,
+            pixels_per_point: None,
         };
         let text = serde_json::to_string(&settings).unwrap();
         assert_eq!(
@@ -3335,6 +3381,7 @@ mod tests {
                         ray_traced_reflections: Some(RayTracedReflections::Medium),
                         ray_tracing: post,
                         headset: false,
+                        pixels_per_point: None,
                     };
                     for capabilities in &capabilities {
                         // A phone starts from its own defaults for what the
@@ -3512,6 +3559,73 @@ mod tests {
             desktop.effective(&Capabilities::default()).render_scale,
             1.0
         );
+    }
+
+    #[test]
+    fn built_in_graphics_draw_a_dense_screen_at_a_standard_screens_pixels_unless_a_scale_is_set() {
+        let built_in = Capabilities {
+            integrated: true,
+            ..Capabilities::default()
+        };
+        let retina = GraphicsSettings {
+            pixels_per_point: Some(2.0),
+            ..GraphicsSettings::preset(Quality::High)
+        };
+        let effective = retina.effective(&built_in);
+        assert_eq!(effective.render_scale, 0.5);
+        assert!(
+            effective
+                .notes
+                .iter()
+                .any(|note| note.contains("sharp screen")),
+            "{:?}",
+            effective.notes
+        );
+        // 150% scaling draws two thirds each way; 4 points a pixel stops at half.
+        let scaled = |density: f32| {
+            GraphicsSettings {
+                pixels_per_point: Some(density),
+                ..GraphicsSettings::preset(Quality::High)
+            }
+            .effective(&built_in)
+            .render_scale
+        };
+        assert!((scaled(1.5) - 2.0 / 3.0).abs() < 1e-6);
+        assert_eq!(scaled(4.0), 0.5);
+        assert_eq!(scaled(1.25), 1.0, "not dense");
+        assert_eq!(scaled(f32::NAN), 1.0);
+        // Low's own 75% is lowered further, never raised.
+        let low = GraphicsSettings {
+            pixels_per_point: Some(2.0),
+            ..GraphicsSettings::preset(Quality::Low)
+        };
+        assert_eq!(low.effective(&built_in).render_scale, 0.5);
+        assert_eq!(
+            GraphicsSettings::preset(Quality::Low)
+                .effective(&built_in)
+                .render_scale,
+            0.75
+        );
+        // A scale set by hand is kept, Native's 100% too.
+        let native = GraphicsSettings {
+            render_scale: Some(1.0),
+            ..retina.clone()
+        };
+        assert_eq!(native.effective(&built_in).render_scale, 1.0);
+        assert!(
+            native
+                .effective(&built_in)
+                .notes
+                .iter()
+                .all(|note| !note.contains("sharp screen"))
+        );
+        // A graphics card of its own, or a host that doesn't say, draws every pixel.
+        assert_eq!(retina.effective(&Capabilities::default()).render_scale, 1.0);
+        let unsaid = GraphicsSettings::preset(Quality::High);
+        assert_eq!(unsaid.effective(&built_in).render_scale, 1.0);
+        // Never saved.
+        let saved = serde_json::to_string(&retina).unwrap();
+        assert!(!saved.contains("pixels_per_point"), "{saved}");
     }
 
     #[test]

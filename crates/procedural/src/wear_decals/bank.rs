@@ -12,7 +12,7 @@
 
 use glam::{Vec2, Vec3};
 
-use super::canvas::Canvas;
+use super::canvas::{Canvas, Pebble};
 use super::leaf_cards::{self, Card, LEAF_CARD_COLOR, LEAF_CARD_NORMAL};
 use super::{UNITS_A_METRE, WearDecalFiles, WearMaps};
 use axcenity_assets::{AlphaMode, ModelMaterial, Primitive};
@@ -119,6 +119,134 @@ pub(super) const PATCH: Field = Field {
     // stays straight between points.
     steps: [0.015, 0.03, 0.06],
 };
+
+/// Loose stones lying on the ground: no heap, only the canvas's pebbles,
+/// up to 4 cm high.
+pub(super) const STONES: Field = Field {
+    reach: 1.0,
+    top: 0.04,
+    sink: 0.006,
+    peak: None,
+    surface: "Stones",
+    compact: false,
+    steps: STEPS,
+};
+
+/// The canvas's pebbles as real stones, finest first: each a low lumpy
+/// dome over the stone drawn there (so it's textured with the very stone
+/// its decal paints), its foot a little under the ground. Every level's
+/// box is the whole picture, from `field.sink` under the ground to
+/// `field.top` above it, whatever the stones (so a new look fits where the
+/// old one was).
+pub(super) fn pebble_levels(canvas: &Canvas, field: Field) -> Vec<BankLevel> {
+    if canvas.pebbles.is_empty() {
+        return Vec::new();
+    }
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    // Rings out from the middle and points round, at each level.
+    [(4usize, 10usize), (2, 7), (1, 5)]
+        .iter()
+        .map(|&(rings, round)| {
+            let mut mesh = WearMesh::default();
+            for pebble in &canvas.pebbles {
+                pebble_mesh(&mut mesh, pebble, (rings, round), field.sink, (w, h));
+            }
+            // Points at the box's corners, in triangles with no area.
+            for (x, y, z) in [
+                (0.0, -field.sink, 0.0),
+                (w, -field.sink, h),
+                (w / 2.0, field.top, h / 2.0),
+            ] {
+                let at = mesh.positions.len() as u32;
+                mesh.positions
+                    .push([w / 2.0 - x, y, h / 2.0 - z].map(|metres| metres * UNITS_A_METRE));
+                mesh.normals.push([0.0, 1.0, 0.0]);
+                mesh.uvs.push([x / w, z / h]);
+                mesh.indices.extend_from_slice(&[at, at, at]);
+            }
+            BankLevel {
+                silt: mesh,
+                leaves: WearMesh::default(),
+                surface: field.surface,
+            }
+        })
+        .collect()
+}
+
+/// Adds one pebble to `mesh`: `rings` rings of `round` points from its
+/// top out to its foot, `sink` metres under the ground, on a `w` by `h`
+/// metre picture.
+fn pebble_mesh(
+    mesh: &mut WearMesh,
+    pebble: &Pebble,
+    (rings, round): (usize, usize),
+    sink: f32,
+    (w, h): (f32, f32),
+) {
+    let (sin, cos) = pebble.angle.sin_cos();
+    let first = mesh.positions.len() as u32;
+    let mut points: Vec<(Vec2, f32)> = vec![(pebble.centre, pebble.height)];
+    for ring in 1..=rings {
+        let t = ring as f32 / rings as f32;
+        for k in 0..round {
+            let a = k as f32 / round as f32 * std::f32::consts::TAU;
+            // A little lumpy, the same at every level.
+            let lump = 1.0
+                + 0.12 * (3.0 * a + (pebble.seed % 97) as f32).sin()
+                + 0.06 * (5.0 * a + (pebble.seed % 31) as f32).cos();
+            let local = Vec2::new(a.cos() * pebble.stretch, a.sin()) * pebble.radius * t * lump;
+            let at = pebble.centre
+                + Vec2::new(local.x * cos - local.y * sin, local.x * sin + local.y * cos);
+            // Rounded over the top, down to its foot under the ground.
+            let y = if ring == rings {
+                -sink
+            } else {
+                pebble.height * (1.0 - t * t).powf(0.6)
+            };
+            points.push((at, y));
+        }
+    }
+    for &(at, y) in &points {
+        mesh.positions
+            .push([w / 2.0 - at.x, y, h / 2.0 - at.y].map(|metres| metres * UNITS_A_METRE));
+        mesh.uvs.push([at.x / w, at.y / h]);
+        mesh.normals.push([0.0, 0.0, 0.0]);
+    }
+    let index = |ring: usize, k: usize| -> u32 {
+        if ring == 0 {
+            first
+        } else {
+            first + 1 + ((ring - 1) * round + k % round) as u32
+        }
+    };
+    let mut triangles = Vec::new();
+    for k in 0..round {
+        triangles.push([index(0, 0), index(1, k), index(1, k + 1)]);
+        for ring in 1..rings {
+            let (a, b) = (index(ring, k), index(ring, k + 1));
+            let (c, d) = (index(ring + 1, k), index(ring + 1, k + 1));
+            triangles.push([a, c, d]);
+            triangles.push([a, d, b]);
+        }
+    }
+    for mut triangle in triangles {
+        let p = triangle.map(|i| Vec3::from_array(mesh.positions[i as usize]));
+        let mut normal = (p[1] - p[0]).cross(p[2] - p[0]);
+        // Facing out of the stone, up off the ground.
+        if normal.y < 0.0 {
+            triangle.swap(1, 2);
+            normal = -normal;
+        }
+        for &i in &triangle {
+            let n = Vec3::from_array(mesh.normals[i as usize]) + normal;
+            mesh.normals[i as usize] = n.to_array();
+        }
+        mesh.indices.extend_from_slice(&triangle);
+    }
+    for n in &mut mesh.normals[first as usize..] {
+        *n = Vec3::from_array(*n).normalize_or(Vec3::Y).to_array();
+    }
+}
 
 /// The bank's levels of detail, finest first, from `canvas`'s heap (none
 /// if nothing was heaped), with `cards` lying on it. Its box is the same

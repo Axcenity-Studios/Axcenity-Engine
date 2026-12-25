@@ -15,7 +15,7 @@
 //! A basket is 76 mm welded mesh of 3.5 mm galvanized wire, dulled with
 //! age ([`DULL_GALVANIZED_MATERIAL`]), with 8 mm wire framing its edges
 //! and a diaphragm of mesh wire across its middle, packed with stone: the
-//! debris generator's rocks, fist- to head-sized (140 to 300 mm) and
+//! debris generator's rocks, fist- to head-sized (160 to 320 mm) and
 //! rounded, in riprap's photographed granite turned grey
 //! ([`GABION_STONE_MATERIAL`]), packed against its faces so they rest on
 //! each other, with smaller stones in the gaps on its upright faces, over
@@ -62,16 +62,16 @@ const EDGE_WIRE: f64 = 0.008 * M;
 /// The stones against the faces: their longest side (fist- to
 /// head-sized), and how far apart their places are on a face: closer
 /// than they're long, so they rest on each other.
-const STONES: (f64, f64) = (0.14 * M, 0.30 * M);
-const STONE_STEP: f64 = 0.18 * M;
+const STONES: (f64, f64) = (0.16 * M, 0.32 * M);
+const STONE_STEP: f64 = 0.16 * M;
 /// The smaller stones filling the gaps between them on a basket's
 /// upright faces, one where four places meet.
-const FILLERS: (f64, f64) = (0.07 * M, 0.12 * M);
+const FILLERS: (f64, f64) = (0.08 * M, 0.14 * M);
 /// The most stones a road lays in baskets.
 const MOST_STONES: usize = 80_000;
 /// Units along the road a section of stones and wire covers (on one
 /// side).
-const SECTION: f64 = 28.0;
+const SECTION: f64 = 20.0;
 
 /// The core: the gaps between the stones and behind them, the grey of
 /// stone in shadow, so the stones stand out with depth without black
@@ -594,8 +594,9 @@ fn lay_stones(
                 // Flat side to the mesh: its thin way out of the face, its
                 // outside just behind the wire.
                 // Rounded quarry stone: deep enough to stand out of the
-                // dark core between them.
-                let stretch = DVec3::new(1.0, 0.6 + 0.2 * r(9), 0.85 + 0.15 * r(10));
+                // dark core between them, and full across the face (a
+                // rock's narrow way widened) so neighbours touch.
+                let stretch = DVec3::new(1.0, 0.6 + 0.2 * r(9), 1.15 + 0.25 * r(10));
                 // (some a little further back, as packed stone lies)
                 let half = 0.5 * size * stretch.y + 0.015 * M * r(12);
                 let shape = &shapes[(r(4) * shapes.len() as f64) as usize % shapes.len()];
