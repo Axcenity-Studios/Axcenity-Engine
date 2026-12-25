@@ -3226,6 +3226,8 @@ mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
 #[cfg(test)]
+mod hover_steady_tests;
+#[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
