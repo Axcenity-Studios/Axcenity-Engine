@@ -3638,6 +3638,11 @@ impl ClassName {
                 // 0 to 1: its colour and roughness drift in large patches,
                 // so a field isn't one flat tone.
                 ("MacroVariation", Value::Number(0.3)),
+                // Units above the nearest water the ground stays damp: darker,
+                // then glossy wet mud at the waterline. 0 keeps it dry.
+                ("ShoreWetness", Value::Number(0.0)),
+                // Tints it under water (algae, silt); white leaves it as it is.
+                ("SubmergedColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
                 // Units its HeightMap's darkest sits below its lightest, seen
@@ -3955,6 +3960,8 @@ impl ClassName {
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
+                // Percent its surface falls from the crown to each edge.
+                ("Camber", Value::Number(2.0)),
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
@@ -6246,7 +6253,7 @@ fn collision_fidelity(item: &str) -> Value {
 /// are found by (Phase 38).
 /// How water looks: a Terrain's flood and painted water, and a WaterVolume
 /// (`docs/rendering/water.md`).
-fn water_look_properties() -> [(&'static str, Value); 10] {
+fn water_look_properties() -> [(&'static str, Value); 14] {
     [
         ("WaterColor", Value::Color3(Color3::new(0.02, 0.16, 0.22))),
         ("WaterClarity", Value::Number(4.0)),
@@ -6260,6 +6267,19 @@ fn water_look_properties() -> [(&'static str, Value); 10] {
         ("SwellHeight", Value::Number(0.0)),
         ("SwellLength", Value::Number(160.0)),
         ("SwellDirection", Value::Number(0.0)),
+        // Silt, clay or algae held in the water (0 to 1): it clouds sooner
+        // and takes that colour. None by default, as before.
+        ("WaterTurbidity", Value::Number(0.0)),
+        (
+            "TurbidityColor",
+            Value::Color3(Color3::new(0.42, 0.36, 0.26)),
+        ),
+        // 0 to 1: how much what's seen through it takes the water's colour
+        // as it gets deeper (amber through tannin, cyan through the sea).
+        ("DepthTint", Value::Number(0.0)),
+        // 0 to 1: small rings now and then on calm water (insects,
+        // bubbles, drips).
+        ("Disturbance", Value::Number(0.0)),
     ]
 }
 

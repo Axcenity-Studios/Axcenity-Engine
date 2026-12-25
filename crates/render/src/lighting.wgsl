@@ -3038,6 +3038,11 @@ fn weather_patches(place: vec2<f32>, share: f32, edge: f32) -> f32 {
 // weather just before they ask how its share lies.
 var<private> weather_crown: f32 = 0.0;
 
+// How soaked the ground being shaded already is by its terrain's wet shore
+// (terrain.wgsl's `terrain_shore`), 0 to 1: rain darkens it only by the
+// rest, so it isn't soaked twice.
+var<private> shore_soaked: f32 = 0.0;
+
 // Where water gathers on the surface being shaded, from its corners
 // (shader.wgsl's `corner_lows`, a road's own marks): how low it lies (x, 0
 // on the crown to 1 at a curb's foot or round a manhole) and how worn by
@@ -4157,7 +4162,9 @@ fn weathered_lying(
     let wet = max(water.x, melt);
     let pooled = water.y;
     let porous = (1.0 - metalness) * mix(WET_SEALED, 1.0, smoothstep(0.25, 0.7, roughness));
-    let soaked = wet * porous;
+    // Ground a wet shore has soaked already (`shore_soaked`) darkens no
+    // further for rain where it's soaked through.
+    let soaked = wet * porous * (1.0 - shore_soaked);
     let darker = base_color * mix(1.0, WET_DARKENING, soaked)
         * mix(1.0, WET_GATHERED_DARKENING, water.z * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));

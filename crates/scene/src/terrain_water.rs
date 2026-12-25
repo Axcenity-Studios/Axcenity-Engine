@@ -79,6 +79,15 @@ pub(crate) fn water_look(instance: &Instance) -> Water {
         swell_height: number("SwellHeight", defaults.swell_height).max(0.0),
         swell_length: number("SwellLength", defaults.swell_length).max(1.0),
         swell_direction: number("SwellDirection", defaults.swell_direction),
+        turbidity: number("WaterTurbidity", defaults.turbidity).clamp(0.0, 1.0),
+        turbidity_color: instance
+            .property("TurbidityColor")
+            .and_then(Value::as_color3)
+            .map_or(defaults.turbidity_color, |color| {
+                [color.r, color.g, color.b]
+            }),
+        depth_tint: number("DepthTint", defaults.depth_tint).clamp(0.0, 1.0),
+        disturbance: number("Disturbance", defaults.disturbance).clamp(0.0, 1.0),
         // Its flow carries its ripples.
         current: instance
             .property("WaterCurrent")
