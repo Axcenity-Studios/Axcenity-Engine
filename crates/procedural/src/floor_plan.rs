@@ -96,7 +96,7 @@ pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
-pub use styles::{STYLES, Style};
+pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
