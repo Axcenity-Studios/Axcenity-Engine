@@ -2986,6 +2986,15 @@ pub trait TextureSource: Send + Sync {
     fn bc7_levels(&self) -> &[Vec<u8>] {
         &[]
     }
+    /// The `level`th of [`bc7_levels`](Self::bc7_levels) decoded to RGBA
+    /// like [`rgba`](Self::rgba), and not kept: the renderer reads a leaf
+    /// cut-out's levels with it, on a thread of its own, to keep its
+    /// coverage as it's drawn smaller (`renderer/cut_out_levels.rs`).
+    /// `None` (the default) when it can't, and the renderer works the levels
+    /// out from [`rgba`](Self::rgba) instead.
+    fn bc7_level_rgba(&self, _level: usize) -> Option<Vec<u8>> {
+        None
+    }
     /// A normal map's mip levels made ahead in BC5 blocks, red and green
     /// only, like [`bc7_levels`](Self::bc7_levels) otherwise. Blue is
     /// worked out from them when drawn (`MapsUniform::specular`'s y), so
