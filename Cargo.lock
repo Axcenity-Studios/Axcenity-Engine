@@ -1045,6 +1045,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-exe-stamp"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-workspace-hack",
+ "editpe",
+]
+
+[[package]]
 name = "axcenity-fetch"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -1243,6 +1251,9 @@ dependencies = [
  "env_logger",
  "log",
  "memory-stats",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-ui-kit 0.3.2",
  "png",
  "pollster 0.4.0",
  "profiling",
@@ -1775,6 +1786,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-io-kit",
  "objc2-metal 0.3.2",
+ "objc2-ui-kit 0.3.2",
  "once_cell",
  "parking_lot",
  "parry3d",
@@ -1816,6 +1828,7 @@ dependencies = [
  "windows-sys 0.52.0",
  "windows-sys 0.61.2",
  "winnow",
+ "zerocopy",
  "zlib-rs",
 ]
 

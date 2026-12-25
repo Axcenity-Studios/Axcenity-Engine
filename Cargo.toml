@@ -205,6 +205,10 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice"] }
 # Reads what a double-click on a title bar does (macOS only; MIT).
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSUserDefaults"] }
+# Puts the player's window in the app's UIKit scene (iOS only,
+# `player/src/ios_scene.rs`; Zlib OR Apache-2.0 OR MIT). The version
+# egui-winit already builds on.
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneSession", "UIGeometry", "UIOrientation", "UIView", "UIViewController", "UIWindow", "UIWindowScene", "objc2-core-foundation"] }
 # Math types Kira's spatial listener and emitters take (MIT OR Apache-2.0).
 mint = "0.5"
 pollster = "0.4"

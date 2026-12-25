@@ -17,7 +17,7 @@ line). The decision: [ADR-0069](../../wiki/Architecture/Architecture-Decisions/A
 | Model | What it does | Download |
 | --- | --- | --- |
 | Qwen3, a voice you describe (`qwen3-described`, Qwen3-TTS 12 Hz 1.7B VoiceDesign) | A voice written in words ("a man in his fifties with a low, gravelly voice"), with the mood said as a direction. The most natural. | 4.5 GB |
-| Qwen3 preset speakers (`qwen3-preset`, Qwen3-TTS 12 Hz 1.7B CustomVoice) | Nine speakers (Ryan and Aiden native English), with the mood as a direction. | 4.5 GB |
+| Qwen3 preset speakers (`qwen3-preset`, Qwen3-TTS 12 Hz 1.7B CustomVoice) | Nine speakers (Ryan and Aiden native English; the others speak English with their own language's accent, which the picker says), with the mood as a direction. | 4.5 GB |
 | ZONOS3 preset voices (`zonos3`, ZONOS3-Mini) | Ten voices, mood dials (arousal, valence and the emotions' own) and stress on single words. Quicker. | 1.2 GB |
 
 All three are Apache-2.0 (ZONOS3's code is MIT). Each file is pinned to a
@@ -64,7 +64,7 @@ JSON request a line on its input, one answer on its output; the model stays
 loaded) with the mood in words (`mood::words`: "angrily, with a tight,
 rising voice and hard stress. Put natural emphasis on "dare"."). ZONOS3
 runs its server on a free local port and gets the mood as dials
-(`mood::dials`, about half the model's full doses: full doses shout) and
+(`mood::dials`, about half the model's full doses: full doses shout; Angry, Frustrated and Menacing are held in, with half the anger dial and a little less energy, while Furious, Enraged and Screaming get the full anger dial and grow louder over the line) and
 the stressed words as emphasis spans. Every built-in expression has a mood
 family (a test checks). A line with the same text, mood, voice and seed
 gives the same take.
