@@ -114,6 +114,7 @@ mod prefabs;
 mod probe_bake;
 mod probe_fill;
 mod probes;
+mod project_materials;
 mod project_upgrade;
 mod pull;
 mod quantities;
@@ -157,6 +158,7 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_drawn_roofs;
 mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
@@ -2943,7 +2945,7 @@ impl EditorApp {
         let model_errors = self.assets.take_errors();
         if !model_errors.is_empty() {
             for error in model_errors {
-                self.output.error(error);
+                self.output.error_repeating(error);
             }
             // Output was already drawn this frame.
             ctx.request_repaint();
@@ -3073,6 +3075,8 @@ mod block_undo_tests;
 #[cfg(test)]
 mod bookmark_tests;
 #[cfg(test)]
+mod box_select_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3171,6 +3175,8 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
+mod plan_drawn_roof_tests;
+#[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
 mod plan_presets_tests;
@@ -3222,6 +3228,8 @@ mod template_tests;
 mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
+#[cfg(test)]
+mod hover_steady_tests;
 #[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]

@@ -422,19 +422,32 @@ fn straight_stairs_railings_follow_the_steps_on_the_sides_asked() {
     let rails = named(&made, "Handrail");
     assert_eq!(rails.len(), 2);
     let riser = 11.0 / 15.0;
+    // Its line is the top of its cap; the rail (77 mm deep, square to
+    // the slope) hangs under it.
+    let slope = (11.0f32 - riser).atan2(12.0);
+    let depth = 77.0 / 350.0 * slope.cos();
+    // It runs from the middle of the post on the floor in front of the
+    // first riser to the middle of the one on the top tread, each 0.25
+    // (half a post's foot) from the steps' ends.
+    let foot = 0.2 + 18.0 / 350.0;
+    let nose = |z: f32| riser + z * slope.tan() + 3.0;
     for (_, center, size, _) in &rails {
         assert!(
-            (center.y - ((riser + 3.0) + (11.0 + 3.0)) / 2.0).abs() < 1e-2,
+            (center.y - (nose(-foot) + nose(12.0 - foot)) / 2.0 + depth / 2.0).abs() < 1e-2,
             "{center}"
         );
-        // One round rail 0.3 across, swept from end to end.
+        // One cap rail 120 mm across, swept from end to end.
         assert!((size.z - 12.0).abs() < 0.3, "{size}");
-        assert!((size.x - 0.3).abs() < 0.02, "{size}");
-        assert!((center.x.abs() - 1.8).abs() < 1e-3, "{center}");
+        assert!((size.x - 120.0 / 350.0).abs() < 0.02, "{size}");
+        // Half a post's foot (0.25) in from the side.
+        assert!(
+            (center.x.abs() - (2.0 - 0.2 - 18.0 / 350.0)).abs() < 1e-3,
+            "{center}"
+        );
     }
-    // Two balusters on each of the 14 steps, each side; a post at each
-    // end of each side.
-    assert_eq!(named(&made, "Baluster").len(), 2 * 14 * 2);
+    // Two balusters on each of the 14 steps, each side, but where the
+    // top post stands on the top step; a post at each end of each side.
+    assert_eq!(named(&made, "Baluster").len(), (2 * 14 - 1) * 2);
     assert_eq!(named(&made, "Post").len(), 4);
     // Just the left: going up +Z with Y down on the plan, that's +X.
     set(&mut world, id, &[("Railing", railing("Left"))]);
@@ -564,12 +577,27 @@ fn a_railing_of_its_own_stands_on_the_floor_and_shares_posts_where_railings_meet
     let second = railing(&mut world, (10.0, 0.0), (10.0, 6.0));
     make(&mut world);
     let made = parts(&world, &[first]);
-    // A level handrail 3 up, 10 long; balusters at most 0.5 apart.
+    // A level handrail 3 up (the top of its 77 mm deep cap rail), 10
+    // long; balusters at most 0.39 apart, evenly between the posts.
+    let depth = 77.0 / 350.0;
     let rails = named(&made, "Handrail");
     assert_eq!(rails.len(), 1);
-    assert!((rails[0].1.y - 3.0).abs() < 1e-3, "{}", rails[0].1);
+    assert!(
+        (rails[0].1.y - (3.0 - depth / 2.0)).abs() < 2e-3,
+        "{}",
+        rails[0].1
+    );
     assert!((rails[0].2.x - 10.0).abs() < 1e-3, "{}", rails[0].2);
-    assert_eq!(named(&made, "Baluster").len(), 19);
+    // Every gap (posts' faces too) the same, and under 100 mm.
+    let mut xs: Vec<f32> = named(&made, "Baluster").iter().map(|b| b.1.x).collect();
+    assert_eq!(xs.len(), 24);
+    xs.sort_by(f32::total_cmp);
+    xs.insert(0, 0.2 - 19.0 / 350.0);
+    xs.push(9.8 + 19.0 / 350.0);
+    for w in xs.windows(2) {
+        let gap = (w[1] - w[0] - 38.0 / 350.0) * 350.0;
+        assert!((gap - 98.0).abs() < 1.0, "{gap} mm");
+    }
     // Its own post at its Start; the corner's post is the second's.
     assert_eq!(named(&made, "Post").len(), 1);
     assert_eq!(named(&parts(&world, &[second]), "Post").len(), 2);
@@ -577,7 +605,11 @@ fn a_railing_of_its_own_stands_on_the_floor_and_shares_posts_where_railings_meet
     set(&mut world, first, &[("Base", Value::Number(4.0))]);
     make(&mut world);
     let rails = named(&parts(&world, &[first]), "Handrail");
-    assert!((rails[0].1.y - 7.0).abs() < 1e-3, "{}", rails[0].1);
+    assert!(
+        (rails[0].1.y - (7.0 - depth / 2.0)).abs() < 2e-3,
+        "{}",
+        rails[0].1
+    );
 }
 
 /// Every handrail end in `blocks` is at a post (within half a post,
@@ -713,14 +745,32 @@ fn a_railing_sloping_up_to_its_end_keeps_its_balusters_upright_under_the_rail() 
     make(&mut world);
     let made = parts(&world, &[id]);
     // Its rail's middle is half way up, 3 over the slope there.
+    // (Its line is the top of its cap rail, which hangs 77 mm under it.)
     let rail = &named(&made, "Handrail")[0];
-    assert!((rail.1.y - (2.5 + 3.0)).abs() < 1e-3, "{}", rail.1);
-    // Each baluster stands on the slope under it and reaches the rail.
-    for (_, at, size, _) in named(&made, "Baluster") {
+    let sec = 5.0f32.hypot(10.0) / 10.0;
+    let depth = 77.0 / 350.0;
+    assert!(
+        (rail.1.y - (2.5 + 3.0 - depth / sec / 2.0)).abs() < 2e-3,
+        "{}",
+        rail.1
+    );
+    // Each baluster stands upright on the bottom rail (38 mm, 64 mm over
+    // the slope under it) and reaches up into the top rail, 3 mm into each.
+    let bottom = (64.0 + 38.0 * sec - 3.0) / 350.0;
+    let top = 3.0 - (depth * sec) + 3.0 / 350.0;
+    let balusters = named(&made, "Baluster");
+    assert!(balusters.len() > 20);
+    for (_, at, size, _) in balusters {
         let floor = at.x / 10.0 * 5.0;
-        assert!((at.y - size.y / 2.0 - floor).abs() < 1e-3, "{at} {size}");
-        assert!((size.y - 3.0).abs() < 1e-3);
+        assert!(
+            (at.y - size.y / 2.0 - floor - bottom).abs() < 1e-3,
+            "{at} {size}"
+        );
+        assert!((size.y - (top - bottom)).abs() < 1e-3);
     }
+    // A bottom rail along it, with a block holding it up in the middle.
+    assert_eq!(named(&made, "BottomRail").len(), 1);
+    assert_eq!(named(&made, "Support").len(), 1);
     // Its End's post stands 5 up.
     let posts = named(&made, "Post");
     let end = posts.iter().find(|(_, at, ..)| at.x > 5.0).unwrap();
@@ -852,7 +902,7 @@ fn the_level_above_rails_round_the_stairwell_but_where_the_stairs_come_up() {
         let along_x = (center.z - 4.0).abs() < 0.5;
         if along_x {
             assert!(
-                (center.x - 4.0).abs() < 0.3 && (long - 4.0).abs() < 0.5,
+                (center.x - 4.0).abs() < 0.3 && (long - 4.0).abs() < 0.6,
                 "{center} {size}"
             );
         } else {
@@ -861,7 +911,7 @@ fn the_level_above_rails_round_the_stairwell_but_where_the_stairs_come_up() {
                 "{center}"
             );
             assert!(
-                (center.z - 10.0).abs() < 0.3 && (long - 12.0).abs() < 0.5,
+                (center.z - 10.0).abs() < 0.3 && (long - 12.0).abs() < 0.6,
                 "{center} {size}"
             );
         }
@@ -1071,7 +1121,7 @@ fn stairs_beside_a_wall_get_a_handrail_on_it_that_returns_into_the_wall() {
     assert!(
         rail_paths(&read(&world))[0]
             .iter()
-            .all(|p| (p.x + 1.8).abs() < 1e-3)
+            .all(|p| (p.x + 2.0 - 0.2 - 18.0 / 350.0).abs() < 1e-3)
     );
     // Off, or the wall too far away: none.
     set(
@@ -1090,4 +1140,145 @@ fn stairs_beside_a_wall_get_a_handrail_on_it_that_returns_into_the_wall() {
         &[("Start", point(-6.0, -4.0)), ("End", point(-6.0, 20.0))],
     );
     assert!(rail_paths(&read(&world)).is_empty());
+}
+
+/// How high the top of what's under `p` is among `blocks` (steps,
+/// nosings, landings, ramps, treads and bottom rails: what a railing
+/// stands on), if `p` is on one of them within a hair.
+fn rests_on(blocks: &[crate::building::Block], p: Vec3) -> bool {
+    use crate::building::Look;
+    blocks.iter().any(|b| {
+        if b.name == "BottomRail" {
+            // A swept rail: its box, round it.
+            let low = b.center - b.size / 2.0 - Vec3::splat(0.01);
+            let high = b.center + b.size / 2.0 + Vec3::splat(0.01);
+            return p.cmpge(low).all() && p.cmple(high).all();
+        }
+        if !matches!(b.name, "Step" | "Nosing" | "Landing" | "Ramp" | "Tread") {
+            return false;
+        }
+        let local = b.rotation.inverse() * (p - b.center);
+        let half = b.size / 2.0;
+        if local.x.abs() > half.x + 1e-3 || local.z.abs() > half.z + 1e-3 {
+            return false;
+        }
+        let wedge = matches!(b.look, Look::Part { wedge: true, .. });
+        let top = if wedge {
+            -half.y + b.size.y * (local.z / b.size.z + 0.5)
+        } else {
+            half.y
+        };
+        (local.y - top).abs() < 0.02
+    })
+}
+
+/// The feet of every post (its four corners, a hair in) and baluster in
+/// `blocks` that stand on nothing: not on the floor at `floor` nor on a
+/// step, landing, ramp or bottom rail.
+fn floating_feet(blocks: &[crate::building::Block], floor: f32) -> Vec<(&'static str, Vec3)> {
+    let mut out = Vec::new();
+    for b in blocks
+        .iter()
+        .filter(|b| matches!(b.name, "Post" | "Baluster"))
+    {
+        let foot = b.center - Vec3::Y * (b.size.y / 2.0);
+        let corners: Vec<Vec3> = if b.name == "Post" {
+            // Its base trim: 18 mm out from the 140 mm post, a hair in.
+            let h = 0.2 + 18.0 / 350.0 - 0.01;
+            [(-h, -h), (h, -h), (h, h), (-h, h)]
+                .iter()
+                .map(|&(x, z)| foot + b.rotation * Vec3::new(x, 0.0, z))
+                .collect()
+        } else {
+            vec![foot]
+        };
+        for p in corners {
+            if (p.y - floor).abs() > 0.02 && !rests_on(blocks, p) {
+                out.push((b.name, p));
+            }
+        }
+    }
+    out
+}
+
+/// Every railing post and baluster stands on something, wholly (Paul,
+/// 2026-12-25: a staircase's top post hung past its top step over
+/// nothing): straight stairs with a level above and without, L, U and
+/// spiral stairs, open stairs, a ramp and a railing of its own on a base.
+#[test]
+fn every_railing_post_and_baluster_stands_on_something() {
+    let both = ("Railing", railing("Both"));
+    let cases: Vec<(&str, Vec<(&'static str, Value)>)> = vec![
+        ("straight", vec![("End", point(4.0, 16.0))]),
+        (
+            "open",
+            vec![("End", point(4.0, 16.0)), ("Solid", Value::Bool(false))],
+        ),
+        ("L", vec![("End", point(4.0, 10.0)), ("Shape", shape("L"))]),
+        ("U", vec![("End", point(4.0, 10.0)), ("Shape", shape("U"))]),
+        (
+            "spiral",
+            vec![("End", point(4.0, 7.0)), ("Shape", shape("Spiral"))],
+        ),
+    ];
+    for above in [false, true] {
+        for (name, properties) in &cases {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            if above {
+                square(&mut world, plan);
+                room(&mut world, plan, (10.0, 10.0));
+                let upper = floor_plan(&mut world);
+                world.set_parent(upper, Some(plan)).unwrap();
+                world
+                    .set_property(
+                        upper,
+                        "Position",
+                        Value::Vector3(Vector3::new(0.0, 11.0, 0.0)),
+                    )
+                    .unwrap();
+                square(&mut world, upper);
+                room(&mut world, upper, (10.0, 10.0));
+            }
+            let mut properties = properties.clone();
+            properties.push(("Start", point(4.0, 4.0)));
+            properties.push(both.clone());
+            stair(&mut world, plan, &properties);
+            let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+            let blocks = crate::floor_plan::stair_blocks(&read.stairs[0]);
+            assert!(blocks.iter().any(|b| b.name == "Post"), "{name}");
+            let floating = floating_feet(&blocks, 0.0);
+            assert!(
+                floating.is_empty(),
+                "{name} (level above: {above}): {floating:?}"
+            );
+        }
+    }
+    // A ramp up 5 along 80 (three stretches and two landings), and a
+    // railing of its own up on a balcony.
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    ramp(
+        &mut world,
+        plan,
+        &[("End", point(0.0, 80.0)), ("Rise", Value::Number(5.0))],
+    );
+    let id = world.create(ClassName::PlanRailing).unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    set(
+        &mut world,
+        id,
+        &[
+            ("Start", point(10.0, 0.0)),
+            ("End", point(20.0, 0.0)),
+            ("Base", Value::Number(4.0)),
+        ],
+    );
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let blocks = crate::floor_plan::ramp_blocks(&read.ramps[0]);
+    let floating = floating_feet(&blocks, 0.0);
+    assert!(floating.is_empty(), "ramp: {floating:?}");
+    let blocks = crate::floor_plan::railing_blocks(&read, &read.railings[0]);
+    let floating = floating_feet(&blocks, 4.0);
+    assert!(floating.is_empty(), "railing: {floating:?}");
 }

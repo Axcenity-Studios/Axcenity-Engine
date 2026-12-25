@@ -2033,3 +2033,118 @@ mod toggle_tests {
         assert!(on);
     }
 }
+
+#[cfg(test)]
+mod button_tests {
+    use super::*;
+
+    /// Every kind of button the editor draws, by name.
+    fn kinds() -> Vec<(&'static str, Box<dyn Fn(&mut egui::Ui) -> egui::Response>)> {
+        let palette = |ui: &egui::Ui| theme::palette(ui.ctx());
+        vec![
+            ("plain", Box::new(|ui| ui.button("Clear"))),
+            (
+                "selectable, off",
+                Box::new(|ui| ui.add(egui::Button::selectable(false, "Demolish"))),
+            ),
+            (
+                "selectable, on",
+                Box::new(|ui| ui.add(egui::Button::selectable(true, "Existing"))),
+            ),
+            (
+                "selectable label",
+                Box::new(|ui| ui.selectable_label(false, "New")),
+            ),
+            ("small", Box::new(|ui| ui.small_button("Small"))),
+            (
+                "frameless",
+                Box::new(|ui| ui.add(egui::Button::new("Ghost").frame(false))),
+            ),
+            (
+                "menu choice",
+                Box::new(|ui| ui.add(menu_choice(false, "Choice"))),
+            ),
+            (
+                "secondary",
+                Box::new(move |ui| {
+                    ui.add(button(Role::Secondary, None, "Secondary", &palette(ui)))
+                }),
+            ),
+            (
+                "primary",
+                Box::new(move |ui| ui.add(button(Role::Primary, None, "Primary", &palette(ui)))),
+            ),
+            (
+                "ghost",
+                Box::new(move |ui| ui.add(button(Role::Ghost, None, "Ghost", &palette(ui)))),
+            ),
+            (
+                "icon",
+                Box::new(|ui| icon_button(ui, icons::GEAR_SIX, "Settings", false)),
+            ),
+            ("chip", Box::new(|ui| chip(ui, "Chip", false))),
+        ]
+    }
+
+    /// A button keeps its size whether the pointer is away, over it or
+    /// pressing it: one that grew on hover made a row that just fit wrap
+    /// under the pointer and unwrap again (Paul's Phases window,
+    /// 2026-12-25; egui's idle frameless buttons dropped their outline's
+    /// room, `vendor/README.md`).
+    #[test]
+    fn no_button_changes_size_when_hovered_or_pressed() {
+        for high_contrast in [false, true] {
+            for (name, draw) in kinds() {
+                let ctx = theme::test_context();
+                if high_contrast {
+                    // Increase contrast thickens a pressed button's ring.
+                    theme::apply(
+                        &ctx,
+                        &theme::Appearance {
+                            increase_contrast: true,
+                            ..Default::default()
+                        },
+                    );
+                }
+                let rect = std::cell::Cell::new(Rect::NOTHING);
+                let frame = |events: Vec<egui::Event>| {
+                    let input = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(300.0, 100.0),
+                        )),
+                        events,
+                        ..Default::default()
+                    };
+                    theme::run(&ctx, input, |ui| {
+                        ui.add_space(20.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(20.0);
+                            rect.set(draw(ui).rect);
+                        });
+                    });
+                    rect.get()
+                };
+                frame(Vec::new());
+                let idle = frame(Vec::new());
+                let at = idle.center();
+                frame(vec![egui::Event::PointerMoved(at)]);
+                let hovered = frame(Vec::new());
+                let press = |pressed| egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame(vec![press(true)]);
+                let pressed = frame(Vec::new());
+                frame(vec![press(false), egui::Event::PointerGone]);
+                let after = frame(Vec::new());
+                let contrast = if high_contrast { ", high contrast" } else { "" };
+                assert_eq!(hovered, idle, "{name}{contrast}: hovered");
+                assert_eq!(pressed, idle, "{name}{contrast}: pressed");
+                assert_eq!(after, idle, "{name}{contrast}: after");
+            }
+        }
+    }
+}
