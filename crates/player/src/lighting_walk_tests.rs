@@ -87,6 +87,31 @@ fn own_gb() -> Option<f32> {
     Some(kb / 1024.0 / 1024.0)
 }
 
+/// This process's memory by kind, its threads and the seconds since
+/// `since`, from Linux's `/proc/self/status`: the heap's (anonymous), mapped
+/// files' (a GPU driver's mapped buffers among them) and shared memory's,
+/// to tell what grows.
+fn memory_line(since: std::time::Instant) -> String {
+    let text = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let field = |name: &str| {
+        text.lines()
+            .find(|l| l.starts_with(name))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
+    let gb = |name: &str| field(name) / 1048576.0;
+    format!(
+        "at {:.1} s: RSS {:.2} GB (anonymous {:.2}, files {:.2}, shared {:.2}), {} threads",
+        since.elapsed().as_secs_f64(),
+        gb("VmRSS:"),
+        gb("RssAnon:"),
+        gb("RssFile:"),
+        gb("RssShmem:"),
+        field("Threads:")
+    )
+}
+
 /// The run's memory limits: the least free memory the machine keeps
 /// (`AXCENITY_WALK_LEAST_FREE_GB`, default 6) and the most this process
 /// takes (`AXCENITY_WALK_MOST_GB`, default 8), in GB.
@@ -181,6 +206,7 @@ fn a_projects_light_along_a_walk() {
     // camera stays at the walk's start (to tell what moving costs).
     let warm_up = number("AXCENITY_WALK_WARM_UP", 600);
     let still = std::env::var("AXCENITY_WALK_STILL").is_ok_and(|v| v == "1");
+    let began = std::time::Instant::now();
     enough_memory(least, "before loading");
     let assets = Assets::new(&folder);
     let mut loaded = axcenity_project::load(&folder).unwrap().world;
@@ -255,6 +281,10 @@ fn a_projects_light_along_a_walk() {
         for frame in 0..warm_up {
             if frame % 30 == 0 {
                 enough_memory(least, "loading models");
+                println!(
+                    "walk {variant} warming up, frame {frame}: {}",
+                    memory_line(began)
+                );
             }
             let (items, ..) = draw(&world, &start, &mut renderer);
             held = if items == last { held + 1 } else { 0 };
@@ -302,6 +332,7 @@ fn a_projects_light_along_a_walk() {
                     )
                 },
             );
+            println!("walk {variant} step {step:2} memory {}", memory_line(began));
             println!(
                 "walk {variant} step {step:2} holds: {} items ({} drawn), {} lights, {} light probe volumes, {} reflection probes, {} textures reading, {} gpu particles; {}; {allocator}",
                 counts.0,
@@ -316,6 +347,78 @@ fn a_projects_light_along_a_walk() {
         }
         if let Some(free) = free_gb() {
             println!("walk {variant} done: {free:.1} GB free");
+        }
+    }
+}
+
+/// What a project's frames take in memory on the CPU, with no GPU: the
+/// draw list and the particles' and weather's update against the physics'
+/// surfaces, as the player does each frame (2026-12-25: a walk through
+/// Overgrown Street grew 37 MB a frame with the camera still, GPU memory
+/// flat). `AXCENITY_WALK_PROJECT`, `AXCENITY_WALK_FROM`/`LOOK`, frames
+/// `AXCENITY_MEMORY_FRAMES` (600); `AXCENITY_MEMORY_RAIN=1` sets every
+/// Weather raining at full strength.
+#[test]
+#[ignore = "diagnostic: run by hand with a project"]
+fn a_projects_memory_over_frames() {
+    let Ok(folder) = std::env::var("AXCENITY_WALK_PROJECT") else {
+        eprintln!("skipped: AXCENITY_WALK_PROJECT isn't set");
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    let from = vec3_from_env("AXCENITY_WALK_FROM");
+    let look = vec3_from_env("AXCENITY_WALK_LOOK");
+    let frames: usize = std::env::var("AXCENITY_MEMORY_FRAMES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(600);
+    let assets = Assets::new(&folder);
+    let mut world = axcenity_project::load(&folder).unwrap().world;
+    axcenity_procedural::Generators::default().update(&mut world, &assets);
+    if std::env::var("AXCENITY_MEMORY_RAIN").is_ok_and(|v| v == "1") {
+        for id in world.descendants(world.root()) {
+            if world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::Weather)
+            {
+                let rain = Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "Precipitation".to_owned(),
+                    item: "Rain".to_owned(),
+                });
+                world.set_property(id, "Precipitation", rain).unwrap();
+                world
+                    .set_property(id, "Intensity", Value::Number(1.0))
+                    .unwrap();
+            }
+        }
+    }
+    let camera = FlyCamera::looking_at(from, look);
+    let mut particles = Particles::new();
+    let started = own_gb().unwrap_or(0.0);
+    for frame in 0..frames {
+        let mut list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+        particles.add_weather(&mut list);
+        particles.update_against(&world, 1.0 / 60.0, &mut |skip, paths| {
+            axcenity_physics::surface_hits(&world, &assets, skip, paths)
+                .into_iter()
+                .map(|hit| {
+                    hit.map(|hit| axcenity_scene::SurfaceHit {
+                        position: hit.position,
+                        normal: hit.normal,
+                        plant: hit.plant,
+                        part: Some(hit.instance),
+                    })
+                })
+                .collect()
+        });
+        if frame % 60 == 0 || frame + 1 == frames {
+            let own = own_gb().unwrap_or(0.0);
+            println!(
+                "memory frame {frame:4}: run takes {own:.3} GB ({:+.3} since the first), {} items",
+                own - started,
+                list.items.len()
+            );
+            assert!(own < 8.0, "stopped: this run takes {own:.1} GB");
         }
     }
 }
