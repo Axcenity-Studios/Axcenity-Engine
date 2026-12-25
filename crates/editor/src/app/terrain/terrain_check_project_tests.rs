@@ -106,6 +106,13 @@ fn make_terrain_check_project() {
     app.world
         .set_property(terrain, "WaterLevel", Value::Number(f64::from(flood)))
         .unwrap();
+    // The terrain's water is a lake and its river, not a sea: calm and
+    // clear, as a person sets a lake (the sea is the water box below).
+    for (name, value) in [("WaveHeight", 0.05), ("WaterClarity", 7.0)] {
+        app.world
+            .set_property(terrain, name, Value::Number(value))
+            .unwrap();
+    }
     let at = |app: &EditorApp, x: f32, z: f32| {
         let data = app.world.terrain(terrain).unwrap();
         Vec3::new(
