@@ -21,7 +21,8 @@
 //! drawing a wall, square or parallel to other walls or to 15° turns;
 //! doors and windows to their wall's middle and in line with other
 //! openings ([`guides`]). A label by the mouse says what it snapped to.
-//! Shift or Ctrl (Cmd on a Mac) held snaps only to corners. The app makes
+//! Shift held snaps only to corners (Ctrl is left for copy: shared tool
+//! rule 7). The app makes
 //! each change ([`PlanAction`]) one undo step.
 
 use axcenity_core::{ClassName, InstanceId, World};
@@ -144,14 +145,14 @@ impl PlanTool {
                 "Vertex: drag a corner or an end to move it, or click it to change the angles and lengths meeting there (drag an arc, or click a number and type). Edge: drag a wall's line to move it, or click it, then its length. Face: pull a wall's side or top. Openings and stairs drag in every mode (a selected flight's top square sets how high it climbs)."
             }
             PlanTool::Wall => {
-                "Click to place corners. Corners snap to other corners, the middles of walls and lines in line with them (dashed); a label says what. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Type a length (12, 3.5m, 12ft 6in) and press Enter to place the next corner that far towards the mouse. Shift or Ctrl: free."
+                "Click to place corners. Corners snap to other corners, the middles of walls and lines in line with them (dashed); a label says what. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Type a length (12, 3.5m, 12ft 6in) and press Enter to place the next corner that far towards the mouse. Shift: free."
             }
             PlanTool::Room => "Drag a rectangle: four walls and a room inside.",
             PlanTool::Door => {
-                "Click a wall to put a door in it. It snaps to the wall's middle and in line with other openings; Shift or Ctrl: free."
+                "Click a wall to put a door in it. It snaps to the wall's middle and in line with other openings; Shift: free."
             }
             PlanTool::Window => {
-                "Click a wall to put a window in it. It snaps to the wall's middle and in line with other windows; Shift or Ctrl: free."
+                "Click a wall to put a window in it. It snaps to the wall's middle and in line with other windows; Shift: free."
             }
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
             PlanTool::Stairs => {
@@ -393,10 +394,10 @@ impl Snapped {
     }
 }
 
-/// Whether the keys held place points freely: Shift, or Ctrl (Cmd on a
-/// Mac) as for moving parts.
+/// Whether the keys held place points freely: Shift, as in every tool
+/// (shared tool rule 7; Ctrl is left for copy).
 pub(crate) fn free_key(modifiers: egui::Modifiers) -> bool {
-    modifiers.shift || modifiers.command
+    modifiers.shift
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -4109,14 +4110,14 @@ mod tests {
             })
         );
         assert_eq!(hover.tag().as_deref(), Some("In line"));
-        // Shift or Ctrl held: free.
+        // Shift held: free.
         frame(
             &ctx,
             &mut input,
             &world,
             plan,
             vec![
-                egui::Event::ModifiersChanged(egui::Modifiers::COMMAND),
+                egui::Event::ModifiersChanged(egui::Modifiers::SHIFT),
                 egui::Event::PointerMoved(spot((10.6, 20.4))),
             ],
         );

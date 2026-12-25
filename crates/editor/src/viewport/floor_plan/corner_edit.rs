@@ -598,7 +598,7 @@ impl super::PlanInput {
             }
         }
         // An arc dragged round: the moving side follows the mouse, in
-        // whole degrees (15s near one; Shift or Ctrl freely). Let go
+        // whole degrees (15s near one; Shift freely). Let go
         // without moving, it's a click: type the angle.
         if let Some(mut drag) = self.corner.drag {
             if !down {
