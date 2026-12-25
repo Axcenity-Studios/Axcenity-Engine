@@ -46,6 +46,7 @@ use glyphon::{
     Buffer, Cache as GlyphCache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas,
     TextBounds, TextRenderer as GlyphTextRenderer, Viewport as TextViewport,
 };
+pub use gpu::pipeline_builds;
 pub use gpu_particles::MAX_GPU_PARTICLES;
 pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, RayStep, part_label};
 #[cfg(feature = "debug-views")]
@@ -66,6 +67,7 @@ mod cluster_culling;
 mod clusters;
 mod cpu_timer;
 mod culling;
+mod cut_out_levels;
 #[cfg(feature = "debug-views")]
 mod debug_views;
 mod decals;

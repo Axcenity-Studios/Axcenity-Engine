@@ -85,6 +85,9 @@ pub struct PathSettings {
     /// Manhole covers down its lanes, on a paved road with curbs
     /// (`Manholes`, [`manholes`](crate::manholes)).
     pub manholes: bool,
+    /// Storm drains in its curbs, on a paved road with curbs
+    /// (`StormDrains`, [`storm_drains`](crate::storm_drains)).
+    pub storm_drains: bool,
     /// Units of planting strip between the curb (or the edge) and the
     /// sidewalk, and what it is ([`streetscape`](crate::streetscape));
     /// only with a sidewalk.
@@ -117,6 +120,9 @@ pub struct PathSettings {
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
+    /// Stop lines across its lanes where it stops at a junction (with a
+    /// centre line).
+    pub stop_lines: bool,
     /// 0 to 1: the share of places along it that get a wear decal
     /// ([`roads`](crate::roads), `wear_decals::wear_along`).
     pub wear: f32,
@@ -135,6 +141,13 @@ pub struct PathSettings {
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
     /// instead of its Spline's.
     pub follow_ground: bool,
+    /// A railway's (Surface Track, [`rail`](crate::rail)) tracks side by
+    /// side, units between their middles, what its ties are and how
+    /// rusty its rails are, 0 (in daily use) to 1 (long out of use).
+    pub tracks: u32,
+    pub track_spacing: f32,
+    pub ties: crate::rail::Ties,
+    pub rail_rust: f32,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -148,12 +161,31 @@ pub struct PathSettings {
     /// span where less. Not read from the path by [`of`](Self::of): who
     /// applies the road sets it.
     pub shelf: [f32; 2],
+    /// Whether it lays box culverts through its fill (`Culverts`), so
+    /// Apply opens their mouths.
+    pub culverts: bool,
+    /// The terrain layer (its place among the terrain's layers) Apply
+    /// paints round its culverts' walls, where their soil meets the
+    /// ground, or `None` to leave the paint: the culverts' soil is drawn
+    /// in that layer's maps. Not read from the path by [`of`](Self::of):
+    /// who applies the road sets it
+    /// ([`structures::CULVERT_SOIL_LAYER`](crate::structures::CULVERT_SOIL_LAYER)
+    /// if the terrain has it).
+    pub soil_layer: Option<usize>,
     /// What other roads pave beside it where they meet it, which Apply
     /// keeps at road level rather than raising to its curbs' top
     /// ([`junctions::paved_beside`](crate::junctions::paved_beside)). Not
     /// read from the path by [`of`](Self::of): who applies the road sets
     /// it.
     pub beside: PavedBeside,
+    /// Its `LineMarkings`: changes to its painted lines, line by line and
+    /// stretch by stretch ([`lane_lines`](crate::lane_lines)).
+    pub line_marks: Vec<crate::lane_lines::LineMark>,
+    /// Where each of its Spline's points lies along it, as a share of its
+    /// length, for placing `line_marks`. Not read by [`of`](Self::of):
+    /// the road sets it ([`lane_lines::point_fractions`](crate::lane_lines::point_fractions));
+    /// empty reads as one stretch.
+    pub points: Vec<f64>,
 }
 
 /// What other roads pave beside a road where they meet it, seen from
@@ -335,6 +367,11 @@ impl PavedBeside {
         })
     }
 
+    /// Most times its share of a point's height on its line a point beside
+    /// it keeps of its own height before it met the bigger roads, where
+    /// several blend into it.
+    const MOST_OWN: f32 = 4.0;
+
     /// Units to raise the road at world `at` (X, Z), whose own line's
     /// nearest point is `on_line` at height `line_y`, so it follows the
     /// slope of a bigger road it comes out of. Its line is brought to the
@@ -346,6 +383,16 @@ impl PavedBeside {
     /// a step either side of where the line meets it (0.7 units at a
     /// corner 16 out on an 8% slope).
     pub fn grade(&self, at: Vec2, on_line: Vec2, line_y: f32) -> f32 {
+        let several = self
+            .bigger
+            .iter()
+            .filter(|bigger| {
+                nearest_on(&bigger.line, on_line)
+                    .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
+            })
+            .count()
+            > 1;
+        let most = if several { Self::MOST_OWN } else { f32::MAX };
         self.bigger
             .iter()
             .filter_map(|bigger| {
@@ -355,13 +402,24 @@ impl PavedBeside {
                 if weight == 0.0 && line_weight == 0.0 {
                     return None;
                 }
-                // The line's height before it met the bigger road.
-                let own = if line_weight < 0.999 {
-                    (line_y - line_weight * line_there) / (1.0 - line_weight)
+                // How far the line's height before it met the bigger road
+                // stood from its height now (`line_weight` times its step
+                // over the bigger road's, over what's left of it), as much
+                // of it as is left at `at`: its share there over its share
+                // on the line. Where several bigger roads blend into the
+                // line, that share is held to [`Self::MOST_OWN`], since one
+                // alone can't take its height apart (a mouth's corner fell
+                // hundreds of units at a five-way crossing).
+                let left = 1.0 - weight;
+                let share = if left <= 0.0 {
+                    0.0
+                } else if line_weight < 1.0 {
+                    (left / (1.0 - line_weight)).min(most)
                 } else {
-                    line_y
+                    Self::MOST_OWN
                 };
-                Some(own + (there - own) * weight - line_y)
+                let own = line_weight * (line_y - line_there) * share;
+                Some(own + (there - line_y) * weight)
             })
             .sum()
     }
@@ -433,6 +491,9 @@ pub enum Surface {
     /// Wooden boards laid across it, each its own piece with a gap
     /// between: a boardwalk.
     Planks,
+    /// Railway track: steel rails on ties in a bed of crushed stone
+    /// ballast ([`rail`](crate::rail)), one track or more side by side.
+    Track,
 }
 
 /// The paint down a TerrainPath's middle.
@@ -524,6 +585,7 @@ impl PathSettings {
                 "Concrete" => Surface::Concrete,
                 "Cobblestone" => Surface::Cobblestone,
                 "Planks" => Surface::Planks,
+                "Track" => Surface::Track,
                 _ => Surface::None,
             },
             surface_variant: text("SurfaceMaterialVariant"),
@@ -544,6 +606,7 @@ impl PathSettings {
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
             roundabout: on("Roundabout"),
             manholes: on("Manholes"),
+            storm_drains: on("StormDrains"),
             verge: number("Verge", 0.0).clamp(0.0, 100.0),
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
@@ -560,15 +623,28 @@ impl PathSettings {
                 != Some(&Value::Bool(false)),
             bike_separator: crate::bikeways::Separator::from_name(item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
+            stop_lines: instance.property("StopLines") != Some(&Value::Bool(false)),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             tire_wear: number("TireWear", 0.5).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             camber: number("Camber", 2.0).clamp(0.0, 8.0),
             follow_ground: on("FollowGround"),
+            tracks: number("Tracks", 1.0).round().clamp(1.0, 4.0) as u32,
+            track_spacing: number("TrackSpacing", crate::rail::TRACK_SPACING as f32)
+                .clamp(crate::rail::TIGHTEST_SPACING as f32, 100.0),
+            ties: crate::rail::Ties::from_name(item("Ties")),
+            rail_rust: number("RailRust", 0.0).clamp(0.0, 1.0),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
+            culverts: matches!(
+                instance.property("Culverts"),
+                Some(Value::EnumItem(item)) if item.item == "Box"
+            ),
+            soil_layer: None,
             beside: PavedBeside::default(),
+            line_marks: crate::lane_lines::parse(&text("LineMarkings")),
+            points: Vec::new(),
         })
     }
 }
@@ -894,9 +970,29 @@ pub fn road_line_held(
     let spline = spline_of(world, path)?;
     let curve = SplineCurve::of(world, spline)?;
     let mut line = curve_points(&curve, spacing);
-    let held = held_along(world, spline, &curve, line.len());
+    let mut held = held_along(world, spline, &curve, line.len());
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
+        // The blocks it may lie on, and which points lie on one: a block's
+        // top under the drawn point (or just over it) that's over the
+        // terrain there.
+        let tops = crate::part_tops::Tops::of(world);
+        let on_top: Vec<Option<f32>> = line
+            .iter()
+            .zip(&held)
+            .map(|(p, held)| {
+                if tops.is_empty() || held.lift > 0.0 {
+                    return None;
+                }
+                let at = Vec2::new(p.x, p.z);
+                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH)?;
+                let terrain = ground_at(&terrains, at);
+                terrain.is_none_or(|g| top > g).then_some(top)
+            })
+            .collect();
+        for (held, top) in held.iter_mut().zip(&on_top) {
+            held.on_part = top.is_some();
+        }
         let read = settings.level_span() + settings.falloff + GROUND_READ;
         let shelf = crate::road_props::shelf_sides(world.get(path)?);
         let others = shaped_by_others(world, path);
@@ -925,6 +1021,10 @@ pub fn road_line_held(
                 if held[i].lift >= 1.0 {
                     // At the curve's own height: no need of the ground.
                     return None;
+                }
+                if let Some(top) = on_top[i] {
+                    // On a block's top.
+                    return Some(top);
                 }
                 if held[i].lift <= 0.0 && shaped[i] {
                     // Beside it another road shapes the ground: the ground
@@ -970,9 +1070,16 @@ pub fn road_line_held(
             })
             .collect();
         let grounded = smoothed(&line, &heights);
-        for ((point, ground), held) in line.iter_mut().zip(&grounded).zip(&held) {
+        for (((point, ground), held), top) in line.iter_mut().zip(&grounded).zip(&held).zip(&on_top)
+        {
             // Off the ground (or part way up a ramp), towards the curve's.
             point.y = ground.y + (point.y - ground.y) * held.lift;
+            // On a block, right on its top: smoothing would lift it off a
+            // flat block near its edge, or sink it in. Off the block it
+            // eases down to the terrain, which Apply then brings up to it.
+            if let Some(top) = top {
+                point.y = *top;
+            }
         }
     }
     // Where it meets a bigger paved road, it comes to that road's height.
@@ -1098,6 +1205,60 @@ pub(crate) fn ground_at(
         .iter()
         .filter_map(|(placement, data)| solid_ground_y(placement, data, at.x, at.y))
         .reduce(f32::max)
+}
+
+/// The corners (world X, Z, in order round it) of the holed cell of any
+/// of `terrains` round world `at` (X, Z), if there's one.
+pub(crate) fn holed_cell_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<[Vec2; 4]> {
+    terrains.iter().find_map(|(placement, data)| {
+        let grid = placement.to_grid(data, at.x, at.y);
+        let (size_x, size_z) = data.size();
+        let over = grid.x >= 0.0
+            && grid.y >= 0.0
+            && grid.x < (size_x - 1) as f32
+            && grid.y < (size_z - 1) as f32;
+        let (x, z) = (grid.x.floor(), grid.y.floor());
+        (over && data.is_hole(x as usize, z as usize)).then(|| {
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .map(|(a, b)| placement.to_world_xz(data, Vec2::new(x + a, z + b)))
+        })
+    })
+}
+
+/// The highest of `terrains`' cell corners round world `at` (X, Z), if
+/// it's over any: a reading Apply can't change by lowering the ground to
+/// it or above, as it can a reading between the corners.
+pub(crate) fn cell_top_at(
+    terrains: &[(Placement, std::sync::Arc<TerrainData>)],
+    at: Vec2,
+) -> Option<f32> {
+    terrains
+        .iter()
+        .filter_map(|(placement, data)| cell_top_y(placement, data, at.x, at.y))
+        .reduce(f32::max)
+}
+
+/// The highest corner of `data`'s cell (placed by `placement`) round
+/// world (`x`, `z`), if it's over the terrain, holes or not.
+pub(crate) fn cell_top_y(placement: &Placement, data: &TerrainData, x: f32, z: f32) -> Option<f32> {
+    let grid = placement.to_grid(data, x, z);
+    let (size_x, size_z) = data.size();
+    if grid.x < 0.0 || grid.y < 0.0 || grid.x > (size_x - 1) as f32 || grid.y > (size_z - 1) as f32
+    {
+        return None;
+    }
+    let (cx, cz) = (
+        (grid.x.floor() as usize).min(size_x - 2),
+        (grid.y.floor() as usize).min(size_z - 2),
+    );
+    let highest = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .map(|&(dx, dz)| data.heights()[(cz + dz) * size_x + cx + dx])
+        .fold(f32::NEG_INFINITY, f32::max);
+    Some(placement.world_y(highest))
 }
 
 /// The ground's height on `data` (placed by `placement`) at world (`x`,
@@ -1291,6 +1452,9 @@ pub fn apply_line_held(
         .map(|p| solid_ground_y(placement, data, p.x, p.z))
         .collect();
     let shapes = crate::elevation::shapes(&line, held, &under);
+    // Box culverts through the fill: their aprons' ground lowered and
+    // their mouths holed, read before anything here changes.
+    let culverts = crate::structures::culverts_of(data, placement, path, &line, held);
     // Sloped sides reach as far out as the most the road stands off the
     // ground.
     let skirts = line
@@ -1321,10 +1485,17 @@ pub fn apply_line_held(
     } else {
         reach
     };
+    // Out to each culvert's aprons, which can lie past the slopes' reach
+    // once an earlier Apply has filled under the road.
+    let reach = culverts
+        .iter()
+        .map(|c| c.reach() as f32)
+        .fold(reach, f32::max);
     let Some(rect) = rect_around(data, placement, &line, reach) else {
         return applied;
     };
     let (size_x, _) = data.size();
+    let step = f64::from(placement.cell_size(data).max_element());
     let paint = |layer| Operation::Paint {
         layer,
         mode: PaintMode::Blend,
@@ -1365,7 +1536,11 @@ pub fn apply_line_held(
             // Behind a retaining wall, ground higher than the road stays.
             let walled = wall_behind(path, &line, segment, at, away)
                 .is_some_and(|_| placement.world_y(height) > y);
-            if walled {
+            if let Some(low) = crate::structures::lower_culverts(&culverts, at.x, at.y, step) {
+                if path.flatten {
+                    height = height.min(placement.height_of(low));
+                }
+            } else if walled {
                 // Left for the wall to hold back.
             } else if shape == Shape::Skirted {
                 if path.flatten {
@@ -1428,6 +1603,15 @@ pub fn apply_line_held(
                 let target = y + offset;
                 height += (placement.height_of(target) - height) * amount;
             }
+            // Beside a culvert's wing walls the ground is graded down to
+            // their sloping tops (but not again by a rounding's worth, so
+            // the next Apply changes nothing).
+            if path.flatten
+                && let Some(cap) = crate::structures::cap_culverts(&culverts, at.x, at.y)
+                && placement.world_y(height) > cap + 0.001
+            {
+                height = placement.height_of(cap);
+            }
             let mut weights = was.1;
             if paints {
                 let (road_amount, verge_amount) = path.paint_amounts(away, at, verge.is_some());
@@ -1441,6 +1625,14 @@ pub fn apply_line_held(
                 {
                     weights = paint_sample(weights, operation, road_amount);
                 }
+            }
+            // Round a culvert's walls (over the road's paint), the layer its
+            // soil is drawn in.
+            if path.flatten
+                && let Some(soil) = path.soil_layer
+                && crate::structures::culvert_soil_at(&culverts, at.x, at.y)
+            {
+                weights = paint_sample(weights, &paint(soil), 1.0);
             }
             // Without edge noise every sample within reach counts, as it
             // always did; with it, only those the ragged edge reaches.
@@ -1462,6 +1654,7 @@ pub fn apply_line_held(
     if path.flatten {
         // A tunnel's mouth is holed, so the hill doesn't close it.
         applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);
+        applied.samples += crate::structures::hole_culverts(data, placement, &culverts);
     }
     applied
 }
@@ -1616,10 +1809,22 @@ pub enum PathPreset {
     /// A worn dirt trail, sunk a little in the middle, with grass closing
     /// in at its edges.
     Trail,
+    /// A main line railway: one standard gauge track of continuous welded
+    /// rail on concrete ties in a deep bed of granite ballast.
+    Railway,
+    /// A branch line: one track on wood ties, its rails clipped down on
+    /// steel tie plates.
+    BranchLine,
+    /// A siding or a little-used spur: wood ties in a shallower, weedy
+    /// bed, its rails brown with rust.
+    Siding,
+    /// Two main line tracks side by side, 4.1 m between their middles,
+    /// in one ballast bed.
+    DoubleTrack,
 }
 
 impl PathPreset {
-    pub const ALL: [PathPreset; 11] = [
+    pub const ALL: [PathPreset; 15] = [
         PathPreset::Road,
         PathPreset::Street,
         PathPreset::Highway,
@@ -1631,6 +1836,10 @@ impl PathPreset {
         PathPreset::Boardwalk,
         PathPreset::Footpath,
         PathPreset::Trail,
+        PathPreset::Railway,
+        PathPreset::BranchLine,
+        PathPreset::Siding,
+        PathPreset::DoubleTrack,
     ];
 
     /// Its name, as the editor shows it (in English; the editor translates).
@@ -1647,6 +1856,10 @@ impl PathPreset {
             PathPreset::Boardwalk => "Boardwalk",
             PathPreset::Footpath => "Footpath",
             PathPreset::Trail => "Trail",
+            PathPreset::Railway => "Railway",
+            PathPreset::BranchLine => "Branch Line",
+            PathPreset::Siding => "Siding",
+            PathPreset::DoubleTrack => "Double Track",
         }
     }
 
@@ -1664,6 +1877,12 @@ impl PathPreset {
             | PathPreset::Alley
             | PathPreset::ConcretePath
             | PathPreset::Boardwalk => &[],
+            // Gravel spread past the ballast's toe, where it's been
+            // trodden and blown out of the bed.
+            PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack => &["Gravel"],
         }
     }
 
@@ -1675,6 +1894,10 @@ impl PathPreset {
             PathPreset::CobblestoneStreet => Surface::Cobblestone,
             PathPreset::Alley | PathPreset::ConcretePath => Surface::Concrete,
             PathPreset::Boardwalk => Surface::Planks,
+            PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack => Surface::Track,
             PathPreset::GravelRoad
             | PathPreset::DirtRoad
             | PathPreset::Footpath
@@ -1689,9 +1912,15 @@ impl PathPreset {
     }
 
     /// Whether it lays a surface (asphalt, concrete, stone or boards)
-    /// rather than being painted into the ground.
+    /// rather than being painted into the ground. A railway's track isn't
+    /// paved: it has no lanes, curbs or crossings.
     pub fn paved(self) -> bool {
-        self.surface() != Surface::None
+        !matches!(self.surface(), Surface::None | Surface::Track)
+    }
+
+    /// Whether it's a railway (it lays track).
+    pub fn rail(self) -> bool {
+        self.surface() == Surface::Track
     }
 
     /// Every TerrainPath setting it sets, so switching from one preset to
@@ -1716,6 +1945,11 @@ impl PathPreset {
             PathPreset::Boardwalk => (7.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
+            // The ballast bed's foot each side (rail::bed), and gravel
+            // past it.
+            PathPreset::Railway | PathPreset::BranchLine => (14.0, 3.0, "", "Gravel", 0.4, 8.0),
+            PathPreset::Siding => (12.0, 2.5, "", "Gravel", 0.6, 6.0),
+            PathPreset::DoubleTrack => (26.0, 3.0, "", "Gravel", 0.4, 8.0),
         };
         let paved = match self.surface() {
             Surface::None => "None",
@@ -1723,6 +1957,7 @@ impl PathPreset {
             Surface::Concrete => "Concrete",
             Surface::Cobblestone => "Cobblestone",
             Surface::Planks => "Planks",
+            Surface::Track => "Track",
         };
         // Centre line, edge lines, curbs, sidewalk, dip.
         let (center, edges, curbs, sidewalk, dip) = match self {
@@ -1737,6 +1972,10 @@ impl PathPreset {
             PathPreset::ConcretePath | PathPreset::Boardwalk => ("None", false, false, 0.0, 0.0),
             PathPreset::Footpath => ("None", false, false, 0.0, 0.05),
             PathPreset::Trail => ("None", false, false, 0.0, 0.25),
+            PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack => ("None", false, false, 0.0, 0.0),
         };
         // Clear margin and falloff: plants close in on a trail.
         let (margin, clear_falloff) = match self {
@@ -1749,12 +1988,26 @@ impl PathPreset {
             | PathPreset::Boardwalk
             | PathPreset::Footpath => (0.3, 2.0),
             PathPreset::Trail => (0.0, 3.0),
+            // Lineside is kept clear of trees and brush; a siding less so.
+            PathPreset::Railway | PathPreset::BranchLine | PathPreset::DoubleTrack => (2.0, 5.0),
+            PathPreset::Siding => (0.5, 3.0),
         };
         let lanes = if self == PathPreset::Highway {
             2.0
         } else {
             1.0
         };
+        // A railway's tracks, its ties and how rusty its rails are.
+        let tracks = if self == PathPreset::DoubleTrack {
+            2.0
+        } else {
+            1.0
+        };
+        let ties = match self {
+            PathPreset::BranchLine | PathPreset::Siding => crate::rail::Ties::Wood,
+            _ => crate::rail::Ties::Concrete,
+        };
+        let rust = if self == PathPreset::Siding { 0.8 } else { 0.0 };
         vec![
             ("Width", Value::Number(width)),
             ("Falloff", Value::Number(falloff)),
@@ -1781,6 +2034,10 @@ impl PathPreset {
             ("Dip", Value::Number(dip)),
             ("FollowGround", Value::Bool(true)),
             ("MedianBarrier", Value::Bool(self == PathPreset::Highway)),
+            ("Tracks", Value::Number(tracks)),
+            ("TrackSpacing", Value::Number(crate::rail::TRACK_SPACING)),
+            ("Ties", enum_value("TerrainPathTies", ties.name())),
+            ("RailRust", Value::Number(rust)),
         ]
     }
 

@@ -11,7 +11,7 @@
 //! terrain, on every tab.
 //!
 //! With a brush picked, the viewport's left button sculpts or paints (see
-//! `viewport.rs`), Shift does the opposite (lowers, erases), and Ctrl+click
+//! `viewport.rs`), Shift does the opposite (lowers, erases), and Alt+click
 //! samples (Flatten's height, Paint's layer). `[` and `]` change the size.
 //! Escape puts the brush down.
 //!
@@ -20,7 +20,9 @@
 //! undo steps. Generating and eroding run on another thread; their result
 //! is previewed in the viewport (without touching the world) until Apply.
 
+mod grade;
 mod presets;
+mod river;
 mod tabs;
 
 pub(crate) mod biomes;
@@ -56,11 +58,13 @@ use crate::widgets::{self, Role};
 
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
+pub use grade::{GradeShape, GradeTool, side_text};
 pub use grass::GrassPreset;
 #[cfg(test)]
 pub use presets::DUNE_WIND;
 pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
+pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;
 pub use world_presets::built_in_world_presets;
@@ -295,6 +299,10 @@ pub struct TerrainStudio {
     /// Flatten's height (world Y), used when not taken from the stroke.
     pub flatten_height: f32,
     pub flatten_from_stroke: bool,
+    /// The Grade tool's settings and its first click.
+    pub grade: GradeTool,
+    /// The River tool's settings and the points clicked so far.
+    pub river: RiverTool,
     pub noise_amplitude: f32,
     pub noise_scale: f32,
     pub noise_seed: u64,
@@ -371,6 +379,8 @@ impl Default for TerrainStudio {
             flatten_mode: FlattenMode::Both,
             flatten_height: 0.0,
             flatten_from_stroke: true,
+            grade: GradeTool::default(),
+            river: RiverTool::default(),
             noise_amplitude: 4.0,
             noise_scale: 12.0,
             noise_seed: 1,
@@ -593,6 +603,8 @@ impl TerrainStudio {
             TerrainTool::Raise => self.brush_settings(ui, None),
             TerrainTool::Smooth => self.brush_settings(ui, None),
             TerrainTool::Flatten => self.flatten_settings(ui),
+            TerrainTool::Grade => self.grade_settings(ui),
+            TerrainTool::River => self.river_settings(ui, cx.world, terrain),
             TerrainTool::Sculpt => self.sculpt_settings(ui),
             TerrainTool::Stamp => self.stamp_settings(ui, actions),
             TerrainTool::Noise => self.noise_settings(ui),

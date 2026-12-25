@@ -212,6 +212,13 @@ at every road that comes into it.
 - A road coming into a roundabout (its stop line's `roundabout`) gets a
   YIELD sign whatever it asks for, and never signals; the ring gets
   nothing.
+- An **Intersection** set on the junction (click it in the Scene view:
+  its **Signs or signals** choice) wins over the two roads': None, Yield,
+  Stop, AllWayStop or Signals there, and with a **Main road** set, that
+  road gets no signs (unless every way stops) and the others do.
+- Where Yield controls the junction, the ways in paint a dashed yield
+  line (two rows of dashes, as coming into a roundabout) where their stop
+  line would be, so the paint agrees with the YIELD sign.
 - They're the road's results, made again with it and never saved; each is
   a generator of its own, made the frame after. Right-hand traffic.
   Tests: `junction_control_tests.rs`.

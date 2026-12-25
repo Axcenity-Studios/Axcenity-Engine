@@ -89,100 +89,110 @@ impl EditorApp {
         self.section
     }
 
-    /// The Section panel at the bottom left of the viewport, while a
-    /// section is on: how it cuts, and where.
+    /// The Section menu, at the bottom left of the viewport while a
+    /// section is on, unless it's docked as a tab ([`Pane::Section`]); the
+    /// shared tool menu (`app/tool_panel.rs`).
     pub(super) fn section_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
+        if self.section.is_none() {
+            return;
+        }
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::Section,
+            width: 360.0,
+            start: super::tool_panel::Start::BottomLeft,
+        };
+        self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |_, ui| section_heading(ui),
+            |app, ui| app.section_rows(ui),
+        );
+    }
+
+    /// The Section tab: the menu, docked.
+    pub(super) fn section_pane(&mut self, ui: &mut egui::Ui) {
+        if self.section.is_none() {
+            Self::tool_menu_waiting(
+                ui,
+                tr("Click Section under Model > Measure to cut the view open here."),
+            );
+            return;
+        }
+        section_heading(ui);
+        ui.separator();
+        self.section_rows(ui);
+    }
+
+    /// The section's rows: how it cuts, and where; and what they ask for
+    /// done.
+    fn section_rows(&mut self, ui: &mut egui::Ui) {
         let Some(mut cut) = self.section else {
             return;
         };
-        let palette = theme::palette(ctx);
+        let palette = theme::palette(ui.ctx());
         let has_selection = !self.selection.is_empty();
         let mut ask = None;
-        egui::Area::new(egui::Id::new("section panel"))
-            .pivot(egui::Align2::LEFT_BOTTOM)
-            .fixed_pos(viewport.left_bottom() + egui::vec2(12.0, -12.0))
-            .constrain_to(viewport)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_max_width(360.0);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(theme::with_icon(
-                                    icons::SCISSORS,
-                                    tr("Section"),
-                                ))
-                                .strong(),
-                            );
-                            let height = matches!(cut, SectionCut::Below(_));
-                            if ui
-                                .selectable_label(height, tr("Height"))
-                                .tip(tr("Cut away everything above a height, like a plan."))
-                                .clicked()
-                                && !height
-                            {
-                                ask = Some(PanelAsk::Height);
-                            }
-                            if ui
-                                .selectable_label(!height, tr("Box"))
-                                .tip(tr("Keep only what's inside a box."))
-                                .clicked()
-                                && height
-                            {
-                                ask = Some(PanelAsk::Box);
-                            }
-                            let off =
-                                widgets::button(Role::Ghost, Some(icons::X), tr("Off"), &palette);
-                            if ui.add(off).tip(tr("Show everything again.")).clicked() {
-                                ask = Some(PanelAsk::Off);
-                            }
-                        });
-                        match &mut cut {
-                            SectionCut::Below(height) => {
-                                ui.horizontal(|ui| {
-                                    ui.label(tr("Cut at"));
-                                    length_box(
-                                        ui,
-                                        height,
-                                        tr("The height everything above is cut away at. \
-                                             Drag, or type a length such as 1.2m or 4ft."),
-                                    );
-                                });
-                            }
-                            SectionCut::Inside { min, max } => {
-                                for (label, corner) in [(tr("From"), min), (tr("To"), max)] {
-                                    ui.horizontal(|ui| {
-                                        ui.label(label);
-                                        for (axis, value) in
-                                            ["X", "Y", "Z"].into_iter().zip(corner.as_mut())
-                                        {
-                                            ui.label(
-                                                egui::RichText::new(axis)
-                                                    .color(palette.text_secondary),
-                                            );
-                                            length_box(ui, value, tr("A corner of the box."));
-                                        }
-                                    });
-                                }
-                            }
-                        }
-                        let fit = widgets::button(
-                            Role::Secondary,
-                            Some(icons::CUBE_TRANSPARENT),
-                            tr("Box Around Selection"),
-                            &palette,
-                        );
-                        if ui
-                            .add_enabled(has_selection, fit)
-                            .tip(tr("Keep only what's around the selected objects."))
-                            .clicked()
-                        {
-                            ask = Some(PanelAsk::FitSelection);
+        ui.horizontal(|ui| {
+            let height = matches!(cut, SectionCut::Below(_));
+            if ui
+                .selectable_label(height, tr("Height"))
+                .tip(tr("Cut away everything above a height, like a plan."))
+                .clicked()
+                && !height
+            {
+                ask = Some(PanelAsk::Height);
+            }
+            if ui
+                .selectable_label(!height, tr("Box"))
+                .tip(tr("Keep only what's inside a box."))
+                .clicked()
+                && height
+            {
+                ask = Some(PanelAsk::Box);
+            }
+            let off = widgets::button(Role::Ghost, Some(icons::X), tr("Off"), &palette);
+            if ui.add(off).tip(tr("Show everything again.")).clicked() {
+                ask = Some(PanelAsk::Off);
+            }
+        });
+        match &mut cut {
+            SectionCut::Below(height) => {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Cut at"));
+                    length_box(
+                        ui,
+                        height,
+                        tr("The height everything above is cut away at. \
+                             Drag, or type a length such as 1.2m or 4ft."),
+                    );
+                });
+            }
+            SectionCut::Inside { min, max } => {
+                for (label, corner) in [(tr("From"), min), (tr("To"), max)] {
+                    ui.horizontal(|ui| {
+                        ui.label(label);
+                        for (axis, value) in ["X", "Y", "Z"].into_iter().zip(corner.as_mut()) {
+                            ui.label(egui::RichText::new(axis).color(palette.text_secondary));
+                            length_box(ui, value, tr("A corner of the box."));
                         }
                     });
-            });
+                }
+            }
+        }
+        let fit = widgets::button(
+            Role::Secondary,
+            Some(icons::CUBE_TRANSPARENT),
+            tr("Box Around Selection"),
+            &palette,
+        );
+        if ui
+            .add_enabled(has_selection, fit)
+            .tip(tr("Keep only what's around the selected objects."))
+            .clicked()
+        {
+            ask = Some(PanelAsk::FitSelection);
+        }
         let bounds = || super::assets::bounds(&self.world, &self.selection_roots());
         self.section = match ask {
             None => Some(cut),
@@ -209,6 +219,11 @@ impl EditorApp {
             Some(PanelAsk::FitSelection) => bounds().map(box_around).or(Some(cut)),
         };
     }
+}
+
+/// The Section menu's name.
+fn section_heading(ui: &mut egui::Ui) {
+    super::tool_panel::heading(ui, icons::SCISSORS, tr("Section"));
 }
 
 #[cfg(test)]

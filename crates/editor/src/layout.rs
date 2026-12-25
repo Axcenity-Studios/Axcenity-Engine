@@ -94,8 +94,19 @@ pub enum Pane {
     Tags,
     /// The Floor Plan panel's tools as a tab (`app/floor_plans.rs`), in
     /// place of the panel over the Scene view. Starts closed; that
-    /// panel's Dock button opens it.
+    /// panel's Dock button opens it. A tool menu ([`Pane::TOOL_MENUS`]).
     FloorPlan,
+    /// The building tools' settings (Move, Resize, Rotate, Transform, Edit
+    /// Pivot, Paint, Material, Angular) as a tab, in place of their menu
+    /// over the Scene view. A tool menu ([`Pane::TOOL_MENUS`]).
+    ToolOptions,
+    /// The Sketch menu as a tab (`app/sketches.rs`). A tool menu.
+    Sketch,
+    /// Physics Drop's Apply and Discard as a tab
+    /// (`app/physics_drop.rs`). A tool menu.
+    PhysicsDrop,
+    /// The Section's settings as a tab (`app/sections.rs`). A tool menu.
+    Section,
     /// The Roads panel (`app/road_panel.rs`): the kinds of road to draw,
     /// as pictures, and the next road's options. Starts closed; the Draw
     /// Road tool opens it.
@@ -200,10 +211,14 @@ impl Pane {
                 Pane::Levels,
                 Pane::Layers,
                 Pane::Tags,
-                Pane::FloorPlan,
                 Pane::Roads,
                 Pane::Quantities,
             ],
+        },
+        PaneGroup {
+            label: "Tool Menus",
+            icon: icons::WRENCH,
+            panes: Pane::TOOL_MENUS,
         },
         PaneGroup {
             label: "Modeling & Assets",
@@ -278,6 +293,10 @@ impl Pane {
         Pane::Material,
         Pane::Tags,
         Pane::FloorPlan,
+        Pane::ToolOptions,
+        Pane::Sketch,
+        Pane::PhysicsDrop,
+        Pane::Section,
         Pane::Roads,
         Pane::Quantities,
         Pane::Layers,
@@ -296,6 +315,21 @@ impl Pane {
         Pane::TeamCreate,
         Pane::TeamBoard,
     ];
+
+    /// The menus drawn over the Scene view while their tool is in use
+    /// (`app/tool_panel.rs`): each one floats there or is docked as its tab.
+    pub const TOOL_MENUS: &[Pane] = &[
+        Pane::ToolOptions,
+        Pane::Sketch,
+        Pane::FloorPlan,
+        Pane::PhysicsDrop,
+        Pane::Section,
+    ];
+
+    /// One of [`Self::TOOL_MENUS`].
+    pub fn is_tool_menu(self) -> bool {
+        Self::TOOL_MENUS.contains(&self)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -321,6 +355,10 @@ impl Pane {
             Pane::Material => tr("Material"),
             Pane::Tags => tr("Tags"),
             Pane::FloorPlan => tr("Floor Plan"),
+            Pane::ToolOptions => tr("Tool Options"),
+            Pane::Sketch => tr("Sketch"),
+            Pane::PhysicsDrop => tr("Physics Drop"),
+            Pane::Section => tr("Section"),
             Pane::Roads => tr("Roads"),
             Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
@@ -368,6 +406,10 @@ impl Pane {
             Pane::Material => icons::SPHERE,
             Pane::Tags => icons::TAG,
             Pane::FloorPlan => icons::BLUEPRINT,
+            Pane::ToolOptions => icons::WRENCH,
+            Pane::Sketch => icons::PENCIL_RULER,
+            Pane::PhysicsDrop => icons::ARROW_LINE_DOWN,
+            Pane::Section => icons::SCISSORS,
             Pane::Roads => icons::PATH,
             Pane::Quantities => icons::CALCULATOR,
             Pane::Layers => icons::STACK_SIMPLE,
@@ -445,6 +487,25 @@ pub struct Layout {
     /// The panes in the dock while it's borrowed, so [`Self::is_open`]
     /// still finds them as the panes in it are drawn.
     borrowed_panes: Vec<Pane>,
+    /// Where each tool menu sits over the Scene view, and which are closed
+    /// (`app/tool_panel.rs`). Saved with the layout.
+    menus: HashMap<Pane, MenuPlace>,
+}
+
+/// Where a tool menu ([`Pane::TOOL_MENUS`]) sits over the Scene view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MenuPlace {
+    /// Its top-left corner from the Scene view's, in points, once it has
+    /// been moved; until then it opens where its tool puts it.
+    #[serde(default)]
+    pub offset: Option<[f32; 2]>,
+    /// Its width, once it has been resized.
+    #[serde(default)]
+    pub width: Option<f32>,
+    /// Closed with its ×: hidden until its tool starts again or the View
+    /// menu shows it.
+    #[serde(default)]
+    pub closed: bool,
 }
 
 impl Default for Layout {
@@ -461,6 +522,7 @@ impl Default for Layout {
             dock_borrowed: false,
             pending_open: Vec::new(),
             borrowed_panes: Vec::new(),
+            menus: HashMap::new(),
         }
     }
 }
@@ -495,6 +557,74 @@ impl Layout {
         self.dock.find_tab(&pane).is_some()
             || (self.dock_borrowed && self.borrowed_panes.contains(&pane))
             || self.windows.iter().any(|window| window.holds(pane))
+    }
+
+    /// Where the tool menu `pane` sits over the Scene view.
+    pub fn menu_place(&self, pane: Pane) -> MenuPlace {
+        self.menus.get(&pane).copied().unwrap_or_default()
+    }
+
+    pub fn menu_place_mut(&mut self, pane: Pane) -> &mut MenuPlace {
+        self.menus.entry(pane).or_default()
+    }
+
+    /// Whether the tool menu `pane` is shown while its tool is in use:
+    /// docked as its tab, or over the Scene view and not closed.
+    pub fn menu_shown(&self, pane: Pane) -> bool {
+        self.is_open(pane) || !self.menu_place(pane).closed
+    }
+
+    /// The View menu's switch for a tool menu: hides it (closing its tab
+    /// if it's docked), or shows it again where it was last put.
+    pub fn toggle_menu(&mut self, pane: Pane) {
+        if self.menu_shown(pane) {
+            if self.is_open(pane) {
+                self.toggle(pane);
+            }
+            self.menu_place_mut(pane).closed = true;
+        } else {
+            self.menu_place_mut(pane).closed = false;
+        }
+    }
+
+    /// Docks `pane` as a tab in the main window's panel under `at` (a
+    /// screen point), unless that's a document's place (the Scene view's,
+    /// a script's): then no panel is there, and it returns false.
+    pub fn dock_at(&mut self, pane: Pane, at: egui::Pos2) -> bool {
+        let Some(node) = self.panel_at(at) else {
+            return false;
+        };
+        if self.is_open(pane) {
+            self.toggle(pane);
+        }
+        let tree = self.dock.main_surface_mut();
+        tree.set_focused_node(node);
+        tree.push_to_focused_leaf(pane);
+        true
+    }
+
+    /// The main window's panel (not the documents' place) under `at`.
+    pub fn panel_at(&self, at: egui::Pos2) -> Option<NodeIndex> {
+        self.dock
+            .iter_leaves()
+            .filter(|(path, _)| path.surface == egui_dock::SurfaceIndex::main())
+            .find(|(_, leaf)| {
+                leaf.rect.contains(at)
+                    && !leaf
+                        .tabs
+                        .iter()
+                        .any(|pane| pane.is_document() || *pane == Pane::Welcome)
+            })
+            .map(|(path, _)| path.node)
+    }
+
+    /// The rectangle of the panel [`Self::panel_at`] finds.
+    pub fn panel_rect_at(&self, at: egui::Pos2) -> Option<egui::Rect> {
+        let node = self.panel_at(at)?;
+        self.dock
+            .iter_leaves()
+            .find(|(path, _)| path.surface == egui_dock::SurfaceIndex::main() && path.node == node)
+            .map(|(_, leaf)| leaf.rect)
     }
 
     /// Opens `pane` if it's closed, or closes it if it's open. The Scene
@@ -603,6 +733,10 @@ impl Layout {
             | Pane::Scatter
             | Pane::Tags
             | Pane::FloorPlan
+            | Pane::ToolOptions
+            | Pane::Sketch
+            | Pane::PhysicsDrop
+            | Pane::Section
             | Pane::Roads
             | Pane::Quantities
             | Pane::Layers
@@ -648,6 +782,10 @@ impl Layout {
                 | Pane::Scatter
                 | Pane::Tags
                 | Pane::FloorPlan
+                | Pane::ToolOptions
+                | Pane::Sketch
+                | Pane::PhysicsDrop
+                | Pane::Section
                 | Pane::Roads
                 | Pane::Quantities
                 | Pane::Layers
@@ -853,6 +991,11 @@ impl Layout {
                 .filter(|(pane, _)| keep(pane))
                 .map(|(pane, home)| (*pane, home.clone()))
                 .collect(),
+            menus: self
+                .menus
+                .iter()
+                .map(|(pane, place)| (*pane, *place))
+                .collect(),
         })
         .unwrap_or_default()
     }
@@ -877,6 +1020,7 @@ impl Layout {
                         dock,
                         windows: Vec::new(),
                         homes: Vec::new(),
+                        menus: Vec::new(),
                     })
                 }
             })
@@ -909,6 +1053,7 @@ impl Layout {
                 layout.restore_window(window);
             }
             layout.homes = saved.homes.into_iter().collect();
+            layout.menus = saved.menus.into_iter().collect();
         }
         layout
     }
@@ -922,6 +1067,9 @@ struct SavedLayout {
     /// A list, as a JSON object's keys could only be strings.
     #[serde(default)]
     homes: Vec<(Pane, Home)>,
+    /// Where the tool menus sit over the Scene view.
+    #[serde(default)]
+    menus: Vec<(Pane, MenuPlace)>,
 }
 
 /// Replaces null rectangle corners (`"x": null`, `"y": null`) in `json`
@@ -1106,6 +1254,10 @@ mod tests {
                     | Pane::Material
                     | Pane::Tags
                     | Pane::FloorPlan
+                    | Pane::ToolOptions
+                    | Pane::Sketch
+                    | Pane::PhysicsDrop
+                    | Pane::Section
                     | Pane::Roads
                     | Pane::Quantities
                     | Pane::Layers

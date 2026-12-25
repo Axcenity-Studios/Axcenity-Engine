@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "A small round catchlight in Character Studio's eyes"
+details = "Under Character Studio's Studio and Neutral lighting, the front softbox no longer shows in the eyes as a big white square over the iris. A small round catchlight sits near the top of the iris instead, and the light on the face is unchanged. Lights can now keep their highlight off mirror-like surfaces, or show only a highlight there."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

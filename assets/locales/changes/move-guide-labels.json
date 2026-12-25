@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Edge to edge": "Kante an Kante",
+    "Middle": "Mitte"
+  },
+  "es": {
+    "Edge to edge": "Borde con borde",
+    "Middle": "Centro"
+  },
+  "fr": {
+    "Edge to edge": "Bord à bord",
+    "Middle": "Milieu"
+  },
+  "it": {
+    "Edge to edge": "Bordo a bordo",
+    "Middle": "Centro"
+  },
+  "ja": {
+    "Edge to edge": "辺と辺",
+    "Middle": "中央"
+  },
+  "ko": {
+    "Edge to edge": "모서리 맞춤",
+    "Middle": "가운데"
+  },
+  "pl": {
+    "Edge to edge": "Krawędź do krawędzi",
+    "Middle": "Środek"
+  },
+  "pt-BR": {
+    "Edge to edge": "Borda com borda",
+    "Middle": "Meio"
+  },
+  "ru": {
+    "Edge to edge": "Край к краю",
+    "Middle": "Середина"
+  },
+  "tr": {
+    "Edge to edge": "Kenar kenara",
+    "Middle": "Orta"
+  },
+  "zh-Hans": {
+    "Edge to edge": "边对边",
+    "Middle": "中点"
+  }
+}

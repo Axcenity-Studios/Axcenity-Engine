@@ -258,7 +258,7 @@ pub(super) fn frame_uniform(
         weather_prints: [0.0; 4],
         weather_far: [0.0; 4],
         // And while screen-space GI is gathered.
-        screen_gi: [0.0; 4],
+        screen_gi: [0.0, canopy_bounce_strength(), 0.0, 0.0],
         climate: climate_uniform(&list.weather, &list.season),
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
@@ -581,7 +581,12 @@ pub(super) fn plan_lights(
             && let Some(map) = spot_map
             && let Some((shadow, texel)) = spot_shadow(light, map.size)
         {
-            raw.shadow = [planned.spot_shadows.len() as f32, texel, raw.shadow[2], 0.0];
+            raw.shadow = [
+                planned.spot_shadows.len() as f32,
+                texel,
+                raw.shadow[2],
+                raw.shadow[3],
+            ];
             planned.spot_shadows.push(shadow);
         } else if planned.point_shadows.len() < point_lights
             && let Some(map) = point_map
@@ -591,7 +596,7 @@ pub(super) fn plan_lights(
                 planned.point_shadows.len() as f32,
                 texel,
                 raw.shadow[2],
-                0.0,
+                raw.shadow[3],
             ];
             planned.point_shadows.push(shadow);
         }
@@ -686,10 +691,18 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         }
         (Some(cone), _) => {
             let half = (cone.angle_degrees.clamp(1.0, 179.0) * 0.5).to_radians();
+            // The inner edge, where the fade starts; a hair inside the outer
+            // one at least, so the smoothstep between them stays defined.
+            let softness = if cone.softness.is_finite() {
+                cone.softness.clamp(0.0, 1.0)
+            } else {
+                0.2
+            };
+            let inner = (half * (1.0 - softness)).min(half - 1e-4).max(0.0);
             (
                 half.cos(),
                 cone.direction.normalize_or(Vec3::NEG_Y),
-                (half * 0.8).cos(),
+                inner.cos(),
             )
         }
     };
@@ -697,7 +710,7 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         position_range: light.position.extend(light.range).to_array(),
         radiance_cone: radiance.extend(cone_edge).to_array(),
         direction_inner: direction.extend(cone_inner).to_array(),
-        shadow: [-1.0, 0.0, 0.0, 0.0],
+        shadow: [-1.0, 0.0, 0.0, light.highlights.code()],
         rect,
     }
 }
@@ -3032,6 +3045,8 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         // (shader.wgsl's `wire_spread`), standard shading only, then how
         // retroreflective it is (lighting.wgsl's `retroreflection`).
         levels: [0.0, wire_radius(&item.material, standard), retro, 0.0],
+        // (Set by the scene's material loop: `cut_out_levels.rs`.)
+        coverage: [[1.0; 4]; 3],
     };
     MaterialKey {
         textures,
@@ -3065,6 +3080,29 @@ pub(super) fn is_wire(material: &Material) -> bool {
         && material.terrain.is_none()
 }
 
+/// How strong the sun's light bounced in under plants' crowns is
+/// (lighting.wgsl's `canopy_bounce`): [`CANOPY_BOUNCE`], or
+/// `AXCENITY_CANOPY_BOUNCE=<strength>` to tune it, and 0 (as before it
+/// was added) with `AXCENITY_NO_CANOPY_BOUNCE=1`, to compare in one build.
+pub(super) fn canopy_bounce_strength() -> f32 {
+    static STRENGTH: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *STRENGTH.get_or_init(|| {
+        if std::env::var_os("AXCENITY_NO_CANOPY_BOUNCE").is_some() {
+            return 0.0;
+        }
+        std::env::var("AXCENITY_CANOPY_BOUNCE")
+            .ok()
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .unwrap_or(CANOPY_BOUNCE)
+    })
+}
+
+/// [`canopy_bounce_strength`] unless set: as much of the bounce as a
+/// forest floor's shade takes (tuned on the Taiga sample's pines at High,
+/// ray traced GI off, for a gentle lift).
+const CANOPY_BOUNCE: f32 = 1.0;
+
 /// The [`MapsUniform`] a key was made from. The default key's is the plain
 /// material's: no maps.
 pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
@@ -3087,6 +3125,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             aging: [0.0; 4],
             aging_place: [0.0; 4],
             levels: [0.0; 4],
+            coverage: [[1.0; 4]; 3],
         };
     }
     bytemuck::cast(key.maps)

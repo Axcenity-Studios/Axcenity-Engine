@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use axcenity_mesh_edit::profile::Body;
 use glam::{Vec2, Vec3};
 
-use super::{Piece, cut, face};
+use super::{Piece, cut, solid};
 use crate::building::TILE_SIZE;
 
 /// Whose units: which traced set.
@@ -29,6 +29,20 @@ pub enum Units {
     /// Board-formed concrete's form panels: four 1.4 m (4 unit) squares
     /// to a copy, the joints `bake.py` `concrete_marks` presses in between.
     Concrete,
+    /// Cut stone's blocks (ambientCG Bricks038).
+    Ashlar,
+    /// Ledgestone's split stones, as `bake.py` `ledgestone` draws them.
+    Ledgestone,
+    /// Concrete block's blocks, as `bake.py` `concrete_block` draws them.
+    ConcreteBlock,
+    /// Painted brick's bricks, as `bake.py` `painted_brick` draws them.
+    PaintedBrick,
+    /// Half-timber's posts, rails and braces, as `bake.py` `half_timber`
+    /// draws them.
+    HalfTimber,
+    /// Fish-scale shingles' exposed round butts, as `bake.py`
+    /// `fish_scale_shingles` draws them.
+    FishScale,
 }
 
 impl Units {
@@ -37,7 +51,43 @@ impl Units {
         static BRICK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         static FIELDSTONE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         static CONCRETE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static ASHLAR: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static LEDGESTONE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static CONCRETE_BLOCK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static PAINTED_BRICK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static HALF_TIMBER: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static FISH_SCALE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         match self {
+            Units::HalfTimber => HALF_TIMBER.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/half_timber_units.json"
+                ))
+            }),
+            Units::FishScale => FISH_SCALE.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/fish_scale_shingles_units.json"
+                ))
+            }),
+            Units::Ashlar => ASHLAR.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/ashlar_units.json"
+                ))
+            }),
+            Units::Ledgestone => LEDGESTONE.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/ledgestone_units.json"
+                ))
+            }),
+            Units::ConcreteBlock => CONCRETE_BLOCK.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/concrete_block_units.json"
+                ))
+            }),
+            Units::PaintedBrick => PAINTED_BRICK.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/painted_brick_units.json"
+                ))
+            }),
             Units::Brick => BRICK.get_or_init(|| {
                 traced(include_str!(
                     "../../../../../../assets/finishes/brick_units.json"
@@ -143,27 +193,63 @@ pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f
     }
 }
 
-/// The convex `polygon` with each side moved `by` in: `None` where that
-/// leaves too little of it (a sliver, or turned inside out).
+/// The convex `polygon` with each side moved `by` in, one corner for each
+/// of its own: `None` where that leaves too little of it (a sliver, or
+/// turned inside out). A side too short to stay (shorter than the bevel
+/// at its corners eats) closes up to a point, its two corners there both,
+/// so the front never folds over itself: folded, part of a stone's front
+/// faced into the wall and drew black (2026-12-25).
 fn inset(polygon: &[Vec2], by: f32) -> Option<Vec<Vec2>> {
     let n = polygon.len();
-    let side = |i: usize| {
+    // Each side's line moved in, and its way.
+    let line = |i: usize| {
         let (a, b) = (polygon[i], polygon[(i + 1) % n]);
-        let inward = (b - a).perp().normalize_or_zero();
-        (a + inward * by, b - a)
+        let d = (b - a).normalize_or_zero();
+        (a + d.perp() * by, d)
     };
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let (p, d) = side((i + n - 1) % n);
-        let (q, e) = side(i);
+    let meet = |i: usize, j: usize| {
+        let ((p, d), (q, e)) = (line(i), line(j));
         let cross = d.perp_dot(e);
         if cross.abs() < 1e-6 {
-            out.push(q);
-            continue;
+            q
+        } else {
+            p + d * ((q - p).perp_dot(e) / cross)
         }
-        let t = (q - p).perp_dot(e) / cross;
-        out.push(p + d * t);
+    };
+    // The sides that stay: drop, one at a time, any whose moved line now
+    // runs backwards between its neighbours' (it's been eaten).
+    let mut kept: Vec<usize> = (0..n).collect();
+    loop {
+        if kept.len() < 3 {
+            return None;
+        }
+        let m = kept.len();
+        let eaten = (0..m).find(|&k| {
+            let (before, side, after) = (kept[(k + m - 1) % m], kept[k], kept[(k + 1) % m]);
+            let (from, to) = (meet(before, side), meet(side, after));
+            (to - from).dot(line(side).1) < 1e-6
+        });
+        match eaten {
+            Some(k) => {
+                kept.remove(k);
+            }
+            None => break,
+        }
     }
+    // Each corner starts its side: where the last kept side before it
+    // meets the first kept one from it.
+    let out: Vec<Vec2> = (0..n)
+        .map(|i| {
+            let from = kept.iter().copied().find(|&k| k >= i).unwrap_or(kept[0]);
+            let before = kept
+                .iter()
+                .copied()
+                .rev()
+                .find(|&k| k < from)
+                .unwrap_or(*kept.last().unwrap());
+            meet(before, from)
+        })
+        .collect();
     (area(&out) > area(polygon) * 0.25).then_some(out)
 }
 
@@ -174,15 +260,16 @@ fn frustum(body: &mut Body, piece: &Piece, back: &[Vec2], front: &[Vec2], out: f
     let at = |p: Vec2, t: f32| -> Vec3 { piece.at(p.x, p.y, t) };
     let near: Vec<Vec3> = back.iter().map(|&p| at(p, 0.0)).collect();
     let far: Vec<Vec3> = front.iter().map(|&p| at(p, out)).collect();
-    let middle = (near.iter().chain(&far).copied().sum::<Vec3>()) / (2 * near.len()) as f32;
     let n = near.len();
-    for i in 0..n {
-        let j = (i + 1) % n;
-        face(body, piece, &[near[i], near[j], far[j], far[i]], middle);
-    }
-    face(body, piece, &far, middle);
-    body.pieces
-        .push(near.iter().chain(&far).map(|p| p.to_array()).collect());
+    let mut faces: Vec<Vec<Vec3>> = (0..n)
+        .map(|i| {
+            let j = (i + 1) % n;
+            vec![near[i], near[j], far[j], far[i]]
+        })
+        .collect();
+    let corners = near.iter().chain(&far).copied().collect();
+    faces.push(far);
+    solid(body, piece, faces, corners);
 }
 
 #[cfg(test)]
@@ -191,7 +278,17 @@ mod tests {
 
     #[test]
     fn every_set_has_units_that_dont_overlap() {
-        for set in [Units::Brick, Units::Fieldstone, Units::Concrete] {
+        for set in [
+            Units::Brick,
+            Units::Fieldstone,
+            Units::Concrete,
+            Units::Ashlar,
+            Units::Ledgestone,
+            Units::ConcreteBlock,
+            Units::PaintedBrick,
+            Units::HalfTimber,
+            Units::FishScale,
+        ] {
             let shapes = set.shapes();
             assert!(shapes.len() >= 4, "{set:?}");
             // Each a convex outline, anticlockwise, about one copy of the
@@ -232,21 +329,97 @@ mod tests {
                 })
             })
         };
-        for (set, bytes, margin) in [
+        // Each set's map where its units show (the colour map's mortar is
+        // lighter; cut stone's and block's joints are darkest in their
+        // occlusion, the rough-AO map's green), and by how much at least.
+        let color = |bytes: &'static [u8], margin: f32| (bytes, None, margin);
+        let occlusion = |bytes: &'static [u8], margin: f32| (bytes, Some(1), -margin);
+        for (set, (bytes, channel, margin)) in [
             (
                 Units::Brick,
-                include_bytes!("../../../../../../assets/finishes/brick_color.jpg").as_slice(),
-                30.0,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/brick_color.jpg"),
+                    30.0,
+                ),
             ),
             (
                 Units::Fieldstone,
-                include_bytes!("../../../../../../assets/finishes/fieldstone_color.jpg").as_slice(),
-                8.0,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/fieldstone_color.jpg"),
+                    8.0,
+                ),
+            ),
+            (
+                Units::Ashlar,
+                occlusion(
+                    include_bytes!("../../../../../../assets/finishes/ashlar_rough_ao.jpg"),
+                    4.0,
+                ),
+            ),
+            (
+                Units::Ledgestone,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/ledgestone_color.jpg"),
+                    -8.0,
+                ),
+            ),
+            (
+                Units::ConcreteBlock,
+                occlusion(
+                    include_bytes!("../../../../../../assets/finishes/concrete_block_rough_ao.jpg"),
+                    4.0,
+                ),
+            ),
+            (
+                Units::PaintedBrick,
+                // The paint fills the joints: only their hollow shows.
+                occlusion(
+                    include_bytes!("../../../../../../assets/finishes/painted_brick_rough_ao.jpg"),
+                    4.0,
+                ),
+            ),
+            (
+                // Dark timbers on pale plaster.
+                Units::HalfTimber,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/half_timber_color.jpg"),
+                    30.0,
+                ),
+            ),
+            (
+                Units::FishScale,
+                occlusion(
+                    include_bytes!(
+                        "../../../../../../assets/finishes/fish_scale_shingles_rough_ao.jpg"
+                    ),
+                    4.0,
+                ),
             ),
         ] {
-            let map = image::load_from_memory(bytes).unwrap().to_luma8();
+            let image = image::load_from_memory(bytes).unwrap();
+            let map = match channel {
+                Some(c) => {
+                    let rgb = image.to_rgb8();
+                    image::GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| {
+                        image::Luma([rgb.get_pixel(x, y)[c]])
+                    })
+                }
+                None => image.to_luma8(),
+            };
             let (w, h) = map.dimensions();
-            let mean = |turned: bool| {
+            // Half a unit's height: moved up that far, the bed joints fall
+            // across the middle of the units.
+            let mut tall: Vec<f32> = set
+                .shapes()
+                .iter()
+                .map(|shape| {
+                    let ys = shape.iter().map(|p| p.y);
+                    ys.clone().fold(f32::MIN, f32::max) - ys.fold(f32::MAX, f32::min)
+                })
+                .collect();
+            tall.sort_by(f32::total_cmp);
+            let half = tall[tall.len() / 2] / 2.0;
+            let mean = |turned: bool, up: f32| {
                 let (mut on, mut off) = ((0.0, 0), (0.0, 0));
                 for row in 0..128 {
                     for col in 0..128 {
@@ -256,7 +429,7 @@ mod tests {
                         let p = if turned {
                             Vec2::new(y, TILE_SIZE - x)
                         } else {
-                            Vec2::new(x, y)
+                            Vec2::new(x, (y + up).rem_euclid(TILE_SIZE))
                         };
                         let pixel = map.get_pixel(
                             ((x / TILE_SIZE * w as f32) as u32).min(w - 1),
@@ -273,15 +446,23 @@ mod tests {
                 }
                 (on.0 / on.1 as f32, off.0 / off.1 as f32)
             };
-            let (unit, mortar) = mean(false);
+            // `margin` below 0: the units are the lighter.
+            let (unit, mortar) = mean(false, 0.0);
+            let straight = (mortar - unit) * margin.signum();
             assert!(
-                mortar - unit > margin,
+                straight > margin.abs(),
                 "{set:?}: units {unit}, mortar {mortar}"
             );
-            let (unit, mortar) = mean(true);
+            // Turned, they miss: no difference to speak of. Blocks in a
+            // grid still land on blocks turned, so for them moved up half a
+            // block, a quarter of the difference at most.
+            let (unit, mortar) = mean(true, 0.0);
+            let turned = (mortar - unit).abs();
+            let (unit, mortar) = mean(false, half);
+            let moved = (mortar - unit) * margin.signum();
             assert!(
-                (mortar - unit).abs() < margin,
-                "{set:?} turned: {unit}, {mortar}"
+                turned < margin.abs() || moved < 0.25 * straight,
+                "{set:?} turned: {turned}, moved: {moved} (straight {straight})"
             );
         }
     }
@@ -298,6 +479,7 @@ mod tests {
             low: 0.2,
             high: 2.2,
             out: 3.0,
+            cuts: Vec::new(),
         };
         let mut body = Body::default();
         lay(&mut body, &piece, Units::Brick, 0.03, 0.008);
@@ -337,5 +519,48 @@ mod tests {
         assert!(inner[2].distance(Vec2::new(1.9, 0.9)) < 1e-5, "{inner:?}");
         // Too far in for what's there: none.
         assert!(inset(&square, 0.45).is_none());
+    }
+
+    /// Whether `polygon` turns left at every corner (a repeated corner
+    /// counts as no turn).
+    fn convex(polygon: &[Vec2]) -> bool {
+        let n = polygon.len();
+        (0..n).all(|i| {
+            let (a, b, c) = (polygon[i], polygon[(i + 1) % n], polygon[(i + 2) % n]);
+            (b - a).perp_dot(c - b) >= -1e-5
+        })
+    }
+
+    #[test]
+    fn a_bevelled_front_never_folds_over_itself_even_past_short_sides() {
+        // A stone with a side much shorter than its bevel eats: that side
+        // closes up to a point rather than crossing over.
+        let stone = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.02, 0.01),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ];
+        let front = inset(&stone, 0.1).unwrap();
+        assert_eq!(front.len(), stone.len());
+        assert!(convex(&front), "{front:?}");
+        // Every traced unit's front, likewise, and inside its foot.
+        for (set, bevel) in [
+            (Units::Brick, 0.008),
+            (Units::Fieldstone, 0.035),
+            (Units::Concrete, 0.006),
+        ] {
+            for shape in set.shapes() {
+                let Some(front) = inset(shape, bevel) else {
+                    continue;
+                };
+                assert!(convex(&front), "{set:?} {shape:?} -> {front:?}");
+                let n = shape.len();
+                assert!(front.iter().all(|&p| {
+                    (0..n).all(|i| (shape[(i + 1) % n] - shape[i]).perp_dot(p - shape[i]) >= -1e-4)
+                }));
+            }
+        }
     }
 }

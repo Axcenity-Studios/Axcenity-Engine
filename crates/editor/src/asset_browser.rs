@@ -842,6 +842,19 @@ impl AssetBrowser {
             .get(ctx, gpu.as_ref(), &root, &entry.path, entry.kind)
     }
 
+    /// The picture of the model at `path` (the project's, an asset
+    /// library's or a global one), drawn as it looks, asked for the first
+    /// time: for pickers outside the panel. `None` until it's there.
+    pub fn model_picture(
+        &mut self,
+        ctx: &egui::Context,
+        path: &str,
+    ) -> Option<egui::TextureHandle> {
+        self.pictures.poll(ctx);
+        let entry = self.listed().find(|entry| entry.path == path)?.clone();
+        self.picture_of(ctx, &entry)
+    }
+
     /// Why a 3D asset's tile has no picture, once it was tried and
     /// couldn't be drawn (a model that doesn't load).
     fn picture_failed(&self, entry: &AssetEntry) -> Option<String> {

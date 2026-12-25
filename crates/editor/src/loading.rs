@@ -216,8 +216,10 @@ pub fn show_step(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Finishing {
     /// The Scene View's renderer, still setting up its pipelines on a
-    /// thread (shaders compiled for this graphics card and driver).
-    Preparing,
+    /// thread (shaders compiled for this graphics card and driver): how
+    /// many of the program's pipeline builds are done, of how many, while
+    /// some are left (`axcenity_render::pipeline_builds`).
+    Preparing(Option<(usize, usize)>),
     /// Meshes and textures on their way to the graphics card: how many
     /// are there, of how many.
     Uploading((usize, usize)),
@@ -247,8 +249,9 @@ pub fn show_finishing(
 /// What the screen says while the Scene View gets ready.
 fn finishing_status(step: Finishing) -> Status {
     match step {
-        Finishing::Preparing => Status {
+        Finishing::Preparing(builds) => Status {
             doing: "Setting up the Scene View's shaders".to_owned(),
+            count: builds,
             note: Some(PREPARING_NOTE.to_owned()),
             ..Status::default()
         },
@@ -290,8 +293,10 @@ fn paint_slider(ui: &egui::Ui, painter: &egui::Painter, bar: Rect) -> bool {
 /// The Scene View while its renderer is still on its way once the loading
 /// screen has gone (it waits at most `FINISHING_LIMIT`, so the rest of the
 /// editor can be used meanwhile): what the loading screen said, with its
-/// sliding bar and note, so a long first compile never looks stuck.
-pub fn paint_scene_view_wait(ui: &egui::Ui, rect: Rect) {
+/// bar and note, so a long first compile never looks stuck. With `builds`
+/// (pipeline builds done, of how many) the bar fills and says "12 of 40";
+/// without, it slides.
+pub fn paint_scene_view_wait(ui: &egui::Ui, rect: Rect, builds: Option<(usize, usize)>) {
     let palette = theme::palette(ui.ctx());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0, palette.app_bg);
@@ -314,8 +319,27 @@ pub fn paint_scene_view_wait(ui: &egui::Ui, rect: Rect) {
     y += 24.0;
     let bar = Rect::from_min_size(egui::pos2(left, y), vec2(width, 4.0));
     painter.rect_filled(bar, 2, palette.inset);
-    let moving = paint_slider(ui, &painter, bar);
-    y += 16.0;
+    let moving = match fill(builds) {
+        Some(fill) => {
+            if fill > 0.0 {
+                let filled = Rect::from_min_size(bar.min, vec2(width * fill, bar.height()));
+                painter.rect_filled(filled, 2, palette.accent);
+            }
+            if let Some((done, total)) = builds {
+                painter.text(
+                    egui::pos2(left + width, y + 8.0),
+                    Align2::RIGHT_TOP,
+                    format!("{} of {total}", (done + 1).min(total)),
+                    FontId::monospace(theme::type_scale::SMALL),
+                    palette.text_muted,
+                );
+            }
+            false
+        }
+        None => paint_slider(ui, &painter, bar),
+    };
+    // Below the count, when there is one.
+    y += if fill(builds).is_some() { 28.0 } else { 16.0 };
     let note = widgets::elided(
         ui,
         axcenity_locale::tr(PREPARING_NOTE).to_owned(),
@@ -774,10 +798,14 @@ mod tests {
 
     #[test]
     fn the_screen_after_opening_says_what_the_scene_view_waits_for() {
-        let preparing = finishing_status(Finishing::Preparing);
+        let preparing = finishing_status(Finishing::Preparing(None));
         assert_eq!(preparing.doing, "Setting up the Scene View's shaders");
         assert_eq!(preparing.count, None, "no made-up fill");
         assert!(preparing.note.is_some(), "says why it takes a while");
+        // A first start's long compile counts its pipelines: "12 of 40".
+        let counting = finishing_status(Finishing::Preparing(Some((11, 40))));
+        assert_eq!(counting.count, Some((11, 40)));
+        assert_eq!(fill(counting.count), Some(11.0 / 40.0));
         let uploading = finishing_status(Finishing::Uploading((3, 8)));
         assert_eq!(uploading.count, Some((3, 8)));
         assert_eq!(
@@ -847,6 +875,7 @@ mod tests {
                 paint_scene_view_wait(
                     ui,
                     Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 360.0)),
+                    None,
                 );
             });
             output.textures_delta.clear();

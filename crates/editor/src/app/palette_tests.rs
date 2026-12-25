@@ -170,6 +170,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
             &[
                 "Core",
                 "World & Scene",
+                "Tool Menus",
                 "Modeling & Assets",
                 "Animation & UI",
                 "Logic & Data",

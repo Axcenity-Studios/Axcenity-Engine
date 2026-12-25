@@ -94,6 +94,14 @@ fn write(folder: &Path, source: &Source) -> std::io::Result<Vec<String>> {
     }
 }
 
+/// Writes the built-in material whose file is `file` into `folder` (a
+/// project, or a preview's own folder), keeping what's there; gives the
+/// paths it covers, or `None` if `file` isn't built in.
+pub(super) fn write_built_in(folder: &Path, file: &str) -> Option<std::io::Result<Vec<String>>> {
+    let (source, _) = source(file)?;
+    Some(write(folder, &source))
+}
+
 /// Where the editor is in the edit world: its project, the
 /// [`revision_version`](axcenity_core::World::revision_version) last
 /// looked at, and the material files already there or written.
@@ -294,6 +302,42 @@ mod tests {
             app.road_options.bike_lanes = BikeLane::Buffered;
             app.road_options.bike_lane_green = true;
         });
+    }
+
+    #[test]
+    fn a_footpath_or_trail_on_a_baseplate_shows_in_the_terrains_gravel_or_earth() {
+        use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+        for (preset, file, maps) in [
+            (PathPreset::Footpath, GRAVEL_PATH_MATERIAL, "gravel"),
+            (PathPreset::Trail, DIRT_PATH_MATERIAL, "dirt"),
+        ] {
+            let folder =
+                super::super::tests::copy_of_example("part", &format!("bare-{}", preset.name()));
+            let mut app = EditorApp::new(Some(&folder));
+            // Only its Block to draw on: no terrain to paint.
+            for (terrain, _) in app.terrains() {
+                let _ = app.world.set_parent(terrain, None);
+            }
+            let points = [Vec3::new(-30.0, 1.0, 0.0), Vec3::new(30.0, 1.0, 10.0)];
+            let path = app.draw_road(preset, &points).unwrap();
+            app.generate_frame();
+            let strip = app
+                .world
+                .get(path)
+                .unwrap()
+                .children()
+                .iter()
+                .copied()
+                .find(|&id| app.world.get(id).is_some_and(|c| c.name() == "Strip"))
+                .expect("the path shows on the baseplate");
+            let variant = app.world.get(strip).unwrap().property("MaterialVariant");
+            assert_eq!(variant.and_then(axcenity_core::Value::as_str), Some(file));
+            assert!(app.assets.material(file).is_some());
+            // In the same maps a terrain's layer uses, one copy of each.
+            for map in crate::terrain_studio::ground_texture_files(maps) {
+                assert!(folder.join(&map).exists(), "{map}");
+            }
+        }
     }
 
     #[test]

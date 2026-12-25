@@ -98,6 +98,10 @@ impl TerrainStudio {
             self.tab = StudioTab::of(tool);
             self.last_tools[self.tab.index()] = Some(tool);
         }
+        if self.tool != tool {
+            self.grade.start = None;
+            self.river.points.clear();
+        }
         self.tool = tool;
     }
 

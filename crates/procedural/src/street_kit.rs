@@ -27,6 +27,7 @@ use axcenity_mesh_edit::profile::Body;
 
 pub use shapes::Place;
 
+use crate::road_props;
 use crate::roads::Piece;
 
 /// Units in `metres` metres: the kit is measured in metres, as the real
@@ -48,6 +49,10 @@ pub struct Part {
     /// sign's printed sheeting (laid along a road, a part draws in its
     /// material and colour only).
     pub finish: Option<axcenity_assets::ModelMaterial>,
+    /// A project material file it's drawn in (a road piece's
+    /// `MaterialVariant`, such as galvanized steel's maps), or empty. A
+    /// StreetFixture makes such parts a MeshPart of their own with it.
+    pub variant: String,
 }
 
 impl Part {
@@ -72,6 +77,7 @@ impl Part {
             color,
             collides: false,
             finish: None,
+            variant: String::new(),
         }
     }
 
@@ -105,7 +111,7 @@ impl Part {
             body: self.body,
             material: self.material,
             color: self.color,
-            variant: String::new(),
+            variant: self.variant,
             collides: self.collides,
             shadow: true,
             retroreflection: 0.0,
@@ -125,6 +131,7 @@ pub fn put(parts: &mut Vec<Part>, part: Part) {
             && p.name == part.name
             && p.material == part.material
             && p.color == part.color
+            && p.variant == part.variant
     }) {
         shapes::add(&mut have.body, part.body);
     } else {
@@ -144,7 +151,8 @@ pub struct Fixture {
 
 /// A SpotLight a kit piece shines, as a road's streetlights do: from `at`
 /// along `toward`, `angle` degrees wide, reaching `range` units with
-/// `lumens`, in `color`.
+/// `lumens` (`brightness` in artistic light units), in `color`; a
+/// PointLight shining all round instead with `point` (a lantern's).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitLight {
     pub at: glam::DVec3,
@@ -152,7 +160,9 @@ pub struct KitLight {
     pub angle: f64,
     pub range: f64,
     pub lumens: f64,
+    pub brightness: f64,
     pub color: Color3,
+    pub point: bool,
 }
 
 /// One row of the kit: a piece's name (the file it's written to and the
@@ -401,6 +411,30 @@ pub const KIT: &[KitPiece] = &[
         group: "Curbside",
         about: "Three newspaper boxes side by side, red, blue and yellow, as they stand at a corner",
         build: curbside::newspaper_boxes,
+    },
+    KitPiece {
+        name: "StreetLightCobraHead",
+        group: "Streetlights",
+        about: "A highway's cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a base cover and a round concrete footing, its trussed arm reaching 2.1 m over the road to a light grey lamp head; its light shines down and across",
+        build: road_props::cobra_head_streetlight,
+    },
+    KitPiece {
+        name: "StreetLightCobraHeadPlate",
+        group: "Streetlights",
+        about: "The cobra-head streetlight on its bare base plate, the anchor bolts and nuts showing",
+        build: road_props::cobra_head_streetlight_on_plate,
+    },
+    KitPiece {
+        name: "StreetLightHighMast",
+        group: "Streetlights",
+        about: "A high mast: a 16-sided galvanized mast 30 m tall with a ring of six floodlights at its head, lighting an interchange or a wide road",
+        build: road_props::high_mast_streetlight,
+    },
+    KitPiece {
+        name: "StreetLightLantern",
+        group: "Streetlights",
+        about: "A town street's or a park's lantern: a short black post with a glowing lantern on top, shining all round",
+        build: road_props::lantern_streetlight,
     },
 ];
 

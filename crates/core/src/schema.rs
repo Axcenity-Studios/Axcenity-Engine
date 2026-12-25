@@ -141,7 +141,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",
-        items: &["None", "Asphalt", "Concrete", "Cobblestone", "Planks"],
+        items: &[
+            "None",
+            "Asphalt",
+            "Concrete",
+            "Cobblestone",
+            "Planks",
+            "Track",
+        ],
+    },
+    // What a railway TerrainPath's (Surface Track) ties are.
+    PropertyEnum {
+        name: "TerrainPathTies",
+        items: &["Concrete", "Wood"],
     },
     PropertyEnum {
         name: "TerrainPathLine",
@@ -242,7 +254,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath's bridges, tunnels and embankments' sides are.
     PropertyEnum {
         name: "TerrainPathBridge",
-        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct"],
+        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct", "SteelGirder"],
     },
     PropertyEnum {
         name: "TerrainPathTunnel",
@@ -250,7 +262,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathEmbankment",
-        items: &["Earth", "Riprap"],
+        items: &["Earth", "Riprap", "Gabions"],
+    },
+    // What a TerrainPath lays through its fill at each low point it crosses.
+    PropertyEnum {
+        name: "TerrainPathCulvert",
+        items: &["None", "Box"],
     },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {
@@ -302,6 +319,17 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "WoodShingles",
             "Concrete",
             "MetalCladding",
+            "Ashlar",
+            "Ledgestone",
+            "ConcreteBlock",
+            "PaintedBrick",
+            "LimewashedBrick",
+            "Adobe",
+            "HalfTimber",
+            "Shiplap",
+            "TongueAndGroove",
+            "FishScaleShingles",
+            "Logs",
             "Drywall",
             "FloralWallpaper",
             "GeometricWallpaper",
@@ -370,6 +398,17 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanRoofGutterLayout",
         items: &["Automatic", "AtEveryEnd", "ByHand"],
     },
+    // What a PlanRoof's downspouts have at the top of their run down the
+    // wall (downspout heads).
+    PropertyEnum {
+        name: "PlanRoofDownspoutHead",
+        items: &["None", "Plain"],
+    },
+    // A PlanDownspout's own head, or its roof's (downspout heads).
+    PropertyEnum {
+        name: "PlanDownspoutHead",
+        items: &["AsRoof", "None", "Plain"],
+    },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
         name: "PlanStairTurn",
@@ -380,10 +419,50 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanStairRailing",
         items: &["None", "Left", "Right", "Both"],
     },
+    // How a PlanStair is built: its treads, risers and sides (stair styles).
+    PropertyEnum {
+        name: "PlanStairStyle",
+        items: &[
+            "Basic",
+            "Residential",
+            "Industrial",
+            "Concrete",
+            "Stone",
+            "Modern",
+            "Deck",
+        ],
+    },
+    // What's under a PlanStair or a PlanRamp (stair styles and undersides).
+    PropertyEnum {
+        name: "PlanUnderside",
+        items: &["Solid", "Supports", "Open", "Custom"],
+    },
     // How a floor plan railing is built (world building).
     PropertyEnum {
         name: "PlanRailingStyle",
         items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
+    },
+    // How a floor plan fence is built (building gap list item 9).
+    PropertyEnum {
+        name: "PlanFenceStyle",
+        items: &[
+            "Picket",
+            "Privacy",
+            "Ranch",
+            "SplitRail",
+            "Metal",
+            "ChainLink",
+        ],
+    },
+    // How a floor plan fence meets a slope.
+    PropertyEnum {
+        name: "PlanFenceSlope",
+        items: &["Follow", "Step"],
+    },
+    // A gate in a floor plan fence.
+    PropertyEnum {
+        name: "PlanFenceGate",
+        items: &["None", "Walk", "Drive"],
     },
     // A Sketch's SketchProfile (sketch modeling).
     PropertyEnum {
@@ -608,6 +687,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PedestrianSignalLight",
         items: &["Walk", "FlashingDontWalk", "DontWalk"],
+    },
+    PropertyEnum {
+        name: "IntersectionChoice",
+        items: &["Automatic", "On", "Off"],
+    },
+    PropertyEnum {
+        name: "IntersectionControl",
+        items: &[
+            "Automatic",
+            "None",
+            "Yield",
+            "Stop",
+            "AllWayStop",
+            "Signals",
+        ],
     },
     PropertyEnum {
         name: "SignalCabinetKind",

@@ -116,6 +116,8 @@ pub(super) fn swept(
             color: *color,
             variant: variant.clone(),
             transparency: 0.0,
+            wire: None,
+            dull: false,
         })),
     })
 }
