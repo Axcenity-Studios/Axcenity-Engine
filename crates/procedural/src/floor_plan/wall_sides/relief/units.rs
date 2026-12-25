@@ -143,27 +143,63 @@ pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f
     }
 }
 
-/// The convex `polygon` with each side moved `by` in: `None` where that
-/// leaves too little of it (a sliver, or turned inside out).
+/// The convex `polygon` with each side moved `by` in, one corner for each
+/// of its own: `None` where that leaves too little of it (a sliver, or
+/// turned inside out). A side too short to stay (shorter than the bevel
+/// at its corners eats) closes up to a point, its two corners there both,
+/// so the front never folds over itself: folded, part of a stone's front
+/// faced into the wall and drew black (2026-12-25).
 fn inset(polygon: &[Vec2], by: f32) -> Option<Vec<Vec2>> {
     let n = polygon.len();
-    let side = |i: usize| {
+    // Each side's line moved in, and its way.
+    let line = |i: usize| {
         let (a, b) = (polygon[i], polygon[(i + 1) % n]);
-        let inward = (b - a).perp().normalize_or_zero();
-        (a + inward * by, b - a)
+        let d = (b - a).normalize_or_zero();
+        (a + d.perp() * by, d)
     };
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let (p, d) = side((i + n - 1) % n);
-        let (q, e) = side(i);
+    let meet = |i: usize, j: usize| {
+        let ((p, d), (q, e)) = (line(i), line(j));
         let cross = d.perp_dot(e);
         if cross.abs() < 1e-6 {
-            out.push(q);
-            continue;
+            q
+        } else {
+            p + d * ((q - p).perp_dot(e) / cross)
         }
-        let t = (q - p).perp_dot(e) / cross;
-        out.push(p + d * t);
+    };
+    // The sides that stay: drop, one at a time, any whose moved line now
+    // runs backwards between its neighbours' (it's been eaten).
+    let mut kept: Vec<usize> = (0..n).collect();
+    loop {
+        if kept.len() < 3 {
+            return None;
+        }
+        let m = kept.len();
+        let eaten = (0..m).find(|&k| {
+            let (before, side, after) = (kept[(k + m - 1) % m], kept[k], kept[(k + 1) % m]);
+            let (from, to) = (meet(before, side), meet(side, after));
+            (to - from).dot(line(side).1) < 1e-6
+        });
+        match eaten {
+            Some(k) => {
+                kept.remove(k);
+            }
+            None => break,
+        }
     }
+    // Each corner starts its side: where the last kept side before it
+    // meets the first kept one from it.
+    let out: Vec<Vec2> = (0..n)
+        .map(|i| {
+            let from = kept.iter().copied().find(|&k| k >= i).unwrap_or(kept[0]);
+            let before = kept
+                .iter()
+                .copied()
+                .rev()
+                .find(|&k| k < from)
+                .unwrap_or(*kept.last().unwrap());
+            meet(before, from)
+        })
+        .collect();
     (area(&out) > area(polygon) * 0.25).then_some(out)
 }
 
@@ -337,5 +373,48 @@ mod tests {
         assert!(inner[2].distance(Vec2::new(1.9, 0.9)) < 1e-5, "{inner:?}");
         // Too far in for what's there: none.
         assert!(inset(&square, 0.45).is_none());
+    }
+
+    /// Whether `polygon` turns left at every corner (a repeated corner
+    /// counts as no turn).
+    fn convex(polygon: &[Vec2]) -> bool {
+        let n = polygon.len();
+        (0..n).all(|i| {
+            let (a, b, c) = (polygon[i], polygon[(i + 1) % n], polygon[(i + 2) % n]);
+            (b - a).perp_dot(c - b) >= -1e-5
+        })
+    }
+
+    #[test]
+    fn a_bevelled_front_never_folds_over_itself_even_past_short_sides() {
+        // A stone with a side much shorter than its bevel eats: that side
+        // closes up to a point rather than crossing over.
+        let stone = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.02, 0.01),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ];
+        let front = inset(&stone, 0.1).unwrap();
+        assert_eq!(front.len(), stone.len());
+        assert!(convex(&front), "{front:?}");
+        // Every traced unit's front, likewise, and inside its foot.
+        for (set, bevel) in [
+            (Units::Brick, 0.008),
+            (Units::Fieldstone, 0.035),
+            (Units::Concrete, 0.006),
+        ] {
+            for shape in set.shapes() {
+                let Some(front) = inset(shape, bevel) else {
+                    continue;
+                };
+                assert!(convex(&front), "{set:?} {shape:?} -> {front:?}");
+                let n = shape.len();
+                assert!(front.iter().all(|&p| {
+                    (0..n).all(|i| (shape[(i + 1) % n] - shape[i]).perp_dot(p - shape[i]) >= -1e-4)
+                }));
+            }
+        }
     }
 }
