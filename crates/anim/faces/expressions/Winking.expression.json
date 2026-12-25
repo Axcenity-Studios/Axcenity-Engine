@@ -12,6 +12,7 @@
     "Lip_Corner_Pull_Left": 0.5,
     "Lip_Corner_Pull_Right": 0.9,
     "Mouth_Press": 0.2,
-    "Mouth_Right": 0.15
+    "Mouth_Right": 0.15,
+    "Mouth_Wide": 0.45
   }
 }

@@ -11,6 +11,8 @@
     "Eye_Look_Left": 0.5,
     "Eye_Look_Up": 0.3,
     "Mouth_Press": 0.35,
-    "Mouth_Right": 0.2
+    "Mouth_Right": 0.2,
+    "Eye_Wide_Left": 0.15,
+    "Eye_Wide_Right": 0.15
   }
 }

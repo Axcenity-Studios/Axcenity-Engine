@@ -10,11 +10,12 @@
     "Eye_Closed_Left": 0.15,
     "Eye_Closed_Right": 0.15,
     "Lower_Lip_Lower": 0.05,
-    "Mouth_Frown_Left": 0.1,
-    "Mouth_Frown_Right": 0.1,
+    "Mouth_Frown_Left": 0,
+    "Mouth_Frown_Right": 0,
     "Mouth_Press": 0.15,
-    "Mouth_Smile_Left": 0.2,
-    "Mouth_Smile_Right": 0.2,
-    "Upper_Lip_Raise": 0.55
+    "Mouth_Smile_Left": 0.4,
+    "Mouth_Smile_Right": 0.4,
+    "Upper_Lip_Raise": 0.3,
+    "Mouth_Wide": 0.1
   }
 }
