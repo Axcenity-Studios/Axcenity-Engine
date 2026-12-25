@@ -127,6 +127,7 @@ impl Step {
             ],
             Step::Roof => &[
                 PlanTool::Select,
+                PlanTool::Roof,
                 PlanTool::Skylight,
                 PlanTool::Gutter,
                 PlanTool::Downspout,
@@ -241,6 +242,8 @@ struct Asks {
     saved: Option<SavedAsk>,
     finish: Option<(&'static str, bool)>,
     own_roof: bool,
+    // Drawn roofs:
+    draw_by_hand: bool,
     roof_shape: Option<RoofShape>,
     roof_covering: Option<axcenity_procedural::floor_plan::RoofCovering>,
     change: Option<OpeningChange>,
@@ -249,6 +252,8 @@ struct Asks {
     // Gutter layout:
     fewer_gutters: bool,
     gutters: Option<super::plan_gutters::GutterChoice>,
+    // Simple porches:
+    porch: Option<super::porch_options::PorchAsk>,
 }
 
 impl EditorApp {
@@ -656,6 +661,11 @@ impl EditorApp {
                 }
             }
             Step::Roof => {
+                if input.tool == PlanTool::Roof {
+                    options(ui, "Draw Roof", |ui| {
+                        super::plan_drawn_roofs::tool_shapes(ui, input);
+                    });
+                }
                 if let Some(roof) = roof {
                     let title = selection_title("Roof", &[roof.id], &self.world);
                     options(ui, &title, |ui| {
@@ -678,6 +688,9 @@ impl EditorApp {
                                 super::roof_coverings::covering_menu(ui, roof.covering);
                         });
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        if roof.outline.is_empty() {
+                            asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
+                        }
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
@@ -698,7 +711,7 @@ impl EditorApp {
                     });
                 }
             }
-            Step::Structure => {}
+            Step::Structure => asks.porch = self.porch_options(ui, plan),
             Step::Finishes => {
                 if input.tool == PlanTool::Select && !rooms.is_empty() {
                     let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
@@ -897,6 +910,9 @@ impl EditorApp {
         if asks.own_roof {
             self.give_rooms_a_roof(plan, rooms);
         }
+        if let (true, Some(roof)) = (asks.draw_by_hand, roof) {
+            self.draw_roof_by_hand(plan, roof.id);
+        }
         if let (Some(shape), Some(roof)) = (asks.roof_shape, roof) {
             self.change_roof_shape(roof.id, shape);
         }
@@ -908,6 +924,9 @@ impl EditorApp {
         }
         if let (Some(choice), Some(roof)) = (asks.gutters, roof) {
             self.choose_gutters(plan, roof.id, choice);
+        }
+        if let Some(ask) = asks.porch {
+            self.do_porch_ask(plan, ask);
         }
     }
 }
@@ -1140,7 +1159,7 @@ fn hint_line(ui: &mut egui::Ui, hint: &str) {
 }
 
 /// A box of options under a title, such as "Room: Kitchen" or "New door".
-fn options(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn options(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     let colors = theme::palette(ui.ctx());
     ui.add_space(4.0);
     egui::Frame::new()
@@ -1161,7 +1180,7 @@ fn options(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 /// "Room: Kitchen", or "3 rooms" when several are selected.
-fn selection_title(kind: &str, ids: &[InstanceId], world: &World) -> String {
+pub(super) fn selection_title(kind: &str, ids: &[InstanceId], world: &World) -> String {
     match ids {
         [one] => match world.get(*one).map(|i| i.name()) {
             Some(name) if !name.is_empty() && name != kind => format!("{kind}: {name}"),
@@ -1193,7 +1212,7 @@ fn room_toggles(
 /// A switch for a room's finish or part, as a boxed button: a tick and
 /// lit while it's on, plain with an outline while it's off, so it reads as
 /// something to click either way.
-fn toggle_pill(ui: &mut egui::Ui, label: &str, on: bool) -> egui::Response {
+pub(super) fn toggle_pill(ui: &mut egui::Ui, label: &str, on: bool) -> egui::Response {
     let colors = theme::palette(ui.ctx());
     let text = if on {
         format!("{} {label}", icons::CHECK)
@@ -1243,7 +1262,7 @@ fn kind_name(kind: OpeningKind) -> &'static str {
     }
 }
 
-fn roof_tip(shape: RoofShape) -> &'static str {
+pub(super) fn roof_tip(shape: RoofShape) -> &'static str {
     match shape {
         RoofShape::Flat => "One slab over the walls.",
         RoofShape::Shed => "One slope, rising from the longest wall.",

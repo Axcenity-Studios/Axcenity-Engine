@@ -114,6 +114,7 @@ mod prefabs;
 mod probe_bake;
 mod probe_fill;
 mod probes;
+mod project_materials;
 mod project_upgrade;
 mod pull;
 mod quantities;
@@ -157,12 +158,14 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_drawn_roofs;
 mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
+mod porch_options;
 mod road_kinds;
 mod road_panel;
 mod road_pictures;
@@ -3089,6 +3092,8 @@ mod block_undo_tests;
 #[cfg(test)]
 mod bookmark_tests;
 #[cfg(test)]
+mod box_select_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3187,6 +3192,8 @@ mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
+mod plan_drawn_roof_tests;
+#[cfg(test)]
 mod plan_materials_tests;
 #[cfg(test)]
 mod plan_presets_tests;
@@ -3202,6 +3209,8 @@ mod play_tests;
 mod plugin_api3_tests;
 #[cfg(test)]
 mod plugin_tests;
+#[cfg(test)]
+mod porch_options_tests;
 #[cfg(test)]
 mod posing_tests;
 #[cfg(test)]
@@ -3238,6 +3247,8 @@ mod template_tests;
 mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
+#[cfg(test)]
+mod hover_steady_tests;
 #[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]

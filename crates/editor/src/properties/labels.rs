@@ -537,7 +537,9 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Deck"),
                 &[
                     ("Deck", tr_key("Deck")),
+                    ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
+                    ("Railings", tr_key("Railings")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -545,6 +547,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Posts"),
                 &[
+                    ("Posts", tr_key("Posts")),
                     ("PostShape", tr_key("Shape")),
                     ("PostWidth", tr_key("Width")),
                     ("PostSpacing", tr_key("Most apart")),
@@ -554,7 +557,13 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             (
                 tr_key("Roof"),
-                &[("Roof", tr_key("Roof")), ("RoofPitch", tr_key("Pitch"))],
+                &[
+                    ("Roof", tr_key("Roof")),
+                    ("RoofShape", tr_key("Shape")),
+                    ("RoofPitch", tr_key("Pitch")),
+                    ("MatchHouseRoof", tr_key("Same as house")),
+                    ("RoofCovering", tr_key("Covering")),
+                ],
             ),
         ],
         advanced: &[
@@ -629,6 +638,8 @@ pub const LAYOUTS: &[Layout] = &[
             ("Thickness", tr_key("Thickness")),
             ("Base", tr_key("Sits at height")),
             MATERIAL_FILE,
+            // Drawn roofs.
+            ("Outline", tr_key("Drawn outline")),
         ],
     },
     Layout {

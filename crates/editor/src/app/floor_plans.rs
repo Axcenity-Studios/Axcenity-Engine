@@ -276,14 +276,20 @@ impl EditorApp {
             PlanAction::AddPorch { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Porch");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let porch = self.new_plan_item(
-                    ClassName::PlanPorch,
-                    &name,
-                    vec![("Start", point(start)), ("End", point(end))],
-                );
+                // Simple porches: the kind the panel's cards picked.
+                let kind =
+                    super::porch_options::PorchKind::ALL[self.viewport.plan.porch_kind.min(3)];
+                let mut properties = vec![("Start", point(start)), ("End", point(end))];
+                properties.extend(self.porch_kind_settings(kind));
+                let porch = self.new_plan_item(ClassName::PlanPorch, &name, properties);
                 self.place_in_plan(plan, vec![porch], format!("Add {name}"));
                 self.select_from_viewport(Some(porch));
             }
+            PlanAction::AddRoof {
+                plan,
+                shape,
+                outline,
+            } => self.add_drawn_roof(plan, shape, &outline),
             PlanAction::AddRailing { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Railing");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -460,7 +466,12 @@ impl EditorApp {
     }
 
     /// Puts each of `items` at the end of `plan`, as one undo step.
-    fn place_in_plan(&mut self, plan: InstanceId, items: Vec<InstanceId>, label: String) {
+    pub(super) fn place_in_plan(
+        &mut self,
+        plan: InstanceId,
+        items: Vec<InstanceId>,
+        label: String,
+    ) {
         let mut moves = Vec::new();
         for id in items {
             let index = self.world.get(plan).map_or(0, |p| p.children().len());

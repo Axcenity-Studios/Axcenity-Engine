@@ -68,6 +68,8 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_drawn_roof_tests;
+#[cfg(test)]
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
@@ -94,12 +96,12 @@ mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
-pub mod junctions;
-#[cfg(test)]
-mod junctions_tests;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
+pub mod junctions;
+#[cfg(test)]
+mod junctions_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
@@ -141,9 +143,9 @@ pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
 pub mod streetscape;
-pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
+pub mod strip_furniture;
 #[cfg(test)]
 mod strip_furniture_tests;
 pub mod structures;

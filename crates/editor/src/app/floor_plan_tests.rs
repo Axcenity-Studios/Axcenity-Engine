@@ -1026,6 +1026,8 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     square(&mut app, plan);
     app.add_plan_roof(plan);
     app.history.seal();
+    // The formal porch (the tool draws a patio first).
+    app.viewport.plan.porch_kind = 3;
     app.plan_action(PlanAction::AddPorch {
         plan,
         start: Vec2::new(4.0, 0.0),

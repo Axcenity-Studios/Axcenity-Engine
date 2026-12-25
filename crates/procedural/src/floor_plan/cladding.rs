@@ -534,6 +534,60 @@ pub(super) fn outside_look(layer: &Layer) -> Look {
     part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref())
 }
 
+/// The part of `face` from `from` to `to` along it, with the holes in that
+/// stretch, and no corners of its own.
+fn strip(face: &Face, from: f32, to: f32) -> Face {
+    let d = (face.b - face.a).normalize_or_zero();
+    let mut holes = Vec::new();
+    let mut shapes = Vec::new();
+    for (k, &(a, b, sill, head, reach)) in face.holes.iter().enumerate() {
+        if b > from && a < to {
+            holes.push((a - from, b - from, sill, head, reach));
+            shapes.push(face.shapes.get(k).cloned().flatten());
+        }
+    }
+    Face {
+        a: face.a + d * from,
+        b: face.a + d * to,
+        holes,
+        reflex: (false, false),
+        wall: face.wall,
+        shapes,
+    }
+}
+
+/// `face` with a hole from the floor up over each of `decks` (from and to
+/// along it), taking in the openings over them, in order along it.
+fn with_decks(face: &Face, decks: &[(f32, f32)]) -> Face {
+    let mut spans = decks.to_vec();
+    let mut holes = Vec::new();
+    for (k, &hole) in face.holes.iter().enumerate() {
+        let (from, to, .., reach) = hole;
+        match spans
+            .iter_mut()
+            .find(|(a, b)| to + reach > *a && from - reach < *b)
+        {
+            Some(span) => *span = (span.0.min(from - reach), span.1.max(to + reach)),
+            None => holes.push((hole, face.shapes.get(k).cloned().flatten())),
+        }
+    }
+    holes.extend(
+        spans
+            .into_iter()
+            .map(|(from, to)| ((from, to, 0.0, f32::MAX, 0.0), None)),
+    );
+    holes.sort_by(|x, y| x.0.0.total_cmp(&y.0.0));
+    let (holes, shapes) = holes.into_iter().unzip();
+    Face {
+        a: face.a,
+        b: face.b,
+        holes,
+        reflex: face.reflex,
+        wall: face.wall,
+        shapes,
+    }
+}
+
 /// The cladding and plinth on the outer faces of the wall at `index`.
 pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let s = &plan.settings;
@@ -579,13 +633,25 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 .as_ref()
                 .map(|(height, layer)| (height.min(top - base), layer));
             let above = plinth.map_or(base, |(height, _)| height.max(base));
+            // Porches: behind a raised porch's deck the plinth stops at
+            // the floor and the cladding comes down to it.
+            let decks = match plinth {
+                Some((height, _)) if height > 0.01 => {
+                    porches::decks_along(plan, layout, face.a, face.b)
+                }
+                _ => Vec::new(),
+            };
+            let strips: Vec<Face> = decks
+                .iter()
+                .map(|&(from, to)| strip(face, from, to))
+                .collect();
             // Just under the wall's own top, so the two tops don't lie in
             // one plane and flicker.
             let skin_top = top - TOP_LIP;
             if let Some(layer) = &cladding {
                 let depth = layer.thickness.min(wall.thickness / 2.0);
                 let ends = skin_ends(plan, layout, &all, k, PROUD, &cladding_cover);
-                let pieces = skin(
+                let mut pieces = skin(
                     face,
                     "Cladding",
                     (above, skin_top),
@@ -594,6 +660,17 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                     ends,
                     &outside_look(layer),
                 );
+                for strip in &strips {
+                    pieces.extend(skin(
+                        strip,
+                        "Cladding",
+                        (0.0_f32.max(base), above),
+                        (-depth, PROUD),
+                        false,
+                        (SkinEnd::CORNER, SkinEnd::CORNER),
+                        &outside_look(layer),
+                    ));
+                }
                 let d = (face.b - face.a).normalize_or_zero();
                 let pieces: Vec<Block> = pieces
                     .into_iter()
@@ -633,6 +710,8 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
             }
             if let Some((height, layer)) = plinth {
                 let depth = layer.thickness.min(wall.thickness / 2.0);
+                // Porches: a hole over each deck, from the floor up.
+                let face = &with_decks(face, &decks);
                 out.extend(skin(
                     face,
                     "Plinth",
