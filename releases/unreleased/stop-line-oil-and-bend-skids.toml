@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Oil where cars wait at stop lines, skids round sharp bends"
+details = "A worn asphalt road now drips oil under the cars that queue at each of its stop lines, in the lanes coming in, and lays a new wear decal, Skids round a bend, round some of its sharp bends: two broad bands of rubber scuffed sideways, the outer tyre's darker, drifting out towards the bend's outside. More of both the more worn the road is."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

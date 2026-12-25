@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Draw floor plan roofs by hand"
+details = "The floor plan panel's Roof step has a Draw Roof tool: pick a roof type, then drag a rectangle over the building or click its corners for a roof of any shape. It snaps to walls, corners and other drawn roofs and shows the roof as you draw it. A drawn roof can cover part of a house, reach past it or stand on posts, and Draw It By Hand turns the automatic roof into a drawn one."
+features = ["editor.floor-plans"]
+prs = [1636]

@@ -121,6 +121,7 @@ fn sand_list(mesh: Arc<dyn MeshSource>, flat: bool, ripples: Ripples, key: u64) 
         grid_cell: [600.0, 600.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let scale = if flat { 30.0 } else { 1.0 };
     let mut list = list_of(vec![DrawItem {
