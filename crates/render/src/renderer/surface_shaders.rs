@@ -23,7 +23,10 @@ use std::task::{Context, Poll, Waker};
 use wgpu::naga;
 
 use super::gpu::{SCENE_TEMPLATE, create_pipeline};
-use super::{Cached, HDR_FORMAT, ItemPipelines, KEEP_UNDRAWN_FRAMES, NORMAL_FORMAT, ScenePipeline};
+use super::{
+    Cached, HDR_FORMAT, ItemPipelines, KEEP_UNDRAWN_FRAMES, LazyPipeline, NORMAL_FORMAT,
+    ScenePipeline,
+};
 
 /// A material's WGSL `surface` function (see [`crate::Material::surface_shader`]).
 /// Cheap to clone: the code is shared.
@@ -399,18 +402,18 @@ fn pipelines_of(
     };
     SurfacePipelines {
         items: ItemPipelines {
-            opaque: item(false, false),
-            transparent: item(true, false),
-            double_sided: item(false, true),
-            double_sided_transparent: item(true, true),
-            capped: create_pipeline(
+            opaque: LazyPipeline::built(item(false, false)),
+            transparent: LazyPipeline::built(item(true, false)),
+            double_sided: LazyPipeline::built(item(false, true)),
+            double_sided_transparent: LazyPipeline::built(item(true, true)),
+            capped: LazyPipeline::built(create_pipeline(
                 device,
                 module,
                 ("vs_main", "fs_capped"),
                 &layouts,
                 (HDR_FORMAT, samples),
                 (false, true),
-            ),
+            )),
         },
         prepass: [prepass(false), prepass(true)],
     }

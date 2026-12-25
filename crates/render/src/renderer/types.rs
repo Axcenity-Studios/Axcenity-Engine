@@ -1267,14 +1267,14 @@ pub(super) struct FrameTargets {
 /// The scene pass's pipelines for parts and models: solid or see-through,
 /// each with back faces culled or, for double-sided materials, drawn.
 pub(super) struct ItemPipelines {
-    pub(super) opaque: wgpu::RenderPipeline,
-    pub(super) transparent: wgpu::RenderPipeline,
-    pub(super) double_sided: wgpu::RenderPipeline,
-    pub(super) double_sided_transparent: wgpu::RenderPipeline,
+    pub(super) opaque: LazyPipeline,
+    pub(super) transparent: LazyPipeline,
+    pub(super) double_sided: LazyPipeline,
+    pub(super) double_sided_transparent: LazyPipeline,
     /// Solid one-sided items while a section cuts the scene open: drawn
     /// from both sides, their back faces filled flat where the cut shows
     /// their inside (shader.wgsl's `fs_capped`).
-    pub(super) capped: wgpu::RenderPipeline,
+    pub(super) capped: LazyPipeline,
 }
 
 impl ItemPipelines {
@@ -1282,12 +1282,54 @@ impl ItemPipelines {
     /// open or not (`sectioned`).
     pub(super) fn of(&self, batch: &Batch, sectioned: bool) -> &wgpu::RenderPipeline {
         match (batch.transparent, batch.double_sided) {
-            (false, false) if sectioned => &self.capped,
-            (false, false) => &self.opaque,
-            (true, false) => &self.transparent,
-            (false, true) => &self.double_sided,
-            (true, true) => &self.double_sided_transparent,
+            (false, false) if sectioned => self.capped.get(),
+            (false, false) => self.opaque.get(),
+            (true, false) => self.transparent.get(),
+            (false, true) => self.double_sided.get(),
+            (true, true) => self.double_sided_transparent.get(),
         }
+    }
+}
+
+/// A pipeline built at once, or the first time it's asked for.
+///
+/// A software GPU (lavapipe) keeps 300 to 860 MB of the computer's memory
+/// for each pipeline of the scene's big shader, and compiles a drawn one
+/// again when it's first drawn, about 2 GB more for a few seconds. So
+/// there [`scene_pipelines`](super::scene) builds them only when first
+/// drawn. A tree picture builds 2 of the 11 (`tree_species_picture`,
+/// one oak, Mesa's shader cache cold, 2026-12-25): its peak went from
+/// 12.9 GB to 10.0 GB and its time from 586 s to 405 s. A real GPU builds
+/// them all at once, as before.
+pub(super) struct LazyPipeline {
+    built: std::sync::OnceLock<wgpu::RenderPipeline>,
+    build: Option<Box<dyn Fn() -> wgpu::RenderPipeline + Send + Sync>>,
+}
+
+impl LazyPipeline {
+    /// One already built.
+    pub(super) fn built(pipeline: wgpu::RenderPipeline) -> Self {
+        Self {
+            built: std::sync::OnceLock::from(pipeline),
+            build: None,
+        }
+    }
+
+    /// One `build` makes the first time it's asked for.
+    pub(super) fn later(build: impl Fn() -> wgpu::RenderPipeline + Send + Sync + 'static) -> Self {
+        Self {
+            built: std::sync::OnceLock::new(),
+            build: Some(Box::new(build)),
+        }
+    }
+
+    pub(super) fn get(&self) -> &wgpu::RenderPipeline {
+        self.built.get_or_init(|| {
+            (self
+                .build
+                .as_ref()
+                .expect("a pipeline not built has a way to build it"))()
+        })
     }
 }
 
@@ -1318,11 +1360,11 @@ pub(super) struct DrawnCascade {
 /// don't write depth, so the GPU tests first anyway) and surface shaders.
 pub(super) struct PrefillPipelines {
     /// The depth pass's, by `double_sided`.
-    pub(super) depth: [wgpu::RenderPipeline; 2],
+    pub(super) depth: [LazyPipeline; 2],
     /// The lit pass's, by `double_sided`.
-    pub(super) lit: [wgpu::RenderPipeline; 2],
+    pub(super) lit: [LazyPipeline; 2],
     /// Solid items with nothing left out, by `double_sided`.
-    pub(super) whole: [wgpu::RenderPipeline; 2],
+    pub(super) whole: [LazyPipeline; 2],
 }
 
 /// The GPU objects for drawing a scene, whatever it's drawn into. Both

@@ -3461,11 +3461,11 @@ impl ScenePipeline {
                 .filter(|_| kind == BatchPass::Scene)
                 .and_then(|probe| probe.pipeline(batch));
             let pipeline = match (prepass, batch.double_sided, surface) {
-                _ if kind == BatchPass::DepthFill => &self.prefill_pipelines.depth[side],
+                _ if kind == BatchPass::DepthFill => self.prefill_pipelines.depth[side].get(),
                 // Water is never in the prepass.
                 _ if batch.water => water,
                 _ if probe.is_some() => probe?,
-                (false, _, None) if batch.prefilled => &self.prefill_pipelines.lit[side],
+                (false, _, None) if batch.prefilled => self.prefill_pipelines.lit[side].get(),
                 // A section cuts with `discard` (`fs_capped`, which also
                 // fills what it opens), so solids aren't lit without one.
                 (false, _, None)
@@ -3474,7 +3474,7 @@ impl ScenePipeline {
                         && self.whole_solids
                         && !self.sectioned =>
                 {
-                    &self.prefill_pipelines.whole[side]
+                    self.prefill_pipelines.whole[side].get()
                 }
                 (false, _, Some(surface)) => surface.items.of(batch, self.sectioned),
                 (false, _, None) => self.item_pipelines.of(batch, self.sectioned),
@@ -4897,33 +4897,23 @@ fn scene_pipelines(
         }),
         None => shader_module(device, "scene", gpu::SCENE_SHADER),
     };
-    let pipeline = |transparent, double_sided| {
-        create_pipeline(
-            device,
-            &shader,
-            (
-                "vs_main",
-                if transparent {
-                    "fs_see_through"
-                } else {
-                    "fs_main"
-                },
-            ),
-            &layouts,
-            (HDR_FORMAT, samples),
-            (transparent, double_sided),
-        )
-    };
-    let prefill = |fragment, double_sided, depth| {
-        create_pipeline_for(
-            device,
-            &shader,
-            ("vs_main", fragment),
-            &layouts,
-            (HDR_FORMAT, samples),
-            (false, double_sided),
-            depth,
-        )
+    // What each pipeline is built from, owned, so a software GPU can build
+    // one when it's first drawn (`LazyPipeline`).
+    let parts = std::sync::Arc::new((device.clone(), shader, layouts.map(Clone::clone)));
+    let job = |entries: (&'static str, &'static str), sides: (bool, bool), depth: DepthUse| {
+        let parts = parts.clone();
+        move || {
+            let (device, shader, [frame, material, skinning]) = &*parts;
+            create_pipeline_for(
+                device,
+                shader,
+                entries,
+                &[frame, material, skinning],
+                (HDR_FORMAT, samples),
+                sides,
+                depth,
+            )
+        }
     };
     // With one sample per pixel there's nothing for coverage to share out.
     let depth_fill = if samples > 1 {
@@ -4931,16 +4921,58 @@ fn scene_pipelines(
     } else {
         "fs_depth_only"
     };
-    // Built at once on threads of their own: each compiles its shaders for
-    // the GPU (on DirectX 12 through DXC, which takes a while for this
-    // big shader), and wgpu lets pipelines be made from any thread.
+    let items = [
+        job(("vs_main", "fs_main"), (false, false), DepthUse::Plain),
+        job(
+            ("vs_main", "fs_see_through"),
+            (true, false),
+            DepthUse::Plain,
+        ),
+        job(("vs_main", "fs_main"), (false, true), DepthUse::Plain),
+        job(("vs_main", "fs_see_through"), (true, true), DepthUse::Plain),
+        job(("vs_main", depth_fill), (false, false), DepthUse::Fill),
+        job(("vs_main", depth_fill), (false, true), DepthUse::Fill),
+        job(
+            ("vs_main", "fs_prefilled"),
+            (false, false),
+            DepthUse::Filled,
+        ),
+        job(("vs_main", "fs_prefilled"), (false, true), DepthUse::Filled),
+        job(("vs_main", "fs_prefilled"), (false, false), DepthUse::Plain),
+        job(("vs_main", "fs_prefilled"), (false, true), DepthUse::Plain),
+        // Drawn from both sides, so the cut shows the back faces inside.
+        job(("vs_main", "fs_capped"), (false, true), DepthUse::Plain),
+    ];
+    let sky = || create_sky_pipeline(device, frame_layout, clouds_layout, samples);
+    let outline = job(("vs_outline", "fs_outline"), (false, true), DepthUse::Plain);
+    let (sky, outline, items) = if gpu::is_software(device) {
+        // Built when first drawn (`LazyPipeline`): most scenes draw only
+        // a few of them.
+        (sky(), outline(), items.map(LazyPipeline::later))
+    } else {
+        // Built at once on threads of their own: each compiles its
+        // shaders for the GPU (on DirectX 12 through DXC, which takes a
+        // while for this big shader), and wgpu lets pipelines be made
+        // from any thread.
+        let jobs: [&(dyn Fn() -> wgpu::RenderPipeline + Sync); 13] =
+            std::array::from_fn(|index| match index {
+                0 => &sky as &(dyn Fn() -> wgpu::RenderPipeline + Sync),
+                1 => &outline,
+                _ => &items[index - 2],
+            });
+        let mut built = gpu::in_parallel(false, jobs).into_iter();
+        let mut next = || built.next().expect("one pipeline a job");
+        (
+            next(),
+            next(),
+            std::array::from_fn(|_| LazyPipeline::built(next())),
+        )
+    };
     let [
-        sky,
         opaque,
         transparent,
         double_sided,
         double_sided_transparent,
-        outline,
         depth,
         depth_double,
         lit,
@@ -4948,43 +4980,7 @@ fn scene_pipelines(
         whole,
         whole_double,
         capped,
-    ] = gpu::in_parallel(
-        gpu::is_software(device),
-        [
-            &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
-            &|| pipeline(false, false),
-            &|| pipeline(true, false),
-            &|| pipeline(false, true),
-            &|| pipeline(true, true),
-            &|| {
-                create_pipeline(
-                    device,
-                    &shader,
-                    ("vs_outline", "fs_outline"),
-                    &layouts,
-                    (HDR_FORMAT, samples),
-                    (false, true),
-                )
-            },
-            &|| prefill(depth_fill, false, DepthUse::Fill),
-            &|| prefill(depth_fill, true, DepthUse::Fill),
-            &|| prefill("fs_prefilled", false, DepthUse::Filled),
-            &|| prefill("fs_prefilled", true, DepthUse::Filled),
-            &|| prefill("fs_prefilled", false, DepthUse::Plain),
-            &|| prefill("fs_prefilled", true, DepthUse::Plain),
-            // Drawn from both sides, so the cut shows the back faces inside.
-            &|| {
-                create_pipeline(
-                    device,
-                    &shader,
-                    ("vs_main", "fs_capped"),
-                    &layouts,
-                    (HDR_FORMAT, samples),
-                    (false, true),
-                )
-            },
-        ],
-    );
+    ] = items;
     (
         sky,
         ItemPipelines {
