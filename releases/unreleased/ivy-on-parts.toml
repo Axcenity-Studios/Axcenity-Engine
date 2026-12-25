@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Grow ivy over walls, fences, posts and trunks"
+details = "Select the parts ivy should climb and pick Insert ▸ Nature ▸ Ivy on the selection: young, grown, overgrown or dead ivy. Stems start where the parts meet the ground, creep up and across them, round their edges and into their corners, branch, and hang free where they run out of wall, thickest near the roots. Leaves come from photographed ivy, flutter in the wind and let light through. The ivy is one model in the project with three levels of detail, inserted in one undo step."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
