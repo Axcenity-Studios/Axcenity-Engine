@@ -1,23 +1,27 @@
 //! A selected roof's handles in the Scene view (Paul 2026-12-25: draw
-//! your own roof "and adjust its height etc"), with the Select tool:
+//! your own roof "and adjust its height etc"), with the Select tool, in
+//! the shared handle shapes (`tools-ux-plan/shared-rules.md` rule 11:
+//! round dot a point, arrow a push or pull, ring a turn):
 //!
-//! - its peak (a round handle over the top): drag up or down for how high
-//!   it stands over its eaves (`Height`);
-//! - Raise (a square handle off its first corner): drag up or down to
-//!   raise the whole roof (`Base`);
-//! - on a gable roof over four corners, a turn handle over its middle:
-//!   click it to turn the ridge across (`RidgeTurned`), the gables onto
-//!   the long sides;
-//! - a diamond out at each eave: drag in or out for how far its eaves
-//!   reach (`Overhang`, every eave's);
-//! - on a drawn roof (one with an `Outline`), a dot on each corner and a
-//!   bar in the middle of each side: drag a corner on the plan, or a side
-//!   out or in (its two corners with it). Click a side's bar to add a
-//!   corner there; Ctrl-click a corner (Cmd on a Mac) to take it away.
+//! - an up and down arrow over its peak: how high it stands over its
+//!   eaves (`Height`);
+//! - Raise, an up and down arrow on a bar off its first corner: the whole
+//!   roof up or down (`Base`);
+//! - an arrow out from each eave: how far its eaves reach (`Overhang`,
+//!   every eave's);
+//! - on a gable roof over four corners, a ring over its middle: a click
+//!   turns the ridge across (`RidgeTurned`), the gables onto the long
+//!   sides;
+//! - on a drawn roof (one with an `Outline`), a dot on each corner (drag
+//!   it on the plan) and an arrow out from each side (drag the side out or
+//!   in, both its corners with it; double-click it to add a corner there).
 //!
-//! Flat drags round to the panel's grid, up and down drags to the Move
-//! step (Shift or Ctrl: free). Each drag is one undo step; the value
-//! shows by the mouse, and Properties takes a typed one.
+//! Hovering a handle shows its value; a click picks it, and typing a
+//! number (any unit) and Enter sets it (a side's: how far out to move
+//! it). Delete or Backspace takes a picked corner away while three are
+//! left; Esc lets go of it. Flat drags round to the panel's grid, up and
+//! down drags to the Move step; Shift drags free. Each change is one undo
+//! step.
 
 use axcenity_core::InstanceId;
 use axcenity_procedural::floor_plan::{
@@ -26,9 +30,8 @@ use axcenity_procedural::floor_plan::{
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
-use super::{
-    PlanAction, PlanInput, PlanTool, SELECTED_COLOR, free_key, label, length_text, round_to,
-};
+use super::typed_line;
+use super::{PlanAction, PlanInput, PlanTool, SELECTED_COLOR, label, length_text, round_to};
 use crate::screen::Screen;
 
 /// How near a handle the mouse must be to take it, in points.
@@ -213,13 +216,24 @@ pub(super) fn input(
         input.roof_hot = None;
         return None;
     }
-    let free = free_key(modifiers);
+    // Shift drags free (the shared rules' one free key).
+    let free = modifiers.shift;
     if let Some(drag) = input.roof_drag.clone() {
         if !down {
             input.roof_drag = None;
             input.released = drag.moved;
-            let click = (!drag.moved).then(|| clicked(plan, &drag, modifiers.command));
-            return Some((click.flatten(), true));
+            if drag.moved {
+                return Some((None, true));
+            }
+            // A click picks the handle, for a typed value; a double-click
+            // on a side adds a corner there.
+            if input.double_clicked {
+                input.roof_picked = None;
+                return Some((clicked(plan, &drag), true));
+            }
+            input.roof_picked = Some((drag.roof, drag.handle));
+            input.typed.clear();
+            return Some((None, true));
         }
         let pointer = over?;
         let ray = screen.ray(pointer);
@@ -239,10 +253,22 @@ pub(super) fn input(
         let moved = input.roof_drag.as_ref().is_some_and(|d| d.moved);
         return Some((action.filter(|_| moved).map(|(a, _)| a), true));
     }
-    let roof = selected(plan, selection)?;
+    let Some(roof) = selected(plan, selection) else {
+        input.roof_picked = None;
+        return None;
+    };
+    if input.roof_picked.is_some_and(|(id, _)| id != roof.id) {
+        input.roof_picked = None;
+    }
     let all = handles(plan, roof);
     input.roof_hot = over.and_then(|pointer| under(&all, screen, pointer));
-    let hot = input.roof_hot?;
+    let Some(hot) = input.roof_hot else {
+        // A press off the handles lets go of the picked one.
+        if pressed {
+            input.roof_picked = None;
+        }
+        return None;
+    };
     if !pressed {
         return Some((None, true));
     }
@@ -339,26 +365,129 @@ fn dragged(
     }
 }
 
-/// What a click (no drag) on `drag`'s handle does: on a side, a corner
-/// added in its middle; with `remove` on a corner, that corner taken away
-/// (while three are left).
-fn clicked(plan: &Plan, drag: &RoofDrag, remove: bool) -> Option<PlanAction> {
+/// What a double-click on `drag`'s handle does: on a side, a corner
+/// added in its middle.
+fn clicked(plan: &Plan, drag: &RoofDrag) -> Option<PlanAction> {
     plan.roofs.iter().find(|r| r.id == drag.roof)?;
     let mut outline = drag.outline.clone();
     let n = outline.len();
-    match drag.handle {
-        Handle::Side(k) if !remove => {
-            let middle = (outline[k] + outline[(k + 1) % n]) / 2.0;
-            outline.insert(k + 1, middle);
-            // Kept as it's given: a corner on a straight side is one
-            // to drag, not dropped as straight-through.
-            set_outline_raw(drag.roof, &outline, "Add a corner to")
+    let Handle::Side(k) = drag.handle else {
+        return None;
+    };
+    let middle = (outline[k] + outline[(k + 1) % n]) / 2.0;
+    outline.insert(k + 1, middle);
+    // Kept as it's given: a corner on a straight side is one to drag,
+    // not dropped as straight-through.
+    set_outline_raw(drag.roof, &outline, "Add a corner to")
+}
+
+/// The picked handle's keys: typing a value and Enter sets it, Delete or
+/// Backspace takes a picked corner away, Esc lets go. What happened, if a
+/// key did something.
+pub(super) fn keys(
+    input: &mut PlanInput,
+    ui: &egui::Ui,
+    plan: &Plan,
+) -> Option<(Option<PlanAction>, bool)> {
+    let (id, handle) = input.roof_picked?;
+    if input.tool != PlanTool::Select {
+        input.roof_picked = None;
+        return None;
+    }
+    let Some(roof) = plan.roofs.iter().find(|r| r.id == id) else {
+        input.roof_picked = None;
+        return None;
+    };
+    typed_line::take_typing(ui, &mut input.typed);
+    let key = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+    if key(egui::Key::Escape) {
+        if input.typed.is_empty() {
+            input.roof_picked = None;
+        } else {
+            input.typed.clear();
         }
-        Handle::Corner(k) if remove && n > DRAWN_FEWEST => {
-            outline.remove(k);
-            set_outline(drag.roof, &outline, "Take a corner away from")
+        return Some((None, true));
+    }
+    if key(egui::Key::Enter) {
+        let typed = std::mem::take(&mut input.typed);
+        let action = typed_value(plan, roof, handle, &typed);
+        input.released = action.is_some();
+        return Some((action, true));
+    }
+    if input.typed.is_empty()
+        && let Handle::Corner(k) = handle
+        && (key(egui::Key::Delete) || key(egui::Key::Backspace))
+    {
+        input.roof_picked = None;
+        let mut outline = roof.outline.clone();
+        if outline.len() <= DRAWN_FEWEST || k >= outline.len() {
+            return Some((None, true));
         }
-        _ => None,
+        outline.remove(k);
+        input.released = true;
+        return Some((set_outline(id, &outline, "Take a corner away from"), true));
+    }
+    None
+}
+
+/// A typed length: any unit, as walls take; a side's may be less than 0
+/// (moved in).
+fn signed_length(text: &str) -> Option<f32> {
+    let text = text.trim();
+    match text.strip_prefix('-') {
+        Some(rest) => typed_line::length_of(rest).map(|v| -v),
+        None => typed_line::length_of(text),
+    }
+}
+
+/// What `typed` sets `handle` of `roof` to.
+fn typed_value(plan: &Plan, roof: &Roof, handle: Handle, typed: &str) -> Option<PlanAction> {
+    let value = signed_length(typed)?;
+    let number = |label: &'static str, name: &'static str, value: f32| PlanAction::SetNumbers {
+        label,
+        values: vec![(roof.id, name, value)],
+    };
+    match handle {
+        Handle::Peak => Some(number("Set Roof Height", "Height", value.max(LOWEST))),
+        Handle::Raise => Some(number("Raise Roof", "Base", value.max(0.1))),
+        Handle::Overhang { .. } => Some(number(
+            "Set Eave Overhang",
+            "Overhang",
+            value.clamp(0.0, 20.0),
+        )),
+        Handle::Side(k) => {
+            let mut outline = roof.outline.clone();
+            let n = outline.len();
+            if k >= n {
+                return None;
+            }
+            let way = outward(&outline, k);
+            outline[k] += way * value;
+            outline[(k + 1) % n] += way * value;
+            set_outline(roof.id, &outline, "Move a side of")
+        }
+        Handle::Ridge | Handle::Corner(_) => {
+            let _ = plan;
+            None
+        }
+    }
+}
+
+/// What `handle` of `roof` stands at now, in words, for its label.
+fn value_text(plan: &Plan, roof: &Roof, handle: Handle) -> String {
+    match handle {
+        Handle::Peak => format!("Peak {}", length_text(height_now(plan, roof))),
+        Handle::Raise => format!("Eaves at {}", length_text(roof_reach(plan, roof).base)),
+        Handle::Overhang { .. } => format!("Overhang {}", length_text(roof.overhang)),
+        Handle::Ridge => "Turn the ridge".to_owned(),
+        Handle::Corner(k) => roof.outline.get(k).map_or(String::new(), |p| {
+            format!("{}, {}", length_text(p.x), length_text(p.y))
+        }),
+        Handle::Side(k) => {
+            let n = roof.outline.len().max(1);
+            let (a, b) = (roof.outline[k % n], roof.outline[(k + 1) % n]);
+            format!("Side {}: type how far out", length_text(a.distance(b)))
+        }
     }
 }
 
@@ -386,8 +515,8 @@ fn set_outline_raw(roof: InstanceId, outline: &[Vec2], what: &'static str) -> Op
 }
 
 /// A selected roof's handles, with the Select tool: its outline at its
-/// eaves' foot, each handle (the one under the mouse or held lit), and
-/// what a held one sets.
+/// eaves' foot, each handle (the one under the mouse, held or picked
+/// lit) and the lit one's value, or what's being typed for it.
 pub(super) fn paint(
     painter: &egui::Painter,
     screen: &Screen,
@@ -414,114 +543,132 @@ pub(super) fn paint(
         }
     }
     let held = input.roof_drag.as_ref().map(|d| d.handle);
-    let lit = held.or(input.roof_hot);
-    for (handle, at) in handles(plan, roof) {
-        let Some(at) = screen.point(at) else {
+    let picked = input
+        .roof_picked
+        .filter(|(id, _)| *id == roof.id)
+        .map(|(_, h)| h);
+    let lit = held.or(input.roof_hot).or(picked);
+    let all = handles(plan, roof);
+    for &(handle, at) in &all {
+        let Some(on_screen) = screen.point(at) else {
             continue;
         };
-        let on = lit == Some(handle);
-        let fill = if on {
-            SELECTED_COLOR
+        let on = lit == Some(handle) || picked == Some(handle);
+        let (fill, ink) = if on {
+            (SELECTED_COLOR, egui::Color32::WHITE)
         } else {
-            egui::Color32::WHITE
+            (egui::Color32::WHITE, SELECTED_COLOR)
         };
         let stroke = egui::Stroke::new(1.5, SELECTED_COLOR);
+        // Which way an arrow points on the screen: up, or out on the plan.
+        let toward = |way: Vec3| {
+            screen
+                .point(at + way)
+                .map(|p| (p - on_screen).normalized())
+                .unwrap_or(egui::vec2(0.0, -1.0))
+        };
         match handle {
-            Handle::Peak => {
-                painter.circle_filled(at, 6.5, fill);
-                painter.circle_stroke(at, 6.5, stroke);
-                arrow_up_down(
-                    painter,
-                    at,
-                    if on {
-                        egui::Color32::WHITE
-                    } else {
-                        SELECTED_COLOR
-                    },
+            Handle::Peak => arrows(painter, on_screen, toward(Vec3::Y), true, (fill, stroke)),
+            Handle::Raise => {
+                arrows(painter, on_screen, toward(Vec3::Y), true, (fill, stroke));
+                let across = toward(Vec3::Y).rot90() * 8.0;
+                painter.line_segment(
+                    [on_screen - across, on_screen + across],
+                    egui::Stroke::new(3.0, SELECTED_COLOR),
                 );
             }
-            Handle::Raise => {
-                let rect = egui::Rect::from_center_size(at, egui::vec2(12.0, 12.0));
-                painter.rect_filled(rect, 2.0, fill);
-                painter.rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Middle);
-                arrow_up_down(
-                    painter,
-                    at,
-                    if on {
-                        egui::Color32::WHITE
-                    } else {
-                        SELECTED_COLOR
-                    },
-                );
+            Handle::Overhang { outline, edge } => {
+                let way = reach
+                    .outlines
+                    .get(outline)
+                    .map_or(Vec2::X, |line| outward(line, edge));
+                let world = plan.to_world(way, 0.0) - plan.to_world(Vec2::ZERO, 0.0);
+                arrows(painter, on_screen, toward(world), false, (fill, stroke));
+            }
+            Handle::Side(k) => {
+                let way = outward(&roof.outline, k);
+                let world = plan.to_world(way, 0.0) - plan.to_world(Vec2::ZERO, 0.0);
+                arrows(painter, on_screen, toward(world), true, (fill, stroke));
+            }
+            Handle::Corner(_) => {
+                painter.circle_filled(on_screen, 5.0, fill);
+                painter.circle_stroke(on_screen, 5.0, stroke);
             }
             Handle::Ridge => {
-                painter.circle_filled(at, 7.0, fill);
-                painter.circle_stroke(at, 7.0, stroke);
-                let ink = if on {
-                    egui::Color32::WHITE
-                } else {
-                    SELECTED_COLOR
-                };
-                // A turn: three quarters of a ring and its arrowhead.
+                // A ring with an arrowhead: turn.
+                painter.circle_filled(on_screen, 8.0, fill);
                 let ring: Vec<egui::Pos2> = (0..=12)
                     .map(|k| {
                         let a = std::f32::consts::FRAC_PI_2 * 3.0 * k as f32 / 12.0;
-                        at + egui::vec2(a.cos(), -a.sin()) * 4.0
+                        on_screen + egui::vec2(a.cos(), -a.sin()) * 5.0
                     })
                     .collect();
-                let tip = *ring.last().unwrap_or(&at);
-                painter.add(egui::Shape::line(ring, egui::Stroke::new(1.5, ink)));
-                painter.line_segment(
-                    [tip, tip + egui::vec2(-2.5, -2.0)],
-                    egui::Stroke::new(1.5, ink),
-                );
-                painter.line_segment(
-                    [tip, tip + egui::vec2(2.5, -2.0)],
-                    egui::Stroke::new(1.5, ink),
-                );
-            }
-            Handle::Overhang { .. } => {
-                let d = 5.0;
-                let diamond = vec![
-                    at + egui::vec2(0.0, -d),
-                    at + egui::vec2(d, 0.0),
-                    at + egui::vec2(0.0, d),
-                    at + egui::vec2(-d, 0.0),
-                ];
-                painter.add(egui::Shape::convex_polygon(diamond, fill, stroke));
-            }
-            Handle::Corner(_) => {
-                painter.circle_filled(at, 5.0, fill);
-                painter.circle_stroke(at, 5.0, stroke);
-            }
-            Handle::Side(_) => {
-                let rect = egui::Rect::from_center_size(at, egui::vec2(10.0, 6.0));
-                painter.rect_filled(rect, 1.5, fill);
-                painter.rect_stroke(rect, 1.5, stroke, egui::StrokeKind::Middle);
+                let tip = *ring.last().unwrap_or(&on_screen);
+                painter.add(egui::Shape::line(ring, egui::Stroke::new(2.0, ink)));
+                let stroke = egui::Stroke::new(2.0, ink);
+                painter.line_segment([tip, tip + egui::vec2(-3.0, -2.5)], stroke);
+                painter.line_segment([tip, tip + egui::vec2(3.0, -2.5)], stroke);
+                painter.circle_stroke(on_screen, 8.0, egui::Stroke::new(1.5, SELECTED_COLOR));
             }
         }
     }
-    if let Some(drag) = &input.roof_drag
-        && let Some(text) = &drag.now
-        && let Some(at) = handles(plan, roof)
-            .into_iter()
-            .find(|(h, _)| *h == drag.handle)
-            .and_then(|(_, at)| screen.point(at))
-    {
-        label(painter, at + egui::vec2(0.0, -22.0), text.clone());
-    }
+    // The lit handle's value: what a drag sets it to, what's typed, or
+    // what it is now.
+    let Some(handle) = lit else {
+        return;
+    };
+    let Some(at) = all
+        .iter()
+        .find(|(h, _)| *h == handle)
+        .and_then(|(_, at)| screen.point(*at))
+    else {
+        return;
+    };
+    let text = match (&input.roof_drag, picked == Some(handle)) {
+        (Some(drag), _) if drag.now.is_some() => drag.now.clone().unwrap_or_default(),
+        (_, true) if !input.typed.is_empty() => format!("{}▏", input.typed),
+        (_, true) if handle != Handle::Ridge => {
+            format!("{} (type a value, Enter)", value_text(plan, roof, handle))
+        }
+        _ => value_text(plan, roof, handle),
+    };
+    label(painter, at + egui::vec2(0.0, -24.0), text);
 }
 
-/// A small up and down arrow at `at`.
-fn arrow_up_down(painter: &egui::Painter, at: egui::Pos2, color: egui::Color32) {
-    let stroke = egui::Stroke::new(1.5, color);
+/// The shared arrow handle at `at` pointing `way` on the screen (and back
+/// too if `both`), filled with `fill`.
+fn arrows(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    way: egui::Vec2,
+    both: bool,
+    (fill, stroke): (egui::Color32, egui::Stroke),
+) {
+    let side = way.rot90();
+    let head = |tip: egui::Pos2, way: egui::Vec2| {
+        vec![
+            tip,
+            tip - way * 6.0 + side * 4.5,
+            tip - way * 6.0 - side * 4.5,
+        ]
+    };
+    let reach = 9.0;
     painter.line_segment(
-        [at + egui::vec2(0.0, -4.0), at + egui::vec2(0.0, 4.0)],
-        stroke,
+        [if both { at - way * reach } else { at }, at + way * reach],
+        egui::Stroke::new(3.0, stroke.color),
     );
-    for (tip, side) in [(-4.0, 1.0), (4.0, -1.0)] {
-        let tip = at + egui::vec2(0.0, tip);
-        painter.line_segment([tip, tip + egui::vec2(-2.5, 2.5 * side)], stroke);
-        painter.line_segment([tip, tip + egui::vec2(2.5, 2.5 * side)], stroke);
+    painter.add(egui::Shape::convex_polygon(
+        head(at + way * reach, way),
+        fill,
+        stroke,
+    ));
+    if both {
+        painter.add(egui::Shape::convex_polygon(
+            head(at - way * reach, -way),
+            fill,
+            stroke,
+        ));
+    } else {
+        painter.circle_filled(at, 3.0, stroke.color);
     }
 }

@@ -129,45 +129,122 @@ fn dragging_a_drawn_roofs_corner_and_side_reshapes_its_outline() {
     assert_eq!(outline, "0 -5, 30 -5, 30 20, 0 20");
 }
 
+/// A frame with `events`, `roof` selected, seen on `screen`.
+fn frame_with(
+    ctx: &egui::Context,
+    (screen, roof): (&Screen, InstanceId),
+    input: &mut PlanInput,
+    world: &World,
+    plan: InstanceId,
+    events: Vec<egui::Event>,
+) -> Option<PlanAction> {
+    frame_on(ctx, (screen, &[roof]), input, world, plan, events).0
+}
+
+fn key(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
 #[test]
-fn clicking_a_drawn_roofs_side_adds_a_corner_and_ctrl_clicking_one_takes_it_away() {
+fn a_clicked_handle_takes_a_typed_value_and_a_picked_corner_is_deleted() {
+    let (ctx, world, plan, roof) = house("0 0, 30 0, 30 20, 0 20");
+    let screen = screen();
+    let mut input = PlanInput::default();
+    // Click a side: picked. Type 4 and Enter: the side moves 4 out.
+    let at = handle_at(&world, plan, Handle::Side(1), &screen);
+    let made = drag_on(&ctx, (&screen, roof), &mut input, &world, plan, (at, at));
+    assert!(
+        made.iter().all(|a| matches!(a, PlanAction::Pick(_))),
+        "{made:?}"
+    );
+    assert!(input.takes_keys(), "a picked handle takes the keys");
+    frame_with(
+        &ctx,
+        (&screen, roof),
+        &mut input,
+        &world,
+        plan,
+        vec![egui::Event::Text("4".to_owned())],
+    );
+    let done = frame_with(
+        &ctx,
+        (&screen, roof),
+        &mut input,
+        &world,
+        plan,
+        vec![key(egui::Key::Enter)],
+    );
+    let Some(PlanAction::SetRoofOutline { outline, what, .. }) = done else {
+        panic!("{done:?}");
+    };
+    assert_eq!(what, "Move a side of");
+    assert_eq!(outline, "0 0, 34 0, 34 20, 0 20");
+    // Click a corner, then Delete: it's taken away.
+    let at = handle_at(&world, plan, Handle::Corner(3), &screen);
+    drag_on(&ctx, (&screen, roof), &mut input, &world, plan, (at, at));
+    let done = frame_with(
+        &ctx,
+        (&screen, roof),
+        &mut input,
+        &world,
+        plan,
+        vec![key(egui::Key::Delete)],
+    );
+    let Some(PlanAction::SetRoofOutline { outline, what, .. }) = done else {
+        panic!("{done:?}");
+    };
+    assert_eq!(what, "Take a corner away from");
+    assert_eq!(outline, "0 0, 30 0, 30 20");
+    // Esc lets go: the keys are the editor's again.
+    let at = handle_at(&world, plan, Handle::Peak, &side_screen());
+    drag_on(
+        &ctx,
+        (&side_screen(), roof),
+        &mut input,
+        &world,
+        plan,
+        (at, at),
+    );
+    assert!(input.takes_keys());
+    frame_with(
+        &ctx,
+        (&side_screen(), roof),
+        &mut input,
+        &world,
+        plan,
+        vec![key(egui::Key::Escape)],
+    );
+    assert!(!input.takes_keys());
+}
+
+#[test]
+fn double_clicking_a_drawn_roofs_side_adds_a_corner() {
     let (ctx, world, plan, roof) = house("0 0, 30 0, 30 20, 0 20");
     let screen = screen();
     let mut input = PlanInput::default();
     let at = handle_at(&world, plan, Handle::Side(1), &screen);
-    let made = drag_on(&ctx, (&screen, roof), &mut input, &world, plan, (at, at));
+    let made: Vec<PlanAction> = [
+        vec![egui::Event::PointerMoved(at)],
+        vec![button(at, true)],
+        vec![button(at, false)],
+        vec![button(at, true)],
+        vec![button(at, false)],
+        vec![],
+    ]
+    .into_iter()
+    .filter_map(|events| frame_with(&ctx, (&screen, roof), &mut input, &world, plan, events))
+    .collect();
     let Some(PlanAction::SetRoofOutline { outline, what, .. }) = made.last() else {
         panic!("{made:?}");
     };
     assert_eq!(*what, "Add a corner to");
     assert_eq!(outline, "0 0, 30 0, 30 10, 30 20, 0 20");
-    let at = handle_at(&world, plan, Handle::Corner(3), &screen);
-    let selection = [roof];
-    // Ctrl (Cmd on a Mac) held.
-    let held = egui::Event::ModifiersChanged(egui::Modifiers::COMMAND);
-    let made: Vec<PlanAction> = [
-        vec![held.clone(), egui::Event::PointerMoved(at)],
-        vec![held.clone(), button(at, true)],
-        vec![held.clone(), button(at, false)],
-    ]
-    .into_iter()
-    .filter_map(|events| {
-        frame_on(
-            &ctx,
-            (&screen, &selection),
-            &mut input,
-            &world,
-            plan,
-            events,
-        )
-        .0
-    })
-    .collect();
-    let Some(PlanAction::SetRoofOutline { outline, what, .. }) = made.last() else {
-        panic!("{made:?}");
-    };
-    assert_eq!(*what, "Take a corner away from");
-    assert_eq!(outline, "0 0, 30 0, 30 20");
 }
 
 #[test]

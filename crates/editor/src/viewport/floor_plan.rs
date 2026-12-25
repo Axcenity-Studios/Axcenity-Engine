@@ -540,6 +540,10 @@ pub struct PlanInput {
     /// mouse.
     roof_drag: Option<roof_handles::RoofDrag>,
     roof_hot: Option<roof_handles::Handle>,
+    /// The handle clicked, of which roof: typing sets its value.
+    roof_picked: Option<(InstanceId, roof_handles::Handle)>,
+    /// The view was double-clicked this frame.
+    double_clicked: bool,
 }
 
 impl Default for PlanInput {
@@ -577,6 +581,8 @@ impl Default for PlanInput {
             roof_points: Vec::new(),
             roof_drag: None,
             roof_hot: None,
+            roof_picked: None,
+            double_clicked: false,
         }
     }
 }
@@ -739,12 +745,15 @@ impl PlanInput {
         self.typed.clear();
         self.roof_points.clear();
         self.roof_drag = None;
+        self.roof_picked = None;
     }
 
     /// Whether the keyboard types a length now (a run of walls or
     /// railings being drawn): the editor's shortcuts leave it the keys.
     pub fn takes_keys(&self) -> bool {
-        self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing)
+        (self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing))
+            // A roof handle picked takes a typed value, Delete and Esc.
+            || (self.roof_picked.is_some() && self.tool == PlanTool::Select)
     }
 
     /// Starts a run of walls or railings in `plan` from `at`, as a click
@@ -1153,6 +1162,11 @@ impl PlanInput {
                 input.modifiers,
             )
         });
+        self.double_clicked = response.double_clicked();
+        // A picked roof handle takes a typed value, Delete and Esc.
+        if let Some(done) = roof_handles::keys(self, ui, &plan) {
+            return done;
+        }
         // While a run is drawn, typing is a length; Enter places the next
         // corner that far towards the mouse, Escape forgets it.
         // Only what a length takes: the camera keys stay the camera's.
