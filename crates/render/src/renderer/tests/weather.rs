@@ -1944,10 +1944,14 @@ fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
     renderer.render(&list).unwrap();
     assert_eq!(renderer.stats().triangles, clear_triangles);
 
-    // A roof over everything at y 30: the block's top is under it.
-    let size = 8;
+    // A roof over everything at y 30: the block's top is under it. The
+    // field is 16 cells across so the block is more than 6 cells in from
+    // its edge, where the near field fades into the far one (open here, as
+    // there is none). Until 2026-12-25 it was 8 across, all of it that
+    // edge: the block stood 45% in the open and took a slab.
+    let size = 16;
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
-        origin: [-40.0, -40.0],
+        origin: [-80.0, -80.0],
         cell_size: 10.0,
         size,
         cells: vec![[30.0, 0.0, 0.0, 0.0]; (size * size) as usize],
