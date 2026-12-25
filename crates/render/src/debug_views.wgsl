@@ -26,6 +26,10 @@ struct Debug {
     // xyz: the way the camera looks, for the capture's depth (its distance
     // along it); w: unused.
     forward: vec4<f32>,
+    // The Sketch view's clay and glass (linear, from its paper:
+    // `SketchStyle`); w unused.
+    sketch_clay: vec4<f32>,
+    sketch_glass: vec4<f32>,
 }
 
 // The mesh's corners as `Vertex` in mesh.rs lays them out (12 floats each),
@@ -51,10 +55,6 @@ const DEBUG_LOD: f32 = 8.0;
 const DEBUG_ILLUMINANCE: f32 = 11.0;
 const DEBUG_SKETCH: f32 = 12.0;
 
-// The Sketch view's clay (white, a touch warm) and glass (pale blue-grey),
-// in linear light.
-const CLAY: vec3<f32> = vec3<f32>(0.86, 0.85, 0.83);
-const SKETCH_GLASS: vec3<f32> = vec3<f32>(0.60, 0.68, 0.74);
 
 // The ramp the Illuminance view colours lux by: render-types'
 // `heat_ramp::TURBO` stops, sRGB (a test checks they match).
@@ -256,7 +256,7 @@ fn sketch_clay(in: DebugOut, normal: vec3<f32>, solid: bool) -> vec3<f32> {
     let uv = in.clip_position.xy * debug.scale.xy * frame.ambient_occlusion.zw;
     let open = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0).r;
     let occlusion = select(1.0, pow(clamp(open, 0.0, 1.0), 1.4), solid);
-    let albedo = select(SKETCH_GLASS, CLAY, solid);
+    let albedo = select(debug.sketch_glass.rgb, debug.sketch_clay.rgb, solid);
     return albedo * light * occlusion;
 }
 

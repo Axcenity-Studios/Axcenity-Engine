@@ -72,8 +72,6 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         cuts,
     } = rows;
     ui.horizontal_wrapped(|ui| {
-        ui.label(theme::with_icon(icons::PENCIL_RULER, "Sketch"));
-        ui.separator();
         for tool in SketchTool::ALL {
             let icon = match tool {
                 SketchTool::Select => icons::CURSOR,
@@ -144,10 +142,109 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         }
         if ui
             .button(theme::with_icon(icons::CHECK, "Finish"))
-            .tip("Stop sketching: select the solid's Extrude, so clicks select parts again.")
+            .tip("Stop sketching. The sketch stays as it is, flat, to come back to: pick it in the Explorer or click its shapes.")
             .clicked()
         {
             ask.finish = true;
+        }
+        if ui
+            .button(theme::with_icon(icons::PLUS, "New Sketch"))
+            .tip("Finish this sketch and start another: click a face or the ground for it.")
+            .clicked()
+        {
+            ask.new_sketch = true;
+        }
+    });
+}
+
+/// What to make from the sketch once it's drawn: Extrude, Cut, Sweep,
+/// Revolve, Loft, or a Sweep round a face. Nothing is made until one is
+/// picked. With several shapes, the picked one is used.
+pub(super) fn make(ui: &mut egui::Ui, rows: Rows, ask: &mut PanelAsk) {
+    let Some(sketch) = rows.sketch else {
+        return;
+    };
+    let closed = sketches::outlines(rows.world, sketch)
+        .iter()
+        .any(|(_, o)| o.len() >= 3);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new("Make").strong())
+            .tip("Make a solid from the sketch. Nothing is made until you pick one; it stays open to adjust until you press Enter or Done.");
+        ui.add_enabled_ui(closed, |ui| {
+            for (icon, label, tip, set) in [
+                (icons::ARROW_FAT_LINE_UP, "Extrude", "Push the shape up into a solid. Drag its arrow or type how far.", 0),
+                (icons::SCISSORS, "Cut", "Cut the shape into what the sketch is on, as a hole or pocket. Drag its red arrow or type how deep.", 1),
+                (icons::PATH, "Sweep", "Carry the shape along a Spline: a handrail, moulding or gutter.", 2),
+                (icons::ARROWS_CLOCKWISE, "Revolve", "Turn the shape round one of the sketch's axes: a vase, a column, a wheel.", 3),
+                (icons::STACK, "Loft", "Blend the shape into another sketch's.", 4),
+                (icons::SELECTION, "Around a Face", "Click a flat face next, and the shape runs all round its edge, as a moulding round a box's top.", 5),
+            ] {
+                if ui.button(theme::with_icon(icon, label)).tip(tip).clicked() {
+                    match set {
+                        0 => ask.add_extrude = true,
+                        1 => ask.add_cut = true,
+                        2 => ask.add_sweep = true,
+                        3 => ask.add_revolve = true,
+                        4 => ask.add_loft = true,
+                        _ => ask.sweep_around = true,
+                    }
+                }
+            }
+        })
+        .response
+        .on_disabled_hover_text("Draw a closed shape first: a rectangle, circle, polygon, slot, or a line back to where it started.");
+    });
+}
+
+/// Which of the sketch's closed shapes the feature `feature` is made from,
+/// when there's more than one: a switch for each (all on uses them all).
+pub(super) fn shapes(ui: &mut egui::Ui, rows: Rows, feature: InstanceId, ask: &mut PanelAsk) {
+    let (Some(sketch), Some(instance)) = (rows.sketch, rows.world.get(feature)) else {
+        return;
+    };
+    let all = sketches::outlines(rows.world, sketch);
+    let closed: Vec<(InstanceId, Vec<axcenity_render::glam::DVec2>)> =
+        all.into_iter().filter(|(_, o)| o.len() >= 3).collect();
+    let outer: Vec<(InstanceId, String)> = closed
+        .iter()
+        .filter(|(id, o)| {
+            !closed.iter().any(|(other, around)| {
+                other != id && axcenity_mesh_edit::profile::contains(around, o[0])
+            })
+        })
+        .filter_map(|(id, _)| Some((*id, rows.world.get(*id)?.name().to_owned())))
+        .collect();
+    if outer.len() < 2 {
+        return;
+    }
+    let chosen = sketches::chosen_names(instance);
+    let uses = |name: &str| chosen.is_empty() || chosen.iter().any(|c| c == name);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Shapes")
+            .tip("Which of the sketch's shapes it's made from. A shape inside one goes with it, as a hole.\nIn scripts: Shapes");
+        for (_, name) in &outer {
+            let on = uses(name);
+            if ui
+                .selectable_label(on, name.as_str())
+                .tip("Use this shape, or not.")
+                .clicked()
+            {
+                let mut names: Vec<String> = outer
+                    .iter()
+                    .map(|(_, n)| n.clone())
+                    .filter(|n| if n == name { !on } else { uses(n) })
+                    .collect();
+                if names.is_empty() {
+                    // None left would make nothing: keep this one.
+                    names.push(name.clone());
+                }
+                let text = if names.len() == outer.len() {
+                    String::new()
+                } else {
+                    names.join("\n")
+                };
+                ask.edits.push((feature, "Shapes", Value::String(text)));
+            }
         }
     });
 }
@@ -215,6 +312,14 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
                         let name = if on { "Symmetric" } else { "OneSide" };
                         ask.edits.push((id, "Direction", item("ExtrudeDirection", name)));
                     }
+                }
+                if cut
+                    && ui
+                        .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Through all"))
+                        .tip("Cut right through what the sketch is on.")
+                        .clicked()
+                {
+                    ask.through_all = Some(id);
                 }
                 let mut taper = read("Taper");
                 ui.label("Taper");

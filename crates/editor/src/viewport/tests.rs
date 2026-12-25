@@ -733,7 +733,13 @@ fn box_frame(
                 let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
                 viewport.handle_input(ui, &response, rect.height(), false, false);
                 let screen = viewport.editing_screen(rect);
-                result = Some(viewport.box_select_input(ui, &response, &screen, world, &[]));
+                result = Some(viewport.box_select_input(
+                    ui,
+                    &response,
+                    &screen,
+                    world,
+                    OverlayToggles::default(),
+                ));
             });
     });
     result.expect("drawn")

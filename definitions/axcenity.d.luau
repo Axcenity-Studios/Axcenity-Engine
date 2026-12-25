@@ -6063,6 +6063,14 @@ declare extern type WaterVolume extends Instance with
 	SwellLength: number
 	--- Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
 	SwellDirection: number
+	--- 0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.
+	WaterTurbidity: number
+	--- The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.
+	TurbidityColor: Color
+	--- 0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.
+	DepthTint: number
+	--- 0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.
+	Disturbance: number
 	--- The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
 	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
@@ -6599,6 +6607,14 @@ declare extern type Terrain extends Instance with
 	SwellLength: number
 	--- Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
 	SwellDirection: number
+	--- 0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.
+	WaterTurbidity: number
+	--- The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.
+	TurbidityColor: Color
+	--- 0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.
+	DepthTint: number
+	--- 0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.
+	Disturbance: number
 	--- Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
 	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
@@ -6704,6 +6720,10 @@ declare extern type TerrainLayer extends Instance with
 	AntiTiling: number
 	--- 0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 	MacroVariation: number
+	--- How many units above the terrain's water (its flood and painted water) the layer stays wet, 0 by default. At 0 (with a white SubmergedColor) it is wet just at and under the water as the terrain's wettest layer is (a band of at most 0.15 units); a terrain with no layer set stays dry. Toward the water it darkens as it soaks, then turns shiny wet mud at the waterline; the edge is uneven and its hollows stay wet longest. It follows the ground and the water's level, the same from every camera.
+	ShoreWetness: number
+	--- A tint the layer takes under the terrain's water, more of it deeper (algae, silt). White (the default) leaves it as it is.
+	SubmergedColor: Color
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
 	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
@@ -9329,6 +9349,8 @@ declare extern type PlanRoof extends Instance with
 	BellyBand: boolean
 	--- How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.
 	GutterLayout: any
+	--- A roof drawn by hand (the floor plan panel's Draw Roof tool): the outline it covers, as plan points `x z` split by commas ("0 0, 30 0, 30 20, 0 20"), along the walls' middles where it stands on walls; its eaves reach past it by its Overhang. It needn't follow rooms or walls: it can cover part of a house, reach past it or stand on posts, at the height of the lowest wall under its edges (or its own Base). Empty (the default) covers the outside of the plan's walls, or the rooms whose Roof names it. An outline with fewer than three corners, more than 64 or crossing itself is left empty.
+	Outline: string
 	[string]: any
 end
 
@@ -9344,7 +9366,7 @@ declare extern type PlanRailing extends Instance with
 	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
-	--- The most units between balusters (0.5).
+	--- The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.
 	Spacing: number
 	--- What it's made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
@@ -9459,7 +9481,7 @@ declare extern type PlanDownspout extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. Each part can be on or off: a deck at the floor closed in by a skirt down into the ground (or on piers) with steps down from the middle of its front, or a patio laid on the ground (Raised off); a railing; posts at most PostSpacing apart carrying a beam; and a roof (RoofShape shed, flat, gable or hip) from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanPorch extends Instance with
 	--- One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.
 	Start: Vector2
@@ -9495,6 +9517,18 @@ declare extern type PlanPorch extends Instance with
 	Roof: boolean
 	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
 	RoofPitch: number
+	--- With Deck on: the deck stands at the rooms' floor, with its skirt or piers and steps. Off, the floor is a patio laid on the ground (a little above it), with no skirt, piers or steps.
+	Raised: boolean
+	--- Posts at most PostSpacing apart carrying a beam along its front. Off, it has none, and a roof hangs off the wall like an awning.
+	Posts: boolean
+	--- A railing round a raised deck's open edges (off by default), open where its steps go down.
+	Railings: boolean
+	--- Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).
+	RoofShape: any
+	--- Its roof is covered in the main roof's covering (on by default). Off, it uses RoofCovering instead.
+	MatchHouseRoof: boolean
+	--- Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).
+	RoofCovering: any
 	[string]: any
 end
 
@@ -9632,6 +9666,8 @@ declare extern type Extrude extends Instance with
 	ShellThickness: number
 	--- Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
 	ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
+	--- The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9708,6 +9744,8 @@ declare extern type Sweep extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it carries along its Path, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9745,6 +9783,8 @@ declare extern type Revolve extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it turns, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).

@@ -630,7 +630,9 @@ impl TerrainStudio {
             .unwrap_or_default()
             .to_owned();
         responsive::form(ui, ("biome", biome), |ui| {
-            field(ui, tr("Ground"));
+            if let Some(start) = field_property(ui, tr("Ground"), instance, "GroundLayer") {
+                set("GroundLayer", start);
+            }
             egui::ComboBox::from_id_salt(("biome ground", biome))
                 .selected_text(if ground.is_empty() {
                     tr("None")
@@ -653,7 +655,9 @@ impl TerrainStudio {
                 ));
             ui.end_row();
             let auto = instance.property("AutoEnabled").and_then(Value::as_bool) != Some(false);
-            field(ui, tr("Placed"));
+            if let Some(start) = field_property(ui, tr("Placed"), instance, "AutoEnabled") {
+                set("AutoEnabled", start);
+            }
             let mut painted_only = !auto;
             if ui
                 .checkbox(&mut painted_only, tr("Only where painted"))
@@ -667,7 +671,11 @@ impl TerrainStudio {
             }
             ui.end_row();
             if auto {
-                field(ui, tr("Heights"));
+                for (property, start) in
+                    field_properties(ui, tr("Heights"), instance, &["MinHeight", "MaxHeight"])
+                {
+                    set(property, start);
+                }
                 ui.horizontal(|ui| {
                     let mut low = number("MinHeight", 0.0);
                     let mut high = number("MaxHeight", 10000.0).min(top);
@@ -699,7 +707,9 @@ impl TerrainStudio {
                     }
                 });
                 ui.end_row();
-                field(ui, tr("Max slope"));
+                if let Some(start) = field_property(ui, tr("Max slope"), instance, "MaxSlope") {
+                    set("MaxSlope", start);
+                }
                 let mut slope = number("MaxSlope", 90.0);
                 if numeric::slider(ui, "slope", &mut slope, 0.0..=90.0, "°")
                     .on_hover_text(tr("It doesn't cover ground steeper than this"))
@@ -728,7 +738,9 @@ impl TerrainStudio {
                         tr("0 gives smooth edges; 1 breaks them up the most"),
                     ),
                 ] {
-                    field(ui, label);
+                    if let Some(start) = field_property(ui, label, instance, name) {
+                        set(name, start);
+                    }
                     let mut value = number(name, otherwise);
                     if numeric::slider(ui, name, &mut value, 0.0..=1.0, "")
                         .on_hover_text(tip)
@@ -743,7 +755,11 @@ impl TerrainStudio {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned();
-                field(ui, tr("Patches"));
+                for (property, start) in
+                    field_properties(ui, tr("Patches"), instance, &["PatchLayer"])
+                {
+                    set(property, start);
+                }
                 egui::ComboBox::from_id_salt(("biome patches", biome))
                     .selected_text(if patch.is_empty() {
                         tr("None")
@@ -771,7 +787,11 @@ impl TerrainStudio {
                     ));
                 ui.end_row();
                 if !patch.is_empty() {
-                    field(ui, tr("Patch cover"));
+                    if let Some(start) =
+                        field_property(ui, tr("Patch cover"), instance, "PatchAmount")
+                    {
+                        set("PatchAmount", start);
+                    }
                     let mut amount = number("PatchAmount", 0.0);
                     if numeric::slider(ui, "PatchAmount", &mut amount, 0.0..=1.0, "")
                         .on_hover_text(tr("How much of the biome's ground the patches cover"))
@@ -780,7 +800,11 @@ impl TerrainStudio {
                         set("PatchAmount", Value::Number(amount));
                     }
                     ui.end_row();
-                    field(ui, tr("Patch size"));
+                    if let Some(start) =
+                        field_property(ui, tr("Patch size"), instance, "PatchScale")
+                    {
+                        set("PatchScale", start);
+                    }
                     let mut scale = number("PatchScale", 10.0);
                     if ui
                         .add(

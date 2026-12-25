@@ -183,6 +183,10 @@ pub struct Roof {
     // Gutter layout:
     /// How its gutters and downspouts are laid out (`roof_edges.rs`).
     pub gutter_layout: super::roof_edges::GutterLayout,
+    // Drawn roofs:
+    /// The outline it covers, drawn by hand (`Outline`; anticlockwise, as
+    /// the plan's outlines are); empty for the walls' or its rooms'.
+    pub outline: Vec<Vec2>,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
