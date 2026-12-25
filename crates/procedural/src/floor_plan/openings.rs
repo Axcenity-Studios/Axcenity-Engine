@@ -4,8 +4,11 @@
 //! degrees, or `SwingAngle` when `IsOpen`; sliding along the inside face;
 //! or one curtain rolling up), for a window its glass split into panes and
 //! a ledge outside. A `Model` stretches a model file over the hole instead.
-//! Doors move between shut and `IsOpen` in Play: `Generators` makes their
-//! blocks again partway (`Opening::opened`) and moves the parts.
+//! Doors and windows that open move between shut and `IsOpen` in Play:
+//! `Generators` makes their blocks again partway (`Opening::opened`) and
+//! moves the parts. A casement or awning window swings its sashes out to
+//! `SwingAngle`, a double-hung one slides its lower sash up and a sliding
+//! one slides its inside sash across; fixed glass stays shut.
 //!
 //! An opening's inside is worked out from the walls: the side of its wall
 //! the walls close a space on. Where both sides are closed (a wall between
@@ -92,8 +95,14 @@ const STOOL_EAR: f32 = 0.25;
 const APRON: (f32, f32) = (0.4, 0.06);
 /// A window lower than this off the floor has no stool.
 const STOOL_LOWEST: f32 = 1.0;
-/// The most a window's sashes swing open.
+/// The most a window's sashes swing open: a casement's side-hung sash a
+/// quarter turn, an awning's top-hung one less, as its stays allow.
 const MOST_WINDOW_OPEN: f32 = std::f32::consts::FRAC_PI_2;
+const MOST_AWNING_OPEN: f32 = std::f32::consts::FRAC_PI_4;
+/// How much of its travel a double-hung or sliding window's moving sash
+/// goes when `IsOpen`: it stops a little short of the far side of its
+/// frame, where the other sash's meeting rail is.
+const SASH_TRAVEL: f32 = 0.9;
 
 /// A ready-made door, window or opening: the editor's presets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -362,7 +371,9 @@ pub fn aperture(opening: &Opening) -> f32 {
         OpeningKind::Window if opening.window.swings() => {
             window_open(opening).sin().clamp(0.0, 1.0)
         }
-        OpeningKind::Window => 0.0,
+        // A sliding sash leaves about half the frame clear when it's open.
+        OpeningKind::Window if opening.window == WindowType::Fixed => 0.0,
+        OpeningKind::Window => opening.opened.clamp(0.0, 1.0) * SASH_TRAVEL * 0.5,
         OpeningKind::Door if opening.leaves == 0 => 1.0,
         OpeningKind::Door => {
             let opened = opening.opened.clamp(0.0, 1.0);
@@ -862,9 +873,17 @@ pub fn swings(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Swing> {
     out
 }
 
-/// Radians a casement or awning window's sashes stand open.
+/// Radians a casement or awning window's sashes stand open: `Open` while
+/// it's shut, swinging to `SwingAngle` as it opens (`Opening::opened`).
 fn window_open(opening: &Opening) -> f32 {
-    opening.open.clamp(0.0, MOST_WINDOW_OPEN)
+    let most = if opening.window == WindowType::Awning {
+        MOST_AWNING_OPEN
+    } else {
+        MOST_WINDOW_OPEN
+    };
+    let shut = opening.open.clamp(0.0, most);
+    let open = opening.swing.clamp(shut, most);
+    shut + (open - shut) * opening.opened.clamp(0.0, 1.0)
 }
 
 /// A window that opens, with its sashes in its frame: its wall's frame,
@@ -894,13 +913,22 @@ impl Window<'_> {
             WindowType::Fixed => {}
             WindowType::DoubleHung => {
                 // The top sash outside, the bottom one inside, their
-                // meeting rails side by side.
+                // meeting rails side by side; opening slides the bottom
+                // one up behind the top one.
+                let lift = self.travel(y1 - (mid_y + SASH / 2.0));
                 sash((x0, x1), (mid_y - SASH / 2.0, y1), outer, out);
-                sash((x0, x1), (y0, mid_y + SASH / 2.0), inner, out);
+                sash((x0, x1), (y0 + lift, mid_y + SASH / 2.0 + lift), inner, out);
             }
             WindowType::Sliding => {
+                // Opening slides the inside sash across behind the other.
+                let slide = self.travel((mid_x - SASH / 2.0) - x0);
                 sash((x0, mid_x + SASH / 2.0), (y0, y1), outer, out);
-                sash((mid_x - SASH / 2.0, x1), (y0, y1), inner, out);
+                sash(
+                    (mid_x - SASH / 2.0 - slide, x1 - slide),
+                    (y0, y1),
+                    inner,
+                    out,
+                );
             }
             WindowType::Awning => {
                 let mut made = Vec::new();
@@ -947,6 +975,12 @@ impl Window<'_> {
                 }
             }
         }
+    }
+
+    /// How far a sliding sash with `room` to go has slid: its share of
+    /// [`SASH_TRAVEL`] as far through opening as the window is.
+    fn travel(&self, room: f32) -> f32 {
+        room.max(0.0) * SASH_TRAVEL * self.opening.opened.clamp(0.0, 1.0)
     }
 
     /// `made` turned `Open` about the line through `pivot` along `axis`,
