@@ -26,7 +26,8 @@ pub struct GradeTool {
     /// Units across for each unit of height the sides slope.
     pub side_slope: f32,
     pub earthwork: Earthwork,
-    /// A pad's height is the ground's where it's started, or `pad_height`.
+    /// A pad's height is halfway between the ground's at its two corners
+    /// (on a slope, about as much dug as built up), or `pad_height`.
     pub pad_from_click: bool,
     /// A pad's height (world Y), when not taken from the first click.
     pub pad_height: f32,
@@ -112,7 +113,7 @@ impl TerrainStudio {
                         (grade.pad_from_click, grade.pad_height) = level;
                     }
                     ui.vertical(|ui| {
-                        ui.checkbox(&mut grade.pad_from_click, tr("Where the first corner is"));
+                        ui.checkbox(&mut grade.pad_from_click, tr("Halfway between the corners"));
                         ui.add_enabled(
                             !grade.pad_from_click,
                             egui::DragValue::new(&mut grade.pad_height)

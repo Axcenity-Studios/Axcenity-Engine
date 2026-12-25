@@ -83,7 +83,7 @@ fn two_clicks_make_a_ramp_shown_first_and_undone_as_one_step() {
 }
 
 #[test]
-fn a_drag_makes_a_level_pad_at_the_first_corners_height() {
+fn a_drag_makes_a_level_pad_at_its_height() {
     let (mut app, terrain, folder) = app_with_terrain("pad");
     app.terrain.grade.shape = GradeShape::Pad;
     app.terrain.grade.pad_from_click = false;
@@ -100,6 +100,26 @@ fn a_drag_makes_a_level_pad_at_the_first_corners_height() {
     assert!(ground(&app, terrain, 0.0, 8.0 + 10.0).abs() < 0.05);
     assert_eq!(app.history.undo_label(), Some("Grade Level Pad"));
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_pad_is_halfway_between_its_corners_ground_unless_typed() {
+    let mut tool = GradeTool {
+        shape: GradeShape::Pad,
+        start: Some(Vec3::new(0.0, 2.0, 0.0)),
+        ..GradeTool::default()
+    };
+    let height = |tool: &GradeTool| match tool.grade_to(Vec3::new(10.0, 6.0, 10.0)) {
+        Ok(Grade {
+            footprint: Footprint::Boxes { height, .. },
+            ..
+        }) => height,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(height(&tool), 4.0);
+    tool.pad_from_click = false;
+    tool.pad_height = 9.0;
+    assert_eq!(height(&tool), 9.0);
 }
 
 #[test]

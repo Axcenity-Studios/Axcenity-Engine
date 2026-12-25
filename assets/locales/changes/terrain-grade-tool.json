@@ -11,11 +11,11 @@
     "Earth": "Erde",
     "Fill only": "Nur Auftrag",
     "Grade": "Planieren",
+    "Halfway between the corners": "Auf halber Höhe zwischen den Ecken",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Wie steil die Böschungen sind: seitlich je Einheit Höhe. 1 zu 2 ist ein Straßendamm, 1 zu 3 ein Rasen, den man mähen kann, 1 zu 1 ein steiler Felseinschnitt.",
     "How wide the ramp's level top is.": "Wie breit die ebene Oberseite der Rampe ist.",
     "Level pad": "Ebene Fläche",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Die Welthöhe der Fläche. Strg+Klick auf den Boden übernimmt sie.",
-    "Where the first corner is": "Wo die erste Ecke ist"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Die Welthöhe der Fläche. Strg+Klick auf den Boden übernimmt sie."
   },
   "es": {
     "Click one corner of the pad.": "Haz clic en una esquina de la explanada.",
@@ -29,11 +29,11 @@
     "Earth": "Tierra",
     "Fill only": "Solo terraplén",
     "Grade": "Nivelar",
+    "Halfway between the corners": "A medio camino entre las esquinas",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Qué inclinados son los taludes: horizontal por cada unidad de altura. 1 en 2 es un terraplén de carretera, 1 en 3 un césped que se puede cortar, 1 en 1 un corte rocoso empinado.",
     "How wide the ramp's level top is.": "Qué ancha es la parte superior plana de la rampa.",
     "Level pad": "Explanada",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "La altura en el mundo de la explanada. Ctrl+clic en el suelo para tomarla.",
-    "Where the first corner is": "Donde está la primera esquina"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "La altura en el mundo de la explanada. Ctrl+clic en el suelo para tomarla."
   },
   "fr": {
     "Click one corner of the pad.": "Cliquez sur un coin de la plateforme.",
@@ -47,11 +47,11 @@
     "Earth": "Terre",
     "Fill only": "Remblai seul",
     "Grade": "Terrasser",
+    "Halfway between the corners": "À mi-hauteur entre les coins",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "La raideur des talus : en largeur pour chaque unité de hauteur. 1 pour 2 est un remblai de route, 1 pour 3 une pelouse qu'on peut tondre, 1 pour 1 une tranchée rocheuse raide.",
     "How wide the ramp's level top is.": "La largeur du dessus plat de la rampe.",
     "Level pad": "Plateforme",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "La hauteur de la plateforme dans le monde. Ctrl+clic sur le sol pour la prendre.",
-    "Where the first corner is": "Là où est le premier coin"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "La hauteur de la plateforme dans le monde. Ctrl+clic sur le sol pour la prendre."
   },
   "it": {
     "Click one corner of the pad.": "Fai clic su un angolo della piazzola.",
@@ -65,11 +65,11 @@
     "Earth": "Terra",
     "Fill only": "Solo riporto",
     "Grade": "Livellare",
+    "Halfway between the corners": "A metà tra gli angoli",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Quanto sono ripide le scarpate: in orizzontale per ogni unità di altezza. 1 su 2 è un rilevato stradale, 1 su 3 un prato che si può falciare, 1 su 1 un ripido taglio nella roccia.",
     "How wide the ramp's level top is.": "Quanto è larga la parte piana in cima alla rampa.",
     "Level pad": "Piazzola",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "L'altezza della piazzola nel mondo. Ctrl+clic sul terreno per prenderla.",
-    "Where the first corner is": "Dove si trova il primo angolo"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "L'altezza della piazzola nel mondo. Ctrl+clic sul terreno per prenderla."
   },
   "ja": {
     "Click one corner of the pad.": "敷地の角をひとつクリックします。",
@@ -83,11 +83,11 @@
     "Earth": "土",
     "Fill only": "盛土のみ",
     "Grade": "整地",
+    "Halfway between the corners": "2つの角の中間",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "法面の勾配：高さ1あたりの水平距離。1:2は道路の盛土、1:3は芝刈りできる芝生、1:1は急な岩の切土です。",
     "How wide the ramp's level top is.": "スロープの平らな上面の幅。",
     "Level pad": "平らな敷地",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "敷地のワールドでの高さ。Ctrl+クリックで地面から取得します。",
-    "Where the first corner is": "最初の角の位置"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "敷地のワールドでの高さ。Ctrl+クリックで地面から取得します。"
   },
   "ko": {
     "Click one corner of the pad.": "부지의 한 모서리를 클릭하세요.",
@@ -101,11 +101,11 @@
     "Earth": "흙",
     "Fill only": "성토만",
     "Grade": "정지",
+    "Halfway between the corners": "두 모서리의 중간",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "비탈의 경사: 높이 1당 수평 거리. 1:2는 도로 성토, 1:3은 깎을 수 있는 잔디밭, 1:1은 가파른 암반 절토입니다.",
     "How wide the ramp's level top is.": "경사로 위쪽 평평한 부분의 폭.",
     "Level pad": "평평한 부지",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "부지의 월드 높이. Ctrl+클릭으로 지면에서 가져옵니다.",
-    "Where the first corner is": "첫 번째 모서리 위치"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "부지의 월드 높이. Ctrl+클릭으로 지면에서 가져옵니다."
   },
   "pl": {
     "Click one corner of the pad.": "Kliknij jeden narożnik placu.",
@@ -119,11 +119,11 @@
     "Earth": "Ziemia",
     "Fill only": "Tylko nasyp",
     "Grade": "Niwelacja",
+    "Halfway between the corners": "W połowie między narożnikami",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Jak strome są skarpy: w poziomie na każdą jednostkę wysokości. 1 do 2 to nasyp drogowy, 1 do 3 trawnik, który da się kosić, 1 do 1 stromy wykop w skale.",
     "How wide the ramp's level top is.": "Jak szeroka jest płaska góra rampy.",
     "Level pad": "Równy plac",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Wysokość placu w świecie. Ctrl+klik na ziemi, aby ją pobrać.",
-    "Where the first corner is": "Tam, gdzie jest pierwszy narożnik"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Wysokość placu w świecie. Ctrl+klik na ziemi, aby ją pobrać."
   },
   "pt-BR": {
     "Click one corner of the pad.": "Clique em um canto do platô.",
@@ -137,11 +137,11 @@
     "Earth": "Terra",
     "Fill only": "Só aterro",
     "Grade": "Terraplenar",
+    "Halfway between the corners": "No meio entre os cantos",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Quão íngremes são os taludes: na horizontal para cada unidade de altura. 1 para 2 é um aterro de estrada, 1 para 3 um gramado que dá para aparar, 1 para 1 um corte íngreme na rocha.",
     "How wide the ramp's level top is.": "A largura do topo plano da rampa.",
     "Level pad": "Platô",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "A altura do platô no mundo. Ctrl+clique no chão para pegá-la.",
-    "Where the first corner is": "Onde está o primeiro canto"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "A altura do platô no mundo. Ctrl+clique no chão para pegá-la."
   },
   "ru": {
     "Click one corner of the pad.": "Щёлкните один угол площадки.",
@@ -155,11 +155,11 @@
     "Earth": "Грунт",
     "Fill only": "Только насыпь",
     "Grade": "Планировка",
+    "Halfway between the corners": "Посередине между углами",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Насколько круты откосы: по горизонтали на каждую единицу высоты. 1 к 2 — дорожная насыпь, 1 к 3 — газон, который можно косить, 1 к 1 — крутая выемка в скале.",
     "How wide the ramp's level top is.": "Ширина ровного верха пандуса.",
     "Level pad": "Ровная площадка",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Высота площадки в мире. Ctrl+щелчок по земле берёт её.",
-    "Where the first corner is": "Там, где первый угол"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Высота площадки в мире. Ctrl+щелчок по земле берёт её."
   },
   "tr": {
     "Click one corner of the pad.": "Alanın bir köşesine tıklayın.",
@@ -173,11 +173,11 @@
     "Earth": "Toprak",
     "Fill only": "Yalnızca dolgu",
     "Grade": "Tesviye",
+    "Halfway between the corners": "Köşelerin tam ortasında",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Şevlerin ne kadar dik olduğu: her birim yükseklik için yatay mesafe. 1'e 2 bir yol dolgusu, 1'e 3 biçilebilen bir çim, 1'e 1 dik bir kaya yarmasıdır.",
     "How wide the ramp's level top is.": "Rampanın düz üst kısmının genişliği.",
     "Level pad": "Düz alan",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Alanın dünyadaki yüksekliği. Almak için zemine Ctrl+tıklayın.",
-    "Where the first corner is": "İlk köşenin olduğu yer"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Alanın dünyadaki yüksekliği. Almak için zemine Ctrl+tıklayın."
   },
   "zh-Hans": {
     "Click one corner of the pad.": "点击平台的一个角。",
@@ -191,10 +191,10 @@
     "Earth": "土方",
     "Fill only": "只填方",
     "Grade": "平整",
+    "Halfway between the corners": "两个角之间的中间高度",
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "边坡有多陡：每升高一个单位的水平距离。1:2 是道路路堤，1:3 是可以修剪的草坪，1:1 是陡峭的岩石切坡。",
     "How wide the ramp's level top is.": "坡道平顶的宽度。",
     "Level pad": "平台",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "平台在世界中的高度。按住 Ctrl 点击地面即可取用。",
-    "Where the first corner is": "第一个角所在处"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "平台在世界中的高度。按住 Ctrl 点击地面即可取用。"
   }
 }

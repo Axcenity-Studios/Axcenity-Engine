@@ -63,8 +63,10 @@ impl GradeTool {
                 if size.x < SMALLEST || size.y < SMALLEST {
                     return Err("Too narrow: drag the corner further out");
                 }
+                // Halfway between the corners' ground: on a slope that's
+                // the middle's, so it digs about as much as it builds up.
                 let height = if self.pad_from_click {
-                    start.y
+                    (start.y + end.y) / 2.0
                 } else {
                     self.pad_height
                 };
