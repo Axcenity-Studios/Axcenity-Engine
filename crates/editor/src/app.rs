@@ -104,6 +104,7 @@ mod opening_tops_tests;
 mod option_pictures;
 mod organize;
 mod overlaps;
+mod panorama;
 mod people_history;
 mod plan_tool_icons;
 mod phases;
@@ -198,6 +199,7 @@ mod undo_target;
 mod update_install;
 mod updates;
 mod version_history;
+mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
@@ -665,6 +667,8 @@ pub struct EditorApp {
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
+    /// File > Export > 360° Panorama…: asked for, and being drawn.
+    panorama: panorama::Panorama,
     /// Where the viewport was drawn last frame, to crop the thumbnail to.
     viewport_rect: Option<egui::Rect>,
     /// True while Help > About is open.
@@ -837,6 +841,8 @@ pub struct EditorApp {
     assistant: assistant::AssistantUi,
     /// Settings > Asset libraries (`asset_libraries.rs`).
     libraries: asset_libraries::LibrariesUi,
+    /// Settings > Voices (`voice_settings.rs`).
+    voices: voice_settings::VoicesUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -1540,6 +1546,7 @@ impl EditorApp {
             start: StartScreen::default(),
             thumbnail: None,
             thumbnail_wanted: None,
+            panorama: Default::default(),
             viewport_rect: None,
             about_open: false,
             native_menu: Default::default(),
@@ -1608,6 +1615,7 @@ impl EditorApp {
             ai: Default::default(),
             assistant: Default::default(),
             libraries: Default::default(),
+            voices: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -2450,6 +2458,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
         // Character Studio has its own Ctrl+S (and Ctrl+Z): over it, the
@@ -2963,6 +2972,7 @@ impl EditorApp {
         self.import_prompt(ctx, render_state);
         self.ribbon_tab_editor(ctx);
         self.start_thumbnail(render_state);
+        self.start_panorama(render_state);
         if self.learn_open && self.project.is_some() {
             let folder = self.project.as_ref().map(|project| project.folder.clone());
             let playing = self.playing();
@@ -2998,6 +3008,7 @@ impl EditorApp {
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
         self.asset_libraries_frame(ctx);
+        self.voices_frame(ctx);
         self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {

@@ -4230,6 +4230,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "AvoidRule",
+        "The name of one ScatterRule before it whose placings AvoidRadius keeps clear of, such as saplings keeping out from under the trees but not from the moss. Empty (the default) keeps clear of every rule before it.",
+    ),
+    (
+        ClassName::ScatterRule,
+        "GatherRule",
+        "The name of one ScatterRule before it that GatherRadius keeps round, such as needles and cones under the trees of one rule. Empty (the default) gathers round every rule before it; a name no rule before it has gathers round nothing.",
+    ),
+    (
+        ClassName::ScatterRule,
         "Underwater",
         "If true, it may place under the terrain's water too. False by default.",
     ),
@@ -4357,6 +4367,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Biome,
         "NoiseScale",
         "Units across the edge noise's patches. 48 by default.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchLayer",
+        "The name of a second TerrainLayer laid in patches through the biome's own ground, such as moss or bare soil through a forest's needles. The patches come and go with the biome's automatic cover, and painted biome ground stays its GroundLayer. Empty (the default) for none.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchAmount",
+        "0 to 1: how much of the biome's ground its PatchLayer covers. 0 (the default) lays none; 1 covers all of it.",
+    ),
+    (
+        ClassName::Biome,
+        "PatchScale",
+        "Units across one patch of the PatchLayer. 10 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -7478,6 +7503,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FaceControls,
         "LipSyncAnticipation",
         "Seconds before its time each viseme starts, since mouths move a little before the sound comes.",
+    ),
+    (
+        ClassName::FaceControls,
+        "LipSyncStyle",
+        "How a lip sync's mouth shapes run together. `Natural`: the jaw, the lips and the tongue each follow the sounds that need them most, as a real mouth does (the lips round early for an \"oo\", and always close on an M, B or P). `Simple`: each shape cross-fades into the next over LipSyncSmoothing seconds.",
+    ),
+    (
+        ClassName::FaceControls,
+        "SpeechExpressiveness",
+        "How much the brows and head mark the stressed words of a spoken line and its questions, from 0 (not at all) through 1 (normal) to 2 (strong). The marks come from the line's lip sync: a typed line's (Say) or one made from a recording.",
     ),
     (
         ClassName::FaceControls,
