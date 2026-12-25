@@ -18,7 +18,7 @@
 //! debris generator's rocks, fist- to head-sized (160 to 320 mm) and
 //! rounded, in riprap's photographed granite turned grey
 //! ([`GABION_STONE_MATERIAL`]), packed against its faces so they rest on
-//! each other, with smaller stones in the gaps on its upright faces, over
+//! each other, with smaller stones in the gaps, over
 //! a core the grey of stone in shadow, so what shows between them reads
 //! as depth. The stones and wire come
 //! in sections along the road with simpler copies (fewer wires, simpler
@@ -514,14 +514,9 @@ fn stone_grid(width: f64, height: f64) -> (i64, i64) {
 fn stone_spots(basket: &Basket) -> usize {
     faces_of(basket)
         .iter()
-        .map(|&(face, width, height)| {
+        .map(|&(_, width, height)| {
             let (columns, rows) = stone_grid(width, height);
-            let fillers = if matches!(face, Face::Tread) {
-                0
-            } else {
-                (columns - 1) * (rows - 1)
-            };
-            (columns * rows + fillers) as usize
+            (columns * rows + (columns - 1) * (rows - 1)) as usize
         })
         .sum()
 }
@@ -614,11 +609,8 @@ fn lay_stones(
                 laid += 1;
             }
         }
-        // Smaller stones where four places meet, on the upright faces
-        // (a tread's gaps hardly show), a little further back.
-        if matches!(face, Face::Tread) {
-            continue;
-        }
+        // Smaller stones where four places meet, a little further back
+        // (on a tread too: close up its gaps show as much as a face's).
         for i in 1..columns {
             for j in 1..rows {
                 let i_key = (from / STONE_STEP).round() as i64 * 64 + i;
