@@ -252,3 +252,49 @@ fn a_floor_plan_wall_is_painted_as_one_and_keeps_its_paint() {
     assert_eq!(paint_of(&world, wall), Some(paint));
     assert!(!paint_frame::mask_of(&world, paint).is_empty());
 }
+
+#[test]
+fn alt_click_picks_the_look_on_top_or_the_parts_own_material() {
+    let mut world = World::new();
+    let part = wall(&mut world);
+    world
+        .set_property(part, "Material", Value::Material(Material::Brick))
+        .unwrap();
+    let red = axcenity_core::Color3::new(0.6, 0.2, 0.1);
+    world
+        .set_property(part, "Color", Value::Color3(red))
+        .unwrap();
+    let front = Vec3::new(0.0, 2.0, 0.25);
+    // A bare part gives its own material and colour, to paint elsewhere.
+    let BrushLayer::Look(own) = look_at(&world, part, front, Vec3::Z) else {
+        panic!("a bare part's look");
+    };
+    assert_eq!(own.get("Material"), Some(&Value::Material(Material::Brick)));
+    assert_eq!(own.get("Color"), Some(&Value::Color3(red)));
+    // Painted over, the painted layer is on top there, but not beside it.
+    let brush = moss_brush();
+    for _ in 0..12 {
+        dab(
+            &mut world,
+            part,
+            (front, Vec3::Z),
+            (1.0, 1.0),
+            &brush,
+            false,
+        );
+    }
+    let BrushLayer::Look(look) = look_at(&world, part, front, Vec3::Z) else {
+        panic!("the painted look");
+    };
+    assert_eq!(
+        look.get("Material"),
+        Some(&Value::Material(Material::Slate))
+    );
+    let BrushLayer::Look(beside) = look_at(&world, part, Vec3::new(3.5, 3.5, 0.25), Vec3::Z) else {
+        panic!("the wall's own look beside the paint");
+    };
+    assert_eq!(
+        beside.get("Material"),
+        Some(&Value::Material(Material::Brick))
+    );
+}

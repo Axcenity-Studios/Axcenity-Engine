@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "See a building piece before you place it"
+details = "Floor plan tools now show the whole door, window, wall, room, stairs, railing, beam, porch, column or skylight a click would add as a see-through blue ghost with its size, a door with its swing. Where it can't go, the ghost turns red and says why, such as Overlaps Door or Wall too short, and the click adds nothing."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
