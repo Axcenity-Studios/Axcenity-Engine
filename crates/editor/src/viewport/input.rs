@@ -91,11 +91,14 @@ impl Viewport {
         if self.terrain_stroke {
             ui.ctx().request_repaint();
         }
+        // Alt+click, let go without dragging, picks up what's there.
+        let picked = modifiers.alt && response.clicked_by(egui::PointerButton::Primary);
         TerrainPointer {
             point,
             pressed,
             down: self.terrain_stroke,
             released,
+            picked,
             modifiers,
             seconds,
         }
@@ -254,6 +257,7 @@ impl Viewport {
                     after: drag.point,
                     at,
                 }),
+                (false, Some(_)) => Some(SplineAction::Moved(drag.point)),
                 _ => None,
             };
             return (added, true, true);
@@ -387,7 +391,7 @@ impl Viewport {
         } else {
             (Vec::new(), None)
         };
-        let (pressed, down, pointer, press_origin, alt, shift, free) = ui.input(|input| {
+        let (pressed, down, pointer, press_origin, alt, shift, copy) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
@@ -395,10 +399,15 @@ impl Viewport {
                 input.pointer.press_origin(),
                 input.modifiers.alt,
                 input.modifiers.shift,
-                // Ctrl (Cmd on a Mac) held while a part is moved: no snapping.
+                // Ctrl (Cmd on a Mac) held while a part is moved: let go
+                // and a copy goes there, the original stays (shared rule 7,
+                // as SketchUp's Move does).
                 input.modifiers.command && !input.modifiers.alt,
             )
         });
+        // Shift held while a part is moved: no snapping (shared rule 7,
+        // the same free key as every drawing tool).
+        let free = shift && !alt;
         let snap = if free && self.drag.is_some() {
             snap.free()
         } else {
@@ -606,6 +615,16 @@ impl Viewport {
             (None, _) => {}
         }
         if let Some(dragging) = &mut self.drag {
+            // Only moves copy: a body, an icon or a Move arrow.
+            let copies = copy
+                && match dragging {
+                    Dragging::Body(..) | Dragging::Icon(..) => true,
+                    Dragging::Handle(drag) => matches!(drag.handle, Handle::Move(_)),
+                    Dragging::Pivot(_) | Dragging::Ui(_) => false,
+                };
+            if copies {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Copy);
+            }
             // A number typed over a move, a resize or a turn makes it exact
             // (`exact.rs`); Enter keeps it and ends the drag.
             let measure = match dragging {
@@ -643,6 +662,7 @@ impl Viewport {
                 self.exact.typed.clear();
                 self.drag = None;
                 input.released = true;
+                input.copy = copies;
             } else if let Some(pointer) = pointer {
                 let ray = screen.ray(pointer);
                 input.edit = match dragging {
@@ -750,6 +770,7 @@ impl Viewport {
                     self.exact.typed.clear();
                     self.drag = None;
                     input.released = true;
+                    input.copy = copies;
                 }
             }
         }
@@ -803,17 +824,30 @@ impl Viewport {
         }
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
+        // With the box filter's "Clicks skip the kinds that are off", a
+        // click goes through those to what's behind (`box_filter.rs`).
+        let skipped = |id: InstanceId| {
+            let shown = axcenity_core::spline::generator_of(world, id).unwrap_or(id);
+            let shown = character_model_of(world, shown).unwrap_or(shown);
+            self.box_filter.skips_click(world, shown)
+        };
         Some(Clicked {
             part: ui_scene
                 .hit(pointer)
-                .or_else(|| light_at(lights, pointer).filter(|id| !self.unpickable(world, *id)))
+                .or_else(|| {
+                    light_at(lights, pointer)
+                        .filter(|id| !self.unpickable(world, *id) && !skipped(*id))
+                })
                 .or_else(|| {
                     let ray = screen.ray(pointer);
-                    let hit = self.pick_unlocked(world, ray);
+                    let hit = super::section::pick_kept(world, ray, self.section, |id| {
+                        self.unpickable(world, id) || skipped(id)
+                    });
                     // A flat sketch's shape, on or in front of what's hit.
                     let sketch = super::pull::flat_sketch_under(world, ray)
                         .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
-                        .map(|(_, sketch)| sketch);
+                        .map(|(_, sketch)| sketch)
+                        .filter(|sketch| !skipped(*sketch));
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.

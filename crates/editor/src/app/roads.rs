@@ -328,6 +328,29 @@ pub(in crate::app) const ROAD_PAINT_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
+/// The railway ballast photographs (crushed granite), by the path
+/// they're written to in a project.
+const BALLAST_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/rail/textures/ballast_color.jpg",
+        include_bytes!("../../../../assets/rail/textures/ballast_color.jpg"),
+    ),
+    (
+        "assets/rail/textures/ballast_normal.jpg",
+        include_bytes!("../../../../assets/rail/textures/ballast_normal.jpg"),
+    ),
+    (
+        "assets/rail/textures/ballast_rough_ao.jpg",
+        include_bytes!("../../../../assets/rail/textures/ballast_rough_ao.jpg"),
+    ),
+];
+
+/// A railway bed's ballast material file: its maps cover 2 m (5.7 units)
+/// each way, stones about 45 mm across.
+fn ballast_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&BALLAST_MAPS, 2.0 / 0.35, None)
+}
+
 /// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
 /// each way.
 fn road_paint_material() -> axcenity_assets::MaterialFile {
@@ -348,6 +371,59 @@ fn street_materials() -> [Photographed; 4] {
     ]
 }
 
+/// The terrain's own gravel and earth maps (`assets/terrain/textures`,
+/// the files a Gravel or Dirt layer uses, so a project holds one copy):
+/// a painted path's strip is laid in them where there's no terrain to
+/// paint (`procedural::bare_paths`).
+fn ground_maps(name: &str) -> [(&'static str, &'static [u8]); 3] {
+    crate::terrain_studio::ground_texture_files(name).map(|file| {
+        let bytes = super::terrain::ground_texture_bytes(&file).unwrap_or_default();
+        (&*String::leak(file), bytes)
+    })
+}
+
+static GRAVEL_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("gravel"));
+static DIRT_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("dirt"));
+
+/// A ground texture's material file: its maps (height in red, roughness in
+/// green, occlusion in blue) cover `covers` units each way, as its terrain
+/// layer's do.
+fn ground_material(maps: &[(&str, &[u8]); 3], covers: f32) -> axcenity_assets::MaterialFile {
+    use axcenity_assets::{Channel, MapFile, MaterialMaps};
+    let mut material = photographed_material(maps, covers, None);
+    let channel = |channel| MapFile {
+        path: Some(maps[2].0.to_owned()),
+        channel: Some(channel),
+        ..MapFile::default()
+    };
+    material.maps = MaterialMaps {
+        roughness: Some(channel(Channel::Green)),
+        occlusion: Some(channel(Channel::Blue)),
+        ..material.maps
+    };
+    material
+}
+
+/// The gravel and earth a painted path lays where there's no terrain.
+fn ground_materials() -> [Photographed; 2] {
+    use crate::terrain_studio::{DIRT, GRAVEL};
+    use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+    [
+        (
+            &GRAVEL_GROUND_MAPS,
+            GRAVEL_PATH_MATERIAL,
+            ground_material(&GRAVEL_GROUND_MAPS, GRAVEL.tile as f32),
+        ),
+        (
+            &DIRT_GROUND_MAPS,
+            DIRT_PATH_MATERIAL,
+            ground_material(&DIRT_GROUND_MAPS, DIRT.tile as f32),
+        ),
+    ]
+}
+
 /// A photographed surface: its maps (by the path they're written to), its
 /// material file's path and the material file.
 pub(super) type Photographed = (
@@ -361,8 +437,9 @@ pub(super) type Photographed = (
 pub(super) fn built_in(file: &str) -> Option<Photographed> {
     street_materials()
         .into_iter()
+        .chain(ground_materials())
         .chain(
-            [Surface::Asphalt, Surface::Cobblestone]
+            [Surface::Asphalt, Surface::Cobblestone, Surface::Track]
                 .into_iter()
                 .filter_map(photographed),
         )
@@ -377,6 +454,11 @@ fn photographed(surface: Surface) -> Option<Photographed> {
             &COBBLESTONE_MAPS,
             COBBLESTONE_MATERIAL,
             cobblestone_material(),
+        )),
+        Surface::Track => Some((
+            &BALLAST_MAPS,
+            axcenity_procedural::rail::BALLAST_MATERIAL,
+            ballast_material(),
         )),
         Surface::None | Surface::Concrete | Surface::Planks => None,
     }
@@ -540,6 +622,10 @@ pub(crate) fn preset_label(preset: PathPreset) -> &'static str {
         PathPreset::Boardwalk => tr("Boardwalk"),
         PathPreset::Footpath => tr("Footpath"),
         PathPreset::Trail => tr("Trail"),
+        PathPreset::Railway => tr("Railway"),
+        PathPreset::BranchLine => tr("Branch Line"),
+        PathPreset::Siding => tr("Siding"),
+        PathPreset::DoubleTrack => tr("Double Track"),
     }
 }
 
@@ -581,6 +667,20 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
         PathPreset::Footpath => tr_key("A gravel footpath painted into the ground."),
         PathPreset::Trail => tr_key(
             "A worn dirt trail that dips in the middle, with plants growing close to its edges.",
+        ),
+        PathPreset::Railway => tr_key(
+            "A main line railway: one track of steel rails on concrete ties, in a bed of \
+             crushed stone ballast.",
+        ),
+        PathPreset::BranchLine => tr_key(
+            "A country branch line: one track on wooden ties held by spiked tie plates, in a \
+             stone ballast bed.",
+        ),
+        PathPreset::Siding => {
+            tr_key("A little-used siding: rusty rails on old wooden ties, in a stone ballast bed.")
+        }
+        PathPreset::DoubleTrack => tr_key(
+            "Two railway tracks side by side, 4.1 m apart, on concrete ties in one ballast bed.",
         ),
     }
 }
@@ -897,9 +997,15 @@ impl EditorApp {
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
-        // Another kind than one of the user's own (`app/road_kinds.rs`).
-        if self.road_kind.take().is_some() || self.road_options.kind != preset {
-            self.road_options = super::road_panel::RoadOptions::of(preset);
+        // Another kind than one of the user's own (`app/road_kinds.rs`),
+        // keeping the options changed for the last one when asked.
+        let was_own = self.road_kind.take().is_some();
+        if was_own || self.road_options.kind != preset {
+            self.road_options = if self.road_draw.keep_options && !was_own {
+                self.road_options.carried_to(preset)
+            } else {
+                super::road_panel::RoadOptions::of(preset)
+            };
         }
         if !self.layout.is_open(Pane::Roads) {
             self.layout.open(Pane::Roads);

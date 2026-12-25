@@ -65,14 +65,29 @@ const NEUTRAL_DESATURATION: f32 = 0.15;
 /// Khronos PBR Neutral. It takes off the 4% every non-metal reflects (less
 /// in the darkest colors, which it leaves almost untouched), so a lit color
 /// comes out as it was picked.
+///
+/// One change from Khronos's: in the darkest colors (the lowest channel
+/// under 0.08) what's taken off each channel is in proportion to its share
+/// of the light, fading to the same off each by 0.08, so greys and lit
+/// colors are as Khronos's. Taking the same off each took nearly all the
+/// red out of a shade lit by a blue sky: blue 2.8 times red on the way in
+/// came out 11 times, and the shade beside a house drew teal (Paul's new
+/// house, 2026-12-25).
 fn neutral(color: [f32; 3]) -> [f32; 3] {
     let lowest = color[0].min(color[1]).min(color[2]);
-    let offset = if lowest < 0.08 {
-        lowest - 6.25 * lowest * lowest
+    let offset: [f32; 3] = if lowest < 0.08 {
+        let light = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]).max(1e-6);
+        let even = lowest / 0.08;
+        let toe = lowest - 6.25 * lowest * lowest;
+        color.map(|c| toe * (c / light + (1.0 - c / light) * even))
     } else {
-        0.04
+        [0.04; 3]
     };
-    let color = color.map(|c| c - offset);
+    let color = [
+        color[0] - offset[0],
+        color[1] - offset[1],
+        color[2] - offset[2],
+    ];
     let peak = color[0].max(color[1]).max(color[2]);
     if peak < NEUTRAL_START {
         return color;
@@ -341,6 +356,22 @@ mod tests {
         let [r, g, b] = ToneMapping::Filmic.apply(brown);
         assert!(old.iter().all(|&c| c <= 1e-5), "the fit's black: {old:?}");
         assert!(r > g && g > b && b >= 0.0 && r > 1e-5, "{r} {g} {b}");
+    }
+
+    /// A shade lit by a clear sky, blue about 2.8 times red (the feet
+    /// diagnostic's ground in shadow, before tone mapping), keeps about
+    /// that: Khronos's curve took it to 11 times.
+    #[test]
+    fn neutral_keeps_a_blue_sky_shades_red() {
+        let shade = [0.03, 0.05, 0.085];
+        let [r, _, b] = ToneMapping::Neutral.apply(shade);
+        assert!(b / r < 5.0, "{r} {b}");
+        // Lit colors are as Khronos's: the same 4% off each.
+        let brown = [0.3, 0.15, 0.1];
+        let shown = ToneMapping::Neutral.apply(brown);
+        for (shown, lit) in shown.iter().zip(brown) {
+            assert!((shown - (lit - 0.04)).abs() < 1e-6, "{shown:?}");
+        }
     }
 
     #[test]

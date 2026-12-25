@@ -1,5 +1,7 @@
 //! Where an Attachment is in the world. Its `Position` and `Orientation`
-//! are an offset on the part it's parented to, so it follows the part.
+//! are an offset on the part it's parented to, so it follows the part. A
+//! light that keeps its place on its part (`SitsOnPart` off) is placed the
+//! same way, so the tools move it as they move an Attachment.
 //! The transform tools and snapping read its world pose from here; the
 //! editor's `constraints` module does the rest of Attachments and welds.
 
@@ -15,6 +17,13 @@ fn to_vec3(v: Vector3) -> Vec3 {
 
 fn is_part(instance: &Instance) -> bool {
     instance.class().is_base_part()
+}
+
+/// True for what's placed by an offset on its part: an Attachment, or a
+/// light inside a part that keeps its place there (`SitsOnPart` off).
+pub fn is_offset(world: &World, instance: &Instance) -> bool {
+    instance.class() == ClassName::Attachment
+        || (axcenity_scene::keeps_its_place(instance) && part_of(world, instance).is_some())
 }
 
 /// The part an Attachment is on, if its parent is one.
@@ -39,7 +48,7 @@ pub fn part_frame(world: &World, attachment: &Instance) -> (Vec3, Quat) {
 /// `None` if `id` isn't an Attachment.
 pub fn world_pose(world: &World, id: InstanceId) -> Option<(Vec3, Quat)> {
     let attachment = world.get(id)?;
-    if attachment.class() != ClassName::Attachment {
+    if !is_offset(world, attachment) {
         return None;
     }
     let vector = |name| attachment.property(name).and_then(Value::as_vector3);
@@ -54,7 +63,7 @@ pub fn world_pose(world: &World, id: InstanceId) -> Option<(Vec3, Quat)> {
 pub fn on_one_of(world: &World, id: InstanceId, parts: &[InstanceId]) -> bool {
     world
         .get(id)
-        .filter(|instance| instance.class() == ClassName::Attachment)
+        .filter(|instance| is_offset(world, instance))
         .and_then(|attachment| part_of(world, attachment))
         .is_some_and(|part| parts.contains(&part))
 }

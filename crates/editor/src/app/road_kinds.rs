@@ -572,6 +572,15 @@ fn likely_base(path: &axcenity_core::Instance) -> PathPreset {
         "Concrete" if width >= 9.0 => PathPreset::Alley,
         "Concrete" => PathPreset::ConcretePath,
         "Planks" => PathPreset::Boardwalk,
+        "Track" => {
+            let number = |name: &str| path.property(name).and_then(Value::as_number);
+            match item("Ties").as_str() {
+                _ if number("Tracks").unwrap_or(1.0) >= 2.0 => PathPreset::DoubleTrack,
+                "Wood" if number("RailRust").unwrap_or(0.0) >= 0.5 => PathPreset::Siding,
+                "Wood" => PathPreset::BranchLine,
+                _ => PathPreset::Railway,
+            }
+        }
         _ if text("Layer") == "Dirt" && width >= 8.0 => PathPreset::DirtRoad,
         _ if text("Layer") == "Dirt" => PathPreset::Trail,
         _ if width >= 8.0 => PathPreset::GravelRoad,
@@ -1308,7 +1317,7 @@ impl EditorApp {
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
                         crate::theme::icons::PLUS,
-                        egui::FontId::proportional(26.0),
+                        egui::FontId::proportional(crate::theme::type_scale::DISPLAY),
                         colors.text_secondary,
                     );
                 },
@@ -1912,7 +1921,10 @@ fn icon_picker(ui: &mut egui::Ui, icon: &mut String, color: &mut [u8; 3], search
                     };
                     let on = icon == name;
                     if ui
-                        .selectable_label(on, egui::RichText::new(glyph).size(18.0))
+                        .selectable_label(
+                            on,
+                            egui::RichText::new(glyph).size(crate::theme::size::ICON_LARGE),
+                        )
                         .on_hover_text(icon_label(name))
                         .clicked()
                     {

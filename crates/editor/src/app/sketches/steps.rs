@@ -126,37 +126,47 @@ fn strip(ui: &mut egui::Ui, step: Step, cut: bool) -> bool {
     back
 }
 
-/// The step's title, its strip and its sentence.
-pub(super) fn header(
-    ui: &mut egui::Ui,
-    step: Step,
-    (has_shapes, name, cut): (bool, &str, bool),
-    ask: &mut PanelAsk,
-) {
-    let title = match step {
+/// The step's title, shown as the Sketch menu's name: which sketch the
+/// shapes go into while drawing, or what's being made.
+pub(super) fn title(step: Step, name: &str, cut: bool) -> String {
+    match step {
         Step::Face => "New Sketch".to_owned(),
-        // Which sketch the shapes go into.
         Step::Draw if !name.is_empty() => format!("Drawing in {name}"),
         Step::Draw => "Sketch".to_owned(),
         // A Cut is an Extrude that cuts: named as what it does.
         Step::Shape(_) if cut => "Cut".to_owned(),
         Step::Shape(class) => feature_label(class).to_owned(),
-    };
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::hover());
-        if ui.is_rect_visible(rect) {
-            draw_sketch(
-                &ui.painter_at(rect.expand(1.0)),
-                rect,
-                SketchPicture::NewSketch,
-            );
-        }
-        ui.label(egui::RichText::new(&title).strong());
-        ui.separator();
-        if strip(ui, step, cut) {
-            ask.edit_sketch = true;
-        }
-    });
+    }
+}
+
+/// The Sketch menu's name in the shared header: its picture and the
+/// step's title.
+pub(super) fn heading(ui: &mut egui::Ui, title: &str) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        draw_sketch(
+            &ui.painter_at(rect.expand(1.0)),
+            rect,
+            SketchPicture::NewSketch,
+        );
+    }
+    ui.label(
+        egui::RichText::new(title)
+            .strong()
+            .color(crate::theme::palette(ui.ctx()).text_strong),
+    );
+}
+
+/// The step strip and the step's sentence, under the menu's name.
+pub(super) fn header(
+    ui: &mut egui::Ui,
+    step: Step,
+    (has_shapes, cut): (bool, bool),
+    ask: &mut PanelAsk,
+) {
+    if strip(ui, step, cut) {
+        ask.edit_sketch = true;
+    }
     ui.label(
         egui::RichText::new(sentence(step, has_shapes))
             .color(crate::theme::palette(ui.ctx()).text_weak),

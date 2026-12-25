@@ -22,6 +22,7 @@ import os
 
 from PIL import Image
 
+import lid_rims
 import lips
 
 FOLDER = "skins"
@@ -107,6 +108,9 @@ def write(assets, out, size=2048, quality=90):
                     image = image.resize((size, size), Image.LANCZOS)
                 # The light skins' pale lips deepened (`lips.py`).
                 image = lips.deepened(image)
+                # The red-brown rim painted round the eyes evened to the
+                # skin round it (`lid_rims.py`).
+                image = lid_rims.evened(image, name)
                 file = f"{FOLDER}/{name}.jpg"
                 image.save(os.path.join(out, file), quality=quality, optimize=True)
                 written[name] = file

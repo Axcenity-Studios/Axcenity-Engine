@@ -141,7 +141,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",
-        items: &["None", "Asphalt", "Concrete", "Cobblestone", "Planks"],
+        items: &[
+            "None",
+            "Asphalt",
+            "Concrete",
+            "Cobblestone",
+            "Planks",
+            "Track",
+        ],
+    },
+    // What a railway TerrainPath's (Surface Track) ties are.
+    PropertyEnum {
+        name: "TerrainPathTies",
+        items: &["Concrete", "Wood"],
     },
     PropertyEnum {
         name: "TerrainPathLine",
@@ -375,6 +387,17 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanRoofGutterLayout",
         items: &["Automatic", "AtEveryEnd", "ByHand"],
     },
+    // What a PlanRoof's downspouts have at the top of their run down the
+    // wall (downspout heads).
+    PropertyEnum {
+        name: "PlanRoofDownspoutHead",
+        items: &["None", "Plain"],
+    },
+    // A PlanDownspout's own head, or its roof's (downspout heads).
+    PropertyEnum {
+        name: "PlanDownspoutHead",
+        items: &["AsRoof", "None", "Plain"],
+    },
     // Which way a PlanStair turns (world building).
     PropertyEnum {
         name: "PlanStairTurn",
@@ -407,6 +430,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanRailingStyle",
         items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
+    },
+    // How a floor plan fence is built (building gap list item 9).
+    PropertyEnum {
+        name: "PlanFenceStyle",
+        items: &["Picket", "Privacy", "Ranch", "SplitRail", "Metal"],
+    },
+    // How a floor plan fence meets a slope.
+    PropertyEnum {
+        name: "PlanFenceSlope",
+        items: &["Follow", "Step"],
+    },
+    // A gate in a floor plan fence.
+    PropertyEnum {
+        name: "PlanFenceGate",
+        items: &["None", "Walk", "Drive"],
     },
     // A Sketch's SketchProfile (sketch modeling).
     PropertyEnum {
