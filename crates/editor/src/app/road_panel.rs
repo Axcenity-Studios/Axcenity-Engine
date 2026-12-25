@@ -977,7 +977,15 @@ pub(crate) fn bridge_label(kind: BridgeKind) -> (&'static str, &'static str) {
         BridgeKind::Girder => (
             tr("Girder"),
             tr(
-                "A concrete deck on girders and piers about 16 m apart: creeks, ravines, small roads.",
+                "A concrete deck on concrete girders and columns about 16 m apart: creeks, ravines, \
+                 overpasses.",
+            ),
+        ),
+        BridgeKind::SteelGirder => (
+            tr("Steel girder"),
+            tr(
+                "A concrete deck on deep steel girders and hammerhead piers about 25 m apart: \
+                 highway overpasses and interchanges.",
             ),
         ),
         BridgeKind::Arch => (
