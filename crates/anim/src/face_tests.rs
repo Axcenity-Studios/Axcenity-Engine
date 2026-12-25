@@ -719,9 +719,12 @@ fn expressions_overrides_and_blinks_reach_the_shapes() {
         order: 0,
     });
     let controls = compose(&mut world, 0.0);
+    let happy_smile = crate::face_play::built_in_expression("Happy")
+        .unwrap()
+        .controls["Mouth_Smile_Left"];
     assert_eq!(
         at(&controls, "Mouth_Smile_Left"),
-        1.0,
+        happy_smile,
         "Happy over the base"
     );
 

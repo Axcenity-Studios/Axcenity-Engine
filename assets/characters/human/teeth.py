@@ -80,7 +80,7 @@ GUM = 1.5735
 #: `MIDDLE_FADE`): MakeHuman's are 0.9 mm longer than their neighbours, and
 #: lengthened alike they hung 1.5 mm below them, larger than Paul's even
 #: row; 1.41 leaves them 0.5 mm lower, a gentle smile arc.
-LONGER, MIDDLE_LONGER = 1.25, 1.2
+LONGER, MIDDLE_LONGER = 1.65, 1.6
 #: The canines and the teeth past them lengthened less (from how far out
 #: from the middle, over how far): at the front teeth's length the canines
 #: came to points like fangs with the mouth open (the coordinator beside

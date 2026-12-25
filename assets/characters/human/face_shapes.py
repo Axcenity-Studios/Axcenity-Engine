@@ -180,6 +180,7 @@ SCULPTED = {
     "Lower_Lip_Full": [("lower_full", 1.0)],
     "Upper_Lip_Arc": [("upper_arc", 1.0)],
     "Lower_Lip_Arc": [("lower_arc", 1.0)],
+    "Mouth_Wide": [("widen_both", 1.0)],
 }
 #: The standard controls nothing here makes.
 UNMAPPED = ("Tongue_Out", "Tongue_Up", "Tongue_Down")
@@ -239,6 +240,11 @@ APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.011, 0.004, (0.002, -0.024), 0.0
 #: `DIMPLE_OUT` beside the corner, `DIMPLE_DEPTH` deep over `DIMPLE_WIDTH`.
 DIMPLE_CORNER, DIMPLE_SPREAD = np.array([-0.0022, 0.0008, -0.0032]), 0.009
 DIMPLE_OUT, DIMPLE_DEPTH, DIMPLE_WIDTH = 0.007, 0.003, 0.0045
+#: `Mouth_Wide`'s own widening (version 8, 2026-12-25): MakeHuman's unit
+#: draws the corner back more than out (3.1 mm out, 5.6 back), and laid
+#: over Paul's Excited and Laughing our mouths widened 30 % where his widen
+#: 43 %; the corner goes this much further (metres), over this reach.
+WIDEN, WIDEN_SPREAD = np.array([0.0045, -0.0003, -0.0008]), 0.012
 #: The puffed cheek's push out of the skin and its spread.
 PUFF_MOVE, PUFF_SPREAD = 0.0065, 0.016
 #: How far the mouth's middle goes sideways, and the spread of the turn
@@ -325,10 +331,10 @@ JAW_DEPTH, JAW_FADE = 0.02, 0.01
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
-UPPER_LIFT, UPPER_FADE = np.array([0.0, 0.005, 0.0]), 0.022
+UPPER_LIFT, UPPER_FADE = np.array([0.0, 0.0075, 0.0]), 0.022
 #: The upper lip's middle lifted a little more (its edge dipped there over
 #: the front teeth, where Paul's runs in one smooth curve), and how wide.
-MIDDLE_LIFT, MIDDLE_WIDTH = 0.0012, 0.006
+MIDDLE_LIFT, MIDDLE_WIDTH = 0.002, 0.008
 
 #: The controls Paul asked to place by hand (version 8, 2026-12-24),
 #: which the shapes are fitted to his references with. The lips' red
@@ -712,6 +718,11 @@ def sculpted(body, human, model):
     dent = np.exp(-(np.linalg.norm(rest[:, :2] - dent_at, axis=1) / DIMPLE_WIDTH) ** 2)
     dent *= smooth((rest[:, 2] - (corner[2] - 0.02)) / 0.015) * left
     out["dimple"] = relaxed(body, tight[:, None] * DIMPLE_CORNER - (DIMPLE_DEPTH * dent)[:, None] * body.normals, 3)
+    # The mouth widened: the corner straight out with the lips and cheek
+    # round it, less the farther they are (`Mouth_Wide`, both sides).
+    wide = np.exp(-(spread / WIDEN_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.02)) / 0.015) * left
+    widened = relaxed(body, wide[:, None] * WIDEN, 3)
+    out["widen_both"] = widened + body.mirror(widened)
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
     out["lip_roll_lower"], out["lip_roll_upper"] = lip_rolls(body, model, corner)

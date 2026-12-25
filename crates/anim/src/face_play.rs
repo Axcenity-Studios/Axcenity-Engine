@@ -822,6 +822,11 @@ mod tests {
         }
     }
 
+    /// A built-in expression's value for one control.
+    fn preset(expression: &str, control: &str) -> f32 {
+        built_in_expression(expression).unwrap().controls[control]
+    }
+
     fn at(layer: &LayerValues, name: &str) -> (f32, f32) {
         let control = face_control(name).unwrap();
         (layer.value[control], layer.cover[control])
@@ -855,10 +860,11 @@ mod tests {
         let layer = advance_expressions(&mut state, &project, 0.25, &mut unknown);
         let (value, cover) = at(&layer, "Mouth_Smile_Left");
         assert!((cover - 0.5).abs() < 1e-6, "halfway in, eased: {cover}");
-        // (Happy's smile is full: the cheeks and upper lip do the rest.)
-        assert!((value - 0.5).abs() < 1e-6);
+        let smile = preset("Happy", "Mouth_Smile_Left");
+        // (The value grows with the fade: half the smile, halfway in.)
+        assert!((value - 0.5 * smile).abs() < 1e-6, "{value} {smile}");
         let layer = advance_expressions(&mut state, &project, 0.5, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (1.0, 1.0));
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (smile, 1.0));
         assert_eq!(
             at(&layer, "Blink_Left"),
             (0.0, 0.0),
@@ -873,7 +879,7 @@ mod tests {
         assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.85, 1.0));
         assert_eq!(
             at(&layer, "Mouth_Smile_Left"),
-            (1.0, 1.0),
+            (smile, 1.0),
             "Sad doesn't say"
         );
 
@@ -903,9 +909,11 @@ mod tests {
             0.0,
             &mut Vec::new(),
         );
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (1.0, 1.0));
+        let smile = preset("Excited", "Mouth_Smile_Left");
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (smile, 1.0));
         assert_eq!(at(&layer, "Mouth_Smile_Right"), (0.0, 0.0));
-        assert_eq!(at(&layer, "Jaw_Open"), (0.19, 1.0), "middle controls stay");
+        let jaw = preset("Excited", "Jaw_Open");
+        assert_eq!(at(&layer, "Jaw_Open"), (jaw, 1.0), "middle controls stay");
     }
 
     #[test]
