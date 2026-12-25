@@ -300,7 +300,7 @@ fn light_pictures() {
             .unwrap();
         if class != ClassName::PointLight {
             app.world
-                .set_property(light, "Range", Value::Number(10.0))
+                .set_property(light, "Range", Value::Number(5.0))
                 .unwrap();
         }
         let light_at = marker(&app, light).position;
