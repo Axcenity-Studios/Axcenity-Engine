@@ -1,0 +1,116 @@
+use glam::Vec3;
+
+use crate::road_shape::{OtherRoad, ShapeLimits, ShapeReason, check};
+
+const LIMITS: ShapeLimits = ShapeLimits {
+    steepest: 0.1,
+    half: 6.0,
+};
+
+/// Points a unit apart from `from` along `way` for `length` units, rising
+/// `slope` (rise over run).
+fn straight(from: Vec3, way: Vec3, length: usize, slope: f32) -> Vec<Vec3> {
+    (0..=length)
+        .map(|i| from + way * i as f32 + Vec3::Y * slope * i as f32)
+        .collect()
+}
+
+/// Points about a unit apart round a circle of `radius`, turning `turn`
+/// degrees.
+fn arc(radius: f32, turn: f32) -> Vec<Vec3> {
+    let steps = (radius * turn.to_radians()).ceil() as usize;
+    (0..=steps)
+        .map(|i| {
+            let a = turn.to_radians() * i as f32 / steps as f32;
+            Vec3::new(radius * a.sin(), 0.0, radius * (1.0 - a.cos()))
+        })
+        .collect()
+}
+
+#[test]
+fn a_gentle_straight_road_or_wide_bend_has_no_problems() {
+    assert!(check(&straight(Vec3::ZERO, Vec3::X, 60, 0.05), &LIMITS, &[]).is_empty());
+    assert!(check(&arc(20.0, 90.0), &LIMITS, &[]).is_empty());
+}
+
+#[test]
+fn only_the_steep_stretch_is_marked_with_how_steep_it_is() {
+    let mut line = straight(Vec3::ZERO, Vec3::X, 20, 0.0);
+    let top = *line.last().unwrap();
+    line.extend(straight(top, Vec3::X, 20, 0.2).into_iter().skip(1));
+    let problems = check(&line, &LIMITS, &[]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let steep = problems[0];
+    let ShapeReason::Steep { slope, most } = steep.reason else {
+        panic!("{steep:?}");
+    };
+    assert!((slope - 0.2).abs() < 1e-3 && most == 0.1);
+    assert!(
+        (18.0..=22.0).contains(&steep.from) && steep.to == 40.0,
+        "{steep:?}"
+    );
+}
+
+#[test]
+fn a_bend_tighter_than_the_road_is_wide_is_marked() {
+    let problems = check(&arc(4.0, 90.0), &LIMITS, &[]);
+    assert!(
+        problems.iter().any(|p| matches!(
+            p.reason,
+            ShapeReason::Tight { radius, least } if radius < 4.5 && least == 7.0
+        )),
+        "{problems:?}"
+    );
+    // Wide enough for a narrow path.
+    let path = ShapeLimits {
+        half: 1.5,
+        ..LIMITS
+    };
+    assert!(check(&arc(4.0, 90.0), &path, &[]).is_empty());
+}
+
+#[test]
+fn a_line_crossing_itself_is_marked_at_both_stretches_but_a_ring_is_not() {
+    // Out along X, back across it at a slant.
+    let line = vec![
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(40.0, 0.0, 0.0),
+        Vec3::new(40.0, 0.0, 30.0),
+        Vec3::new(20.0, 0.0, -20.0),
+    ];
+    let crossing = check(
+        &line,
+        &ShapeLimits {
+            half: 0.5,
+            ..LIMITS
+        },
+        &[],
+    )
+    .into_iter()
+    .filter(|p| p.reason == ShapeReason::CrossesItself)
+    .count();
+    assert_eq!(crossing, 2);
+    let mut ring = arc(30.0, 360.0);
+    *ring.last_mut().unwrap() = ring[0];
+    assert!(check(&ring, &LIMITS, &[]).is_empty());
+}
+
+#[test]
+fn running_along_inside_another_road_is_marked_but_crossing_it_is_not() {
+    let other = straight(Vec3::new(-50.0, 0.0, 0.0), Vec3::X, 100, 0.0);
+    let roads = [OtherRoad {
+        line: &other,
+        half: 6.0,
+    }];
+    let along = straight(Vec3::new(-20.0, 0.0, 2.0), Vec3::X, 40, 0.0);
+    let problems = check(&along, &LIMITS, &roads);
+    assert!(
+        problems.iter().any(|p| p.reason == ShapeReason::RunsAlong),
+        "{problems:?}"
+    );
+    let across = straight(Vec3::new(0.0, 0.0, -30.0), Vec3::Z, 60, 0.0);
+    assert!(check(&across, &LIMITS, &roads).is_empty());
+    // A road that ends on the other one, as a side road does, is fine.
+    let into = straight(Vec3::new(0.0, 0.0, -30.0), Vec3::Z, 30, 0.0);
+    assert!(check(&into, &LIMITS, &roads).is_empty());
+}

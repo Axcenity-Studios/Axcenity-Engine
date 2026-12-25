@@ -123,6 +123,9 @@ mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
 pub mod road_poles;
+pub mod road_shape;
+#[cfg(test)]
+mod road_shape_tests;
 #[cfg(test)]
 mod road_poles_tests;
 pub mod road_props;

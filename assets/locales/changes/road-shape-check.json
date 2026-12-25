@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Crosses itself": "Kreuzt sich selbst",
+    "Runs along inside another road": "Verläuft in einer anderen Straße",
+    "Too tight: a bend {radius} round, the least is {least}": "Zu eng: eine Kurve mit {radius} Radius, mindestens {least}"
+  },
+  "es": {
+    "Crosses itself": "Se cruza consigo misma",
+    "Runs along inside another road": "Va por dentro de otra carretera",
+    "Too tight: a bend {radius} round, the least is {least}": "Demasiado cerrada: una curva de {radius} de radio, lo mínimo es {least}"
+  },
+  "fr": {
+    "Crosses itself": "Se croise elle-même",
+    "Runs along inside another road": "Longe l'intérieur d'une autre route",
+    "Too tight: a bend {radius} round, the least is {least}": "Trop serré : un virage de {radius} de rayon, le minimum est {least}"
+  },
+  "it": {
+    "Crosses itself": "Si incrocia da sola",
+    "Runs along inside another road": "Corre dentro un'altra strada",
+    "Too tight: a bend {radius} round, the least is {least}": "Troppo stretta: una curva di raggio {radius}, il minimo è {least}"
+  },
+  "ja": {
+    "Crosses itself": "自分自身と交差しています",
+    "Runs along inside another road": "別の道路の中を通っています",
+    "Too tight: a bend {radius} round, the least is {least}": "急すぎるカーブ: 半径 {radius}、最小は {least}"
+  },
+  "ko": {
+    "Crosses itself": "스스로 교차합니다",
+    "Runs along inside another road": "다른 도로 안을 따라갑니다",
+    "Too tight: a bend {radius} round, the least is {least}": "너무 급한 굽이: 반지름 {radius}, 최소 {least}"
+  },
+  "pl": {
+    "Crosses itself": "Przecina samą siebie",
+    "Runs along inside another road": "Biegnie wewnątrz innej drogi",
+    "Too tight: a bend {radius} round, the least is {least}": "Za ciasno: zakręt o promieniu {radius}, najmniej {least}"
+  },
+  "pt-BR": {
+    "Crosses itself": "Cruza a si mesma",
+    "Runs along inside another road": "Corre por dentro de outra estrada",
+    "Too tight: a bend {radius} round, the least is {least}": "Fechada demais: uma curva de raio {radius}, o mínimo é {least}"
+  },
+  "ru": {
+    "Crosses itself": "Пересекает сама себя",
+    "Runs along inside another road": "Идёт внутри другой дороги",
+    "Too tight: a bend {radius} round, the least is {least}": "Слишком круто: поворот радиусом {radius}, минимум {least}"
+  },
+  "tr": {
+    "Crosses itself": "Kendisiyle kesişiyor",
+    "Runs along inside another road": "Başka bir yolun içinden geçiyor",
+    "Too tight: a bend {radius} round, the least is {least}": "Çok dar: {radius} yarıçaplı viraj, en az {least}"
+  },
+  "zh-Hans": {
+    "Crosses itself": "与自身相交",
+    "Runs along inside another road": "沿另一条道路内部延伸",
+    "Too tight: a bend {radius} round, the least is {least}": "弯道太急：半径 {radius}，最小为 {least}"
+  }
+}

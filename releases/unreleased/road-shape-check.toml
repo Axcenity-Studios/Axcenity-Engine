@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "The road tool turns red for a shape it can't build"
+details = "While drawing a road, the next stretch now also turns red, with the reason at the mouse, when its curve bends tighter than the road is wide (Too tight, with the radius and the least it may be), when the road would cross itself, or when it would run along inside another road. A click there puts no point. The check is shared, so other road tools can say the same thing for the same shape."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
