@@ -33,6 +33,8 @@ pub struct GradeTool {
     pub pad_height: f32,
     /// The first click (world), while the second is awaited.
     pub start: Option<Vec3>,
+    /// What the grade shown would dig and build up (cubic units).
+    pub earth: Option<(f32, f32)>,
 }
 
 impl Default for GradeTool {
@@ -45,6 +47,7 @@ impl Default for GradeTool {
             pad_from_click: true,
             pad_height: 0.0,
             start: None,
+            earth: None,
         }
     }
 }
@@ -170,6 +173,26 @@ impl TerrainStudio {
             };
             ui.add_space(4.0);
             ui.label(egui::RichText::new(next).weak());
+            if let (Some(_), Some((dug, built))) = (grade.start, grade.earth) {
+                ui.label(
+                    egui::RichText::new(tr_args(
+                        "This one digs {dug} and builds up {built}.",
+                        &[
+                            (
+                                "dug",
+                                &axcenity_editor_kit::lengths::volume_text(f64::from(dug).round()),
+                            ),
+                            (
+                                "built",
+                                &axcenity_editor_kit::lengths::volume_text(
+                                    f64::from(built).round(),
+                                ),
+                            ),
+                        ],
+                    ))
+                    .weak(),
+                );
+            }
         });
     }
 }

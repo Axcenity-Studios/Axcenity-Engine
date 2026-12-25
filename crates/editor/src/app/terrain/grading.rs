@@ -309,7 +309,9 @@ impl EditorApp {
             return;
         }
         self.grade_view.key = key;
-        self.grade_view.ghost = Some(grade_ghost(tool, &data, &placement, start, end));
+        let ghost = grade_ghost(tool, &data, &placement, start, end);
+        self.terrain.grade.earth = ghost.earth;
+        self.grade_view.ghost = Some(ghost);
     }
 }
 
@@ -335,6 +337,7 @@ pub(super) fn grade_ghost(
     };
     let planned = grade::plan(data, placement, &grade);
     let reach = farthest_change(&grade, &planned, data, placement);
+    let footprint = outline(&grade.footprint, 0.0, &ground, false);
     let size = match &grade.footprint {
         Footprint::Strip { .. } => {
             let run = Vec2::new(end.x - start.x, end.z - start.z).length();
@@ -361,24 +364,99 @@ pub(super) fn grade_ghost(
         (
             true,
             format!(
-                "{size} · sides {} · dig {} · build up {}",
+                "{size} · sides {}",
                 crate::terrain_studio::side_text(grade.sides.run()),
-                volume_label(planned.cut),
-                volume_label(planned.fill),
             ),
         )
     };
     TerrainGhost {
-        outline: outline(&grade.footprint, 0.0, &ground, false),
         reach: if reach > 0.5 {
-            outline(&grade.footprint, reach, &ground, true)
+            reach_line(&footprint, &planned, reach, data, placement)
         } else {
             Vec::new()
         },
+        outline: footprint,
         points: vec![start, end],
         label,
         fits,
+        earth: Some((planned.cut, planned.fill)),
     }
+}
+
+/// Where the ground `planned` changes ends, out from the closed line
+/// `around` (its footprint's outline), at most `reach` out: a ray from
+/// each point of it, square to it, goes as far as the last changed sample
+/// it crosses. So the dashed line is where the new slopes meet the land,
+/// near on the side where the ground is already close to the design and
+/// far where it isn't. On the ground, a little above it.
+pub(super) fn reach_line(
+    around: &[Vec3],
+    planned: &GradePlan,
+    reach: f32,
+    data: &TerrainData,
+    placement: &Placement,
+) -> Vec<Vec3> {
+    let rect = planned.rect;
+    if around.len() < 4 || rect.is_empty() {
+        return Vec::new();
+    }
+    let (size_x, _) = data.size();
+    let mut changed = vec![false; rect.width() * rect.depth()];
+    for &(index, _) in &planned.changes {
+        let (x, z) = (index % size_x, index / size_x);
+        changed[(z - rect.z0) * rect.width() + (x - rect.x0)] = true;
+    }
+    let is_changed = |at: Vec2| {
+        let grid = placement.to_grid(data, at.x, at.y).round();
+        if grid.x < 0.0 || grid.y < 0.0 {
+            return false;
+        }
+        let (x, z) = (grid.x as usize, grid.y as usize);
+        (rect.x0..rect.x1).contains(&x)
+            && (rect.z0..rect.z1).contains(&z)
+            && changed[(z - rect.z0) * rect.width() + (x - rect.x0)]
+    };
+    // The closed line without its repeated last point.
+    let ring: Vec<Vec2> = around[..around.len() - 1]
+        .iter()
+        .map(|p| Vec2::new(p.x, p.z))
+        .collect();
+    let middle = ring.iter().copied().sum::<Vec2>() / ring.len() as f32;
+    let step = (placement.cell_size(data).min_element() / 2.0).max(0.05);
+    let count = ring.len();
+    let out: Vec<(Vec2, f32)> = (0..count)
+        .map(|i| {
+            let (before, after) = (ring[(i + count - 1) % count], ring[(i + 1) % count]);
+            let along = (after - before).normalize_or_zero();
+            let mut normal = Vec2::new(-along.y, along.x);
+            if normal.dot(ring[i] - middle) < 0.0 {
+                normal = -normal;
+            }
+            let mut farthest = 0.0;
+            let mut t = step;
+            while t <= reach + step {
+                if is_changed(ring[i] + normal * t) {
+                    farthest = t;
+                }
+                t += step;
+            }
+            (normal, farthest)
+        })
+        .collect();
+    // Eased a little round the ring, so one sample doesn't make a spike.
+    let mut points: Vec<Vec3> = (0..count)
+        .map(|i| {
+            let d =
+                (out[(i + count - 1) % count].1 + 2.0 * out[i].1 + out[(i + 1) % count].1) / 4.0;
+            let at = ring[i] + out[i].0 * d;
+            let y = placement.ground_y(data, at.x, at.y).unwrap_or(around[i].y);
+            Vec3::new(at.x, y + 0.08, at.y)
+        })
+        .collect();
+    if let Some(&first) = points.first() {
+        points.push(first);
+    }
+    points
 }
 
 /// How far past its footprint `planned` changes the ground, at most.

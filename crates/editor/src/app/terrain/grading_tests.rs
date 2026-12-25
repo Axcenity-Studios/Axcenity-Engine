@@ -123,6 +123,31 @@ fn a_pad_is_halfway_between_its_corners_ground_unless_typed() {
 }
 
 #[test]
+fn the_dashed_line_is_where_the_new_slopes_meet_the_land() {
+    let (mut app, _terrain, folder) = app_with_terrain("reach");
+    app.terrain.grade.shape = GradeShape::Pad;
+    app.terrain.grade.pad_from_click = false;
+    app.terrain.grade.pad_height = 3.0;
+    // A pad 3 up on flat ground: its fill comes down at 1 in 2, so it
+    // meets the ground about 6 out (a little more for the rounded toe),
+    // not the whole way the sides could reach.
+    click(&mut app, Vec3::new(-10.0, 0.0, -10.0));
+    hover(&mut app, Vec3::new(10.0, 0.0, 10.0));
+    let ghost = app.grade_view.shown(&app.terrain).unwrap().clone();
+    assert!(!ghost.reach.is_empty());
+    for point in &ghost.reach {
+        let past = (Vec2::new(point.x.abs(), point.z.abs()) - 10.0)
+            .max(Vec2::ZERO)
+            .length();
+        assert!((4.5..=8.5).contains(&past), "{point:?} is {past} out");
+    }
+    let (dug, built) = app.terrain.grade.earth.expect("the panel's amounts");
+    assert!(dug < 1.0 && built > 1000.0, "{dug} {built}");
+    assert!(!ghost.label.contains("units³"), "{}", ghost.label);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
 fn esc_lets_go_of_the_first_point_before_it_puts_the_tool_down() {
     let (mut app, _terrain, folder) = app_with_terrain("esc");
     click(&mut app, Vec3::new(-10.0, 0.0, 0.0));

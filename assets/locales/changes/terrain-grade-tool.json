@@ -15,7 +15,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Wie steil die Böschungen sind: seitlich je Einheit Höhe. 1 zu 2 ist ein Straßendamm, 1 zu 3 ein Rasen, den man mähen kann, 1 zu 1 ein steiler Felseinschnitt.",
     "How wide the ramp's level top is.": "Wie breit die ebene Oberseite der Rampe ist.",
     "Level pad": "Ebene Fläche",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Die Welthöhe der Fläche. Strg+Klick auf den Boden übernimmt sie."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Die Welthöhe der Fläche. Strg+Klick auf den Boden übernimmt sie.",
+    "This one digs {dug} and builds up {built}.": "Dies gräbt {dug} ab und schüttet {built} auf."
   },
   "es": {
     "Click one corner of the pad.": "Haz clic en una esquina de la explanada.",
@@ -33,7 +34,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Qué inclinados son los taludes: horizontal por cada unidad de altura. 1 en 2 es un terraplén de carretera, 1 en 3 un césped que se puede cortar, 1 en 1 un corte rocoso empinado.",
     "How wide the ramp's level top is.": "Qué ancha es la parte superior plana de la rampa.",
     "Level pad": "Explanada",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "La altura en el mundo de la explanada. Ctrl+clic en el suelo para tomarla."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "La altura en el mundo de la explanada. Ctrl+clic en el suelo para tomarla.",
+    "This one digs {dug} and builds up {built}.": "Esto excava {dug} y rellena {built}."
   },
   "fr": {
     "Click one corner of the pad.": "Cliquez sur un coin de la plateforme.",
@@ -51,7 +53,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "La raideur des talus : en largeur pour chaque unité de hauteur. 1 pour 2 est un remblai de route, 1 pour 3 une pelouse qu'on peut tondre, 1 pour 1 une tranchée rocheuse raide.",
     "How wide the ramp's level top is.": "La largeur du dessus plat de la rampe.",
     "Level pad": "Plateforme",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "La hauteur de la plateforme dans le monde. Ctrl+clic sur le sol pour la prendre."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "La hauteur de la plateforme dans le monde. Ctrl+clic sur le sol pour la prendre.",
+    "This one digs {dug} and builds up {built}.": "Celui-ci creuse {dug} et remblaie {built}."
   },
   "it": {
     "Click one corner of the pad.": "Fai clic su un angolo della piazzola.",
@@ -69,7 +72,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Quanto sono ripide le scarpate: in orizzontale per ogni unità di altezza. 1 su 2 è un rilevato stradale, 1 su 3 un prato che si può falciare, 1 su 1 un ripido taglio nella roccia.",
     "How wide the ramp's level top is.": "Quanto è larga la parte piana in cima alla rampa.",
     "Level pad": "Piazzola",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "L'altezza della piazzola nel mondo. Ctrl+clic sul terreno per prenderla."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "L'altezza della piazzola nel mondo. Ctrl+clic sul terreno per prenderla.",
+    "This one digs {dug} and builds up {built}.": "Questo scava {dug} e riempie {built}."
   },
   "ja": {
     "Click one corner of the pad.": "敷地の角をひとつクリックします。",
@@ -87,7 +91,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "法面の勾配：高さ1あたりの水平距離。1:2は道路の盛土、1:3は芝刈りできる芝生、1:1は急な岩の切土です。",
     "How wide the ramp's level top is.": "スロープの平らな上面の幅。",
     "Level pad": "平らな敷地",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "敷地のワールドでの高さ。Ctrl+クリックで地面から取得します。"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "敷地のワールドでの高さ。Ctrl+クリックで地面から取得します。",
+    "This one digs {dug} and builds up {built}.": "これで {dug} を掘り、{built} を盛ります。"
   },
   "ko": {
     "Click one corner of the pad.": "부지의 한 모서리를 클릭하세요.",
@@ -105,7 +110,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "비탈의 경사: 높이 1당 수평 거리. 1:2는 도로 성토, 1:3은 깎을 수 있는 잔디밭, 1:1은 가파른 암반 절토입니다.",
     "How wide the ramp's level top is.": "경사로 위쪽 평평한 부분의 폭.",
     "Level pad": "평평한 부지",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "부지의 월드 높이. Ctrl+클릭으로 지면에서 가져옵니다."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "부지의 월드 높이. Ctrl+클릭으로 지면에서 가져옵니다.",
+    "This one digs {dug} and builds up {built}.": "이것은 {dug}을 파내고 {built}을 쌓습니다."
   },
   "pl": {
     "Click one corner of the pad.": "Kliknij jeden narożnik placu.",
@@ -123,7 +129,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Jak strome są skarpy: w poziomie na każdą jednostkę wysokości. 1 do 2 to nasyp drogowy, 1 do 3 trawnik, który da się kosić, 1 do 1 stromy wykop w skale.",
     "How wide the ramp's level top is.": "Jak szeroka jest płaska góra rampy.",
     "Level pad": "Równy plac",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Wysokość placu w świecie. Ctrl+klik na ziemi, aby ją pobrać."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Wysokość placu w świecie. Ctrl+klik na ziemi, aby ją pobrać.",
+    "This one digs {dug} and builds up {built}.": "Ten wykopie {dug} i usypie {built}."
   },
   "pt-BR": {
     "Click one corner of the pad.": "Clique em um canto do platô.",
@@ -141,7 +148,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Quão íngremes são os taludes: na horizontal para cada unidade de altura. 1 para 2 é um aterro de estrada, 1 para 3 um gramado que dá para aparar, 1 para 1 um corte íngreme na rocha.",
     "How wide the ramp's level top is.": "A largura do topo plano da rampa.",
     "Level pad": "Platô",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "A altura do platô no mundo. Ctrl+clique no chão para pegá-la."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "A altura do platô no mundo. Ctrl+clique no chão para pegá-la.",
+    "This one digs {dug} and builds up {built}.": "Este escava {dug} e aterra {built}."
   },
   "ru": {
     "Click one corner of the pad.": "Щёлкните один угол площадки.",
@@ -159,7 +167,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Насколько круты откосы: по горизонтали на каждую единицу высоты. 1 к 2 — дорожная насыпь, 1 к 3 — газон, который можно косить, 1 к 1 — крутая выемка в скале.",
     "How wide the ramp's level top is.": "Ширина ровного верха пандуса.",
     "Level pad": "Ровная площадка",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Высота площадки в мире. Ctrl+щелчок по земле берёт её."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Высота площадки в мире. Ctrl+щелчок по земле берёт её.",
+    "This one digs {dug} and builds up {built}.": "Здесь выкапывается {dug} и насыпается {built}."
   },
   "tr": {
     "Click one corner of the pad.": "Alanın bir köşesine tıklayın.",
@@ -177,7 +186,8 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "Şevlerin ne kadar dik olduğu: her birim yükseklik için yatay mesafe. 1'e 2 bir yol dolgusu, 1'e 3 biçilebilen bir çim, 1'e 1 dik bir kaya yarmasıdır.",
     "How wide the ramp's level top is.": "Rampanın düz üst kısmının genişliği.",
     "Level pad": "Düz alan",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "Alanın dünyadaki yüksekliği. Almak için zemine Ctrl+tıklayın."
+    "The world height of the pad. Ctrl+click the ground to pick it.": "Alanın dünyadaki yüksekliği. Almak için zemine Ctrl+tıklayın.",
+    "This one digs {dug} and builds up {built}.": "Bu, {dug} kazar ve {built} doldurur."
   },
   "zh-Hans": {
     "Click one corner of the pad.": "点击平台的一个角。",
@@ -195,6 +205,7 @@
     "How steep the banks are: across for each unit up. 1 in 2 is a road embankment, 1 in 3 a lawn you can mow, 1 in 1 a steep rocky cut.": "边坡有多陡：每升高一个单位的水平距离。1:2 是道路路堤，1:3 是可以修剪的草坪，1:1 是陡峭的岩石切坡。",
     "How wide the ramp's level top is.": "坡道平顶的宽度。",
     "Level pad": "平台",
-    "The world height of the pad. Ctrl+click the ground to pick it.": "平台在世界中的高度。按住 Ctrl 点击地面即可取用。"
+    "The world height of the pad. Ctrl+click the ground to pick it.": "平台在世界中的高度。按住 Ctrl 点击地面即可取用。",
+    "This one digs {dug} and builds up {built}.": "这次挖掉 {dug}，填起 {built}。"
   }
 }
