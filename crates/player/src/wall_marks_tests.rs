@@ -456,16 +456,18 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
 /// `gi` (traced in software: the test GPU has no ray queries), the weather
 /// field filled for the sky's light under roofs.
 fn lit_pixels(world: &World, camera: &FlyCamera, gi: RayTracedGlobalIllumination) -> Vec<u32> {
-    lit_pixels_with_walls(world, camera, gi, None)
+    lit_pixels_with_walls(world, camera, gi, None, false)
 }
 
 /// `lit_pixels`, with the plain walls' Plastic (roughness 0.5) drawn at
-/// `wall_roughness` when given.
+/// `wall_roughness` when given, and with `leaves` the bright green parts
+/// (`LEAF_GREEN`) drawn as leaves letting light through.
 fn lit_pixels_with_walls(
     world: &World,
     camera: &FlyCamera,
     gi: RayTracedGlobalIllumination,
     wall_roughness: Option<f32>,
+    leaves: bool,
 ) -> Vec<u32> {
     let (device, queue) = super::tests::test_gpu().expect("a graphics adapter");
     let assets = Assets::new(std::env::temp_dir());
@@ -482,6 +484,14 @@ fn lit_pixels_with_walls(
             for item in &mut list.items {
                 if (item.material.roughness - 0.5).abs() < 1e-3 {
                     item.material.roughness = roughness;
+                }
+            }
+        }
+        if leaves {
+            for item in &mut list.items {
+                let [r, g, _] = item.material.base_color;
+                if g > 0.5 && r < 0.2 {
+                    item.material.translucency = 0.42;
                 }
             }
         }
@@ -670,6 +680,7 @@ fn a_closed_room_stays_dark_with_glossy_walls_or_sky_occlusion_off() {
         &camera,
         RayTracedGlobalIllumination::High,
         Some(0.2),
+        false,
     );
     world
         .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
@@ -686,6 +697,47 @@ fn a_closed_room_stays_dark_with_glossy_walls_or_sky_occlusion_off() {
             mean(pixels) < 3.0 && brightest < 30,
             "the closed room isn't dark with {what}: mean {}, brightest {brightest}",
             mean(pixels)
+        );
+    }
+}
+
+/// A bright green part, drawn as a leaf by `lit_pixels_with_walls`.
+const LEAF_GREEN: [f32; 3] = [0.1, 0.9, 0.1];
+
+/// A leafy plant on a closed room's floor is as dark as the room, with ray
+/// traced GI on and off (Paul, 2026-12-25, a house in Overgrown Street:
+/// "the leaves are vibrant again", ivy and plants glowing green in a dark
+/// room). The light a leaf lets through from behind took the whole sky's
+/// light under any roof.
+#[test]
+fn a_leaf_in_a_closed_room_is_as_dark_as_the_room() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let mut world = closed_room();
+    block(
+        &mut world,
+        Vector3::new(2.5, 1.5, 2.5),
+        Vector3::new(1.5, 0.75, -1.5),
+        LEAF_GREEN,
+    );
+    let camera = FlyCamera::looking_at(Vec3::new(-3.5, 6.0, 3.0), Vec3::new(3.0, 3.0, -3.5));
+    let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
+    for gi in [
+        RayTracedGlobalIllumination::Off,
+        RayTracedGlobalIllumination::High,
+    ] {
+        let pixels = lit_pixels_with_walls(&world, &camera, gi, None, true);
+        let brightest = *pixels.iter().max().unwrap();
+        eprintln!(
+            "a leaf in the closed room, GI {gi:?}: mean {}, brightest {brightest}",
+            mean(&pixels)
+        );
+        assert!(
+            mean(&pixels) < 3.0 && brightest < 30,
+            "the leaf glows in the closed room with GI {gi:?}: mean {}, brightest {brightest}",
+            mean(&pixels)
         );
     }
 }

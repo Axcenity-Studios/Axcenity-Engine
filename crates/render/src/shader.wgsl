@@ -2069,7 +2069,8 @@ fn through_thin(
         / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * toward_sun, 1e-4), 1.5));
     let from_sun = frame.sun_radiance.rgb * sun_visible * reach
         * mix(1.0 / PI, forward, light.x);
-    let from_sky = surrounding_diffuse_unseen(world_position, far, frame.sky_top.w) * open;
+    let from_sky = surrounding_diffuse_unseen_roofed(world_position, far, frame.sky_top.w,
+        surface_roofs) * open;
     let reflects = base_color * (1.0 - LEAF_REFLECTION_LOSS * amount);
     let passes = min(amount * base_color * tint, max(vec3<f32>(1.0) - reflects, vec3<f32>(0.0)));
     return passes * mix(1.0, occlusion, 0.5) * (from_sun + from_sky);

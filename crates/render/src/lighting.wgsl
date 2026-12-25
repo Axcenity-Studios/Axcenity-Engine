@@ -1364,6 +1364,19 @@ fn surrounding_diffuse_unseen(position: vec3<f32>, n: vec3<f32>, environment: f3
     return parts.facing + parts.left * environment * sky_diffuse(n);
 }
 
+// `surrounding_diffuse_unseen` with the sky's share kept off what's under
+// a roof (`roofs`, `sky_open`'s): the light reaching a thin leaf from
+// behind. Without it a leaf in a room took the whole sky's light through
+// its far side while the walls round it took what the windows let in, and
+// ivy and plants indoors glowed green in a dark room (Paul, 2026-12-25,
+// Overgrown Street).
+fn surrounding_diffuse_unseen_roofed(position: vec3<f32>, n: vec3<f32>, environment: f32,
+    roofs: vec2<f32>) -> vec3<f32> {
+    let parts = surrounding_parts_seen(position, n, n, false);
+    return parts.facing + (parts.left * roofs.x + parts.doubted * roofs.y) * environment
+        * sky_diffuse(n);
+}
+
 // `surrounding_parts`, weighing each probe by its visibility only if
 // `seen` (and ray traced GI keeps it).
 fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen: bool) -> ProbeLight {
@@ -1522,6 +1535,7 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // doubted where nothing is over it (`sky_open`).
     let roofs = sky_open(position, n);
     surface_sky_open = select(1.0, roofs.y, weather_field_on());
+    surface_roofs = roofs;
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
     let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
@@ -2905,6 +2919,13 @@ fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
 // (`haze_open`): 1 until a pixel's surface has been lit, and where there's
 // no field.
 var<private> surface_sky_open: f32 = 1.0;
+
+// `sky_open` at the surface `surroundings` last lit, for the light that
+// reaches it from behind (shader.wgsl's `through_thin`): its own read of
+// the field would be a second `weather_exposure_at` in the scene shader,
+// which ran lavapipe's compiler out of memory. All of the sky until a
+// pixel's surface has been lit.
+var<private> surface_roofs: vec2<f32> = vec2<f32>(1.0, 0.0);
 
 // How much of the light the air scatters toward the eye reaches a pixel
 // whose surface `surroundings` lit (`fogged_open`): the haze between the
