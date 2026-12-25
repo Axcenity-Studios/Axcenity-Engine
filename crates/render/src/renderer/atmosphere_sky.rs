@@ -308,6 +308,52 @@ fn sky_pixels(air: &Air, atmosphere: &Atmosphere, ground: Vec3) -> Vec<f32> {
 mod tests {
     use super::*;
 
+    /// The light on a white wall in the shade, facing away from a sun 60°
+    /// up: half the sky's (cosine-weighted, over the half it faces) and
+    /// half the sunlit ground's, as `environment_diffuse` blends them, with
+    /// Lighting's default GroundColor. Real open shade is about 7,500 to
+    /// 12,000 K; with the sky's colours taken at three single wavelengths
+    /// (until 2026-12-25) it was about 30,000 K (red over blue 0.42), and
+    /// a white house drew blue in its shade.
+    #[test]
+    fn a_white_wall_in_the_shade_is_no_bluer_than_open_shade_can_be() {
+        let e = 60.0f32.to_radians();
+        let a = Atmosphere {
+            sun_direction: Vec3::new(e.cos() * 0.89, e.sin(), e.cos() * 0.45),
+            ..Default::default()
+        };
+        let air = Air::new(a.medium());
+        let toward = a.sun_direction.normalize();
+        let away = -Vec3::new(toward.x, 0.0, toward.z).normalize();
+        let (mut on_ground, mut on_wall) = (Vec3::ZERO, Vec3::ZERO);
+        let steps = 32;
+        let around = 2 * steps;
+        let solid_angle = (PI / 2.0 / steps as f32) * (2.0 * PI / around as f32);
+        for i in 0..steps {
+            let theta = (i as f32 + 0.5) / steps as f32 * PI / 2.0;
+            for k in 0..around {
+                let phi = (k as f32 + 0.5) / around as f32 * 2.0 * PI;
+                let d = Vec3::new(
+                    theta.sin() * phi.cos(),
+                    theta.cos(),
+                    theta.sin() * phi.sin(),
+                );
+                let light = air.radiance(&a, d) * theta.sin() * solid_angle;
+                on_ground += light * d.y;
+                on_wall += light * d.dot(away).max(0.0);
+            }
+        }
+        let sun = a.sunlight(toward) * a.sun_intensity * toward.y;
+        let ground = linear_color(Sky::default().ground_color) * (on_ground + sun) / PI;
+        let wall = on_wall + ground * PI * 0.5;
+        // 20,000 K at the most: red over blue 0.45 (linear sRGB).
+        assert!(
+            wall.x / wall.z > 0.45,
+            "{wall:?}: red over blue {}",
+            wall.x / wall.z
+        );
+    }
+
     fn atmosphere_sky(sun: Vec3) -> Sky {
         Sky {
             atmosphere: Some(Atmosphere {

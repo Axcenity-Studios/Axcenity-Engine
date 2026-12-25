@@ -1408,6 +1408,22 @@ fn surrounding_diffuse_unseen_roofed(position: vec3<f32>, n: vec3<f32>, environm
         * sky_diffuse(n);
 }
 
+// Probes further apart than this (in units) are too coarse to tell a wall
+// under an eave or a room under a roof from the open beside it: the weather
+// field's cells (1 unit near, 2 far) can. Ray traced GI's camera brings a
+// 3-unit grid near it and 12, 48 and 192-unit grids past 24 units
+// (light_probes.rs `CAMERA_SPACINGS`); a street's baked volume is often as
+// coarse.
+const PROBES_FIELD_FINER: f32 = 4.0;
+
+// What the last `surrounding_parts_seen` took from volumes coarser than
+// `PROBES_FIELD_FINER`, facing `n` and `d`, and their share of its light.
+// `surroundings` holds that light to what the field lets in. Private, so
+// the struct the traced hits read stays as it is.
+var<private> coarse_facing: vec3<f32> = vec3<f32>(0.0);
+var<private> coarse_toward: vec3<f32> = vec3<f32>(0.0);
+var<private> coarse_share: f32 = 0.0;
+
 // `surrounding_parts`, weighing each probe by its visibility only if
 // `seen` (and ray traced GI keeps it).
 fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen: bool) -> ProbeLight {
@@ -1415,6 +1431,9 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
     var toward = vec3<f32>(0.0);
     var left = 1.0;
     var doubted = 0.0;
+    coarse_facing = vec3<f32>(0.0);
+    coarse_toward = vec3<f32>(0.0);
+    coarse_share = 0.0;
     let count = min(frame.light_probes.x, MAX_VOLUMES);
     let visibility = select(0u, frame.light_probes.z, seen);
     for (var i = 0u; i < count; i++) {
@@ -1507,6 +1526,11 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;
             toward += weight * trusted * max(along, vec3<f32>(0.0));
             doubted += weight * (1.0 - trusted);
+            if spacing > PROBES_FIELD_FINER {
+                coarse_facing += weight * trusted * max(light, vec3<f32>(0.0));
+                coarse_toward += weight * trusted * max(along, vec3<f32>(0.0));
+                coarse_share += weight * trusted;
+            }
         } else {
             doubted += weight;
         }
@@ -1569,12 +1593,26 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     surface_roofs = roofs;
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
-    let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
+    // Coarse probes give no more than the open sky the field lets in
+    // would, for their share: one stood in the open beside a wall under an
+    // eave lit it as the open, and with ray traced GI the house's shaded
+    // walls brightened by a quarter from 24 units out, where the camera's
+    // 12-unit grid takes over (player test
+    // `a_shaded_wall_keeps_its_brightness_from_near_to_far`). Light they
+    // already darkened (a probe that is under the roof) is kept: each
+    // light is taken away once. Where there's no field, as they give it.
+    let held = select(0.0, coarse_share, weather_field_on());
+    let sky_facing = environment * sky_diffuse(n);
+    let facing = parts.facing - max(select(vec3<f32>(0.0), coarse_facing, held > 0.0)
+        - held * (roofs.y * sky_facing + frame.ambient.rgb), vec3<f32>(0.0));
+    let light = facing + open * sky_facing + ambient;
     if parts.left >= 0.999 {
         return Surroundings(light, ambient, open, toward, vec3<f32>(0.0), 0.0);
     }
     let sky = environment * sky_diffuse(toward);
-    let toward_light = parts.toward + open * sky;
+    let toward_parts = parts.toward - max(select(vec3<f32>(0.0), coarse_toward, held > 0.0)
+        - held * (roofs.y * sky + frame.ambient.rgb), vec3<f32>(0.0));
+    let toward_light = toward_parts + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
     // A smooth surface's reflection is too sharp for the probes, so under a
     // roof it sees the sky the roofs let in (`sky_open`): until 2026-12-24

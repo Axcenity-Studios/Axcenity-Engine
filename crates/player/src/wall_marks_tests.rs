@@ -55,6 +55,26 @@ fn block(world: &mut World, size: Vector3, at: Vector3, color: [f32; 3]) {
 
 /// A new project's world (the engine's sky, auto exposure), as the
 /// editor's Ground template makes it.
+/// One set of assets for every world here and its drawing: a floor plan
+/// makes its swept trims (a door's casing, mouldings) into models in the
+/// assets it's built with, so drawn or cast against another set they were
+/// plain boxes, and a door's casing stood over its doorway.
+fn test_assets() -> Assets {
+    static ASSETS: std::sync::OnceLock<Assets> = std::sync::OnceLock::new();
+    ASSETS
+        .get_or_init(|| Assets::new(std::env::temp_dir()))
+        .clone()
+}
+
+/// Makes what `world`'s floor plans make, into [`test_assets`]. The
+/// generators are kept for the rest of the run: dropped, they take the
+/// models they made (the swept trims) back out of the assets.
+fn generate(world: &mut World) {
+    let mut generators = axcenity_procedural::Generators::default();
+    generators.update(world, &test_assets());
+    std::mem::forget(generators);
+}
+
 fn template_world() -> World {
     let parent = std::env::temp_dir().join(format!("axcenity-marks-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&parent);
@@ -385,7 +405,7 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
             (world, camera)
         }),
     ];
-    let assets = Assets::new(std::env::temp_dir());
+    let assets = test_assets();
     // `AXCENITY_MARKS_ONLY=yard` (or `yard-all`) draws only what starts so.
     let only = std::env::var("AXCENITY_MARKS_ONLY").unwrap_or_default();
     let frames: usize = std::env::var("AXCENITY_MARKS_FRAMES")
@@ -399,7 +419,7 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
                 continue;
             }
             let (mut world, camera) = make();
-            axcenity_procedural::Generators::default().update(&mut world, &assets);
+            generate(&mut world);
             let mut settings = everything_on();
             let mut wall_roughness = -1.0;
             change(&mut settings, &mut world, &mut wall_roughness);
@@ -474,7 +494,7 @@ fn lit_pixels_with_walls(
     leaves: bool,
 ) -> Vec<u32> {
     let (device, queue) = super::tests::test_gpu().expect("a graphics adapter");
-    let assets = Assets::new(std::env::temp_dir());
+    let assets = test_assets();
     let settings = GraphicsSettings {
         ray_traced_global_illumination: Some(gi),
         anti_aliasing: Some(axcenity_render::AntiAliasing::Off),
@@ -561,8 +581,7 @@ fn open_room_shade(sky_occlusion: bool) {
     world
         .set_property(world.lighting(), "SkyOcclusion", Value::Bool(sky_occlusion))
         .unwrap();
-    axcenity_procedural::Generators::default()
-        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    generate(&mut world);
     let camera = FlyCamera::looking_at(Vec3::new(0.0, 14.0, 5.0), Vec3::new(0.0, 3.0, -4.0));
     let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
     let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
@@ -618,8 +637,7 @@ fn closed_room() -> World {
     world
         .set_property(world.lighting(), "AutoExposure", Value::Bool(false))
         .unwrap();
-    axcenity_procedural::Generators::default()
-        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    generate(&mut world);
     world
 }
 
@@ -793,15 +811,14 @@ fn room_with_an_opening() -> World {
         world.set_property(opening, name, value).unwrap();
     }
     world.set_parent(opening, Some(plan)).unwrap();
-    axcenity_procedural::Generators::default()
-        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    generate(&mut world);
     world
 }
 
 /// The weather field round `world`'s room once it's filled
 /// ([`WEATHER_FILLED`] frames, the camera inside), as the player makes it.
 fn filled_field(world: &World) -> std::sync::Arc<axcenity_render::WeatherField> {
-    let assets = Assets::new(std::env::temp_dir());
+    let assets = test_assets();
     let camera = FlyCamera::looking_at(Vec3::new(0.0, 5.0, -3.0), Vec3::new(0.0, 1.0, 3.5));
     let mut particles = Particles::new();
     let mut field = None;
@@ -953,8 +970,7 @@ fn a_closed_attic_is_dark_with_ray_traced_gi_on_and_off() {
         return;
     }
     let (mut world, camera) = house(false);
-    axcenity_procedural::Generators::default()
-        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    generate(&mut world);
     let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
     let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
     let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
@@ -986,8 +1002,7 @@ fn a_two_window_room_is_no_brighter_with_ray_traced_gi_off() {
         return;
     }
     let (mut world, camera) = house(true);
-    axcenity_procedural::Generators::default()
-        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    generate(&mut world);
     let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
     let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
     let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
@@ -1013,7 +1028,6 @@ fn a_two_window_room_is_no_brighter_with_ray_traced_gi_off() {
 /// door and a window in its front and back walls and a gable roof, and a
 /// person-sized block by each of those walls (Paul's 2026-12-25 pictures).
 fn small_house() -> World {
-    let assets = Assets::new(std::env::temp_dir());
     let mut world = template_world();
     let plan = world.create(ClassName::FloorPlan).unwrap();
     world.set_parent(plan, Some(world.workspace())).unwrap();
@@ -1070,7 +1084,7 @@ fn small_house() -> World {
         [0.2, 0.25, 0.5],
     );
     figure(&mut world, Vector3::new(-9.0, 0.0, 0.0));
-    axcenity_procedural::Generators::default().update(&mut world, &assets);
+    generate(&mut world);
     world
 }
 
@@ -1115,7 +1129,7 @@ fn figure(world: &mut World, feet: Vector3) {
 #[ignore = "diagnostic: run by hand"]
 fn a_small_houses_field_round_its_walls() {
     let world = small_house();
-    let assets = Assets::new(std::env::temp_dir());
+    let assets = test_assets();
     let camera = FlyCamera::looking_at(Vec3::new(-1.0, 4.0, -11.0), Vec3::new(1.0, 3.0, -4.0));
     let mut particles = Particles::new();
     let mut list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
@@ -1191,7 +1205,7 @@ fn a_small_house_outside_with_each_darkening_off() {
         .unwrap_or_else(std::env::temp_dir);
     std::fs::create_dir_all(&out).unwrap();
     let world = small_house();
-    let assets = Assets::new(std::env::temp_dir());
+    let assets = test_assets();
     let views = [
         (
             "front-far",
@@ -1229,8 +1243,26 @@ fn a_small_house_outside_with_each_darkening_off() {
             Vec3::new(-9.0, 0.5, 0.0),
         ),
     ];
-    let variants: [Variant; 6] = [
+    let variants: [Variant; 18] = [
         ("all", |_, _, _| {}),
+        ("no-post", |s, _, _| s.post_processing = Some(false)),
+        ("no-reflections", |s, _, _| {
+            s.reflection_quality = Some(axcenity_render::ReflectionQuality::Low)
+        }),
+        ("illuminance", |_, _, _| {}),
+        ("normals", |_, _, _| {}),
+        ("occlusion", |_, _, _| {}),
+        ("unlit", |_, _, _| {}),
+        ("no-realtime-gi", |s, _, _| s.realtime_gi = Some(false)),
+        ("no-ssgi", |s, _, _| s.screen_space_gi = Some(false)),
+        ("no-ssr", |s, _, _| s.screen_space_reflections = Some(false)),
+        ("no-camera-probe", |s, _, _| {
+            s.camera_reflection_probe = Some(false)
+        }),
+        ("no-sun-shadows", |_, w, _| {
+            w.set_property(w.lighting(), "ShadowsEnabled", Value::Bool(false))
+                .unwrap();
+        }),
         ("no-sky-occlusion", |_, w, _| {
             w.set_property(w.lighting(), "SkyOcclusion", Value::Bool(false))
                 .unwrap();
@@ -1240,6 +1272,8 @@ fn a_small_house_outside_with_each_darkening_off() {
         }),
         ("no-contact", |s, _, _| s.contact_shadows = Some(false)),
         ("no-field", |_, _, _| {}),
+        // Everything ray traced, where the graphics card can.
+        ("ray-traced", |s, _, _| *s = everything_on()),
         // The Medium preset draws with FXAA: no TAA, so the shadows' samples
         // stand still.
         ("medium", |s, _, _| {
@@ -1293,6 +1327,13 @@ fn a_small_house_outside_with_each_darkening_off() {
             change(&mut settings, &mut world, &mut unused);
             let mut renderer =
                 TextureRenderer::with_graphics(&device, &queue, (WIDTH, HEIGHT), settings);
+            renderer.set_debug_view(match name {
+                "illuminance" => Some(axcenity_render::DebugView::Illuminance),
+                "normals" => Some(axcenity_render::DebugView::Normals),
+                "occlusion" => Some(axcenity_render::DebugView::AmbientOcclusion),
+                "unlit" => Some(axcenity_render::DebugView::Unlit),
+                _ => None,
+            });
             for _ in 0..24 {
                 let mut list =
                     axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
@@ -1323,65 +1364,127 @@ fn a_shaded_wall_keeps_its_brightness_from_near_to_far() {
     world
         .set_property(world.lighting(), "AutoExposure", Value::Bool(false))
         .unwrap();
-    let assets = Assets::new(std::env::temp_dir());
-    let mut renderer = TextureRenderer::new(&device, &queue, 96, 96);
+    let assets = test_assets();
+    // Drawn without ray tracing, and with all of it on (its GI traced in
+    // software where the graphics card has no ray queries).
+    let mut plain = GraphicsSettings::preset(Quality::High);
+    plain.ray_tracing = Some(false);
     let point = Vec3::new(-2.0, 1.5, -4.0);
     let distances = [3.0, 6.0, 12.0, 24.0, 40.0];
-    let mut seen = Vec::new();
-    for distance in distances {
-        let camera = FlyCamera::looking_at(point - Vec3::Z * distance, point);
-        let mut particles = Particles::new();
-        let mut list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
-        for _ in 0..WEATHER_FILLED {
-            particles.add_weather(&mut list);
-            particles.update_against(&world, 1.0 / 60.0, &mut |skip, paths| {
-                axcenity_physics::surface_hits(&world, &assets, skip, paths)
-                    .into_iter()
-                    .map(|hit| {
-                        hit.map(|hit| axcenity_scene::SurfaceHit {
-                            position: hit.position,
-                            normal: hit.normal,
-                            plant: hit.plant,
-                            part: Some(hit.instance),
+    // The weather field filled from each place first, then each renderer
+    // in turn: two at once ran the cloud's software GPU out of memory.
+    let lists: Vec<_> = distances
+        .iter()
+        .map(|&distance| {
+            let camera = FlyCamera::looking_at(point - Vec3::Z * distance, point);
+            let mut particles = Particles::new();
+            let mut list =
+                axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+            for _ in 0..WEATHER_FILLED {
+                particles.add_weather(&mut list);
+                particles.update_against(&world, 1.0 / 60.0, &mut |skip, paths| {
+                    axcenity_physics::surface_hits(&world, &assets, skip, paths)
+                        .into_iter()
+                        .map(|hit| {
+                            hit.map(|hit| axcenity_scene::SurfaceHit {
+                                position: hit.position,
+                                normal: hit.normal,
+                                plant: hit.plant,
+                                part: Some(hit.instance),
+                            })
                         })
-                    })
-                    .collect()
-            });
+                        .collect()
+                });
+            }
+            particles.add_weather(&mut list);
+            list
+        })
+        .collect();
+    let mut seen = [Vec::new(), Vec::new()];
+    for (settings, seen) in [plain, everything_on()].into_iter().zip(&mut seen) {
+        let mut renderer = TextureRenderer::with_graphics(&device, &queue, (96, 96), settings);
+        for list in &lists {
+            for _ in 0..16 {
+                renderer.render(list).unwrap();
+            }
+            let pixels = renderer.read_pixels();
+            // The middle 4 by 4 pixels: at 40 units still well inside the wall.
+            let mut sum = [0u32; 3];
+            for y in 46..50 {
+                for x in 46..50 {
+                    let at = (y * 96 + x) * 4;
+                    for (channel, total) in sum.iter_mut().enumerate() {
+                        *total += u32::from(pixels[at + channel]);
+                    }
+                }
+            }
+            seen.push(sum.map(|total| total / 16));
         }
-        particles.add_weather(&mut list);
-        for _ in 0..16 {
+    }
+    for (seen, drawn) in seen.iter().zip(["without ray tracing", "with ray tracing"]) {
+        eprintln!("the shaded wall {drawn} from {distances:?}: {seen:?}");
+        let brightness: Vec<u32> = seen.iter().map(|c| c.iter().sum()).collect();
+        let (least, most) = (
+            *brightness.iter().min().unwrap(),
+            *brightness.iter().max().unwrap(),
+        );
+        assert!(
+            most <= least + least / 8 + 6,
+            "as bright from far as from near {drawn}: {seen:?} from {distances:?}"
+        );
+        // Not tinted differently near and far either (grey turning green).
+        for colour in seen {
+            let green_over_red = colour[1] as f32 / colour[0].max(1) as f32;
+            let first = seen[0][1] as f32 / seen[0][0].max(1) as f32;
+            assert!(
+                (green_over_red - first).abs() < 0.1,
+                "the same tint from far as from near {drawn}: {seen:?}"
+            );
+        }
+    }
+}
+
+/// Run by hand: a porch railing's cap rail and its shadow on the rail
+/// below, at Medium (FXAA, so the shadow's samples stand still) and High,
+/// as PNGs in `$AXCENITY_AUDIT_OUT` (the railings thread's case,
+/// 2026-12-25: a saw-tooth edge along the cap's shadow at Medium).
+#[test]
+#[ignore = "diagnostic: run by hand"]
+fn a_railings_cap_shadow_at_medium_and_high() {
+    let Some((device, queue)) = super::tests::test_gpu() else {
+        return;
+    };
+    let out = std::env::var_os("AXCENITY_AUDIT_OUT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    std::fs::create_dir_all(&out).unwrap();
+    let mut world = template_world();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    for (start, end) in [((16.0, 0.0), (30.0, 0.0)), ((30.0, 0.0), (30.0, 10.0))] {
+        let railing = world.create(ClassName::PlanRailing).unwrap();
+        for (name, value) in [
+            ("Start", Value::Vector2(Vector2::new(start.0, start.1))),
+            ("End", Value::Vector2(Vector2::new(end.0, end.1))),
+        ] {
+            world.set_property(railing, name, value).unwrap();
+        }
+        world.set_parent(railing, Some(plan)).unwrap();
+    }
+    generate(&mut world);
+    let assets = test_assets();
+    let camera = FlyCamera::looking_at(Vec3::new(27.6, 2.2, 3.4), Vec3::new(30.0, 1.6, 0.0));
+    for quality in [Quality::Medium, Quality::High] {
+        let mut settings = GraphicsSettings::preset(quality);
+        settings.ray_tracing = Some(false);
+        let mut renderer =
+            TextureRenderer::with_graphics(&device, &queue, (WIDTH, HEIGHT), settings);
+        let list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+        for _ in 0..24 {
             renderer.render(&list).unwrap();
         }
         let pixels = renderer.read_pixels();
-        // The middle 4 by 4 pixels: at 40 units still well inside the wall.
-        let mut sum = [0u32; 3];
-        for y in 46..50 {
-            for x in 46..50 {
-                let at = (y * 96 + x) * 4;
-                for (channel, total) in sum.iter_mut().enumerate() {
-                    *total += u32::from(pixels[at + channel]);
-                }
-            }
-        }
-        seen.push(sum.map(|total| total / 16));
-    }
-    eprintln!("the shaded wall from {distances:?}: {seen:?}");
-    let brightness: Vec<u32> = seen.iter().map(|c| c.iter().sum()).collect();
-    let (least, most) = (
-        *brightness.iter().min().unwrap(),
-        *brightness.iter().max().unwrap(),
-    );
-    assert!(
-        most <= least + least / 8 + 6,
-        "as bright from far as from near: {seen:?} from {distances:?}"
-    );
-    // Not tinted differently near and far either (grey turning green).
-    for colour in &seen {
-        let green_over_red = colour[1] as f32 / colour[0].max(1) as f32;
-        let first = seen[0][1] as f32 / seen[0][0].max(1) as f32;
-        assert!(
-            (green_over_red - first).abs() < 0.1,
-            "the same tint from far as from near: {seen:?}"
-        );
+        save(&out.join(format!("railing-{quality:?}.png")), &pixels);
+        eprintln!("railing {quality:?}: mean {:?}", mean(&pixels));
     }
 }

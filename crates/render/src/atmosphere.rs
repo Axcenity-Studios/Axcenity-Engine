@@ -24,7 +24,13 @@ const GROUND_RADIUS: f64 = 6360.0;
 const TOP_RADIUS: f64 = 6460.0;
 /// How strongly air molecules scatter red, green and blue, per km at the
 /// ground, and the height over which their density falls by e, in km.
-const RAYLEIGH_SCATTERING: [f64; 3] = [5.802e-3, 13.558e-3, 33.1e-3];
+/// Green is Earth's at 550 nm (Hillaire 2020's). Red and blue are what the
+/// 1/λ⁴ of molecules gives each of the screen's colours over daylight's
+/// whole spectrum (CIE 1931 matching functions, a 6,504 K sun, sRGB):
+/// taken at one wavelength each, 680 and 440 nm, as until 2026-12-25, the
+/// sky's light was much bluer than skylight is, and a white wall in the
+/// shade drew blue (the coordinator's check against open shade).
+const RAYLEIGH_SCATTERING: [f64; 3] = [7.130e-3, 13.558e-3, 32.247e-3];
 const RAYLEIGH_HEIGHT: f64 = 8.0;
 /// How strongly dust and haze scatter and absorb (every color alike), per
 /// km at the ground, and the height over which they thin by e.
