@@ -8,6 +8,7 @@ use glam::{DVec2, DVec3, Vec3};
 use crate::Generators;
 use crate::junctions::{self, Paved, mouths};
 use crate::paths::{PathSettings, SURFACE_RISE, road_line};
+use crate::road_shape::ShapeReason;
 use crate::roads::SPACING;
 
 pub(crate) fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
@@ -1265,6 +1266,33 @@ fn arms_too_close_together_are_refused_with_a_reason() {
             .any(|p| p.contains("too sharp for a corner")),
         "{problems:?}"
     );
+}
+
+#[test]
+fn a_crossings_refusal_carries_the_road_shape_checks_reason_roads_and_spot() {
+    let mut world = World::new();
+    let ids = star(&mut world, &[0.0, 15.0, 180.0], 18.0);
+    let all = Paved::all(&world, SPACING);
+    let found = crate::crossings::crossings(&all, None, |_, _, _| true);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let sharp: Vec<_> = found[0]
+        .problems
+        .iter()
+        .filter(|p| matches!(p.reason, ShapeReason::SharpMeeting { .. }))
+        .collect();
+    assert_eq!(sharp.len(), 1, "{:?}", found[0].problems);
+    let problem = sharp[0];
+    let ShapeReason::SharpMeeting { angle, least } = problem.reason else {
+        unreachable!()
+    };
+    assert!((angle - 15.0).abs() < 1.0, "{angle}");
+    assert_eq!(least, crate::road_shape::SHARPEST_MEETING);
+    assert_eq!(problem.roads.len(), 2, "{:?}", problem.roads);
+    assert!(problem.roads.contains(&ids[0]) && problem.roads.contains(&ids[1]));
+    // The spot lies out between the two roads, on the 0-15° side.
+    let heading = problem.at.y.atan2(problem.at.x).to_degrees();
+    assert!((0.0..15.0).contains(&heading), "{:?}", problem.at);
+    assert!(problem.to_string().contains("too sharp for a corner"));
 }
 
 #[test]

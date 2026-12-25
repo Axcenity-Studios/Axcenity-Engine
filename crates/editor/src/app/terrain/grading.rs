@@ -380,6 +380,7 @@ pub(super) fn grade_ghost(
         label,
         fits,
         earth: Some((planned.cut, planned.fill)),
+        convex: true,
     }
 }
 
