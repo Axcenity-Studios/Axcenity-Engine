@@ -435,9 +435,11 @@ const LINTEL_PAST: f32 = 0.45;
 const STONE_PROUD: f32 = 0.03;
 /// A keystone: its width at its foot and top, how far it rises over the
 /// lintel and how far it stands out past it.
-const KEY: (f32, f32) = (0.42, 0.56);
-const KEY_RISE: f32 = 0.22;
-const KEY_PROUD: f32 = 0.04;
+const KEY: (f32, f32) = (0.36, 0.6);
+const KEY_RISE: f32 = 0.4;
+const KEY_PROUD: f32 = 0.06;
+/// How much a stone's edges are worn round (a chamfer).
+const WORN: f32 = 0.02;
 /// A stone sill: how tall at the wall, how far past the window's sides
 /// its ends (horns) run into the wall, how far it reaches out past the
 /// bricks, and its top's fall per unit out.
@@ -886,6 +888,117 @@ fn box_along(
     );
 }
 
+/// A solid through `rings` (each the same number of corners, local along,
+/// up and out), side by side in order: a face between each two
+/// neighbours' edges, and each end ring closed. Each ring is convex.
+fn loft(mesh: &mut Mesh, on: &OnWall, rings: &[Vec<Vec3>], paint: Paint) {
+    let put = |p: Vec3| on.at(p.x, p.y, p.z);
+    let world = |l: Vec3| on.d3() * l.x + Vec3::Y * l.y + on.out3() * l.z;
+    let centre = |ring: &[Vec3]| ring.iter().copied().sum::<Vec3>() / ring.len() as f32;
+    let middle = rings.iter().map(|r| centre(r)).sum::<Vec3>() / rings.len() as f32;
+    let mut face = |corners: &[Vec3], want: Vec3| {
+        let mut n = Vec3::ZERO;
+        for k in 1..corners.len() - 1 {
+            n += (corners[k] - corners[0]).cross(corners[k + 1] - corners[0]);
+        }
+        let n = if n.dot(want) < 0.0 { -n } else { n }.normalize_or_zero();
+        if n == Vec3::ZERO {
+            return;
+        }
+        let top = corners.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        let left = corners.iter().map(|p| p.x).fold(f32::MAX, f32::min);
+        let back = corners.iter().map(|p| p.z).fold(f32::MAX, f32::min);
+        let origin = Vec3::new(left, top, back);
+        let uvs: Vec<Vec2> = corners.iter().map(|&p| paint.uv(p, origin, n)).collect();
+        let points: Vec<Vec3> = corners.iter().map(|&p| put(p)).collect();
+        mesh.face(&points, &uvs, world(n));
+    };
+    for pair in rings.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        let n = a.len();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            let quad = [a[i], a[j], b[j], b[i]];
+            let at = quad.iter().copied().sum::<Vec3>() / 4.0;
+            // Out from the solid's middle line through these two rings.
+            let axis = (centre(b) - centre(a)).normalize_or_zero();
+            let off = at - centre(a);
+            face(&quad, off - axis * off.dot(axis));
+        }
+    }
+    if let (Some(first), Some(last)) = (rings.first(), rings.last()) {
+        face(first, centre(first) - middle);
+        face(last, centre(last) - middle);
+    }
+}
+
+/// A block of stone with its outline `outline` (along and up, convex) from
+/// `back` out to `front`, its front edges worn by `worn`.
+fn worn_slab(mesh: &mut Mesh, on: &OnWall, outline: &[Vec2], (back, front): (f32, f32), worn: f32) {
+    let ring =
+        |points: &[Vec2], out: f32| points.iter().map(|p| Vec3::new(p.x, p.y, out)).collect();
+    let face = inset(outline, worn);
+    loft(
+        mesh,
+        on,
+        &[
+            ring(outline, back),
+            ring(outline, front - worn),
+            ring(&face, front),
+        ],
+        Paint::Planar,
+    );
+}
+
+/// The convex polygon `outline` (anticlockwise) with each side moved in by
+/// `by`.
+fn inset(outline: &[Vec2], by: f32) -> Vec<Vec2> {
+    let n = outline.len();
+    let side = |i: usize| {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        let d = (b - a).normalize_or_zero();
+        // Inward for anticlockwise: the edge's left.
+        let inward = d.perp();
+        (a + inward * by, d)
+    };
+    (0..n)
+        .map(|i| {
+            let (p, d) = side((i + n - 1) % n);
+            let (q, e) = side(i);
+            // Where the two moved sides cross.
+            let cross = d.perp_dot(e);
+            if cross.abs() < 1e-6 {
+                q
+            } else {
+                p + d * ((q - p).perp_dot(e) / cross)
+            }
+        })
+        .collect()
+}
+
+/// A section (out and up) run along the wall from `x.0` to `x.1`, its ends
+/// worn: over `worn` at each end its front comes back by `worn`.
+fn worn_along(mesh: &mut Mesh, on: &OnWall, x: (f32, f32), section: &[(f32, f32)], worn: f32) {
+    let front = section.iter().map(|s| s.0).fold(f32::MIN, f32::max);
+    let ring = |along: f32, back_by: f32| -> Vec<Vec3> {
+        section
+            .iter()
+            .map(|&(out, up)| Vec3::new(along, up, out.min(front - back_by)))
+            .collect()
+    };
+    loft(
+        mesh,
+        on,
+        &[
+            ring(x.0, worn),
+            ring(x.0 + worn, 0.0),
+            ring(x.1 - worn, 0.0),
+            ring(x.1, worn),
+        ],
+        Paint::Planar,
+    );
+}
+
 /// How far a bed of mortar sits behind the mortar's face.
 const BED_BACK: f32 = 0.004;
 
@@ -979,39 +1092,38 @@ pub(super) fn surround_blocks(
             if let Some(b) = band(0) {
                 let front = outside.front + STONE_PROUD;
                 let mut stone = Mesh::default();
-                // Its front edges eased a little.
-                let ease = 0.015;
-                prism_along(
+                // Its front edges worn a little.
+                worn_slab(
                     &mut stone,
                     &on,
-                    (b.from, b.to),
                     &[
-                        (outside.back, b.low),
-                        (front - ease, b.low),
-                        (front, b.low + ease),
-                        (front, b.high - ease),
-                        (front - ease, b.high),
-                        (outside.back, b.high),
+                        Vec2::new(b.from, b.low),
+                        Vec2::new(b.to, b.low),
+                        Vec2::new(b.to, b.high),
+                        Vec2::new(b.from, b.high),
                     ],
-                    Paint::Planar,
+                    (outside.back, front),
+                    WORN,
                 );
                 out.extend(stone.block("Lintel", stone_look.clone()));
                 out.extend(bed(&on, &outside, b, "HeadMortar"));
                 if surround.head == Head::Keystone {
                     let mut key = Mesh::default();
+                    // A wedge, wider at its top, from the lintel's foot up
+                    // past its top, standing out past its face.
                     let top = b.high + KEY_RISE;
-                    let outline = vec![
-                        Vec2::new(middle - KEY.0 / 2.0, b.low - 0.03),
-                        Vec2::new(middle + KEY.0 / 2.0, b.low - 0.03),
+                    let outline = [
+                        Vec2::new(middle - KEY.0 / 2.0, b.low),
+                        Vec2::new(middle + KEY.0 / 2.0, b.low),
                         Vec2::new(middle + KEY.1 / 2.0, top),
                         Vec2::new(middle - KEY.1 / 2.0, top),
                     ];
-                    prism_out(
+                    worn_slab(
                         &mut key,
                         &on,
                         &outline,
                         (outside.back, front + KEY_PROUD),
-                        Paint::Planar,
+                        WORN,
                     );
                     out.extend(key.block("Keystone", stone_look.clone()));
                     // Mortar beside its top, where it rises over the lintel.
@@ -1040,18 +1152,22 @@ pub(super) fn surround_blocks(
                 let front = outside.front + SILL_OUT;
                 let drop = (front - outside.front.min(0.0)) * SILL_FALL;
                 let mut stone = Mesh::default();
-                prism_along(
+                // Sloping out from under the frame, its nose's edges worn
+                // and its underside out past the wall the drip.
+                worn_along(
                     &mut stone,
                     &on,
                     (b.from, b.to),
                     &[
                         (outside.back, b.low),
-                        (front, b.low),
-                        (front, b.high - drop),
+                        (front - WORN, b.low),
+                        (front, b.low + WORN),
+                        (front, b.high - drop - WORN),
+                        (front - WORN, b.high - drop + WORN * SILL_FALL),
                         (outside.front.min(0.0), b.high),
                         (outside.back, b.high),
                     ],
-                    Paint::Planar,
+                    WORN,
                 );
                 out.extend(stone.block("StoneSill", stone_look.clone()));
                 out.extend(bed(&on, &outside, b, "SillMortar"));

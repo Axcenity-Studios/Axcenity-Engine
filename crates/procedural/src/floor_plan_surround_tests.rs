@@ -233,3 +233,69 @@ fn a_low_window_without_room_for_a_stone_sill_keeps_its_ledge() {
     assert_eq!(sill, OpeningSill::Ledge);
     assert!(!has(&blocks, "StoneSill"));
 }
+
+/// The corners of `block`'s mesh, where they are.
+fn corners(block: &Block) -> Vec<Vec3> {
+    let Look::Swept(swept) = &block.look else {
+        return Vec::new();
+    };
+    swept
+        .body
+        .positions
+        .iter()
+        .map(|&p| block.center + Vec3::from(p))
+        .collect()
+}
+
+#[test]
+fn a_keystone_is_a_wedge_rising_over_its_lintel_and_standing_out_past_it() {
+    let (blocks, ..) = built(
+        "Window",
+        "Brick",
+        &[("HeadStyle", item("PlanOpeningHead", "Keystone"))],
+    );
+    let one = |name: &str| corners(blocks.iter().find(|b| b.name == name).unwrap());
+    let (lintel, key) = (one("Lintel"), one("Keystone"));
+    let top = |p: &[Vec3]| p.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    let low = |p: &[Vec3]| p.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    // Wall 0 is at z 0, outside to -z: how far out each reaches.
+    let reach = |p: &[Vec3]| p.iter().map(|p| p.z.abs()).fold(0.0, f32::max);
+    assert!(
+        top(&key) > top(&lintel) + 0.3,
+        "{} {}",
+        top(&key),
+        top(&lintel)
+    );
+    assert!((low(&key) - low(&lintel)).abs() < 1e-3);
+    assert!(reach(&key) > reach(&lintel) + 0.04);
+    // Wider at its top than at its foot.
+    let width_at = |y: f32| {
+        let xs: Vec<f32> = key
+            .iter()
+            .filter(|p| (p.y - y).abs() < 0.05)
+            .map(|p| p.x)
+            .collect();
+        xs.iter().fold(f32::MIN, |a, &b| a.max(b)) - xs.iter().fold(f32::MAX, |a, &b| a.min(b))
+    };
+    assert!(width_at(top(&key)) > width_at(low(&key)) + 0.15);
+}
+
+#[test]
+fn stone_lintels_and_sills_have_worn_edges() {
+    let (blocks, ..) = built("Window", "Fieldstone", &[]);
+    for name in ["Lintel", "StoneSill"] {
+        let points = corners(blocks.iter().find(|b| b.name == name).unwrap());
+        let reach = points.iter().map(|p| p.z.abs()).fold(0.0, f32::max);
+        let (left, right) = points
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(l, r), p| (l.min(p.x), r.max(p.x)));
+        // Its front face stops short of its ends and its arrises: no
+        // corner of it is out at the front and at an end at once.
+        assert!(
+            !points
+                .iter()
+                .any(|p| p.z.abs() > reach - 1e-4 && (p.x - left < 1e-4 || right - p.x < 1e-4)),
+            "{name}"
+        );
+    }
+}
