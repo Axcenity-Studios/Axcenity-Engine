@@ -125,14 +125,21 @@ impl Blocked {
                 ],
             ),
             Blocked::Clearance { have, need } => axcenity_locale::tr_args(
-                "Too close over or under a road: {have} apart, it needs {need}",
+                "Too close to another road: {have} apart, needs {need}",
                 &[
-                    ("have", &axcenity_editor_kit::lengths::text(f64::from(have))),
-                    ("need", &axcenity_editor_kit::lengths::text(f64::from(need))),
+                    ("have", &tenths(f64::from(have))),
+                    ("need", &tenths(f64::from(need))),
                 ],
             ),
         }
     }
+}
+
+/// `units` (a length in world units) in the chosen unit, to a tenth of
+/// one: `2.8 m`, not `2.796 m`, as a card has no room for more.
+fn tenths(units: f64) -> String {
+    let unit = axcenity_editor_kit::lengths::shown().in_units();
+    axcenity_editor_kit::lengths::text((units / unit * 10.0).round() / 10.0 * unit)
 }
 
 /// A slope (rise over run) as a whole percent: `8%`.
@@ -882,7 +889,11 @@ pub fn paint(
         [.., a, b] => Some(flat(*a) - flat(*b)),
         _ => None,
     };
-    if input.bend.is_none() && input.mode != DrawMode::Free {
+    // (None where the road runs straight on: 180° tells nobody anything.)
+    if input.bend.is_none()
+        && input.mode != DrawMode::Free
+        && !straight_on(before, flat(hover) - flat(last))
+    {
         let corner = super::angle_arc::Corner {
             corner: flat(last),
             before,
@@ -912,6 +923,16 @@ pub fn paint(
         text.push_str(&raise_text(f64::from(raise)));
     }
     paint_card(painter, at, text, input.blocked.is_some());
+}
+
+/// Whether the leg `way` from the last point runs straight on from the
+/// one `before` it (pointing back along that one), as its angle label
+/// would read: 180°.
+fn straight_on(before: Option<Vec2>, way: Vec2) -> bool {
+    before.is_some_and(|before| {
+        let degrees = before.angle_to(way).abs().to_degrees();
+        (degrees * 10.0).round() >= 1800.0
+    })
 }
 
 /// How high the next point is over the ground, in the user's unit: "+4
@@ -1342,7 +1363,12 @@ mod tests {
             matches!(blocked, Some(Blocked::Clearance { have, need }) if have == 8.0 && need > 18.0),
             "{blocked:?}"
         );
-        assert!(blocked.unwrap().text().contains("Too close"));
+        // Short, to a tenth of the unit shown.
+        let text =
+            axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Metres, || {
+                blocked.unwrap().text()
+            });
+        assert_eq!(text, "Too close to another road: 2.8 m apart, needs 6.4 m");
         // Well over it: a bridge passing over, not a problem.
         let high = [Vec3::new(0.0, 25.0, -60.0), Vec3::new(0.0, 25.0, -30.0)];
         assert_eq!(
@@ -1389,5 +1415,17 @@ mod tests {
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }
         assert_eq!(slope_text(0.0), axcenity_locale::tr("Level"));
+    }
+
+    #[test]
+    fn a_leg_running_straight_on_shows_no_angle_but_a_turn_does() {
+        let back = Some(Vec2::new(-10.0, 0.0));
+        assert!(straight_on(back, Vec2::new(25.0, 0.0)));
+        // Off by less than the label's tenth of a degree.
+        assert!(straight_on(back, Vec2::new(25.0, 0.01)));
+        assert!(!straight_on(back, Vec2::new(25.0, 1.0)));
+        assert!(!straight_on(back, Vec2::new(0.0, 25.0)));
+        // A first leg has no leg before it to run on from.
+        assert!(!straight_on(None, Vec2::new(25.0, 0.0)));
     }
 }
