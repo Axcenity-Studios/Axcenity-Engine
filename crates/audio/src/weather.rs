@@ -106,14 +106,14 @@ const RAIN_DROPS: f32 = 0.26;
 /// heard from inside the room (fuller; Paul, 2026-12-24: the fuller one
 /// "a bit loud", but right "on interior windows").
 const GLASS_OUTDOORS: f32 = 0.8;
-const GLASS_INSIDE: f32 = 1.1;
+const GLASS_INSIDE: f32 = 1.4;
 /// How loud the recordings of rain on hard ground, metal, glass, wood and
 /// water play (`assets/sounds/rain/`, each matched to -28 dB).
 const RAIN_BEDS: f32 = 1.2;
 /// The low drumming of rain on the roof over a shut-in listener, added to
 /// the body as the outdoors closes off (`open` 1 to 0): the walls' low-pass
 /// keeps little of the hiss, and indoors a downpour is that rumble.
-const ROOF_BODY: f32 = 0.12;
+const ROOF_BODY: f32 = 0.06;
 /// The band the hiss fills, in Hz: from the low mids to the top, as rain
 /// sounds in the open.
 const HISS_FROM: f32 = 450.0;

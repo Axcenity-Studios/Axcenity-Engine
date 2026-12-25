@@ -32,6 +32,7 @@ pub(crate) enum Shelf {
     Floors,
     Trim,
     Counters,
+    Site,
 }
 
 impl Shelf {
@@ -40,6 +41,7 @@ impl Shelf {
             Shelf::Floors => axcenity_locale::tr("Floors"),
             Shelf::Trim => axcenity_locale::tr("Trim & doors"),
             Shelf::Counters => axcenity_locale::tr("Counters & wet areas"),
+            Shelf::Site => axcenity_locale::tr("Porch & site"),
         }
     }
 }
@@ -84,7 +86,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 26] = library![
+pub(crate) static LIBRARY: [Entry; 32] = library![
     (
         Floors,
         "light_oak_planks",
@@ -269,11 +271,58 @@ pub(crate) static LIBRARY: [Entry; 26] = library![
         0.6,
         "Glossy white 75 by 150 mm wall tiles in running bond, for backsplashes and showers."
     ),
+    (
+        Site,
+        "deck_boards",
+        "Deck boards",
+        1.8,
+        "Weathered wood decking with gaps between the boards, for porches and decks."
+    ),
+    (
+        Site,
+        "stamped_concrete",
+        "Stamped concrete",
+        1.95,
+        "Concrete pressed with a stone pattern, in one warm grey. Tint it with the part's color."
+    ),
+    (
+        Site,
+        "bluestone_flagstone",
+        "Bluestone flagstone",
+        2.09,
+        "Blue-grey stones of every shape set in grey mortar, for patios and paths."
+    ),
+    (
+        Site,
+        "brick_pavers",
+        "Brick pavers",
+        1.87,
+        "Clay pavers in running bond, for walks, patios and drives."
+    ),
+    (
+        Site,
+        "pea_gravel",
+        "Pea gravel",
+        2.0,
+        "Small rounded stones, loose, for paths and beds."
+    ),
+    (
+        Site,
+        "poured_concrete",
+        "Poured concrete",
+        2.0,
+        "Concrete cast against forms, with tie holes, for foundations and walls."
+    ),
 ];
 
 /// The material whose maps are `stem`.
 pub(crate) fn entry(stem: &str) -> Option<&'static Entry> {
     LIBRARY.iter().find(|entry| entry.stem == stem)
+}
+
+/// The material whose project file is `path`.
+pub(crate) fn of_file(path: &str) -> Option<&'static Entry> {
+    LIBRARY.iter().find(|entry| entry.material_file() == path)
 }
 
 /// The materials on `shelf`.
@@ -299,6 +348,7 @@ impl Entry {
                 | "brushed_brass"
                 | "brushed_stainless"
                 | "butcher_block"
+                | "deck_boards"
         )
     }
 
@@ -307,7 +357,8 @@ impl Entry {
         TILE_METRES / self.size_m
     }
 
-    fn built_in(&self) -> BuiltInMaterial {
+    /// Its maps and material file, as built in.
+    pub(crate) fn built_in(&self) -> BuiltInMaterial {
         let map = |kind: &str, bytes| (format!("{TEXTURE_FOLDER}/{}_{kind}.jpg", self.stem), bytes);
         BuiltInMaterial {
             material_file: self.material_file(),
@@ -320,7 +371,7 @@ impl Entry {
     }
 
     /// Its material file as written into a project.
-    fn file(&self) -> axcenity_assets::MaterialFile {
+    pub(crate) fn file(&self) -> axcenity_assets::MaterialFile {
         let mut file = self.built_in().file();
         file.tiling = Some([self.tiling(); 2]);
         file.opacity = (self.opacity < 1.0).then_some(self.opacity);
@@ -485,6 +536,7 @@ mod tests {
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
         assert_eq!(on(Shelf::Counters).count(), 5);
+        assert_eq!(on(Shelf::Site).count(), 6);
     }
 
     #[test]

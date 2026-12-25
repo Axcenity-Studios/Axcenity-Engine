@@ -437,6 +437,7 @@ fn main() -> eframe::Result {
             app.set_voices(voices::default_layout());
             app.set_characters_folder(character_workspace::default_folder());
             app.set_templates_folder(EditorApp::default_templates_folder());
+            app.set_road_kinds_folder(EditorApp::default_road_kinds_folder());
             app.set_plugin_data(plugins::default_folder());
             app.cook_textures_in_background();
             // Read in the background, so the window shows at once.
