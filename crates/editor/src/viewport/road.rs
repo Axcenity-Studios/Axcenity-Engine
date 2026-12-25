@@ -125,14 +125,21 @@ impl Blocked {
                 ],
             ),
             Blocked::Clearance { have, need } => axcenity_locale::tr_args(
-                "Too close over or under a road: {have} apart, it needs {need}",
+                "Too close to another road: {have} apart, needs {need}",
                 &[
-                    ("have", &axcenity_editor_kit::lengths::text(f64::from(have))),
-                    ("need", &axcenity_editor_kit::lengths::text(f64::from(need))),
+                    ("have", &tenths(f64::from(have))),
+                    ("need", &tenths(f64::from(need))),
                 ],
             ),
         }
     }
+}
+
+/// `units` (a length in world units) in the chosen unit, to a tenth of
+/// one: `2.8 m`, not `2.796 m`, as a card has no room for more.
+fn tenths(units: f64) -> String {
+    let unit = axcenity_editor_kit::lengths::shown().in_units();
+    axcenity_editor_kit::lengths::text((units / unit * 10.0).round() / 10.0 * unit)
 }
 
 /// A slope (rise over run) as a whole percent: `8%`.
@@ -1356,7 +1363,12 @@ mod tests {
             matches!(blocked, Some(Blocked::Clearance { have, need }) if have == 8.0 && need > 18.0),
             "{blocked:?}"
         );
-        assert!(blocked.unwrap().text().contains("Too close"));
+        // Short, to a tenth of the unit shown.
+        let text =
+            axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Metres, || {
+                blocked.unwrap().text()
+            });
+        assert_eq!(text, "Too close to another road: 2.8 m apart, needs 6.4 m");
         // Well over it: a bridge passing over, not a problem.
         let high = [Vec3::new(0.0, 25.0, -60.0), Vec3::new(0.0, 25.0, -30.0)];
         assert_eq!(
