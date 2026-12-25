@@ -79,6 +79,8 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_drawn_roof_tests;
+#[cfg(test)]
 mod floor_plan_railing_style_tests;
 #[cfg(test)]
 mod floor_plan_ramp_tests;
@@ -875,10 +877,7 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        if let Some((_, id)) = shared
-            .iter()
-            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
-        {
+        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
             block.look = Look::Model(id.clone());
             continue;
         }
