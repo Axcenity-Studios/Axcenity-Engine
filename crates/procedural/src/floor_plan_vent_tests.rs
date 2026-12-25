@@ -101,6 +101,9 @@ fn a_gable_vent_sits_in_each_gable_end_under_its_peak_clear_of_the_rake() {
         let backs = named(&vents, "GableVentBack");
         assert_eq!(backs.len(), 2, "{kind}: one in each gable");
         assert!(!named(&vents, "GableVentFrame").is_empty(), "{kind}");
+        // A sill under each flat foot, none under a round one.
+        let sills = named(&vents, "GableVentSill").len();
+        assert_eq!(sills, if kind == "Round" { 0 } else { 2 }, "{kind}");
         let blades = named(&vents, "GableVentBlade");
         assert!(blades.len() >= 8, "{kind}: {} blades", blades.len());
         for end in [-0.5f32, 20.5] {
@@ -229,6 +232,7 @@ fn vent_pipes_come_up_through_the_back_slope_in_flashing_boots() {
     let pipes = named(&vents, "VentPipe");
     assert_eq!(pipes.len(), 2);
     assert_eq!(named(&vents, "VentPipeBoot").len(), 2);
+    assert_eq!(named(&vents, "VentPipeCollar").len(), 2);
     assert_eq!(named(&vents, "VentPipeFlashing").len(), 2);
     // The back slope (facing +X, away from the door) falls from the
     // ridge at x 10 to the walls' top at their outer face, x 20.5.
@@ -248,11 +252,12 @@ fn vent_pipes_come_up_through_the_back_slope_in_flashing_boots() {
     }
     xs.sort_by(f32::total_cmp);
     assert!(xs[1] - xs[0] > 5.0, "spread along it: {xs:?}");
-    // The flashing lies on the slope.
+    // The flashing lies on the slope, its upper edge dipping a little
+    // under the course above (4.7° less steep), so above the boot the shingles cover it.
     for plate in named(&vents, "VentPipeFlashing") {
         let up = plate.rotation * Vec3::Y;
         let tilt = up.angle_between(Vec3::Y).to_degrees();
-        assert!((tilt - 30.0).abs() < 1.0, "{tilt}");
+        assert!((tilt - 25.3).abs() < 1.0, "{tilt}");
     }
 }
 
@@ -273,6 +278,7 @@ fn soffit_vents_lie_under_each_soffit_as_a_strip_or_grilles() {
         for p in all_points(&strips)
             .into_iter()
             .chain(all_points(&named(&blocks, "SoffitVentSlots")))
+            .chain(all_points(&named(&blocks, "SoffitVentLouvre")))
         {
             assert!(
                 p.y <= underside - 0.006 + 1e-4,
@@ -292,5 +298,6 @@ fn soffit_vents_lie_under_each_soffit_as_a_strip_or_grilles() {
     let grilles = named(&blocks, "SoffitGrille");
     // Two eaves 23 long: (23 - 4) / 8, so three each.
     assert_eq!(grilles.len(), 6);
-    assert_eq!(named(&blocks, "SoffitGrilleSlot").len(), 6 * 12);
+    assert_eq!(named(&blocks, "SoffitGrilleSlot").len(), 6 * 10);
+    assert_eq!(named(&blocks, "SoffitGrilleFrame").len(), 6 * 4);
 }

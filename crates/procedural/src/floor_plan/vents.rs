@@ -18,7 +18,11 @@ const FRAME: (f32, f32) = (0.18, 0.1);
 /// Its louvre blades: how far apart up the vent, how thick, how wide
 /// (front to back), and how far their front edges tip down.
 const SLAT: (f32, f32, f32) = (0.15, 0.022, 0.11);
-const SLAT_TILT: f32 = 0.7;
+const SLAT_TILT: f32 = 0.8;
+/// A gable vent's sill: how thick, how far out past the frame, how far
+/// past its sides, and how far its top tips down (radians).
+const SILL: (f32, f32, f32) = (0.07, 0.08, 0.06);
+const SILL_TIP: f32 = 0.12;
 /// The dark plate behind the blades (the attic's dark), how thick.
 const BACKING: f32 = 0.02;
 /// What a gable vent keeps clear of: the roof's line over the gable (the
@@ -31,15 +35,19 @@ const CLEAR_FOOT: f32 = 0.9;
 const DARK: Color3 = Color3::new(0.03, 0.03, 0.03);
 
 /// A plumbing vent pipe: its radius (a 3 inch pipe, 9 cm across), how far
-/// it stands over the roof on its high side (a foot), its boot's collar
+/// it stands over the roof on its high side (a foot), its boot's flare
+/// (how far out its foot reaches, and how high over the roof it rises)
 /// and its flashing plate (along the eaves, up the slope, thick).
 const PIPE: f32 = 0.127;
 const PIPE_ABOVE: f32 = 0.9;
-const COLLAR: (f32, f32) = (0.2, 0.35);
+const COLLAR: (f32, f32) = (0.36, 0.35);
 const PLATE: (f32, f32, f32) = (0.9, 1.15, 0.02);
 /// How far a pipe's flashing plate lies over the roof's surface, clear of
 /// a covering's courses.
 const PLATE_OFF: f32 = 0.05;
+/// How far under the roof's surface the plate's upper edge tucks: from just
+/// above the boot up, the covering lies over it.
+const PLATE_TUCK: f32 = 0.045;
 /// How far up its slope a pipe comes through (from the eaves), and how
 /// far it keeps from the slope's ends and from a chimney or skylight.
 const PIPE_UP: f32 = 0.62;
@@ -48,13 +56,17 @@ const PIPE_CLEAR: f32 = 1.5;
 /// A soffit vent strip: how wide its flange and its slots, and how far
 /// under the soffit's underside it lies (so the two faces don't share a
 /// plane and flicker).
-const STRIP: (f32, f32) = (0.22, 0.1);
+const STRIP: (f32, f32) = (0.26, 0.15);
+/// Its louvres along it: how many, how wide each.
+const LOUVRES: (usize, f32) = (5, 0.016);
 const UNDER_SOFFIT: f32 = 0.006;
 /// A soffit grille: how long along the eaves and how wide across them,
 /// how far apart, and how many louvre slots across it.
 const GRILLE: (f32, f32) = (1.15, 0.5);
 const GRILLE_SPACING: f32 = 8.0;
-const GRILLE_SLOTS: usize = 12;
+const GRILLE_SLOTS: usize = 10;
+/// How wide its raised frame is.
+const GRILLE_RIM: f32 = 0.045;
 
 /// A louvred vent in a gable end (`GableVent`, `PlanGableVent`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -343,11 +355,11 @@ fn vent_outline(vent: GableVent, size: f32, rise: f32) -> Vec<Vec2> {
             Vec2::new(0.0, half * rise),
         ],
         GableVent::Round => {
-            let mut ring = circle(0.0, std::f32::consts::TAU, 24, half);
+            let mut ring = circle(0.0, std::f32::consts::TAU, 64, half);
             ring.pop();
             ring
         }
-        GableVent::HalfRound => circle(0.0, std::f32::consts::PI, 12, half),
+        GableVent::HalfRound => circle(0.0, std::f32::consts::PI, 32, half),
         GableVent::Rectangle => vec![
             Vec2::new(-half, -half * 1.35),
             Vec2::new(half, -half * 1.35),
@@ -487,6 +499,27 @@ fn gable_vent(
     }
     // The frame round it, centred on its outline.
     frame(out, &outline, &at, face, &trim, vent == GableVent::Triangle);
+    // Under a flat foot, a sill a little wider and further out than the
+    // frame, its top tipped down to shed the rain.
+    if vent != GableVent::Round {
+        let outer = offset(&outline, FRAME.0 / 2.0);
+        let low = outer.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        let (l, r) = outer
+            .iter()
+            .filter(|p| p.y < low + 0.01)
+            .fold((f32::MAX, f32::MIN), |(l, r), p| (l.min(p.x), r.max(p.x)));
+        if r > l {
+            let depth = FRAME.1 + SILL.1;
+            out.push(Block {
+                name: "GableVentSill",
+                center: at((l + r) / 2.0, low - SILL.0 / 2.0, face + depth / 2.0),
+                rotation: Quat::from_mat3(&glam::Mat3::from_cols(e, Vec3::Y, n))
+                    * Quat::from_rotation_x(SILL_TIP),
+                size: Vec3::new(r - l + 2.0 * SILL.2, SILL.0, depth),
+                look: trim.clone(),
+            });
+        }
+    }
 }
 
 /// A vent's frame round `outline`: one ring swept round it, or (for a
@@ -530,8 +563,17 @@ fn frame(
         up: normal,
         ..sweeps::open()
     };
-    let ring = [(-w, 0.0), (w, 0.0), (w, FRAME.1), (-w, FRAME.1)]
-        .map(|(x, y)| DVec2::new(f64::from(x), f64::from(y)));
+    // Its face's edges eased, so they catch the light round the ring.
+    let ease = 0.035;
+    let ring = [
+        (-w, 0.0),
+        (w, 0.0),
+        (w, FRAME.1 - ease),
+        (w - ease, FRAME.1),
+        (-w + ease, FRAME.1),
+        (-w, FRAME.1 - ease),
+    ]
+    .map(|(x, y)| DVec2::new(f64::from(x), f64::from(y)));
     out.extend(sweeps::swept("GableVentFrame", &ring, &path, &how, look));
 }
 
@@ -696,9 +738,9 @@ fn pipes(out: &mut Vec<Block>, plan: &Plan, layout: &Layout, faces: &[RoofFace],
             ..sweeps::open()
         };
         let round = |r: f32| -> Vec<DVec2> {
-            (0..16)
+            (0..24)
                 .map(|i| {
-                    let a = std::f64::consts::TAU * f64::from(i) / 16.0;
+                    let a = std::f64::consts::TAU * f64::from(i) / 24.0;
                     DVec2::new(f64::from(r) * a.cos(), f64::from(r) * a.sin())
                 })
                 .collect()
@@ -718,25 +760,53 @@ fn pipes(out: &mut Vec<Block>, plan: &Plan, layout: &Layout, faces: &[RoofFace],
             &upright,
             &dark,
         ));
-        // The boot: a rubber collar round the pipe on a flashing plate in
-        // the roof's plane.
+        // The boot: a rubber cone flaring out onto the flashing plate
+        // (turned round the pipe: a profile swept round a ring just
+        // outside it, where the sweep's X points in), its foot under the
+        // roof on its high side, and a collar hugging the pipe at its top.
+        let foot = y - COLLAR.0 * lean - 0.02;
+        let height = high + COLLAR.1 - foot;
+        let hug = PIPE + 0.012;
+        let ring: Vec<Vec3> = (0..24)
+            .map(|i| {
+                let a = std::f32::consts::TAU * i as f32 / 24.0;
+                Vec3::new(p.x + hug * a.cos(), foot, p.y + hug * a.sin())
+            })
+            .collect();
+        let cone: Vec<DVec2> = [
+            (0.0, height),
+            (-0.03, height),
+            (hug - COLLAR.0 * 0.62, height * 0.18),
+            (hug - COLLAR.0, 0.0),
+            (0.0, 0.0),
+        ]
+        .map(|(x, y)| DVec2::new(f64::from(x), f64::from(y)))
+        .to_vec();
+        let turned = Sweep {
+            closed: true,
+            ..sweeps::open()
+        };
+        out.extend(sweeps::swept("VentPipeBoot", &cone, &ring, &turned, &boot));
         out.extend(sweeps::swept(
-            "VentPipeBoot",
-            &round(COLLAR.0),
-            &[at(y - 0.1), at(high + COLLAR.1)],
+            "VentPipeCollar",
+            &round(PIPE + 0.022),
+            &[at(foot + height - 0.03), at(foot + height + 0.07)],
             &upright,
             &boot,
         ));
         let normal = face.normal.normalize_or_zero();
         let up_slope = face.up_slope.normalize_or_zero();
+        // The plate's lower edge lies on the roof and its upper edge dips
+        // just under it, tucked under the course above.
+        let dip = (PLATE_OFF + PLATE_TUCK) / PLATE.1;
         out.push(Block {
             name: "VentPipeFlashing",
-            center: at(y) + normal * PLATE_OFF + up_slope * 0.1,
+            center: at(y) + normal * (PLATE_OFF - PLATE_TUCK) / 2.0 + up_slope * 0.1,
             rotation: Quat::from_mat3(&glam::Mat3::from_cols(
                 normal.cross(up_slope),
                 normal,
                 up_slope,
-            )),
+            )) * Quat::from_rotation_x(dip.atan()),
             size: Vec3::new(PLATE.0, PLATE.2, PLATE.1),
             look: plate.clone(),
         });
@@ -819,13 +889,30 @@ pub(super) fn soffit_vents(
                 let flange = rect(x.0, top - 0.014, x.1, top);
                 out.extend(sweeps::swept("SoffitVent", &flange, &path, &how, &metal));
             }
-            let slots = rect(
-                middle - slot + 0.004,
-                top - 0.008,
-                middle + slot - 0.004,
-                top - 0.003,
-            );
+            // Its vent between them: the dark behind, and louvres along it
+            // (each a slanted bar, so one face catches the light).
+            let slots = rect(middle - slot, top - 0.006, middle + slot, top - 0.002);
             out.extend(sweeps::swept("SoffitVentSlots", &slots, &path, &how, &dark));
+            let (count, bar) = LOUVRES;
+            let gap = (2.0 * slot - count as f32 * bar) / (count as f32 + 1.0);
+            for k in 0..count {
+                let x0 = middle - slot + gap + k as f32 * (bar + gap);
+                let louvre: Vec<DVec2> = [
+                    (x0, top - 0.014),
+                    (x0 + bar, top - 0.014),
+                    (x0 + bar + 0.008, top - 0.006),
+                    (x0 + 0.008, top - 0.006),
+                ]
+                .map(|(x, y)| DVec2::new(f64::from(x), f64::from(y)))
+                .to_vec();
+                out.extend(sweeps::swept(
+                    "SoffitVentLouvre",
+                    &louvre,
+                    &path,
+                    &how,
+                    &metal,
+                ));
+            }
         }
         SoffitVents::Grilles => {
             let how = Sweep {
@@ -837,19 +924,48 @@ pub(super) fn soffit_vents(
                 let path = lift(&[at - along * l, at + along * l]);
                 let plate = rect(middle - w, top - 0.012, middle + w, top);
                 out.extend(sweeps::swept("SoffitGrille", &plate, &path, &how, &metal));
-                // Its louvre slots across it, dark, standing a little
-                // under the plate.
+                // A raised frame round it, two bars across dividing it in
+                // three, and fine dark slots along its length between.
+                let rim = GRILLE_RIM;
+                for x in [
+                    (middle - w, middle - w + rim),
+                    (middle + w - rim, middle + w),
+                ] {
+                    let rail = rect(x.0, top - 0.03, x.1, top - 0.012);
+                    out.extend(sweeps::swept(
+                        "SoffitGrilleFrame",
+                        &rail,
+                        &path,
+                        &how,
+                        &metal,
+                    ));
+                }
+                // Between the rails, so no two faces share a plane; the
+                // dividing bars a little shallower than the frame.
+                for (t, half, deep, name) in [
+                    (-1.0, rim, 0.03, "SoffitGrilleFrame"),
+                    (1.0, rim, 0.03, "SoffitGrilleFrame"),
+                    (-1.0 / 3.0, 0.012, 0.024, "SoffitGrilleBar"),
+                    (1.0 / 3.0, 0.012, 0.024, "SoffitGrilleBar"),
+                ] {
+                    let across = rect(middle - w + rim, top - deep, middle + w - rim, top - 0.012);
+                    let c = at + along * (t * (l - if half == rim { rim / 2.0 } else { 0.0 }));
+                    let path = lift(&[c - along * (half / 2.0), c + along * (half / 2.0)]);
+                    out.extend(sweeps::swept(name, &across, &path, &how, &metal));
+                }
+                let slots_path = lift(&[at - along * (l - rim), at + along * (l - rim)]);
+                let inside = w - rim - 0.02;
                 for k in 0..GRILLE_SLOTS {
                     let t = (k as f32 + 0.5) / GRILLE_SLOTS as f32 * 2.0 - 1.0;
-                    let c = at + along * (t * (l - 0.1));
-                    let path = lift(&[c - along * 0.014, c + along * 0.014]);
-                    let slot = rect(
-                        middle - w + 0.06,
-                        top - 0.016,
-                        middle + w - 0.06,
-                        top - 0.004,
-                    );
-                    out.extend(sweeps::swept("SoffitGrilleSlot", &slot, &path, &how, &dark));
+                    let x = middle + t * inside;
+                    let slot = rect(x - 0.007, top - 0.016, x + 0.007, top - 0.004);
+                    out.extend(sweeps::swept(
+                        "SoffitGrilleSlot",
+                        &slot,
+                        &slots_path,
+                        &how,
+                        &dark,
+                    ));
                 }
             }
         }
