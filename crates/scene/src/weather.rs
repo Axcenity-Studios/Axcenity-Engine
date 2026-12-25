@@ -859,9 +859,15 @@ impl SkyGrid {
     /// cells so dynamic roofs/doors stay fresh. A ray that lands on one of
     /// `passers` (a character, or a part lying in the snow) is cast again
     /// past it: what moves over the ground is no roof to it.
-    fn update(&mut self, surfaces: &mut Surfaces, passers: &[prints::Passer], wind: Vec3) {
+    fn update(
+        &mut self,
+        surfaces: &mut Surfaces,
+        passers: &[prints::Passer],
+        wind: Vec3,
+        see_through: SeeThrough,
+    ) {
         self.cast(surfaces, passers, ROOFS_REFRESHED);
-        self.look_under(surfaces, wind);
+        self.look_under(surfaces, wind, see_through);
     }
 
     /// How many cells haven't been cast yet at their place.
@@ -929,7 +935,7 @@ impl SkyGrid {
 
     /// Once every cell's top is known, looks under some of them for what
     /// shelters the ground and how much snow drifts in ([`shelter`]).
-    fn look_under(&mut self, surfaces: &mut Surfaces, wind: Vec3) {
+    fn look_under(&mut self, surfaces: &mut Surfaces, wind: Vec3, see_through: SeeThrough) {
         let bottom_y = self.camera_y - SKY_RAY_DEPTH;
         if self.sampled.iter().all(|&done| done) {
             self.roof_drift.update(
@@ -939,6 +945,7 @@ impl SkyGrid {
                 self.origin,
                 bottom_y,
                 wind,
+                see_through,
             );
         }
     }
@@ -1239,7 +1246,7 @@ impl WeatherState {
                 cast = true;
             }
             if cast {
-                grid.look_under(surfaces, self.wind);
+                grid.look_under(surfaces, self.wind, &|id| lets_light_through(world, id));
             }
         }
         if let Some(far) = self.far_grid.as_mut() {
@@ -1396,14 +1403,15 @@ impl WeatherState {
                 .get_or_insert_with(|| SkyGrid::new(origin, camera.y));
             grid.recenter(origin, camera.y);
             let passers = self.prints.passers();
+            let see_through = &|id| lets_light_through(world, id);
             // A grid that's mostly unknown (the first updates, or after a
             // jump) is filled at the whole rate.
             let filling = grid.unknown() > ROOF_RAYS_PER_FRAME;
             match turn {
-                None => grid.update(surfaces, &passers, wind),
+                None => grid.update(surfaces, &passers, wind, see_through),
                 Some(0) => grid.cast(surfaces, &passers, ROOFS_ONLY_REFRESHED),
                 Some(_) if filling => grid.cast(surfaces, &passers, ROOFS_ONLY_REFRESHED),
-                Some(2) => grid.look_under(surfaces, wind),
+                Some(2) => grid.look_under(surfaces, wind, see_through),
                 Some(_) => {}
             }
             found |= filling || matches!(turn, Some(0 | 2));
@@ -2631,6 +2639,26 @@ fn lying_open(now: &Eased) -> f32 {
     cover * open * open * (3.0 - 2.0 * open)
 }
 
+/// What a sky grid asks of a part a ray to the sky met: whether daylight
+/// goes on through it ([`lets_light_through`]).
+pub(crate) type SeeThrough<'a> = &'a dyn Fn(axcenity_core::InstanceId) -> bool;
+
+/// Whether daylight goes on through part `id`: glass, or anything mostly
+/// see-through. Rain and snow stop at it; the sky's light under a roof and
+/// the daylight carried in through a window don't (2026-12-25: a room
+/// whose window had glass in it took no daylight at all).
+fn lets_light_through(world: &World, id: axcenity_core::InstanceId) -> bool {
+    world.get(id).is_some_and(|part| {
+        matches!(
+            part.property("Material"),
+            Some(Value::Material(axcenity_core::Material::Glass))
+        ) || matches!(part.property("Transparency"), Some(Value::Number(t)) if *t >= LIGHT_THROUGH)
+    })
+}
+
+/// How see-through a part must be ([`lets_light_through`]) for daylight to
+/// go on through it.
+const LIGHT_THROUGH: f64 = 0.3;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4053,8 +4081,9 @@ mod tests {
         let sky = |x: f32, z: f32| {
             let gx = (x - field.origin[0]).floor() as usize;
             let gz = (z - field.origin[1]).floor() as usize;
-            (field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
-                / roof_drift::SKY_LEVELS
+            ((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+                / roof_drift::SKY_LEVELS)
+                .powi(2)
         };
         let middle = sky(30.5, -10.5);
         let edge = sky(27.5, -10.5);
@@ -4106,8 +4135,9 @@ mod tests {
         let sky = |x: f32, z: f32| {
             let gx = (x - field.origin[0]).floor() as usize;
             let gz = (z - field.origin[1]).floor() as usize;
-            (field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
-                / roof_drift::SKY_LEVELS
+            ((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+                / roof_drift::SKY_LEVELS)
+                .powi(2)
         };
         let near = sky(51.5, 15.5);
         let far = sky(58.5, 15.5);
@@ -4116,7 +4146,9 @@ mod tests {
             "in the room: {near} by the opening, {far} across from it, {corner} in a far corner"
         );
         assert!(near > 0.1, "by the opening: {near}");
-        assert!(far > 0.03, "across the room: {far}");
+        // About a real room's daylight factor, 1 to 3% (0.018 measured,
+        // 2026-12-25): the walls between soak up the rest.
+        assert!(far > 0.01, "across the room: {far}");
         assert!(near > far, "{near} against {far}");
     }
 

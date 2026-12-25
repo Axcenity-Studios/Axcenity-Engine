@@ -2432,16 +2432,19 @@ fn weather_cell(ix: i32, iz: i32, size: i32) -> vec4<f32> {
 
 // A cell's channel z: the prints' depth (0 to 1), and over it in
 // `WEATHER_SKY_STEP`s the share of the sky's light reaching the floor under
-// its roof, in `WEATHER_SKY_LEVELS`ths (scene's weather.rs `SKY_STEP`,
-// roof_drift.rs `SKY_LEVELS`: the rays slanting up from the floor, each
-// ring for its band of the sky).
+// its roof: the square root of it in `WEATHER_SKY_LEVELS`ths, for fine
+// steps where little comes in (scene's weather.rs `SKY_STEP`, roof_drift.rs
+// `SKY_LEVELS` and `sky_code`: the rays slanting up from the floor, each
+// ring for its band of the sky, and the daylight carried in through
+// openings).
 const WEATHER_SKY_STEP: f32 = 2.0;
 const WEATHER_SKY_LEVELS: f32 = 15.0;
 fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
     return cell.z - WEATHER_SKY_STEP * floor(cell.z / WEATHER_SKY_STEP);
 }
 fn weather_cell_sky(cell: vec4<f32>) -> f32 {
-    return floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
+    let root = floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
+    return root * root;
 }
 
 // How open to the sky's light one `weather_field` cell is at `world_y`
