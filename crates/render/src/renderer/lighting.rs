@@ -258,7 +258,7 @@ pub(super) fn frame_uniform(
         weather_prints: [0.0; 4],
         weather_far: [0.0; 4],
         // And while screen-space GI is gathered.
-        screen_gi: [0.0; 4],
+        screen_gi: [0.0, canopy_bounce_strength(), 0.0, 0.0],
         climate: climate_uniform(&list.weather, &list.season),
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
@@ -3079,6 +3079,29 @@ pub(super) fn is_wire(material: &Material) -> bool {
         && material.water.is_none()
         && material.terrain.is_none()
 }
+
+/// How strong the sun's light bounced in under plants' crowns is
+/// (lighting.wgsl's `canopy_bounce`): [`CANOPY_BOUNCE`], or
+/// `AXCENITY_CANOPY_BOUNCE=<strength>` to tune it, and 0 (as before it
+/// was added) with `AXCENITY_NO_CANOPY_BOUNCE=1`, to compare in one build.
+pub(super) fn canopy_bounce_strength() -> f32 {
+    static STRENGTH: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *STRENGTH.get_or_init(|| {
+        if std::env::var_os("AXCENITY_NO_CANOPY_BOUNCE").is_some() {
+            return 0.0;
+        }
+        std::env::var("AXCENITY_CANOPY_BOUNCE")
+            .ok()
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .unwrap_or(CANOPY_BOUNCE)
+    })
+}
+
+/// [`canopy_bounce_strength`] unless set: as much of the bounce as a
+/// forest floor's shade takes (tuned on the Taiga sample's pines at High,
+/// ray traced GI off, for a gentle lift).
+const CANOPY_BOUNCE: f32 = 1.0;
 
 /// The [`MapsUniform`] a key was made from. The default key's is the plain
 /// material's: no maps.

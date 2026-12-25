@@ -230,7 +230,9 @@ pub(super) struct FrameUniform {
     /// its side in cells (lighting.wgsl's `weather_far_sample`).
     pub(super) weather_far: [f32; 4],
     /// Screen-space GI: x how much of its bounce the scene adds (0 while
-    /// it isn't gathered), then unused.
+    /// it isn't gathered); y how strong the sun's bounce under plants'
+    /// crowns is (lighting.wgsl's `canopy_bounce`; [`canopy_bounce_strength`](super::lighting::canopy_bounce_strength)),
+    /// then unused.
     pub(super) screen_gi: [f32; 4],
     /// What a Climate sets: x the share of the snow's thickness lying in
     /// the open, y under a whole canopy (lighting.wgsl's
