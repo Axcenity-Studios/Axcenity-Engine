@@ -12,9 +12,7 @@
 //!
 //! A **BuildingGenerator** makes a building from a footprint
 //! ([`building`], procedural worlds PW6): parts, made and never saved the
-//! same way. A FloorPlan's PlanWalls, PlanOpenings and PlanRooms make its
-//! walls, door and window frames and floors ([`floor_plan`], world
-//! building), each from the whole plan, the same way.
+//! same way.
 //!
 //! Every host keeps one [`Generators`] per world and calls
 //! [`Generators::update`] each frame: the editor while editing, and the
@@ -26,19 +24,6 @@ pub mod building;
 mod building_tests;
 pub mod decal_scatter;
 mod flatten;
-pub mod floor_plan;
-#[cfg(test)]
-mod floor_plan_finish_tests;
-#[cfg(test)]
-mod floor_plan_opening_tests;
-#[cfg(test)]
-mod floor_plan_roof_tests;
-#[cfg(test)]
-mod floor_plan_stair_tests;
-#[cfg(test)]
-mod floor_plan_tests;
-#[cfg(test)]
-mod floor_plan_trim_tests;
 mod footprint;
 #[cfg(test)]
 mod objects_tests;
@@ -131,20 +116,13 @@ impl Generators {
         // scatters don't stand on, so the order only saves a frame.
         self.terrain_scatter.update(world);
         let terrains = terrain_signature(world);
-        // Each FloorPlan's inputs and graph, worked out once a call for
-        // all the walls, openings and rooms in it.
-        let mut plans: HashMap<InstanceId, (u64, std::rc::Rc<floor_plan::Layout>)> = HashMap::new();
         let mut problems = Vec::new();
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
             };
             let mut hasher = DefaultHasher::new();
-            let plan = floor_plan::plan_of(world, id).filter(|_| is_plan_item(class));
-            match plan {
-                Some(plan) => plan_entry(&mut plans, world, plan).0.hash(&mut hasher),
-                None => inputs(world, assets, id, &mut hasher),
-            }
+            inputs(world, assets, id, &mut hasher);
             if class == ClassName::SplineScatter {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
@@ -169,10 +147,6 @@ impl Generators {
                     make_pieces(world, assets, id)
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
-                _ if plan.is_some() => {
-                    let layout = plan.map(|plan| plan_entry(&mut plans, world, plan).1);
-                    make_plan_item(world, assets, id, layout.as_deref())
-                }
                 _ => make_scatter(world, assets, id),
             };
             problems.extend(problem);
@@ -272,144 +246,6 @@ fn model_ids(instance: &axcenity_core::Instance) -> Vec<String> {
             .map(str::to_owned)
             .collect(),
     }
-}
-
-/// A FloorPlan's PlanWall, PlanOpening, PlanRoom or PlanStair: made from its whole
-/// plan.
-fn is_plan_item(class: ClassName) -> bool {
-    matches!(
-        class,
-        ClassName::PlanWall
-            | ClassName::PlanOpening
-            | ClassName::PlanRoom
-            | ClassName::PlanStair
-            | ClassName::PlanRoof
-    )
-}
-
-/// The FloorPlan `plan`'s signature (its settings and everything in it,
-/// leaving out what's been made) and graph, worked out the first time
-/// it's asked for in a call to `update`.
-fn plan_entry(
-    plans: &mut HashMap<InstanceId, (u64, std::rc::Rc<floor_plan::Layout>)>,
-    world: &World,
-    plan: InstanceId,
-) -> (u64, std::rc::Rc<floor_plan::Layout>) {
-    plans
-        .entry(plan)
-        .or_insert_with(|| {
-            let mut hasher = DefaultHasher::new();
-            if let Some(instance) = world.get(plan) {
-                for (name, value) in instance.properties() {
-                    name.hash(&mut hasher);
-                    format!("{value:?}").hash(&mut hasher);
-                }
-                for &child in instance.children() {
-                    let Some(item) = world.get(child) else {
-                        continue;
-                    };
-                    child.hash(&mut hasher);
-                    item.class().hash(&mut hasher);
-                    for (name, value) in item.properties() {
-                        name.hash(&mut hasher);
-                        format!("{value:?}").hash(&mut hasher);
-                    }
-                }
-                // A level above: the level below's stairs cut its floors.
-                if let Some(below) = instance
-                    .parent()
-                    .and_then(|parent| world.get(parent))
-                    .filter(|below| below.class() == ClassName::FloorPlan)
-                {
-                    for (name, value) in below.properties() {
-                        name.hash(&mut hasher);
-                        format!("{value:?}").hash(&mut hasher);
-                    }
-                    for stair in below.children().iter().filter_map(|&id| world.get(id)) {
-                        if stair.class() == ClassName::PlanStair {
-                            for (name, value) in stair.properties() {
-                                name.hash(&mut hasher);
-                                format!("{value:?}").hash(&mut hasher);
-                            }
-                        }
-                    }
-                }
-            }
-            let layout = floor_plan::Plan::of(world, plan)
-                .map(|plan| floor_plan::Layout::of(&plan))
-                .unwrap_or_default();
-            (hasher.finish(), std::rc::Rc::new(layout))
-        })
-        .clone()
-}
-
-/// What a PlanWall, PlanOpening, PlanRoom or PlanStair makes from its plan.
-fn make_plan_item(
-    world: &mut World,
-    assets: &Assets,
-    item: InstanceId,
-    layout: Option<&floor_plan::Layout>,
-) -> Outcome {
-    let blocks = (|| {
-        let plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
-        let layout = layout?;
-        let blocks = match world.get(item)?.class() {
-            ClassName::PlanWall => floor_plan::wall_blocks(&plan, layout, plan.wall_index(item)?),
-            ClassName::PlanOpening => {
-                let opening = plan.openings.iter().find(|o| o.id == item)?;
-                floor_plan::opening_blocks(&plan, layout, opening)
-            }
-            ClassName::PlanRoom => {
-                let room = plan.rooms.iter().find(|r| r.id == item)?;
-                floor_plan::room_blocks(&plan, layout, room)
-            }
-            ClassName::PlanRoof => {
-                let roof = plan.roofs.iter().find(|r| r.id == item)?;
-                floor_plan::roof_blocks(&plan, &layout.outlines(&plan), roof)
-            }
-            ClassName::PlanStair => {
-                floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)
-            }
-            _ => return None,
-        };
-        Some((
-            plan.place(blocks),
-            plan.settings.can_collide,
-            plan.settings.trim_sheet.clone(),
-        ))
-    })();
-    let Some((mut blocks, can_collide, sheet)) = blocks else {
-        return (Vec::new(), Vec::new(), None);
-    };
-    // Trims drawn with the plan's trim sheet: a model of its own each.
-    let mut models = Vec::new();
-    let mut problem = None;
-    if let Some(path) = sheet
-        && blocks.iter().any(|b| floor_plan::role_of(b.name).is_some())
-    {
-        match floor_plan::TrimSheet::load(assets, &path) {
-            Ok(sheet) => {
-                for block in &mut blocks {
-                    let Some(role) = floor_plan::role_of(block.name) else {
-                        continue;
-                    };
-                    let Some(model) = floor_plan::trim_model(&sheet, role, block.size) else {
-                        continue;
-                    };
-                    let id = format!(
-                        ":runtime/trim{}.glb",
-                        NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
-                    );
-                    assets.insert(&id, model);
-                    block.look = Look::Model(id.clone());
-                    models.push(id);
-                }
-            }
-            Err(why) => problem = Some(format!("The floor plan's {why}.")),
-        }
-    }
-    let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
-    (results, models, problem)
 }
 
 /// Each terrain's identity and edit count, so scatters stand on the
@@ -588,20 +424,8 @@ fn make_building(world: &mut World, assets: &Assets, generator: InstanceId) -> O
     let Some(footprint) = Footprint::of(world, generator) else {
         return (Vec::new(), Vec::new(), problem);
     };
-    let results = add_blocks(world, generator, plan(&footprint, &settings), can_collide);
-    (results, Vec::new(), problem)
-}
-
-/// Anchored Parts (and MeshParts, for module models) in `generator`, one
-/// for each of `blocks`.
-fn add_blocks(
-    world: &mut World,
-    generator: InstanceId,
-    blocks: Vec<Block>,
-    can_collide: Value,
-) -> Vec<InstanceId> {
     let mut results = Vec::new();
-    for block in blocks {
+    for block in plan(&footprint, &settings) {
         let mut properties = vec![
             ("Anchored", Value::Bool(true)),
             ("Position", Value::Vector3(vector3(block.center))),
@@ -638,7 +462,7 @@ fn add_blocks(
             results.push(id);
         }
     }
-    results
+    (results, Vec::new(), problem)
 }
 
 /// A new MeshPart named `name` with `properties`, in `generator`.

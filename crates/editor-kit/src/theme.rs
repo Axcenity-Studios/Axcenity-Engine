@@ -2466,12 +2466,6 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::TerrainPath => icons::PATH,
         ClassName::GrassLayer => icons::PLANT,
         ClassName::BuildingGenerator => icons::BUILDINGS,
-        ClassName::FloorPlan => icons::BLUEPRINT,
-        ClassName::PlanWall => icons::WALL,
-        ClassName::PlanOpening => icons::DOOR,
-        ClassName::PlanRoom => icons::SQUARE,
-        ClassName::PlanStair => icons::LADDER,
-        ClassName::PlanRoof => icons::HOUSE_LINE,
         ClassName::ThirdPersonController => icons::PERSON_SIMPLE_WALK,
         ClassName::FirstPersonController => icons::EYE,
         ClassName::NavigationAgent => icons::ROBOT,
@@ -2602,13 +2596,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SplineMesh
         | ClassName::SplineScatter
         | ClassName::TerrainPath
-        | ClassName::BuildingGenerator
-        | ClassName::FloorPlan
-        | ClassName::PlanWall
-        | ClassName::PlanOpening
-        | ClassName::PlanRoom
-        | ClassName::PlanStair
-        | ClassName::PlanRoof => pick((90, 200, 160), (20, 130, 100)),
+        | ClassName::BuildingGenerator => pick((90, 200, 160), (20, 130, 100)),
         class
             if class == ClassName::Attachment
                 || class == ClassName::WeldConstraint

@@ -4902,55 +4902,6 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
-        ClassName::FloorPlan,
-        Function {
-            name: "AddWalls",
-            doc: "Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.",
-            params: &[("corners", "{Vector2}"), ("closed", "boolean?")],
-            returns: "{PlanWall}",
-        },
-    ),
-    (
-        ClassName::FloorPlan,
-        Function {
-            name: "AddOpening",
-            doc: "Cuts a door, window or opening built as the Floor Plan panel's preset named `preset` (\"Panel Door\", \"French Doors\", \"Casement\", \"Wide Opening\"...) into `wall`, its middle `offset` units along it from its Start, and returns it. Errors for a preset that doesn't exist or a wall from another plan.",
-            params: &[
-                ("wall", "PlanWall"),
-                ("preset", "string"),
-                ("offset", "number"),
-            ],
-            returns: "PlanOpening",
-        },
-    ),
-    (
-        ClassName::FloorPlan,
-        Function {
-            name: "FindRoom",
-            doc: "The PlanRoom whose space (the smallest the walls close round) `point` on the plan is in, or nil. With ToPlan, which room a character stands in.",
-            params: &[("point", "Vector2")],
-            returns: "PlanRoom?",
-        },
-    ),
-    (
-        ClassName::FloorPlan,
-        Function {
-            name: "ToWorld",
-            doc: "Where `point` on the plan is in the world, `up` units above the plan's ground (0 if left out).",
-            params: &[("point", "Vector2"), ("up", "number?")],
-            returns: "Vector3",
-        },
-    ),
-    (
-        ClassName::FloorPlan,
-        Function {
-            name: "ToPlan",
-            doc: "Where `position` in the world is on the plan (X across, Y deep), whatever its height.",
-            params: &[("position", "Vector3")],
-            returns: "Vector2",
-        },
-    ),
-    (
         ClassName::NavigationAgent,
         Function {
             name: "Patrol",

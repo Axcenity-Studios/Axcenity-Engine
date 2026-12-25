@@ -283,7 +283,7 @@ impl Gallery {
                         picture.center(),
                         egui::Align2::CENTER_CENTER,
                         icon,
-                        egui::FontId::proportional(28.0),
+                        egui::FontId::proportional(theme::size::ICON_XL),
                         palette.text_weak,
                     );
                 }

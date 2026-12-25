@@ -379,6 +379,8 @@ fn references_to_plain_files_are_followed() {
 #[test]
 fn references_to_pipes_devices_and_shares_are_refused() {
     let folder = temp_folder("hostile-references");
+    // Only the Unix block below adds to it.
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut hostile = vec![
         "//203.0.113.9/share/x.usda".to_owned(),
         "\\\\203.0.113.9\\share\\x.usda".to_owned(),

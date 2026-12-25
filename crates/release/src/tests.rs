@@ -918,7 +918,7 @@ fn the_repositorys_own_release_files_are_consistent() {
     // The latest release: update this with each `prepare`.
     assert_eq!(
         history.latest_published().map(|r| r.version.to_string()),
-        Some("0.3.0-alpha.1".into())
+        Some("0.4.0-alpha.1".into())
     );
     // Nothing internal survives into what would be published.
     for (_, change) in history.public().changes() {
@@ -1233,4 +1233,33 @@ fn the_history_reads_the_same_from_texts_as_from_disk() {
         History::from_sources([("history/0.3.0.toml", "version = ")]),
         Err(crate::LoadError::Parse { .. })
     ));
+}
+
+#[test]
+fn notes_too_long_for_github_describe_only_the_breaking_changes() {
+    let root = sample("notes-long");
+    let record = root.join("history/0.2.0-alpha.1.toml");
+    let mut text = fs::read_to_string(&record).unwrap();
+    // Enough described fixes to pass GitHub's limit on a release's text.
+    let details = "A long description of what changed. ".repeat(40);
+    for n in 0..120 {
+        text.push_str(&format!(
+            "\n[[changes]]\ncategory = \"fix\"\nsubsystem = \"terrain\"\ntitle = \"Fix number {n}\"\ndetails = \"{details}\"\n"
+        ));
+    }
+    fs::write(&record, text).unwrap();
+    let history = History::load(&root).unwrap();
+    let notes = publish::release_notes(&history, &v("0.2.0-alpha.1"), "").unwrap();
+    assert!(notes.chars().count() <= publish::GITHUB_NOTES_LIMIT);
+    assert!(notes.contains("only the breaking changes are described here"));
+    assert!(notes.contains("releases/history/0.2.0-alpha.1.toml"));
+    // Every change is still listed by its title; the breaking change keeps
+    // its description, the fixes don't.
+    assert!(notes.contains("- **Terrain**: Fix number 119\n"));
+    assert!(!notes.contains("A long description"));
+    assert!(notes.contains("Projects saved by 0.2 can't be opened by 0.1."));
+    // A short release keeps every description.
+    let history = History::load(&sample("notes")).unwrap();
+    let notes = publish::release_notes(&history, &v("0.2.0-alpha.1"), "").unwrap();
+    assert!(!notes.contains("only the breaking changes"));
 }

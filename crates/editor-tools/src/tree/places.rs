@@ -110,7 +110,6 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::Sequence,
     Insertable::Spline,
     Insertable::BuildingGenerator,
-    Insertable::FloorPlan,
     // A new character's controller or agent: each makes its own Model.
     Insertable::ThirdPersonController,
     Insertable::FirstPersonController,

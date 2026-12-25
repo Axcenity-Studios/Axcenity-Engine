@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Floor plans: stairs and storeys"
-details = "Drag with the Floor Plan's new Stairs tool to add straight, L-shaped, U-shaped or spiral stairs that climb in even steps to the floor above. Add Level Above puts a new floor plan on top with the same walls, rooms and windows to change, and its floor leaves a stairwell over the stairs below. Bake turns the whole building into parts, a Model for each level."
-features = ["editor.floor-plans"]
-prs = [1021]

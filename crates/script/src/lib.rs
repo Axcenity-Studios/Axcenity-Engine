@@ -77,7 +77,6 @@ mod environment;
 mod errors;
 mod events;
 mod face;
-mod floor_plan;
 mod gui_service;
 mod handler_threads;
 pub mod hot_reload;
@@ -1428,8 +1427,6 @@ mod database_tests;
 mod decal_tests;
 #[cfg(test)]
 mod devices_tests;
-#[cfg(test)]
-mod floor_plan_tests;
 #[cfg(test)]
 mod http_out_tests;
 #[cfg(test)]

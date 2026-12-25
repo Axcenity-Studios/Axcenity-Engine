@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Floor plans: wall paint, trims and scripting"
-details = "Select a room in a floor plan to paint the walls round it, so each side of a wall can be its own colour, and add baseboards and crown mouldings that stop neatly at doors and windows. Scripts can build houses too: FloorPlan:AddWalls and AddOpening (with the panel's door and window presets by name), and FindRoom, ToWorld and ToPlan to tell which room a player is in."
-features = ["editor.floor-plans"]
-prs = [1031]

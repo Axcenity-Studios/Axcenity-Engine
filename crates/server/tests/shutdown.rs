@@ -23,7 +23,9 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 "#;
 
-/// Every file under `folder`, read as text.
+/// Every file under `folder`, read as text. (Only the Unix signal test uses
+/// it.)
+#[cfg(unix)]
 fn texts(folder: &Path) -> Vec<String> {
     let mut found = Vec::new();
     if let Ok(entries) = std::fs::read_dir(folder) {

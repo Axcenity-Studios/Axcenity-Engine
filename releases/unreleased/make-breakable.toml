@@ -1,9 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Make Breakable: one click sets parts up to break like their material"
-details = "Right-click a part (or several) in the Explorer and choose Make Breakable: each gets a Fracture set up for its Material, so glass shatters into shards, wood snaps under load, brick and stone crumble a piece at a time and metal takes a lot, and the welds and joints between them get break strengths to match. The pieces are cut for you, and cut again a moment after you resize, move or restyle the part, so there is no Generate button to remember."
-features = ["physics.destruction"]
-prs = [920]
-stability = "experimental"
-public = true
-evidence = "verified"

@@ -37,18 +37,6 @@ evidence = "verified"
 source = "crates/editor/src/build_tools.rs and history.rs in the tree at tag v0.1.0-alpha.3"
 
 [[feature]]
-id = "editor.floor-plans"
-name = "Floor plans"
-subsystem = "editor"
-description = "Draw walls, doors, windows and rooms on a Floor Plan from above; walls join at corners and rooms get floors."
-status = "active"
-docs = "docs/editor/floor-plans.md"
-[feature.introduced]
-version = "unreleased"
-evidence = "verified"
-source = "PR #1012"
-
-[[feature]]
 id = "editor.asset-browser"
 name = "Assets panel"
 subsystem = "editor"

@@ -106,7 +106,6 @@ mod collab_project;
 mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
-mod floor_plans;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
@@ -2497,10 +2496,6 @@ impl EditorApp {
             self.spline_action(action);
             ctx.request_repaint();
         }
-        if let Some(action) = output.plan.take() {
-            self.plan_action(action);
-            ctx.request_repaint();
-        }
         if let Some(mouse) = output.plugin_mouse.take() {
             self.plugin_mouse(mouse);
         }
@@ -2559,7 +2554,6 @@ impl EditorApp {
         }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
-            self.floor_plan_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
         }
 
@@ -2717,8 +2711,6 @@ mod explorer_keys_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
-#[cfg(test)]
-mod floor_plan_tests;
 #[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]

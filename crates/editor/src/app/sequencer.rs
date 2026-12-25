@@ -287,7 +287,11 @@ impl EditorApp {
         );
         let top =
             rect.top() + super::viewport_bar::top_inset(self.viewport_bar, rect.width()) + 6.0;
-        let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), color);
+        let galley = painter.layout_no_wrap(
+            text,
+            egui::FontId::proportional(theme::type_scale::BODY),
+            color,
+        );
         let at = egui::pos2(rect.center().x - galley.size().x / 2.0, top);
         let back = egui::Rect::from_min_size(at, galley.size()).expand2(egui::vec2(8.0, 4.0));
         painter.rect_filled(back, 4, palette.elevated);

@@ -2047,12 +2047,6 @@ pub fn insert_hint(what: Insertable) -> String {
              the footprint (move, turn and size it with the handles); in a selected Spline, \
              the points are its corners. Bake keeps it as parts."
         }
-        Insertable::FloorPlan => {
-            "Insert a Floor Plan where the view looks, and draw walls on it: click corner \
-             after corner, or drag a Room. Walls join cleanly at corners, T-joins and \
-             crossings; the Door and Window tools cut openings; every closed space gets a \
-             floor. Bake keeps it as parts."
-        }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \
              the terrain. Scatter rules keep off it; Apply flattens and paints the ground \

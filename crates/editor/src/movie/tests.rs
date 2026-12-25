@@ -1026,7 +1026,8 @@ fn ffmpeg_encodes_every_format_it_offers() {
         return;
     };
     let folder = scratch("encode");
-    let size = (64, 48);
+    // SVT-AV1 takes nothing under 64 pixels either way.
+    let size = (96, 64);
     // Eight frames going from black to white.
     let frame = |shade: u8| -> Vec<u8> {
         (0..size.0 * size.1)

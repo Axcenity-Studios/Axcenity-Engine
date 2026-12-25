@@ -525,8 +525,44 @@ impl Plan<'_> {
         look: &Look,
     ) {
         let corners = shrink(corners, inset);
-        for block in slab_blocks(name, &corners, bottom, thickness, rectangle, look) {
-            self.push(block);
+        let middle = bottom + thickness / 2.0;
+        if rectangle {
+            let (a, b) = (corners[1] - corners[0], corners[2] - corners[1]);
+            let center = corners.iter().copied().sum::<Vec2>() / 4.0;
+            self.push(Block {
+                name,
+                center: Vec3::new(center.x, middle, center.y),
+                rotation: Quat::from_rotation_y((-a.y).atan2(a.x)),
+                size: Vec3::new(a.length(), thickness, b.length()),
+                look: look.clone(),
+            });
+            return;
+        }
+        for [a, b, c] in triangulate(&corners) {
+            let lift = |p: Vec2| Vec3::new(p.x, middle, p.y);
+            for (center, rotation, size) in triangle_wedges(lift(a), lift(b), lift(c), thickness) {
+                let look = match look {
+                    Look::Part {
+                        material,
+                        color,
+                        transparency,
+                        ..
+                    } => Look::Part {
+                        wedge: true,
+                        material: *material,
+                        color: *color,
+                        transparency: *transparency,
+                    },
+                    other => other.clone(),
+                };
+                self.push(Block {
+                    name,
+                    center,
+                    rotation,
+                    size,
+                    look,
+                });
+            }
         }
     }
 
@@ -576,59 +612,6 @@ impl Plan<'_> {
     }
 }
 
-/// A slab from `bottom` up `thickness` units over `corners`: one block
-/// over a `rectangle`, else wedge pairs over its triangles.
-pub(crate) fn slab_blocks(
-    name: &'static str,
-    corners: &[Vec2],
-    bottom: f32,
-    thickness: f32,
-    rectangle: bool,
-    look: &Look,
-) -> Vec<Block> {
-    let mut out = Vec::new();
-    let middle = bottom + thickness / 2.0;
-    if rectangle && corners.len() == 4 {
-        let (a, b) = (corners[1] - corners[0], corners[2] - corners[1]);
-        let center = corners.iter().copied().sum::<Vec2>() / 4.0;
-        out.push(Block {
-            name,
-            center: Vec3::new(center.x, middle, center.y),
-            rotation: Quat::from_rotation_y((-a.y).atan2(a.x)),
-            size: Vec3::new(a.length(), thickness, b.length()),
-            look: look.clone(),
-        });
-        return out;
-    }
-    let wedge = match look {
-        Look::Part {
-            material,
-            color,
-            transparency,
-            ..
-        } => Look::Part {
-            wedge: true,
-            material: *material,
-            color: *color,
-            transparency: *transparency,
-        },
-        other => other.clone(),
-    };
-    for [a, b, c] in triangulate(corners) {
-        let lift = |p: Vec2| Vec3::new(p.x, middle, p.y);
-        for (center, rotation, size) in triangle_wedges(lift(a), lift(b), lift(c), thickness) {
-            out.push(Block {
-                name,
-                center,
-                rotation,
-                size,
-                look: wedge.clone(),
-            });
-        }
-    }
-    out
-}
-
 /// The upright turn whose front (-Z) faces `out` (seen from above).
 fn facing(out: Vec2) -> Quat {
     Quat::from_rotation_y((-out.x).atan2(-out.y))
@@ -636,7 +619,7 @@ fn facing(out: Vec2) -> Quat {
 
 /// Twice the signed area of the polygon `corners` (X, Z): positive when
 /// they go anticlockwise seen from above with Z pointing down the screen.
-pub(crate) fn area(corners: &[Vec2]) -> f32 {
+fn area(corners: &[Vec2]) -> f32 {
     let n = corners.len();
     (0..n)
         .map(|i| {
@@ -648,7 +631,7 @@ pub(crate) fn area(corners: &[Vec2]) -> f32 {
 
 /// `corners` moved `by` units inward (outward when negative), each corner
 /// along its bisector, mitred and limited to 4 times `by`.
-pub(crate) fn shrink(corners: &[Vec2], by: f32) -> Vec<Vec2> {
+fn shrink(corners: &[Vec2], by: f32) -> Vec<Vec2> {
     if by.abs() < 1e-6 {
         return corners.to_vec();
     }
@@ -670,7 +653,7 @@ pub(crate) fn shrink(corners: &[Vec2], by: f32) -> Vec<Vec2> {
 
 /// The polygon `corners` cut into triangles (ear clipping). A polygon
 /// that crosses itself gives what it can.
-pub(crate) fn triangulate(corners: &[Vec2]) -> Vec<[Vec2; 3]> {
+fn triangulate(corners: &[Vec2]) -> Vec<[Vec2; 3]> {
     let turn = area(corners).signum();
     let mut left: Vec<Vec2> = corners.to_vec();
     let mut out = Vec::new();
@@ -704,12 +687,7 @@ pub(crate) fn triangulate(corners: &[Vec2]) -> Vec<[Vec2; 3]> {
 /// Two wedges filling the flat triangle `a`, `b`, `c` (at their height)
 /// `thickness` units thick: split at the foot of the height onto its
 /// longest side, each half is a right triangle, a wedge's side.
-pub(crate) fn triangle_wedges(
-    a: Vec3,
-    b: Vec3,
-    c: Vec3,
-    thickness: f32,
-) -> Vec<(Vec3, Quat, Vec3)> {
+fn triangle_wedges(a: Vec3, b: Vec3, c: Vec3, thickness: f32) -> Vec<(Vec3, Quat, Vec3)> {
     // Make `a`-`b` the longest side.
     let (a, b, c) = [(a, b, c), (b, c, a), (c, a, b)]
         .into_iter()

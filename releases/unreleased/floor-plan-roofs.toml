@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Floor plans: roofs"
-details = "Add Roof in the Floor Plan panel puts a roof over the outside of a plan's walls, whatever their shape, with eaves reaching past them. Pick flat, shed, gable or hip: hip roofs slope in from every wall to clean hips and ridges, even over L, T and U shaped houses, and gable roofs wall up their short ends to the ridge."
-features = ["editor.floor-plans"]
-prs = [1026]

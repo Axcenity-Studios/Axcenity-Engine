@@ -536,33 +536,6 @@ pub enum ClassName {
     /// varied by `Seed`, under a flat or gable roof. Its parts are made
     /// again whenever its settings change and never saved; Bake keeps them.
     BuildingGenerator,
-    /// A floor plan (world building): walls drawn as lines between
-    /// corners, seen from above, with doors, windows and rooms. It holds
-    /// PlanWalls, PlanOpenings and PlanRooms, placed on its own flat
-    /// ground at `Position`, turned round Y by `Orientation`.
-    FloorPlan,
-    /// Inside a FloorPlan: one straight wall from `Start` to `End` (on the
-    /// plan, in units). Walls whose ends meet join cleanly, at any angle,
-    /// and so do walls that end on or cross another. What it makes is
-    /// made again whenever the plan changes and never saved.
-    PlanWall,
-    /// Inside a FloorPlan: a door, window or plain opening cut into its
-    /// `Wall`, `Offset` units along it. Its frame and glass are made
-    /// again whenever the plan changes and never saved.
-    PlanOpening,
-    /// Inside a FloorPlan: a room, the space the walls close round
-    /// `Point`. It lays a floor there (and a ceiling, if asked), made
-    /// again whenever the plan changes and never saved.
-    PlanRoom,
-    /// Inside a FloorPlan: stairs from `Start` up to the floor above,
-    /// straight, turning (L or U) or spiral. They cut a stairwell in the
-    /// floor of a FloorPlan inside this one (the level above). Made again
-    /// whenever the plan changes and never saved.
-    PlanStair,
-    /// Inside a FloorPlan: a roof over the outside of its walls, whatever
-    /// their shape: flat, shed, gable or hip, standing on the walls'
-    /// tops. Made again whenever the plan changes and never saved.
-    PlanRoof,
 }
 
 impl ClassName {
@@ -732,12 +705,6 @@ impl ClassName {
         ClassName::TerrainPath,
         ClassName::GrassLayer,
         ClassName::BuildingGenerator,
-        ClassName::FloorPlan,
-        ClassName::PlanWall,
-        ClassName::PlanOpening,
-        ClassName::PlanRoom,
-        ClassName::PlanStair,
-        ClassName::PlanRoof,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -893,12 +860,6 @@ impl ClassName {
             ClassName::TerrainPath => "TerrainPath",
             ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
-            ClassName::FloorPlan => "FloorPlan",
-            ClassName::PlanWall => "PlanWall",
-            ClassName::PlanOpening => "PlanOpening",
-            ClassName::PlanRoom => "PlanRoom",
-            ClassName::PlanStair => "PlanStair",
-            ClassName::PlanRoof => "PlanRoof",
         }
     }
 
@@ -3401,111 +3362,6 @@ impl ClassName {
                 ("RoofColor", Value::Color3(Color3::new(0.45, 0.24, 0.2))),
                 ("CanCollide", Value::Bool(true)),
             ],
-            ClassName::FloorPlan => vec![
-                // Where the plan's ground is (the top of its floors) and
-                // its turn round Y (only Y counts). Its walls, openings and
-                // rooms are placed on the plan, in units from here.
-                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
-                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
-                // Every wall's height and thickness, unless it sets its own.
-                ("WallHeight", Value::Number(10.0)),
-                ("WallThickness", Value::Number(1.0)),
-                ("WallMaterial", Value::Material(Material::SmoothPlastic)),
-                ("WallColor", Value::Color3(Color3::new(0.88, 0.86, 0.82))),
-                // Door and window frames.
-                ("TrimColor", Value::Color3(Color3::new(0.36, 0.3, 0.25))),
-                // A `.trim.json` (the Hub's Trim Sheet Maker): trims drawn
-                // with its strips instead of TrimColor. "" for none.
-                ("TrimSheet", Value::String(String::new())),
-                // Units thick: room floors (under the plan's ground) and
-                // ceilings (on top of the walls).
-                ("FloorThickness", Value::Number(1.0)),
-                ("CanCollide", Value::Bool(true)),
-            ],
-            ClassName::PlanWall => vec![
-                // Its ends on the plan, in units: X across, Y deep.
-                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
-                ("End", Value::Vector2(Vector2::new(16.0, 0.0))),
-                // 0 takes the FloorPlan's WallHeight and WallThickness.
-                ("Height", Value::Number(0.0)),
-                ("Thickness", Value::Number(0.0)),
-            ],
-            ClassName::PlanOpening => vec![
-                // The PlanWall it's cut into.
-                ("Wall", Value::Instance(None)),
-                ("Kind", enum_item("PlanOpeningKind", "Window")),
-                // Units along its wall from the wall's Start to its middle.
-                ("Offset", Value::Number(8.0)),
-                ("Width", Value::Number(4.0)),
-                ("Height", Value::Number(4.0)),
-                // How far above the floor it starts (a door's is 0).
-                ("Sill", Value::Number(3.0)),
-                // A door's leaves: 0 (an open doorway), 1 or 2 (a pair).
-                ("Leaves", Value::Number(1.0)),
-                // A door's leaves have glass in them.
-                ("Glazed", Value::Bool(false)),
-                // The glass is split into panes this many across and up.
-                ("PanesAcross", Value::Number(1.0)),
-                ("PanesUp", Value::Number(1.0)),
-                // Which side a single leaf hangs on, seen from the side it
-                // opens away from.
-                ("Hinge", enum_item("PlanOpeningHinge", "Left")),
-                // Degrees a door's leaves stand open, into the room.
-                ("Open", Value::Number(0.0)),
-                // Swaps its inside and outside: which way a door opens and
-                // which side a window's ledge is on.
-                ("Flip", Value::Bool(false)),
-                ("LeafColor", Value::Color3(Color3::new(0.45, 0.33, 0.22))),
-                // A model file stretched over the opening instead of the
-                // built-in frame, leaves and glass.
-                ("Model", Value::String(String::new())),
-            ],
-            ClassName::PlanRoom => vec![
-                // A point inside it, on the plan: the room is the space
-                // the walls close round it.
-                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
-                ("Floor", Value::Bool(true)),
-                ("FloorMaterial", Value::Material(Material::WoodPlanks)),
-                ("FloorColor", Value::Color3(Color3::new(0.6, 0.45, 0.32))),
-                ("Ceiling", Value::Bool(false)),
-                ("CeilingColor", Value::Color3(Color3::new(0.95, 0.95, 0.93))),
-                // Paint on the walls' faces round it (WallPaint), so each
-                // side of a wall can be its own colour.
-                ("PaintWalls", Value::Bool(false)),
-                ("WallPaint", Value::Color3(Color3::new(0.86, 0.82, 0.72))),
-                // Trims in the plan's TrimColor: along the walls' feet and
-                // under the ceiling.
-                ("Baseboard", Value::Bool(false)),
-                ("Crown", Value::Bool(false)),
-            ],
-            ClassName::PlanStair => vec![
-                // The middle of its bottom step, on the plan.
-                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
-                // Where its first flight ends: for straight stairs the
-                // top; for a spiral, a point on its edge.
-                ("End", Value::Vector2(Vector2::new(0.0, 12.0))),
-                ("Shape", enum_item("PlanStairShape", "Straight")),
-                // Which way L and U stairs turn, and a spiral winds.
-                ("Turn", enum_item("PlanStairTurn", "Left")),
-                ("Width", Value::Number(4.0)),
-                // How high they climb; 0 is up to the floor above (the
-                // plan's WallHeight and FloorThickness).
-                ("Rise", Value::Number(0.0)),
-                // The tallest a step may be; they're all the same.
-                ("StepHeight", Value::Number(0.75)),
-                ("Material", Value::Material(Material::Wood)),
-                ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
-            ],
-            ClassName::PlanRoof => vec![
-                ("Shape", enum_item("PlanRoofShape", "Gable")),
-                // Degrees its slopes rise.
-                ("Pitch", Value::Number(30.0)),
-                // How far its eaves reach past the walls, in units.
-                ("Overhang", Value::Number(1.0)),
-                ("Thickness", Value::Number(0.5)),
-                ("Material", Value::Material(Material::Slate)),
-                ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
-            ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -4230,12 +4086,6 @@ impl ClassName {
             | ClassName::TerrainPath
             | ClassName::GrassLayer
             | ClassName::BuildingGenerator
-            | ClassName::FloorPlan
-            | ClassName::PlanWall
-            | ClassName::PlanOpening
-            | ClassName::PlanRoom
-            | ClassName::PlanStair
-            | ClassName::PlanRoof
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

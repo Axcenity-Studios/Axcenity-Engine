@@ -1,6 +1,0 @@
-category = "improvement"
-subsystem = "editor"
-title = "Tree Studio: a tree's trunk is a column with a flared foot, not a cone"
-details = "A tree's root flare and buttresses now swell out of the trunk close to the ground and are gone a little way up, so the bare trunk under the crown is a column. Before, the flare faded slowly all the way to the crown, so from above every trunk in a forest looked like a wide stump tapering to a thin stem. Maples flare less than oaks. A far tree's simpler copy keeps a foot as wide as the near one's, so trees no longer change foot as you walk past. Trees already saved in a project grow again with the new foot."
-features = ["editor.building-tools", "renderer.foliage"]
-prs = [966]

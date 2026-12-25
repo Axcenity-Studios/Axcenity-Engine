@@ -124,9 +124,6 @@ pub enum Insertable {
     /// A BuildingGenerator in front of the camera, or in the selected
     /// Spline, its points the corners (procedural worlds PW6).
     BuildingGenerator,
-    /// An empty FloorPlan where the view looks, to draw walls on (world
-    /// building).
-    FloorPlan,
     /// Inverse kinematics during the game for the selected skinned MeshPart.
     IKControl,
     /// The face of the selected MeshPart: its facial controls.
@@ -360,15 +357,14 @@ impl Insertable {
     ];
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
-    /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 7] = [
+    /// buildings (PW6).
+    pub const SPLINES: [Insertable; 6] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
         Insertable::SplineScatter,
         Insertable::TerrainPath,
         Insertable::BuildingGenerator,
-        Insertable::FloorPlan,
     ];
     /// Camera viewpoints, placed where the editor's camera is.
     pub const CAMERAS: [Insertable; 1] = [Insertable::Camera];
@@ -480,7 +476,6 @@ impl Insertable {
             Insertable::SplineScatter => "Spline Scatter",
             Insertable::TerrainPath => "Terrain Path",
             Insertable::BuildingGenerator => "Building",
-            Insertable::FloorPlan => "Floor Plan",
             Insertable::ThirdPersonController => "Third Person",
             Insertable::FirstPersonController => "First Person",
             Insertable::NavigationAgent => "Agent",
@@ -575,7 +570,6 @@ impl Insertable {
             Insertable::SplineScatter => ClassName::SplineScatter,
             Insertable::TerrainPath => ClassName::TerrainPath,
             Insertable::BuildingGenerator => ClassName::BuildingGenerator,
-            Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,
             Insertable::FirstPersonController => ClassName::FirstPersonController,
             Insertable::NavigationAgent => ClassName::NavigationAgent,

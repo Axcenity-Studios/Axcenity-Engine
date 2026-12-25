@@ -605,7 +605,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "axcenity-anim"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-assets"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-render-types",
  "axcenity-workspace-hack",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-audio"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-avatar"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -662,14 +662,14 @@ dependencies = [
 
 [[package]]
 name = "axcenity-bench"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
 ]
 
 [[package]]
 name = "axcenity-blocks"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-blocks-runtime",
@@ -683,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-blocks-runtime"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "serde",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-character"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-cloud"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-repo",
  "axcenity-workspace-hack",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-collab"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-core",
  "axcenity-net",
@@ -741,7 +741,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-collab-server"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-collab",
@@ -754,7 +754,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-convert"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-workspace-hack",
@@ -769,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-cook"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-workspace-hack",
@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-core"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-bench",
  "axcenity-workspace-hack",
@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-anim",
@@ -874,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-advisor"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-benchmark"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-assets",
@@ -907,7 +907,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-kit"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-model-studio"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -947,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-node-graph"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-blocks",
  "axcenity-editor-kit",
@@ -960,7 +960,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-toolbox"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -978,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-tools"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -997,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-editor-ui-designer"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-blocks",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-fetch"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "ureq",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-gameplay"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -1045,7 +1045,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-hub"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "log",
@@ -1055,7 +1055,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-locale"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "serde_json",
@@ -1064,7 +1064,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-mcp"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "rmcp",
@@ -1074,7 +1074,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-mesh-edit"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -1088,7 +1088,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-nav"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-character",
@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-net"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-character",
@@ -1130,7 +1130,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-perf-report"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-bench",
  "axcenity-release",
@@ -1143,7 +1143,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-physics"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -1158,14 +1158,14 @@ dependencies = [
 
 [[package]]
 name = "axcenity-platform"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
 ]
 
 [[package]]
 name = "axcenity-player"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-anim",
@@ -1207,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-player-mobile"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-platform",
@@ -1222,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-plugins"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-core",
  "axcenity-script",
@@ -1236,7 +1236,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-procedural"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -1249,7 +1249,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-project"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -1270,7 +1270,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-relay"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-workspace-hack",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-release"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "minisign-verify",
@@ -1296,7 +1296,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-render"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "ash",
@@ -1318,7 +1318,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-render-types"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "glam 0.34.3",
@@ -1328,7 +1328,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-repo"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "log",
@@ -1340,14 +1340,14 @@ dependencies = [
 
 [[package]]
 name = "axcenity-samples"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
 ]
 
 [[package]]
 name = "axcenity-save"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-core",
  "axcenity-platform",
@@ -1359,7 +1359,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-scene"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
@@ -1374,7 +1374,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-script"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -1400,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-server"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-assets",
@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-shield"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "minisign",
@@ -1444,7 +1444,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-sim"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-steam"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "libloading 0.8.9",
@@ -1471,7 +1471,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-store"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "log",
@@ -1482,7 +1482,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-teamwork"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "log",
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-terrain"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-core",
  "axcenity-workspace-hack",
@@ -1505,7 +1505,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-testing"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-character",
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-toolbox"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "log",
@@ -1537,7 +1537,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-ui"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-core",
@@ -1551,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-updater"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-release",
  "axcenity-workspace-hack",
@@ -1568,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-usage"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "objc2 0.6.5",
@@ -1578,7 +1578,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-vr-play"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axcenity-assets",
@@ -1598,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-workspace-hack"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "ahash",
  "android-activity",
@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-xr"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "ab_glyph",
  "ash",
