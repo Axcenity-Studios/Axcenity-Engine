@@ -30,9 +30,10 @@ use axcenity_locale::{tr, tr_args};
 
 use super::*;
 use crate::viewport::road::{RoadDrawing, RoadLimits};
-use crate::viewport::road_draw::{DrawMode, NearbyRoad, RoadSnaps};
+use crate::viewport::road_draw::{self, DrawMode, NearbyRoad, RoadSnaps};
 use crate::widgets::Tip;
 use axcenity_procedural::road_props::Delineators;
+use axcenity_render::glam::{Vec2, Vec3};
 
 /// Points across a kind's card and its picture's size: three cards
 /// fit across the panel at its usual width, two at its narrowest.
@@ -568,6 +569,8 @@ impl RoadLines {
             return;
         }
         self.revision = Some(key);
+        // Each road and its Spline's own points.
+        let mut points = Vec::new();
         self.roads = world
             .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
             .into_iter()
@@ -577,14 +580,61 @@ impl RoadLines {
                 let line = axcenity_procedural::paths::road_line(world, path, SNAP_SPACING)?;
                 let spline = world.get(path)?.parent()?;
                 let closed = world.get(spline)?.property("Closed") == Some(&Value::Bool(true));
-                (line.len() >= 2).then_some(NearbyRoad {
+                if line.len() < 2 {
+                    return None;
+                }
+                points.push(spline_points(world, spline));
+                Some(NearbyRoad {
                     line,
                     half: settings.span(),
                     closed,
+                    targets: Vec::new(),
                 })
             })
             .collect();
+        // Then what's on each: its points, the middles between them and
+        // where it crosses the others (those whose boxes overlap its own).
+        let boxes: Vec<_> = self.roads.iter().map(|road| plan_box(&road.line)).collect();
+        let targets: Vec<_> = self
+            .roads
+            .iter()
+            .enumerate()
+            .map(|(i, road)| {
+                let others: Vec<&[Vec3]> = self
+                    .roads
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, _)| j != i && overlap(boxes[i], boxes[j]))
+                    .map(|(_, other)| other.line.as_slice())
+                    .collect();
+                road_draw::targets_on(&road.line, &points[i], &others)
+            })
+            .collect();
+        for (road, targets) in self.roads.iter_mut().zip(targets) {
+            road.targets = targets;
+        }
     }
+}
+
+/// Where the points of the Spline `spline` are, in order.
+fn spline_points(world: &axcenity_core::World, spline: InstanceId) -> Vec<Vec3> {
+    crate::splines::points(world, spline)
+        .into_iter()
+        .filter_map(|point| world.get(point)?.property("Position")?.as_vector3())
+        .map(|at| Vec3::new(at.x, at.y, at.z))
+        .collect()
+}
+
+/// A line's box seen from above: its least and most X and Z.
+fn plan_box(line: &[Vec3]) -> (Vec2, Vec2) {
+    line.iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(low, high), p| (low.min(Vec2::new(p.x, p.z)), high.max(Vec2::new(p.x, p.z))),
+    )
+}
+
+fn overlap(a: (Vec2, Vec2), b: (Vec2, Vec2)) -> bool {
+    a.0.cmple(b.1).all() && b.0.cmple(a.1).all()
 }
 
 impl RoadDrawSettings {
@@ -776,7 +826,7 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
     ui.add_space(4.0);
     ui.label(tr("Snap to"));
     let snaps = &mut draw.snaps;
-    let rows: [(&mut bool, &str, &str); 4] = [
+    let rows: [(&mut bool, &str, &str); 5] = [
         (
             &mut snaps.roads,
             tr("Roads"),
@@ -786,6 +836,11 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             &mut snaps.ends,
             tr("Road ends"),
             tr("A point near a road's end carries on from it."),
+        ),
+        (
+            &mut snaps.points,
+            tr("Road points"),
+            tr("A road's own points, the middle between two, and where roads cross."),
         ),
         (
             &mut snaps.angles,
