@@ -40,17 +40,37 @@ impl EditorApp {
             }
         }
     }
+    /// Whether a tool other than the Scene tools is picked up (Measure,
+    /// the Constraint tool, a brush, a Floor Plan or Sketch drawing tool),
+    /// so Escape puts that down before it clears the selection.
+    pub(super) fn tool_armed(&self) -> bool {
+        self.measure_tool.is_some()
+            || self.constraint_tool.is_some()
+            || self.pull_tool.is_some()
+            || self.face_tool.is_some()
+            || self.guide_tool.is_some()
+            || self.road_tool.is_some()
+            || self.terrain.tool.is_some()
+            || self.scatter.painting
+            || self.surface_brush.painting
+            || self.viewport.tool_armed()
+    }
     /// What a selection box in the viewport reached: it replaces the
-    /// selection, or with Shift held is added to it.
+    /// selection, is added to it (Shift), or is taken out of it (Ctrl on a
+    /// plain drag).
     pub(super) fn select_boxed(&mut self, boxed: crate::viewport::BoxSelected) {
-        let mut ids = if boxed.add {
-            self.selection.clone()
-        } else {
-            Vec::new()
+        use crate::viewport::BoxMode;
+        let mut ids = match boxed.mode {
+            BoxMode::Replace => Vec::new(),
+            BoxMode::Add | BoxMode::Remove => self.selection.clone(),
         };
-        for id in boxed.ids {
-            if !ids.contains(&id) {
-                ids.push(id);
+        if boxed.mode == BoxMode::Remove {
+            ids.retain(|id| !boxed.ids.contains(id));
+        } else {
+            for id in boxed.ids {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
             }
         }
         self.select_many(ids);
@@ -726,22 +746,6 @@ impl EditorApp {
                 self.pending_emits
                     .extend(emitters.into_iter().map(|id| (id, 20)));
             }
-            ToolAction::SetLight {
-                class,
-                property,
-                value,
-            } => {
-                let lights = build_tools::lights_in(&self.world, &parts, class);
-                let edits = lights
-                    .into_iter()
-                    .map(|id| (id, vec![Edit::Property(property, value.clone())]))
-                    .collect();
-                self.change_many(
-                    Field::Property(property),
-                    format!("Change {property} of {class}s"),
-                    edits,
-                );
-            }
             ToolAction::ToggleEditPivot => {
                 self.edit_pivot = !self.edit_pivot;
             }
@@ -1009,6 +1013,8 @@ impl EditorApp {
     /// left (below the viewport bar when it's shown), or in its Tool
     /// Options tab when docked (`app/tool_panel.rs`).
     pub(super) fn tool_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
+        // The Lighting tool has no panel: it places the light the ribbon's
+        // Lighting menu picked, and a light's own bar and handles set it.
         if !self.tool_options_in_use() {
             return;
         }

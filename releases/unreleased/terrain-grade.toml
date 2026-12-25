@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Blend into Terrain banks the ground back on a hillside"
+details = "Blend into Terrain levels the ground under the selection as before, and round it the ground now slopes back to the land at 1 in 2: a bank behind a house set into a hill and a slope in front, ending where they meet the hill, instead of a short steep fade that left a cliff."
+features = ["terrain.studio", "editor.building-tools"]
+prs = [1679]

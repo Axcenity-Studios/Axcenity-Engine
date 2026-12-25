@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Ziehen, um den Boden auf die Höhe des Startpunkts zu ebnen. Alt+Klick wählt eine Höhe.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Ziehen, um das gewählte Gras zu malen. Es wiegt sich im Wind. Umschalt radiert es. Alt+Klick wählt das Gras dort.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Ziehen, um die gewählte Ebene zu malen. Umschalt radiert zurück zu den automatischen Materialien. Alt+Klick wählt eine Ebene.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Ziehen, um Wasser zu malen: Teiche, Seen und Flüsse auf eigener Höhe. Umschalt entfernt es. Alt+Klick auf den Boden wählt die Höhe.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "Die Welthöhe der Wasseroberfläche. Alt+Klick auf den Boden wählt sie.",
+    "The world height to level to. Alt+click the ground to pick it.": "Die Welthöhe, auf die geebnet wird. Alt+Klick auf den Boden wählt sie."
+  },
+  "es": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Arrastra para nivelar el suelo a la altura donde empiezas. Alt+clic elige una altura.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Arrastra para pintar la hierba elegida. Se mece con el viento. Mayús la borra. Alt+clic elige la hierba de ese lugar.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Arrastra para pintar la capa elegida. Mayús borra y vuelve a los materiales automáticos. Alt+clic elige una capa.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Arrastra para pintar agua: estanques, lagos y ríos a su propio nivel. Mayús la quita. Alt+clic en el suelo elige el nivel.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "La altura de mundo de la superficie del agua. Alt+clic en el suelo para elegirla.",
+    "The world height to level to. Alt+click the ground to pick it.": "La altura de mundo a la que nivelar. Alt+clic en el suelo para elegirla."
+  },
+  "fr": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Glissez pour niveler le sol à la hauteur de départ. Alt+clic choisit une hauteur.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Glissez pour peindre l'herbe choisie. Elle ondule au vent. Maj l'efface. Alt+clic choisit l'herbe à cet endroit.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Glissez pour peindre le calque choisi. Maj efface pour revenir aux matériaux automatiques. Alt+clic choisit un calque.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Glissez pour peindre de l'eau : étangs, lacs et rivières à leur propre niveau. Maj la retire. Alt+clic sur le sol choisit le niveau.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "L'altitude monde de la surface de l'eau. Alt+clic sur le sol pour la choisir.",
+    "The world height to level to. Alt+click the ground to pick it.": "L'altitude monde à laquelle niveler. Alt+clic sur le sol pour la choisir."
+  },
+  "it": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Trascina per livellare il suolo all'altezza da cui inizi. Alt+clic sceglie un'altezza.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Trascina per dipingere l'erba scelta. Ondeggia al vento. Maiusc la cancella. Alt+clic sceglie l'erba in quel punto.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Trascina per dipingere lo strato scelto. Maiusc cancella tornando ai materiali automatici. Alt+clic sceglie uno strato.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Trascina per dipingere acqua: stagni, laghi e fiumi a un livello proprio. Maiusc la toglie. Alt+clic sul suolo sceglie il livello.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "L'altezza mondo della superficie dell'acqua. Alt+clic sul suolo per sceglierla.",
+    "The world height to level to. Alt+click the ground to pick it.": "L'altezza mondo a cui livellare. Alt+clic sul suolo per sceglierla."
+  },
+  "ja": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "ドラッグで開始地点の高さに地面を平らにします。Alt+クリックで高さを選びます。",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "ドラッグで選んだ草をペイントします。風になびきます。Shift で消去します。Alt+クリックでその場所の草を選びます。",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "ドラッグで選んだレイヤーをペイントします。Shift で自動マテリアルに戻して消去します。Alt+クリックでレイヤーを選びます。",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "ドラッグで水をペイントします：独自の水位を持つ池・湖・川。Shift で取り除きます。地面を Alt+クリックで水位を選びます。",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "水面のワールド高さ。地面を Alt+クリックで選びます。",
+    "The world height to level to. Alt+click the ground to pick it.": "平らにするワールド高さ。地面を Alt+クリックで選びます。"
+  },
+  "ko": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "드래그해 시작한 높이로 지면을 평평하게 합니다. Alt+클릭으로 높이를 고릅니다.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "드래그해 선택한 풀을 칠합니다. 바람에 흔들립니다. Shift로 지웁니다. Alt+클릭으로 그곳의 풀을 고릅니다.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "드래그해 선택한 레이어를 칠합니다. Shift로 자동 머티리얼로 되돌려 지웁니다. Alt+클릭으로 레이어를 고릅니다.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "드래그해 물을 칠합니다: 고유 수위를 가진 연못, 호수, 강. Shift로 제거합니다. 지면을 Alt+클릭해 수위를 고릅니다.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "수면의 월드 높이. 지면을 Alt+클릭해 고릅니다.",
+    "The world height to level to. Alt+click the ground to pick it.": "평평하게 맞출 월드 높이. 지면을 Alt+클릭해 고릅니다."
+  },
+  "pl": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Przeciągnij, aby wyrównać grunt do wysokości, od której zaczynasz. Alt+klik wybiera wysokość.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Przeciągnij, aby malować wybraną trawę. Kołysze się na wietrze. Shift ją wymazuje. Alt+klik wybiera trawę w tym miejscu.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Przeciągnij, aby malować wybraną warstwę. Shift wymazuje z powrotem do automatycznych materiałów. Alt+klik wybiera warstwę.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Przeciągnij, aby malować wodę: stawy, jeziora i rzeki na własnym poziomie. Shift ją usuwa. Alt+klik na gruncie wybiera poziom.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "Światowa wysokość powierzchni wody. Alt+klik na gruncie ją wybiera.",
+    "The world height to level to. Alt+click the ground to pick it.": "Światowa wysokość, do której wyrównać. Alt+klik na gruncie ją wybiera."
+  },
+  "pt-BR": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Arraste para nivelar o solo na altura onde você começa. Alt+clique escolhe uma altura.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Arraste para pintar a grama escolhida. Ela balança ao vento. Shift a apaga. Alt+clique escolhe a grama ali.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Arraste para pintar a camada escolhida. Shift apaga de volta aos materiais automáticos. Alt+clique escolhe uma camada.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Arraste para pintar água: lagoas, lagos e rios em um nível próprio. Shift a remove. Alt+clique no solo escolhe o nível.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "A altura de mundo da superfície da água. Alt+clique no solo para escolhê-la.",
+    "The world height to level to. Alt+click the ground to pick it.": "A altura de mundo para nivelar. Alt+clique no solo para escolhê-la."
+  },
+  "ru": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Перетаскивайте, чтобы выровнять землю по высоте начала. Alt+щелчок выбирает высоту.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Перетаскивайте, чтобы рисовать выбранную траву. Она качается на ветру. Shift стирает её. Alt+щелчок выбирает траву в этом месте.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Перетаскивайте, чтобы рисовать выбранный слой. Shift стирает обратно до автоматических материалов. Alt+щелчок выбирает слой.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Перетаскивайте, чтобы рисовать воду: пруды, озёра и реки на своём уровне. Shift убирает её. Alt+щелчок по земле выбирает уровень.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "Мировая высота поверхности воды. Alt+щелчок по земле выбирает её.",
+    "The world height to level to. Alt+click the ground to pick it.": "Мировая высота, до которой выравнивать. Alt+щелчок по земле выбирает её."
+  },
+  "tr": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "Zemini başladığınız yükseklikte düzlemek için sürükleyin. Alt+tıklama bir yükseklik seçer.",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "Seçili çimeni boyamak için sürükleyin. Rüzgârda sallanır. Shift onu siler. Alt+tıklama oradaki çimeni seçer.",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "Seçili katmanı boyamak için sürükleyin. Shift otomatik malzemelere geri siler. Alt+tıklama bir katman seçer.",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "Su boyamak için sürükleyin: kendi seviyesinde göletler, göller ve nehirler. Shift onu kaldırır. Seviyeyi seçmek için zemine Alt+tıklayın.",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "Su yüzeyinin dünya yüksekliği. Seçmek için zemine Alt+tıklayın.",
+    "The world height to level to. Alt+click the ground to pick it.": "Düzlenecek dünya yüksekliği. Seçmek için zemine Alt+tıklayın."
+  },
+  "zh-Hans": {
+    "Drag to level the ground to the height where you start. Alt+click picks a height.": "拖动把地面整平到起点的高度。Alt+点击可选取高度。",
+    "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Alt+click picks the grass there.": "拖动绘制所选的草。它会随风摇曳。Shift 擦除。Alt+点击可选取那里的草。",
+    "Drag to paint the chosen layer. Shift erases back to the automatic materials. Alt+click picks a layer.": "拖动绘制所选图层。Shift 擦除回自动材质。Alt+点击可选取图层。",
+    "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.": "拖动绘制水：拥有各自水位的池塘、湖泊和河流。Shift 移除。Alt+点击地面可选取水位。",
+    "The world height of the water's surface. Alt+click the ground to pick it.": "水面的世界高度。Alt+点击地面可选取。",
+    "The world height to level to. Alt+click the ground to pick it.": "要整平到的世界高度。Alt+点击地面可选取。"
+  }
+}

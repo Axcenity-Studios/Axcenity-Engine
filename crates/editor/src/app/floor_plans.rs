@@ -300,6 +300,7 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            PlanAction::AddFence { plan, start, end } => self.add_plan_fence(plan, start, end),
             PlanAction::SetPoints {
                 walls,
                 others,
@@ -321,6 +322,8 @@ impl EditorApp {
                 };
                 let label = if all(ClassName::PlanRailing) {
                     "Move Railing Point"
+                } else if all(ClassName::PlanFence) {
+                    "Move Fence Point"
                 } else if all(ClassName::PlanRamp) {
                     "Move Ramp Point"
                 } else if all(ClassName::PlanColumn) {
@@ -433,6 +436,45 @@ impl EditorApp {
         }
     }
 
+    /// A fence from `start` to `end` on `plan`, as one step: built as the
+    /// fence ending at `start` is (its style, height, slope and look, but
+    /// not its gate), so a run of fences drawn click to click is one kind.
+    fn add_plan_fence(&mut self, plan: InstanceId, start: Vec2, end: Vec2) {
+        let Some(drawn) = Plan::of(&self.world, plan) else {
+            return;
+        };
+        let name = tree::unique_name(&self.world, plan, "Fence");
+        let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+        let mut properties = vec![("Start", point(start)), ("End", point(end))];
+        let before = drawn
+            .fences
+            .iter()
+            .find(|f| f.end.distance(start) <= axcenity_procedural::floor_plan::JOIN)
+            .map(|f| f.id);
+        if let Some(before) = before {
+            for property in [
+                "Style",
+                "Height",
+                "Slope",
+                "Material",
+                "MaterialVariant",
+                "Color",
+            ] {
+                if let Some(value) = self
+                    .world
+                    .get(before)
+                    .and_then(|i| i.property(property))
+                    .cloned()
+                {
+                    properties.push((property, value));
+                }
+            }
+        }
+        let fence = self.new_plan_item(ClassName::PlanFence, &name, properties);
+        self.place_in_plan(plan, vec![fence], format!("Add {name}"));
+        self.select_from_viewport(Some(fence));
+    }
+
     /// A ramp from `start` up to `end` on `plan`, as one step: carrying
     /// on from a ramp ending at `start` (shaped as that one is), else on
     /// the ground there; climbing what fits, but stopping level with the
@@ -460,9 +502,12 @@ impl EditorApp {
                     "LandingLength",
                     "Railing",
                     "RailingHeight",
+                    "RailingStyle",
                     "Material",
                     "MaterialVariant",
                     "Color",
+                    // Stair styles and undersides.
+                    "Underside",
                 ] {
                     if let Some(value) = self
                         .world
@@ -514,6 +559,17 @@ impl EditorApp {
         &self,
         action: &PlanAction,
     ) -> Option<(InstanceId, Vec<NewPiece>)> {
+        self.new_plan_pieces_styled(action, Vec::new())
+    }
+
+    /// [`Self::new_plan_pieces`], new stairs taking `stair_style` (their
+    /// style's settings, which may write material files: the click gets
+    /// them, a ghost doesn't).
+    fn new_plan_pieces_styled(
+        &self,
+        action: &PlanAction,
+        stair_style: Vec<(&'static str, Value)>,
+    ) -> Option<(InstanceId, Vec<NewPiece>)> {
         let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
         let one = |plan, class, base: &str, properties| {
             Some((
@@ -541,7 +597,7 @@ impl EditorApp {
                 plan,
                 ClassName::PlanStair,
                 "Stairs",
-                self.stair_properties(plan, start, end),
+                self.stair_properties(plan, start, end, stair_style),
             ),
             PlanAction::AddColumn { plan, at } => {
                 let mut properties = vec![("Point", point(at))];
@@ -609,7 +665,12 @@ impl EditorApp {
     /// one undo step, and selects the first; nothing where its ghost is
     /// red ([`Self::plan_verdict`]).
     pub(super) fn add_plan_pieces(&mut self, action: &PlanAction) {
-        let Some((plan, pieces)) = self.new_plan_pieces(action) else {
+        let stair_style = match action {
+            // Stair styles and undersides: the style picked.
+            PlanAction::AddStair { .. } => self.stair_style_settings(self.viewport.plan.stair_style),
+            _ => Vec::new(),
+        };
+        let Some((plan, pieces)) = self.new_plan_pieces_styled(action, stair_style) else {
             return;
         };
         if let Some(reason) = self.plan_verdict(plan, &pieces).reason() {
@@ -794,6 +855,7 @@ impl EditorApp {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
+        style: Vec<(&'static str, Value)>,
     ) -> Vec<(&'static str, Value)> {
         let input = &self.viewport.plan;
         let enum_value = |enum_name: &str, item: &str| {
@@ -836,6 +898,10 @@ impl EditorApp {
             ),
         ];
         stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
+        // Stair styles and undersides: the style picked, and what's under.
+        let underside = input.stair_underside;
+        stair_properties.extend(style);
+        stair_properties.push(("Underside", enum_value("PlanUnderside", underside.name())));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
@@ -1304,6 +1370,13 @@ impl EditorApp {
         if edits.is_empty() {
             return;
         }
+        // The architectural materials it's drawn with, written into the
+        // project first so the new parts find them.
+        for file in style.material_files() {
+            if let Some(entry) = architectural_materials::of_file(&file) {
+                self.install_architectural_material(entry);
+            }
+        }
         let name = self
             .world
             .get(root)
@@ -1480,7 +1553,7 @@ enum ArchitectureButton {
 }
 
 impl ArchitectureButton {
-    const ALL: [ArchitectureButton; 12] = [
+    const ALL: [ArchitectureButton; 13] = [
         ArchitectureButton::Tool(PlanTool::Wall),
         ArchitectureButton::Tool(PlanTool::Room),
         ArchitectureButton::Tool(PlanTool::Door),
@@ -1489,6 +1562,7 @@ impl ArchitectureButton {
         ArchitectureButton::Roof,
         ArchitectureButton::Tool(PlanTool::Ramp),
         ArchitectureButton::Tool(PlanTool::Railing),
+        ArchitectureButton::Tool(PlanTool::Fence),
         ArchitectureButton::Tool(PlanTool::Column),
         ArchitectureButton::Tool(PlanTool::Beam),
         ArchitectureButton::Tool(PlanTool::Porch),

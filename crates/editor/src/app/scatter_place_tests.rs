@@ -43,6 +43,7 @@ fn click(at: Vec3) -> TerrainPointer {
         pressed: true,
         down: true,
         released: false,
+        picked: false,
         modifiers: egui::Modifiers::NONE,
         seconds: 1.0 / 60.0,
     }
