@@ -1773,6 +1773,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             world, id, &path, props, &line, closed, &cuts,
         ));
     }
+    crate::road_poles::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
     results.extend(
         trees
             .iter()

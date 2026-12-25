@@ -128,7 +128,9 @@ impl EditorApp {
                 return;
             }
         };
-        if let Some(sketch) = pulled.cut {
+        // A solid being made from the sketch cuts the parts it reaches
+        // once it's kept (`app/shaping.rs`), so its depth can change first.
+        if let Some(sketch) = pulled.cut.filter(|&sketch| !self.shaping(sketch)) {
             let tools = sketches::tools_of(&self.world, sketch);
             let folder = self.project.as_ref().map(|project| project.folder.clone());
             if let Some(folder) = folder {

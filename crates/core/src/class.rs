@@ -423,6 +423,14 @@ pub enum ClassName {
     /// button bound to its input map `Action`, and holding that for
     /// `HoldDuration` seconds fires `Triggered`.
     ProximityPrompt,
+    /// How InteractPrompts look on screen: a template a game maker adjusts
+    /// in the Properties panel instead of writing CSS. The first one in the
+    /// game styles every prompt that doesn't name its own (`PromptStyle`
+    /// on the prompt), floor plan doors' and windows' prompts included:
+    /// its `Size`, where it shows (`Placement`, `Offset`), whether it has a
+    /// background and the object's name, and its colours. A project's CSS
+    /// still wins over it.
+    PromptStyle,
     /// Makes the part it's parented to clickable (Phase 44): `MouseClick`
     /// and `RightMouseClick` fire when the mouse clicks it from within
     /// `MaxActivationDistance`, and the cursor turns to `CursorIcon` over it.
@@ -867,6 +875,7 @@ impl ClassName {
         ClassName::Fracture,
         ClassName::Health,
         ClassName::ProximityPrompt,
+        ClassName::PromptStyle,
         ClassName::ClickDetector,
         ClassName::Mechanism,
         ClassName::Tool,
@@ -1069,6 +1078,7 @@ impl ClassName {
             ClassName::Fracture => "Fracture",
             ClassName::Health => "Health",
             ClassName::ProximityPrompt => "InteractPrompt",
+            ClassName::PromptStyle => "PromptStyle",
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
             ClassName::Tool => "Tool",
@@ -3976,6 +3986,19 @@ impl ClassName {
                 ("UtilityPoles", enum_item("TerrainPathUtilityPoles", "None")),
                 ("UtilityPoleSides", enum_item("TerrainPathSides", "Right")),
                 ("UtilityPoleSpacing", Value::Number(115.0)),
+                // On, its utility poles stand as StreetFixtures inside it,
+                // each one to select, move or delete, instead of being
+                // drawn as part of it (`procedural::road_poles`). Off in a
+                // road saved before there were separate poles, so it looks
+                // as it did; the Roads panel turns it on.
+                ("UtilityPolesSeparate", Value::Bool(false)),
+                // Separate poles on one side stand on the side picked the
+                // same way whichever way it was drawn; on, on the other.
+                ("UtilityPolesOtherSide", Value::Bool(false)),
+                // The spots it has stood a separate pole on, so a pole
+                // deleted from it stays gone (kept for the road, not set
+                // by hand).
+                ("PlacedPoles", Value::String(String::new())),
                 // What stands along its edges (road_props): a Barrier
                 // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
@@ -4094,6 +4117,13 @@ impl ClassName {
                 // strings nothing.
                 ("LinesTo", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
+                // Off, the road it stands in strings no lines to or from
+                // it: left out of the road's run of poles.
+                ("JoinsRun", Value::Bool(true)),
+                // Where the road it stands in stood it, when it did (kept
+                // for the road, not set by hand): moved or changed since,
+                // it stays where it is when the road changes.
+                ("RoadSpot", Value::String(String::new())),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
@@ -4219,10 +4249,11 @@ impl ClassName {
                 // How a door opens: swinging on hinges, sliding along its
                 // wall or rolling up into its head.
                 ("Operation", enum_item("PlanDoorOperation", "Hinged")),
-                // Whether a door is open: in Play it swings, slides or
-                // rolls there, on every device.
+                // Whether a door (or a window that opens) is open: in Play
+                // it swings, slides or rolls there, on every device.
                 ("IsOpen", Value::Bool(false)),
-                // Degrees a hinged door's leaves swing to when IsOpen.
+                // Degrees a hinged door's leaves swing to when IsOpen; a
+                // casement window's sashes up to 90, an awning's up to 45.
                 ("SwingAngle", Value::Number(90.0)),
                 // A locked door's prompt says so and won't open it; scripts
                 // can still set IsOpen. (`Locked` is the editor's lock.)
@@ -4230,7 +4261,8 @@ impl ClassName {
                 // A player holding an item or Tool of this name unlocks a
                 // locked door with its prompt. "" for none.
                 ("KeyItem", Value::String(String::new())),
-                // Players open and close a door with a prompt in Play.
+                // Players open and close a door, or a window that opens,
+                // with a prompt in Play.
                 ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
                 // which side a window's ledge is on.
@@ -4329,6 +4361,9 @@ impl ClassName {
                 // its handrail is above the steps' front edges.
                 ("Railing", enum_item("PlanStairRailing", "None")),
                 ("RailingHeight", Value::Number(3.0)),
+                // How its railings are built: Porch, Turned, Modern,
+                // Metal, Cable, Glass or Pipe.
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 // Filled in down to the floor; off, open treads on a
                 // stringer each side, and landings on posts.
                 ("Solid", Value::Bool(true)),
@@ -4366,8 +4401,12 @@ impl ClassName {
                 ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
-                // The most units between balusters.
-                ("Spacing", Value::Number(0.5)),
+                // The most units between balusters' middles: 0.39 leaves
+                // gaps under 100 mm, as building codes ask of a guard.
+                ("Spacing", Value::Number(0.39)),
+                // How it's built: Porch, Turned, Modern, Metal, Cable,
+                // Glass or Pipe.
+                ("Style", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -4392,6 +4431,7 @@ impl ClassName {
                 // Which sides have a railing, seen going up, and how high.
                 ("Railing", enum_item("PlanStairRailing", "Both")),
                 ("RailingHeight", Value::Number(2.6)),
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
                 ("Material", Value::Material(Material::Concrete)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -4478,6 +4518,22 @@ impl ClassName {
                 // Degrees its roof falls; flatter where that would bring
                 // its beam lower than 6.5 over the deck.
                 ("RoofPitch", Value::Number(14.0)),
+                // Simple porches:
+                // Its floor at the rooms' floor (a deck or porch, on a
+                // skirt or piers, with steps down); off, on the ground (a
+                // patio of pavers or concrete).
+                ("Raised", Value::Bool(true)),
+                // Posts along its front carrying a beam; off, none (an open
+                // patio or deck, or a roof held out from the wall).
+                ("Posts", Value::Bool(true)),
+                // A railing round a raised floor's open sides.
+                ("Railings", Value::Bool(false)),
+                // Its roof's shape when Roof is on.
+                ("RoofShape", enum_item("PlanPorchRoof", "Shed")),
+                // Its roof covered like the house's main roof; off, in
+                // RoofCovering.
+                ("MatchHouseRoof", Value::Bool(true)),
+                ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
             ],
             ClassName::PlanUnderlay => vec![
                 // The drawing, a project file such as
@@ -4571,6 +4627,11 @@ impl ClassName {
                     "GutterLayout",
                     enum_item("PlanRoofGutterLayout", "Automatic"),
                 ),
+                // Drawn roofs: the outline it covers, drawn by hand (plan
+                // points `x z`, split by commas, along the walls' middles
+                // where it stands on walls; its eaves reach past it by the
+                // Overhang). "" covers the walls' outline, or its rooms'.
+                ("Outline", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -4661,6 +4722,7 @@ impl ClassName {
                 ("ShellOpen", enum_item("ShellOpen", "Top")),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::SketchHole => vec![
@@ -4700,6 +4762,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::Revolve => vec![
@@ -4719,6 +4782,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::RoadSign => vec![
@@ -5232,6 +5296,39 @@ impl ClassName {
                 // A `.dialogue.json` file it starts when triggered, with no
                 // script (Phase 77). Empty: none.
                 ("Dialogue", Value::String(String::new())),
+                // The PromptStyle it's drawn with. None: the game's first.
+                ("PromptStyle", Value::Instance(None)),
+            ],
+            ClassName::PromptStyle => vec![
+                // How big the whole prompt is: 1 is the standard size.
+                ("Size", Value::Number(1.0)),
+                // Where it shows: over its part (OnObject), just under the
+                // middle of the screen (BelowCenter), or near the bottom
+                // (Bottom).
+                ("Placement", enum_item("PromptPlacement", "OnObject")),
+                // Pixels it's moved from there, right and down.
+                ("Offset", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A rounded box behind its key and text.
+                ("ShowBackground", Value::Bool(true)),
+                (
+                    "BackgroundColor",
+                    Value::Color3(Color3::new(0.06, 0.06, 0.07)),
+                ),
+                ("BackgroundTransparency", Value::Number(0.1)),
+                // Pixels round its box's corners, at Size 1.
+                ("CornerRadius", Value::Number(8.0)),
+                // Its ObjectText after its ActionText ("Open · Door"), or
+                // the ActionText alone.
+                ("ShowObjectText", Value::Bool(true)),
+                ("TextColor", Value::Color3(Color3::new(0.925, 0.925, 0.937))),
+                // The round key cap, its letter, and the ring that fills
+                // as the key is held.
+                ("KeyColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                (
+                    "KeyTextColor",
+                    Value::Color3(Color3::new(0.067, 0.067, 0.078)),
+                ),
+                ("RingColor", Value::Color3(Color3::new(0.54, 0.635, 1.0))),
             ],
             ClassName::ClickDetector => vec![
                 // Units from the player character (or the camera, with no
@@ -5810,6 +5907,7 @@ impl ClassName {
             | ClassName::LowPassSoundEffect
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
+            | ClassName::PromptStyle
             | ClassName::GearConstraint
             | ClassName::Rope
             | ClassName::Cloth
@@ -6422,6 +6520,16 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
         ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+    ]
+}
+
+/// Which of its sketch's closed shapes a sketch feature (Extrude, Sweep,
+/// Revolve) is made from.
+fn shapes_property() -> Vec<(&'static str, Value)> {
+    vec![
+        // The names of the sketch's shapes it uses, one per line; shapes
+        // inside one of them go with it (holes). "" uses every shape.
+        ("Shapes", Value::String(String::new())),
     ]
 }
 
