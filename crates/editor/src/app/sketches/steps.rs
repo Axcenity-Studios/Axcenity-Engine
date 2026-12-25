@@ -12,6 +12,7 @@
 //! is still a click away. The step follows the selection: a sketch, shape,
 //! point or hole is Draw; a feature or the solid it made is that feature.
 
+use crate::app::ribbon_pictures::{SketchPicture, draw_sketch};
 use axcenity_core::{ClassName, InstanceId, World};
 use eframe::egui;
 
@@ -138,6 +139,24 @@ pub(super) fn title(step: Step, name: &str, cut: bool) -> String {
     }
 }
 
+/// The Sketch menu's name in the shared header: its picture and the
+/// step's title.
+pub(super) fn heading(ui: &mut egui::Ui, title: &str) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        draw_sketch(
+            &ui.painter_at(rect.expand(1.0)),
+            rect,
+            SketchPicture::NewSketch,
+        );
+    }
+    ui.label(
+        egui::RichText::new(title)
+            .strong()
+            .color(crate::theme::palette(ui.ctx()).text_strong),
+    );
+}
+
 /// The step strip and the step's sentence, under the menu's name.
 pub(super) fn header(
     ui: &mut egui::Ui,
@@ -183,25 +202,28 @@ pub(super) fn body(
                 panel::shapes(ui, rows, feature, ask);
             }
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button(theme::with_icon(icons::CHECK, "Done"))
-                    .tip("Keep it and leave the sketch (Enter keeps it and stays).")
-                    .clicked()
+                if crate::ribbon::picture_button(ui, "Done", |p, r| {
+                    draw_sketch(p, r, SketchPicture::Finish)
+                })
+                .tip("Keep it and leave the sketch (Enter keeps it and stays).")
+                .clicked()
                 {
                     ask.done = true;
                 }
                 if input.shaping
-                    && ui
-                        .button(theme::with_icon(icons::X, "Cancel"))
-                        .tip("Take it back, as if it was never made (Esc).")
-                        .clicked()
+                    && crate::ribbon::picture_button(ui, "Cancel", |p, r| {
+                        draw_sketch(p, r, SketchPicture::Cancel)
+                    })
+                    .tip("Take it back, as if it was never made (Esc).")
+                    .clicked()
                 {
                     ask.cancel = true;
                 }
-                if ui
-                    .button(theme::with_icon(icons::PENCIL_SIMPLE, "Edit Sketch"))
-                    .tip("Back to drawing: edit the sketch's shapes.")
-                    .clicked()
+                if crate::ribbon::picture_button(ui, "Edit Sketch", |p, r| {
+                    draw_sketch(p, r, SketchPicture::EditSketch)
+                })
+                .tip("Back to drawing: edit the sketch's shapes.")
+                .clicked()
                 {
                     ask.edit_sketch = true;
                 }
@@ -209,7 +231,12 @@ pub(super) fn body(
         }
     }
     ui.separator();
-    let arrow = if input.more { "▴" } else { "▾" };
+    // The editor's own caret: the font has no ▾.
+    let arrow = if input.more {
+        icons::CARET_UP
+    } else {
+        icons::CARET_DOWN
+    };
     if ui
         .selectable_label(input.more, format!("More options {arrow}"))
         .tip("Every other setting of this sketch. Stays open until you close it.")

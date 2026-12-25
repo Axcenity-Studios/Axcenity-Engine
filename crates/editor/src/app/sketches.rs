@@ -929,7 +929,7 @@ impl EditorApp {
             .map(|id| axcenity_core::spline::generator_of(&self.world, id).unwrap_or(id))
             .and_then(|id| self.world.get(id))
             .is_some_and(|f| f.class() == ClassName::Extrude && sketches::is_cut(f));
-        super::tool_panel::heading(ui, icons::PENCIL_RULER, &steps::title(step, &name, cut));
+        steps::heading(ui, &steps::title(step, &name, cut));
     }
 
     /// The Sketch menu's rows (its step strip and sentence, then the
