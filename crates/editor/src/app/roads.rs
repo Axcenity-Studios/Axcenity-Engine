@@ -476,7 +476,7 @@ impl EditorApp {
     /// surface `surface` (asphalt, cobblestones), written there the first
     /// time. `None` without a project (the road is then drawn in the
     /// built-in look: dark concrete, grey stone) or for another surface.
-    fn surface_variant(&mut self, surface: Surface) -> Option<String> {
+    pub(super) fn surface_variant(&mut self, surface: Surface) -> Option<String> {
         let (maps, path, material) = photographed(surface)?;
         let folder = self.project.as_ref()?.folder.clone();
         match write_photographed(&folder, maps, path, &material) {
@@ -497,7 +497,7 @@ impl EditorApp {
     /// Sets the TerrainPath `path` up as `preset` in `world` (no undo step):
     /// its settings, the asphalt material, and the ground layers it paints
     /// added to each terrain that hasn't got them.
-    fn set_up_path(&mut self, path: InstanceId, preset: PathPreset) {
+    pub(super) fn set_up_path(&mut self, path: InstanceId, preset: PathPreset) {
         for (name, value) in preset.properties() {
             let _ = self.world.set_property(path, name, value);
         }
@@ -513,7 +513,7 @@ impl EditorApp {
     /// show only where a path's Apply paints them: the built-in Gravel and
     /// Dirt grow by themselves across the whole terrain (in patches, on
     /// slopes), so a road added them all over it until 2026-12-24.
-    fn add_path_layers(&mut self, preset: PathPreset) {
+    pub(super) fn add_path_layers(&mut self, preset: PathPreset) {
         let folder = self.project.as_ref().map(|project| project.folder.clone());
         for wanted in preset.layers() {
             let layer_preset = match *wanted {
@@ -582,7 +582,8 @@ impl EditorApp {
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
-        if self.road_options.kind != preset {
+        // Another kind than one of the user's own (`app/road_kinds.rs`).
+        if self.road_kind.take().is_some() || self.road_options.kind != preset {
             self.road_options = super::road_panel::RoadOptions::of(preset);
         }
         if !self.layout.is_open(Pane::Roads) {
@@ -826,6 +827,7 @@ impl EditorApp {
             for (name, value) in self.road_options.properties() {
                 let _ = self.world.set_property(path, name, value);
             }
+            self.finish_road_options(path, preset);
         }
         // What holds it up off the ground: its bridges' or tunnels' kind.
         if lift.is_some() {

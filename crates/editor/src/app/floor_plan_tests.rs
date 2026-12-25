@@ -1048,6 +1048,26 @@ fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under
         .fold(f32::MAX, f32::min);
     assert!(near(lowest, floor - 2.5), "{lowest}");
 
+    // Drawn on round a turn, a ramp carries on from the first's top as
+    // wide as it, and climbs only what's left to the floor.
+    app.world
+        .set_property(ramp, "Width", Value::Number(5.0))
+        .unwrap();
+    app.plan_action(PlanAction::AddRamp {
+        plan,
+        start: Vec2::new(25.0, 35.0),
+        end: Vec2::new(55.0, 35.0),
+    });
+    let on = children_of(&app, plan, ClassName::PlanRamp)[1];
+    assert!(near(number(&app, on, "Width"), 5.0));
+    let drawn = Plan::of(&app.world, plan).unwrap();
+    let pieces = axcenity_procedural::floor_plan::ramp_pieces(&drawn.ramps);
+    assert_eq!(pieces[1].before, Some(0));
+    assert!(near(pieces[1].top(), 0.0), "{:?}", pieces[1]);
+    // Backspace's step takes it away again.
+    app.plan_action(PlanAction::RemoveRamp(on));
+    assert_eq!(children_of(&app, plan, ClassName::PlanRamp).len(), 1);
+
     // Inside the walls a new column stands on the floor.
     app.plan_action(PlanAction::AddColumn {
         plan,
@@ -1064,6 +1084,8 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     square(&mut app, plan);
     app.add_plan_roof(plan);
     app.history.seal();
+    // The formal porch (the tool draws a patio first).
+    app.viewport.plan.porch_kind = 3;
     app.plan_action(PlanAction::AddPorch {
         plan,
         start: Vec2::new(4.0, 0.0),

@@ -316,26 +316,119 @@ pub fn picture_switch(
     .inner
 }
 
-/// A button with a small picture before it, sized like
-/// [`picture_switch`]'s, for a button among the switches.
+/// A button with a small picture inside it before its name, the picture
+/// sized like [`picture_switch`]'s, for a button among the switches and in
+/// the tool panels. The picture is part of the button: it lights up and
+/// takes the click with the name.
 pub fn picture_button(
     ui: &mut egui::Ui,
     label: &str,
     draw: impl FnOnce(&egui::Painter, egui::Rect),
 ) -> egui::Response {
-    let size = match theme::density(ui.ctx()) {
-        Density::Comfortable => egui::vec2(18.0, 16.0),
-        Density::Compact => egui::vec2(18.0, 16.0),
-    };
+    picture_control(ui, None, label, draw)
+}
+
+/// A choice in a tool panel's row: a picture of what it does and its name
+/// in one selectable label, lit as one piece when `selected`.
+pub fn picture_choice(
+    ui: &mut egui::Ui,
+    selected: bool,
+    label: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect),
+) -> egui::Response {
+    picture_control(ui, Some(selected), label, draw)
+}
+
+/// [`picture_button`] (`selected` `None`: always framed, as a button) or
+/// [`picture_choice`] (framed only when picked or under the mouse, as a
+/// selectable label).
+fn picture_control(
+    ui: &mut egui::Ui,
+    selected: Option<bool>,
+    label: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect),
+) -> egui::Response {
+    let picture = egui::vec2(18.0, 16.0);
+    let gap = 3.0;
+    let padding = ui.spacing().button_padding;
+    let galley = egui::WidgetText::from(label).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Button,
+    );
+    let size = egui::vec2(
+        padding.x * 2.0 + picture.x + gap + galley.size().x,
+        (padding.y * 2.0 + galley.size().y.max(picture.y)).max(ui.spacing().interact_size.y),
+    );
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let enabled = ui.is_enabled();
+    response.widget_info(|| match selected {
+        Some(on) => {
+            egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, on, label)
+        }
+        None => egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label),
+    });
+    if response.clicked() {
+        response.mark_changed();
+    }
+    if ui.is_rect_visible(rect) {
+        let (visuals, framed, fill) = match selected {
+            Some(on) => {
+                let visuals = ui.style().interact_selectable(&response, on);
+                let framed = on
+                    || response.hovered()
+                    || response.has_focus()
+                    || response.is_pointer_button_down_on();
+                (visuals, framed, visuals.bg_fill)
+            }
+            None => {
+                let visuals = *ui.style().interact(&response);
+                (visuals, true, visuals.weak_bg_fill)
+            }
+        };
+        let painter = ui.painter();
+        if framed {
+            painter.rect(
+                rect.expand(visuals.expansion),
+                visuals.corner_radius,
+                fill,
+                visuals.bg_stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        let at = egui::Rect::from_min_size(
+            egui::pos2(rect.min.x + padding.x, rect.center().y - picture.y / 2.0),
+            picture,
+        );
+        draw(&ui.painter_at(at.expand(1.0)), at);
+        let text = egui::pos2(at.max.x + gap, rect.center().y - galley.size().y / 2.0);
+        painter.galley(text, galley, visuals.text_color());
+    }
+    response
+}
+
+/// A tool panel's heading: the tool's ribbon picture, then its name in
+/// the heading type, then `note` faintly beside it.
+pub fn picture_heading(
+    ui: &mut egui::Ui,
+    title: &str,
+    note: &str,
+    draw: impl FnOnce(&egui::Painter, egui::Rect),
+) {
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
-        let (rect, picture) = ui.allocate_exact_size(size, egui::Sense::click());
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::hover());
         if ui.is_rect_visible(rect) {
             draw(&ui.painter_at(rect.expand(1.0)), rect);
         }
-        picture | ui.button(label)
-    })
-    .inner
+        ui.label(
+            egui::RichText::new(title)
+                .family(theme::heading_family())
+                .color(theme::palette(ui.ctx()).text_strong),
+        );
+        ui.weak(note);
+    });
 }
 
 /// A small button with a coloured icon and its name beside it, for the
