@@ -63,7 +63,8 @@ mod wall_sides;
 pub use brackets::Brackets;
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
-    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
+    drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
 };
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
@@ -769,6 +770,10 @@ impl Plan {
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                     // Drawn roofs:
                     outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
+                    // Roof handles:
+                    gable_points: drawn_roofs::gable_points(
+                        &path(item, "GableEnds").unwrap_or_default(),
+                    ),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
