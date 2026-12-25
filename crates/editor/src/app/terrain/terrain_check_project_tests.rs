@@ -13,12 +13,15 @@ use super::*;
 
 /// The ground before any tool, relative to the terrain's middle: a valley
 /// falling to +Z round x = -60 into a lake, rolling ground, and a hill
-/// round (170, -60) for the pad and the ramp.
+/// round (170, -60) for the pad and the ramp, and a steep ridge round
+/// (195, 165) for the tunnel mouth.
 fn valley(x: f32, z: f32) -> f32 {
     let lake = 9.0 * (-((z - 205.0) / 50.0).powi(2) - ((x + 60.0) / 120.0).powi(2)).exp();
     let hill = 16.0 * (-((x - 170.0).powi(2) + (z + 30.0).powi(2)) / 75.0f32.powi(2)).exp();
+    let ridge = 30.0 * (-((x - 195.0) / 32.0).powi(2) - ((z - 165.0) / 60.0).powi(2)).exp();
     22.0 - 0.07 * z + (0.0016 * (x + 60.0).powi(2)).min(24.0) - lake
         + hill
+        + ridge
         + 1.2 * (x / 13.0 + z / 29.0).sin()
         + 0.8 * (z / 17.0 - x / 37.0).cos()
 }
@@ -64,6 +67,11 @@ fn make_terrain_check_project() {
         .unwrap();
     app.world
         .set_property(sand, "RuleNoise", Value::Number(0.7))
+        .unwrap();
+    // Up to 5 units over the lake (the flood, 4 over the bottom), not the
+    // preset's 17, so grass comes down to the lake's shore.
+    app.world
+        .set_property(sand, "MaxHeight", Value::Number(9.0))
         .unwrap();
     // Mud and gravel in patches over the low ground, so the lake's floor
     // is sand, mud and gravel by turns.
@@ -163,15 +171,15 @@ fn make_terrain_check_project() {
     app.terrain.grade.width = 10.0;
     click(&mut app, 110.0, 70.0);
     click(&mut app, 200.0, 20.0);
-    // A tunnel mouth clicked at the foot of the hill's east side.
+    // A tunnel mouth clicked at the foot of the ridge's west side.
     app.terrain.pick(Some(TerrainTool::Mouth));
-    let mouth = at(&app, 240.0, -30.0);
+    let mouth = at(&app, 135.0, 165.0);
     app.terrain_pointer(pointer(mouth, false, false));
     eprintln!(
         "mouth: {:?}",
         app.mouth_view.shown(&app.terrain).map(|g| g.label.clone())
     );
-    click(&mut app, 240.0, -30.0);
+    click(&mut app, 135.0, 165.0);
     assert_eq!(app.history.undo_label(), Some("Cut Tunnel Mouth"));
     // A sea in the north-east corner made from a water box, not the
     // terrain's own water, lying against the land (PR 1719: it wets the
@@ -251,8 +259,8 @@ fn make_terrain_check_project() {
         ),
         view(
             "mouth",
-            (254.0, g(&app, 240.0, -30.0) + 6.0, -12.0),
-            (208.0, g(&app, 240.0, -30.0) + 3.0, -30.0),
+            (118.0, g(&app, 135.0, 165.0) + 6.0, 180.0),
+            (165.0, g(&app, 135.0, 165.0) + 4.0, 165.0),
         ),
         view(
             "sea",
@@ -261,8 +269,8 @@ fn make_terrain_check_project() {
         ),
         view(
             "mouth-high",
-            (250.0, g(&app, 240.0, -30.0) + 40.0, -80.0),
-            (208.0, g(&app, 240.0, -30.0), -30.0),
+            (110.0, g(&app, 135.0, 165.0) + 40.0, 215.0),
+            (162.0, g(&app, 135.0, 165.0) + 4.0, 165.0),
         ),
     ];
     std::fs::write(parent.join("views.txt"), views.join(";")).unwrap();
@@ -282,6 +290,8 @@ fn bay(x: f32, z: f32, height: f32) -> f32 {
     if sunk <= 0.0 {
         return height;
     }
-    let height = height.min(47.0);
+    // The plateau's top cut down to 47 over its outer fifth, so the bay's
+    // rim has no step.
+    let height = height + (height.min(47.0) - height) * (sunk * 5.0).min(1.0);
     height + (SEA_TOP - 9.0 - height) * sunk
 }
