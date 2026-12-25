@@ -6108,7 +6108,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRailing,
         "Spacing",
-        "The most units between balusters (0.5).",
+        "The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.",
     ),
     (ClassName::PlanRailing, "Material", "What it's made of."),
     (
