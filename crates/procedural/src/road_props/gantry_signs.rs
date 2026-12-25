@@ -43,9 +43,10 @@ const CLEAR_OF_WALK: f64 = 150.0;
 /// together into solid strokes.
 const FAR_GROW: f64 = 1.5;
 /// How far in front of the LEDs' panel a far copy's lights stand, mm:
-/// far away the depth buffer can't tell a millimetre or two apart, and
-/// the panel would show through them.
-const FAR_LIFT: f64 = 15.0;
+/// the depth buffer grows coarse with distance (about 70 mm apart at
+/// 200 m), and the panel would show through them; from where the far
+/// copies are drawn (past about 30 m) the gap is under a pixel.
+const FAR_LIFT: f64 = 200.0;
 /// Half the width of a far copy's arrow's shaft, mm (its LEDs' is 60).
 const FAR_SHAFT: f64 = 85.0;
 /// How far an LED stands proud of its panel, mm.
@@ -64,6 +65,13 @@ const BORDER: f64 = 260.0;
 const BOARD_DEEP: f64 = 620.0;
 const BOARD_OFF: f64 = 60.0;
 const BOARD_WIDE: [f64; 2] = [4500.0, 8800.0];
+/// How far a board's black face stands proud of its cabinet's front, mm:
+/// far enough that the depth buffer always tells them apart, far away
+/// too, so the grey cabinet never shows through in patches.
+const FACE_PROUD: f64 = 40.0;
+/// The same in a board's far copies, whose lights stand [`FAR_LIFT`] in
+/// front of the near face: halfway between, clear of both.
+const FAR_FACE_PROUD: f64 = 140.0;
 /// Lines a board shows.
 const LINES: usize = 3;
 
@@ -378,7 +386,7 @@ fn gantries_of(mounts: &[GantryMount]) -> Vec<Vec<&GantryMount>> {
 #[derive(Default)]
 struct Glow {
     heads: Body,
-    faces: Body,
+    faces: [Body; 2],
     green: [Body; 2],
     amber: [Body; 2],
 }
@@ -407,10 +415,11 @@ impl Glow {
             BLACK,
             true,
         );
+        let [faces, far_faces] = faces;
         own(
             "GantryBoardFaces",
-            faces.clone(),
-            vec![faces.clone(), faces],
+            faces,
+            vec![far_faces.clone(), far_faces],
             Material::Plastic,
             BLACK,
             false,
@@ -601,16 +610,19 @@ fn board(mounts: &[&GantryMount], message: &str, out: &mut Vec<Piece>, glow: &mu
         piece("GantryBoards", cabinet, Material::Plastic, CABINET, true),
     );
     let front = centre + facing * (BOARD_DEEP / 2.0 * MM);
-    add(
-        &mut glow.faces,
-        block(
-            front + facing * (2.0 * MM),
-            right,
-            DVec3::Y,
-            [wide / 2.0 - 110.0, tall / 2.0 - 110.0, 2.0],
-            0.0,
-        ),
-    );
+    // Far away, thicker: the depth buffer grows coarse with distance.
+    for (body, proud) in glow.faces.iter_mut().zip([FACE_PROUD, FAR_FACE_PROUD]) {
+        add(
+            body,
+            block(
+                front + facing * (proud / 2.0 * MM),
+                right,
+                DVec3::Y,
+                [wide / 2.0 - 110.0, tall / 2.0 - 110.0, proud / 2.0],
+                0.0,
+            ),
+        );
+    }
     // Its brackets: channels up the back, from under the bottom chord to
     // over the top one.
     let mut brackets = Body::default();
@@ -645,7 +657,7 @@ fn board(mounts: &[&GantryMount], message: &str, out: &mut Vec<Piece>, glow: &mu
     // `facing`).
     let reader_right = DVec3::Y.cross(facing).normalize_or_zero();
     let lines = board_lines(message, chars);
-    let face = front + facing * (4.5 * MM);
+    let face = front + facing * ((FACE_PROUD + 0.5) * MM);
     let shown = lines.len();
     for (l, text) in lines.iter().enumerate() {
         // The line's top row, from the matrix's middle.

@@ -556,7 +556,7 @@ On, each sign gantry has a lane control signal hung under its bottom chord over 
 TerrainPath.GantryMessageBoard: boolean
 ```
 
-On, each sign gantry carries an LED message board in front of its truss over each direction's lanes (a cantilever's over its right-hand lanes): a dark cabinet 4.5 to 8.8 m wide and 1.9 m tall, centred on the truss, its black face showing GantryMessage in amber 5 by 7 dot characters 350 mm tall. Off by default. Pieces GantryBoards, GantryBoardFaces, GantryBoardBrackets and GantryBoardLights.
+On, each sign gantry carries an LED message board in front of its truss over each direction's lanes (a cantilever's over its right-hand lanes): a grey cabinet 4.5 to 8.8 m wide and 1.9 m tall, centred on the truss, its black face (in a grey frame) showing GantryMessage in amber 5 by 7 dot characters 350 mm tall. Off by default. Pieces GantryBoards, GantryBoardFaces, GantryBoardBrackets and GantryBoardLights.
 
 #### GantryMessage
 
