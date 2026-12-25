@@ -260,3 +260,58 @@ fn the_walls_rows_are_tiles_match_and_plain_first_with_each_sides_own_finishes()
     assert!(at(&texts[outside..inside], "Match house") < at(&texts[outside..inside], "Plain wall"));
     assert!(at(&texts[inside..], "Match room") < at(&texts[inside..], "Plain wall"));
 }
+
+#[test]
+fn a_house_style_brings_its_materials_into_the_project_and_draws_with_them() {
+    let folder = super::tests::copy_of_example("part", "house-style-materials");
+    let mut app = EditorApp::new(Some(&folder));
+    let plan = two_rooms(&mut app);
+    app.history.seal();
+    let style = axcenity_procedural::floor_plan::STYLES
+        .iter()
+        .find(|s| s.name == "Modern Farmhouse")
+        .unwrap();
+    // Every file a style names is one of the architectural materials.
+    for style in axcenity_procedural::floor_plan::STYLES {
+        for file in style.material_files() {
+            assert!(
+                architectural_materials::is_library_file(&file),
+                "{}: {file}",
+                style.name
+            );
+        }
+    }
+    app.apply_plan_style(plan, style);
+    app.history.seal();
+    assert!(
+        app.history
+            .undo_label()
+            .is_some_and(|label| label.ends_with("Modern Farmhouse"))
+    );
+    for file in style.material_files() {
+        assert!(folder.join(&file).exists(), "{file} not written");
+    }
+    const METAL: &str = "assets/materials/architecture/Matte black metal.material.json";
+    const FLOOR: &str = "assets/materials/architecture/Light oak planks.material.json";
+    assert!(drawn_with(&app, plan, METAL) > 0, "trims");
+    assert!(drawn_with(&app, plan, FLOOR) > 0, "floors");
+    assert!(drawn_with(&app, plan, OAK) > 0, "door leaves");
+    assert_eq!(
+        app.world
+            .get(doors_of(&app, plan)[0])
+            .unwrap()
+            .property("LeafMaterialVariant"),
+        Some(&Value::String(OAK.to_owned()))
+    );
+    // Another style takes them off again, and one undo puts them back.
+    let cottage = axcenity_procedural::floor_plan::STYLES
+        .iter()
+        .find(|s| s.name == "Brick Cottage")
+        .unwrap();
+    app.apply_plan_style(plan, cottage);
+    app.history.seal();
+    assert_eq!(drawn_with(&app, plan, METAL), 0);
+    assert_eq!(drawn_with(&app, plan, OAK), 0);
+    app.undo();
+    assert!(drawn_with(&app, plan, METAL) > 0);
+}

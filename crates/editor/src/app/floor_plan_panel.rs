@@ -135,6 +135,7 @@ impl Step {
             Step::Structure => &[
                 PlanTool::Select,
                 PlanTool::Porch,
+                PlanTool::Fence,
                 PlanTool::Column,
                 PlanTool::Beam,
             ],
@@ -161,9 +162,10 @@ impl Step {
             | ClassName::PlanSkylight
             | ClassName::PlanGutter
             | ClassName::PlanDownspout => Some(Step::Roof),
-            ClassName::PlanPorch | ClassName::PlanColumn | ClassName::PlanBeam => {
-                Some(Step::Structure)
-            }
+            ClassName::PlanPorch
+            | ClassName::PlanFence
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam => Some(Step::Structure),
             ClassName::PlanWall | ClassName::PlanRoom => Some(Step::Walls),
             _ => None,
         }
@@ -624,6 +626,8 @@ impl EditorApp {
                             ui.checkbox(&mut input.stair_railings, "Railings")
                                 .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a stair's railing in Properties.");
                         });
+                        // Stair styles and undersides.
+                        super::stair_styles::new_stair_rows(ui, input);
                         let row = Row {
                             presets: &self.plan_presets,
                             world: &self.world,
@@ -659,7 +663,26 @@ impl EditorApp {
                                 Some(first),
                                 &mut asks.saved,
                             );
+                            // Stair styles and undersides.
+                            self.stair_look_rows(ui, plan);
                         });
+                    } else {
+                        // Stair styles and undersides: what's under ramps.
+                        let ramps: Vec<InstanceId> = self
+                            .selection
+                            .iter()
+                            .copied()
+                            .filter(|&id| {
+                                self.world
+                                    .get(id)
+                                    .is_some_and(|i| i.class() == ClassName::PlanRamp)
+                            })
+                            .collect();
+                        if !ramps.is_empty() {
+                            options(ui, &selection_title("Ramp", &ramps, &self.world), |ui| {
+                                self.stair_look_rows(ui, plan);
+                            });
+                        }
                     }
                 }
             }

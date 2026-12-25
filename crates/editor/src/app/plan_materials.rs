@@ -102,7 +102,7 @@ impl EditorApp {
 
 /// The architectural materials a Trim row offers first: painted white,
 /// two woods and black metal.
-const TRIM_BASICS: [&str; 4] = [
+pub(super) const TRIM_BASICS: [&str; 4] = [
     "painted_satin_wood",
     "stained_oak",
     "dark_walnut",
