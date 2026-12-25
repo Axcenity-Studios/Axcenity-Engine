@@ -198,6 +198,22 @@ FaceControls.LipSyncAnticipation: number
 
 Seconds before its time each viseme starts, since mouths move a little before the sound comes.
 
+#### LipSyncStyle
+
+```luau
+FaceControls.LipSyncStyle: string
+```
+
+How a lip sync's mouth shapes run together. `Natural`: the jaw, the lips and the tongue each follow the sounds that need them most, as a real mouth does (the lips round early for an "oo", and always close on an M, B or P). `Simple`: each shape cross-fades into the next over LipSyncSmoothing seconds.
+
+#### SpeechExpressiveness
+
+```luau
+FaceControls.SpeechExpressiveness: number
+```
+
+How much the brows and head mark the stressed words of a spoken line and its questions, from 0 (not at all) through 1 (normal) to 2 (strong). The marks come from the line's lip sync: a typed line's (Say) or one made from a recording.
+
 #### ProceduralEnabled
 
 ```luau
@@ -718,6 +734,14 @@ FaceControls:PlayLipSync(path: string, sound: Sound?, options: { Speed: number?,
 ```
 
 Plays the lip sync `path` (a `*.lipsync.json` file of timed visemes) on the face's Dialogue layer, through its VisemeMap. Given a Sound, it keeps time with it: it moves on only while the Sound plays (at its PlaybackSpeed) and fades out when the Sound has played and stopped, so call it just before `sound:Play()`. `options` may set `Speed` (1), `Weight` (0 to 1, how much it counts over the layers under it), `FadeTime` (seconds to fade in and out, 0.1) and `TimePosition` (where to start). A new line replaces the one playing.
+
+#### Say
+
+```luau
+FaceControls:Say(text: string, options: { Mood: string?, Rate: number?, Weight: number?, Sound: Sound? }?): number
+```
+
+Says `text` on the face: its mouth shapes, the words said with weight and the pauses at punctuation are worked out from the words (mark a word to stress with `*stars*` or CAPITALS), and the line plays on the Dialogue layer as `PlayLipSync` would. `options` may set `Mood` (an expression the face wears under the mouth while it speaks, such as "Happy" or "Angry"), `Rate` (speaking speed, 1), `Weight` (0 to 1) and `Sound`, a voice line to keep time with (call it just before `sound:Play()`). Silent without a Sound, for speech bubbles and placeholder lines. Returns the line's length in seconds.
 
 #### StopLipSync
 

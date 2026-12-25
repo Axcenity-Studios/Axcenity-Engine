@@ -70,6 +70,7 @@ pub mod selection;
 pub mod shelf;
 mod shell;
 pub mod sides;
+pub mod speech;
 mod stage;
 pub mod thumbnails;
 mod toolbar;
@@ -99,6 +100,8 @@ mod shelf_tests;
 mod shell_tests;
 #[cfg(test)]
 mod sides_tests;
+#[cfg(test)]
+mod speech_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -319,6 +322,8 @@ pub struct CharacterWorkspace {
     pub face_controls: BTreeMap<String, f32>,
     /// The face preview, while it is on (R9; editor state).
     pub face_view: Option<expressions::FaceView>,
+    /// The Expressions page's speech test (editor state).
+    pub speech: speech::Speech,
     /// What the preview's body does (Still, Idle, Walk, Run, a gesture):
     /// preview only, never in the description (brief §10, R9).
     pub motion: Motion,
@@ -481,6 +486,7 @@ impl CharacterWorkspace {
             expression: None,
             face_controls: BTreeMap::new(),
             face_view: None,
+            speech: speech::Speech::with_voices(crate::voices::default_layout()),
             motion: Motion::default(),
             life: life::Life::default(),
             living: life::Living::default(),
@@ -1242,6 +1248,7 @@ impl CharacterWorkspace {
             .min(0.1);
         self.last_frame = Some(now);
         self.refresh();
+        self.follow_voice();
         self.advance(seconds);
         seconds
     }

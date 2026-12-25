@@ -208,6 +208,26 @@ pub enum Intent {
         blink: bool,
         idle: bool,
     },
+    /// The Expressions page's speech test (`speech.rs`; editor state):
+    /// the face says the line typed, in the mood of the expression shown,
+    /// timed to the recording picked if there is one.
+    Speak(String),
+    /// Stops the line being said and its recording.
+    StopSpeaking,
+    /// How fast lines are said.
+    SpeechPace(super::speech::Pace),
+    /// Asks for a recording to time lines to (a file dialog).
+    PickRecording,
+    /// Times lines to this recording, or to none.
+    SetRecording(Option<PathBuf>),
+    /// Gives the character this voice (the voice add-on's), or none: kept
+    /// in its file.
+    SetVoice(Option<axcenity_avatar::Voice>),
+    /// Says the line again in another take of the character's voice.
+    NewTake(String),
+    /// Saves the voice's last line as a sound and its lip sync (a file
+    /// dialog).
+    SaveVoiceLine,
     /// Mirrors a side onto the other, or resets a side, for a feature's
     /// left and right pairs or one pair (one undo step).
     Sides {

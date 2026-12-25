@@ -10,7 +10,7 @@
 //! too narrow for that narrows the panel first, down to [`PANEL_FLOOR`],
 //! so the viewport keeps [`VIEW_MIN`] ([`panel_width`]).
 
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 use std::time::Instant;
 
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -354,6 +354,40 @@ impl CharacterWorkspace {
             Intent::PreviewFaceControl { name, value } => self.preview_face_control(&name, value),
             Intent::FacePreview(on) => self.face_preview(on),
             Intent::FacePreviewMotion { blink, idle } => self.face_preview_motion(blink, idle),
+            Intent::Speak(text) => self.speak_line(&text),
+            Intent::NewTake(text) => self.new_take(&text),
+            Intent::SetVoice(voice) => self.set_voice(voice),
+            Intent::SaveVoiceLine => {
+                let (folder, name) = self.voice_line_place();
+                let _ = std::fs::create_dir_all(&folder);
+                let picked = rfd::FileDialog::new()
+                    .set_title(tr("Save the voice line"))
+                    .set_directory(&folder)
+                    .set_file_name(name)
+                    .add_filter(tr("Sound"), &["wav"])
+                    .save_file();
+                if let Some(path) = picked {
+                    self.notice = Some(match self.save_voice_line(&path) {
+                        Ok(()) => tr_args(
+                            "Saved {file} and its lip sync.",
+                            &[("file", &path.with_extension("wav").display().to_string())],
+                        ),
+                        Err(problem) => problem,
+                    });
+                }
+            }
+            Intent::StopSpeaking => self.stop_speaking(),
+            Intent::SpeechPace(pace) => self.speech.pace = pace,
+            Intent::PickRecording => {
+                let picked = rfd::FileDialog::new()
+                    .set_title(tr("A recording of the line"))
+                    .add_filter(tr("Sound"), &["wav", "ogg", "mp3", "flac"])
+                    .pick_file();
+                if picked.is_some() {
+                    self.set_recording(picked);
+                }
+            }
+            Intent::SetRecording(path) => self.set_recording(path),
             Intent::Sides { tool, of } => self.use_sides(tool, &of),
             Intent::Randomize(scope) => self.randomize(scope),
             Intent::SetLock { ids, locked } => self.set_lock(&ids, locked),

@@ -498,6 +498,7 @@ impl CharacterWorkspace {
     /// Ends what the page shows: no expression, no control held, no face
     /// preview (leaving the page; a new character).
     pub(super) fn leave_expressions(&mut self) {
+        self.leave_speech();
         self.face_preview(false);
         self.preview_expression(None);
     }
@@ -525,7 +526,8 @@ impl CharacterWorkspace {
         let wanted = self.expression.is_some()
             || !self.face_controls.is_empty()
             || self.face_view.is_some()
-            || self.life() != super::life::Life::Still;
+            || self.life() != super::life::Life::Still
+            || self.speech.active;
         let existing = self.preview_face_controls();
         if !wanted {
             if let Some(face) = existing {

@@ -123,6 +123,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The cohesion pass (brief of 2026-11-12): audit of the editor's design system, documents and saving, scripting IRs, previews, physics, Collaborate security and game branding, phases CP1–CP9 | [research/cohesion-pass.md](research/cohesion-pass.md) |
 | The MCP server for AI clients (`axcenity-editor --mcp`, its tools, connecting Claude Code, Cursor or Codex) | [editor/mcp.md](editor/mcp.md) |
 | The Assistant panel: chatting with Claude, GPT, Gemini, Ollama, LM Studio or any OpenAI-compatible model in the editor, keys, tool sets, Allow cards | [editor/assistant.md](editor/assistant.md) |
+| Voices (optional): Settings ▸ Voices installing Qwen3 and ZONOS3 from Hugging Face, characters' voices, Speak a line out loud and saved voice lines | [editor/voices.md](editor/voices.md) |
 | Setting up an AI assistant with a project (user guide: `--mcp --check`, client configs, profiles, local models, troubleshooting) | [mcp/README.md](mcp/README.md) |
 | MCP measurements: definition tokens, result sizes, workflows, latency, S10k, small local models, the confusing-tool review | [mcp/benchmarks.md](mcp/benchmarks.md) |
 | In-game UI, the string table and languages | [ui.md](ui.md) |

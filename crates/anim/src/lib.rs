@@ -32,6 +32,8 @@
 //!   the Sequence Instance.
 //! - `ik_control` and `feet`: an IKControl and a character's FootPlacement
 //!   turning bones during the game, after the Animator and before drawing.
+//! - [`speech`] and [`pronounce`]: a spoken line (typed, recorded or
+//!   both) made into a lip sync with the moments the face reacts to.
 //! - [`ragdoll`]: building a Ragdoll's capsules and joints from a skeleton,
 //!   and the pose its bodies give the bones while physics moves them.
 //!
@@ -69,11 +71,13 @@ mod measure;
 pub mod motion_db;
 pub mod motion_match;
 pub mod motion_set;
+pub mod pronounce;
 mod property_clip;
 pub mod ragdoll;
 mod retarget;
 pub mod sequence;
 mod sockets;
+pub mod speech;
 mod threads;
 pub mod trajectory;
 pub mod twist;
@@ -114,7 +118,7 @@ pub use files::{
     StateMachineFile, TagFilter, TakeLink, Test, TransitionDef, blend_weights, with_returns,
 };
 pub use lip_sync::{
-    CompiledVisemes, LipTiming, default_viseme_map, find_viseme_map, lip_sync_from_audio,
+    CompiledVisemes, LipStyle, LipTiming, default_viseme_map, find_viseme_map, lip_sync_from_audio,
     lip_sync_from_phonemes, phoneme_viseme, viseme_weights,
 };
 pub use live_identity::{IDENTITY, identity_key, set_identity_key};
