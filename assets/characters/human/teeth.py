@@ -80,7 +80,7 @@ GUM = 1.5735
 #: `MIDDLE_FADE`): MakeHuman's are 0.9 mm longer than their neighbours, and
 #: lengthened alike they hung 1.5 mm below them, larger than Paul's even
 #: row; 1.41 leaves them 0.5 mm lower, a gentle smile arc.
-LONGER, MIDDLE_LONGER = 1.35, 1.3
+LONGER, MIDDLE_LONGER = 1.25, 1.2
 #: The canines and the teeth past them lengthened less (from how far out
 #: from the middle, over how far): at the front teeth's length the canines
 #: came to points like fangs with the mouth open (the coordinator beside
@@ -110,7 +110,7 @@ ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.45, 0.013, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.3, 0.011, 0.016
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
@@ -176,6 +176,13 @@ DIVISIONS = 1
 #: back teeth, darkened in their map for the shadow they sit in, kept a
 #: bright highlight and read as grey metal.
 TEETH_ROUGHNESS, TONGUE_ROUGHNESS = 0.5, 0.4
+#: The tongue's own place and shade: further down and back than the lower
+#: teeth (metres), so in an open smile it lies under the lower teeth instead
+#: of standing as a flat pink slab behind them (the blind comparisons,
+#: 2026-12-25), and its colour darker and less pink (a factor on its map:
+#: in the mouth's shadow a real tongue reads dark red, not pink).
+TONGUE_DOWN, TONGUE_BACK = 0.0025, 0.002
+TONGUE_SHADE = (0.72, 0.6, 0.6)
 
 
 def teeth_of(model, positions):
@@ -503,7 +510,8 @@ def main():
     tongue_primitive, tongue = part(model, "Tongue")
     tongue_material = model.json["materials"][tongue_primitive["material"]]
     tongue_material.setdefault("pbrMetallicRoughness", {})["roughnessFactor"] = TONGUE_ROUGHNESS
-    tongue_moved = tongue - np.array([0.0, LOWER, 0.0])
+    tongue_material["pbrMetallicRoughness"]["baseColorFactor"] = [*TONGUE_SHADE, 1.0]
+    tongue_moved = tongue - np.array([0.0, LOWER + TONGUE_DOWN, TONGUE_BACK])
     tongue_moved[:, 2] += FORWARD * np.exp(-(tongue[:, 0] / FORWARD_SPREAD) ** 2) * 0.5
     write_positions(model, tongue_primitive["attributes"]["POSITION"], tongue_moved)
     edge = moved[~lower, 1].min()

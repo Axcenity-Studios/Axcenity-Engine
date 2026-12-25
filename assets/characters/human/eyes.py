@@ -92,15 +92,18 @@ IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 #: under the brow takes the ambient light alone) the 0.4 iris was darker
 #: than its reflection of the grey backdrop, and the iris and pupil read
 #: as one grey-black disc (Paul, 2026-12-24: "iris and pupil visibility").
+#: 1.6 since 2026-12-25 (Paul: "it looks like he is staring me down"; in
+#: Character Studio the iris was sRGB 35 beside a pupil of 17).
 IRIS_HUE = np.array([0.57, 0.27, 0.16])
-IRIS_LIGHT = 0.9
+IRIS_LIGHT = 1.6
 IRIS_EDGE = (0.98, 1.3)
 #: The pupil drawn smaller: each iris texel at radius r takes the
 #: painting's at R (r / R) ** PUPIL_SQUEEZE (R the iris's radius), so
 #: MakeHuman's wide pupil is two thirds as wide and the iris round it
 #: stays whole. And the iris's rim darker toward its edge (a limbal ring),
 #: from `RIM_FROM` of its radius, by `RIM_DARK` at the edge.
-PUPIL_SQUEEZE = 0.72
+#: 1.3 since 2026-12-25: the pupil a third of the iris's width, as indoors.
+PUPIL_SQUEEZE = 1.3
 #: The iris drawn this share of its painted size (ours was 48.5 % of the
 #: eye's width beside Paul's 47 to 48, in a narrower opening).
 IRIS_SIZE = 0.95

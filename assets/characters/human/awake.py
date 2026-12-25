@@ -36,8 +36,10 @@ PARTS = "HumanParts.glb"
 MARK, VERSION = "axcenity_awake", 1
 #: The share of `Eye_Wide_*`'s move the rest face takes: at 1 it opens the
 #: lids 10 % of the eye's width (about 3 mm), so 0.45 is the 1.3 mm ours
-#: was short of Paul's neutral.
-OPEN = 0.45
+#: was short of Paul's neutral. 0.33 since 2026-12-25: measured from the
+#: eyeball's middle (the tracker's iris point drifts with the lids), 0.45
+#: left the iris's top uncovered, which read as a stare.
+OPEN = 0.33
 #: The meshes that move with the lids.
 MESHES = ("Body", "Lashes", "Brows")
 #: The shapes that close each eye, which take the opening off their move.

@@ -158,7 +158,7 @@ KEPT = [c for c in face.CONTROLS
 #: control -> [(move, amount)].
 SCULPTED = {
     "Eye_Squint_{Side}": [("lower_lid", 0.75)],
-    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 1.0)],
+    "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.55)],
     "Brow_Lower_{Side}": [("brows_together", 1.0), ("brow_down", 1.0)],
     "Brow_Raise_{Side}": [("brow_up", 1.0)],
     "Brow_Inward_{Side}": [("brow_inner_up", 1.0)],
@@ -195,7 +195,7 @@ LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: eyeball's middle and this wide. The second model's blind check of our
 #: smiles beside Paul's (2026-12-24): his lower lids are "raised and
 #: puffed", ours flat.
-LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.0012, 0.0152, 0.0022
+LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.0018, 0.0152, 0.0022
 #: How far the brow's inner end goes toward the nose as it lowers (in,
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0015, -0.0004, 0.0]), 0.011
@@ -233,7 +233,7 @@ CHEEK_AT = (0.004, -0.026)
 #: and none up they still read flat at sheet size (the coordinator: push
 #: up as well as out, so the cheek crowds the lower lid): 6 mm out, 3 up,
 #: and `Cheek_Raise_*` takes the lower lid all the squint's way up (0.8).
-APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.008, 0.003, (0.002, -0.024), 0.014
+APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.011, 0.004, (0.002, -0.024), 0.014
 #: The dimpler (AU14, `Dimple_*`): the corner drawn back, in and a little
 #: up (metres), over `DIMPLE_SPREAD`, and a small dent into the skin
 #: `DIMPLE_OUT` beside the corner, `DIMPLE_DEPTH` deep over `DIMPLE_WIDTH`.
@@ -258,7 +258,7 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.0055, 0.0065, -0.0045]), 0.014
 #: Version 5: 4.5 mm out (7): with the cheek's apple above it the 7 mm
 #: bulge left a brown, stain-like band beside the corners of Excited and
 #: Laughing (the coordinator, 2026-12-24) instead of a soft crease.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0055, 0.003, 0.008, 0.03
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.007, 0.003, 0.008, 0.03
 #: The fold's line: from beside the nose's wing (its share of the corner's
 #: distance from the middle, and its height over the corner) to below and
 #: outside the corner (metres). On Paul's Happy it runs from beside the
