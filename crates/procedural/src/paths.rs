@@ -125,6 +125,9 @@ pub struct PathSettings {
     pub tire_wear: f32,
     /// Units the middle sinks below the edges when Apply flattens it.
     pub dip: f32,
+    /// Percent its surface falls from the crown down to each edge, so rain
+    /// runs off ([`roads`](crate::roads) `Crown`). 2 by default.
+    pub camber: f32,
     /// A concrete barrier down its middle (`MedianBarrier`,
     /// [`road_props`](crate::road_props)): the centre line is then painted
     /// each side of it, and the lanes between it and the edges.
@@ -338,6 +341,7 @@ impl PathSettings {
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             tire_wear: number("TireWear", 0.5).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
+            camber: number("Camber", 2.0).clamp(0.0, 8.0),
             follow_ground: on("FollowGround"),
             median: on("MedianBarrier"),
             walls: [None; 2],
