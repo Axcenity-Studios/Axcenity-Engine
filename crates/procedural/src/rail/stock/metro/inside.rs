@@ -241,6 +241,7 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             seating.bench((a, b), s);
         }
     }
+    let mut stands = Vec::new();
     for &(a, b) in &doors {
         for s in [-1.0, 1.0] {
             // A glass screen each side of the doorway, from the wall to
@@ -252,23 +253,26 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
                         [
                             x - 0.012,
                             FLOOR + 0.35,
-                            (s * (WALL - 0.02)).min(s * (AISLE_EDGE + 0.1)),
+                            (s * (WALL - 0.02)).min(s * (AISLE_EDGE - 0.05)),
                         ],
                         [
                             x + 0.012,
                             FLOOR + 1.6,
-                            (s * (WALL - 0.02)).max(s * (AISLE_EDGE + 0.1)),
+                            (s * (WALL - 0.02)).max(s * (AISLE_EDGE - 0.05)),
                         ],
                         0.006,
                         false,
                     ),
                 );
-                let z = s * (AISLE_EDGE + 0.05);
+                // Up through the rail overhead, which it holds up, to the
+                // ceiling: one pole.
+                let z = s * (AISLE_EDGE - 0.05);
                 pole(
                     &mut poles,
                     DVec3::new(x, FLOOR, z),
-                    DVec3::new(x, RAIL_AT, z),
+                    DVec3::new(x, CEILING_MIDDLE, z),
                 );
+                stands.push(x);
             }
         }
         // A pole up the doorway's middle that splits into three under
@@ -323,13 +327,17 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             DVec3::new(x0 + 0.3, RAIL_AT, z),
             DVec3::new(x1 - 0.3, RAIL_AT, z),
         );
+        // Hangers between the poles that already hold it up, never
+        // just beside one (where the two would read as one pole broken).
         let mut x = x0 + 0.5;
         while x < x1 - 0.4 {
-            pole(
-                &mut poles,
-                DVec3::new(x, RAIL_AT, z),
-                DVec3::new(x, CEILING_MIDDLE, z),
-            );
+            if stands.iter().all(|&p| (p - x).abs() > 0.5) {
+                pole(
+                    &mut poles,
+                    DVec3::new(x, RAIL_AT, z),
+                    DVec3::new(x, CEILING_MIDDLE, z),
+                );
+            }
             x += 2.2;
         }
     }

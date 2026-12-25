@@ -5580,6 +5580,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Train,
+        "Stock",
+        "What its cars are (Enum.TrainStock): Regional (the default), a diesel unit with two doors a side, or Metro, a 22.6 m metro car with three wide doors a side that slide into its walls.",
+    ),
+    (
+        ClassName::Train,
         "Railway",
         "The TerrainPath it runs on. Nil (the default) takes the railway nearest its Position.",
     ),

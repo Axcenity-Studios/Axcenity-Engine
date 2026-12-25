@@ -10325,6 +10325,8 @@ declare extern type Train extends Instance with
 	StopTime: number
 	--- Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.
 	Direction: any
+	--- What its cars are (Enum.TrainStock): Regional (the default), a diesel unit with two doors a side, or Metro, a 22.6 m metro car with three wide doors a side that slide into its walls.
+	Stock: any
 	--- The TerrainPath it runs on. Nil (the default) takes the railway nearest its Position.
 	Railway: Instance?
 	--- How many cars, 1 to 8: a cab at each end, the cars between without. 2 by default.

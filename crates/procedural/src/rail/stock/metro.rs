@@ -49,6 +49,8 @@ const CANT_RAIL: f64 = 3.04;
 pub const DOORWAYS: [f64; 3] = [-7.25, 0.0, 7.25];
 pub const DOOR_HALF: f64 = 0.64;
 pub const DOOR_TOP: f64 = 2.95;
+/// How far past a doorway's side its leaves slide, into the wall.
+const POCKET: f64 = DOOR_HALF + 0.06;
 /// Where the cab's back wall stands, from the car's middle.
 const CAB_WALL: f64 = LENGTH / 2.0 - 1.65;
 /// Below this the cab's face stands upright; above it, it leans back
@@ -60,10 +62,14 @@ const CORNER: f64 = 0.17;
 const DOME: f64 = 0.3;
 /// How far the cab's face bows out at its middle, over its sides.
 const BULGE: f64 = 0.1;
+/// Above this (just under the windscreens) the face leans back further,
+/// `SCREEN_RAKE` degrees.
+const SCREENS: f64 = 1.92;
+const SCREEN_RAKE: f64 = 10.0;
 
 /// Our own colours: bare brushed aluminium with one teal line under the
 /// windows, the cab's face black inside an aluminium rim.
-const BODY: Color3 = Color3::new(0.71, 0.72, 0.73);
+const BODY: Color3 = Color3::new(0.74, 0.735, 0.72);
 const ROOF: Color3 = Color3::new(0.42, 0.43, 0.44);
 const LINE: Color3 = Color3::new(0.0, 0.5, 0.52);
 const MASK: Color3 = Color3::new(0.03, 0.035, 0.04);
@@ -124,12 +130,16 @@ fn section() -> Vec<DVec2> {
 /// the nose.
 fn face_at(y: f64, z: f64) -> f64 {
     let t = (z / HALF_WIDTH).clamp(-1.0, 1.0);
-    LENGTH / 2.0 - BULGE * t * t - RAKE.to_radians().tan() * (y - NOSE).max(0.0)
+    let low = RAKE.to_radians().tan() * (y.min(SCREENS) - NOSE).max(0.0);
+    let high = SCREEN_RAKE.to_radians().tan() * (y - SCREENS).max(0.0);
+    LENGTH / 2.0 - BULGE * t * t - low - high
 }
 
 /// The cab face's outward normal at height `y` and `z` across.
 fn face_normal(y: f64, z: f64) -> DVec3 {
-    let lean = if y > NOSE {
+    let lean = if y > SCREENS {
+        SCREEN_RAKE.to_radians().tan()
+    } else if y > NOSE {
         RAKE.to_radians().tan()
     } else {
         0.0
@@ -153,27 +163,31 @@ fn rounding(cab: bool, p: DVec2) -> f64 {
 /// smaller one in the cab's side.
 pub fn side_windows(cab: bool) -> Vec<(f64, f64)> {
     let (d, h) = (DOORWAYS[2], DOOR_HALF);
-    let mut windows = vec![
-        (-LENGTH / 2.0 + 0.45, -d - h - 0.3),
-        (-d + h + 0.3, -3.08),
-        (-2.88, -h - 0.3),
-        (h + 0.3, 2.88),
-        (3.08, d - h - 0.3),
-    ];
+    // Clear of the pockets the doors' leaves slide into beside each
+    // doorway, so they never show through a window.
+    let clear = h + POCKET;
+    let bay = |a: f64, b: f64| {
+        let middle = (a + b) / 2.0;
+        [(a, middle - 0.1), (middle + 0.1, b)]
+    };
+    let mut windows = vec![(-LENGTH / 2.0 + 0.45, -d - clear)];
+    windows.extend(bay(-d + clear, -clear));
+    windows.extend(bay(clear, d - clear));
     if cab {
-        windows.push((d + h + 0.3, CAB_WALL - 0.25));
+        windows.push((d + clear, CAB_WALL - 0.2));
         windows.push((CAB_WALL + 0.2, CAB_WALL + 0.95));
     } else {
-        windows.push((d + h + 0.3, LENGTH / 2.0 - 0.45));
+        windows.push((d + clear, LENGTH / 2.0 - 0.45));
     }
     windows
 }
 
 /// A metro car: its body, what it carries outside, its saloon, the
 /// equipment under it and its bogies, with its cab at its front (+X)
-/// when `cab`; its doors drawn shut when `shut` (a running train moves
-/// its own leaves instead, see [`door_leaf`]).
-pub fn metro_car(cab: bool, shut: bool) -> Fixture {
+/// when `cab`; drawn `whole`, as when it stands alone, with its doors
+/// shut and its cab's headlights lit (a running train moves its own
+/// leaves and swaps its own lamps instead: [`door_leaf`], [`cab_lamps`]).
+pub fn metro_car(cab: bool, whole: bool) -> Fixture {
     let section = section();
     let n = section.len();
     let half = LENGTH / 2.0;
@@ -246,7 +260,10 @@ pub fn metro_car(cab: bool, shut: bool) -> Fixture {
     if cab {
         parts.extend(face::front());
     }
-    if shut {
+    if whole && cab {
+        parts.extend(face::lamps(true));
+    }
+    if whole {
         let mut leaves: Vec<Part> = Vec::new();
         for c in DOORWAYS {
             for side in [-1.0, 1.0] {
@@ -278,6 +295,23 @@ pub fn door_leaf() -> Fixture {
     }
 }
 
+/// A metro cab's lamps in its car's own space: white headlights and
+/// marker lights glowing when its end `leads`, red tail lights glowing
+/// when it doesn't.
+pub fn cab_lamps(leads: bool) -> Fixture {
+    Fixture {
+        parts: face::lamps(leads),
+        points: Vec::new(),
+        lights: Vec::new(),
+    }
+}
+
+/// Where a metro cab's headlights shine from (metres in its car's
+/// space) and which way.
+pub fn headlight() -> (DVec3, DVec3) {
+    face::headlight()
+}
+
 /// Where the lights that light a metro car's saloon hang, metres in its
 /// space.
 pub fn saloon_lights(cab: bool) -> Vec<DVec3> {
@@ -291,8 +325,8 @@ fn brushed() -> ModelMaterial {
     ModelMaterial {
         base_color: [c.r, c.g, c.b, 1.0],
         base_color_texture: Some(super::looks::brushed()),
-        metalness: 0.35,
-        roughness: 0.38,
+        metalness: 0.2,
+        roughness: 0.42,
         ..ModelMaterial::default()
     }
 }

@@ -27,6 +27,116 @@ mod seats;
 mod trim;
 mod walls;
 
+/// Which kind of car a train is made of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Stock {
+    /// The regional diesel unit ([`regional_car`]).
+    #[default]
+    Regional,
+    /// The metro car ([`metro::metro_car`]).
+    Metro,
+}
+
+/// What a running train needs to know of its cars' sizes, metres: each
+/// body's length, the spacing of coupled cars, its bogies' middles either
+/// side of its own, half a body's width, its
+/// doorways' middles along it, half a doorway's width, half a leaf's,
+/// the doorways' heads, how far out a doorway's step (or its sill)
+/// reaches, and how far out a leaf first moves before it slides (into
+/// the wall when less than none).
+pub struct Sizes {
+    pub length: f64,
+    pub spacing: f64,
+    pub bogie_centres: f64,
+    pub half_width: f64,
+    pub doorways: &'static [f64],
+    pub door_half: f64,
+    pub leaf_half: f64,
+    pub door_top: f64,
+    pub step_out: f64,
+    pub leaf_out: f64,
+}
+
+impl Stock {
+    /// The stock a Train's `Stock` setting names; anything else is the
+    /// regional unit.
+    pub fn named(item: &str) -> Stock {
+        match item {
+            "Metro" => Stock::Metro,
+            _ => Stock::Regional,
+        }
+    }
+
+    pub fn sizes(self) -> Sizes {
+        match self {
+            Stock::Regional => Sizes {
+                length: BODY_LENGTH,
+                spacing: CAR_SPACING,
+                bogie_centres: BOGIE_CENTRES,
+                half_width: HALF_WIDTH,
+                doorways: &DOORWAYS,
+                door_half: DOOR_HALF,
+                leaf_half: LEAF_HALF,
+                door_top: DOOR_TOP,
+                step_out: STEP_OUT,
+                leaf_out: 0.06,
+            },
+            Stock::Metro => Sizes {
+                length: metro::LENGTH,
+                spacing: metro::SPACING,
+                bogie_centres: metro::BOGIE_CENTRES,
+                half_width: metro::HALF_WIDTH,
+                doorways: &metro::DOORWAYS,
+                door_half: metro::DOOR_HALF,
+                leaf_half: metro::DOOR_HALF / 2.0,
+                door_top: metro::DOOR_TOP,
+                step_out: metro::HALF_WIDTH,
+                leaf_out: -0.035,
+            },
+        }
+    }
+
+    /// A car, with its cab at its front when `cab`.
+    pub fn car(self, cab: bool) -> Fixture {
+        match self {
+            Stock::Regional => regional_car(cab),
+            Stock::Metro => metro::metro_car(cab, false),
+        }
+    }
+
+    /// One door leaf, shut, on its car's +Z side with its middle at X = 0.
+    pub fn door_leaf(self) -> Fixture {
+        match self {
+            Stock::Regional => door_leaf(),
+            Stock::Metro => metro::door_leaf(),
+        }
+    }
+
+    /// A cab's lamps, lit for leading or for the tail.
+    pub fn cab_lamps(self, leads: bool) -> Fixture {
+        match self {
+            Stock::Regional => cab_lamps(leads),
+            Stock::Metro => metro::cab_lamps(leads),
+        }
+    }
+
+    /// Where the lights that light a car's saloon hang.
+    pub fn saloon_lights(self, cab: bool) -> Vec<DVec3> {
+        match self {
+            Stock::Regional => saloon_lights(),
+            Stock::Metro => metro::saloon_lights(cab),
+        }
+    }
+
+    /// Where a cab's headlights shine from, and which way.
+    pub fn headlight(self) -> (DVec3, DVec3) {
+        match self {
+            Stock::Regional => headlight(),
+            Stock::Metro => metro::headlight(),
+        }
+    }
+}
+
 /// A car's body: its length, half its width at the waist, its height.
 pub const BODY_LENGTH: f64 = 22.2;
 pub const HALF_WIDTH: f64 = 1.35;

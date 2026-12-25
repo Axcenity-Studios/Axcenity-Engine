@@ -441,3 +441,63 @@ fn each_car_is_lit_inside_by_lights_that_ride_with_it() {
         );
     }
 }
+
+#[test]
+fn a_metro_train_has_three_doorways_a_side_whose_leaves_slide_into_its_walls() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    railway(&mut world, 1500.0, true);
+    let train = train(&mut world, Vector3::new(-1200.0, 0.0, 0.0));
+    let metro = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: "Metro".into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(metro));
+    set(&mut world, train, "Cars", Value::Number(3.0));
+    set(&mut world, train, "StopTime", Value::Number(20.0));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let start = 5000.0;
+    generators.run_trains(&mut world, start, true, true);
+    let at = cars(&world, train);
+    assert_eq!(at.len(), 3);
+    // Coupled a metro car apart.
+    let apart = (at[0].x - at[1].x).abs() * 0.35;
+    assert!((apart - 23.2).abs() < 0.1, "{apart}");
+    // Three doorways a side, two leaves each, in every car.
+    for car in 1..=3 {
+        assert_eq!(leaves(&world, train, car).len(), 12);
+    }
+    let shut: Vec<Vector3> = leaves(&world, train, 2)
+        .iter()
+        .map(|p| sub(*p, cars(&world, train)[1]))
+        .collect();
+    // Find it waiting at the station, then look halfway through.
+    let middle = |world: &World| cars(world, train)[1].x;
+    let mut t = 0.0;
+    let mut stopped = None;
+    while t < 300.0 {
+        t += 0.5;
+        generators.run_trains(&mut world, start + t, true, true);
+        let a = middle(&world);
+        generators.run_trains(&mut world, start + t + 0.5, true, true);
+        if (middle(&world) - a).abs() < 1e-4 && a.abs() < 1.0 {
+            stopped = Some(t);
+            break;
+        }
+    }
+    let stopped = stopped.expect("it stops at the station");
+    generators.run_trains(&mut world, start + stopped + 10.0, true, true);
+    let car = cars(&world, train)[1];
+    for (k, leaf) in leaves(&world, train, 2).iter().enumerate() {
+        let now = sub(*leaf, car);
+        let was = shut[k];
+        // Slid along off its doorway, and in, not out, from its side.
+        assert!(
+            (now.x - was.x).abs() * 0.35 > 0.6,
+            "leaf {k}: {now:?} {was:?}"
+        );
+        assert!(now.z.abs() < was.z.abs(), "leaf {k}: {now:?} {was:?}");
+    }
+}

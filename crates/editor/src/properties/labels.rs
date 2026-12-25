@@ -1070,6 +1070,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Speed", tr_key("Speed (km/h)")),
                     ("StopTime", tr_key("Stop time (seconds)")),
                     ("Direction", tr_key("Direction")),
+                    ("Stock", tr_key("Train type")),
                 ],
             ),
             (PLACEMENT, &[POSITION]),

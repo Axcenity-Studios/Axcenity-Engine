@@ -17,6 +17,8 @@ use super::{
 use crate::street_kit::{Part, m, shapes};
 
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
+const LIT: Color3 = Color3::new(1.0, 0.97, 0.88);
+const TAIL_LIT: Color3 = Color3::new(1.0, 0.08, 0.04);
 const HANDLES: Color3 = Color3::new(0.7, 0.71, 0.72);
 
 /// The face's black, across (either side of the middle) and up.
@@ -28,9 +30,9 @@ const HIGH: f64 = CANT_RAIL + 0.04;
 const DOOR_HALF: f64 = 0.42;
 const DOOR_LOW: f64 = LOW + 0.04;
 const DOOR_HIGH: f64 = HIGH - 0.24;
-const DOOR_BACK: f64 = 0.045;
+const DOOR_BACK: f64 = 0.075;
 /// How far the black panel stands out from the shell.
-const PANEL: f64 = 0.06;
+const PANEL: f64 = 0.09;
 /// The windscreens' bottom and top.
 const SCREEN_LOW: f64 = 2.0;
 const SCREEN_HIGH: f64 = 2.86;
@@ -45,7 +47,7 @@ fn on(z: f64, y: f64, proud: f64) -> DVec3 {
 fn patch(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64) {
     shapes::add(
         body,
-        shapes::surface(6, 8, |u, v| {
+        shapes::surface(14, 8, |u, v| {
             on(z.0 + (z.1 - z.0) * v, y.0 + (y.1 - y.0) * u, proud)
         }),
     );
@@ -144,6 +146,99 @@ fn reveal(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64, back: f64) 
     }
 }
 
+/// Where the lamps are on the face: each headlight's and marker
+/// light's middle, (across, up), and each tail light's.
+fn lamp_spots() -> (Vec<DVec2>, Vec<DVec2>) {
+    let mut white = Vec::new();
+    let mut red = Vec::new();
+    for s in [-1.0, 1.0] {
+        white.push(DVec2::new(s * (RIM - 0.14), 1.55));
+        white.push(DVec2::new(s * (RIM - 0.38), 1.55));
+        white.push(DVec2::new(s * (RIM - 0.31), HIGH - 0.12));
+        red.push(DVec2::new(s * (RIM - 0.12), HIGH - 0.12));
+    }
+    (white, red)
+}
+
+/// A lamp at face point `at`, `radius` across: a bright reflector cup
+/// set into the face, and a domed lens over it.
+fn lamp(cups: &mut Body, lenses: &mut Body, at: DVec2, radius: f64) {
+    let base = on(at.x, at.y, PANEL - 0.03);
+    shapes::add(
+        cups,
+        shapes::lathe(
+            base,
+            DVec3::X,
+            &[
+                (0.0, 0.0),
+                (m(0.004), m(radius * 0.35)),
+                (m(0.022), m(radius * 0.9)),
+                (m(0.026), m(radius)),
+                (m(0.026), m(radius * 0.96)),
+            ],
+            20,
+            false,
+        ),
+    );
+    shapes::add(
+        lenses,
+        shapes::lathe(
+            base + DVec3::X * m(0.024),
+            DVec3::X,
+            &[
+                (0.0, 0.0),
+                (0.0, m(radius * 0.95)),
+                (m(0.012), m(radius * 0.88)),
+                (m(0.022), m(radius * 0.6)),
+                (m(0.026), 0.0),
+            ],
+            20,
+            false,
+        ),
+    );
+}
+
+/// A cab's lamps in the car's own space: its headlights and marker
+/// lights glowing white when its end `leads`, its tail lights glowing red
+/// when it doesn't; the others dark behind their lenses.
+pub(super) fn lamps(leads: bool) -> Vec<Part> {
+    let (mut cups, mut white, mut red) = (Body::default(), Body::default(), Body::default());
+    let (whites, reds) = lamp_spots();
+    for at in whites {
+        let r = if at.y < 2.0 { 0.085 } else { 0.05 };
+        lamp(&mut cups, &mut white, at, r);
+    }
+    for at in reds {
+        lamp(&mut cups, &mut red, at, 0.055);
+    }
+    let lens = |name, body, lit: bool, on: Color3, off: Color3| {
+        if lit {
+            Part::new(name, body, Material::Neon, on)
+        } else {
+            Part::new(name, body, Material::Glass, off)
+        }
+    };
+    vec![
+        Part::new(
+            "CarLampCups",
+            cups,
+            Material::Metal,
+            Color3::new(0.8, 0.8, 0.78),
+        ),
+        lens("CarHeadlights", white, leads, LIT, LAMPS),
+        lens("CarTailLights", red, !leads, TAIL_LIT, TAIL),
+    ]
+}
+
+/// Where a cab's headlights shine from, metres in its car's space, and
+/// which way: ahead from between them, a little down.
+pub(super) fn headlight() -> (DVec3, DVec3) {
+    (
+        DVec3::new(face_at(1.55, 0.0) + 0.15, 1.55, 0.0),
+        DVec3::new(1.0, -0.03, 0.0).normalize(),
+    )
+}
+
 /// The cab front's parts.
 pub(super) fn front() -> Vec<Part> {
     let (mut face, mut door, mut glass, mut frames, mut rubber, mut sign) = (
@@ -154,12 +249,7 @@ pub(super) fn front() -> Vec<Part> {
         Body::default(),
         Body::default(),
     );
-    let (mut lamps, mut tails, mut handles, mut steel) = (
-        Body::default(),
-        Body::default(),
-        Body::default(),
-        Body::default(),
-    );
+    let (mut handles, mut steel) = (Body::default(), Body::default());
     // The black: a panel standing out from the shell, open where the
     // door is set back into it.
     let proud = PANEL;
@@ -176,6 +266,14 @@ pub(super) fn front() -> Vec<Part> {
         proud - DOOR_BACK,
     );
     let set_back = proud - DOOR_BACK;
+    // A grey surround round the door's opening, standing out a little.
+    let opening = [
+        DVec2::new(DOOR_HALF, DOOR_LOW),
+        DVec2::new(DOOR_HALF, DOOR_HIGH),
+        DVec2::new(-DOOR_HALF, DOOR_HIGH),
+        DVec2::new(-DOOR_HALF, DOOR_LOW),
+    ];
+    band(&mut frames, &opening, 0.035, proud + 0.012);
     patch(
         &mut door,
         (-DOOR_HALF, DOOR_HALF),
@@ -225,49 +323,10 @@ pub(super) fn front() -> Vec<Part> {
         let housing = rounded_rect((h0.min(h1), h0.max(h1)), (1.43, 1.67), 0.1);
         fill(&mut rubber, &housing, proud - 0.02);
         band(&mut frames, &housing, 0.03, proud + 0.014);
-        for z in [s * (RIM - 0.14), s * (RIM - 0.38)] {
-            let base = on(z, 1.55, proud - 0.02);
-            shapes::add(
-                &mut lamps,
-                shapes::lathe(
-                    base,
-                    DVec3::X,
-                    &[
-                        (0.0, 0.0),
-                        (0.0, m(0.085)),
-                        (m(0.012), m(0.085)),
-                        (m(0.03), m(0.06)),
-                        (m(0.034), 0.0),
-                    ],
-                    20,
-                    false,
-                ),
-            );
-        }
         // Marker and tail lights high in the corner, in a small bezel.
         let (t0, t1) = (s * (RIM - 0.04), s * (RIM - 0.4));
         let marker = rounded_rect((t0.min(t1), t0.max(t1)), (HIGH - 0.2, HIGH - 0.04), 0.06);
         band(&mut frames, &marker, 0.02, proud + 0.01);
-        for (z, body, r) in [
-            (s * (RIM - 0.12), &mut tails, 0.055),
-            (s * (RIM - 0.31), &mut lamps, 0.05),
-        ] {
-            shapes::add(
-                body,
-                shapes::lathe(
-                    on(z, HIGH - 0.12, proud - 0.01),
-                    DVec3::X,
-                    &[
-                        (0.0, 0.0),
-                        (0.0, m(r)),
-                        (m(0.02), m(r * 0.8)),
-                        (m(0.025), 0.0),
-                    ],
-                    18,
-                    false,
-                ),
-            );
-        }
     }
     // The destination sign over the door, in its own frame.
     let board = rounded_rect((-0.38, 0.38), (HIGH - 0.2, HIGH - 0.04), 0.03);
@@ -294,8 +353,6 @@ pub(super) fn front() -> Vec<Part> {
         Part::new("CarFaceFrames", frames, Material::SmoothPlastic, FRAMES),
         Part::new("CarFaceRubbers", rubber, Material::Rubber, RUBBER),
         Part::new("CarHeadsigns", sign, Material::SmoothPlastic, SIGNS),
-        Part::new("CarHeadlights", lamps, Material::SmoothPlastic, LAMPS),
-        Part::new("CarTailLights", tails, Material::SmoothPlastic, TAIL),
         Part::new("CarFaceHandles", handles, Material::Metal, HANDLES),
         Part::new("CarAnticlimbers", steel, Material::Plastic, UNDER),
     ]
@@ -310,7 +367,7 @@ mod tests {
         // The door's panel lies behind the face round it.
         let face = on(0.0, 1.8, PANEL);
         let door = on(0.0, 1.8, PANEL - DOOR_BACK);
-        assert!(face.x - door.x > 0.04 / 0.35, "{door} {face}");
+        assert!(face.x - door.x > 0.07 / 0.35, "{door} {face}");
         assert!(
             door.x * 0.35 > face_at(1.8, 0.0),
             "the door is in front of the shell"

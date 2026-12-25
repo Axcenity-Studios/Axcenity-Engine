@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Train type": "Zugtyp"
+  },
+  "es": {
+    "Train type": "Tipo de tren"
+  },
+  "fr": {
+    "Train type": "Type de train"
+  },
+  "it": {
+    "Train type": "Tipo di treno"
+  },
+  "ja": {
+    "Train type": "列車の種類"
+  },
+  "ko": {
+    "Train type": "열차 종류"
+  },
+  "pl": {
+    "Train type": "Rodzaj pociągu"
+  },
+  "pt-BR": {
+    "Train type": "Tipo de trem"
+  },
+  "ru": {
+    "Train type": "Тип поезда"
+  },
+  "tr": {
+    "Train type": "Tren türü"
+  },
+  "zh-Hans": {
+    "Train type": "列车类型"
+  }
+}
