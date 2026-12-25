@@ -482,6 +482,9 @@ impl Particles {
         self.weather.note_camera(list.camera);
         if let Some(look) = self.weather.look() {
             list.weather = look;
+            // Rain and snow fall from an overcast: the clouds close up and
+            // thicken as they fall harder (`Clouds::under_falling`).
+            list.clouds = list.clouds.under_falling(look.rain.max(look.snowfall));
         }
         list.weather_field = self.weather.field();
         self.weather.refine_trodden(list);
@@ -1425,10 +1428,11 @@ pub fn built_in(kind: ParticleType) -> Arc<dyn TextureSource> {
 /// built-in pictures, so its streak can be a few millimetres wide on a
 /// sprite as long as the streak.
 const RAIN_PICTURE: u32 = 256;
-/// Half the streak's width, as a share of its length: 0.03 units wide in
-/// all on a 1.4 unit streak. Three times that (as it was) drew each drop
-/// near the camera as a bar.
-const RAIN_HALF_WIDTH: f32 = 0.0105;
+/// Half the streak's width, as a share of its length: 0.02 units wide in
+/// all on a 1.4 unit streak. Four times that (as it was) drew each drop
+/// near the camera as a bar, and 0.03 (until 2026-12-25) still as a
+/// stick among dark trees.
+const RAIN_HALF_WIDTH: f32 = 0.0075;
 
 /// The picture raindrops show: a thin streak down the middle, fading at
 /// its ends, so a drop looks like it's falling fast.

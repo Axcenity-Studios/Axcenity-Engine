@@ -4046,6 +4046,9 @@ impl ClassName {
                 ("Bridge", enum_item("TerrainPathBridge", "Girder")),
                 ("Tunnel", enum_item("TerrainPathTunnel", "Mountain")),
                 ("TunnelLights", Value::Bool(true)),
+                // Culverts (None or Box): a concrete box through its fill
+                // at each low point the fill crosses, for water to pass.
+                ("Culverts", enum_item("TerrainPathCulvert", "None")),
                 (
                     "EmbankmentSides",
                     enum_item("TerrainPathEmbankment", "Earth"),
@@ -4384,6 +4387,17 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+                // Stair styles and undersides: how its treads, risers and
+                // sides are built (Basic is the plain look of stairs from
+                // before styles), and what's under it. Material, Color and
+                // MaterialVariant are its treads'; its risers and sides
+                // have their own (a file "" for paint in their color).
+                ("Style", enum_item("PlanStairStyle", "Basic")),
+                ("Underside", enum_item("PlanUnderside", "Solid")),
+                ("RiserColor", Value::Color3(Color3::new(0.95, 0.94, 0.91))),
+                ("RiserMaterialVariant", Value::String(String::new())),
+                ("SideColor", Value::Color3(Color3::new(0.95, 0.94, 0.91))),
+                ("SideMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRailing => vec![
                 // Its ends, on the plan.
@@ -4431,6 +4445,8 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
+                // Stair styles and undersides: what's under it.
+                ("Underside", enum_item("PlanUnderside", "Solid")),
             ],
             ClassName::PlanColumn => vec![
                 // The middle of its foot, on the plan.
@@ -4614,6 +4630,14 @@ impl ClassName {
                 // each gable's foot, where the gable's siding meets the
                 // wall's (only over a wall with an outside finish).
                 ("BellyBand", Value::Bool(true)),
+                // Trim and flashing: the materials and colours chosen for
+                // its parts, as `Part: Material r g b` with a material
+                // file's path after it where one is drawn, split by
+                // semicolons (`Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2
+                // 0.2`). Trim is the whole roof's (all but the ridge caps);
+                // Fascia, Rakes, Soffit, Gutters, Flashing and RidgeCaps
+                // set a part apart. "" for the plan's TrimColor paint.
+                ("Trim", Value::String(String::new())),
                 // Gutter layout: Automatic puts a gutter only on eaves long
                 // enough to need one and a downspout for every 34 units of
                 // it; AtEveryEnd (houses saved before this) one on every

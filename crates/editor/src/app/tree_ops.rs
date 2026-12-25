@@ -1093,7 +1093,19 @@ impl EditorApp {
     /// script still goes through the "delete its file?" question. Several
     /// scripts are left, and a note says to delete those one at a time.
     pub(super) fn delete_selected(&mut self) {
-        let ids = self.selection_roots();
+        let mut ids: Vec<InstanceId> = Vec::new();
+        for id in self.selection_roots() {
+            let id = self.delete_target(id);
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        // A road's point and the road it's in: the road takes the point.
+        let all = ids.clone();
+        ids.retain(|&id| {
+            !all.iter()
+                .any(|&other| self.world.is_descendant_of(id, other))
+        });
         if ids.len() == 1 && self.world.get(ids[0]).is_some_and(tree::is_file_script) {
             self.confirm_delete = Some(ids[0]);
             return;

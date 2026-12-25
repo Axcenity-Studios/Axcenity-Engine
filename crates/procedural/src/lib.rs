@@ -84,6 +84,8 @@ mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
+mod floor_plan_stair_style_tests;
+#[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_structure_tests;
@@ -131,6 +133,8 @@ mod road_props_tests;
 mod roads;
 #[cfg(test)]
 mod roads_tests;
+#[cfg(test)]
+mod roof_sweep_tests;
 pub mod route;
 mod scatter;
 pub mod signals;

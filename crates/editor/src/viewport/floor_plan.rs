@@ -551,6 +551,11 @@ pub struct PlanInput {
     /// The kind of porch the Porch tool makes (its place in
     /// `app::porch_options::PorchKind::ALL`): a patio first.
     pub porch_kind: usize,
+    // Stair styles and undersides:
+    /// How the stairs the Stairs tool makes are built, and what's under
+    /// them.
+    pub stair_style: axcenity_procedural::floor_plan::StairStyle,
+    pub stair_underside: axcenity_procedural::floor_plan::Underside,
 }
 
 impl Default for PlanInput {
@@ -590,6 +595,8 @@ impl Default for PlanInput {
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
             porch_kind: 0,
+            stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
+            stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
         }
     }
 }
