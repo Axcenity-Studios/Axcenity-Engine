@@ -26,7 +26,18 @@ const COURSE: f32 = 1600.0 * MM;
 /// How far a panel's end goes into its post's channel, short of the web.
 const SEATED: f32 = 90.0 * MM;
 /// The chamfer along a panel's top and bottom edges on each face.
-const CHAMFER: f32 = 16.0 * MM;
+const CHAMFER: f32 = 25.0 * MM;
+/// The form liner's ribs: apart, wide at the panel and at their face,
+/// proud of the panel, and how far in from its ends (clear of the posts'
+/// flanges). They run the panel's height, stopping square where its
+/// joint's chamfer starts, as a form liner's flutes are cut off.
+const RIB_PITCH: f32 = 305.0 * MM;
+const RIB_BASE: f32 = 130.0 * MM;
+const RIB_FACE: f32 = 70.0 * MM;
+const RIB_DEEP: f32 = 38.0 * MM;
+const RIB_END: f32 = 150.0 * MM;
+/// A post's cap plate: its thickness and how far it overhangs.
+const CAP: (f32, f32) = (10.0 * MM, 8.0 * MM);
 /// How far panels reach down into the ground.
 const SUNK: f32 = 300.0 * MM;
 /// Painted steel, gone dull.
@@ -104,6 +115,13 @@ impl Builder<'_> {
                     Vec3::new(-WEB_THICK / 2.0, 0.0, -deep + FLANGE_THICK),
                     Vec3::new(WEB_THICK / 2.0, length, deep - FLANGE_THICK),
                 );
+                // The cap plate welded over its top.
+                let (cap, over) = CAP;
+                cuboid(
+                    &mut body,
+                    Vec3::new(-wide - over, length, -deep - over),
+                    Vec3::new(wide + over, length + cap, deep + over),
+                );
                 let swept = Arc::new(Swept {
                     body: centred(body),
                     path: vec![Vec3::ZERO, Vec3::Y],
@@ -153,7 +171,7 @@ impl Builder<'_> {
                 Some(found) => found.clone(),
                 None => {
                     let swept = Arc::new(Swept {
-                        body: panel(long, course, PANEL, CHAMFER),
+                        body: panel(long, course, PANEL, CHAMFER, k as f32 * 2.9),
                         path: vec![Vec3::ZERO, Vec3::X],
                         closed: false,
                         material: self.material,
@@ -179,8 +197,10 @@ impl Builder<'_> {
 
 /// A precast panel `long` along X, `tall` up Y from its foot, `thick`
 /// across Z, round its box's middle: its top and bottom edges chamfered
-/// on both faces by `chamfer`, so stacked panels show their joints.
-fn panel(long: f32, tall: f32, thick: f32, chamfer: f32) -> Body {
+/// on both faces by `chamfer`, so stacked panels show their joints, and
+/// ribbed on both faces ([`ribs`]). Its texture runs along it from
+/// `shift` units and down it from its top (V down the picture).
+fn panel(long: f32, tall: f32, thick: f32, chamfer: f32, shift: f32) -> Body {
     let (h, t, c) = (tall, thick / 2.0, chamfer.min(tall / 4.0).min(thick / 4.0));
     // Its section, anticlockwise seen from +X: (z, y).
     let section = [
@@ -201,7 +221,7 @@ fn panel(long: f32, tall: f32, thick: f32, chamfer: f32) -> Body {
     let middle = Vec3::new(0.0, h / 2.0, 0.0);
     for i in 0..section.len() {
         let (p, q) = (section[i], section[(i + 1) % section.len()]);
-        let uv = |v: Vec3| Vec2::new(v.x + v.z, v.y);
+        let uv = |v: Vec3| Vec2::new(v.x + v.z + shift, h - v.y);
         let quad = [at(p, -x), at(q, -x), at(q, x), at(p, x)];
         let out = (quad[0] + quad[2]) / 2.0 - middle;
         outward(&mut body, [quad[0], quad[1], quad[2]], out, uv);
@@ -209,11 +229,14 @@ fn panel(long: f32, tall: f32, thick: f32, chamfer: f32) -> Body {
     }
     // Its ends (in the posts' channels, but seen from above the wall's
     // ends).
-    let uv = |v: Vec3| Vec2::new(v.z, v.y);
+    let uv = |v: Vec3| Vec2::new(v.z, h - v.y);
     for i in 1..section.len() - 1 {
         let (p, q, r) = (section[0], section[i], section[i + 1]);
         outward(&mut body, [at(p, x), at(q, x), at(r, x)], Vec3::X, uv);
         outward(&mut body, [at(p, -x), at(q, -x), at(r, -x)], -Vec3::X, uv);
+    }
+    for side in [1.0, -1.0] {
+        ribs(&mut body, long, h, t, side, shift);
     }
     body.pieces.push(
         section
@@ -222,6 +245,56 @@ fn panel(long: f32, tall: f32, thick: f32, chamfer: f32) -> Body {
             .collect(),
     );
     centred(body)
+}
+
+/// The form liner's ribs on a panel's face at `z = side * face` (`side`
+/// 1 or -1), `long` along X round 0 and `tall` up from 0: each a
+/// tapering bar up the face, cut off square at the joints' chamfers.
+/// Five faces a rib (its back is on the panel), ten triangles.
+fn ribs(body: &mut Body, long: f32, tall: f32, face: f32, side: f32, shift: f32) {
+    let room = long - 2.0 * RIB_END - RIB_BASE;
+    let (low, high) = (CHAMFER, tall - CHAMFER);
+    if room < 0.0 || high - low < 0.05 {
+        return;
+    }
+    let count = (room / RIB_PITCH).floor() as usize + 1;
+    let first = -((count - 1) as f32) * RIB_PITCH / 2.0;
+    // Along the wall only: across, a rib's sides would take one column of
+    // the picture each and smear it into stripes.
+    let uv = |v: Vec3| Vec2::new(v.x + shift, tall - v.y);
+    let out = Vec3::Z * side;
+    for i in 0..count {
+        let x = first + i as f32 * RIB_PITCH;
+        let (b, f) = (RIB_BASE / 2.0, RIB_FACE / 2.0);
+        let z0 = face * side;
+        let z1 = (face + RIB_DEEP) * side;
+        // At the panel: the rib's foot; at its face: inset by the taper
+        // across, its ends square.
+        let foot = [
+            Vec3::new(x - b, low, z0),
+            Vec3::new(x + b, low, z0),
+            Vec3::new(x + b, high, z0),
+            Vec3::new(x - b, high, z0),
+        ];
+        let top = [
+            Vec3::new(x - f, low, z1),
+            Vec3::new(x + f, low, z1),
+            Vec3::new(x + f, high, z1),
+            Vec3::new(x - f, high, z1),
+        ];
+        let middle = Vec3::new(x, (low + high) / 2.0, z0);
+        // Its face, then each side (bottom, right, top, left).
+        outward(body, [top[0], top[1], top[2]], out, uv);
+        outward(body, [top[0], top[2], top[3]], out, uv);
+        for k in 0..4 {
+            let j = (k + 1) % 4;
+            let quad = [foot[k], foot[j], top[j], top[k]];
+            let away = (quad[0] + quad[1] + quad[2] + quad[3]) / 4.0 - middle;
+            let away = Vec3::new(away.x, away.y, 0.0).normalize_or_zero() + out * 0.5;
+            outward(body, [quad[0], quad[1], quad[2]], away, uv);
+            outward(body, [quad[0], quad[2], quad[3]], away, uv);
+        }
+    }
 }
 
 /// Adds the triangle `corners` to `body` (`triangle`), wound to face

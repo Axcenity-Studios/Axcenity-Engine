@@ -38,7 +38,7 @@ pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub use mileposts::Mileposts;
 pub(crate) use roadside_fences::blocks as fence_blocks;
-pub use roadside_fences::RoadsideFence;
+pub use roadside_fences::{NOISE_WALL_MATERIAL, RoadsideFence};
 pub(crate) use mileposts::dress;
 pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;

@@ -564,7 +564,7 @@ The mile the road's line starts at, 0 to 999: the first milepost shows the next 
 TerrainPath.RoadsideFence: any
 ```
 
-The fence or wall along the road's sides out at its right of way (`TerrainPathRoadsideFence`): None (the default), WovenWire (a highway's field fence: 47 inches of woven wire under two strands of barbed wire on green steel T-posts, braced wooden posts at its ends), ChainLink (galvanized chain link on pipe posts), Ranch (three boards on wooden posts), SplitRail (rough split rails) or NoiseWall (14 ft of precast concrete panels between steel H-posts, stepping down slopes). It stands RoadsideFenceOffset units out past the road's outermost piece (its sidewalk, barrier, streetlights or poles), on the ground there, and stops short of each side road so its mouth stays open.
+The fence or wall along the road's sides out at its right of way (`TerrainPathRoadsideFence`): None (the default), WovenWire (a highway's field fence: 47 inches of woven wire under two strands of barbed wire on green steel T-posts, braced wooden posts at its ends), ChainLink (galvanized chain link on pipe posts), Ranch (three boards on wooden posts), SplitRail (rough split rails) or NoiseWall (14 ft of ribbed precast concrete panels between capped steel H-posts, stepping down slopes). It stands RoadsideFenceOffset units out past the road's outermost piece (its sidewalk, barrier, streetlights or poles), on the ground there, and stops short of each side road so its mouth stays open.
 
 #### RoadsideFenceSides
 

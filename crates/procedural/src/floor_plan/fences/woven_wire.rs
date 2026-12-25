@@ -444,6 +444,7 @@ impl Builder<'_> {
                         radius: FILL_RADIUS,
                         simpler: vec![chain_link::moved_back(far, middle); 2],
                         haze: Some(Haze {
+                            pattern: None,
                             sheet: chain_link::moved_back(sheet, middle),
                             opacity,
                         }),
@@ -733,18 +734,19 @@ fn woven(
         );
         wire += high - low;
         for &y in &heights {
-            // A turn round the line wire, a hair either side of the stay:
-            // over its front from below to above (a thumbnail's lump).
-            let around = FILL_RADIUS * 2.2;
+            // The knot: a turn and a quarter wrapped tight round the line
+            // wire across the stay, 12 mm long, a lump a hand can feel.
+            let around = FILL_RADIUS * 2.4;
             let crimp = crimp_at(x, spacing);
-            let knot: Vec<Vec3> = [(-3.0, -PI / 2.0), (0.0, 0.0), (3.0, PI / 2.0)]
-                .into_iter()
-                .map(|(dx, t)| {
-                    up(x + dx * MM, y, FACE + crimp)
+            let knot: Vec<Vec3> = (0..=4)
+                .map(|k| {
+                    let f = k as f32 / 4.0;
+                    let t = f * TAU * 1.25 - PI / 2.0;
+                    up(x + (f - 0.5) * 12.0 * MM, y, FACE + crimp)
                         + Vec3::new(0.0, t.sin() * around, t.cos() * around)
                 })
                 .collect();
-            tube(&mut near, &knot, FILL_RADIUS * 0.9, NEAR_SIDES);
+            tube(&mut near, &knot, FILL_RADIUS * 1.1, NEAR_SIDES);
         }
     }
     // The barbed wire: two strands twisted together, a four point barb

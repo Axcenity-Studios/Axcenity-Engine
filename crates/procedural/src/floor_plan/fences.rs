@@ -188,7 +188,7 @@ impl Style {
             Style::ChainLink => (Material::Metal, Color3::new(0.66, 0.67, 0.66)),
             // Field fence wire is fresher and brighter than chain link
             // reads (thin wire in a few pixels darkens).
-            Style::WovenWire => (Material::Metal, Color3::new(0.8, 0.81, 0.8)),
+            Style::WovenWire => (Material::Metal, Color3::new(0.9, 0.91, 0.9)),
             // Precast concrete, a warm grey.
             Style::NoiseWall => (Material::Concrete, Color3::new(1.0, 0.98, 0.94)),
             // Walls: their finish as photographed.
@@ -306,6 +306,10 @@ pub struct FenceLook {
     /// right (`Vec2::perp` of the way it goes: +Z going along +X). The
     /// rails, braces and hinges are on the other side.
     pub flip: bool,
+    /// Built for a road's length rather than a yard's: chain link's wire
+    /// lighter close up and its haze sooner, its bays rounded to share
+    /// their models (`road_props::RoadsideFence`).
+    pub light: bool,
 }
 
 impl FenceLook {
@@ -320,6 +324,7 @@ impl FenceLook {
             color,
             variant: None,
             flip: false,
+            light: false,
         }
     }
 
@@ -350,11 +355,11 @@ impl FenceLook {
                 let (material, color) = self.style.finish();
                 (material, color, None)
             }
-            // Plain concrete: the roadside's precast, its maps tinted.
+            // Plain concrete: a noise wall panel's own weathered face.
             Style::NoiseWall if self.material == Material::Concrete && self.variant.is_none() => (
                 Material::Concrete,
                 self.color,
-                Some(crate::road_props::PRECAST_CONCRETE_MATERIAL.to_owned()),
+                Some(crate::road_props::NOISE_WALL_MATERIAL.to_owned()),
             ),
             Style::Picket | Style::Ranch
                 if self.material == Material::Wood && self.variant.is_none() =>
@@ -415,6 +420,7 @@ impl Fence {
             color: self.color,
             variant: self.variant.clone(),
             flip: false,
+            light: false,
         }
     }
 
@@ -613,6 +619,8 @@ struct Builder<'a> {
     /// Which way its good side faces from the path: 1 its right
     /// (`perp`), -1 its left.
     side: f32,
+    /// Lighter for a road's length ([`FenceLook::light`]).
+    light: bool,
     /// Shared solids, by what they are and their size in millimetres.
     shared: HashMap<(&'static str, i32, u32), Arc<Swept>>,
     /// Shared chain link fabric, by its sizes' hash: with its middle
@@ -633,6 +641,7 @@ impl<'a> Builder<'a> {
             color,
             variant,
             side: if look.flip { -1.0 } else { 1.0 },
+            light: look.light,
             shared: HashMap::new(),
             fabrics: HashMap::new(),
         }
@@ -1049,7 +1058,14 @@ impl<'a> Builder<'a> {
                 // wire near the ground.
                 let rail = h - RAIL_DROP;
                 let rise = bases.1 - bases.0;
-                let slope = rise / length;
+                // Along a road, its fabric's slope rounded to 0.5% and
+                // its length to 1 cm, so bays share their models (a few
+                // millimetres off at the bay's far end).
+                let slope = if self.light {
+                    (rise / length / 0.005).round() * 0.005
+                } else {
+                    rise / length
+                };
                 let face = post + FACE;
                 let rotation =
                     turn(d) * Quat::from_rotation_z(pitch) * Quat::from_rotation_y(FRAC_PI_2);
@@ -1072,8 +1088,13 @@ impl<'a> Builder<'a> {
                     });
                 }
                 // From the tension bars at end posts, or right through.
+                let woven = if self.light {
+                    (length / (10.0 * MM)).round() * 10.0 * MM
+                } else {
+                    length
+                };
                 let from = ends.0.map_or(0.0, |half| half + TAB);
-                let to = length - ends.1.map_or(0.0, |half| half + TAB);
+                let to = woven - ends.1.map_or(0.0, |half| half + TAB);
                 // In the fabric's place: X along, Z out from its middle.
                 let up = |x: f32, y: f32, z: f32| Vec3::new(x, y + slope * x, z);
                 let axis = Vec3::new(1.0, slope, 0.0).normalize();
@@ -1138,7 +1159,15 @@ impl<'a> Builder<'a> {
         let key = {
             let mut hasher = DefaultHasher::new();
             let mm = |v: f32| (v / MM * 10.0).round() as i64;
-            for v in [from, to, bottom, top, slope * 350.0, self.side] {
+            for v in [
+                from,
+                to,
+                bottom,
+                top,
+                slope * 350.0,
+                self.side,
+                f32::from(u8::from(self.light)),
+            ] {
                 mm(v).hash(&mut hasher);
             }
             for tie in ties {
@@ -1153,7 +1182,12 @@ impl<'a> Builder<'a> {
             Some(found) => found.clone(),
             None => {
                 let (near, far, (sheet, opacity)) =
-                    chain_link::fabric(from, to, bottom, top, slope, ties);
+                    chain_link::fabric(from, to, bottom, top, slope, ties, self.light);
+                let sheet = if self.light {
+                    chain_link::diamond_coordinates(sheet, from, to, bottom, top, slope)
+                } else {
+                    sheet
+                };
                 let (near, far, sheet) = if self.side < 0.0 {
                     (
                         chain_link::mirrored(near),
@@ -1176,9 +1210,18 @@ impl<'a> Builder<'a> {
                         radius: chain_link::WIRE_RADIUS,
                         // The straight copy at the renderer's middle two
                         // levels (past ~10 m for a bay), the haze past
-                        // ~57 m.
-                        simpler: vec![chain_link::moved_back(far, middle); 2],
+                        // ~57 m; along a road, the haze with its picture
+                        // of the diamonds straight past the wire (~10 m).
+                        simpler: if self.light {
+                            Vec::new()
+                        } else {
+                            vec![chain_link::moved_back(far, middle); 2]
+                        },
                         haze: Some(Haze {
+                            // Along a road, the sheet shows the diamonds.
+                            pattern: self
+                                .light
+                                .then(|| crate::building::Pattern(chain_link::diamonds())),
                             sheet: chain_link::moved_back(sheet, middle),
                             opacity,
                         }),

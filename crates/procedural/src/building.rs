@@ -285,6 +285,29 @@ pub struct Wire {
 pub struct Haze {
     pub sheet: axcenity_mesh_edit::profile::Body,
     pub opacity: f32,
+    /// A picture of the wire to draw the sheet with, if any: its alpha
+    /// the wire, one copy of it for each unit of the sheet's texture
+    /// coordinates, so from the middle distance the sheet still shows the
+    /// weave. Blended (its mip levels average to the share covered),
+    /// never cut out, which would drop far runs.
+    pub pattern: Option<Pattern>,
+}
+
+/// A [`Haze`]'s picture, made once and shared: two are the same when
+/// they're the one picture.
+#[derive(Clone)]
+pub struct Pattern(pub std::sync::Arc<axcenity_assets::Image>);
+
+impl PartialEq for Pattern {
+    fn eq(&self, other: &Pattern) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for Pattern {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Pattern")
+    }
 }
 
 impl Look {

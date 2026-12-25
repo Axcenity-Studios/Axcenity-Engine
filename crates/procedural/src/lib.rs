@@ -1090,15 +1090,19 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         // only at the level past the wire's last.
         if let Some(haze) = &wire.haze {
             full.lods.push(nothing(full));
+            // With a picture of the wire, its alpha gives the share
+            // covered; without, the colour's.
+            let opacity = if haze.pattern.is_some() { 0.999 } else { haze.opacity };
             let material = axcenity_assets::ModelMaterial {
                 name: "WireHaze".to_owned(),
                 base_color: {
                     let [r, g, b, _] = full.material.base_color;
-                    [r, g, b, haze.opacity.clamp(0.0, 0.999)]
+                    [r, g, b, opacity.clamp(0.0, 0.999)]
                 },
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,
                 wire_radius: 0.0,
+                base_color_texture: haze.pattern.as_ref().map(|picture| picture.0.clone()),
                 ..full.material.clone()
             };
             let sheet = fitted_copy(&haze.sheet, &center, &size, &material);

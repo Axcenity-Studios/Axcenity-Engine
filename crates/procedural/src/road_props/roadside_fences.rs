@@ -21,6 +21,11 @@ use crate::junctions::Cuts;
 use crate::paths::PathSettings;
 use crate::roads::kept;
 
+/// A noise wall panel's face (`assets/roads/hardware/make.py`
+/// `noise_wall_concrete`): precast concrete with rain streaks hanging
+/// from its top.
+pub const NOISE_WALL_MATERIAL: &str = "assets/materials/roadside/Noise wall concrete.material.json";
+
 /// The most fence bays one road stands, both sides together.
 const MOST_BAYS: usize = 3000;
 /// Units between the points the offset line is read at along the road.
@@ -119,6 +124,7 @@ pub(crate) fn blocks(
     let (open, length) = opened(line, ring);
     let look = FenceLook {
         slope: FenceSlope::Follow,
+        light: true,
         ..FenceLook::new(style)
     };
     let mut out = Vec::new();
