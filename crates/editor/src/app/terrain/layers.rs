@@ -35,10 +35,13 @@ const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 36] = ground_textures!(
 /// field. Before 2026-12-24 Gravel's normal map leaned 0.44 to one corner
 /// (its source is sRGB-encoded) and Snow's and Needle Litter's about 0.15
 /// and 0.1, so the anti-tiling's quarter-turned hexagons were lit light
-/// and dark in turn. A project's copy that is still byte for byte one of
+/// and dark in turn. Before 2026-12-25 Rock's dark crack cluster, Snow's
+/// tracks, Dirt's clay lump and the broad patches of Mud, Swamp Mud,
+/// Gravel and Sand came back once a copy (`bake.py` `BREAK_UP`, `MARKS`,
+/// `PATCHES`). A project's copy that is still byte for byte one of
 /// these was never repainted, so [`refresh_old_ground_textures`] puts
 /// today's in its place.
-const OLD_GROUND_MAPS: [(&str, usize, u64); 10] = [
+const OLD_GROUND_MAPS: [(&str, usize, u64); 31] = [
     ("grass_color", 491_745, 0x6071_49e6_a12b_a75f),
     ("dirt_color", 485_191, 0x4518_9ed1_9fc0_7292),
     ("rock_color", 345_588, 0xcd1b_2b58_ad4e_bf37),
@@ -49,6 +52,27 @@ const OLD_GROUND_MAPS: [(&str, usize, u64); 10] = [
     ("gravel_normal", 602_161, 0x954d_d6a4_c718_554d),
     ("snow_normal", 524_513, 0xd0c4_049e_2fbf_6c31),
     ("needle_litter_normal", 735_023, 0x8179_d119_3f88_0c15),
+    ("rock_color", 346_930, 0xf317_b176_b682_d9a8),
+    ("rock_normal", 272_277, 0xa833_e06d_3301_aaa8),
+    ("rock_height_rough_ao", 271_272, 0x0253_5229_27f4_2263),
+    ("dirt_color", 485_058, 0x05d2_4dff_c322_d06a),
+    ("dirt_normal", 608_224, 0x6a5a_c74e_fa59_4c59),
+    ("dirt_height_rough_ao", 277_199, 0x8102_7c3e_9752_e6f8),
+    ("mud_color", 354_705, 0xdd36_6359_9989_dba9),
+    ("mud_normal", 695_279, 0xa7df_cb80_2a00_d010),
+    ("mud_height_rough_ao", 350_418, 0xaab0_94c4_4fdb_f53d),
+    ("swamp_mud_color", 327_843, 0xf233_bf3c_d6b0_e986),
+    ("swamp_mud_normal", 709_641, 0xf488_d345_6f46_2919),
+    ("swamp_mud_height_rough_ao", 234_158, 0xd1c6_c233_e0a8_ba36),
+    ("gravel_color", 541_697, 0x7cea_0f69_fd26_624b),
+    ("gravel_normal", 729_973, 0x78b5_99c6_7144_ac1f),
+    ("gravel_height_rough_ao", 240_127, 0x6b59_18dc_2e97_4d82),
+    ("sand_color", 403_048, 0x11e1_bc26_a012_be77),
+    ("sand_normal", 486_637, 0xe250_41e7_08dd_78cc),
+    ("sand_height_rough_ao", 145_260, 0x9b0d_c81d_89cd_5d35),
+    ("snow_color", 241_931, 0x2d93_19b0_cc74_01c9),
+    ("snow_normal", 516_917, 0xc66a_1847_9bc5_ce81),
+    ("snow_height_rough_ao", 120_993, 0x6266_c5e7_4e8b_6718),
 ];
 
 fn fnv1a(bytes: &[u8]) -> u64 {

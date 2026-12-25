@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "renderer"
 title = "Rock on cliffs and road cuts no longer repeats in a grid"
-details = "A terrain layer drawn from the sides (Triplanar, as the built-in Rock layer is) now hides its repeats on steep slopes as it does on flat ground, so a cliff or a road cut no longer shows the same stones over and over. The texture stays upright, so layered rock stays level. The editor's plaster, drywall, adobe and Venetian plaster finishes, roof gravel, carpets, polished concrete, epoxy, sheet vinyl, quartz, soapstone, terrazzo, pea gravel, brushed metals and roadside hardware also hide their repeats more strongly when they're first used in a project; brick, tile, siding and planks keep their joints lined up."
+details = "A terrain layer drawn from the sides (Triplanar, as the built-in Rock layer is) now hides its repeats on steep slopes as it does on flat ground, so a cliff or a road cut no longer shows the same stones over and over. The texture stays upright, so layered rock stays level. The built-in Rock, Snow, Dirt, Mud, Swamp Mud, Gravel and Sand ground textures no longer have a crack cluster, track, lump or patch that shows once a copy, in sun or low sun; projects using the unchanged old ones get the new ones when opened in the editor. The editor's plaster, drywall, adobe and Venetian plaster finishes, roof gravel, carpets, polished concrete, epoxy, sheet vinyl, quartz, soapstone, terrazzo, pea gravel, brushed metals and roadside hardware also hide their repeats more strongly when they're first used in a project; brick, tile, siding and planks keep their joints lined up."
 features = []
 fixes = []
 introduces_issues = []
