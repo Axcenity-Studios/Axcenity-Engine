@@ -358,7 +358,7 @@ fn the_command_line_sets_what_the_window_does() {
     let options = cli::parse(args(
         "games/Desert --sequence Intro --out out/Intro.mp4 --size 3840x1608 --fps 24 \
          --quality ultra --format av1 --range 1.5:4 --warm-up 20 --motion-blur 0.4 \
-         --no-letterbox --no-ui --no-ray-tracing --passes depth,ids",
+         --no-letterbox --no-ui --no-ray-tracing --sketch --passes depth,ids",
     ))
     .unwrap();
     assert_eq!(options.project, PathBuf::from("games/Desert"));
@@ -372,6 +372,7 @@ fn the_command_line_sets_what_the_window_does() {
     assert_eq!(settings.warm_up, 20);
     assert_eq!(settings.motion_blur, Some(0.4));
     assert!(!settings.letterbox && !settings.game_ui && !settings.ray_tracing);
+    assert!(settings.sketch);
     assert!(settings.passes.depth && settings.passes.ids && !settings.passes.normals);
 
     // The least: the format comes from the file's name, the rest are the

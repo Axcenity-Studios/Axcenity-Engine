@@ -374,6 +374,8 @@ impl Serialize for PropertyName {
 impl<'de> Deserialize<'de> for PropertyName {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let name = String::deserialize(deserializer)?;
+        // A name only older files use (`renames::SAVED_MEMBERS`).
+        let name = axcenity_core::renames::saved_property(&name).map_or(name, str::to_owned);
         PropertyName::from_name(&name).ok_or_else(|| {
             serde::de::Error::custom(format!(
                 "`{name}` isn't a property a track can key (Position, Orientation, Size, Color, Transparency, BackgroundColor, BackgroundTransparency, TextColor, TextSize, ImageTransparency, FieldOfView, Bone, a face control such as Jaw_Open, or a property of the sky, the weather, a light or a lens effect such as ClockTime)"
@@ -1443,6 +1445,15 @@ mod tests {
             layers: Vec::new(),
             groups: Vec::new(),
         }
+    }
+
+    /// A track saved while a Camera's rig shake was called `Shake` keys
+    /// `ShakeStyle`, and is written under that name again.
+    #[test]
+    fn a_track_of_a_cameras_old_shake_reads_as_shake_style() {
+        let old: PropertyName = serde_json::from_str("\"Shake\"").unwrap();
+        assert_eq!(old, PropertyName::scene("ShakeStyle").unwrap());
+        assert_eq!(serde_json::to_string(&old).unwrap(), "\"ShakeStyle\"");
     }
 
     #[test]

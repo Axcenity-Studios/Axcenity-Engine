@@ -1,0 +1,7 @@
+---
+date: 2026-12-24
+history: Terrain notes the taiga's cones and pines, the swamp's grassy banks and the desert's clear air
+pages: Engine-Systems/Terrain
+by: Claude
+---
+- **Taiga cones and bark, swamp banks** (the round 5 engine shots against Paul's target, 2026-12-24). Taiga: Pine Cones are open, egg-shaped cones with thick, wedge-shaped scales standing out from the core, at every turn and some propped up at one end, a little bigger and fewer (density 14); Bark Chips are slabs up to 26 cm; the moss is olive, not lime; the ferns' fronds arch across and vary in colour; Taiga Trees put three pines to a spruce, 17 units apart, so light gets down between thin trunks; more seedlings and moss; the needle ground's gaps between needles are darker, so the floor between litter isn't smooth. Swamp: Marsh Grass (low, dense, olive, new) replaces Marsh Reeds, so the banks between the channels are grassy and the tall reeds are the cattails' clumps at the edges, with warmer brown heads; Fallen Wood has no logs, and Sunken Logs puts a small mossy log half sunk at the bank now and then; Old Leaves lie on the banks; the mud is darker, its grit toned down and less shiny (roughness 0.62). Dunes: Dune Scrub is a small, round, dry brown-olive bush, and the Desert world preset thins the Atmosphere's fog to 0.3 where it's still the default (a world preset's new `fog_density`), so the far dunes keep their sand colour. `docs/terrain.md`, `assets/plants/README.md`.

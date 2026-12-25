@@ -1056,17 +1056,58 @@ impl GraphicsSettings {
         Self::automatic(capabilities)
     }
 
-    /// The quality that suits the machine, with no overrides: High, or Low
-    /// on a software adapter (one that draws on the CPU) and on a small card
-    /// built into the processor ([`Capabilities::small_built_in`]).
+    /// The quality that suits the machine, with no overrides: High, Low on
+    /// a software adapter (one that draws on the CPU) and on a small card
+    /// built into the processor ([`Capabilities::small_built_in`]), and
+    /// Medium on a phone or tablet, drawn as [`Self::on_phone`] says.
     pub fn automatic(capabilities: &Capabilities) -> Self {
         Self {
             automatic: true,
             ..Self::preset(if capabilities.software || capabilities.small_built_in() {
                 Quality::Low
+            } else if capabilities.phone {
+                Quality::Medium
             } else {
                 Quality::High
             })
+        }
+    }
+
+    /// These settings as a phone or tablet draws them ([`Self::effective`]
+    /// with [`Capabilities::phone`]): what the player hasn't set is the
+    /// phone's default, and what they set is kept. A phone draws its whole
+    /// screen, three or four million pixels, with a GPU a fraction of a
+    /// desktop's. At High an iPhone 15 Pro Max drew a block on grass at 7
+    /// frames a second, and the cost was per pixel (2026-12-25). So by
+    /// default a phone draws the scene at half size (upscaled by Light),
+    /// with FXAA in TAA's place, and leaves out what is worked out per
+    /// pixel on top of the lighting: ambient occlusion and the depth
+    /// prepass it needs, contact shadows, screen-space reflections and
+    /// bounce light, volumetric fog, sun rays, lens flares and motion
+    /// blur. The sun's shadows are at most Low (two 1024² cascades), and
+    /// phones filter their edges more cheaply (`phone_sun_visibility` in
+    /// `lighting.wgsl`).
+    pub fn on_phone(&self) -> Self {
+        let preset = Self::preset(self.quality);
+        Self {
+            render_scale: self.render_scale.or(Some(PHONE_RENDER_SCALE)),
+            anti_aliasing: self.anti_aliasing.or(Some(match preset.anti_aliasing() {
+                AntiAliasing::Taa => AntiAliasing::Fxaa,
+                other => other,
+            })),
+            shadow_quality: self
+                .shadow_quality
+                .or(Some(preset.shadow_quality().min(ShadowQuality::Low))),
+            ambient_occlusion: self.ambient_occlusion.or(Some(AmbientOcclusion::Off)),
+            contact_shadows: self.contact_shadows.or(Some(false)),
+            screen_space_reflections: self.screen_space_reflections.or(Some(false)),
+            screen_space_gi: self.screen_space_gi.or(Some(false)),
+            camera_reflection_probe: self.camera_reflection_probe.or(Some(false)),
+            volumetric_fog: self.volumetric_fog.or(Some(false)),
+            sun_rays: self.sun_rays.or(Some(false)),
+            lens_flare: self.lens_flare.or(Some(false)),
+            motion_blur: self.motion_blur.or(Some(MotionBlurQuality::Off)),
+            ..self.clone()
         }
     }
 
@@ -1430,6 +1471,14 @@ impl GraphicsSettings {
     /// The values the renderer uses: these settings, lowered where the GPU
     /// can't meet them, with a note for each one lowered. Never raises one.
     pub fn effective(&self, capabilities: &Capabilities) -> EffectiveGraphics {
+        if capabilities.phone {
+            return self.on_phone().effective_here(capabilities);
+        }
+        self.effective_here(capabilities)
+    }
+
+    /// [`Self::effective`] for these settings as they are.
+    fn effective_here(&self, capabilities: &Capabilities) -> EffectiveGraphics {
         let mut notes = Vec::new();
         let wanted = self.shadow_quality();
         // The best quality at or below the one asked for whose map fits.
@@ -1704,6 +1753,12 @@ impl GraphicsSettings {
         }
     }
 }
+
+/// The render scale a phone draws at unless its player sets one
+/// ([`GraphicsSettings::on_phone`]): half each way, a quarter of the
+/// pixels, which a phone's small, sharp screen hides well with Light's
+/// upscale.
+pub const PHONE_RENDER_SCALE: f32 = 0.5;
 
 /// What the GPU device can do, read once when a renderer is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3282,6 +3337,13 @@ mod tests {
                         headset: false,
                     };
                     for capabilities in &capabilities {
+                        // A phone starts from its own defaults for what the
+                        // player didn't set (`on_phone`), which only lower.
+                        let settings = &if capabilities.phone {
+                            settings.on_phone()
+                        } else {
+                            settings.clone()
+                        };
                         let effective = settings.effective(capabilities);
                         assert!(effective.shadow_quality <= settings.shadow_quality());
                         assert_eq!(effective.shadow_distance, settings.shadow_distance());
@@ -3408,6 +3470,47 @@ mod tests {
                 .any(|note| note.contains("in place of FSR 3")),
             "{:?}",
             effective.notes
+        );
+    }
+
+    #[test]
+    fn a_phone_draws_at_half_size_without_the_per_pixel_extras_unless_its_player_sets_them() {
+        let phone = Capabilities {
+            phone: true,
+            ..Capabilities::default()
+        };
+        let automatic = GraphicsSettings::automatic(&phone);
+        assert_eq!(automatic.quality, Quality::Medium);
+        let effective = automatic.effective(&phone);
+        assert_eq!(effective.render_scale, PHONE_RENDER_SCALE);
+        assert_eq!(effective.upscaler, Upscaler::Light);
+        assert_eq!(effective.anti_aliasing, AntiAliasing::Fxaa);
+        assert_eq!(effective.shadow_quality, ShadowQuality::Low);
+        assert_eq!(effective.ambient_occlusion, AmbientOcclusion::Off);
+        assert!(!effective.contact_shadows && !effective.screen_space_reflections);
+        assert!(!effective.volumetric_fog && !effective.sun_rays && !effective.lens_flare);
+        // High on a phone keeps TAA's place for FXAA too.
+        let high = GraphicsSettings::preset(Quality::High).effective(&phone);
+        assert_eq!(high.anti_aliasing, AntiAliasing::Fxaa);
+        // What the player sets is theirs.
+        let chosen = GraphicsSettings {
+            render_scale: Some(1.0),
+            ambient_occlusion: Some(AmbientOcclusion::High),
+            anti_aliasing: Some(AntiAliasing::Taa),
+            contact_shadows: Some(true),
+            ..GraphicsSettings::preset(Quality::High)
+        }
+        .effective(&phone);
+        assert_eq!(chosen.render_scale, 1.0);
+        assert_eq!(chosen.ambient_occlusion, AmbientOcclusion::High);
+        assert_eq!(chosen.anti_aliasing, AntiAliasing::Taa);
+        assert!(chosen.contact_shadows);
+        // A desktop is as it was.
+        let desktop = GraphicsSettings::automatic(&Capabilities::default());
+        assert_eq!(desktop.quality, Quality::High);
+        assert_eq!(
+            desktop.effective(&Capabilities::default()).render_scale,
+            1.0
         );
     }
 

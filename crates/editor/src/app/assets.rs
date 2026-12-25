@@ -288,7 +288,10 @@ impl EditorApp {
             }
             return;
         }
-        self.rest_on(&ids, spot);
+        // A prefab that fits faces takes the face it's dropped on.
+        if !self.fit_to_face(&ids, spot.part, spot.normal) {
+            self.rest_on(&ids, spot);
+        }
         self.place_new(workspace, ids, label);
     }
 
@@ -786,7 +789,7 @@ pub(super) fn any_prefab(world: &World, ids: &[InstanceId]) -> bool {
 }
 
 /// `ids` and everything inside them.
-fn with_descendants(world: &World, ids: &[InstanceId]) -> Vec<InstanceId> {
+pub(super) fn with_descendants(world: &World, ids: &[InstanceId]) -> Vec<InstanceId> {
     let mut all = Vec::new();
     for &id in ids {
         all.push(id);

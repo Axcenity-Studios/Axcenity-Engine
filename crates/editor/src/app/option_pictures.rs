@@ -739,6 +739,22 @@ pub(super) struct Scene {
     /// When set, the order of the pieces added (instead of their depth),
     /// for things that must stay together, like a tread and its post.
     order: Option<f32>,
+    /// Whether unoutlined faces are drawn a little bigger, so the many
+    /// facets of a round thing don't show hairline seams between them.
+    seamless: bool,
+    /// When set, faces are shaded softly instead of flat, and outlined
+    /// with its edge instead of ink: the ribbon's polished metal look.
+    finish: Option<Finish>,
+}
+
+/// A soft, polished finish for [`Scene::finish`].
+#[derive(Clone, Copy)]
+pub(super) struct Finish {
+    /// The outline of each outlined face.
+    pub(super) edge: Stroke,
+    /// How much lighter a face is at its top than at its bottom, as a
+    /// share of its colour.
+    pub(super) sheen: f32,
 }
 
 struct Piece {
@@ -751,6 +767,9 @@ enum Kind {
         points: Vec<Vec3>,
         normal: Vec3,
         color: Color32,
+        /// Whether it's outlined, as a solid's face is (paint on a road
+        /// isn't).
+        outline: bool,
     },
     Line {
         points: Vec<Vec3>,
@@ -769,7 +788,23 @@ impl Scene {
             light: light.normalize(),
             layer: 0.0,
             order: None,
+            seamless: false,
+            finish: None,
         }
+    }
+
+    /// Shades faces softly, a gradient over each, and outlines them with
+    /// `finish`'s edge.
+    pub(super) fn finish(mut self, finish: Finish) -> Scene {
+        self.finish = Some(finish);
+        self
+    }
+
+    /// Draws unoutlined faces ([`Scene::mark`]) a little bigger, so facets
+    /// meet without seams.
+    pub(super) fn seamless(mut self) -> Scene {
+        self.seamless = true;
+        self
     }
 
     fn order_of(&self, at: Vec3) -> f32 {
@@ -780,6 +815,16 @@ impl Scene {
     /// A flat face; `inside` is any point inside the solid it bounds, so
     /// it knows which way it faces.
     pub(super) fn face(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32) {
+        self.add_face(points, inside, color, true);
+    }
+
+    /// A flat face drawn without an outline: a mark on another face, such
+    /// as paint on a road.
+    pub(super) fn mark(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32) {
+        self.add_face(points, inside, color, false);
+    }
+
+    fn add_face(&mut self, points: Vec<Vec3>, inside: Vec3, color: Color32, outline: bool) {
         // Newell's normal, then turned to face away from `inside`.
         let mut normal = Vec3::ZERO;
         for (i, a) in points.iter().enumerate() {
@@ -802,6 +847,7 @@ impl Scene {
                 points,
                 normal,
                 color,
+                outline,
             },
         });
     }
@@ -879,12 +925,14 @@ impl Scene {
         }
     }
 
-    /// Fitted into `rect`, standing on its bottom, back to front.
-    pub(super) fn paint(mut self, painter: &Painter, rect: Rect) {
+    /// Where each 3D point lands when the scene, as it is now, is fitted
+    /// into `rect` by [`Scene::paint`]: for 2D marks drawn over it (a
+    /// pointer, a glow).
+    pub(super) fn projector(&self, rect: Rect) -> impl Fn(Vec3) -> Pos2 + use<> {
         let eye = self.eye;
         let right = Vec3::Y.cross(eye).normalize();
         let up = eye.cross(right);
-        let flat = |p: Vec3| (p.dot(right), -p.dot(up));
+        let flat = move |p: Vec3| (p.dot(right), -p.dot(up));
         let mut low = (f32::MAX, f32::MAX);
         let mut high = (f32::MIN, f32::MIN);
         for piece in &self.pieces {
@@ -900,13 +948,19 @@ impl Scene {
         let size = (high.0 - low.0, high.1 - low.1);
         let area = fit(rect.shrink(1.0), size.0, size.1, true);
         let scale = area.width() / size.0.max(0.001);
-        let screen = |p: Vec3| {
+        move |p: Vec3| {
             let (x, y) = flat(p);
             pos2(
                 area.min.x + (x - low.0) * scale,
                 area.min.y + (y - low.1) * scale,
             )
-        };
+        }
+    }
+
+    /// Fitted into `rect`, standing on its bottom, back to front.
+    pub(super) fn paint(mut self, painter: &Painter, rect: Rect) {
+        let eye = self.eye;
+        let screen = self.projector(rect);
         self.pieces.sort_by(|a, b| a.order.total_cmp(&b.order));
         let light = self.light;
         for piece in &self.pieces {
@@ -915,22 +969,48 @@ impl Scene {
                     points,
                     normal,
                     color,
+                    outline,
                 } => {
-                    if normal.dot(eye) <= 0.01 {
+                    // Facing away, or so nearly edge-on that it is a sliver
+                    // whose feathered edge would spike out past the picture.
+                    if normal.dot(eye) <= 0.06 {
                         continue;
                     }
-                    let lit = 0.62 + 0.38 * normal.dot(light).max(0.0);
+                    let lit = match self.finish {
+                        Some(_) => 0.5 + 0.5 * normal.dot(light).max(0.0),
+                        None => 0.62 + 0.38 * normal.dot(light).max(0.0),
+                    };
                     let fill = Color32::from_rgb(
                         (color.r() as f32 * lit).min(255.0) as u8,
                         (color.g() as f32 * lit).min(255.0) as u8,
                         (color.b() as f32 * lit).min(255.0) as u8,
                     );
-                    let points: Vec<Pos2> = points.iter().map(|&p| screen(p)).collect();
-                    painter.add(Shape::convex_polygon(
-                        points,
-                        fill,
-                        Stroke::new(0.6, INK.gamma_multiply(0.75)),
-                    ));
+                    let mut points: Vec<Pos2> = points.iter().map(|&p| screen(p)).collect();
+                    if self.seamless && !*outline {
+                        // Each corner a little out from the middle, so the
+                        // facets overlap where they meet.
+                        let middle = points
+                            .iter()
+                            .fold(egui::Vec2::ZERO, |sum, p| sum + p.to_vec2())
+                            / points.len() as f32;
+                        for p in &mut points {
+                            let out = (*p - middle.to_pos2()).normalized();
+                            *p += out * 0.4;
+                        }
+                    }
+                    if let Some(finish) = self.finish {
+                        soft_face(painter, &points, fill, finish.sheen);
+                        if *outline && !sliver(&points) {
+                            painter.add(Shape::closed_line(points, finish.edge));
+                        }
+                        continue;
+                    }
+                    let edge = if *outline && !sliver(&points) {
+                        Stroke::new(0.6, INK.gamma_multiply(0.75))
+                    } else {
+                        Stroke::NONE
+                    };
+                    painter.add(Shape::convex_polygon(points, fill, edge));
                 }
                 Kind::Line {
                     points,
@@ -946,6 +1026,39 @@ impl Scene {
             }
         }
     }
+}
+
+/// A convex face filled with `fill`, lighter at its top and darker at its
+/// bottom by `sheen`, as a lit, slightly glossy surface.
+fn soft_face(painter: &Painter, points: &[Pos2], fill: Color32, sheen: f32) {
+    if points.len() < 3 {
+        return;
+    }
+    let top = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    let bottom = points.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    let tone = |y: f32| {
+        let t = if bottom > top {
+            (y - top) / (bottom - top)
+        } else {
+            0.5
+        };
+        let k = 1.0 + sheen * (0.5 - t);
+        let channel = |c: u8| (c as f32 * k).clamp(0.0, 255.0) as u8;
+        Color32::from_rgba_premultiplied(
+            channel(fill.r()),
+            channel(fill.g()),
+            channel(fill.b()),
+            fill.a(),
+        )
+    };
+    let mut mesh = egui::Mesh::default();
+    for &p in points {
+        mesh.colored_vertex(p, tone(p.y));
+    }
+    for k in 1..points.len() as u32 - 1 {
+        mesh.add_triangle(0, k, k + 1);
+    }
+    painter.add(Shape::mesh(mesh));
 }
 
 // ----------------------------------------------------------------- stairs
@@ -1487,4 +1600,22 @@ fn hipped(
     for side in sides {
         scene.face(side, inside, ROOF);
     }
+}
+
+/// Whether a face drawn to the screen is a thin sliver (a round side seen
+/// edge-on): outlining it would make the outline's sharp corners spike.
+fn sliver(points: &[Pos2]) -> bool {
+    let n = points.len();
+    let area: f32 = (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a.x * b.y - b.x * a.y
+        })
+        .sum::<f32>()
+        .abs()
+        / 2.0;
+    let perimeter: f32 = (0..n)
+        .map(|i| points[i].distance(points[(i + 1) % n]))
+        .sum();
+    area < perimeter * perimeter * 0.012
 }

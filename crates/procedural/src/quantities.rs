@@ -15,6 +15,7 @@
 
 use std::collections::BTreeMap;
 
+use axcenity_core::renovation::{Phase, phase_of};
 use axcenity_core::{ClassName, InstanceId, Material, PartType, Value, World};
 use glam::{Vec2, Vec3};
 
@@ -48,6 +49,8 @@ pub struct WallTakeoff {
     /// and the corners it fills where three or more walls meet, less its
     /// holes.
     pub volume: f64,
+    /// Its renovation phase (`axcenity_core::renovation`).
+    pub phase: Phase,
 }
 
 /// One room's takeoff.
@@ -67,6 +70,8 @@ pub struct RoomTakeoff {
     pub baseboard: f64,
     pub crown: f64,
     pub floor_material: String,
+    /// Its renovation phase (`axcenity_core::renovation`).
+    pub phase: Phase,
 }
 
 /// One door, window or opening.
@@ -86,6 +91,8 @@ pub struct OpeningTakeoff {
     pub leaves: u8,
     /// Hinged, Sliding or RollUp; empty for windows and plain openings.
     pub operation: String,
+    /// Its renovation phase (`axcenity_core::renovation`).
+    pub phase: Phase,
 }
 
 /// Openings built alike, counted: one line of a door or window schedule.
@@ -121,6 +128,8 @@ pub struct StairTakeoff {
     pub rise: f64,
     /// Handrail along it, every side added up.
     pub handrail: f64,
+    /// Its renovation phase (`axcenity_core::renovation`).
+    pub phase: Phase,
 }
 
 /// One PlanRailing's takeoff.
@@ -131,6 +140,8 @@ pub struct RailingTakeoff {
     pub handrail: f64,
     pub posts: usize,
     pub balusters: usize,
+    /// Its renovation phase (`axcenity_core::renovation`).
+    pub phase: Phase,
 }
 
 /// Everything one FloorPlan (one level) is made of.
@@ -158,6 +169,8 @@ pub struct PartCount {
     /// The volume of the boxes round those whose shape isn't known
     /// (mesh parts, unions).
     pub boxed_volume: f64,
+    /// Its renovation phase (`axcenity_core::renovation`).
+    pub phase: Phase,
 }
 
 /// Walls of one material, added up across plans.
@@ -170,6 +183,36 @@ pub struct MaterialTotal {
     pub openings_area: f64,
     pub net_area: f64,
     pub volume: f64,
+}
+
+/// What one renovation phase adds up to, across plans and parts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PhaseTotal {
+    pub phase: Phase,
+    pub walls: usize,
+    pub wall_length: f64,
+    /// Wall face, less the holes in it.
+    pub wall_area: f64,
+    pub wall_volume: f64,
+    pub doors: usize,
+    pub windows: usize,
+    /// Plain openings (neither doors nor windows).
+    pub openings: usize,
+    pub floor_area: f64,
+    pub stairs: usize,
+    pub parts: usize,
+    /// What the parts fill, their boxes for mesh parts and unions.
+    pub part_volume: f64,
+}
+
+impl PhaseTotal {
+    fn is_empty(&self) -> bool {
+        self.walls == 0
+            && self.doors + self.windows + self.openings == 0
+            && self.floor_area == 0.0
+            && self.stairs == 0
+            && self.parts == 0
+    }
 }
 
 /// A whole takeoff: every floor plan, then the ordinary parts.
@@ -281,6 +324,57 @@ impl Quantities {
         rows
     }
 
+    /// True when anything counted is marked Demolish or New.
+    pub fn has_phases(&self) -> bool {
+        let marked = |phase: Phase| phase != Phase::Existing;
+        self.plans.iter().any(|plan| {
+            plan.walls.iter().any(|w| marked(w.phase))
+                || plan.rooms.iter().any(|r| marked(r.phase))
+                || plan.openings.iter().any(|o| marked(o.phase))
+                || plan.stairs.iter().any(|s| marked(s.phase))
+                || plan.railings.iter().any(|r| marked(r.phase))
+        }) || self.parts.iter().any(|p| marked(p.phase))
+    }
+
+    /// Walls, openings, floors, stairs and parts added up by renovation
+    /// phase: Existing, Demolish, New, leaving out phases with nothing.
+    pub fn phase_totals(&self) -> Vec<PhaseTotal> {
+        let mut totals = Phase::ALL.map(|phase| PhaseTotal {
+            phase,
+            ..PhaseTotal::default()
+        });
+        let at = |phase: Phase| Phase::ALL.iter().position(|&p| p == phase).unwrap_or(0);
+        for plan in &self.plans {
+            for wall in &plan.walls {
+                let total = &mut totals[at(wall.phase)];
+                total.walls += 1;
+                total.wall_length += wall.length;
+                total.wall_area += wall.net_area;
+                total.wall_volume += wall.volume;
+            }
+            for opening in &plan.openings {
+                let total = &mut totals[at(opening.phase)];
+                match opening.kind {
+                    OpeningKind::Door => total.doors += 1,
+                    OpeningKind::Window => total.windows += 1,
+                    OpeningKind::Opening => total.openings += 1,
+                }
+            }
+            for room in &plan.rooms {
+                totals[at(room.phase)].floor_area += room.floor_area;
+            }
+            for stair in &plan.stairs {
+                totals[at(stair.phase)].stairs += 1;
+            }
+        }
+        for part in &self.parts {
+            let total = &mut totals[at(part.phase)];
+            total.parts += part.count;
+            total.part_volume += part.volume + part.boxed_volume;
+        }
+        totals.into_iter().filter(|t| !t.is_empty()).collect()
+    }
+
     /// Floor area of every room in every plan.
     pub fn floor_area(&self) -> f64 {
         self.plans
@@ -346,13 +440,22 @@ impl PlanQuantities {
                     net_area: (gross_area - openings_area).max(0.0),
                     volume: (pieces * built * thickness + hubs - openings_area * thickness)
                         .max(0.0),
+                    phase: phase_of(world, wall.id),
                 }
             })
             .collect();
         let rooms = plan
             .rooms
             .iter()
-            .map(|room| room_takeoff(&plan, &layout, room, name_of(room.id)))
+            .map(|room| {
+                room_takeoff(
+                    &plan,
+                    &layout,
+                    room,
+                    name_of(room.id),
+                    phase_of(world, room.id),
+                )
+            })
             .collect();
         let openings = plan
             .openings
@@ -382,13 +485,14 @@ impl PlanQuantities {
                     } else {
                         String::new()
                     },
+                    phase: phase_of(world, opening.id),
                 })
             })
             .collect();
         let stairs = plan
             .stairs
             .iter()
-            .map(|stair| stair_takeoff(stair, name_of(stair.id)))
+            .map(|stair| stair_takeoff(stair, name_of(stair.id), phase_of(world, stair.id)))
             .collect();
         let railings = plan
             .railings
@@ -401,6 +505,7 @@ impl PlanQuantities {
                     handrail: lengths(&blocks, "Handrail"),
                     posts: count(&blocks, "Post"),
                     balusters: count(&blocks, "Baluster"),
+                    phase: phase_of(world, railing.id),
                 }
             })
             .collect();
@@ -440,6 +545,7 @@ fn room_takeoff(
     layout: &Layout,
     room: &crate::floor_plan::Room,
     name: String,
+    phase: Phase,
 ) -> RoomTakeoff {
     let floor_material = room
         .floor_variant
@@ -456,6 +562,7 @@ fn room_takeoff(
             baseboard: 0.0,
             crown: 0.0,
             floor_material,
+            phase,
         };
     };
     // In to the walls' faces, as the floor is laid.
@@ -492,10 +599,11 @@ fn room_takeoff(
         baseboard: lengths(&finish, "Baseboard"),
         crown: lengths(&finish, "Crown"),
         floor_material,
+        phase,
     }
 }
 
-fn stair_takeoff(stair: &Stair, name: String) -> StairTakeoff {
+fn stair_takeoff(stair: &Stair, name: String, phase: Phase) -> StairTakeoff {
     let blocks = stair_blocks(stair);
     let (risers, riser) = if stair.shape == StairShape::Straight {
         (stair.flight.risers, stair.flight.riser)
@@ -514,14 +622,15 @@ fn stair_takeoff(stair: &Stair, name: String) -> StairTakeoff {
         width: f64::from(stair.width),
         rise: f64::from(stair.rise),
         handrail: lengths(&blocks, "Handrail"),
+        phase,
     }
 }
 
-/// Ordinary parts under `root` by class and material, in that order:
-/// every part but those a floor plan made, and the zones and volumes,
-/// which aren't built of anything.
+/// Ordinary parts under `root` by class, material and phase, in that
+/// order: every part but those a floor plan made, and the zones and
+/// volumes, which aren't built of anything.
 fn part_counts(world: &World, root: InstanceId) -> Vec<PartCount> {
-    let mut counts: BTreeMap<(String, String), PartCount> = BTreeMap::new();
+    let mut counts: BTreeMap<(String, String, Phase), PartCount> = BTreeMap::new();
     for id in world.descendants_iter(root) {
         let Some(instance) = world.get(id) else {
             continue;
@@ -546,14 +655,16 @@ fn part_counts(world: &World, root: InstanceId) -> Vec<PartCount> {
             _ if class.is_part() => Some(PartType::Block),
             _ => None,
         };
+        let phase = phase_of(world, id);
         let entry = counts
-            .entry((class.as_str().to_owned(), material.clone()))
+            .entry((class.as_str().to_owned(), material.clone(), phase))
             .or_insert_with(|| PartCount {
                 class: class.as_str().to_owned(),
                 material,
                 count: 0,
                 volume: 0.0,
                 boxed_volume: 0.0,
+                phase,
             });
         entry.count += 1;
         match shape {

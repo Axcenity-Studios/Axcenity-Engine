@@ -13,6 +13,12 @@ const BUILD_SYSTEMS_FILE: &str = ".axcenity/build-systems.txt";
 /// The systems whose dedicated server was ticked last (P2.1).
 const BUILD_SERVERS_FILE: &str = ".axcenity/build-servers.txt";
 
+/// Shown under the macOS system in Build Game: Axcenity can only sign a Mac
+/// game ad hoc, so publishing one for Apple devices takes the developer's own
+/// Apple membership ([install.md](../../../../../docs/project/install.md)).
+const APPLE_NOTE: &str = "Apple doesn't sign games built here. To publish one for Mac, iPhone or \
+     iPad without a warning, sign it with your own Apple Developer membership.";
+
 /// File > Build Game's window: which systems, where, then the build's
 /// progress and what it made.
 #[derive(Default)]
@@ -369,6 +375,9 @@ impl EditorApp {
                     };
                     ui.indent(("build system", index), |ui| {
                         ui.label(egui::RichText::new(note).color(palette.text_weak));
+                        if *target == ExportTarget::MacOS {
+                            ui.label(egui::RichText::new(APPLE_NOTE).color(palette.text_weak));
+                        }
                     });
                 }
                 ui.add_space(theme::space::S);

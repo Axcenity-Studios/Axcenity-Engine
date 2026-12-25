@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "terrain"
+title = "Boardwalk railings, posts and board gaps"
+details = "A boardwalk can now have timber posts along its edges, low ones over a board that stops wheels or a full 1.07 m railing with a cap rail and two rails, at a post spacing you choose, and its boards can be laid tight or with wider gaps. The Roads panel shows Edges, Post spacing and Gap between boards for a Boardwalk, and a new boardwalk starts with a railing. Saved boardwalks keep their bare edges."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
