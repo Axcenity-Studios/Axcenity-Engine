@@ -1,6 +1,7 @@
 //! A wall's two sides, each with its own finish (Paul's "inside and
-//! outside walls"): brick, siding, stone, stucco, shingles, concrete or
-//! metal on the outside; drywall, wallpaper, wainscoting, brick, paneling,
+//! outside walls"): brick, siding, stone, stucco, shingles, concrete,
+//! metal, cut stone, ledgestone, block, painted or limewashed brick or
+//! adobe on the outside; drywall, wallpaper, wainscoting, brick, paneling,
 //! tile or plaster on the inside.
 //!
 //! A finish is set for the whole plan (FloorPlan `OutsideFinish` and
@@ -56,6 +57,13 @@ pub enum Finish {
     WoodShingles,
     Concrete,
     MetalCladding,
+    // More outside finishes (the building gap list, 2026-12-25).
+    Ashlar,
+    Ledgestone,
+    ConcreteBlock,
+    PaintedBrick,
+    LimewashedBrick,
+    Adobe,
     // Inside finishes (Paul's inside sheet).
     Drywall,
     FloralWallpaper,
@@ -68,7 +76,7 @@ pub enum Finish {
 }
 
 impl Finish {
-    pub const ALL: [Finish; 18] = [
+    pub const ALL: [Finish; 24] = [
         Finish::Default,
         Finish::Plain,
         Finish::Brick,
@@ -79,6 +87,12 @@ impl Finish {
         Finish::WoodShingles,
         Finish::Concrete,
         Finish::MetalCladding,
+        Finish::Ashlar,
+        Finish::Ledgestone,
+        Finish::ConcreteBlock,
+        Finish::PaintedBrick,
+        Finish::LimewashedBrick,
+        Finish::Adobe,
         Finish::Drywall,
         Finish::FloralWallpaper,
         Finish::GeometricWallpaper,
@@ -107,6 +121,12 @@ impl Finish {
             Finish::WoodShingles => "WoodShingles",
             Finish::Concrete => "Concrete",
             Finish::MetalCladding => "MetalCladding",
+            Finish::Ashlar => "Ashlar",
+            Finish::Ledgestone => "Ledgestone",
+            Finish::ConcreteBlock => "ConcreteBlock",
+            Finish::PaintedBrick => "PaintedBrick",
+            Finish::LimewashedBrick => "LimewashedBrick",
+            Finish::Adobe => "Adobe",
             Finish::Drywall => "Drywall",
             Finish::FloralWallpaper => "FloralWallpaper",
             Finish::GeometricWallpaper => "GeometricWallpaper",
@@ -131,6 +151,12 @@ impl Finish {
             Finish::WoodShingles => "Wood shingles",
             Finish::Concrete => "Architectural concrete",
             Finish::MetalCladding => "Ribbed metal",
+            Finish::Ashlar => "Cut stone",
+            Finish::Ledgestone => "Stacked ledgestone",
+            Finish::ConcreteBlock => "Concrete block",
+            Finish::PaintedBrick => "Painted brick",
+            Finish::LimewashedBrick => "Limewashed brick",
+            Finish::Adobe => "Adobe",
             Finish::Drywall => "Painted drywall",
             Finish::FloralWallpaper => "Floral wallpaper",
             Finish::GeometricWallpaper => "Geometric wallpaper",
@@ -155,6 +181,12 @@ impl Finish {
             Finish::WoodShingles => "Weathered cedar shingles in staggered courses.",
             Finish::Concrete => "Smooth form panels with tie holes.",
             Finish::MetalCladding => "Dark ribbed metal panels.",
+            Finish::Ashlar => "Squared limestone blocks in level courses.",
+            Finish::Ledgestone => "Thin split stones dry-stacked in rough courses.",
+            Finish::ConcreteBlock => "Gray 16 by 8 inch blocks in running bond.",
+            Finish::PaintedBrick => "Brick painted white: tint it any color.",
+            Finish::LimewashedBrick => "Red brick under a worn chalky limewash.",
+            Finish::Adobe => "Hand-smoothed earth plaster in warm brown.",
             Finish::Drywall => "Smooth painted wall, warm white: tint it any color.",
             Finish::FloralWallpaper => "Vintage roses and leaves on cream.",
             Finish::GeometricWallpaper => "Gold octagons on navy.",
@@ -178,6 +210,12 @@ impl Finish {
                 | Finish::WoodShingles
                 | Finish::Concrete
                 | Finish::MetalCladding
+                | Finish::Ashlar
+                | Finish::Ledgestone
+                | Finish::ConcreteBlock
+                | Finish::PaintedBrick
+                | Finish::LimewashedBrick
+                | Finish::Adobe
         )
     }
 
@@ -193,6 +231,12 @@ impl Finish {
             Finish::WoodShingles => "wood_shingles",
             Finish::Concrete => "concrete",
             Finish::MetalCladding => "metal_cladding",
+            Finish::Ashlar => "ashlar",
+            Finish::Ledgestone => "ledgestone",
+            Finish::ConcreteBlock => "concrete_block",
+            Finish::PaintedBrick => "painted_brick",
+            Finish::LimewashedBrick => "limewashed_brick",
+            Finish::Adobe => "adobe",
             Finish::Drywall => "drywall",
             Finish::FloralWallpaper => "floral_wallpaper",
             Finish::GeometricWallpaper => "geometric_wallpaper",
@@ -232,6 +276,11 @@ impl Finish {
             Finish::FloralWallpaper | Finish::GeometricWallpaper => Material::Fabric,
             Finish::Concrete => Material::Concrete,
             Finish::MetalCladding => Material::Metal,
+            Finish::Ashlar => Material::Granite,
+            Finish::Ledgestone => Material::Slate,
+            Finish::ConcreteBlock => Material::Concrete,
+            Finish::PaintedBrick | Finish::LimewashedBrick => Material::Brick,
+            Finish::Adobe => Material::Sand,
             Finish::SubwayTile => Material::Marble,
         }
     }
@@ -247,6 +296,9 @@ impl Finish {
             Finish::Wainscoting | Finish::SubwayTile => 0.06,
             Finish::Drywall | Finish::FloralWallpaper | Finish::GeometricWallpaper => 0.04,
             Finish::VenetianPlaster => 0.05,
+            Finish::Ashlar | Finish::PaintedBrick | Finish::LimewashedBrick => 0.3,
+            Finish::Ledgestone | Finish::ConcreteBlock => 0.25,
+            Finish::Adobe => 0.15,
         }
     }
 
@@ -544,7 +596,7 @@ mod tests {
                 finish
             );
         }
-        assert_eq!(Finish::looks().filter(|f| f.is_outside()).count(), 8);
+        assert_eq!(Finish::looks().filter(|f| f.is_outside()).count(), 14);
         assert_eq!(Finish::looks().filter(|f| !f.is_outside()).count(), 8);
     }
 
