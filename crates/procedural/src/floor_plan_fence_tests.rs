@@ -560,6 +560,15 @@ fn a_garden_wall_stands_in_the_ground_on_a_slope_and_steps_or_follows() {
                 assert!(low < slope(Vec2::new(from, 0.0)) - 0.1, "{style:?} {way:?}");
                 assert!(low < slope(Vec2::new(to, 0.0)), "{style:?} {way:?}");
             }
+            // Each pier's foot under the ground at its lowest corner.
+            for pier in ["WallPier", "GatePier"]
+                .into_iter()
+                .flat_map(|name| named(&blocks, name))
+            {
+                let downhill = pier.center.x - pier.size.x / 2.0;
+                let ground = slope(Vec2::new(downhill, pier.center.z));
+                assert!(reach(pier).0 < ground - 0.1, "{style:?} {way:?}: pier floats");
+            }
             // Its coping as high as it says over the ground under it.
             for top in ["Coping", "CopeStone", "WallCap"]
                 .into_iter()

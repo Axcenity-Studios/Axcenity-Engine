@@ -22,7 +22,7 @@ use crate::building::TILE_SIZE;
 /// Whose units: which traced set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
-    /// Brick's bricks (ambientCG Bricks059, three copies to a map).
+    /// Brick's bricks (215 x 65 mm faces cut from ambientCG Bricks101).
     Brick,
     /// Fieldstone's stones (ambientCG Bricks102).
     Fieldstone,

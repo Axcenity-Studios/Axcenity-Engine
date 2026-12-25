@@ -649,7 +649,7 @@ def plants(credited: set[str], problems: Problems) -> list[str]:
 # The floor plan's wall finishes (assets/finishes/bake.py): each one's
 # ambientCG set, or None for the ones the script draws itself.
 FINISH_MAPS = {
-    "brick": "Bricks059",
+    "brick": "Bricks101",
     "lap_siding": "WoodSiding009",
     "board_and_batten": "WoodSiding005",
     "fieldstone": "Bricks102",

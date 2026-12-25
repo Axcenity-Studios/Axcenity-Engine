@@ -43,7 +43,6 @@ AGENT = {"User-Agent": "axcenity-finish-bake/1.0"}
 # brought to (linear RGB, or None to keep the photo's own), its average
 # roughness).
 PHOTOS = {
-    "brick": ("Bricks059", 3, False, 0.8, None, 0.85),
     "lap_siding": ("WoodSiding009", 2, False, 0.9, (0.80, 0.80, 0.78), 0.7),
     "board_and_batten": ("WoodSiding005", 1, True, 0.8, None, 0.75),
     "fieldstone": ("Bricks102", 1, False, 0.7, None, 0.9),
@@ -61,12 +60,16 @@ TWO_K = {set_id for set_id, copies, *_ in PHOTOS.values() if copies == 1}
 METAL = {"metal_cladding": 0.9}
 
 
+# Sets cut up for drawn finishes (their 2K maps): the bricks' faces.
+CUT_FROM = {"brick": "Bricks101"}
+
+
 def fetch(folder: Path) -> None:
-    for set_id, *_ in PHOTOS.values():
+    for set_id in [s for s, *_ in PHOTOS.values()] + list(CUT_FROM.values()):
         target = folder / set_id
         if target.exists():
             continue
-        size = "2K" if set_id in TWO_K else "1K"
+        size = "2K" if set_id in TWO_K or set_id in CUT_FROM.values() else "1K"
         url = f"https://ambientcg.com/get?file={set_id}_{size}-JPG.zip"
         data = urllib.request.urlopen(urllib.request.Request(url, headers=AGENT)).read()
         target.mkdir(parents=True)
@@ -459,7 +462,6 @@ def wainscoting(out: Path) -> None:
 # brick or stone, the smallest one kept in m², whether each is kept as its
 # box (bricks) or its outline (stones)).
 UNITS = {
-    "brick": (0.0, 0.004, True),
     "fieldstone": (0.02, 0.01, False),
 }
 
@@ -604,6 +606,123 @@ def units(folder: Path, out: Path) -> None:
         (out / f"{name}_units.json").write_text(json.dumps({"tile": 8, "units": found}, separators=(",", ":")) + "\n")
 
 
+def standard_brick(folder: Path, out: Path) -> None:
+    """Red clay brick in running bond at its real size: 215 x 65 mm bricks
+    with 10 mm joints (38 courses and 12 bricks to a copy, so 2.8 m holds
+    whole ones: 64 x 223 mm and 9.7 mm joints), each brick's face cut from
+    a whole brick of ambientCG Bricks101 (a photo of mixed lengths, too
+    big at one copy to a map and its pattern wrong at two), in its own
+    shade, set in that photo's mortar, with eased edges. Writes the maps and
+    `brick_units.json` (each brick's rectangle, the shapes `relief.rs`
+    stands out of the wall)."""
+    import json
+
+    set_id = CUT_FROM["brick"]
+    rng = np.random.default_rng(23)
+    photo = {kind: np.asarray(Image.open(find(folder, set_id, kind)).convert(mode), np.float32) / 255.0
+             for kind, mode in (("Color", "RGB"), ("NormalGL", "RGB"), ("Roughness", "L"),
+                                ("AmbientOcclusion", "L"), ("Displacement", "L"))}
+    big = photo["Displacement"].shape[0]
+    # The photo's bricks: raised pieces of its displacement, cut in from
+    # their edges so no mortar comes with them.
+    level = broad_any(photo["Displacement"], big / 6)
+    mask = photo["Displacement"] - level > 0.0
+    faces = []
+    for pixels in components(mask):
+        rows, cols = pixels[:, 0], pixels[:, 1]
+        y0, y1, x0, x1 = rows.min() + 5, rows.max() - 5, cols.min() + 6, cols.max() - 6
+        if y1 - y0 < 40 or x1 - x0 < 120 or y0 < 0 or x0 < 0 or y1 >= big or x1 >= big:
+            continue
+        # Whole bricks only: mostly raised inside their box.
+        if mask[y0:y1, x0:x1].mean() < 0.97:
+            continue
+        faces.append((y0, y1, x0, x1))
+    mortar_color = np.median(photo["Color"][~mask], axis=0)
+    lums = [float((to_linear(photo["Color"][y0:y1, x0:x1]) @ np.array([0.2126, 0.7152, 0.0722], np.float32)).mean())
+            for y0, y1, x0, x1 in faces]
+    typical = float(np.median(lums))
+    courses, across = 38, 12
+    h, w = SIZE / courses, SIZE / across
+    joint = per_metre(0.0097)
+    color = np.empty((SIZE, SIZE, 3), np.float32)
+    normal = np.empty((SIZE, SIZE, 3), np.float32)
+    rough = np.empty((SIZE, SIZE), np.float32)
+    ao = np.empty((SIZE, SIZE), np.float32)
+    # The mortar: the photo's colour with a little sandy noise.
+    grain = noise(rng, 6.0)
+    color[:] = to_linear(mortar_color) * (1.0 + 0.08 * grain)[..., None]
+    normal[:] = normals_of(grain * 0.5 + 0.5, 1.2)
+    rough[:] = 0.95
+    ao[:] = 0.7
+    height = np.zeros((SIZE, SIZE), np.float32)
+    units = []
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    for row in range(courses):
+        shift = (row % 2) * w / 2
+        for k in range(across):
+            x0 = k * w + shift + joint / 2
+            y0 = row * h + joint / 2
+            bw, bh = w - joint, h - joint
+            fy0, fy1, fx0, fx1 = faces[rng.integers(len(faces))]
+            # The face resized to the brick, a pixel bigger each side
+            # than its cell, then laid wrapping round the map.
+            cols = int(np.ceil(bw)) + 2
+            rows_ = int(np.ceil(bh)) + 2
+            def cut(values):
+                piece = values[fy0:fy1, fx0:fx1]
+                mode = "RGB" if piece.ndim == 3 else "L"
+                image = Image.fromarray(np.clip(piece * 255 + 0.5, 0, 255).astype(np.uint8), mode)
+                return np.asarray(image.resize((cols, rows_), Image.LANCZOS), np.float32) / 255.0
+            tone = rng.uniform(0.82, 1.12) * np.array([1.0, rng.uniform(0.95, 1.04), rng.uniform(0.92, 1.05)], np.float32)
+            face_color = to_linear(cut(photo["Color"]))
+            # The photo's darkest and palest bricks brought most of the
+            # way to the rest (laid in a repeat they'd stand out).
+            lum = float((face_color @ np.array([0.2126, 0.7152, 0.0722], np.float32)).mean())
+            face_color = face_color * (typical / max(lum, 1e-4)) ** 0.7 * tone
+            face_normal = cut(photo["NormalGL"])
+            face_rough = cut(photo["Roughness"])
+            face_ao = cut(photo["AmbientOcclusion"])
+            r0, c0 = int(np.floor(y0)), int(np.floor(x0))
+            for i in range(rows_):
+                for_rows = (r0 + i) % SIZE
+                v = r0 + i + 0.5 - y0
+                if v < 0 or v > bh:
+                    continue
+                c = (c0 + np.arange(cols)) % SIZE
+                u = c0 + np.arange(cols) + 0.5 - x0
+                inside = (u >= 0) & (u <= bw)
+                cc = c[inside]
+                color[for_rows, cc] = face_color[i, inside]
+                normal[for_rows, cc] = face_normal[i, inside]
+                rough[for_rows, cc] = face_rough[i, inside]
+                ao[for_rows, cc] = face_ao[i, inside]
+                # Eased edges: up over 1.5 px from the joint.
+                edge = np.minimum(np.minimum(u[inside], bw - u[inside]), min(v, bh - v))
+                height[for_rows, cc] = np.clip(edge / 1.5, 0, 1)
+            scale = 8.0 / SIZE
+            ax0, ax1 = x0 * scale, (x0 + bw) * scale
+            up0, up1 = 8.0 - (y0 + bh) * scale, 8.0 - y0 * scale
+            units.append([[round(ax0, 3), round(up0, 3)], [round(ax1, 3), round(up0, 3)],
+                          [round(ax1, 3), round(up1, 3)], [round(ax0, 3), round(up1, 3)]])
+    edges = normals_of(height, 2.0) * 2 - 1
+    base = normal * 2 - 1
+    combined = base + edges * np.array([1, 1, 0], np.float32)
+    combined /= np.linalg.norm(combined, axis=-1, keepdims=True)
+    ao = ao * (0.75 + 0.25 * height)
+    save(to_srgb(color), out / "brick_color.jpg")
+    save((combined + 1) / 2, out / "brick_normal.jpg")
+    save(packed(rough, 0.85, ao, 0.0), out / "brick_rough_ao.jpg")
+    (out / "brick_units.json").write_text(json.dumps({"tile": 8, "units": units}, separators=(",", ":")) + "\n")
+
+
+def broad_any(values: np.ndarray, width: float) -> np.ndarray:
+    """[`broad`] for a map of any size."""
+    sigma = width / 6.0
+    f = np.fft.fftfreq(values.shape[0])
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    return np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+
+
 def concrete_marks(out: Path) -> None:
     """Board-formed concrete's form joints (panels 1.4 m square) and tie
     holes, pressed into the baked photo."""
@@ -649,6 +768,7 @@ def bake(folder: Path, out: Path) -> None:
         ao = tiled(ao_path, copies, turn, "L") if ao_path else np.ones_like(rough)
         save(packed(rough, rough_mean, ao, METAL.get(name, 0.0)), out / f"{name}_rough_ao.jpg")
     units(folder, out)
+    standard_brick(folder, out)
     concrete_marks(out)
     lap_lines(out)
     shingles(out)

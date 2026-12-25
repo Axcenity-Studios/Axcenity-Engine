@@ -21,7 +21,10 @@
 //! barred for stone, ornamental metal for stucco.
 
 use super::*;
-use crate::floor_plan::wall_sides::{Finish, face_finish};
+use std::f32::consts::TAU;
+use std::sync::OnceLock;
+
+use crate::floor_plan::wall_sides::{Finish, Units, face_finish};
 
 /// Units deep each pier face's shell is: the four meet at its corners
 /// without lying over each other (`pier`).
@@ -33,6 +36,25 @@ const CAP_STONE: Color3 = Color3::new(0.76, 0.74, 0.69);
 const TILE_CLAY: Color3 = Color3::new(0.5, 0.29, 0.22);
 /// Lime mortar.
 const MORTAR: Color3 = Color3::new(0.7, 0.67, 0.6);
+/// Clay brick, where the wall isn't in the brick finish's own file.
+const CLAY: Color3 = Color3::new(0.6, 0.36, 0.26);
+/// Weathered fieldstone, where the wall isn't in its finish's own file:
+/// the photo's own average.
+const FIELDSTONE: Color3 = Color3::new(0.51, 0.46, 0.36);
+/// How each tone of a brick or stone tints its picture: clean, dirtier,
+/// lichen green, sun-faded, darker.
+const WEATHER: [(f32, f32, f32); TONES as usize] = [
+    (1.0, 1.0, 1.0),
+    (0.88, 0.87, 0.85),
+    (0.9, 0.95, 0.86),
+    (1.04, 1.03, 1.02),
+    (0.8, 0.8, 0.79),
+];
+/// Cope stones, lit from above, read warmer than the wall's faces: a
+/// little cooler and darker than its picture.
+const COPE_TINT: (f32, f32, f32) = (0.86, 0.87, 0.92);
+/// Sides round a stone ball.
+const BALL_SIDES: usize = 28;
 
 impl Style {
     /// Whether it's a garden wall (masonry), not a fence.
@@ -146,6 +168,56 @@ impl Builder<'_> {
     /// The material its faces are laid in: the builder's (the style's
     /// finish unless the fence names its own), with the finish's bricks or
     /// stones standing out only where it's that finish's own file.
+    /// The finish's bricks or stones, if its faces are in that finish's
+    /// own file (so its picture can be cut up for copings).
+    fn own_units(&self) -> Option<Units> {
+        let finish = self.style.wall_finish()?;
+        let own = finish.material_file();
+        if own.is_none() || own != self.variant {
+            return None;
+        }
+        match finish {
+            Finish::Brick => Some(Units::Brick),
+            Finish::Fieldstone => Some(Units::Fieldstone),
+            _ => None,
+        }
+    }
+
+    /// The look of a brick or stone cut from the wall's own picture in
+    /// tone `k` (`WEATHER`), or else of `plain` in the builder's
+    /// material, and the picture's spots to cut from (none for `plain`).
+    fn unit_look(
+        &self,
+        k: u32,
+        plain: Color3,
+    ) -> (Material, Color3, Option<String>, Option<&'static [Spot]>) {
+        match self.own_units() {
+            Some(set) => {
+                let (mut r, mut g, mut b) = WEATHER[k as usize];
+                if set == Units::Fieldstone {
+                    (r, g, b) = (r * COPE_TINT.0, g * COPE_TINT.1, b * COPE_TINT.2);
+                }
+                let c = self.color;
+                let tint = Color3::new((c.r * r).min(1.0), (c.g * g).min(1.0), (c.b * b).min(1.0));
+                (self.material, tint, self.variant.clone(), Some(spots(set)))
+            }
+            // In the wall's own material and colour, a tone each.
+            None => {
+                let color = if self.variant.is_none() && self.color == Color3::new(1.0, 1.0, 1.0) {
+                    plain
+                } else {
+                    self.color
+                };
+                (
+                    self.material,
+                    shade(color, k, false),
+                    self.variant.clone(),
+                    None,
+                )
+            }
+        }
+    }
+
     fn masonry_look(&self) -> (Look, Option<super::super::wall_sides::Relief>) {
         let finish = self.style.wall_finish();
         let own = finish.and_then(Finish::material_file);
@@ -211,9 +283,15 @@ impl Builder<'_> {
         };
         let (rise, cap) = self.style.pier_top(gate);
         let top = level.unwrap_or(ground).max(ground) + self.height + rise;
-        let (low, high) = (ground - BURY, top - cap);
-        let name = if gate { "GatePier" } else { "WallPier" };
         let stand = self.masonry_look().1.map_or(0.0, |r| r.out());
+        // Its foot under the ground at its lowest corner, on a slope too.
+        let reach = half + stand;
+        let lowest = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+            .into_iter()
+            .map(|(i, j)| (self.ground)(at + (d * i + n * j) * reach))
+            .fold(ground, f32::min);
+        let (low, high) = (lowest - BURY, top - cap);
+        let name = if gate { "GatePier" } else { "WallPier" };
         let heights = ((low, low), (high, high));
         for side in [1.0, -1.0] {
             // Along the wall's faces, past the corners.
@@ -273,15 +351,11 @@ impl Builder<'_> {
             section.push((half * 0.24, neck));
             let middle = neck + r * 0.92;
             let start = (-0.92f32).asin();
-            for k in 0..=14 {
-                let t = start + (FRAC_PI_2 - start) * k as f32 / 14.0;
+            for k in 0..=24 {
+                let t = start + (FRAC_PI_2 - start) * k as f32 / 24.0;
                 section.push((r * t.cos(), middle + r * t.sin()));
             }
-            let ball = own_solid(
-                chain_link::round_stack(&section),
-                Material::Concrete,
-                CAP_STONE,
-            );
+            let ball = own_solid(smooth_round(&section), Material::Concrete, CAP_STONE);
             self.out
                 .push(solid_block("PierFinial", &ball, foot, rotation));
         }
@@ -346,19 +420,14 @@ impl Builder<'_> {
                 let over = wall + 80.0 * MM;
                 self.out.extend(
                     [
-                        lay("Creasing", 0.0, (over, tile), TILE_CLAY),
                         lay("Coping", tile, (wall + 30.0 * MM, 10.0 * MM), MORTAR),
-                        lay(
-                            "Creasing",
-                            tile + 10.0 * MM,
-                            (over, tile),
-                            shade(TILE_CLAY, 2, true),
-                        ),
                         lay("Coping", 34.0 * MM, (wall - 20.0 * MM, 105.0 * MM), MORTAR),
                     ]
                     .into_iter()
                     .flatten(),
                 );
+                self.creasing(a, d, (from, to), &at, (over, 0.0), 0);
+                self.creasing(a, d, (from, to), &at, (over, tile + 10.0 * MM), 1);
                 self.bricks_on_edge(a, d, (from, to), &at, wall);
             }
             Style::StoneWall => {
@@ -392,21 +461,74 @@ impl Builder<'_> {
         let step = (to - from) / count as f32;
         let rotation = turn(d);
         let mut tones: Vec<Body> = (0..TONES).map(|_| Body::default()).collect();
+        let cut = self.unit_look(0, CLAY).3;
         for i in 0..count {
             let s = from + step * (i as f32 + 0.5);
-            let k = tone_index(a + d * s, i as u32) as usize;
+            let p = a + d * s;
+            let k = tone_index(p, i as u32) as usize;
             let middle = at(s, 44.0 * MM + tall / 2.0);
             let half = Vec3::new((step - joint) / 2.0, tall / 2.0, wide / 2.0 - 2.0 * MM);
-            add_box(&mut tones[k], middle, half, rotation, |_| Vec3::ZERO);
+            // Each its own brick of the picture.
+            let spot = cut.map(|spots| spots[pick(p, i as u32, spots.len())]);
+            add_box(&mut tones[k], middle, half, rotation, |_| Vec3::ZERO, spot);
         }
-        let brick = Color3::new(0.56, 0.3, 0.22);
         for (k, body) in tones.into_iter().enumerate() {
-            self.out.extend(mesh_block(
-                "Coping",
-                body,
-                Material::Concrete,
-                shade(brick, k as u32, true),
-            ));
+            let (material, color, variant, _) = self.unit_look(k as u32, CLAY);
+            self.out
+                .extend(mesh_block("Coping", body, material, color, variant));
+        }
+    }
+
+    /// A course of creasing tiles along a brick wall's top, `span` along
+    /// from `a` the way `d`, `wide` across with their underside `y` over
+    /// the wall's top: 265 mm clay tiles 12 mm thick with 5 mm joints,
+    /// the `course`th of two laid half a tile on, each cut from one of
+    /// the finish's bricks and darker than them.
+    fn creasing(
+        &mut self,
+        a: Vec2,
+        d: Vec2,
+        (from, to): (f32, f32),
+        at: &dyn Fn(f32, f32) -> Vec3,
+        (wide, y): (f32, f32),
+        course: u32,
+    ) {
+        let (length, joint, thick) = (265.0 * MM, 5.0 * MM, 12.0 * MM);
+        let rotation = turn(d);
+        let mut tones: Vec<Body> = (0..TONES).map(|_| Body::default()).collect();
+        let cut = self.unit_look(0, TILE_CLAY).3;
+        let mut s = from - course as f32 * length / 2.0;
+        let mut i = 0u32;
+        while s < to {
+            let (start, end) = (s.max(from), (s + length - joint).min(to));
+            if end - start > 0.01 {
+                let middle = (start + end) / 2.0;
+                let p = a + d * middle;
+                let half = Vec3::new((end - start) / 2.0, thick / 2.0, wide / 2.0);
+                let spot = cut.map(|spots| spots[pick(p, 100 + course + i, spots.len())]);
+                let k = tone_index(p, 100 + i) as usize;
+                add_box(
+                    &mut tones[k],
+                    at(middle, y + thick / 2.0),
+                    half,
+                    rotation,
+                    |_| Vec3::ZERO,
+                    spot,
+                );
+            }
+            s += length;
+            i += 1;
+        }
+        for (k, body) in tones.into_iter().enumerate() {
+            let (material, color, variant, cut) = self.unit_look(k as u32, TILE_CLAY);
+            // Fired darker than the bricks.
+            let color = if cut.is_some() {
+                Color3::new(color.r * 0.72, color.g * 0.68, color.b * 0.66)
+            } else {
+                color
+            };
+            self.out
+                .extend(mesh_block("Creasing", body, material, color, variant));
         }
     }
 
@@ -423,43 +545,35 @@ impl Builder<'_> {
     ) {
         let rotation = turn(d);
         let mut tones: Vec<Body> = (0..TONES).map(|_| Body::default()).collect();
+        let cut = self.unit_look(0, FIELDSTONE).3;
         let mut s = from;
         let mut i = 0u32;
         let bed = 30.0 * MM;
         while s < to - 40.0 * MM {
             let p = a + d * s;
-            let pick = |k: u32| tone_index(p, 20 + k) as f32 / (TONES - 1) as f32;
-            let thick = ((40.0 + 50.0 * pick(0)) * MM).min(to - s - 6.0 * MM);
-            let tall = if i.is_multiple_of(2) { 185.0 } else { 150.0 } + 35.0 * pick(1) - 15.0;
+            let pick_of = |k: u32| tone_index(p, 20 + k) as f32 / (TONES - 1) as f32;
+            let thick = ((40.0 + 50.0 * pick_of(0)) * MM).min(to - s - 6.0 * MM);
+            let tall = if i.is_multiple_of(2) { 185.0 } else { 150.0 } + 35.0 * pick_of(1) - 15.0;
             let tall = tall * MM;
-            let across = wide - (20.0 + 35.0 * pick(2)) * MM;
+            let across = wide - (20.0 + 35.0 * pick_of(2)) * MM;
             let middle = at(s + thick / 2.0, bed + tall / 2.0)
-                + rotation * Vec3::Z * ((pick(3) - 0.5) * 20.0 * MM);
-            let half = Vec3::new(thick / 2.0, tall / 2.0, across / 2.0);
-            // Rough: each corner a little off square, the top more.
-            let seed = p;
-            add_box(
+                + rotation * Vec3::Z * ((pick_of(3) - 0.5) * 20.0 * MM);
+            let faces = rough_stone(p, Vec3::new(thick / 2.0, tall / 2.0, across / 2.0));
+            let spot = cut.map(|spots| spots[pick(p, i, spots.len())]);
+            add_solid(
                 &mut tones[tone_index(p, i) as usize],
                 middle,
-                half,
                 rotation,
-                |c| {
-                    let r = |k: u32| tone_index(seed, 40 + c as u32 * 3 + k) as f32 / 4.0 - 0.5;
-                    let top = if c & 2 != 0 { 3.0 } else { 0.6 };
-                    Vec3::new(r(0) * 10.0, r(1) * 14.0 * top, r(2) * 22.0) * MM
-                },
+                &faces,
+                spot,
             );
-            s += thick + (5.0 + 9.0 * pick(4)) * MM;
+            s += thick + (5.0 + 9.0 * pick_of(4)) * MM;
             i += 1;
         }
-        let stone = Color3::new(0.58, 0.55, 0.48);
         for (k, body) in tones.into_iter().enumerate() {
-            self.out.extend(mesh_block(
-                "CopeStone",
-                body,
-                Material::Concrete,
-                shade(stone, k as u32, true),
-            ));
+            let (material, color, variant, _) = self.unit_look(k as u32, FIELDSTONE);
+            self.out
+                .extend(mesh_block("CopeStone", body, material, color, variant));
         }
     }
 
@@ -540,7 +654,13 @@ fn own_solid(body: Body, material: Material, color: Color3) -> Arc<Swept> {
 
 /// `body` (in the world's space) as one block round its middle, none if
 /// it's empty.
-fn mesh_block(name: &'static str, body: Body, material: Material, color: Color3) -> Option<Block> {
+fn mesh_block(
+    name: &'static str,
+    body: Body,
+    material: Material,
+    color: Color3,
+    variant: Option<String>,
+) -> Option<Block> {
     if body.indices.is_empty() {
         return None;
     }
@@ -556,45 +676,329 @@ fn mesh_block(name: &'static str, body: Body, material: Material, color: Color3)
         center,
         rotation: Quat::IDENTITY,
         size,
-        look: Look::Swept(own_solid(body, material, color)),
+        look: Look::Swept(Arc::new(Swept {
+            variant,
+            ..(*own_solid(body, material, color)).clone()
+        })),
     })
 }
 
 /// Adds to `body` a box round `center`, `half` its half size along
 /// `rotation`'s axes, each corner (`c`: bit 0 X, 1 Y, 2 Z) moved by
-/// `jitter(c)` in its own axes; flat-shaded, a hull for its collision.
+/// `jitter(c)` in its own axes ([`add_solid`]).
 fn add_box(
     body: &mut Body,
     center: Vec3,
     half: Vec3,
     rotation: Quat,
     jitter: impl Fn(usize) -> Vec3,
+    spot: Option<Spot>,
 ) {
     let corner = |c: usize| {
         let sign = |bit: usize| if c & bit != 0 { 1.0 } else { -1.0 };
-        let local = Vec3::new(sign(1) * half.x, sign(2) * half.y, sign(4) * half.z) + jitter(c);
-        center + rotation * local
+        Vec3::new(sign(1) * half.x, sign(2) * half.y, sign(4) * half.z) + jitter(c)
     };
-    let corners: Vec<Vec3> = (0..8).map(corner).collect();
-    let middle = corners.iter().copied().sum::<Vec3>() / 8.0;
-    // Each side's four corners, round it.
-    for quad in [
+    let faces: Vec<Vec<Vec3>> = [
         [0, 2, 6, 4],
         [1, 5, 7, 3],
         [0, 4, 5, 1],
         [2, 3, 7, 6],
         [0, 1, 3, 2],
         [4, 6, 7, 5],
-    ] {
-        let mut q = quad.map(|c| corners[c]);
-        let face = q.iter().copied().sum::<Vec3>() / 4.0;
-        if (q[1] - q[0]).cross(q[2] - q[0]).dot(face - middle) < 0.0 {
+    ]
+    .iter()
+    .map(|quad| quad.iter().map(|&c| corner(c)).collect())
+    .collect();
+    add_solid(body, center, rotation, &faces, spot);
+}
+
+/// Adds to `body` the solid of `faces` (each a polygon round its middle,
+/// in its own axes, round its middle), placed at `center` turned by
+/// `rotation`: flat-shaded, its corners a hull for its collision. Each
+/// face's texture is cut from `spot` on its finish's map at its real
+/// size, the face's longer side along the spot's (so a brick shows a
+/// brick's face, a stone a stone's); else laid along it in the world.
+fn add_solid(
+    body: &mut Body,
+    center: Vec3,
+    rotation: Quat,
+    faces: &[Vec<Vec3>],
+    spot: Option<Spot>,
+) {
+    let corners: Vec<Vec3> = faces.iter().flatten().copied().collect();
+    if corners.is_empty() {
+        return;
+    }
+    let middle = corners.iter().copied().sum::<Vec3>() / corners.len() as f32;
+    let world = |p: Vec3| center + rotation * p;
+    for face in faces {
+        if face.len() < 3 {
+            continue;
+        }
+        let mut q = face.clone();
+        let mid = q.iter().copied().sum::<Vec3>() / q.len() as f32;
+        let normal: Vec3 = (0..q.len())
+            .map(|i| (q[i] - mid).cross(q[(i + 1) % q.len()] - mid))
+            .sum();
+        if normal.dot(mid - middle) < 0.0 {
             q.reverse();
         }
-        let uv = |p: Vec3| Vec2::new(p.x + p.z, p.y);
-        triangle(body, [q[0], q[1], q[2]], uv);
-        triangle(body, [q[0], q[2], q[3]], uv);
+        // Its texture: the two of the solid's axes it lies most along.
+        let n = normal.abs();
+        let axes: (Axis, Axis) = if n.x >= n.y && n.x >= n.z {
+            (|p| p.z, |p| p.y)
+        } else if n.y >= n.z {
+            (|p| p.z, |p| p.x)
+        } else {
+            (|p| p.x, |p| p.y)
+        };
+        let reach = |f: Axis| q.iter().map(|&p| f(p - mid).abs()).fold(0.0f32, f32::max);
+        let (ra, rb) = (reach(axes.0), reach(axes.1));
+        let local = |p: Vec3| rotation.inverse() * (p - center);
+        let uv = |p: Vec3| -> Vec2 {
+            let l = local(p);
+            match spot {
+                Some(spot) => {
+                    let (mut a, mut b) = (axes.0(l - mid), axes.1(l - mid));
+                    let (mut ea, mut eb) = (ra, rb);
+                    if ea < eb {
+                        (a, b, ea, eb) = (b, a, eb, ea);
+                    }
+                    let scale = (spot.half.x / ea.max(1e-4))
+                        .min(spot.half.y / eb.max(1e-4))
+                        .min(1.0);
+                    let on = spot.middle + Vec2::new(a, b) * scale;
+                    // The skin's V runs down the map.
+                    Vec2::new(on.x, -on.y)
+                }
+                None => Vec2::new(p.x + p.z, p.y),
+            }
+        };
+        let centre = world(mid);
+        for i in 0..q.len() {
+            let (p, r) = (world(q[i]), world(q[(i + 1) % q.len()]));
+            triangle(body, [centre, p, r], uv);
+        }
     }
     body.pieces
-        .push(corners.iter().map(|&p| p.into()).collect());
+        .push(corners.iter().map(|&p| world(p).into()).collect());
+}
+
+/// One of a solid's own axes: how far a point is along it.
+type Axis = fn(Vec3) -> f32;
+
+/// A rough cope stone `half` its half size (thick along X, tall up Y,
+/// across the wall along Z) as faces round its middle: its two broad
+/// faces split, its top uneven and broken at its corners, its sides a
+/// little off square, by `seed`.
+fn rough_stone(seed: Vec2, half: Vec3) -> Vec<Vec<Vec3>> {
+    let r = |k: u32| tone_index(seed, 60 + k) as f32 / (TONES - 1) as f32 - 0.5;
+    // Round its edge seen along the wall: up one side, over the top in
+    // `TOP` steps, down the other; the same for both broad faces (split
+    // flat, a little out of true) but for a few millimetres over the top.
+    const TOP: u32 = 5;
+    let profile: Vec<Vec2> = {
+        let mut points = vec![
+            Vec2::new(-half.z + r(1) * 6.0 * MM, -half.y),
+            Vec2::new(half.z + r(3) * 6.0 * MM, -half.y),
+            Vec2::new(half.z + r(6) * 8.0 * MM, r(5) * 16.0 * MM),
+        ];
+        for k in 0..TOP {
+            let t = k as f32 / (TOP - 1) as f32;
+            let z = half.z * (1.0 - 2.0 * t);
+            // Broken back at the corners, the top wandering between.
+            let (z, drop) = if k == 0 || k == TOP - 1 {
+                (
+                    z - z.signum() * (12.0 + 10.0 * r(10 + k)) * MM,
+                    (16.0 + 16.0 * r(20 + k)) * MM,
+                )
+            } else {
+                (z + r(30 + k) * 12.0 * MM, r(35 + k) * 22.0 * MM)
+            };
+            points.push(Vec2::new(z, half.y - drop));
+        }
+        points.push(Vec2::new(-half.z + r(15) * 8.0 * MM, r(14) * 16.0 * MM));
+        points
+    };
+    let ring = |face: u32| -> Vec<Vec3> {
+        let side = if face == 0 { -half.x } else { half.x };
+        let (lean, skew) = (r(50 + face) * 0.08, r(52 + face) * 0.05);
+        profile
+            .iter()
+            .enumerate()
+            .map(|(k, p)| {
+                let lift = if p.y > half.y * 0.5 {
+                    r(54 + face * 10 + k as u32) * 8.0 * MM
+                } else {
+                    0.0
+                };
+                Vec3::new(side + lean * p.y + skew * p.x, p.y + lift, p.x)
+            })
+            .collect()
+    };
+    let (front, back) = (ring(0), ring(1));
+    let mut faces = vec![front.clone(), back.clone()];
+    let k = front.len();
+    for i in 0..k {
+        let j = (i + 1) % k;
+        // Two triangles each: the quad's four corners needn't be flat.
+        faces.push(vec![front[i], front[j], back[j]]);
+        faces.push(vec![front[i], back[j], back[i]]);
+    }
+    faces
+}
+
+/// A rectangle (units, as [`Units::shapes`]) inside one of a finish's
+/// bricks or stones, to cut a small piece's texture from.
+#[derive(Clone, Copy, Debug)]
+struct Spot {
+    middle: Vec2,
+    half: Vec2,
+}
+
+/// The spots of `set`'s bricks or stones: each one's box, shrunk round
+/// its middle until it lies inside it, a little in from its edges.
+fn spots(set: Units) -> &'static [Spot] {
+    static BRICK: OnceLock<Vec<Spot>> = OnceLock::new();
+    static STONE: OnceLock<Vec<Spot>> = OnceLock::new();
+    let make = || {
+        set.shapes()
+            .iter()
+            .filter_map(|shape| {
+                let (lo, hi) = shape.iter().fold(
+                    (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+                    |(lo, hi), &p| (lo.min(p), hi.max(p)),
+                );
+                let middle = shape.iter().copied().sum::<Vec2>() / shape.len() as f32;
+                let mut half = (hi - lo) / 2.0;
+                for _ in 0..40 {
+                    let corners = [
+                        half,
+                        Vec2::new(half.x, -half.y),
+                        -half,
+                        Vec2::new(-half.x, half.y),
+                    ];
+                    if corners.iter().all(|&c| inside(shape, middle + c)) {
+                        break;
+                    }
+                    half *= 0.93;
+                }
+                let half = half - Vec2::splat(0.01);
+                (half.min_element() > 0.03).then_some(Spot { middle, half })
+            })
+            .collect()
+    };
+    match set {
+        Units::Fieldstone => STONE.get_or_init(make),
+        _ => BRICK.get_or_init(make),
+    }
+}
+
+/// Whether `p` is inside the polygon `shape`.
+fn inside(shape: &[Vec2], p: Vec2) -> bool {
+    let mut yes = false;
+    for i in 0..shape.len() {
+        let (a, b) = (shape[i], shape[(i + 1) % shape.len()]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+            yes = !yes;
+        }
+    }
+    yes
+}
+
+/// Which of `count` spots the `i`th piece at `at` is cut from.
+fn pick(at: Vec2, i: u32, count: usize) -> usize {
+    let mut hash = DefaultHasher::new();
+    (
+        (at.x * 1000.0).round() as i32,
+        (at.y * 1000.0).round() as i32,
+        i,
+    )
+        .hash(&mut hash);
+    (hash.finish() % count.max(1) as u64) as usize
+}
+
+/// A turned solid of `section` ((radius, height) up from its foot), its
+/// rings' normals smooth where the outline bends gently (a ball reads
+/// round, not as stacked discs) and sharp at its corners (a collar's
+/// edge), its texture laid round it.
+fn smooth_round(section: &[(f32, f32)]) -> Body {
+    let mut body = Body::default();
+    let k = section.len();
+    if k < 2 {
+        return body;
+    }
+    // Each stretch's normal in (out, up).
+    let normals: Vec<Vec2> = section
+        .windows(2)
+        .map(|w| Vec2::new(w[1].1 - w[0].1, -(w[1].0 - w[0].0)).normalize_or(Vec2::Y))
+        .collect();
+    // At a point of stretch `j`: smooth with its neighbour if they bend
+    // under 35 degrees.
+    let at_point = |j: usize, point: usize| -> Vec2 {
+        let other = if point == j {
+            j.checked_sub(1)
+        } else {
+            (j + 1 < normals.len()).then_some(j + 1)
+        };
+        match other {
+            Some(o) if normals[o].dot(normals[j]) > 35f32.to_radians().cos() => {
+                (normals[o] + normals[j]).normalize()
+            }
+            _ => normals[j],
+        }
+    };
+    let round = |r: f32| r * TAU;
+    for j in 0..k - 1 {
+        let first = body.positions.len() as u32;
+        for i in 0..=BALL_SIDES {
+            let t = i as f32 / BALL_SIDES as f32 * TAU;
+            let out = Vec3::new(t.cos(), 0.0, -t.sin());
+            for point in [j, j + 1] {
+                let (r, y) = section[point];
+                let n = at_point(j, point);
+                body.positions.push((out * r + Vec3::Y * y).into());
+                body.normals
+                    .push((out * n.x + Vec3::Y * n.y).normalize().into());
+                body.uvs.push([
+                    i as f32 / BALL_SIDES as f32 * round(section[point].0.max(0.05)) / TILE,
+                    -y / TILE,
+                ]);
+            }
+        }
+        for i in 0..BALL_SIDES as u32 {
+            let (l, h) = (first + i * 2, first + i * 2 + 1);
+            let (nl, nh) = (l + 2, h + 2);
+            if section[j].0 > 1e-6 {
+                body.indices.extend([l, nl, nh]);
+            }
+            if section[j + 1].0 > 1e-6 {
+                body.indices.extend([l, nh, h]);
+            }
+        }
+        let ring = |(r, y): (f32, f32)| {
+            (0..BALL_SIDES).map(move |i| {
+                let t = i as f32 / BALL_SIDES as f32 * TAU;
+                [t.cos() * r, y, -t.sin() * r]
+            })
+        };
+        let mut piece: Vec<[f32; 3]> = ring(section[j]).collect();
+        piece.extend(ring(section[j + 1]));
+        body.pieces.push(piece);
+    }
+    // A flat foot under it.
+    let (r, y) = section[0];
+    if r > 1e-6 {
+        let centre = Vec3::new(0.0, y, 0.0);
+        for i in 0..BALL_SIDES {
+            let at = |i: usize| {
+                let t = i as f32 / BALL_SIDES as f32 * TAU;
+                Vec3::new(t.cos() * r, y, -t.sin() * r)
+            };
+            triangle(&mut body, [centre, at(i + 1), at(i)], |p| {
+                Vec2::new(p.x, p.z)
+            });
+        }
+    }
+    body
 }

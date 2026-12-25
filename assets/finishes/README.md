@@ -8,11 +8,11 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 - `<name>_normal.jpg`: the OpenGL normal map.
 - `<name>_rough_ao.jpg`: roughness in red, ambient occlusion in green, metalness in blue (linear).
 
-`brick_units.json` and `fieldstone_units.json` are each brick's or stone's outline over one copy of the map, in units across and up from its bottom left, traced from the set's displacement map (`bake.py` `units`), so the wall's 3D bricks and stones (`floor_plan/wall_sides/relief/units.rs`) stand where the picture draws them.
+`brick_units.json` and `fieldstone_units.json` are each brick's or stone's outline over one copy of the map, in units across and up from its bottom left, traced from the set's displacement map (`bake.py` `units`; brick's are the rectangles `standard_brick` lays), so the wall's 3D bricks and stones (`floor_plan/wall_sides/relief/units.rs`) stand where the picture draws them.
 
 | Files | Source | Copies across a map |
 |---|---|---|
-| `brick_*` | ambientCG Bricks059 | 3 |
+| `brick_*` | ambientCG Bricks101, each brick's face cut from it and laid by `bake.py` in running bond (215 × 65 mm bricks, 10 mm joints) | |
 | `lap_siding_*` | ambientCG WoodSiding009, brought to white | 2 |
 | `board_and_batten_*` | ambientCG WoodSiding005, turned upright | 1 |
 | `fieldstone_*` | ambientCG Bricks102 | 1 |
