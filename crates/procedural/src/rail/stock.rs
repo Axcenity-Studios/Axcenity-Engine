@@ -22,7 +22,9 @@ use crate::street_kit::{Fixture, Part, m, shapes};
 mod interior;
 mod looks;
 mod running_gear;
+mod seats;
 mod trim;
+mod walls;
 
 /// A car's body: its length, half its width at the waist, its height.
 pub const BODY_LENGTH: f64 = 22.2;

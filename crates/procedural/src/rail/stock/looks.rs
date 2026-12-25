@@ -1,7 +1,7 @@
 //! Pictures a car's saloon is drawn with: the seats' moquette and the
-//! floor's flecked vinyl. Each is one texture tile (four units, 1.4 m, as
-//! [`shapes`](crate::street_kit::shapes) lays its faces' texture), made
-//! once and the same every time. The moquette is our own: a deep blue
+//! floor's flecked vinyl, each one texture tile (four units, 1.4 m, as
+//! [`shapes`](crate::street_kit::shapes) lays its faces' texture), and two
+//! small signs. Each is made once and the same every time. The moquette is our own: a deep blue
 //! weave with a small diamond lattice and dots, not any operator's.
 
 use axcenity_assets::Image;
@@ -22,6 +22,79 @@ pub(super) fn moquette() -> Arc<Image> {
 pub(super) fn floor() -> Arc<Image> {
     static MADE: OnceLock<Arc<Image>> = OnceLock::new();
     MADE.get_or_init(|| Arc::new(paint(floor_at))).clone()
+}
+
+/// The saloon's two small signs side by side, each a square half: no
+/// smoking (a cigarette in a red ring with a bar across, on white) on the
+/// left, and a priority seat (a person seated, in white on blue) on the
+/// right. Plain pictograms, our own.
+pub(super) fn signs() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        const W: usize = 256;
+        const H: usize = 128;
+        let mut rgba = Vec::with_capacity(W * H * 4);
+        for j in 0..H {
+            for i in 0..W {
+                // Where in its sign: -1 to 1 each way, up positive.
+                let x = ((i % H) as f64 + 0.5) / H as f64 * 2.0 - 1.0;
+                let y = 1.0 - (j as f64 + 0.5) / H as f64 * 2.0;
+                let c = if i < H {
+                    no_smoking(x, y)
+                } else {
+                    priority(x, y)
+                };
+                let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                rgba.extend([byte(c[0]), byte(c[1]), byte(c[2]), 255]);
+            }
+        }
+        Arc::new(Image::new(W as u32, H as u32, rgba))
+    })
+    .clone()
+}
+
+/// The distance from (`x`, `y`) to the line from `a` to `b`.
+fn to_line(x: f64, y: f64, a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let t = (((x - a.0) * dx + (y - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    (x - a.0 - t * dx).hypot(y - a.1 - t * dy)
+}
+
+fn no_smoking(x: f64, y: f64) -> [f64; 3] {
+    const WHITE: [f64; 3] = [0.95, 0.95, 0.93];
+    const RED: [f64; 3] = [0.8, 0.1, 0.1];
+    const BLACK: [f64; 3] = [0.08, 0.08, 0.08];
+    let r = x.hypot(y);
+    // The ring and the bar across it, top left to bottom right.
+    if (0.68..0.86).contains(&r) || (r < 0.8 && (x + y).abs() / 2f64.sqrt() < 0.09) {
+        return RED;
+    }
+    // The cigarette, its lit end grey.
+    if y.abs() < 0.09 && (-0.55..0.4).contains(&x) {
+        return if x > 0.25 { [0.55, 0.55, 0.55] } else { BLACK };
+    }
+    WHITE
+}
+
+fn priority(x: f64, y: f64) -> [f64; 3] {
+    const BLUE: [f64; 3] = [0.1, 0.3, 0.62];
+    const WHITE: [f64; 3] = [0.95, 0.95, 0.93];
+    // A white edge round the blue.
+    if x.abs().max(y.abs()) > 0.9 {
+        return WHITE;
+    }
+    // The person: a head, a body leaning back, a thigh forward and a shin
+    // down; the seat under them.
+    let head = (x + 0.05).hypot(y - 0.55) < 0.15;
+    let limbs = [
+        ((-0.15, 0.32), (-0.25, -0.15), 0.11),
+        ((-0.25, -0.15), (0.25, -0.15), 0.1),
+        ((0.25, -0.15), (0.3, -0.62), 0.09),
+        ((-0.45, 0.1), (-0.5, -0.32), 0.05),
+        ((-0.5, -0.32), (0.3, -0.32), 0.04),
+    ];
+    let limb = limbs.iter().any(|&(a, b, w)| to_line(x, y, a, b) < w);
+    if head || limb { WHITE } else { BLUE }
 }
 
 /// A tile with each pixel's colour (sRGB, 0 to 1) from `colour(i, j)`.
@@ -119,13 +192,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_moquette_and_floor_are_patterned_not_flat() {
-        for image in [moquette(), floor()] {
+    fn the_saloon_pictures_are_patterned_not_flat() {
+        for (image, least) in [(moquette(), 8), (floor(), 8), (signs(), 4)] {
             let mut seen = std::collections::HashSet::new();
             for px in image.rgba().chunks(4) {
                 seen.insert([px[0] / 16, px[1] / 16, px[2] / 16]);
             }
-            assert!(seen.len() > 8, "{} colours", seen.len());
+            assert!(seen.len() > least, "{} colours", seen.len());
         }
         // Made once.
         assert!(Arc::ptr_eq(&moquette(), &moquette()));

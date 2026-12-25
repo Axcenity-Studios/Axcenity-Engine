@@ -17,9 +17,9 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
-use super::looks;
 use super::trim::{DOOR_AT, DOOR_HALF, DOOR_TOP, side_windows};
 use super::{BODY_LENGTH, WINDOW_BOTTOM, WINDOW_TOP};
+use super::{looks, seats, walls};
 use crate::street_kit::{Part, m, shapes};
 
 const WALLS: Color3 = Color3::new(0.78, 0.77, 0.74);
@@ -31,6 +31,8 @@ const POLES: Color3 = Color3::new(0.95, 0.74, 0.08);
 const RACKS: Color3 = Color3::new(0.8, 0.81, 0.82);
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.33);
 const SHELLS: Color3 = Color3::new(0.82, 0.82, 0.8);
+/// The seats' arm rests: a dark grey plastic.
+const ARMS: Color3 = Color3::new(0.2, 0.21, 0.22);
 const VENTS: Color3 = Color3::new(0.42, 0.43, 0.45);
 const GLASS: Color3 = Color3::new(0.3, 0.36, 0.38);
 const DARK_GLASS: Color3 = Color3::new(0.05, 0.07, 0.08);
@@ -40,7 +42,7 @@ const END_DOORS: Color3 = Color3::new(0.62, 0.63, 0.64);
 pub(super) const FLOOR_AT: f64 = 1.15;
 pub(super) const CEILING: f64 = 3.0;
 pub(super) const CEILING_MIDDLE: f64 = 3.38;
-const WALL: f64 = 1.24;
+pub(super) const WALL: f64 = 1.24;
 /// The ceiling's section from the wall's top to its flat middle (out,
 /// up): a cove rounding over 0.52 m in and 0.38 m up.
 const COVE: [(f64, f64); 4] = [
@@ -55,7 +57,7 @@ const SCREEN_IN: f64 = 0.62;
 const POLE: f64 = 0.0175;
 
 /// A flat four-cornered face (metres) facing `normal`.
-fn quad(body: &mut Body, c: [DVec3; 4], normal: DVec3) {
+pub(super) fn quad(body: &mut Body, c: [DVec3; 4], normal: DVec3) {
     let start = body.positions.len() as u32;
     for p in c {
         let p = p / 0.35;
@@ -287,82 +289,25 @@ pub fn fit(cab: bool) -> Vec<Part> {
             pole(&mut poles, x, s * (SCREEN_IN - POLE), CEILING_MIDDLE);
         }
     }
-    // Seats in bays between the doors: each a pair, its frame, its
-    // cushion and its back, every other row turned to face the one
-    // before; a pale plastic shell over the back of each seat, a grab
-    // handle on the aisle corner of each back.
-    let (mut seats, mut frames, mut shells) = (Body::default(), Body::default(), Body::default());
+    // Seats in bays between the doors, every other row turned to face
+    // the one before, so the rows meet in facing bays and back to back
+    // between them; each seat its own (`seats::Seats::pair`).
+    let mut seating = seats::Seats::default();
     let (s0, s1) = seat_bays();
     let rows = ((s1 - s0) / 0.9).floor() as usize;
     for k in 0..rows {
         let x = s0 + 0.45 + k as f64 * (s1 - s0 - 0.9) / (rows - 1).max(1) as f64;
         let facing = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
-        let back = x - facing * 0.24;
-        for (z0, z1) in [(0.28, 1.2), (-1.2, -0.28)] {
-            shapes::add(
-                &mut frames,
-                shapes::mbox(
-                    [x - 0.24, FLOOR_AT, z0 + 0.06],
-                    [x + 0.2, FLOOR_AT + 0.3, z1 - 0.06],
-                    0.03,
-                    false,
-                ),
-            );
-            shapes::add(
-                &mut seats,
-                shapes::mbox(
-                    [x - 0.24, FLOOR_AT + 0.3, z0],
-                    [x + 0.24, FLOOR_AT + 0.45, z1],
-                    0.04,
-                    false,
-                ),
-            );
-            shapes::add(
-                &mut seats,
-                shapes::mbox(
-                    [back - 0.06, FLOOR_AT + 0.45, z0],
-                    [back + 0.06, FLOOR_AT + 1.2, z1],
-                    0.04,
-                    false,
-                ),
-            );
-            let width = (z1 - z0) / 2.0;
-            for seat in 0..2 {
-                let za = z0 + seat as f64 * width;
-                let (xa, xb) = (back - facing * 0.055, back - facing * 0.085);
-                shapes::add(
-                    &mut shells,
-                    shapes::mbox(
-                        [xa.min(xb), FLOOR_AT + 0.5, za + 0.02],
-                        [xa.max(xb), FLOOR_AT + 1.19, za + width - 0.02],
-                        0.012,
-                        false,
-                    ),
-                );
-            }
-            // The handle, over the back's aisle end.
-            let (aisle, s) = if z0 > 0.0 { (z0, 1.0) } else { (z1, -1.0) };
-            let top = FLOOR_AT + 1.2;
-            shapes::add(
-                &mut poles,
-                shapes::tube(
-                    &[
-                        DVec3::new(m(back), m(top - 0.01), m(aisle + s * 0.04)),
-                        DVec3::new(m(back), m(top + 0.045), m(aisle + s * 0.055)),
-                        DVec3::new(m(back), m(top + 0.045), m(aisle + s * 0.15)),
-                        DVec3::new(m(back), m(top - 0.01), m(aisle + s * 0.165)),
-                    ],
-                    m(0.01),
-                    8,
-                ),
-            );
-        }
+        let back = x - facing * 0.22;
+        seating.pair(back, facing, (0.28, 1.2), 0.28, FLOOR_AT, WALL);
+        seating.pair(back, facing, (-1.2, -0.28), -0.28, FLOOR_AT, WALL);
     }
+    shapes::add(&mut poles, std::mem::take(&mut seating.handles));
     // Luggage racks the length of the seats, over the windows: a shelf
     // out from the wall's top with a lip along its front, closed under
     // by a panel sloping back to the wall.
     let mut racks = Body::default();
-    let (r0, r1) = (s0 - 0.1, s1 + 0.1);
+    let (r0, r1) = rack_run();
     for s in [-1.0, 1.0] {
         let z = |v: f64| s * v;
         let (za, zb) = (z(0.9), z(WALL));
@@ -486,8 +431,13 @@ pub fn fit(cab: bool) -> Vec<Part> {
         roughness,
         ..ModelMaterial::default()
     };
-    vec![
-        Part::new("CarInteriors", room, Material::Plastic, WALLS),
+    let walls = {
+        let mut look = crate::sketch::material_look(Material::SmoothPlastic, WALLS);
+        look.roughness = 0.35;
+        look
+    };
+    let mut parts = vec![
+        Part::finished("CarInteriors", room, walls),
         Part::new("CarCeilings", ceiling, Material::Plastic, CEILINGS),
         Part::new("CarCeilingLights", lights, Material::Neon, LIGHTS),
         Part::finished("CarFloors", floor, finish(looks::floor(), 0.7)),
@@ -507,13 +457,28 @@ pub fn fit(cab: bool) -> Vec<Part> {
             DARK_GLASS,
         ),
         Part::new("CarGrabPoles", poles, Material::SmoothPlastic, POLES),
-        Part::finished("CarSeats", seats, finish(looks::moquette(), 0.95)),
-        Part::new("CarSeatFrames", frames, Material::Plastic, FRAMES),
-        Part::new("CarSeatShells", shells, Material::SmoothPlastic, SHELLS),
+        Part::finished("CarSeats", seating.padded, finish(looks::moquette(), 0.95)),
+        Part::new("CarSeatFrames", seating.frames, Material::Plastic, FRAMES),
+        Part::new(
+            "CarSeatShells",
+            seating.shells,
+            Material::SmoothPlastic,
+            SHELLS,
+        ),
+        Part::new("CarArmRests", seating.arms, Material::Plastic, ARMS),
         Part::new("CarCeilingVents", vents, Material::Plastic, VENTS),
         Part::new("CarLuggageRacks", racks, Material::SmoothPlastic, RACKS),
         Part::new("CarLuggageStacks", stacks, Material::SmoothPlastic, RACKS),
-    ]
+    ];
+    parts.extend(walls::dress(x0, x1));
+    parts
+}
+
+/// From and to along the car, metres: where the luggage racks run, a
+/// little past the seats each end.
+pub(super) fn rack_run() -> (f64, f64) {
+    let (s0, s1) = seat_bays();
+    (s0 - 0.1, s1 + 0.1)
 }
 
 /// From and to along the car, metres: where the seats stand between its
