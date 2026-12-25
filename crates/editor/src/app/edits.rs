@@ -1045,7 +1045,6 @@ impl EditorApp {
         }
     }
 
-    /// Whether a building tool with settings is in use.
     /// A building tool with a menu is picked: not Select, and not
     /// Lighting, which has no menu (its lights are set by their handles
     /// and the light bar, `app/lights.rs`).
@@ -1852,7 +1851,7 @@ impl EditorApp {
 
     /// Writes restored file text from undo/redo (property clips, stylesheets,
     /// and clip, controller and prefab files).
-    fn apply_history_texts(&mut self, texts: Vec<crate::history::TextChange>) {
+    pub(super) fn apply_history_texts(&mut self, texts: Vec<crate::history::TextChange>) {
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };

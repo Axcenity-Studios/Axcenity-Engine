@@ -97,6 +97,7 @@ mod streaming_overlay;
 pub mod sun_path;
 pub mod typed_line;
 pub mod underlay;
+pub mod utility_line;
 pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
 pub use light_handles::{LightAim, LightEdit};
@@ -252,6 +253,9 @@ pub struct ViewportOutput {
     pub ui_drag: Option<UiDragEdit>,
     /// True on the frame a drag is let go, which ends that drag's undo step.
     pub drag_released: bool,
+    /// With `drag_released`: Ctrl was held as a move was let go, so it
+    /// copies (`EditorApp::copy_dragged`).
+    pub drag_copy: bool,
     /// True on the frame Escape stops a drag: its undo step is taken back,
     /// so what it moved goes back where it was.
     pub drag_cancelled: bool,
@@ -278,6 +282,9 @@ pub struct ViewportOutput {
     /// With the Draw Road tool on: a road drawn, or the tool put away
     /// (`road.rs`).
     pub road_tool: Option<road::RoadAction>,
+    /// With the Utility line tool on: runs laid along roads, a run's side
+    /// flipped, or the tool put away (`utility_line.rs`).
+    pub utility_line: Option<utility_line::UtilityLineAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -561,6 +568,9 @@ pub struct ViewportScene<'a> {
     /// its mode and snaps, and the roads it snaps to. The left button
     /// puts the road's points.
     pub road_tool: Option<road::RoadDrawing<'a>>,
+    /// With the Utility line tool on, the roads it can lay runs along. The
+    /// left button lays them.
+    pub utility_line: Option<&'a [utility_line::RoadSide]>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -913,6 +923,9 @@ struct DragInput {
     edit: Option<DragEdit>,
     ui_edit: Option<UiDragEdit>,
     released: bool,
+    /// Ctrl was held as a move was let go: a copy goes where it was
+    /// moved, and the original goes back.
+    copy: bool,
     /// Escape stopped the drag: what it moved goes back.
     cancelled: bool,
 }
@@ -1096,6 +1109,8 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
+    /// The Utility line tool: the road side pointed at, the drag's roads.
+    pub utility_line: utility_line::UtilityLineInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag, or a plain drag
     /// from empty space with the Select tool).
     box_drag: Option<box_select::BoxDrag>,
@@ -1277,6 +1292,7 @@ impl Viewport {
             face_tool: face_tool::FaceToolInput::default(),
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
+            utility_line: utility_line::UtilityLineInput::default(),
             box_drag: None,
             box_preview: None,
             box_press_taken: false,
@@ -1764,6 +1780,7 @@ impl Viewport {
             face_tool: face_tool_kind,
             guide_tool: guide_tool_kind,
             road_tool: road_width,
+            utility_line: utility_roads,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1801,6 +1818,10 @@ impl Viewport {
         let road_width =
             road_width.filter(|_| tool.is_some() && !game_playing && picking.is_none());
         let picking = picking.or(road_width.map(|_| None));
+        // And the Utility line tool.
+        let utility_roads =
+            utility_roads.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(utility_roads.map(|_| None));
         // And the Lighting tool, which places lights.
         let light_place =
             light_place.filter(|_| tool.is_some() && !game_playing && picking.is_none());
@@ -2862,7 +2883,8 @@ impl Viewport {
                 || light_place.is_some()
                 || face_tool_kind.is_some()
                 || guide_tool_kind.is_some()
-                || road_width.is_some() =>
+                || road_width.is_some()
+                || utility_roads.is_some() =>
             {
                 None
             }
@@ -2939,6 +2961,18 @@ impl Viewport {
             self.road_tool.stop();
             None
         };
+        let utility_action = if let Some(roads) = utility_roads {
+            let action = if box_taken {
+                None
+            } else {
+                self.utility_line.input(ui, &response, &screen, roads)
+            };
+            utility_line::paint(&ui.painter_at(rect), &screen, &self.utility_line, roads);
+            action
+        } else {
+            self.utility_line.stop();
+            None
+        };
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
@@ -2964,6 +2998,7 @@ impl Viewport {
             drag: drag.edit,
             ui_drag: drag.ui_edit,
             drag_released: drag.released || spline_released || plan_released || sketch_released,
+            drag_copy: drag.released && drag.copy,
             drag_cancelled: drag.cancelled,
             drop,
             terrain,
@@ -2973,6 +3008,7 @@ impl Viewport {
             face_tool: face_action,
             guide_tool: guide_action,
             road_tool: road_action,
+            utility_line: utility_action,
             spline,
             plan,
             sketch,
