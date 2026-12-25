@@ -174,13 +174,6 @@ pub const TAIGA_MOSS_PATCHES: BiomePatches = BiomePatches {
     scale: 12.0,
 };
 
-/// The swamp's moss on its banks.
-pub const SWAMP_MOSS_PATCHES: BiomePatches = BiomePatches {
-    layer: FOREST_MOSS,
-    amount: 0.15,
-    scale: 12.0,
-};
-
 pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     name: "Lowland Forest",
     ground: Some(ground(
@@ -297,8 +290,9 @@ pub const SWAMP: BiomePreset = BiomePreset {
     pools: Some(&SWAMP_POOLS),
     clear_air: false,
     haze: SWAMP_HAZE,
-    // Mossy patches on the banks between the mud.
-    patches: Some(&SWAMP_MOSS_PATCHES),
+    // No moss ground: on the banks it read as a flat green lawn (the round
+    // 10 shots).
+    patches: None,
 };
 /// Dry, sandy ground: warm sand with sparse dry grass and stones.
 pub const DESERT_DUNES: BiomePreset = BiomePreset {
