@@ -5175,6 +5175,10 @@ declare extern type PointLight extends Instance with
 	Brightness: number
 	--- How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 	Lumens: number
+	--- Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+	Temperature: number
+	--- Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+	SitsOnPart: boolean
 	--- How far the light reaches, in units.
 	Range: number
 	--- If true, parts around the light cast shadows on every side of it. Only the few point lights nearest the camera do, as the graphics settings allow.
@@ -5202,10 +5206,16 @@ declare extern type SpotLight extends Instance with
 	Brightness: number
 	--- How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 	Lumens: number
+	--- Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+	Temperature: number
+	--- Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+	SitsOnPart: boolean
 	--- How far the light reaches, in units.
 	Range: number
 	--- The full width of the cone, in degrees.
 	Angle: number
+	--- How much of the cone, from its edge in, fades out: 0 is a hard edge, 1 fades all the way from the middle. 0.2 (the default) fades the outer fifth. The editor's inner cone handle shows where the fade starts.
+	ConeSoftness: number
 	--- The way the beam points, relative to the parent part (or to its own Orientation when it isn't in a part).
 	Direction: Vector3
 	--- If true, parts in the beam cast shadows. Only the few spot lights nearest the camera do, as the graphics settings allow.
@@ -5233,6 +5243,10 @@ declare extern type RectLight extends Instance with
 	Brightness: number
 	--- How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 	Lumens: number
+	--- Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+	Temperature: number
+	--- Inside a part: true (the default), it shines from just above the part (from the face it looks out of); false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+	SitsOnPart: boolean
 	--- How far the light reaches, in units.
 	Range: number
 	--- How wide the rectangle the light shines from is, in units.
@@ -8848,8 +8862,11 @@ declare extern type TerrainPath extends Instance with
 	UtilityPoleSides: any
 	--- Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
 	UtilityPoleSpacing: number
+	--- If true, its utility poles stand as StreetFixtures inside it, each one to select, move or delete, instead of being drawn as part of the road. False in a road saved before there were separate poles, so it looks as it did; the Roads panel turns it on.
 	UtilityPolesSeparate: boolean
+	--- If true, separate poles on one edge stand on the other edge from the one UtilityPoleSides picks. The side is picked the same way whichever way the road was drawn. False by default.
 	UtilityPolesOtherSide: boolean
+	--- The spots it has stood a separate pole on, so a pole deleted from it stays gone. The road keeps it; it isn't set by hand. "" by default.
 	PlacedPoles: string
 	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 	Barrier: any
@@ -9028,7 +9045,9 @@ declare extern type StreetFixture extends Instance with
 	LinesTo: Instance?
 	--- Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.
 	CanCollide: boolean
+	--- If false, the road it stands in strings no lines to or from it, so it is left out of the road's run of poles. true by default.
 	JoinsRun: boolean
+	--- Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.
 	RoadSpot: string
 	[string]: any
 end

@@ -346,6 +346,11 @@ impl PavedBeside {
         })
     }
 
+    /// Most times its share of a point's height on its line a point beside
+    /// it keeps of its own height before it met the bigger roads, where
+    /// several blend into it.
+    const MOST_OWN: f32 = 4.0;
+
     /// Units to raise the road at world `at` (X, Z), whose own line's
     /// nearest point is `on_line` at height `line_y`, so it follows the
     /// slope of a bigger road it comes out of. Its line is brought to the
@@ -357,6 +362,16 @@ impl PavedBeside {
     /// a step either side of where the line meets it (0.7 units at a
     /// corner 16 out on an 8% slope).
     pub fn grade(&self, at: Vec2, on_line: Vec2, line_y: f32) -> f32 {
+        let several = self
+            .bigger
+            .iter()
+            .filter(|bigger| {
+                nearest_on(&bigger.line, on_line)
+                    .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
+            })
+            .count()
+            > 1;
+        let most = if several { Self::MOST_OWN } else { f32::MAX };
         self.bigger
             .iter()
             .filter_map(|bigger| {
@@ -366,13 +381,24 @@ impl PavedBeside {
                 if weight == 0.0 && line_weight == 0.0 {
                     return None;
                 }
-                // The line's height before it met the bigger road.
-                let own = if line_weight < 0.999 {
-                    (line_y - line_weight * line_there) / (1.0 - line_weight)
+                // How far the line's height before it met the bigger road
+                // stood from its height now (`line_weight` times its step
+                // over the bigger road's, over what's left of it), as much
+                // of it as is left at `at`: its share there over its share
+                // on the line. Where several bigger roads blend into the
+                // line, that share is held to [`Self::MOST_OWN`], since one
+                // alone can't take its height apart (a mouth's corner fell
+                // hundreds of units at a five-way crossing).
+                let left = 1.0 - weight;
+                let share = if left <= 0.0 {
+                    0.0
+                } else if line_weight < 1.0 {
+                    (left / (1.0 - line_weight)).min(most)
                 } else {
-                    line_y
+                    Self::MOST_OWN
                 };
-                Some(own + (there - own) * weight - line_y)
+                let own = line_weight * (line_y - line_there) * share;
+                Some(own + (there - line_y) * weight)
             })
             .sum()
     }
@@ -910,9 +936,29 @@ pub fn road_line_held(
     let spline = spline_of(world, path)?;
     let curve = SplineCurve::of(world, spline)?;
     let mut line = curve_points(&curve, spacing);
-    let held = held_along(world, spline, &curve, line.len());
+    let mut held = held_along(world, spline, &curve, line.len());
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
+        // The blocks it may lie on, and which points lie on one: a block's
+        // top under the drawn point (or just over it) that's over the
+        // terrain there.
+        let tops = crate::part_tops::Tops::of(world);
+        let on_top: Vec<Option<f32>> = line
+            .iter()
+            .zip(&held)
+            .map(|(p, held)| {
+                if tops.is_empty() || held.lift > 0.0 {
+                    return None;
+                }
+                let at = Vec2::new(p.x, p.z);
+                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH)?;
+                let terrain = ground_at(&terrains, at);
+                terrain.is_none_or(|g| top > g).then_some(top)
+            })
+            .collect();
+        for (held, top) in held.iter_mut().zip(&on_top) {
+            held.on_part = top.is_some();
+        }
         let read = settings.level_span() + settings.falloff + GROUND_READ;
         let shelf = crate::road_props::shelf_sides(world.get(path)?);
         let others = shaped_by_others(world, path);
@@ -941,6 +987,10 @@ pub fn road_line_held(
                 if held[i].lift >= 1.0 {
                     // At the curve's own height: no need of the ground.
                     return None;
+                }
+                if let Some(top) = on_top[i] {
+                    // On a block's top.
+                    return Some(top);
                 }
                 if held[i].lift <= 0.0 && shaped[i] {
                     // Beside it another road shapes the ground: the ground
@@ -986,9 +1036,16 @@ pub fn road_line_held(
             })
             .collect();
         let grounded = smoothed(&line, &heights);
-        for ((point, ground), held) in line.iter_mut().zip(&grounded).zip(&held) {
+        for (((point, ground), held), top) in line.iter_mut().zip(&grounded).zip(&held).zip(&on_top)
+        {
             // Off the ground (or part way up a ramp), towards the curve's.
             point.y = ground.y + (point.y - ground.y) * held.lift;
+            // On a block, right on its top: smoothing would lift it off a
+            // flat block near its edge, or sink it in. Off the block it
+            // eases down to the terrain, which Apply then brings up to it.
+            if let Some(top) = top {
+                point.y = *top;
+            }
         }
     }
     // Where it meets a bigger paved road, it comes to that road's height.

@@ -100,6 +100,7 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[
             ("WallMaterialVariant", tr_key("Wall material file")),
+            ("TrimMaterialVariant", tr_key("Frame material file")),
             ("TrimSheet", tr_key("Trim sheet")),
             ("CladdingMaterialVariant", tr_key("Cladding material file")),
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
@@ -327,7 +328,11 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
         ],
-        advanced: &[("Wall", tr_key("Wall")), ("Model", tr_key("Model file"))],
+        advanced: &[
+            ("Wall", tr_key("Wall")),
+            ("Model", tr_key("Model file")),
+            ("LeafMaterialVariant", tr_key("Door material file")),
+        ],
     },
     Layout {
         class: ClassName::PlanRoom,
@@ -393,6 +398,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Railing"),
                 &[
                     ("Railing", tr_key("Railing")),
+                    ("RailingStyle", tr_key("Railing style")),
                     ("WellRailing", tr_key("Railing round the stairwell")),
                     ("WallHandrail", tr_key("Handrail on the wall")),
                 ],
@@ -428,6 +434,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Railing"),
                 &[
+                    ("Style", tr_key("Style")),
                     ("Height", tr_key("Height")),
                     ("Spacing", tr_key("Baluster spacing")),
                     ("Rise", tr_key("Rises by")),
@@ -460,6 +467,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Railing"),
                 &[
                     ("Railing", tr_key("Railing")),
+                    ("RailingStyle", tr_key("Railing style")),
                     ("RailingHeight", tr_key("Railing height")),
                 ],
             ),
@@ -859,6 +867,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("TurnHead", tr_key("Left turn head")),
                     ("PoleHead", tr_key("Head on the pole")),
                     ("Clearance", tr_key("Clearance")),
+                    ("StreetName", tr_key("Street name sign")),
                 ],
             ),
             (

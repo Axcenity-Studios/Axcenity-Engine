@@ -316,6 +316,35 @@ fn gravel_and_dirt_roads_are_car_wide_unmarked_and_painted_into_the_ground() {
 }
 
 #[test]
+fn a_road_drawn_on_a_baseplate_lies_on_it_and_leaves_the_terrain_under_it() {
+    let (mut app, terrain) = sloped_ground();
+    // A baseplate over the sloping terrain, its top at 30.
+    let workspace = app.world.workspace();
+    let plate = app.world.create(ClassName::Part).unwrap();
+    app.world.set_parent(plate, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::new(0.0, 29.0, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(100.0, 2.0, 100.0))),
+        ("Anchored", Value::Bool(true)),
+        ("CanCollide", Value::Bool(true)),
+    ] {
+        app.world.set_property(plate, name, value).unwrap();
+    }
+    let before = app.world.terrain(terrain).unwrap().heights().to_vec();
+    let line = [
+        Vec3::new(-40.0, 30.2, 0.0),
+        Vec3::new(0.0, 30.0, 10.0),
+        Vec3::new(40.0, 30.3, 0.0),
+    ];
+    let path = app.draw_road(PathPreset::Street, &line).expect("a road");
+    let laid = axcenity_procedural::road_line(&app.world, path, 1.0).unwrap();
+    let worst = laid.iter().map(|p| (p.y - 30.0).abs()).fold(0.0, f32::max);
+    assert!(worst < 1e-3, "flat on the baseplate: {worst} off");
+    // Its Apply left the terrain under the baseplate as it was.
+    assert_eq!(app.world.terrain(terrain).unwrap().heights(), &before[..]);
+}
+
+#[test]
 fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
     use crate::viewport::road::RoadAction;
     use crate::viewport::road_draw::{self, DrawMode, RoadSnaps, Snapped};
