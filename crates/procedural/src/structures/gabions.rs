@@ -66,6 +66,9 @@ const SECTION: f64 = 28.0;
 /// stones stand out with depth. The stones' colour where the project has
 /// no photograph for them, and the wire's without its material file.
 const CORE: Color3 = Color3::new(0.08, 0.075, 0.07);
+/// How far the core's open faces stand behind the mesh: about half a
+/// stone, so the stones stand half out of the dark between them.
+const CORE_INSET: f64 = 0.09 * M;
 const STONE_COLOR: Color3 = Color3::new(0.5, 0.5, 0.48);
 const WIRE_TINT: Color3 = Color3::new(0.5, 0.51, 0.52);
 /// The soil strip at the top.
@@ -281,7 +284,7 @@ fn across(span: f64, sign: f64, out0: f64, out1: f64, bottom: f64, top: f64) -> 
 
 /// The basket's core of packed stone, a little inside its wire.
 fn lay_core(span: f64, frames: &[Frame], basket: &Basket, out: &mut Vec<Piece>) {
-    let inset = 0.12 * STONES.0;
+    let inset = CORE_INSET;
     let frames = between(frames, basket.from + 0.02, basket.to - 0.02);
     let section = across(
         span,

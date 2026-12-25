@@ -682,8 +682,9 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
             .filter(|p| (p.z - z).abs() < 1.5)
             .map(|p| p.y)
             .fold(f64::MIN, f64::max);
+        // (the core half a stone behind the mesh)
         assert!(
-            over > slope - 0.05,
+            over > slope - 0.35,
             "bare slope at {z}: {over} under {slope}"
         );
     }
@@ -728,6 +729,14 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
             .iter()
             .all(|c| c.piece.variant == structures::RIPRAP_STONE_MATERIAL)
     );
+    // The stones stand half out of the dark core, so they read as stones.
+    let stone_top = stones
+        .iter()
+        .flat_map(|c| points(&c.piece))
+        .filter(|p| p.x.abs() < 3.0)
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(stone_top > top + 0.15, "{stone_top} {top}");
     // The stones lie just behind the mesh: none stands out of a basket.
     for c in &stones {
         for p in points(&c.piece).filter(|p| p.x.abs() < 3.0 && p.z > 12.0) {
