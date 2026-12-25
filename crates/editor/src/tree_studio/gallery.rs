@@ -276,7 +276,12 @@ impl Gallery {
                 None => {
                     let icon = match subject {
                         Subject::Species(
-                            Preset::Pine | Preset::WhitePine | Preset::Spruce | Preset::BlueSpruce,
+                            Preset::Pine
+                            | Preset::WhitePine
+                            | Preset::Spruce
+                            | Preset::BlueSpruce
+                            | Preset::Juniper
+                            | Preset::PineSapling,
                         ) => icons::TREE_EVERGREEN,
                         Subject::Species(Preset::Bush | Preset::Boxwood) => icons::PLANT,
                         _ => icons::TREE,

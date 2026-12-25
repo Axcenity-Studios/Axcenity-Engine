@@ -841,12 +841,16 @@ pub enum Preset {
     Bush,
     /// A rounded boxwood: a dense ball of tiny leaves.
     Boxwood,
+    /// A spreading juniper: a low, wide shrub of needle sprays.
+    Juniper,
+    /// A young pine a few units tall, in whorls.
+    PineSapling,
     /// A bare, broken tree.
     Dead,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 12] = [
+    pub const ALL: [Preset; 14] = [
         Preset::Oak,
         Preset::Maple,
         Preset::Birch,
@@ -858,6 +862,8 @@ impl Preset {
         Preset::BlueSpruce,
         Preset::Bush,
         Preset::Boxwood,
+        Preset::Juniper,
+        Preset::PineSapling,
         Preset::Dead,
     ];
 
@@ -874,6 +880,8 @@ impl Preset {
             Preset::BlueSpruce => "Blue Spruce",
             Preset::Bush => "Bush",
             Preset::Boxwood => "Boxwood",
+            Preset::Juniper => "Juniper",
+            Preset::PineSapling => "Pine Sapling",
             Preset::Dead => "Dead Tree",
         }
     }
@@ -894,6 +902,8 @@ impl Preset {
             Preset::BlueSpruce => "A blue spruce: a stiff, broad cone of silver-blue needles.",
             Preset::Bush => "A low shrub of many stems, leafy all over.",
             Preset::Boxwood => "A rounded boxwood: a dense ball of tiny leaves.",
+            Preset::Juniper => "A spreading juniper: a low, wide shrub of needle sprays.",
+            Preset::PineSapling => "A young pine, a few units tall, in whorls of needles.",
             Preset::Dead => "A bare, broken, weathered tree.",
         }
     }
@@ -1840,6 +1850,39 @@ impl TreeRecipe {
                 (growth.crown_width, growth.widest, growth.fullness) = (0.55, 0.5, 2.0);
                 (growth.lobes, growth.gaps, growth.buds) = (0.15, 0.0, 1800);
                 growth.leafy_below = Growth::default().leafy_below;
+                recipe
+            }
+            // A spreading juniper (Paul's conifer sheet): the Bush's
+            // stems leaning far out, low and wide, in needle sprays.
+            Preset::Juniper => {
+                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                recipe.name = preset.name().to_owned();
+                recipe.trunk.length = 2.5;
+                LeafLook::named("Spruce needles").apply(&mut recipe.leaves);
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.clusters, leaves.per_cluster) = (0.45, 2.0, 4);
+                (leaves.spread, leaves.droop, leaves.face_out) = (30.0, 0.1, 0.3);
+                leaves.color = [0.75, 0.9, 0.85];
+                let growth = &mut recipe.growth;
+                (growth.crown_width, growth.widest, growth.fullness) = (1.3, 0.35, 2.4);
+                (growth.up, growth.lobes, growth.gaps) = (0.1, 0.5, 0.15);
+                growth.twig_droop = 0.2;
+                recipe
+            }
+            // A young pine in whorls (the sheet's saplings): the white
+            // pine, five units tall, with fewer tiers and no dead stubs.
+            Preset::PineSapling => {
+                let mut recipe = TreeRecipe::preset(Preset::WhitePine);
+                recipe.name = preset.name().to_owned();
+                recipe.set_height(5.0);
+                (recipe.trunk.radius, recipe.trunk.sink) = (0.07, 0.35);
+                let leaves = &mut recipe.leaves;
+                leaves.color = [0.85, 1.0, 0.85];
+                (leaves.size, leaves.clusters) = (0.32, 3.5);
+                let growth = &mut recipe.growth;
+                (growth.tiers, growth.stubs, growth.buds) = (5, 0, 1400);
+                (growth.crown_base, growth.crown_width) = (0.15, 0.24);
+                recipe.mesh.triangles = 20_000;
                 recipe
             }
             Preset::Dead => TreeRecipe {

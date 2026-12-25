@@ -204,7 +204,9 @@ impl EditorApp {
                     axcenity_procedural::tree::Preset::Pine
                     | axcenity_procedural::tree::Preset::WhitePine
                     | axcenity_procedural::tree::Preset::Spruce
-                    | axcenity_procedural::tree::Preset::BlueSpruce => icons::TREE_EVERGREEN,
+                    | axcenity_procedural::tree::Preset::BlueSpruce
+                    | axcenity_procedural::tree::Preset::Juniper
+                    | axcenity_procedural::tree::Preset::PineSapling => icons::TREE_EVERGREEN,
                     axcenity_procedural::tree::Preset::Bush
                     | axcenity_procedural::tree::Preset::Boxwood => icons::PLANT,
                     _ => icons::TREE,
