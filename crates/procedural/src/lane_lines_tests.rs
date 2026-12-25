@@ -8,8 +8,8 @@ use glam::Vec3;
 
 use crate::Generators;
 use crate::lane_lines::{
-    LineMark, LineName, LineStyle, YELLOW_PAINT, lines, parse, point_added, point_removed, reset,
-    set, split, stretches, write,
+    LineMark, LineName, LineStyle, YELLOW_PAINT, lines, parse, placed_strokes, point_added,
+    point_removed, reset, set, split, stretches, write,
 };
 use crate::paths::PathSettings;
 
@@ -242,23 +242,23 @@ fn a_stretch_of_no_passing_is_painted_between_its_places_and_moves_with_its_poin
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let paint = corners(&world, &assets, path, "CenterLine");
-    // The double line's two lines are 0.35 each side of the middle (their
-    // outer edges 0.525 out).
-    let (a, b) = span_at(&paint, 0.525, 0.05).expect("a double line");
+    // The dashed line goes on as the double line's left line, down the
+    // middle, and its right line starts beside it, 0.7 out (its outer
+    // edge 0.875): nothing jumps sideways.
+    let (a, b) = span_at(&paint, 0.875, 0.05).expect("a double line");
     assert!((a + 30.0).abs() < 0.6 && (b - 30.0).abs() < 0.6, "{a} {b}");
-    let (a, b) = span_at(&paint, -0.525, 0.05).expect("both of its lines");
-    assert!((a + 30.0).abs() < 0.6 && (b - 30.0).abs() < 0.6, "{a} {b}");
-    // The dashes go on outside it (the first at the start, the last
-    // 102.9 units on), none inside: every corner near the middle there
-    // is a double line's inner edge.
-    let single: Vec<&Vec3> = paint.iter().filter(|p| p.z.abs() < 0.2).collect();
-    assert!(single.iter().any(|p| p.x < -52.0));
-    assert!(single.iter().any(|p| p.x > 43.0));
-    for p in single.iter().filter(|p| p.x > -29.0 && p.x < 29.0) {
-        let double = paint
+    assert!(paint.iter().all(|p| p.z > -0.2), "nothing left of the middle line");
+    // Whole dashes go on outside it (the first at the start, the last
+    // 102.9 units on), none inside: every corner on the middle there has
+    // the right line's beside it.
+    let middle: Vec<&Vec3> = paint.iter().filter(|p| p.z.abs() < 0.2).collect();
+    assert!(middle.iter().any(|p| p.x < -52.0));
+    assert!(middle.iter().any(|p| p.x > 43.0));
+    for p in middle.iter().filter(|p| p.x > -29.0 && p.x < 29.0) {
+        let right = paint
             .iter()
-            .any(|q| (q.x - p.x).abs() < 1e-3 && q.z.abs() > 0.45 && q.z.signum() == p.z.signum());
-        assert!(double, "a dash at {p}");
+            .any(|q| (q.x - p.x).abs() < 1e-3 && (q.z - 0.875).abs() < 0.05);
+        assert!(right, "a dash at {p}");
     }
 
     // Move the middle point on 20: the stretch keeps to its points' halves.
@@ -271,7 +271,7 @@ fn a_stretch_of_no_passing_is_painted_between_its_places_and_moves_with_its_poin
         .unwrap();
     generators.update(&mut world, &assets);
     let paint = corners(&world, &assets, path, "CenterLine");
-    let (a, b) = span_at(&paint, 0.525, 0.05).unwrap();
+    let (a, b) = span_at(&paint, 0.875, 0.05).unwrap();
     assert!((a + 20.0).abs() < 0.6 && (b - 40.0).abs() < 0.6, "{a} {b}");
 }
 
@@ -304,8 +304,7 @@ fn lines_can_be_taken_away_added_and_painted_another_colour_or_worn() {
     assert!(a < -59.0 && (b - 0.0).abs() < 0.6, "{a} {b}");
     assert!(span_at(&white, -edge, 0.2).is_none());
     // The orange worn lane line is a piece of its own, in its colour
-    // faded, with scuffs out of it: more than one sweep, not reaching
-    // along the whole road as one.
+    // faded, all along the road, with worn paint decals chipping it.
     let part = world
         .get(path)
         .unwrap()
@@ -323,16 +322,59 @@ fn lines_can_be_taken_away_added_and_painted_another_colour_or_worn() {
     assert!(r < 0.9, "faded: {r} {g} {b}");
     let orange = corners(&world, &assets, path, "LinePaint1");
     let (a, b) = span_at(&orange, lane, 0.2).unwrap();
-    assert!(a < -55.0 && b > 55.0, "{a} {b}");
-    // Each scuff leaves a gap of at least one step: some 1.4-unit cells
-    // along the line have no corner in them.
-    let empty = (3..83)
-        .filter(|k| {
-            let x = -60.0 + *k as f32 * 1.4;
-            !orange
-                .iter()
-                .any(|p| (p.z - lane).abs() < 0.2 && p.x > x + 0.1 && p.x < x + 1.3)
+    assert!(a < -59.0 && b > 59.0, "{a} {b}");
+    // The road itself isn't worn, so the only wear is over that line.
+    let worn: Vec<Vec3> = world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&c| world.get(c).unwrap())
+        .filter(|p| p.name() == "Wear")
+        .map(|p| {
+            let v = p.property("Position").and_then(Value::as_vector3).unwrap();
+            Vec3::new(v.x, v.y, v.z)
         })
-        .count();
-    assert!(empty > 5, "scuffed: {empty} empty cells");
+        .collect();
+    assert!(worn.len() >= 5, "{} worn paint decals", worn.len());
+    assert!(
+        worn.iter().all(|p| (p.z - lane).abs() < 0.1),
+        "{worn:?} all on the lane line at {lane}"
+    );
+}
+
+#[test]
+fn where_a_line_changes_kind_the_line_that_goes_on_keeps_its_place() {
+    let mut world = World::new();
+    let (path, _) = road(&mut world, &[(-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)]);
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let center = lines(&settings)[0];
+    let marks = parse(
+        "Center 0.2-0.4: DashedSolid; Center 0.4-0.6: DoubleSolid; Center 0.6-0.8: SolidDashed",
+    );
+    let painted = stretches(&center, &marks, &[0.0, 1.0]);
+    let placed = placed_strokes(&center, &painted);
+    let near = |got: &[(f64, bool)], want: &[(f64, bool)]| {
+        got.len() == want.len()
+            && got
+                .iter()
+                .zip(want)
+                .all(|(g, w)| (g.0 - w.0).abs() < 1e-9 && g.1 == w.1)
+    };
+    let want: [&[(f64, bool)]; 5] = [
+        // Dashes down the middle...
+        &[(0.0, true)],
+        // ...go on, and a solid line starts beside them...
+        &[(0.0, true), (0.7, false)],
+        // ...the dashes turn solid, the solid one goes on...
+        &[(0.0, false), (0.7, false)],
+        // ...the right one turns dashed...
+        &[(0.0, false), (0.7, true)],
+        // ...and dashes go on down the middle.
+        &[(0.0, true)],
+    ];
+    assert_eq!(placed.len(), want.len(), "{placed:?}");
+    for (got, want) in placed.iter().zip(want) {
+        assert!(near(got, want), "{got:?} wants {want:?}");
+    }
 }

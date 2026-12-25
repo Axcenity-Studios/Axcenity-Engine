@@ -25,8 +25,8 @@
 //! `Solid`; `DoubleSolid` (no passing); `SolidDashed` (a solid line left
 //! of a dashed one: traffic on the right, the dashed side, may pass) and
 //! `DashedSolid` (the other way round). Colours are `Yellow`, `White` or
-//! `#RRGGBB`; `Wear` 0 to 1 fades the paint towards the asphalt and scuffs
-//! bits of it away.
+//! `#RRGGBB`; `Wear` 0 to 1 fades the paint towards the asphalt, and from
+//! about 0.35 on worn paint decals chip it (as a road's own Wear does).
 
 use axcenity_core::spline::SplineCurve;
 use axcenity_core::{Color3, InstanceId, World};
@@ -714,7 +714,7 @@ fn remap(marks: &[LineMark], moved: impl Fn(f64) -> f64) -> Vec<LineMark> {
 
 /// A line's paint faded by `wear` towards the asphalt it's on.
 pub(crate) fn worn_color(color: Color3, wear: f32) -> Color3 {
-    let fade = 0.55 * wear.clamp(0.0, 1.0);
+    let fade = 0.45 * wear.clamp(0.0, 1.0);
     let under = Color3::new(0.27, 0.27, 0.28);
     let mix = |a: f32, b: f32| a + (b - a) * fade;
     Color3::new(
@@ -724,38 +724,127 @@ pub(crate) fn worn_color(color: Color3, wear: f32) -> Color3 {
     )
 }
 
-/// Units a scuff breaks paint up in.
-const SCUFF: f64 = 1.4;
-
-/// The bits of paint from `from` to `to` units along a road that wear
-/// `wear` leaves: worn lines lose short scuffs, more the more worn, the
-/// same for the same `seed` (a line's own), so the road looks the same
-/// every time it's laid.
-pub(crate) fn scuffed(from: f64, to: f64, wear: f32, seed: u64) -> Vec<(f64, f64)> {
-    if wear <= 0.0 {
-        return vec![(from, to)];
+/// Each of `stretches`' lines (as [`stretches`] gives them for `line`),
+/// as (units right of the road's line, dashed), placed so a line that
+/// carries on from one stretch into the next keeps its place: where a
+/// dashed line gains a solid one beside it, the dashed one stays and the
+/// solid one starts beside it; where a double line ends, the solid one
+/// that goes on stays where it was. A dashed line on its own lies on the
+/// line's middle (it moves back between two dashes, where nothing shows).
+pub fn placed_strokes(line: &RoadLine, stretches: &[(f64, f64, Look)]) -> Vec<Vec<(f64, bool)>> {
+    if line.median.is_some() {
+        return stretches
+            .iter()
+            .map(|(_, _, look)| line.strokes(look.style))
+            .collect();
     }
-    let lose = 0.45 * f64::from(wear.clamp(0.0, 1.0));
-    let mut out: Vec<(f64, f64)> = Vec::new();
-    let mut cell = (from / SCUFF).floor() as i64;
-    loop {
-        let start = cell as f64 * SCUFF;
-        if start >= to {
-            break;
-        }
-        let noise =
-            crate::roads::plank_noise(seed ^ (cell as u64).wrapping_mul(0x2545_F491_4F6C_DD1D));
-        if noise >= lose {
-            let (a, b) = (start.max(from), (start + SCUFF).min(to));
-            match out.last_mut() {
-                Some(last) if (last.1 - a).abs() < 1e-9 => last.1 = b,
-                _ if b > a => out.push((a, b)),
-                _ => {}
+    // A pair's lines from its middle, and the shift that puts one of them
+    // at `at` (one of the same kind if it has one), the least shift first.
+    let shift_to = |strokes: &[(f64, bool)], at: f64, dashed: bool| -> f64 {
+        let fits = |kind: Option<bool>| {
+            strokes
+                .iter()
+                .filter(|(_, d)| kind.is_none_or(|k| *d == k))
+                .map(|(rel, _)| at - rel)
+                .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+        };
+        fits(Some(dashed)).or_else(|| fits(None)).unwrap_or(0.0)
+    };
+    let relative: Vec<Vec<(f64, bool)>> = stretches
+        .iter()
+        .map(|(_, _, look)| look.style.strokes())
+        .collect();
+    let mut placed: Vec<Vec<(f64, bool)>> = Vec::with_capacity(stretches.len());
+    for (i, strokes) in relative.iter().enumerate() {
+        let before = placed.last().filter(|b: &&Vec<(f64, bool)>| !b.is_empty());
+        let here: Vec<(f64, bool)> = match strokes.as_slice() {
+            [] => Vec::new(),
+            [(_, true)] => vec![(0.0, true)],
+            [(_, false)] => {
+                // A solid line goes on where a solid line of the stretch
+                // before was (the one nearer the middle).
+                let at = before
+                    .and_then(|b| {
+                        b.iter()
+                            .filter(|(_, d)| !d)
+                            .map(|(at, _)| *at)
+                            .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+                    })
+                    .unwrap_or(0.0);
+                vec![(at, false)]
             }
-        }
-        cell += 1;
+            pair => {
+                let shift = match before {
+                    // From a pair, the same places.
+                    Some(b) if b.len() == 2 => {
+                        b[0].0 - pair[0].0
+                    }
+                    // From one line, that line goes on.
+                    Some(b) => shift_to(pair, b[0].0, b[0].1),
+                    // From nothing, beside the line that comes after: a
+                    // dashed one's on the middle, a solid one too unless
+                    // it follows on from this pair.
+                    None => match relative.get(i + 1).map(Vec::as_slice) {
+                        Some([(_, dashed)]) => shift_to(pair, 0.0, *dashed),
+                        _ => 0.0,
+                    },
+                };
+                pair.iter().map(|(rel, d)| (rel + shift, *d)).collect()
+            }
+        };
+        placed.push(here);
     }
-    out
+    placed
+        .into_iter()
+        .map(|strokes| {
+            strokes
+                .into_iter()
+                .map(|(at, dashed)| (line.middle + at, dashed))
+                .collect()
+        })
+        .collect()
+}
+
+/// The worn paint decals over `path`'s lines along `line` (its road's
+/// line): each stretch of a painted line wears as its own `Wear` says, or
+/// as the road's paint does (`road`, its Wear on asphalt), whichever is
+/// more ([`wear_decals::paint_wear`](crate::wear_decals::paint_wear):
+/// faded and chipped, from about 0.35 on, partly gone past 0.75).
+pub(crate) fn paint_wear_decals(
+    path: &PathSettings,
+    line: &[glam::Vec3],
+    road: f32,
+    seed: u64,
+) -> Vec<crate::wear_decals::PlacedWear> {
+    let mut placed = Vec::new();
+    let n = line.len();
+    if n < 2 {
+        return placed;
+    }
+    for (k, road_line) in lines(path).iter().enumerate() {
+        let painted = stretches(road_line, &path.line_marks, &path.points);
+        let strokes = placed_strokes(road_line, &painted);
+        for (j, ((from, to, look), strokes)) in painted.iter().zip(strokes).enumerate() {
+            let wear = look.wear.max(road);
+            if strokes.is_empty() || wear <= 0.0 {
+                continue;
+            }
+            let first = (from * (n - 1) as f64).floor() as usize;
+            let last = ((to * (n - 1) as f64).ceil() as usize).min(n - 1);
+            if last <= first {
+                continue;
+            }
+            let middles: Vec<f32> = strokes.iter().map(|(at, _)| *at as f32).collect();
+            let stretch_seed = seed ^ ((k as u64) << 32 | j as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            placed.extend(crate::wear_decals::paint_wear(
+                &line[first..=last],
+                &middles,
+                wear,
+                stretch_seed,
+            ));
+        }
+    }
+    placed
 }
 
 /// Shares of a road's length to units along it (seen from above, as its
@@ -788,15 +877,6 @@ impl Along {
         let t = place - i as f64;
         self.walked[i] + (self.walked[i + 1] - self.walked[i]) * t
     }
-}
-
-/// A seed for a road's scuffs from where its line starts, so each road
-/// wears its own way and the same every time.
-pub(crate) fn line_seed(line: &[glam::DVec3]) -> u64 {
-    let Some(first) = line.first() else {
-        return 0;
-    };
-    (first.x.to_bits() ^ first.z.to_bits().rotate_left(21)).wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
 /// The paint piece a stretch painted with `look` goes in: the road's own
