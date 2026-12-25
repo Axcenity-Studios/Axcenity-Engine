@@ -8892,6 +8892,10 @@ declare extern type TerrainPath extends Instance with
 	StreetLightBase: any
 	--- The color of the streetlights' lamps and the light they shine. A warm white by default.
 	StreetLightColor: Color
+	--- If true, its streetlights stand as StreetFixtures inside it, each one to select, move or delete and shining its own light, instead of being drawn as part of the road. False in a road saved before there were separate streetlights, so it looks as it did; the Roads panel turns it on.
+	StreetLightsSeparate: boolean
+	--- The spots it has stood a separate streetlight on, so one deleted from it stays gone. The road keeps it; it isn't set by hand. "" by default.
+	PlacedLights: string
 	--- The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.
 	Delineators: any
 	--- Which edges have Delineators: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here. A side with a barrier has none.
@@ -9067,6 +9071,8 @@ declare extern type StreetFixture extends Instance with
 	JoinsRun: boolean
 	--- Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.
 	RoadSpot: string
+	--- The color its lights shine and its lamps glow, for a piece that shines one (a streetlight, a parking lot light). Black, the default, keeps the piece's own color; a road sets its separate streetlights' to its StreetLightColor.
+	LightColor: Color
 	[string]: any
 end
 

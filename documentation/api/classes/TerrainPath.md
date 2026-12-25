@@ -502,6 +502,22 @@ TerrainPath.StreetLightColor: Color
 
 The color of the streetlights' lamps and the light they shine. A warm white by default.
 
+#### StreetLightsSeparate
+
+```luau
+TerrainPath.StreetLightsSeparate: boolean
+```
+
+If true, its streetlights stand as StreetFixtures inside it, each one to select, move or delete and shining its own light, instead of being drawn as part of the road. False in a road saved before there were separate streetlights, so it looks as it did; the Roads panel turns it on.
+
+#### PlacedLights
+
+```luau
+TerrainPath.PlacedLights: string
+```
+
+The spots it has stood a separate streetlight on, so one deleted from it stays gone. The road keeps it; it isn't set by hand. "" by default.
+
 #### Delineators
 
 ```luau

@@ -467,6 +467,8 @@ impl RoadOptions {
             // A road drawn now stands its poles as poles of their own.
             ("UtilityPolesSeparate", Value::Bool(true)),
             ("UtilityPolesOtherSide", Value::Bool(self.poles_other_side)),
+            // And its streetlights as streetlights of their own.
+            ("StreetLightsSeparate", Value::Bool(true)),
             ("Tracks", Value::Number(f64::from(self.tracks))),
             ("TrackSpacing", Value::Number(self.track_spacing)),
             ("Ties", enum_value("TerrainPathTies", self.ties.name())),
