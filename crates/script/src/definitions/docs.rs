@@ -4670,6 +4670,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "TireWear",
+        "How much of its Wear on asphalt is from tyres, 0 to 1: worn wheel paths down its lanes and skid marks, at Wear times this. 1 for a busy road, 0 for none; 0.5 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Dip",
         "Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.",
     ),
@@ -9404,13 +9409,13 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Camera,
-        "Shake",
+        "ShakeStyle",
         "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
     ),
     (
         ClassName::Camera,
         "ShakeAmount",
-        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+        "How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.",
     ),
     (
         ClassName::Camera,
