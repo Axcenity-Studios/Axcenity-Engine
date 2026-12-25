@@ -1,1945 +1,1292 @@
+//! The Draw Road tool and a TerrainPath's kinds in the editor
+//! (`docs/architecture/splines.md`, Drawing roads): one undo step each.
+
+use std::sync::Arc;
+
+use axcenity_core::{ClassName, TerrainData, Value, Vector3};
+use axcenity_procedural::{PathPreset, PathSettings};
+use axcenity_render::glam::Vec3;
+
 use super::*;
-use crate::app::openers::Editor;
-use axcenity_locale::tr;
+use crate::properties::Edit;
 
-impl EditorApp {
-    /// Whether the Scene View draws the game's Screens (production
-    /// readiness P3.2): always in Play; while editing, only with Viewport >
-    /// Game UI on or while an element of a Screen is selected, so the
-    /// game's HUD isn't over the scene being built.
-    pub(in crate::app) fn game_ui_shown(&self) -> bool {
-        self.playing()
-            || self.game_ui
-            || self
-                .selection
-                .iter()
-                .any(|&id| in_a_screen(&self.world, id))
-    }
-
-    /// The Explorer panel, then whatever was clicked or done in it.
-    pub(in crate::app) fn explorer_pane(&mut self, ui: &mut egui::Ui) {
-        let editing = !self.playing();
-        self.update_layer_sets();
-        self.explorer.others.clear();
-        for member in self.team_selections() {
-            for id in member.selection {
-                self.explorer
-                    .others
-                    .entry(id)
-                    .or_default()
-                    .push(member.color);
-            }
-        }
-        self.explorer.plugin_items = if editing {
-            self.plugins.explorer_actions()
-        } else {
-            Vec::new()
-        };
-        // The game's world during Play, otherwise the one being edited.
-        let world = shown(&self.world, &self.play);
-        let explorer = self.explorer.show(ui, world, &self.selection, editing);
-        let rows: Vec<InstanceId> = if explorer.clicked.is_some() {
-            self.explorer
-                .rows(world)
-                .into_iter()
-                .map(|row| row.id)
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if explorer.clicked.is_some() || explorer.keep_group {
-            self.select_clicked(
-                explorer.clicked,
-                explorer.modifiers,
-                Some(&rows),
-                explorer.keep_group,
-            );
-            ui.ctx().request_repaint();
-        }
-        if let Some(selection) = explorer.select {
-            self.selected = selection.last().copied();
-            self.selection = selection;
-            ui.ctx().request_repaint();
-        }
-        if let Some(action) = explorer.action {
-            self.act(action);
-            // The Explorer was drawn before this change, so draw it again.
-            ui.ctx().request_repaint();
-        }
-        if let Some(id) = explorer.open {
-            self.open_instance(ui.ctx(), id);
-        }
-        if let Some(id) = explorer.view {
-            self.view_instance(id);
+/// An editor with a 256-unit Terrain round the origin (2 units a sample),
+/// sloping 0.1 a unit along X from 20 high at the middle, with one layer.
+fn sloped_ground() -> (EditorApp, InstanceId) {
+    let mut app = EditorApp::new(None);
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    let _ = app
+        .world
+        .set_property(terrain, "Position", Value::Vector3(Vector3::default()));
+    let _ = app.world.set_property(
+        terrain,
+        "Size",
+        Value::Vector3(Vector3::new(256.0, 100.0, 256.0)),
+    );
+    let mut data = TerrainData::flat(129, 129, 0.0).unwrap();
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    for z in 0..129 {
+        for x in 0..129 {
+            heights[z * 129 + x] = (20.0 + (x as f32 * 2.0 - 128.0) * 0.1) / 100.0;
         }
     }
+    app.world.set_terrain(terrain, Arc::new(data));
+    let layer = app.world.create(ClassName::TerrainLayer).unwrap();
+    app.world.set_name(layer, "Grass".to_owned()).unwrap();
+    app.world.set_parent(layer, Some(terrain)).unwrap();
+    app.history.seal();
+    (app, terrain)
+}
 
-    /// The Properties panel (with the Style section for UI elements), then
-    /// the edit made in it.
-    pub(in crate::app) fn properties_pane(&mut self, ui: &mut egui::Ui) {
-        let editing = !self.playing();
-        // In Collaborate, who else has this selected: their changes may
-        // land while you edit (the later one wins).
-        if editing && let Some(selected) = self.selected {
-            let others: Vec<_> = self
-                .team_selections()
-                .into_iter()
-                .filter(|member| member.selection.contains(&selected))
-                .collect();
-            if !others.is_empty() {
-                let palette = theme::palette(ui.ctx());
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    for member in &others {
-                        let (dot, _) =
-                            ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                        ui.painter().circle_filled(dot.center(), 4.0, member.color);
-                    }
-                    let names: Vec<&str> = others.iter().map(|m| m.name.as_str()).collect();
-                    ui.label(
-                        egui::RichText::new(format!("Also selected by {}", names.join(", ")))
-                            .color(palette.text_weak),
-                    );
-                });
-                // A bar in their colour for a field someone is dragging
-                // (C6): what you set there now may be overwritten.
-                for member in &others {
-                    if let Some(field) = &member.editing {
-                        changing_bar(ui, &member.name, member.color, field);
-                    }
-                }
-                ui.add_space(theme::space::XS);
-            }
-        }
-        // Over the Sequencer's preview, what it shows; a change there is
-        // tried on it (`sequence_edit`).
-        let previewing = self.sequence_previewing();
-        let world = match self.sequencer.shown().filter(|_| previewing) {
-            Some(preview) => &preview.world,
-            None => shown(&self.world, &self.play),
-        };
-        let stylesheets = self
-            .project
-            .as_ref()
-            .map_or(&[][..], |project| project.stylesheets.as_slice());
-        let selected = self.selected;
-        let kept = match (&self.play, selected) {
-            (Some(session), Some(id)) => session.kept().fields(id),
-            _ => Vec::new(),
-        };
-        // Several selected: what they have in common, edited together.
-        let many: Vec<InstanceId> = self
-            .selection
-            .iter()
-            .copied()
-            .filter(|id| world.get(*id).is_some())
-            .collect();
-        // The Paint Surfaces section, for the selected parts.
-        let paint_parts = if editing {
-            let chosen: Vec<InstanceId> = if many.is_empty() {
-                selected.into_iter().collect()
-            } else {
-                many.clone()
-            };
-            crate::surface_brush::parts(world, &chosen)
-        } else {
-            Vec::new()
-        };
-        let mut brush_action = None;
-        if many.len() > 1 {
-            let edit = properties::show_many(ui, world, &self.assets, &many, !editing);
-            if !paint_parts.is_empty() {
-                brush_action =
-                    crate::surface_brush::section(ui, world, &paint_parts, &mut self.surface_brush);
-            }
-            if let Some(edit) = edit {
-                self.apply_many(&many, edit);
-                ui.ctx().request_repaint();
-            }
-            if let Some(action) = brush_action {
-                self.surface_brush_action(action);
-                ui.ctx().request_repaint();
-            }
-            self.stop_if_asked(ui.ctx());
-            return;
-        }
-        let mut style_edit = None;
-        let mut row_action = None;
-        // Plugins only run while editing.
-        let plugin_rows = if editing {
-            self.plugins.property_rows()
-        } else {
-            Vec::new()
-        };
-        // What this editor is dragging, for the others (C6).
-        if !ui.input(|input| input.pointer.any_down()) {
-            self.team_panel.editing_field = None;
-        }
-        // With nothing selected, the place's settings and what was
-        // selected lately are a click away.
-        let nothing = selected.and_then(|id| world.get(id)).is_none();
-        let (place, recent) = if nothing {
-            self.nothing_selected_shortcuts(world)
-        } else {
-            Default::default()
-        };
-        let project_root = self.project.as_ref().map(|project| project.folder.clone());
-        let mut picked = None;
-        let mut weather_action = None;
-        let mut environment_action = None;
-        let preset_names = self.environment_presets.names(&self.assets).to_vec();
-        let mut camera_action = None;
-        let mut climate_action = None;
-        let mut water_preset = None;
-        let looking_through = self.looking_through();
-        let material_files: Vec<String> = self
-            .asset_browser
-            .entries()
-            .iter()
-            .filter(|entry| entry.kind == crate::asset_browser::AssetKind::Material)
-            .map(|entry| entry.path.clone())
-            .collect();
-        properties::offer_material_files(ui.ctx(), material_files);
-        let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
-            if nothing {
-                picked = properties::nothing_selected(ui, &place, &recent);
-                if editing {
-                    environment_action = crate::environment_presets::show(
-                        ui,
-                        &mut self.environment_presets,
-                        &preset_names,
-                        project_root.is_some(),
-                    );
-                    weather_action = crate::weather_inspector::show(
-                        ui,
-                        world,
-                        &mut self.weather_ui,
-                        project_root.as_deref(),
-                        true,
-                    );
-                }
-                return;
-            }
-            if editing
-                && selected
-                    .and_then(|id| world.get(id))
-                    .is_some_and(|instance| instance.class() == ClassName::Lighting)
-            {
-                environment_action = crate::environment_presets::show(
-                    ui,
-                    &mut self.environment_presets,
-                    &preset_names,
-                    project_root.is_some(),
-                );
-            }
-            if editing
-                && let Some(instance) = selected.and_then(|id| world.get(id))
-                && matches!(instance.class(), ClassName::Lighting | ClassName::Weather)
-            {
-                weather_action = crate::weather_inspector::show(
-                    ui,
-                    world,
-                    &mut self.weather_ui,
-                    project_root.as_deref(),
-                    instance.class() == ClassName::Lighting,
-                );
-            }
-            // The clock and date show in Play too, as they run.
-            if let Some(shown) = crate::climate_inspector::shown_for(world, selected) {
-                climate_action = crate::climate_inspector::show(ui, world, shown, editing)
-                    .filter(|_| editing)
-                    .map(|action| (shown.climate, action));
-            }
-            if editing && let Some(water) = crate::water_inspector::water_for(world, selected) {
-                water_preset = crate::water_inspector::show(ui).map(|preset| (water, preset));
-            }
-            if editing
-                && let Some(id) = selected
-                && world
-                    .get(id)
-                    .is_some_and(|instance| instance.class() == ClassName::Camera)
-            {
-                camera_action =
-                    super::super::cameras::camera_section(ui, looking_through == Some(id))
-                        .map(|action| (id, action));
-            }
-            // Stylesheets are edited, not the game, so not during Play.
-            if editing {
-                style_edit = style_panel::show(ui, world, selected, stylesheets);
-            }
-            if !paint_parts.is_empty() {
-                brush_action =
-                    crate::surface_brush::section(ui, world, &paint_parts, &mut self.surface_brush);
-            }
-            if let Some(instance) = selected.and_then(|id| world.get(id)) {
-                row_action = properties::plugin_sections(ui, instance, &plugin_rows, None);
-            }
-        });
-        drop(plugin_rows);
-        if let Some(action) = brush_action {
-            self.surface_brush_action(action);
-            ui.ctx().request_repaint();
-        }
-        if let Some((id, action)) = camera_action {
-            self.camera_action(id, action);
-            ui.ctx().request_repaint();
-        }
-        if let Some((climate, action)) = climate_action {
-            let before = self.world.clone();
-            if action == crate::climate_inspector::ClimateInspectorAction::SelectClimate {
-                if let Some(id) = climate {
-                    self.select_from_viewport(Some(id));
-                }
-            } else if crate::climate_inspector::apply_action(&mut self.world, climate, action) {
-                self.history
-                    .record_world(&mut self.world, "Change Climate".to_owned(), before);
-            }
-            ui.ctx().request_repaint();
-        }
-        if let Some((water, preset)) = water_preset {
-            let before = self.world.clone();
-            if preset.apply(&mut self.world, water).is_ok() {
-                self.history.record_world(
-                    &mut self.world,
-                    format!("Water Preset {}", preset.name),
-                    before,
-                );
-            }
-            ui.ctx().request_repaint();
-        }
-        if let Some(action) = environment_action {
-            self.environment_action(action);
-            ui.ctx().request_repaint();
-        }
-        if let Some(action) = weather_action {
-            if matches!(
-                action,
-                crate::weather_inspector::WeatherInspectorAction::SelectWeather
-            ) {
-                if let Some(id) = crate::weather_inspector::find_weather(&self.world) {
-                    self.select_from_viewport(Some(id));
-                }
-            } else {
-                let before = self.world.clone();
-                if crate::weather_inspector::apply_action(&mut self.world, action).is_some() {
-                    self.history
-                        .record_world(&mut self.world, "Change Weather".to_owned(), before);
-                }
-            }
-            ui.ctx().request_repaint();
-        }
-        match picked {
-            Some(properties::NothingSelectedPick::Select(id)) => {
-                self.select_from_viewport(Some(id));
-                ui.ctx().request_repaint();
-            }
-            Some(properties::NothingSelectedPick::ProjectSettings) => {
-                self.settings.open = true;
-                self.settings.page = settings::SettingsPage::Project;
-            }
-            None => {}
-        }
-        // Other panels may already be drawn this frame, so draw again to
-        // show the change everywhere.
-        if let (Some(id), Some(edit)) = (selected, edit) {
-            if let properties::Edit::Property(field, _) = &edit
-                && ui.input(|input| input.pointer.any_down())
-            {
-                self.team_panel.editing_field = Some((*field).to_owned());
-            }
-            match edit {
-                properties::Edit::Property(field, value)
-                    if previewing
-                        && axcenity_anim::PropertyName::from_name(field).is_some_and(|p| {
-                            axcenity_anim::PropertyName::sequence_keyable().any(|k| k == p)
-                        }) =>
-                {
-                    self.sequence_edit(vec![(id, vec![(field, value)])], &[id]);
-                }
-                edit => self.apply(id, edit),
-            }
-            ui.ctx().request_repaint();
-        }
-        if let (Some(id), Some(edit)) = (selected, style_edit) {
-            self.apply_style(id, edit);
-            ui.ctx().request_repaint();
-        }
-        if let (Some(id), Some(action)) = (selected, row_action) {
-            self.plugin_row_action(id, action);
-            ui.ctx().request_repaint();
-        }
-        self.stop_if_asked(ui.ctx());
-    }
+fn ground_at(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> f32 {
+    let data = app.world.terrain(terrain).unwrap();
+    let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    placement.ground_y(data, x, z).unwrap()
+}
 
-    /// Stops the game when Stop was clicked on Properties' Play line.
-    fn stop_if_asked(&mut self, ctx: &egui::Context) {
-        if properties::take_stop(ctx) && self.playing() {
-            self.stop();
-            ctx.request_repaint();
-        }
-    }
-
-    /// What the empty Properties panel offers in `world`: its services
-    /// that have settings worth a look, then what was selected lately and is
-    /// still there.
-    fn nothing_selected_shortcuts(
-        &self,
-        world: &World,
-    ) -> (Vec<properties::Shortcut>, Vec<properties::Shortcut>) {
-        let shortcut = |id: InstanceId| {
-            world
-                .get(id)
-                .map(|instance| (id, instance.name().to_owned(), instance.class()))
-        };
-        let place = [
-            ClassName::Workspace,
-            ClassName::Lighting,
-            ClassName::Players,
-            ClassName::StarterPlayer,
-            ClassName::SoundService,
-        ]
+fn layer_names(app: &EditorApp, terrain: InstanceId) -> Vec<String> {
+    axcenity_terrain::materials::layers(&app.world, terrain)
         .into_iter()
-        .filter_map(|class| world.service(class))
-        .filter_map(shortcut)
-        .collect();
-        let recent = if self.recent_selections.0 == world.identity() {
-            self.recent_selections
-                .1
-                .iter()
-                .copied()
-                .filter_map(shortcut)
-                .collect()
-        } else {
-            Vec::new()
-        };
-        (place, recent)
-    }
-
-    /// Keeps [`recent_selections`](Self::recent_selections) up to date with
-    /// what's selected now: once a frame, newest first, five at most.
-    pub(in crate::app) fn note_recent_selection(&mut self) {
-        const KEPT: usize = 5;
-        let world = shown(&self.world, &self.play);
-        let identity = world.identity();
-        if self.recent_selections.0 != identity {
-            self.recent_selections = (identity, Vec::new());
-        }
-        let Some(id) = self.selected.filter(|id| world.get(*id).is_some()) else {
-            return;
-        };
-        let recent = &mut self.recent_selections.1;
-        if recent.first() == Some(&id) {
-            return;
-        }
-        recent.retain(|kept| *kept != id);
-        recent.insert(0, id);
-        recent.truncate(KEPT);
-    }
-
-    /// The Assets panel, then what was asked for in it.
-    pub(in crate::app) fn assets_pane(&mut self, ui: &mut egui::Ui) {
-        let can_save = assets::any_prefab(&self.world, &self.selection_roots());
-        // The Scatter pane adds the props and models clicked.
-        let picking_scatter = self.scatter_picking();
-        // Or the pictures clicked, as its palette's decals.
-        let picking_decals = self.scatter_decal_picking();
-        // A selected SplineMesh or SplineScatter takes the models clicked.
-        let spline_models = self.spline_models_picking();
-        // A selected ScatterRule takes the props and models clicked (PW1).
-        let scatter_models = self.scatter_rule_picking();
-        let action = {
-            let picking = if picking_scatter {
-                Some(Picking::Scatter(self.scatter.sources()))
-            } else if picking_decals {
-                Some(Picking::ScatterDecals(self.scatter.decal_textures()))
-            } else if let Some((_, entries)) = &scatter_models {
-                Some(Picking::ScatterModels(entries.clone()))
-            } else {
-                spline_models.map(|(_, models)| Picking::SplineModels(models))
-            };
-            self.asset_browser.plugin_actions = if self.playing() {
-                Vec::new()
-            } else {
-                self.plugins.asset_actions()
-            };
-            self.check_put_back();
-            self.asset_browser
-                .show(ui, !self.playing(), can_save, picking.as_ref())
-        };
-        // A Toolbox card let go over the panel is got into the project and
-        // shown here (G1).
-        let rect = ui.max_rect();
-        let zone = ui.interact(
-            rect,
-            ui.id().with("toolbox-card-drop"),
-            egui::Sense::hover(),
-        );
-        if zone
-            .dnd_hover_payload::<crate::toolbox_panel::CardDrag>()
-            .is_some()
-        {
-            let palette = theme::palette(ui.ctx());
-            ui.painter().rect_stroke(
-                rect.shrink(1.0),
-                4,
-                egui::Stroke::new(1.5_f32, palette.accent),
-                egui::StrokeKind::Inside,
-            );
-        }
-        if let Some(card) = zone.dnd_release_payload::<crate::toolbox_panel::CardDrag>() {
-            self.drop_toolbox_card_on_assets(ui.ctx(), &card);
-            ui.ctx().request_repaint();
-        }
-        match action {
-            Some(BrowserAction::Place(entry)) => self.drop_asset(&entry, None),
-            Some(BrowserAction::Pick(entry)) if picking_scatter => {
-                if let Some(source) = entry.foliage_source()
-                    && self.use_global_asset(&entry.path)
-                {
-                    self.add_scatter_item(source);
-                }
-            }
-            Some(BrowserAction::Pick(entry)) if picking_decals => {
-                if self.use_global_asset(&entry.path) {
-                    self.add_scatter_decal(&entry.path);
-                }
-            }
-            Some(BrowserAction::Pick(entry)) if scatter_models.is_some() => {
-                if let (Some((rule, _)), Some(source)) = (&scatter_models, entry.foliage_source())
-                    && self.use_global_asset(&entry.path)
-                {
-                    self.pick_scatter_model(*rule, &source);
-                }
-            }
-            Some(BrowserAction::Pick(entry)) => {
-                if let Some((generator, _)) = self.spline_models_picking()
-                    && self.use_global_asset(&entry.path)
-                {
-                    self.pick_spline_model(generator, &entry.path);
-                }
-            }
-            Some(BrowserAction::Import { image_folder }) => self.import_with_dialog(image_folder),
-            Some(BrowserAction::OpenToolbox) => self.open_toolbox(None),
-            Some(BrowserAction::SavePrefab) => self.save_prefab(),
-            Some(BrowserAction::RenamePrefab { path, name }) => self.rename_prefab(&path, &name),
-            Some(BrowserAction::DuplicatePrefab { path }) => self.duplicate_prefab(&path),
-            Some(BrowserAction::NewVariant { path }) => self.new_variant(&path),
-            Some(BrowserAction::PrefabFits { path, fits }) => self.set_prefab_fits(&path, fits),
-            Some(BrowserAction::DeleteAssets { name, files }) => self.delete_assets(&name, &files),
-            Some(BrowserAction::ExportPackage { name, paths }) => {
-                self.export_package_with_dialog(&name, paths)
-            }
-            Some(BrowserAction::EditMaterial(path)) => self.open_material(&path),
-            Some(BrowserAction::EditModel(path)) => self.open_in_model_studio(&path),
-            Some(BrowserAction::EditTree(path)) => self.open_tree_of_model(&path),
-            Some(BrowserAction::EditInBlender(path)) => self.edit_in_blender(&path),
-            Some(BrowserAction::FindReferences(path)) => self.find_asset_references(&path),
-            Some(BrowserAction::View(path)) => self.view_asset(&path),
-            Some(BrowserAction::PluginAction {
-                plugin,
-                action,
-                path,
-            }) => self.plugin_asset_action(plugin, action, &path),
-            Some(BrowserAction::RenameAsset { from, to }) => self.rename_asset(&from, &to),
-            Some(BrowserAction::OrganizeTexturePacks) => self.organize_texture_packs(),
-            Some(BrowserAction::PutBackTextureMaps) => self.put_back_texture_maps(),
-            Some(BrowserAction::FindUnused(paths)) => self.find_unused_assets(&paths),
-            Some(BrowserAction::SetImportPreset { path, preset }) => {
-                self.set_import_preset(&path, preset.as_deref());
-            }
-            Some(BrowserAction::Notice { error, text }) => {
-                if error {
-                    self.output.error(text);
-                } else {
-                    self.output.info(text);
-                }
-            }
-            None => {}
-        }
-    }
-
-    /// The UI Designer tab (see `ui_designer.rs`), then what was done in it.
-    pub(in crate::app) fn ui_designer_pane(
-        &mut self,
-        ui: &mut egui::Ui,
-        render_state: Option<&RenderState>,
-    ) {
-        // The ScreenGuis designed lately come back first (`app/openers.rs`).
-        let recent = self.recent_screen_guis();
-        self.ui_designer.set_recent(recent);
-        // The shown ScreenGui's Event Graph, lent to the designer.
-        self.ui_designer
-            .follow(shown(&self.world, &self.play), self.selected);
-        let gui = self.ui_designer.current_gui();
-        self.note_object(Editor::UiDesigner, 0, gui);
-        let document = gui.and_then(|gui| self.graph_document(gui));
-        let path = gui
-            .and_then(|gui| self.world.get(gui))
-            .map(|gui| axcenity_blocks::ui_graph::ui_graph_path(gui.name()))
-            .unwrap_or_default();
-        let editing = !self.playing();
-        // The Image picker's pictures, only while an element with an
-        // `Image` is selected (each is a thumbnail to read).
-        let wants_images = editing
-            && self
-                .selected
-                .and_then(|id| self.world.get(id))
-                .is_some_and(|instance| instance.property("Image").is_some());
-        let images = if wants_images {
-            self.asset_browser.pictures(ui.ctx())
-        } else {
-            Vec::new()
-        };
-        // The scripts, only while an element is selected (the inspector's
-        // Code & animation searches them).
-        let texts = if self.selected.is_some() {
-            self.script_texts()
-        } else {
-            Vec::new()
-        };
-        let scripts: Vec<crate::ui_designer::links::ScriptText> = texts
-            .iter()
-            .map(|(path, text)| crate::ui_designer::links::ScriptText { path, text })
-            .collect();
-        let locked_by = self
-            .team
-            .as_ref()
-            .and_then(|team| team.editing_elsewhere(&path));
-        let (stylesheets, graph) = match self.project.as_mut() {
-            Some(project) => {
-                let graph = document.map(|index| GraphPane {
-                    graph: &mut project.ui_graphs[index].graph,
-                    path: &path,
-                    locked_by: locked_by.as_deref(),
-                });
-                (&project.stylesheets[..], graph)
-            }
-            None => (&[][..], None),
-        };
-        let scene = DesignerScene {
-            world: shown(&self.world, &self.play),
-            selected: self.selected,
-            selection: &self.selection,
-            stylesheets,
-            assets: &self.assets,
-            images: &images,
-            scripts: &scripts,
-            editing,
-        };
-        let actions = self
-            .ui_designer
-            .show_with_graph(ui, &scene, render_state, graph);
-        if !actions.is_empty() {
-            self.designer_actions(actions);
-            // Other panels may already be drawn this frame.
-            ui.ctx().request_repaint();
-        }
-    }
-
-    /// Does what was done in the UI Designer. Each edit goes through the
-    /// same paths as the Properties panel, the Explorer and the viewport's
-    /// handles, so it's an undo step and shows in the Scene View and Play.
-    pub(in crate::app) fn designer_actions(&mut self, actions: Vec<DesignerAction>) {
-        for action in actions {
-            match action {
-                DesignerAction::GraphStep(before) => {
-                    self.graph_step(before);
-                    continue;
-                }
-                DesignerAction::PreviewOutput(lines) => {
-                    for (error, line) in lines {
-                        let line = format!("Live Preview: {line}");
-                        if error {
-                            self.output.error(line);
-                        } else {
-                            self.output.info(line);
-                        }
-                    }
-                    continue;
-                }
-                DesignerAction::Language(language) => {
-                    // Play shows the game's world; editing, the edit world.
-                    let world = match &mut self.play {
-                        Some(session) => session.world_mut(),
-                        None => &mut self.world,
-                    };
-                    world.set_language(&language);
-                    continue;
-                }
-                DesignerAction::UiSettings(settings) => {
-                    let world = match &mut self.play {
-                        Some(session) => session.world_mut(),
-                        None => &mut self.world,
-                    };
-                    world.set_ui_settings(settings);
-                    continue;
-                }
-                _ => {}
-            }
-            if self.playing()
-                && !matches!(
-                    action,
-                    DesignerAction::Select(_) | DesignerAction::SelectMany(_)
-                )
-            {
-                continue;
-            }
-            match action {
-                DesignerAction::Select(id) => self.select_from_viewport(id),
-                DesignerAction::SelectMany(ids) => self.select_many(ids),
-                DesignerAction::GroupDrag { resize, edits } => self.apply_ui_drags(resize, edits),
-                DesignerAction::Arrange { label, positions } => self.arrange(label, positions),
-                DesignerAction::PasteStyle { ids, declarations } => {
-                    self.paste_style(ids, declarations)
-                }
-                DesignerAction::MoveInto { ids, parent } => self.move_ui_into(ids, parent),
-                DesignerAction::Place {
-                    id,
-                    position,
-                    size,
-                    resize,
-                } => {
-                    let Some(name) = self.world.get(id).map(|i| i.name().to_owned()) else {
-                        continue;
-                    };
-                    let (key, label) = if resize {
-                        ("Size", format!("Resize {name}"))
-                    } else {
-                        ("Position", format!("Move {name}"))
-                    };
-                    // Sealed when the drag or the typing ends.
-                    self.change(
-                        id,
-                        history::Field::Property(key),
-                        label,
-                        vec![
-                            Edit::Property("Position", Value::UDim2(position)),
-                            Edit::Property("Size", Value::UDim2(size)),
-                        ],
-                    );
-                }
-                DesignerAction::Duplicate => self.duplicate_selected(),
-                DesignerAction::Delete => self.delete_selected(),
-                DesignerAction::Paste { parent, clipboard } => self.paste_ui(parent, clipboard),
-                DesignerAction::DesignSize { gui, width, height } => {
-                    let Some(name) = self.world.get(gui).map(|i| i.name().to_owned()) else {
-                        continue;
-                    };
-                    self.change(
-                        gui,
-                        history::Field::Property("DesignWidth"),
-                        format!("Change design size of {name}"),
-                        vec![
-                            Edit::Property("DesignWidth", Value::Number(f64::from(width))),
-                            Edit::Property("DesignHeight", Value::Number(f64::from(height))),
-                        ],
-                    );
-                }
-                DesignerAction::ScaleMode(gui, mode) => {
-                    self.apply(
-                        gui,
-                        Edit::Property("ScaleMode", Value::String(mode.to_owned())),
-                    );
-                    self.history.seal();
-                }
-                DesignerAction::Anchor { id, position, size } => {
-                    self.anchor(id, position, size);
-                    self.history.seal();
-                }
-                // Sealed when the drag ends, as handle drags are.
-                DesignerAction::MoveAnchor { id, position, size } => {
-                    self.anchor(id, position, size);
-                }
-                DesignerAction::NextSelection {
-                    id,
-                    property,
-                    target,
-                } => self.set_next_selection(id, property, target),
-                DesignerAction::Font { id, family } => self.set_font(id, &family),
-                DesignerAction::TextStyle {
-                    id,
-                    property,
-                    value,
-                    dragging,
-                } => self.set_own_style(id, property, &value, dragging),
-                DesignerAction::StateStyle {
-                    id,
-                    state,
-                    property,
-                    value,
-                    dragging,
-                } => self.set_state_style(id, state, property, &value, dragging),
-                DesignerAction::Insert { what, parent, at } => {
-                    self.designer_insert(what, parent, at);
-                }
-                DesignerAction::Drag(edit) => self.apply_ui_drag(edit),
-                DesignerAction::Edit(id, edit) => self.apply(id, edit),
-                DesignerAction::Image(id, path) => {
-                    self.apply(id, crate::ui_designer::image::image_edit(path));
-                    // A pick is a whole step, not more typing.
-                    self.history.seal();
-                }
-                DesignerAction::UploadImage(id) => {
-                    self.apply(id, Edit::PickTexture("Image"));
-                    self.asset_browser.refresh();
-                }
-                DesignerAction::Style(id, edit) => self.apply_style(id, edit),
-                DesignerAction::ApplyStyleSet { ids, name, rules } => {
-                    let label = match ids.as_slice() {
-                        [only] => format!(
-                            "Style {} as {name}",
-                            self.world.get(*only).map_or("", |i| i.name())
-                        ),
-                        _ => format!("Style {} elements as {name}", ids.len()),
-                    };
-                    self.apply_style_set(ids, label, rules);
-                }
-                DesignerAction::ImportStyleFile(id) => self.import_style_file(id),
-                DesignerAction::AddHandler { id, event, body } => {
-                    self.add_ui_handler(id, &event, body.as_deref())
-                }
-                DesignerAction::AddCode {
-                    id,
-                    what,
-                    code,
-                    line,
-                } => self.add_ui_code(id, &what, &code, line),
-                DesignerAction::OpenScript { path, line } => self.open_script(&path, Some(line)),
-                DesignerAction::InsertComponent {
-                    parent,
-                    name,
-                    clipboard,
-                    theme,
-                } => self.insert_ui_component(parent, &name, clipboard, theme),
-                DesignerAction::ShowCss(id) => self.show_ui_css(id),
-                DesignerAction::Bevel {
-                    id,
-                    normal,
-                    pressed,
-                    dragging,
-                } => {
-                    // Both rules in one step: the edits below don't end it.
-                    if !dragging {
-                        self.history.seal();
-                    }
-                    self.set_own_style(id, "box-shadow", &normal, true);
-                    if let Some(pressed) = pressed {
-                        self.set_state_style(
-                            id,
-                            axcenity_ui::UiState::Pressed,
-                            "box-shadow",
-                            &pressed,
-                            true,
-                        );
-                    }
-                    if !dragging {
-                        self.history.seal();
-                    }
-                }
-                DesignerAction::Restack(changes) => self.restack(changes),
-                DesignerAction::NewScreenGui => self.insert(Insertable::ScreenGui, None),
-                DesignerAction::Strings { key, label, table } => {
-                    if key.is_empty() {
-                        self.history.seal();
-                    }
-                    let before = self.world.strings().clone();
-                    self.world.set_strings(std::sync::Arc::new(table));
-                    self.history
-                        .record_strings(&mut self.world, key.clone(), label, before);
-                    if key.is_empty() {
-                        self.history.seal();
-                    }
-                }
-                // Handled above.
-                DesignerAction::GraphStep(_)
-                | DesignerAction::PreviewOutput(_)
-                | DesignerAction::Language(_)
-                | DesignerAction::UiSettings(_) => {}
-            }
-        }
-    }
-
-    /// Asks for a `.css` file and reads its rule sets: one is applied to
-    /// `id` at once, several are offered in the designer's Styles.
-    fn import_style_file(&mut self, id: InstanceId) {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title("Import styles from a stylesheet")
-            .add_filter("Stylesheet", &["css"]);
-        if let Some(project) = &self.project {
-            dialog = dialog.set_directory(&project.folder);
-        }
-        let Some(file) = dialog.pick_file() else {
-            return;
-        };
-        let name = file
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let source = match std::fs::read_to_string(&file) {
-            Ok(source) => source,
-            Err(err) => {
-                self.output
-                    .error(format!("Could not read `{}`: {err}", file.display()));
-                return;
-            }
-        };
-        let (sheet, warnings) = axcenity_ui::parse_stylesheet(&name, &source);
-        for warning in warnings {
-            self.output.warning(format!("{name}: {}", warning.message));
-        }
-        let mut sets = axcenity_ui::rule_sets(&sheet);
-        match sets.len() {
-            0 => self.output.warning(format!(
-                "`{name}` has no rules for one element to import (rules like `.card {{ … }}` and \
-                 `.card:hover {{ … }}`)."
-            )),
-            1 => {
-                let set = sets.remove(0);
-                self.designer_actions(vec![DesignerAction::ApplyStyleSet {
-                    ids: vec![id],
-                    name: set.selector,
-                    rules: set.rules,
-                }]);
-            }
-            _ => self.ui_designer.offer_imported_styles(name, sets),
-        }
-    }
-
-    /// Layer order from the designer's menus: each element's new z, in its
-    /// own `#Id` rule's `z-index` where CSS places it, else in `ZIndex`.
-    fn restack(&mut self, changes: Vec<(InstanceId, f64)>) {
-        let stylesheets = self
-            .project
-            .as_ref()
-            .map_or(&[][..], |project| &project.stylesheets[..]);
-        let (css, plain): (Vec<_>, Vec<_>) = changes
-            .into_iter()
-            .partition(|&(id, _)| axcenity_ui::css_sets_z_index(&self.world, id, stylesheets));
-        self.history.seal();
-        if !plain.is_empty() {
-            let name = self
-                .world
-                .get(plain[0].0)
-                .map(|i| i.name().to_owned())
-                .unwrap_or_default();
-            self.change_many(
-                history::Field::Property("ZIndex"),
-                format!("Change layer order of {name}"),
-                plain
-                    .into_iter()
-                    .map(|(id, z)| (id, vec![Edit::Property("ZIndex", Value::Number(z))]))
-                    .collect(),
-            );
-        }
-        for (id, z) in css {
-            self.set_own_style(id, "z-index", &z.to_string(), true);
-        }
-        self.history.seal();
-    }
-
-    /// Sets `id`'s `Position` and `Size` together, as an anchor change.
-    fn anchor(
-        &mut self,
-        id: InstanceId,
-        position: axcenity_core::UDim2,
-        size: axcenity_core::UDim2,
-    ) {
-        let Some(name) = self.world.get(id).map(|i| i.name().to_owned()) else {
-            return;
-        };
-        self.change(
-            id,
-            history::Field::Property("Position"),
-            format!("Anchor {name}"),
-            vec![
-                Edit::Property("Position", Value::UDim2(position)),
-                Edit::Property("Size", Value::UDim2(size)),
-            ],
-        );
-    }
-
-    /// Draws `id`'s text in `family` (CSS `font-family`), as one undo step.
-    pub(in crate::app) fn set_font(&mut self, id: InstanceId, family: &str) {
-        // CSS needs a family name with spaces in quotes.
-        let value = if family.contains(' ') {
-            format!("\"{family}\"")
-        } else {
-            family.to_owned()
-        };
-        self.set_own_style(id, "font-family", &value, false);
-    }
-
-    /// Sets `property` to `value` for `id`: its own `#Id` rule's declaration
-    /// is changed in place, or added to that rule (which wins over class
-    /// rules) when it has none. One undo step, or, while `dragging`, part of
-    /// the step the drag is making.
-    pub(in crate::app) fn set_own_style(
-        &mut self,
-        id: InstanceId,
-        property: &str,
-        value: &str,
-        dragging: bool,
-    ) {
-        let own = self
-            .world
-            .get(id)
-            .and_then(|instance| instance.property("Id"))
-            .and_then(Value::as_str)
-            .filter(|element_id| !element_id.is_empty())
-            .map(style_panel::own_selector);
-        let applied = self.project.as_ref().and_then(|project| {
-            axcenity_ui::applied_declaration(&self.world, id, &project.stylesheets, property)
-        });
-        let edit = match applied {
-            Some(declaration) if Some(&declaration.selector) == own.as_ref() => StyleEdit::Set {
-                path: declaration.path,
-                span: declaration.span,
-                value: value.to_owned(),
-            },
-            // Added as part of the gesture, which goes on.
-            _ if dragging => return self.add_style_unsealed(id, "", property, value),
-            _ => StyleEdit::Add {
-                property: property.to_owned(),
-                value: value.to_owned(),
-            },
-        };
-        if !dragging {
-            self.history.seal();
-        }
-        self.apply_style(id, edit);
-        if !dragging {
-            self.history.seal();
-        }
-    }
-
-    /// Sets `property` to `value` in `id`'s own rule for `state` (such as
-    /// `#play:hover`): changed in place when that rule has it, else added to
-    /// the rule, which is made if there isn't one. Normal is `#play` itself
-    /// ([`Self::set_own_style`]). One undo step, or part of a drag's.
-    pub(in crate::app) fn set_state_style(
-        &mut self,
-        id: InstanceId,
-        state: axcenity_ui::UiState,
-        property: &str,
-        value: &str,
-        dragging: bool,
-    ) {
-        if state == axcenity_ui::UiState::Normal {
-            return self.set_own_style(id, property, value, dragging);
-        }
-        let own = self
-            .world
-            .get(id)
-            .and_then(|instance| instance.property("Id"))
-            .and_then(Value::as_str)
-            .filter(|element_id| !element_id.is_empty())
-            .map(|element_id| crate::ui_designer::state_selector(element_id, state));
-        let existing = own.and_then(|selector| {
-            let project = self.project.as_ref()?;
-            axcenity_ui::rule_declaration(&project.stylesheets, &selector, property)
-        });
-        if !dragging {
-            self.history.seal();
-        }
-        match existing {
-            Some(declaration) => self.apply_style(
-                id,
-                StyleEdit::Set {
-                    path: declaration.path,
-                    span: declaration.span,
-                    value: value.to_owned(),
-                },
-            ),
-            None if dragging => self.add_style_unsealed(id, state.pseudo_class(), property, value),
-            None => self.add_style_to(id, state.pseudo_class(), property, value),
-        }
-        if !dragging {
-            self.history.seal();
-        }
-    }
-
-    /// Puts a new `what` from the designer's palette into `parent`, its top
-    /// left `at` design pixels from the parent's, and selects it. A Page
-    /// goes into `parent` when it's a PageLayout, else into the PageLayout
-    /// around it, else into a new PageLayout made in `parent` (never one
-    /// in another ScreenGui).
-    pub(in crate::app) fn designer_insert(
-        &mut self,
-        what: Insertable,
-        parent: InstanceId,
-        at: [f32; 2],
-    ) {
-        if what == Insertable::Page {
-            let is_layout = |world: &World, id| {
-                world
-                    .get(id)
-                    .is_some_and(|instance| instance.class() == ClassName::PageLayout)
-            };
-            let around = std::iter::successors(Some(parent), |&id| {
-                self.world.get(id).and_then(|instance| instance.parent())
-            })
-            .take_while(|&id| self.world.get(id).map(|i| i.class()) != Some(ClassName::ScreenGui))
-            .find(|&id| is_layout(&self.world, id));
-            let layout = match around {
-                Some(layout) => layout,
-                None => {
-                    self.insert_named(Insertable::PageLayout, Some(parent), "PageLayout", vec![]);
-                    match self.selected.filter(|&id| is_layout(&self.world, id)) {
-                        Some(layout) => layout,
-                        None => return,
-                    }
-                }
-            };
-            self.insert_named(Insertable::Frame, Some(layout), "Page", Vec::new());
-            return;
-        }
-        let mut properties = vec![(
-            "Position",
-            Value::UDim2(axcenity_core::UDim2::new(0.0, at[0], 0.0, at[1])),
-        )];
-        // A TextLabel fills its parent by default, which a drop at a point
-        // doesn't mean.
-        if what == Insertable::TextLabel {
-            properties.push((
-                "Size",
-                Value::UDim2(axcenity_core::UDim2::new(0.0, 200.0, 0.0, 40.0)),
-            ));
-        }
-        self.insert_named(what, Some(parent), what.class().as_str(), properties);
-    }
-
-    /// The Animation tab (see `animation.rs`), following the selection.
-    pub(in crate::app) fn animation_pane(
-        &mut self,
-        ui: &mut egui::Ui,
-        render_state: Option<&RenderState>,
-    ) {
-        let folder = self.project.as_ref().map(|project| project.folder.clone());
-        // The start screen's items, for when nothing is open.
-        let library = self.animation.library();
-        self.animation.start = self.animation_opener(&library);
-        let entries = self.asset_browser.entries();
-        let of_kind = |kind| -> Vec<String> {
-            let mut paths: Vec<String> = entries
-                .iter()
-                .filter(|entry| entry.kind == kind)
-                .map(|entry| entry.path.clone())
-                .collect();
-            paths.sort();
-            paths
-        };
-        let editable = folder.is_some() && !self.playing();
-        let stylesheets = self
-            .project
-            .as_ref()
-            .map_or(&[][..], |project| &project.stylesheets[..]);
-        let world_ref = &mut self.world;
-        // The Rig view: the Model Studio on the previewed model, opened in
-        // Armature mode once it's asked for (after this frame).
-        let rig_models = of_kind(crate::asset_browser::AssetKind::Model);
-        let model_studio = &mut self.model_studio;
-        let snap = self.snap;
-        let assets = &self.assets;
-        let resolved = |mesh_id: &str| (*assets.resolve(mesh_id)).to_owned();
-        let mut rig_wanted: Option<String> = None;
-        let mut rig_actions = Vec::new();
-        let mut draw_rig = |ui: &mut egui::Ui, mesh_id: &str| {
-            let glb = super::super::model_studio::studio_path_of(&resolved(mesh_id));
-            let showing = model_studio.doc.as_ref().map(|doc| doc.path.as_str());
-            if showing != Some(glb.as_str()) {
-                if model_studio.pending_path() != Some(glb.as_str()) {
-                    rig_wanted = Some(mesh_id.to_owned());
-                }
-                if model_studio.pending_path().is_none() {
-                    ui.weak(tr("Opening its model…"));
-                    ui.ctx().request_repaint();
-                    return;
-                }
-            }
-            rig_actions.extend(model_studio.show(ui, render_state, &rig_models, snap, editable));
-        };
-        let actions = {
-            self.animation.show_workspace(
-                ui,
-                folder.as_deref(),
-                &self.assets,
-                render_state,
-                self.selected,
-                world_ref,
-                stylesheets,
-                &mut self.output,
-                Some(&mut draw_rig),
-            )
-        };
-        for notice in std::mem::take(&mut self.model_studio.notices) {
-            self.output.info(notice);
-        }
-        for action in rig_actions {
-            self.studio_action(action);
-        }
-        if let Some(mesh_id) = rig_wanted {
-            self.open_rig_in_model_studio(&mesh_id);
-        }
-        self.studio_actions(actions);
-        let open = self.animation.open_file();
-        self.note_opened(Editor::Animation, 0, open);
-        self.note_object(Editor::Animation, 1, self.animation.followed());
-    }
-
-    /// Does what the Animation tab asked for.
-    pub(in crate::app) fn studio_actions(&mut self, mut actions: Vec<StudioAction>) {
-        let mut written = self.animation.take_written();
-        written.append(&mut actions);
-        for action in written {
-            match action {
-                StudioAction::Import => {
-                    self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER)
-                }
-                StudioAction::Animate(object) => self.animate(object),
-                StudioAction::SelectObject(key) => self.pick_object(&key),
-                StudioAction::Show => self.layout.open(Pane::Animation),
-                StudioAction::ShowSequencer => self.layout.open(Pane::Sequencer),
-                StudioAction::SetPivot { id, offset } => self.set_pivot_offset(id, offset),
-                StudioAction::SetController {
-                    part,
-                    animator,
-                    path,
-                } => self.set_controller(part, animator, path),
-                StudioAction::RecordFile {
-                    path,
-                    before,
-                    after,
-                    label,
-                } => {
-                    self.history.record_files(
-                        &mut self.world,
-                        label,
-                        vec![crate::history::TextChange {
-                            path,
-                            before: Some(before),
-                            after: Some(after),
-                        }],
-                    );
-                }
-                StudioAction::RecordFiles {
-                    label,
-                    files,
-                    rebind_controller,
-                } => self.record_asset_files(label, files, rebind_controller),
-                StudioAction::DeleteAnimation(id) => self.delete_animation(id),
-                StudioAction::DuplicateAnimation(id) => self.duplicate_animation(id),
-            }
-        }
-    }
-
-    /// Animates `object`, as one undo step: gives it an Animator if it has
-    /// none, writes a new keyed clip to `assets/animations/<name>/<name>.anim.json`
-    /// (a number added if taken), and puts an Animation named after the
-    /// clip, playing it, in the Animator. Then the Animation tab opens the
-    /// clip with Auto Key on.
-    pub(in crate::app) fn animate(&mut self, object: InstanceId) {
-        if self.playing() {
-            return;
-        }
-        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
-            return;
-        };
-        // A character's Model is animated through its body, where its
-        // skeleton and Animator are (as the Animation tab picks it); its
-        // clip is named after the character, not "Body".
-        let named = self.world.get(object).map(|i| i.name().to_owned());
-        let object =
-            crate::animation::character_body(&self.world, &self.assets, object).unwrap_or(object);
-        let Some(instance) = self.world.get(object) else {
-            return;
-        };
-        if !crate::animation::can_animate(instance.class()) {
-            return;
-        }
-        let object_name = named.unwrap_or_else(|| instance.name().to_owned());
-        let name = Some(axcenity_anim::files::file_safe(&object_name))
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "Animation".to_owned());
-        let clip = crate::animation::new_keyed_clip();
-        let written = match crate::animation::store::create_property_clip(&folder, &name, &clip) {
-            Ok(written) => written,
-            Err(err) => {
-                self.output
-                    .error(format!("Could not animate {object_name}: {err}"));
-                return;
-            }
-        };
-        let mut moves = Vec::new();
-        let mut place = |world: &mut World, id: InstanceId, parent: InstanceId| {
-            let wanted = world
-                .get(id)
-                .map(|i| i.name().to_owned())
-                .unwrap_or_default();
-            let unique = tree::unique_name(world, parent, &wanted);
-            world.set_name(id, unique).expect("just made");
-            let index = world.get(parent).map_or(0, |p| p.children().len());
-            let place = Place { parent, index };
-            history::put(world, id, Some(place)).map(|()| {
-                moves.push(Move {
-                    id,
-                    before: None,
-                    after: Some(place),
-                });
-            })
-        };
-        let animator = match crate::animation::animator_of(&self.world, object) {
-            Some(animator) => animator,
-            None => {
-                let id = self
-                    .world
-                    .create(ClassName::Animator)
-                    .expect("not a service");
-                if let Err(err) = place(&mut self.world, id, object) {
-                    self.output
-                        .error(format!("Could not animate {object_name}: {err}"));
-                    return;
-                }
-                id
-            }
-        };
-        let animation = self
-            .world
-            .create(ClassName::Animation)
-            .expect("not a service");
-        let clip_name = axcenity_anim::files::clip_name(&written.path).to_owned();
-        self.world
-            .set_name(animation, clip_name)
-            .expect("just made");
-        self.world
-            .set_property(animation, "Clip", Value::String(written.path.clone()))
-            .expect("every Animation has a Clip");
-        if let Err(err) = place(&mut self.world, animation, animator) {
-            self.output
-                .error(format!("Could not animate {object_name}: {err}"));
-            return;
-        }
-        let texts = written
-            .files
-            .into_iter()
-            .map(|file| history::TextChange {
-                path: file.path,
-                before: file.before,
-                after: file.after,
-            })
-            .collect();
-        self.history.record_files_and_tree(
-            &mut self.world,
-            format!("Animate {object_name}"),
-            texts,
-            moves,
-        );
-        self.asset_browser.refresh();
-        self.output.info(format!(
-            "Animating {object_name}: made the clip `{}`. Move it in the Animation tab: Auto Key keys it; tick AutoPlay on its Animation to play it when Play starts.",
-            written.path
-        ));
-        self.animation.animated(
-            &folder,
-            &self.assets,
-            object,
-            &written.path,
-            &mut self.world,
-            &mut self.output,
-        );
-        self.layout.open(Pane::Animation);
-    }
-
-    /// Gives `part`'s Animator (making one if `animator` is `None`) the
-    /// controller at `path`, as one undo step.
-    pub(in crate::app) fn set_controller(
-        &mut self,
-        part: InstanceId,
-        animator: Option<InstanceId>,
-        path: String,
-    ) {
-        if self.playing() {
-            return;
-        }
-        match animator {
-            Some(animator) => {
-                let name = self
-                    .world
-                    .get(animator)
-                    .map_or("Animator".to_owned(), |a| a.name().to_owned());
-                self.change(
-                    animator,
-                    Field::Property("StateMachine"),
-                    format!("Set State Machine of {name}"),
-                    vec![Edit::Property("StateMachine", Value::String(path))],
-                );
-                self.history.seal();
-            }
-            None => {
-                let id = self
-                    .world
-                    .create(ClassName::Animator)
-                    .expect("not a service");
-                self.world
-                    .set_property(id, "StateMachine", Value::String(path))
-                    .expect("every Animator has a StateMachine");
-                self.place_new(part, vec![id], "Insert Animator".to_owned());
-            }
-        }
-    }
-
-    /// Trades the shown Play device's particles and streaming with the
-    /// viewport's (`Session::swap_effects`); a second call trades back.
-    pub(in crate::app) fn swap_play_effects(&mut self) {
-        if let Some(play) = &mut self.play {
-            let (particles, streaming) = self.viewport.effects_mut();
-            play.swap_effects(particles, streaming);
-        }
-    }
-
-    /// The Scene View panel: the viewport.
-    pub(in crate::app) fn scene_pane(
-        &mut self,
-        ui: &mut egui::Ui,
-        render_state: Option<&RenderState>,
-    ) -> ViewportOutput {
-        let ctx = ui.ctx().clone();
-        self.scene_drawn_pass = Some(theme::frame_number(&ctx));
-        self.update_layer_sets();
-        self.refresh_nav_mesh(&ctx);
-        self.refresh_clearances(&ctx);
-        if self.road_tool.is_some() {
-            self.road_lines.refresh(&self.world, self.laying_road);
-        }
-        self.update_sequence_preview();
-        // Looking through a Camera, outside the Sequencer's preview (which
-        // shows its own camera cut).
-        let previewing = !self.playing()
-            && self.layout.is_open(Pane::Sequencer)
-            && self.sequencer.shown().is_some();
-        if !previewing {
-            self.look_through_before_drawing();
-        }
-        // The game's particles and streaming, which its frame moves on, are
-        // drawn in the viewport while it shows Play; swapped back below.
-        self.swap_play_effects();
-        let stale_light_probes = if self.overlays.light_probes {
-            self.stale_light_probe_volumes()
-        } else {
-            Vec::new()
-        };
-        // The Sequencer's preview, outside Play (Phase 51): its own copy
-        // of the world, posed and seen from its camera cut.
-        let sequence = (!self.playing() && self.layout.is_open(Pane::Sequencer))
-            .then(|| self.sequencer.shown())
-            .flatten();
-        let world = sequence.map_or_else(|| shown(&self.world, &self.play), |p| &p.world);
-        let stylesheets = self
-            .project
-            .as_ref()
-            .map_or(&[][..], |project| project.stylesheets.as_slice());
-        // No tool during Play or while painting the weather surface mask;
-        // over the Sequencer's preview only those that move things, which
-        // try changes on it (`sequence_edit`).
-        let tool = (!self.playing()
-            && (sequence.is_none() || Tool::TRANSFORM.contains(&self.tool))
-            && !self.weather_ui.brush.is_active()
-            && !self.surface_brush_on())
-        .then_some(self.tool);
-        let preview = self.angular_preview();
-        let game_ui = self.game_ui_shown();
-        let terrain_brush = self
-            .terrain_brush_view(&ctx)
-            .or_else(|| self.scatter_brush_view(&ctx));
-        let plugin_mouse = self
-            .plugins
-            .entries
-            .iter()
-            .any(|entry| entry.running.is_some())
-            .then(|| self.plugin_has_mouse());
-        // Plugins only run while editing, so their drawings go in Play.
-        let plugin_drawings: Vec<&axcenity_plugins::Drawing> = if self.playing() {
-            Vec::new()
-        } else {
-            self.plugins
-                .entries
-                .iter()
-                .filter(|entry| entry.running.is_some())
-                .flat_map(|entry| &entry.drawings)
-                .collect()
-        };
-        let plugin_handles: Vec<(usize, &axcenity_plugins::Handle)> = if self.playing() {
-            Vec::new()
-        } else {
-            self.plugins
-                .entries
-                .iter()
-                .enumerate()
-                .filter(|(_, entry)| entry.running.is_some())
-                .flat_map(|(index, entry)| entry.handles.iter().map(move |h| (index, h)))
-                .collect()
-        };
-        let mut console = self.dev_console_items();
-        let emits = std::mem::take(&mut self.pending_emits);
-        let debug_rays = self
-            .play
-            .as_ref()
-            .map(|play| play.debug_rays())
-            .unwrap_or_default();
-        let agent_paths = match &self.play {
-            Some(session) if self.overlays.agent_paths => session.agent_paths(),
-            _ => Vec::new(),
-        };
-        let physics_debug = match &self.play {
-            Some(play) if self.overlays.contacts || self.overlays.bodies || self.overlays.water => {
-                Some(play.physics_debug())
-            }
-            _ => None,
-        };
-        let spline_editing = self.spline_editing();
-        let floor_plan = self.floor_plan_editing();
-        let sketch = self.sketch_editing();
-        let others = self.team_selections();
-        let has_sequence = sequence.is_some();
-        let mut output = egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| match render_state {
-                Some(render_state) => {
-                    self.viewport_rect = Some(ui.available_rect_before_wrap());
-                    // The game's own window shows only the game: no view
-                    // cube, grid, badge or viewport bar.
-                    let game_window = self.drawing_game_window;
-                    let top_inset = if game_window {
-                        0.0
-                    } else {
-                        super::viewport_bar::top_inset(self.viewport_bar, ui.available_width())
-                    };
-                    self.viewport.show(
-                        ui,
-                        render_state,
-                        ViewportScene {
-                            world,
-                            assets: &self.assets,
-                            selected: self.selected,
-                            selection: &self.selection,
-                            tool,
-                            snap: self.snap,
-                            modes: self.modes,
-                            edit_pivot: self.edit_pivot,
-                            preview: &preview,
-                            emits: &emits,
-                            stylesheets,
-                            focused_text: self.focused_text,
-                            loading_screen: self
-                                .play
-                                .as_ref()
-                                .and_then(|play| play.loading_screen()),
-                            hotbar: self.play.as_ref().and_then(|play| play.hotbar()),
-                            ability_bar: self
-                                .play
-                                .as_ref()
-                                .map(|play| play.ability_bar())
-                                .unwrap_or_default(),
-                            quests: self
-                                .play
-                                .as_ref()
-                                .map(|play| play.quest_tracker())
-                                .unwrap_or_default(),
-                            dialogue: self.play.as_ref().and_then(|play| play.dialogue_view()),
-                            leaderboard: self.play.as_ref().is_some_and(|play| play.leaderboard()),
-                            chat: self
-                                .play
-                                .as_ref()
-                                .map(|play| (play.chat_lines(), self.chat_typing.clone())),
-                            prompts: self
-                                .play
-                                .as_ref()
-                                .map(|play| play.prompts())
-                                .unwrap_or_default(),
-                            menu_open: self.play.as_ref().is_some_and(|play| play.menu_open()),
-                            cutscene: self.play.as_ref().is_some_and(|play| play.cutscene()),
-                            click_cursor: self.play.as_ref().and_then(|play| play.click_cursor()),
-                            console: std::mem::take(&mut console),
-                            light_cones: self.light_cones,
-                            game_ui,
-                            view_cube: self.view_cube && !game_window,
-                            wind_dial: self.wind_dial && !game_window,
-                            top_inset,
-                            ray_badge: self.ray_badge && !game_window,
-                            grid: self.grid && !game_window,
-                            move_guide: self.move_guide,
-                            grid_strength: self.grid_strength,
-                            overlays: self.overlays,
-                            stale_light_probes: &stale_light_probes,
-                            view_mode: self.view_mode,
-                            playing: self.play.is_some(),
-                            debug_rays: &debug_rays,
-                            nav_mesh: self.nav_mesh.as_ref().map(|cache| &cache.mesh),
-                            agent_paths: &agent_paths,
-                            physics: physics_debug.as_ref(),
-                            // In edit mode, described characters at rest
-                            // with their identity (OPEN-21).
-                            poses: sequence
-                                .map(crate::sequencer::Preview::poses)
-                                .or(self.play.as_ref().map(|play| play.poses()))
-                                .or_else(|| {
-                                    let edit = self.edit_characters.poses();
-                                    (!edit.is_empty()).then_some(edit)
-                                }),
-                            // A Sequencer preview draws its own poses, not
-                            // the game's.
-                            blends: self
-                                .play
-                                .as_ref()
-                                .filter(|_| sequence.is_none())
-                                .map(|play| play.blends()),
-                            unseen: self
-                                .play
-                                .as_ref()
-                                .filter(|_| sequence.is_none())
-                                .and_then(|play| play.unseen_character()),
-                            headless: self
-                                .play
-                                .as_ref()
-                                .filter(|_| sequence.is_none())
-                                .and_then(|play| play.headless_character()),
-                            terrain_brush,
-                            constraint_pick: self
-                                .constraint_tool
-                                .as_ref()
-                                .map(|tool| tool.first.map(|first| first.point)),
-                            measure: self.measure_tool.as_ref().map(|tool| tool.view()),
-                            pull: self.pull_tool.is_some(),
-                            face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
-                            guide_tool: self.guide_tool,
-                            road_tool: self.road_tool.map(|_| {
-                                self.road_draw.drawing(&self.road_options, &self.road_lines)
-                            }),
-                            clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
-                            section: self.section,
-                            spline_editing,
-                            floor_plan,
-                            sketch,
-                            plugin_mouse,
-                            plugin_drawings,
-                            plugin_handles,
-                            play_camera: match sequence
-                                .filter(|_| !self.sequencer.own_view)
-                                .and_then(|p| p.camera)
-                            {
-                                Some(shot) => Some(crate::viewport::PlayCamera {
-                                    shown: axcenity_script::CameraView {
-                                        position: shot.position,
-                                        orientation: shot.orientation,
-                                        field_of_view: shot.field_of_view,
-                                    },
-                                    holds: true,
-                                    through: shot.camera,
-                                    shake_at: sequence.and_then(|p| p.shown_at()),
-                                }),
-                                None => self.play.as_ref().map(|session| {
-                                    let (position, orientation) = self.viewport.camera_view();
-                                    crate::viewport::PlayCamera {
-                                        shown: session.shown_camera(axcenity_script::CameraState {
-                                            position,
-                                            orientation,
-                                        }),
-                                        holds: session.holds_camera(),
-                                        through: session.looks_through(),
-                                        shake_at: Some(session.clock()),
-                                    }
-                                }),
-                            },
-                            // A LocalScript's change lasts until Stop; else
-                            // the game's own settings, if Play uses them.
-                            graphics: self
-                                .play
-                                .as_ref()
-                                .and_then(|play| play.graphics().or(self.play_graphics.as_ref()))
-                                .unwrap_or(&self.graphics),
-                            others: &others,
-                        },
-                    )
-                }
-                // Can't happen: main.rs always picks the wgpu renderer.
-                None => {
-                    ui.label(tr("The viewport needs the wgpu renderer."));
-                    Default::default()
-                }
-            })
-            .inner;
-        self.swap_play_effects();
-        if !has_sequence {
-            self.look_through_after_drawing();
-        }
-        if let Some(rect) = self.viewport_rect {
-            if !has_sequence {
-                self.look_through_banner(&ctx, rect);
-            } else {
-                self.sequence_change_frame(&ctx, rect);
-            }
-            if !has_sequence {
-                self.surface_brush_viewport(&ctx, rect);
-                self.material_dropper_viewport(&ctx, rect);
-                self.photo_match_viewport(&ctx, rect);
-            }
-            if !self.playing()
-                && !has_sequence
-                && let Some(stroke) = crate::weather_inspector::viewport_paint_and_overlay(
-                    &ctx,
-                    rect,
-                    self.viewport.editing_view(rect),
-                    &self.world,
-                    &self.assets,
-                    &self.weather_ui.brush,
-                )
-            {
-                if let Some(new_mask) = stroke.mask {
-                    let weather_id =
-                        crate::weather_inspector::find_weather(&self.world).or_else(|| {
-                            let id = self.world.create(ClassName::Weather).ok()?;
-                            self.world
-                                .set_parent(id, Some(self.world.lighting()))
-                                .ok()?;
-                            Some(id)
-                        });
-                    if let Some(id) = weather_id {
-                        self.apply(
-                            id,
-                            properties::Edit::Property("SurfaceMask", Value::String(new_mask)),
-                        );
-                    }
-                }
-                // The parts the brush touched take its Interior or
-                // Exterior (or Auto, erasing) as one undoable step.
-                if !stroke.parts.is_empty() {
-                    let before = self.world.clone();
-                    for (id, item) in &stroke.parts {
-                        let _ = self.world.set_property(
-                            *id,
-                            "WeatherSurface",
-                            Value::EnumItem(axcenity_core::EnumItem {
-                                enum_name: "WeatherSurface".to_owned(),
-                                item: (*item).to_owned(),
-                            }),
-                        );
-                    }
-                    self.history.record_world(
-                        &mut self.world,
-                        "Paint Weather Surface".to_owned(),
-                        before,
-                    );
-                }
-                ctx.request_repaint();
-            }
-            let play_cpu = self
-                .play
-                .as_ref()
-                .and_then(|play| play.cost())
-                .map_or(std::time::Duration::ZERO, |cost| cost.total);
-            if !self.drawing_game_window {
-                self.viewport_bar(&ctx, rect, ui.layer_id().order, output.render, play_cpu);
-            }
-        }
-        if let Some(render) = output.render {
-            self.profiler.record_render(render);
-            self.profiler
-                .record_setup(&self.graphics, self.viewport.pixel_size());
-            self.last_drawn = Some(super::mcp::LastDrawn {
-                cost: render,
-                at: std::time::Instant::now(),
-                size: self.viewport.pixel_size(),
-                playing: self.play.is_some(),
-            });
-        }
-        self.profiler.record_shader_errors(&output.shader_errors);
-        for error in output.shader_errors.drain(..) {
-            self.output.error(error.to_string());
-        }
-        output
-    }
-
-    /// A script's dock tab (see `scripts.rs`): Code/Blocks for a Script or
-    /// LocalScript, then its code or blocks. `id` is its tab's id.
-    pub(in crate::app) fn script_pane(&mut self, ui: &mut egui::Ui, id: u64) {
-        let Some(path) = self.tabs.path_of(id).map(str::to_owned) else {
-            return;
-        };
-        let ctx = ui.ctx().clone();
-        let palette = theme::palette(&ctx);
-        // Clicking or typing in a tab makes it the script used last.
-        if ui.ui_contains_pointer() && ctx.input(|input| input.pointer.any_pressed()) {
-            self.tabs.activate(id);
-        }
-        // Scripts and LocalScripts switch between Code, Blocks and Graph here.
-        let graph = self.project.as_ref().is_some_and(|project| {
-            project
-                .block_scripts
-                .iter()
-                .any(|document| document.path == path && document.script.graph.shown)
-        });
-        if axcenity_project::switched_script_path(&path).is_some() {
-            let view = if !axcenity_project::is_block_script(&path) {
-                scripts::ScriptView::Code
-            } else if graph {
-                scripts::ScriptView::Graph
-            } else {
-                scripts::ScriptView::Blocks
-            };
-            let playing = self.playing();
-            let switch = egui::Panel::top(egui::Id::new(("script mode", id)))
-                .frame(
-                    egui::Frame::new()
-                        .fill(palette.panel)
-                        .inner_margin(egui::Margin::symmetric(10, 5)),
-                )
-                .show(ui, |ui| scripts::mode_bar(ui, view, !playing))
-                .inner;
-            if let Some(view) = switch {
-                self.switch_script_view(&path, view);
-                ctx.request_repaint();
-                return;
-            }
-        }
-        // Paused in this script: where, the locals, watches, Continue and
-        // the steps.
-        if let Some(pause) = self.tabs.paused.clone().filter(|pause| pause.path == path) {
-            let watches = &mut self.watches;
-            let resume = egui::Panel::bottom(egui::Id::new(("paused", id)))
-                .resizable(true)
-                .default_size(180.0)
-                .min_size(80.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(palette.panel)
-                        .inner_margin(egui::Margin::symmetric(10, 6)),
-                )
-                .show(ui, |ui| paused_panel(ui, &pause, watches))
-                .inner;
-            if self.watches.is_stale() {
-                self.evaluate_watches();
-            }
-            if let Some(how) = resume {
-                self.resume_play(how);
-            }
-        }
-
-        if axcenity_project::is_block_script(&path) {
-            let mut changed = false;
-            let folder = self.project.as_ref().map(|project| project.folder.clone());
-            let animation = &mut self.animation;
-            let mut objects = block_objects(&self.world, |controller| match &folder {
-                Some(folder) => animation.controller_names(folder, controller),
-                None => Vec::new(),
-            });
-            if let Some(folder) = &folder {
-                self.add_table_names(folder, &mut objects);
-            }
-            if ui.rect_contains_pointer(ui.max_rect()) {
-                self.block_tab_pointer = Some(path.clone());
-            }
-            // Collaborate: someone else is editing it, so it's shown as is.
-            let locked_by = self
-                .team
-                .as_ref()
-                .and_then(|team| team.editing_elsewhere(&path));
-            // An edit is over once nothing is held or typed (`BlockUndo`).
-            let busy =
-                ctx.egui_wants_keyboard_input() || ctx.input(|input| input.pointer.any_down());
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
-                .show(ui, |ui| {
-                    if let Some(document) = self.project.as_mut().and_then(|project| {
-                        project
-                            .block_scripts
-                            .iter_mut()
-                            .find(|document| document.path == path)
-                    }) {
-                        if let Some(who) = &locked_by {
-                            crate::scripts::locked_banner(ui, who);
-                        }
-                        let before = document.script.clone();
-                        let context = block_editor::BlockContext {
-                            key: &path,
-                            client: axcenity_project::script_class(&path) == ClassName::LocalScript,
-                            highlighted: document.highlighted,
-                            objects: &objects,
-                        };
-                        changed = if graph {
-                            block_editor::show_graph(ui, &mut document.script, context)
-                        } else {
-                            block_editor::show(ui, &mut document.script, context)
-                        };
-                        if changed && locked_by.is_some() {
-                            document.script = before.clone();
-                            changed = false;
-                        }
-                        if changed {
-                            document.highlighted = None;
-                        }
-                        document.undo.track(before, &document.script, busy);
-                    }
-                });
-            if changed {
-                self.update_block_lua(&path);
-            }
-            return;
-        }
-
-        let stylesheet = axcenity_project::is_stylesheet(&path);
-        let previous_source = stylesheet
-            .then(|| self.tabs.get(&path).map(|tab| tab.text.clone()))
-            .flatten();
-        self.tabs.server = self.luau.note();
-        egui::CentralPanel::default().show(ui, |ui| self.tabs.show(ui, &path, &self.world));
-        match self.tabs.server_request.take() {
-            Some(crate::scripts::ServerRequest::Download) => self.luau.start_download(),
-            Some(crate::scripts::ServerRequest::Dismiss) => self.luau.offer_dismissed = true,
-            None => {}
-        }
-        if let Some(definition) = self.tabs.take_definition() {
-            self.go_to_definition(&ctx, definition);
-        }
-        if let Some(previous_source) = previous_source {
-            let current_source = self
-                .tabs
-                .get(&path)
-                .map(|tab| tab.text.clone())
-                .unwrap_or_default();
-            if current_source != previous_source {
-                self.refresh_stylesheet(&path, &current_source);
-                ctx.request_repaint();
-            }
-        }
-    }
+        .map(|layer| app.world.get(layer).unwrap().name().to_owned())
+        .collect()
 }
 
-/// "▍ Paul is changing Transparency", the bar in their colour.
-fn changing_bar(ui: &mut egui::Ui, name: &str, color: egui::Color32, field: &str) {
-    let palette = theme::palette(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let (bar, _) = ui.allocate_exact_size(egui::vec2(3.0, 16.0), egui::Sense::hover());
-        ui.painter().rect_filled(bar, 1.5, color);
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(format!("{name} is changing {field}")).color(palette.text_weak),
-            )
-            .truncate(),
-        );
+#[test]
+fn drawing_a_road_makes_its_spline_path_and_ground_in_one_undo_step() {
+    let (mut app, terrain) = sloped_ground();
+    let before = ground_at(&app, terrain, 0.0, 0.0);
+    let points = [
+        Vec3::new(-60.0, 14.0, 0.0),
+        Vec3::new(0.0, 20.0, 0.0),
+        Vec3::new(60.0, 26.0, 10.0),
+    ];
+    app.toggle_road_tool(PathPreset::Trail);
+    assert_eq!(app.road_tool, Some(PathPreset::Trail));
+    let path = app.draw_road(PathPreset::Trail, &points).unwrap();
+    assert_eq!(app.history.undo_label(), Some("Draw Trail"));
+
+    // A Spline named after the kind, with the clicked points, holding a
+    // TerrainPath set up as a Trail, selected.
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    let spline_instance = app.world.get(spline).unwrap();
+    assert_eq!(spline_instance.class(), ClassName::Spline);
+    assert_eq!(spline_instance.name(), "Trail");
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
+    assert_eq!(
+        PathPreset::of(app.world.get(path).unwrap()),
+        Some(PathPreset::Trail)
+    );
+    assert_eq!(app.selected, Some(path));
+
+    // The trail's Dirt layer was added, and its middle worn into the ground.
+    assert_eq!(layer_names(&app, terrain), ["Grass", "Dirt"]);
+    let worn = ground_at(&app, terrain, 0.0, 0.0);
+    assert!(worn < before - 0.1, "{before} -> {worn}");
+
+    // One undo takes it all back.
+    app.undo();
+    assert!(app.world.get(path).is_none());
+    assert!(app.world.get(spline).is_none());
+    assert_eq!(layer_names(&app, terrain), ["Grass"]);
+    assert!((ground_at(&app, terrain, 0.0, 0.0) - before).abs() < 1e-3);
+}
+
+#[test]
+fn laid_as_it_is_drawn_each_leg_extends_one_road_and_is_its_own_undo_step() {
+    use crate::viewport::road::RoadAction;
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    assert!(app.road_draw.lay_as_you_go);
+    let a = Vec3::new(-60.0, 14.0, 0.0);
+    let b = Vec3::new(0.0, 20.0, 0.0);
+    let c = Vec3::new(60.0, 26.0, 10.0);
+    // The first leg is laid as soon as its end is clicked.
+    app.road_action(RoadAction::Lay(vec![a, b]));
+    let path = app.laying_road.expect("a road being laid");
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+    // The next carries the same road on, as its own step.
+    app.road_action(RoadAction::Lay(vec![a, b, c]));
+    assert_eq!(app.laying_road, Some(path));
+    assert_eq!(app.history.undo_label(), Some("Extend Street"));
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
     });
+    assert_eq!(paths.len(), 1);
+    // Finishing with nothing new adds no step and lets the road go.
+    app.road_action(RoadAction::Finish(vec![a, b, c]));
+    assert_eq!(app.laying_road, None);
+    assert_eq!(app.history.undo_label(), Some("Extend Street"));
+    // Undo takes back one leg at a time.
+    app.undo();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+    app.undo();
+    assert!(app.world.get(path).is_none());
+    // The next road drawn is a new one, laid as it's drawn.
+    app.road_action(RoadAction::Lay(vec![b, c]));
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    let laying = app.laying_road.expect("a new road being laid");
+    let spline = app.world.get(laying).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
 }
 
-/// Whether `id` is a Screen or inside one.
-fn in_a_screen(world: &World, mut id: InstanceId) -> bool {
-    loop {
-        let Some(instance) = world.get(id) else {
-            return false;
+#[test]
+fn a_leg_of_any_length_carries_on_the_road_being_laid_rather_than_ending_it() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw::{self, Snapped};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    // A first leg 1.5 units long.
+    let a = Vec3::new(0.0, 20.0, 0.0);
+    let b = Vec3::new(1.5, 20.15, 0.0);
+    app.road_action(RoadAction::Lay(vec![a, b]));
+    let path = app.laying_road.expect("a road being laid");
+    // The road being laid isn't snapped to: a click 3 units on, well
+    // inside its width, was a click "on a road" that joined it and ended
+    // it.
+    app.road_lines.refresh(&app.world, app.laying_road);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    let c = Vec3::new(4.5, 20.45, 1.0);
+    assert_eq!(
+        road_draw::snap_to_roads(c, drawing.roads, drawing.snaps),
+        None
+    );
+    // Once it's done, it is.
+    app.road_lines.refresh(&app.world, None);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    assert!(matches!(
+        road_draw::snap_to_roads(c, drawing.roads, drawing.snaps),
+        Some((_, Snapped::End | Snapped::Road))
+    ));
+    // So the short leg carries it on.
+    app.road_action(RoadAction::Lay(vec![a, b, c]));
+    assert_eq!(app.laying_road, Some(path));
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
+}
+
+#[test]
+fn a_kind_button_sets_a_path_up_as_another_kind_in_one_step() {
+    let (mut app, terrain) = sloped_ground();
+    let path = app
+        .draw_road(
+            PathPreset::Trail,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    app.history.seal();
+    let street = PathPreset::ALL
+        .iter()
+        .position(|&preset| preset == PathPreset::Street)
+        .unwrap();
+    app.apply(path, Edit::TerrainPathPreset(street));
+    assert_eq!(app.history.undo_label(), Some("Make Trail a Street"));
+    let instance = app.world.get(path).unwrap();
+    assert_eq!(PathPreset::of(instance), Some(PathPreset::Street));
+    assert_eq!(instance.property("Curbs"), Some(&Value::Bool(true)));
+    // Without a project there's nowhere to write the asphalt: the
+    // built-in look.
+    assert_eq!(
+        instance.property("SurfaceMaterialVariant"),
+        Some(&Value::String(String::new()))
+    );
+    // It lays its road: the surface, curbs, sidewalks and centre line.
+    app.generate_frame();
+    let pieces: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    for piece in ["Surface", "Curbs", "Sidewalks", "CenterLine"] {
+        assert!(pieces.iter().any(|p| p == piece), "{pieces:?}");
+    }
+    let _ = terrain;
+}
+
+#[test]
+fn the_road_tool_goes_away_when_another_left_button_tool_comes_on() {
+    let (mut app, _) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    app.toggle_guide_tool(crate::viewport::guide_tool::GuideToolKind::Line);
+    assert_eq!(app.road_tool, None);
+    app.toggle_road_tool(PathPreset::Road);
+    assert_eq!(app.guide_tool, None);
+    app.toggle_road_tool(PathPreset::Road);
+    assert_eq!(app.road_tool, None);
+}
+
+#[test]
+fn a_road_with_two_lanes_each_way_gets_a_solid_double_centre_line() {
+    let line = |options: &super::road_panel::RoadOptions| {
+        options
+            .properties()
+            .into_iter()
+            .find(|(name, _)| *name == "CenterLine")
+            .map(|(_, value)| value)
+    };
+    let item = |item: &str| {
+        Some(Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".into(),
+            item: item.into(),
+        }))
+    };
+    let mut road = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(
+        line(&road),
+        item("Dashed"),
+        "one lane each way keeps the dashed line"
+    );
+    road.lanes = 2;
+    assert_eq!(
+        line(&road),
+        Some(Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".into(),
+            item: "DoubleSolid".into()
+        }))
+    );
+    // A kind without a dashed line keeps its own: none on a cobbled
+    // street, a solid line each side of a highway's median.
+    for (kind, own) in [
+        (PathPreset::CobblestoneStreet, "None"),
+        (PathPreset::Highway, "Solid"),
+    ] {
+        let mut options = super::road_panel::RoadOptions::of(kind);
+        options.lanes = 3;
+        assert_eq!(line(&options), item(own), "{kind:?}");
+    }
+}
+
+#[test]
+fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
+    let (mut app, _terrain) = sloped_ground();
+    assert!(!app.layout.is_open(Pane::Roads));
+    app.toggle_road_tool(PathPreset::Street);
+    assert!(app.layout.is_open(Pane::Roads), "the tool opens its tab");
+    assert_eq!(
+        app.road_options,
+        super::road_panel::RoadOptions::of(PathPreset::Street)
+    );
+    // Changed in the panel: two lanes each way, wider, no zebra crossings.
+    app.road_options.lanes = 2;
+    app.road_options.width = 30.0;
+    app.road_options.crosswalks = false;
+    let limits = app.road_options.limits();
+    assert!((limits.width - app.road_options.overall_width()).abs() < 1e-6);
+    let path = app
+        .draw_road(
+            PathPreset::Street,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let property = |name: &str| app.world.get(path).unwrap().property(name).cloned();
+    assert_eq!(property("LanesEachWay"), Some(Value::Number(2.0)));
+    assert_eq!(property("Width"), Some(Value::Number(30.0)));
+    assert_eq!(property("Crosswalks"), Some(Value::Bool(false)));
+    assert_eq!(property("Curbs"), Some(Value::Bool(true)));
+    assert_eq!(app.history.undo_label(), Some("Draw Street"));
+    // Another kind starts from its own options.
+    app.toggle_road_tool(PathPreset::DirtRoad);
+    assert_eq!(
+        app.road_options,
+        super::road_panel::RoadOptions::of(PathPreset::DirtRoad)
+    );
+    // The tab draws every kind's tile.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel.png"),
+            egui::vec2(260.0, 1000.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+        app.toggle_road_tool(PathPreset::Street);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-street.png"),
+            egui::vec2(260.0, 820.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn gravel_and_dirt_roads_are_car_wide_unmarked_and_painted_into_the_ground() {
+    let (mut app, terrain) = sloped_ground();
+    for kind in [PathPreset::GravelRoad, PathPreset::DirtRoad] {
+        let path = app
+            .draw_road(
+                kind,
+                &[Vec3::new(-40.0, 16.0, 30.0), Vec3::new(40.0, 24.0, 30.0)],
+            )
+            .unwrap();
+        let settings = PathSettings::of(app.world.get(path).unwrap()).unwrap();
+        // About 5 m: a car's width and more.
+        assert!(settings.width >= 14.0, "{kind:?}");
+        assert!(!settings.builds(), "{kind:?} lays no surface or paint");
+        assert_eq!(
+            axcenity_procedural::PathPreset::of(app.world.get(path).unwrap()),
+            Some(kind)
+        );
+    }
+    let layers = layer_names(&app, terrain);
+    assert!(
+        layers.iter().any(|l| l == "Gravel") && layers.iter().any(|l| l == "Dirt"),
+        "{layers:?}"
+    );
+}
+
+#[test]
+fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw::{self, DrawMode, RoadSnaps, Snapped};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    let streets = road_draw::grid_streets(
+        Vec3::new(-60.0, 20.0, -60.0),
+        Vec3::new(60.0, 20.0, 60.0),
+        60.0,
+        app.road_options.overall_width() / 2.0,
+    );
+    assert_eq!(
+        streets.len(),
+        3,
+        "two blocks each way: a ring and a street across each way"
+    );
+    app.road_action(RoadAction::Grid(streets));
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    });
+    assert_eq!(paths.len(), 3);
+    let ring = app.world.get(paths[0]).unwrap().parent().unwrap();
+    assert_eq!(
+        app.world.get(ring).unwrap().property("Closed"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(app.history.undo_label(), Some("Draw Street Grid"));
+    // The tool snaps to them: a road's middle, and a road's end first.
+    app.road_lines.refresh(&app.world, None);
+    assert_eq!(app.road_lines.roads.len(), 3);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    assert_eq!(drawing.mode, DrawMode::Line);
+    let on = road_draw::snap_to_roads(Vec3::new(30.0, 0.0, 2.0), drawing.roads, drawing.snaps);
+    assert!(
+        matches!(on, Some((at, Snapped::Road)) if at.z.abs() < 0.5 && (at.x - 30.0).abs() < 0.5),
+        "{on:?}"
+    );
+    let end = road_draw::snap_to_roads(Vec3::new(62.0, 0.0, 3.0), drawing.roads, drawing.snaps);
+    assert!(
+        matches!(end, Some((at, Snapped::End)) if (at.x - 60.0).abs() < 0.5 && at.z.abs() < 0.5),
+        "{end:?}"
+    );
+    let off = RoadSnaps {
+        roads: false,
+        ends: false,
+        ..RoadSnaps::default()
+    };
+    assert_eq!(
+        road_draw::snap_to_roads(Vec3::new(30.0, 0.0, 2.0), drawing.roads, off),
+        None
+    );
+    // Undo takes the whole grid away, and the snaps follow.
+    app.undo();
+    assert!(
+        app.world
+            .all_below(app.world.workspace(), |class| class
+                == ClassName::TerrainPath)
+            .is_empty()
+    );
+    app.road_lines.refresh(&app.world, None);
+    assert!(app.road_lines.roads.is_empty());
+    // The tab in Grid mode, for a look.
+    app.road_draw.mode = DrawMode::Grid;
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("roads-panel-grid.png"),
+            egui::vec2(260.0, 900.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn a_roundabout_is_one_ring_that_roads_drawn_to_it_give_way_to() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw;
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    let half = app.road_options.overall_width() / 2.0;
+    // Too small a ring is made big enough for an island in the middle.
+    let middle = Vec3::new(0.0, 20.0, 0.0);
+    let tiny = road_draw::roundabout_ring(middle, Vec3::new(3.0, 20.0, 0.0), half, 8.0);
+    assert!(
+        (tiny[0].x - (half + road_draw::SMALLEST_ISLAND)).abs() < 1e-3,
+        "{tiny:?}"
+    );
+    let ring = road_draw::roundabout_ring(middle, Vec3::new(30.0, 20.0, 40.0), half, 8.0);
+    // 50 out: a point about every 8 units round.
+    assert_eq!(ring.len(), 40);
+    assert!(
+        ring.iter()
+            .all(|p| (p.distance(middle) - 50.0).abs() < 1e-3)
+    );
+    app.road_action(RoadAction::Roundabout(ring));
+    let paths = app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    });
+    assert_eq!(paths.len(), 1);
+    let path = paths[0];
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(
+        app.world.get(spline).unwrap().property("Closed"),
+        Some(&Value::Bool(true))
+    );
+    let settings = PathSettings::of(app.world.get(path).unwrap()).unwrap();
+    assert!(settings.roundabout && !settings.crosswalks);
+    assert_eq!(settings.center_line, axcenity_procedural::paths::Line::None);
+    assert_eq!(app.history.undo_label(), Some("Draw Street Roundabout"));
+    // A street drawn to its ring gives way to it at a dashed line.
+    let street = app
+        .draw_road(
+            PathPreset::Street,
+            &[Vec3::new(0.0, 20.0, 160.0), Vec3::new(0.0, 20.0, 50.0)],
+        )
+        .unwrap();
+    let stops = axcenity_procedural::junctions::stop_lines(&app.world, street);
+    assert_eq!(stops.len(), 1, "{stops:?}");
+    assert!(stops[0].roundabout);
+    assert!(axcenity_procedural::junctions::stop_lines(&app.world, path).is_empty());
+}
+
+#[test]
+fn a_bridge_is_drawn_up_off_the_ground_with_ramps_and_leaves_the_ground_under_it() {
+    use axcenity_core::spline::Elevation;
+    let (mut app, terrain) = sloped_ground();
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 10.0;
+    let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
+    let before = ground_at(&app, terrain, 0.0, 0.0);
+    let path = app.draw_road(PathPreset::Road, &points).unwrap();
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    let ids = crate::splines::points(&app.world, spline);
+    // A Road may climb 12%, so 10 up ramps over about 83 units: a point
+    // added where each ramp tops out, those held up by the bridge.
+    assert_eq!(ids.len(), 4);
+    let elevations: Vec<Elevation> = ids
+        .iter()
+        .map(|&id| Elevation::of(&app.world, id))
+        .collect();
+    assert_eq!(
+        elevations,
+        [
+            Elevation::Ground,
+            Elevation::Bridge,
+            Elevation::Bridge,
+            Elevation::Ground
+        ]
+    );
+    let top = app.world.get(ids[1]).unwrap().property("Position").unwrap();
+    let top = top.as_vector3().unwrap();
+    assert!((top.x - (-100.0 + 10.0 / 0.12)).abs() < 0.01, "{top:?}");
+    // 10 over the ground the clicks were on, that far along.
+    let ground_there = 10.0 + (top.x + 100.0) * 0.1;
+    assert!((top.y - (ground_there + 10.0)).abs() < 0.01, "{top:?}");
+    // Apply left the ground under the middle as it was.
+    assert!((ground_at(&app, terrain, 0.0, 0.0) - before).abs() < 1e-3);
+    // The tab with Bridge picked, for a look.
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("roads-panel-bridge.png"),
+            egui::vec2(260.0, 700.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+/// A low bridge with ramps has its ramp points a few units in from each
+/// end of a long road; the curve through them used to swing back on
+/// itself there, and the road refused to build.
+#[test]
+fn a_low_bridge_with_ramps_on_a_long_road_builds() {
+    use axcenity_core::spline::Elevation;
+    let (mut app, _) = sloped_ground();
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 2.0;
+    assert!(app.road_draw.ramps);
+    let points = [Vec3::new(-110.0, 9.0, 0.0), Vec3::new(110.0, 31.0, 0.0)];
+    let road = app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let refused: Vec<&str> = app
+        .output
+        .lines()
+        .iter()
+        .map(|line| line.text.as_str())
+        .filter(|text| text.contains("can't be made"))
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}");
+    assert!(
+        !app.world.get(road).unwrap().children().is_empty(),
+        "the road was laid"
+    );
+}
+
+#[test]
+fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::{BridgeKind, TunnelKind};
+    let (mut app, _) = sloped_ground();
+    let item = |app: &EditorApp, path: InstanceId, name: &str| match app
+        .world
+        .get(path)
+        .unwrap()
+        .property(name)
+    {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        _ => String::new(),
+    };
+    let made = |app: &EditorApp, path: InstanceId| -> Vec<String> {
+        app.world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| app.world.get(id).unwrap().name().to_owned())
+            .collect()
+    };
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 10.0;
+    app.road_draw.bridge = BridgeKind::Truss;
+    app.road_draw.riprap = true;
+    let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
+    let bridge = app.draw_road(PathPreset::Road, &points).unwrap();
+    assert_eq!(item(&app, bridge, "Bridge"), "Truss");
+    assert_eq!(item(&app, bridge, "EmbankmentSides"), "Riprap");
+    app.generate_frame();
+    let names = made(&app, bridge);
+    for name in ["BridgeDeck", "BridgeTruss", "BridgeAbutments", "Riprap"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // A tunnel deep enough for its bore all the way, as a box.
+    app.road_draw.elevation = Elevation::Tunnel;
+    app.road_draw.height = 25.0;
+    app.road_draw.ramps = false;
+    app.road_draw.tunnel = TunnelKind::Box;
+    let points = [Vec3::new(-100.0, 10.0, 60.0), Vec3::new(100.0, 30.0, 60.0)];
+    let tunnel = app.draw_road(PathPreset::Road, &points).unwrap();
+    assert_eq!(item(&app, tunnel, "Tunnel"), "Box");
+    app.generate_frame();
+    let names = made(&app, tunnel);
+    for name in ["TunnelLining", "TunnelPortals", "TunnelLight"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // On the ground, none of them is set.
+    app.road_draw.elevation = Elevation::Ground;
+    assert!(app.road_draw.structure_properties().is_empty());
+}
+
+#[test]
+fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
+    let folder = super::tests::copy_of_example("part", "worn-road");
+    let mut app = EditorApp::new(Some(&folder));
+    app.toggle_road_tool(PathPreset::Street);
+    app.road_options.wear = 0.5;
+    let points = [Vec3::new(-60.0, 0.0, 40.0), Vec3::new(60.0, 0.0, 40.0)];
+    let path = app.draw_road(PathPreset::Street, &points).unwrap();
+    app.generate_frame();
+    let textures: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let decal = app.world.get(id)?;
+            (decal.name() == "Wear")
+                .then(|| decal.property("Texture")?.as_str().map(str::to_owned))?
+        })
+        .collect();
+    assert!(textures.len() > 10, "{textures:?}");
+    for texture in &textures {
+        assert!(folder.join(texture).is_file(), "{texture}");
+    }
+    // Its raised patches and silt banks stand on their looks' own meshes,
+    // written with the pictures.
+    let meshes: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let part = app.world.get(id)?;
+            matches!(part.name(), "RaisedPatch" | "DirtBank")
+                .then(|| part.property("MeshId")?.as_str().map(str::to_owned))?
+        })
+        .collect();
+    assert!(!meshes.is_empty());
+    for mesh in &meshes {
+        assert!(folder.join(mesh).is_file(), "{mesh}");
+    }
+    // A road uses a few looks of each kind, not one a decal.
+    let mut looks = textures.clone();
+    looks.sort();
+    looks.dedup();
+    assert!(looks.len() < textures.len());
+    // The tab with its Wear slider, for a look.
+    if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(snapshots).join("roads-panel-wear.png"),
+            egui::vec2(260.0, 1150.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn a_tree_lined_street_writes_its_trees_into_the_project_and_stands_them_in_their_grates() {
+    use axcenity_procedural::streetscape::VergeSurface;
+    use axcenity_procedural::strip_furniture::StreetTree;
+    let folder = super::tests::copy_of_example("part", "street-trees");
+    let mut app = EditorApp::new(Some(&folder));
+    app.toggle_road_tool(PathPreset::Street);
+    app.road_options.sidewalk = 5.0;
+    app.road_options.verge = 4.0;
+    app.road_options.verge_surface = VergeSurface::Pavers;
+    app.road_options.tree_grates = 28.0;
+    app.road_options.street_tree = StreetTree::Oak;
+    let points = [Vec3::new(-80.0, 0.0, 40.0), Vec3::new(80.0, 0.0, 40.0)];
+    let path = app.draw_road(PathPreset::Street, &points).unwrap();
+    app.generate_frame();
+    let names: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    for name in ["StreetTree", "TreeGrates", "TreeTrunks", "Benches"] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+    // The oak's recipe and model are written, for the Tree Studio too.
+    let trees = folder.join("assets/trees");
+    assert!(trees.join("StreetOak.axtree").is_file());
+    assert!(trees.join("StreetOak.glb").is_file());
+    assert!(
+        app.assets
+            .model_blocking(&StreetTree::Oak.mesh_id())
+            .is_some()
+    );
+}
+
+#[test]
+fn the_new_kinds_draw_with_their_own_surfaces_and_cobblestones_bring_their_photographs() {
+    let folder = super::tests::copy_of_example("part", "road-surfaces");
+    let mut app = EditorApp::new(Some(&folder));
+    let mut z = -60.0;
+    let mut drawn = Vec::new();
+    for kind in [
+        PathPreset::Highway,
+        PathPreset::CobblestoneStreet,
+        PathPreset::Alley,
+        PathPreset::Boardwalk,
+    ] {
+        let points = [Vec3::new(-60.0, 0.0, z), Vec3::new(60.0, 0.0, z)];
+        let path = app.draw_road(kind, &points).unwrap();
+        assert_eq!(PathPreset::of(app.world.get(path).unwrap()), Some(kind));
+        drawn.push((kind, path));
+        z += 40.0;
+    }
+    app.generate_frame();
+    let pieces = |path: InstanceId| -> Vec<String> {
+        app.world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| app.world.get(id).unwrap().name().to_owned())
+            .collect()
+    };
+    let variant = |path: InstanceId| {
+        app.world
+            .get(path)
+            .unwrap()
+            .property("SurfaceMaterialVariant")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    for (kind, path) in drawn {
+        let names = pieces(path);
+        assert!(names.iter().any(|n| n == "Surface"), "{kind:?}: {names:?}");
+        match kind {
+            PathPreset::Highway => {
+                assert!(names.iter().any(|n| n == "MedianBarrier"), "{names:?}");
+                assert_eq!(variant(path), super::roads::ASPHALT_MATERIAL);
+            }
+            PathPreset::CobblestoneStreet => {
+                let file = variant(path);
+                assert_eq!(file, super::roads::COBBLESTONE_MATERIAL);
+                // The material file and its photographs, in the project,
+                // turned so the rows of stones run across the road.
+                let text = std::fs::read_to_string(folder.join(&file)).unwrap();
+                assert!(text.contains("cobblestone_color.jpg"), "{text}");
+                assert!(text.contains("\"rotation\": 90"), "{text}");
+                for map in ["color", "normal", "rough_ao"] {
+                    let map = format!("assets/roads/textures/cobblestone_{map}.jpg");
+                    assert!(folder.join(&map).is_file(), "{map}");
+                }
+                let surface = app
+                    .world
+                    .get(path)
+                    .unwrap()
+                    .children()
+                    .iter()
+                    .copied()
+                    .find(|&id| app.world.get(id).unwrap().name() == "Surface")
+                    .unwrap();
+                assert_eq!(
+                    app.world.get(surface).unwrap().property("MaterialVariant"),
+                    Some(&Value::String(file))
+                );
+            }
+            PathPreset::Boardwalk => {
+                assert!(names.iter().any(|n| n == "Boards"), "{names:?}");
+                assert_eq!(variant(path), "");
+            }
+            _ => assert_eq!(variant(path), ""),
+        }
+    }
+}
+
+#[test]
+fn the_roads_panel_sets_what_stands_beside_the_next_road() {
+    use axcenity_procedural::road_props::{Barrier, Ends, Lights, Sides};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let own = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(own.barrier, Barrier::None, "nothing beside a road at first");
+    assert_eq!(own.lights, Lights::None);
+    assert!(!own.walls && !own.median);
+    // Picked in the panel: a guardrail on the left, lights taking turns.
+    app.road_options.barrier = Barrier::Guardrail;
+    app.road_options.barrier_sides = Sides::Left;
+    app.road_options.barrier_ends = Ends::ExtruderHead;
+    app.road_options.lights = Lights::Arm;
+    app.road_options.light_sides = Sides::Staggered;
+    app.road_options.light_spacing = 60.0;
+    app.road_options.walls = true;
+    let path = app
+        .draw_road(
+            PathPreset::Road,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let item = |name: &str| match app.world.get(path).unwrap().property(name) {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{name} is {other:?}"),
+    };
+    assert_eq!(item("Barrier"), "Guardrail");
+    assert_eq!(item("BarrierSides"), "Left");
+    assert_eq!(item("BarrierEnds"), "ExtruderHead");
+    assert_eq!(item("StreetLights"), "Arm");
+    assert_eq!(item("StreetLightSides"), "Staggered");
+    let property = |name: &str| app.world.get(path).unwrap().property(name).cloned();
+    assert_eq!(property("StreetLightSpacing"), Some(Value::Number(60.0)));
+    assert_eq!(property("RetainingWalls"), Some(Value::Bool(true)));
+    assert_eq!(property("MedianBarrier"), Some(Value::Bool(false)));
+    // The road reads them back as what it stands beside it.
+    let props =
+        axcenity_procedural::road_props::PropSettings::of(app.world.get(path).unwrap()).unwrap();
+    assert_eq!(props.barrier, Barrier::Guardrail);
+    assert_eq!(props.light_sides, Sides::Staggered);
+    assert!(props.walls);
+    // The tab draws the roadside tiles and rows.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-roadside.png"),
+            egui::vec2(260.0, 1700.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn the_roads_panel_strings_utility_poles_along_the_next_road() {
+    use axcenity_procedural::road_props::{Poles, Sides};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let own = super::road_panel::RoadOptions::of(PathPreset::Road);
+    assert_eq!(own.poles, Poles::None, "no poles beside a road at first");
+    assert_eq!(own.pole_sides, Sides::Right);
+    app.road_options.poles = Poles::Concrete;
+    app.road_options.pole_sides = Sides::Left;
+    app.road_options.pole_spacing = 100.0;
+    let path = app
+        .draw_road(
+            PathPreset::Road,
+            &[Vec3::new(-40.0, 16.0, 0.0), Vec3::new(40.0, 24.0, 0.0)],
+        )
+        .unwrap();
+    let instance = app.world.get(path).unwrap();
+    let item = |name: &str| match instance.property(name) {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{name} is {other:?}"),
+    };
+    assert_eq!(item("UtilityPoles"), "Concrete");
+    assert_eq!(item("UtilityPoleSides"), "Left");
+    assert_eq!(
+        instance.property("UtilityPoleSpacing"),
+        Some(&Value::Number(100.0))
+    );
+    let props = axcenity_procedural::road_props::PropSettings::of(instance).unwrap();
+    assert_eq!(props.poles, Poles::Concrete);
+    assert_eq!(props.pole_sides, Sides::Left);
+    // The tab draws the poles' tiles and rows.
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.road_pane(ui));
+    out.textures_delta.clear();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let folder = std::path::PathBuf::from(folder);
+        crate::snapshot::snapshot(
+            &folder.join("roads-panel-utility-poles.png"),
+            egui::vec2(260.0, 1900.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+            },
+        );
+    }
+}
+
+#[test]
+fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_edits_kept() {
+    let folder = super::tests::copy_of_example("part", "old-asphalt");
+    // The material file as an older engine wrote it (the smoother photo,
+    // 6 units a copy), and a colour map the project painted over.
+    let material = folder.join(super::roads::ASPHALT_MATERIAL);
+    std::fs::create_dir_all(material.parent().unwrap()).unwrap();
+    let written = super::roads::old_asphalt_json();
+    std::fs::write(&material, &written).unwrap();
+    let painted = folder.join("assets/roads/textures/asphalt_color.jpg");
+    std::fs::create_dir_all(painted.parent().unwrap()).unwrap();
+    std::fs::write(&painted, b"the project's own picture").unwrap();
+
+    let replaced = super::roads::refresh_old_road_maps(&folder);
+    assert_eq!(replaced, [super::roads::ASPHALT_MATERIAL]);
+    // Today's: the finer photo, 1.2 m a copy.
+    let today = std::fs::read_to_string(&material).unwrap();
+    assert_ne!(today, written);
+    assert!(today.contains("2.33"), "{today}");
+    assert_eq!(
+        std::fs::read(&painted).unwrap(),
+        b"the project's own picture"
+    );
+    // And again changes nothing.
+    assert!(super::roads::refresh_old_road_maps(&folder).is_empty());
+}
+
+#[test]
+fn todays_asphalt_and_paint_maps_are_none_of_the_old_ones_they_replace() {
+    use super::roads::{
+        ASPHALT_MAPS, OLD_ASPHALT_MAPS, OLD_ROAD_PAINT_MAPS, ROAD_PAINT_MAPS, fnv1a,
+    };
+    // Each set's maps (file and bytes) and the old maps it replaces (file,
+    // length and hash).
+    type Maps = &'static [(&'static str, &'static [u8])];
+    type Olds = &'static [(&'static str, usize, u64)];
+    let sets: [(Maps, Olds); 2] = [
+        (&ASPHALT_MAPS, &OLD_ASPHALT_MAPS),
+        (&ROAD_PAINT_MAPS, &OLD_ROAD_PAINT_MAPS),
+    ];
+    for (maps, olds) in sets {
+        for &(file, bytes) in maps {
+            assert!(
+                !olds.iter().any(|&(old, length, hash)| old == file
+                    && length == bytes.len()
+                    && hash == fnv1a(bytes)),
+                "{file} would be replaced by itself every time a project opens"
+            );
+        }
+        // Every old map is one of the set's own files.
+        for &(old, _, _) in olds {
+            assert!(maps.iter().any(|(file, _)| *file == old), "{old}");
+        }
+    }
+}
+
+/// Each piece of text the Roads tab shows, drawn `width` points across.
+fn road_pane_texts(app: &mut EditorApp, width: f32) -> Vec<String> {
+    let ctx = crate::theme::test_context();
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(width, 4000.0),
+        )),
+        ..egui::RawInput::default()
+    };
+    let output = crate::theme::run(&ctx, input, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+    });
+    output
+        .shapes
+        .into_iter()
+        .filter_map(|clipped| match clipped.shape {
+            egui::Shape::Text(shape) => Some(shape.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn paths_people_walk_are_offered_only_what_a_path_has() {
+    let (mut app, _terrain) = sloped_ground();
+    let road_only = [
+        "Lanes each way",
+        "Curbs",
+        "Sidewalks",
+        "Zebra crossings",
+        "Bike lanes",
+        "Barrier",
+        "Middle barrier",
+        "Edge posts",
+        "Tall pole",
+        "High mast",
+    ];
+    app.toggle_road_tool(PathPreset::Street);
+    let street = road_pane_texts(&mut app, 300.0);
+    for name in road_only {
+        assert!(street.iter().any(|t| t == name), "a street offers {name}");
+    }
+    for kind in [
+        PathPreset::Boardwalk,
+        PathPreset::ConcretePath,
+        PathPreset::Footpath,
+        PathPreset::Trail,
+    ] {
+        app.toggle_road_tool(kind);
+        let shown = road_pane_texts(&mut app, 300.0);
+        for name in road_only {
+            assert!(!shown.iter().any(|t| t == name), "{kind:?} offers {name}");
+        }
+        for name in [
+            "Width",
+            "Follow the ground",
+            "Wear",
+            "Streetlights",
+            "Lantern",
+        ] {
+            assert!(shown.iter().any(|t| t == name), "{kind:?} lacks {name}");
+        }
+        // With lengths in units, its width in metres beside it.
+        let width = super::road_panel::RoadOptions::of(kind).width;
+        let metres = format!(
+            "≈ {}",
+            axcenity_core::units::format_length(width, axcenity_core::units::LengthUnit::Metres)
+        );
+        assert!(shown.contains(&metres), "{kind:?}: {metres} in {shown:?}");
+        // Nothing it can't have is set when it's drawn.
+        let options = &app.road_options;
+        assert_eq!(
+            options.barrier,
+            axcenity_procedural::road_props::Barrier::None
+        );
+        assert_eq!(
+            options.lights,
+            axcenity_procedural::road_props::Lights::None
+        );
+    }
+    // Short names on the cards, with room either side.
+    assert!(street.iter().any(|t| t == "Cobblestone"), "{street:?}");
+    for name in ["White", "Yellow", "Snow poles"] {
+        assert!(street.iter().any(|t| t == name), "{name}");
+    }
+}
+
+/// The Roads tab at its narrowest and usual widths, for a street and a
+/// boardwalk, and its cards beside the Floor Plan panel's (look at them
+/// with `AXCENITY_SNAPSHOTS` set).
+/// A card picture for the preview sheet.
+type Picture = Box<dyn Fn(&egui::Painter, egui::Rect)>;
+
+#[test]
+fn the_roads_panel_draws_at_its_narrowest_and_usual_widths() {
+    let (mut app, _terrain) = sloped_ground();
+    for (kind, name) in [
+        (PathPreset::Street, "street"),
+        (PathPreset::Boardwalk, "boardwalk"),
+    ] {
+        app.toggle_road_tool(kind);
+        for width in [260.0f32, 340.0] {
+            let texts = road_pane_texts(&mut app, width);
+            assert!(
+                texts.iter().any(|t| t.eq_ignore_ascii_case("Kind")),
+                "{texts:?}"
+            );
+            if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(folder)
+                        .join(format!("roads-panel-{name}-{width}.png")),
+                    egui::vec2(width, 1700.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        ui.ctx().set_pixels_per_point(2.0);
+                        egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+                    },
+                );
+            }
+        }
+        app.toggle_road_tool(kind);
+    }
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        use axcenity_procedural::floor_plan::{RoofShape, StairShape};
+        use axcenity_procedural::road_props::{
+            Barrier, Delineators, Gantries, Lights, Mileposts, Poles,
         };
-        if instance.class() == ClassName::ScreenGui {
-            return true;
-        }
-        match instance.parent() {
-            Some(parent) => id = parent,
-            None => return false,
-        }
+        let pictures = super::option_pictures::PICTURE;
+        let width = super::option_pictures::CARD_WIDTH;
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("roads-cards-beside-floor-plan.png"),
+            egui::vec2(560.0, 1000.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                ui.ctx().set_pixels_per_point(2.0);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.label("Floor Plan panel");
+                    ui.horizontal_wrapped(|ui| {
+                        for shape in [RoofShape::Gable, RoofShape::Hip, RoofShape::Flat] {
+                            super::option_pictures::roof_button(ui, false, shape);
+                        }
+                        super::option_pictures::stair_button(
+                            ui,
+                            false,
+                            StairShape::Straight,
+                            "Straight",
+                            false,
+                        );
+                        super::option_pictures::stair_button(
+                            ui,
+                            true,
+                            StairShape::L,
+                            "L-Shape",
+                            false,
+                        );
+                    });
+                    ui.label("Roads panel");
+                    ui.horizontal_wrapped(|ui| {
+                        for kind in PathPreset::ALL {
+                            super::option_pictures::card(
+                                ui,
+                                kind == PathPreset::Street,
+                                super::road_panel::kind_card_name(kind),
+                                egui::vec2(84.0, 58.0),
+                                96.0,
+                                |painter, rect, _| {
+                                    super::road_pictures::draw_kind(painter, rect, kind)
+                                },
+                            );
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        let roadside: Vec<(&str, Picture)> = vec![
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::None)
+                                }),
+                            ),
+                            (
+                                "Guardrail",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::Guardrail)
+                                }),
+                            ),
+                            (
+                                "Thrie beam",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::ThrieBeam)
+                                }),
+                            ),
+                            (
+                                "Concrete",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(
+                                        p,
+                                        r,
+                                        Barrier::ConcreteBarrier,
+                                    )
+                                }),
+                            ),
+                            (
+                                "Tall F-shape",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::FShape)
+                                }),
+                            ),
+                            (
+                                "Single slope",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::ConstantSlope)
+                                }),
+                            ),
+                            (
+                                "Cable",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::Cable)
+                                }),
+                            ),
+                            (
+                                "Water-filled",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_barrier(p, r, Barrier::WaterFilled)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::None)
+                                }),
+                            ),
+                            (
+                                "Tall pole",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::Arm)
+                                }),
+                            ),
+                            (
+                                "Lantern",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::Lantern)
+                                }),
+                            ),
+                            (
+                                "High mast",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_light(p, r, Lights::HighMast)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::None)
+                                }),
+                            ),
+                            (
+                                "White",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::WhitePosts)
+                                }),
+                            ),
+                            (
+                                "Yellow",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::YellowPosts)
+                                }),
+                            ),
+                            (
+                                "Snow poles",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_posts(p, r, Delineators::SnowPoles)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_poles(p, r, Poles::None)
+                                }),
+                            ),
+                            (
+                                "Wood",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_poles(p, r, Poles::Wood)
+                                }),
+                            ),
+                            (
+                                "Concrete",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_poles(p, r, Poles::Concrete)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_gantry(p, r, Gantries::None)
+                                }),
+                            ),
+                            (
+                                "Sign bridge",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_gantry(p, r, Gantries::SignBridge)
+                                }),
+                            ),
+                            (
+                                "Cantilever",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_gantry(p, r, Gantries::Cantilever)
+                                }),
+                            ),
+                            (
+                                "None",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_milepost(p, r, Mileposts::None)
+                                }),
+                            ),
+                            (
+                                "Every mile",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_milepost(p, r, Mileposts::Miles)
+                                }),
+                            ),
+                            (
+                                "Every tenth",
+                                Box::new(|p, r| {
+                                    super::road_pictures::draw_milepost(p, r, Mileposts::Tenths)
+                                }),
+                            ),
+                        ];
+                        for (name, draw) in &roadside {
+                            super::option_pictures::card(
+                                ui,
+                                false,
+                                name,
+                                pictures,
+                                width,
+                                |p, r, _| draw(p, r),
+                            );
+                        }
+                    });
+                });
+            },
+        );
     }
 }
