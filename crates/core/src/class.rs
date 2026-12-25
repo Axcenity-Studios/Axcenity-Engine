@@ -4106,6 +4106,13 @@ impl ClassName {
                 // counting from MilepostStart miles at its line's start.
                 ("Mileposts", enum_item("TerrainPathMileposts", "None")),
                 ("MilepostStart", Value::Number(0.0)),
+                // A fence or wall out at its right of way (None,
+                // WovenWire, ChainLink, Ranch, SplitRail or NoiseWall) on
+                // RoadsideFenceSides, RoadsideFenceOffset units out past
+                // its outermost piece, open at side roads.
+                ("RoadsideFence", enum_item("TerrainPathRoadsideFence", "None")),
+                ("RoadsideFenceSides", enum_item("TerrainPathSides", "Both")),
+                ("RoadsideFenceOffset", Value::Number(12.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
@@ -4510,8 +4517,8 @@ impl ClassName {
                 ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
                 // How it's built: Picket, Privacy, Ranch, SplitRail,
-                // Metal or ChainLink, or a garden wall: BrickWall,
-                // StoneWall or StuccoWall.
+                // Metal, ChainLink or WovenWire, a garden wall
+                // (BrickWall, StoneWall or StuccoWall) or a NoiseWall.
                 ("Style", enum_item("PlanFenceStyle", "Picket")),
                 // From the ground to the top of its pickets or boards:
                 // 3.05 is 3 1/2 ft.

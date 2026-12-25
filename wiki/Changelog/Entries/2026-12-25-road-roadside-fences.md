@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Roadside fences and noise walls** (`procedural` `road_props/roadside_fences.rs`, `floor_plan/fences/woven_wire.rs`, `floor_plan/fences/noise_wall.rs`): TerrainPath RoadsideFence (None, WovenWire, ChainLink, Ranch, SplitRail, NoiseWall) on RoadsideFenceSides, RoadsideFenceOffset units out past the road's outermost piece, stands a floor plan fence (`fence_along`) on the ground along that line, stopping short of side roads. New PlanFence styles WovenWire (a highway's field fence: woven wire under barbed wire on green T-posts, braced wooden end posts, a tube farm gate; bays share one model, about 10,000 triangles close up) and NoiseWall (precast panels between H-posts, level bays stepping down slopes). `lib::add_built_blocks` turns any Blocks into instances, as a PlanFence's. Roads panel Roadside fence row. `docs/architecture/splines.md`, `docs/editor/floor-plans.md`.

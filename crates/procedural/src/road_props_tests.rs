@@ -1593,6 +1593,137 @@ fn streetlights_stand_on_the_sidewalk_and_skip_junctions() {
     assert_eq!(lights.iter().filter(|l| l.foot.z < 0.0).count(), 8);
 }
 
+/// A roadside fence runs along each side out past the road's edge, its
+/// good side away from the road, braced at the ends of each stretch, and
+/// stops well short of a side road's mouth; a noise wall's panels are
+/// level. Made from Generators, it stands as the road's own parts.
+#[test]
+fn a_roadside_fence_runs_out_past_each_side_and_leaves_side_roads_open() {
+    use crate::building::Look;
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(
+        &mut world,
+        path,
+        "RoadsideFence",
+        item("TerrainPathRoadsideFence", "WovenWire"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    assert!(props.any());
+    let line = straight(-100.0, 100.0);
+    let no_ground = |_: DVec2| None;
+    let blocks = road_props::fence_blocks(
+        &path_settings,
+        &props,
+        &line,
+        false,
+        &Cuts::default(),
+        &no_ground,
+    );
+    let out = f64::from(path_settings.span()) + props.fence_offset;
+    let named = |name: &str| -> Vec<&crate::building::Block> {
+        blocks.iter().filter(|b| b.name == name).collect()
+    };
+    // T-posts on the fence's line each side, wooden end and brace posts
+    // just behind it (toward the road).
+    let posts = named("FencePost");
+    for side in [1.0f32, -1.0] {
+        let mine: Vec<_> = posts.iter().filter(|p| p.center.z * side > 0.0).collect();
+        assert!(mine.len() > 18, "{}", mine.len());
+        for post in &mine {
+            let z = f64::from(post.center.z.abs());
+            assert!(z > out - 0.5 && z < out + 0.1, "{z} {out}");
+            assert!(post.center.x.abs() < 100.5);
+        }
+        let wooden = mine
+            .iter()
+            .filter(|p| f64::from(p.center.z.abs()) < out - 0.1)
+            .count();
+        assert_eq!(wooden, 4, "two ends and their brace posts");
+    }
+    // Wire bays each side, standing on the road's height off the
+    // terrain.
+    let bays = named("WovenWire");
+    assert!(bays.len() >= 36, "{}", bays.len());
+    assert!(bays.iter().all(|b| (b.center.y - 5.0).abs() < 3.0));
+    assert!(
+        bays.iter()
+            .all(|b| matches!(&b.look, Look::Swept(swept) if swept.wire.is_some()))
+    );
+    // A side road joining on the right: the right fence stops short of
+    // its mouth, as far again back as the fence stands out; the left runs
+    // on.
+    let mut cuts = Cuts::default();
+    cuts.edge[0] = vec![(95.0, 115.0)];
+    let blocks = road_props::fence_blocks(&path_settings, &props, &line, false, &cuts, &no_ground);
+    let right: Vec<f32> = blocks
+        .iter()
+        .filter(|b| b.name == "FencePost" && b.center.z > 0.0)
+        .map(|b| b.center.x + 100.0)
+        .collect();
+    let margin = 3.0 + out as f32;
+    assert!(
+        right
+            .iter()
+            .all(|&x| x < 95.0 - margin + 0.5 || x > 115.0 + margin - 0.5)
+    );
+    assert!(right.iter().any(|&x| x < 95.0 - margin && x > 60.0));
+    let left = blocks
+        .iter()
+        .filter(|b| b.name == "FencePost" && b.center.z < 0.0)
+        .any(|b| (b.center.x + 100.0 - 105.0).abs() < 8.0);
+    assert!(left);
+    // A noise wall: H-posts and level courses of panels.
+    set(
+        &mut world,
+        path,
+        "RoadsideFence",
+        item("TerrainPathRoadsideFence", "NoiseWall"),
+    );
+    set(
+        &mut world,
+        path,
+        "RoadsideFenceSides",
+        item("TerrainPathSides", "Left"),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let slope = |p: DVec2| Some(5.0 + p.x * 0.05);
+    let wall = road_props::fence_blocks(
+        &path_settings,
+        &props,
+        &line,
+        false,
+        &Cuts::default(),
+        &slope,
+    );
+    let panels: Vec<_> = wall.iter().filter(|b| b.name == "NoisePanel").collect();
+    assert!(!panels.is_empty());
+    assert!(wall.iter().all(|b| b.center.z < 0.0), "the left side only");
+    for panel in &panels {
+        // Level, sunk into the ground under its lower end.
+        let low = 5.0 + (panel.center.x - panel.size.x / 2.0) * 0.05;
+        let foot = panel.center.y - panel.size.y / 2.0;
+        assert!(foot <= low + 4.2 / 0.35, "{foot} {low}");
+        assert!(panel.rotation.to_euler(glam::EulerRot::YXZ).2.abs() < 1e-4);
+    }
+    // Made from Generators: its parts under the road, wire and all.
+    set(
+        &mut world,
+        path,
+        "RoadsideFence",
+        item("TerrainPathRoadsideFence", "WovenWire"),
+    );
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let made = names(&world, path);
+    for name in ["WovenWire", "FencePost", "FencePostTop", "BraceWire"] {
+        assert!(made.iter().any(|n| n == name), "{name} in {made:?}");
+    }
+}
+
 #[test]
 fn retaining_walls_hold_back_ground_higher_than_the_road() {
     let mut world = World::new();

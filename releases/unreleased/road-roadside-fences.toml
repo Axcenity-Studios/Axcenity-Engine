@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Fences and noise walls along roads"
+details = "A road can now have a fence or wall along its sides, out at the edge of its land past its sidewalks, barriers and lights. In the Roads panel, pick one under Roadside fence: Field wire (woven wire under barbed wire on green steel posts, as along a highway through farmland), Chain link, Board, Split rail or Noise wall (a 14 ft wall of concrete panels that steps down slopes). Choose which sides it stands on and how far out. It stops short of side roads so their mouths stay open. Field wire and Noise wall are also new styles for fences drawn with the Fence tool."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

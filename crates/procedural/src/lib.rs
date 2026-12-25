@@ -856,47 +856,10 @@ fn make_plan_item(
         }
     }
     // Swept pieces (handrails): a model of their own each.
-    let mut variants = Vec::new();
-    // Pieces sharing one solid (a railing's turned balusters) share its
-    // model.
-    let mut shared: Vec<(std::sync::Arc<building::Swept>, String)> = Vec::new();
-    for block in &mut blocks {
-        let Look::Swept(swept) = &block.look else {
-            continue;
-        };
-        if let Some((_, id)) = shared
-            .iter()
-            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
-        {
-            block.look = Look::Model(id.clone());
-            continue;
-        }
-        let original = swept.clone();
-        // (A moulding's maps were turned to run along it as it was swept,
-        // `floor_plan::sweeps::swept`.)
-        let swept = swept.clone();
-        // A finish's relief is drawn near only: simplifying it first would
-        // be thrown away.
-        let relief = block.name == "Relief";
-        match swept_model(&swept, !relief) {
-            Ok(mut model) => {
-                if relief {
-                    drawn_near_only(&mut model);
-                }
-                let id = format!(
-                    ":runtime/swept{}.glb",
-                    NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
-                );
-                assets.insert(&id, model);
-                block.look = Look::Model(id.clone());
-                shared.push((original, id.clone()));
-                if let Some(variant) = &swept.variant {
-                    variants.push((id.clone(), variant.clone(), swept.clone()));
-                }
-                models.push(id);
-            }
-            Err(why) => problem = Some(format!("A floor plan {} {why}.", block.name)),
-        }
+    let (made, variants, why) = swept_models(assets, &mut blocks);
+    models.extend(made);
+    if why.is_some() {
+        problem = why;
     }
     blocks.retain(|block| !matches!(block.look, Look::Swept(_)));
     // Stairs walked on by their unseen ramps: their steps don't collide.
@@ -907,23 +870,7 @@ fn make_plan_item(
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
     plan_sketches::finish(world, &results, &cuts);
     // Their material files, on the MeshParts drawing them.
-    for &id in &results {
-        let mesh = world
-            .get(id)
-            .and_then(|part| part.property("MeshId"))
-            .cloned();
-        if let Some(Value::String(mesh)) = mesh
-            && let Some((_, variant, swept)) = variants.iter().find(|(model, ..)| *model == mesh)
-        {
-            let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
-            // Its colour tints the file's, as a Part's Color does.
-            let tint = axcenity_core::material_value_attribute(
-                &swept.material.model_material_name(),
-                "tint",
-            );
-            let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
-        }
-    }
+    set_variants(world, &results, &variants);
     // Shutters are painted their opening's ShutterColor: it tints their
     // model's `Paint` material and keeps its grain.
     if let Some(tint) = shutter_tint {
@@ -964,6 +911,101 @@ fn make_plan_item(
         }
         None => doors.forget(item),
     }
+    (results, models, problem)
+}
+
+/// A swept piece's model, by its id, with its material file.
+type SweptVariant = (String, String, std::sync::Arc<building::Swept>);
+
+/// Each of `blocks`' swept pieces made into a model of its own (pieces
+/// sharing one solid, as a railing's turned balusters do, share its
+/// model) and drawn by it: the models' ids, the ones with a material file
+/// (for [`set_variants`]), and what went wrong with one, if anything.
+fn swept_models(
+    assets: &Assets,
+    blocks: &mut [Block],
+) -> (Vec<String>, Vec<SweptVariant>, Option<String>) {
+    let (mut models, mut variants, mut problem) = (Vec::new(), Vec::new(), None);
+    // Pieces sharing one solid (a railing's turned balusters) share its
+    // model.
+    let mut shared: Vec<(std::sync::Arc<building::Swept>, String)> = Vec::new();
+    for block in blocks.iter_mut() {
+        let Look::Swept(swept) = &block.look else {
+            continue;
+        };
+        if let Some((_, id)) = shared
+            .iter()
+            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
+        {
+            block.look = Look::Model(id.clone());
+            continue;
+        }
+        let original = swept.clone();
+        // (A moulding's maps were turned to run along it as it was swept,
+        // `floor_plan::sweeps::swept`.)
+        let swept = swept.clone();
+        // A finish's relief is drawn near only: simplifying it first would
+        // be thrown away.
+        let relief = block.name == "Relief";
+        match swept_model(&swept, !relief) {
+            Ok(mut model) => {
+                if relief {
+                    drawn_near_only(&mut model);
+                }
+                let id = format!(
+                    ":runtime/swept{}.glb",
+                    NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
+                );
+                assets.insert(&id, model);
+                block.look = Look::Model(id.clone());
+                shared.push((original, id.clone()));
+                if let Some(variant) = &swept.variant {
+                    variants.push((id.clone(), variant.clone(), swept.clone()));
+                }
+                models.push(id);
+            }
+            Err(why) => problem = Some(format!("A floor plan {} {why}.", block.name)),
+        }
+    }
+    (models, variants, problem)
+}
+
+/// Gives the MeshParts among `results` drawing one of `variants`' models
+/// its material file, tinted by its colour as a Part's Color tints one.
+fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVariant]) {
+    for &id in results {
+        let mesh = world
+            .get(id)
+            .and_then(|part| part.property("MeshId"))
+            .cloned();
+        if let Some(Value::String(mesh)) = mesh
+            && let Some((_, variant, swept)) = variants.iter().find(|(model, ..)| *model == mesh)
+        {
+            let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
+            let tint = axcenity_core::material_value_attribute(
+                &swept.material.model_material_name(),
+                "tint",
+            );
+            let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
+        }
+    }
+}
+
+/// `blocks` (a building tool's, such as a road's fence) added under
+/// `parent`, colliding if `can_collide`, their swept pieces made into
+/// models of their own: the parts, the models, and what went wrong with
+/// one, if anything.
+pub(crate) fn add_built_blocks(
+    world: &mut World,
+    assets: &Assets,
+    parent: InstanceId,
+    mut blocks: Vec<Block>,
+    can_collide: bool,
+) -> (Vec<InstanceId>, Vec<String>, Option<String>) {
+    let (models, variants, problem) = swept_models(assets, &mut blocks);
+    blocks.retain(|block| !matches!(block.look, Look::Swept(_)));
+    let results = add_blocks(world, parent, blocks, Value::Bool(can_collide));
+    set_variants(world, &results, &variants);
     (results, models, problem)
 }
 

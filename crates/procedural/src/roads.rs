@@ -1941,6 +1941,16 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         ));
     }
     crate::road_poles::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
+    // Its fence out at its right of way: a floor plan fence's pieces.
+    let mut fence_problem = None;
+    if let Some(props) = props.as_ref().filter(|p| p.fence != road_props::RoadsideFence::None) {
+        let ground = road_props::ground_reader(world);
+        let blocks = road_props::fence_blocks(&path, props, &line, closed, &cuts, &ground);
+        let (parts, made, why) = crate::add_built_blocks(world, assets, id, blocks, true);
+        results.extend(parts);
+        models.extend(made);
+        fence_problem = why.map(|why| format!("The fence of `{name}` can't be made: {why}"));
+    }
     results.extend(
         trees
             .iter()
@@ -1953,12 +1963,14 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     }
     results.extend(crate::junction_control::add(world, id, &path));
     results.extend(wear.iter().flat_map(|placed| add_wear(world, id, placed)));
-    let problem = (!cuts.laid.problems.is_empty()).then(|| {
-        format!(
-            "The road of `{name}` meets others it can't round: {}.",
-            cuts.laid.problems.join("; ")
-        )
-    });
+    let problem = (!cuts.laid.problems.is_empty())
+        .then(|| {
+            format!(
+                "The road of `{name}` meets others it can't round: {}.",
+                cuts.laid.problems.join("; ")
+            )
+        })
+        .or(fence_problem);
     (results, models, problem)
 }
 

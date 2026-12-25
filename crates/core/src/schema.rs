@@ -246,6 +246,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathDelineators",
         items: &["None", "WhitePosts", "YellowPosts", "SnowPoles"],
     },
+    // The fence or wall along a TerrainPath's right of way.
+    PropertyEnum {
+        name: "TerrainPathRoadsideFence",
+        items: &["None", "WovenWire", "ChainLink", "Ranch", "SplitRail", "NoiseWall"],
+    },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
         name: "RoadElevation",
@@ -444,6 +449,8 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "BrickWall",
             "StoneWall",
             "StuccoWall",
+            "WovenWire",
+            "NoiseWall",
         ],
     },
     // How a floor plan fence meets a slope.

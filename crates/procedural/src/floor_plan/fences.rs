@@ -30,6 +30,8 @@ use axcenity_mesh_edit::profile::Body;
 
 mod chain_link;
 mod garden_walls;
+mod noise_wall;
+mod woven_wire;
 
 use super::openings::across_grain;
 use super::railings::beam;
@@ -96,10 +98,19 @@ pub enum Style {
     /// A garden wall of rendered block, pilasters at most 10 ft apart, a
     /// precast cap, 5 ft tall.
     StuccoWall,
+    /// Woven wire field fence, as a highway's right of way is fenced: 47
+    /// inches of galvanized fabric (ten crimped line wires, stays 6
+    /// inches apart) under two strands of barbed wire, on green studded
+    /// T-posts at most 12 ft apart, braced wooden posts at its ends.
+    WovenWire,
+    /// A highway's noise wall: precast concrete panels 7 inches thick
+    /// stacked between steel H-posts at most 16 ft apart, 14 ft tall, its
+    /// bays level, stepping down a slope.
+    NoiseWall,
 }
 
 impl Style {
-    pub const ALL: [Style; 9] = [
+    pub const ALL: [Style; 11] = [
         Style::Picket,
         Style::Privacy,
         Style::Ranch,
@@ -109,6 +120,8 @@ impl Style {
         Style::BrickWall,
         Style::StoneWall,
         Style::StuccoWall,
+        Style::WovenWire,
+        Style::NoiseWall,
     ];
 
     /// The style a property names (`PlanFenceStyle`), Picket if none.
@@ -134,6 +147,8 @@ impl Style {
             Style::BrickWall => "BrickWall",
             Style::StoneWall => "StoneWall",
             Style::StuccoWall => "StuccoWall",
+            Style::WovenWire => "WovenWire",
+            Style::NoiseWall => "NoiseWall",
         }
     }
 
@@ -144,6 +159,9 @@ impl Style {
             Style::Privacy => 1829.0,
             Style::Ranch | Style::Metal | Style::ChainLink | Style::BrickWall => 1219.0,
             Style::StuccoWall => 1524.0,
+            // The fabric's top: 47 inches over a 2 inch gap.
+            Style::WovenWire => 1244.0,
+            Style::NoiseWall => 4267.0,
         }
     }
 
@@ -154,6 +172,8 @@ impl Style {
             Style::SplitRail | Style::ChainLink => 3048.0,
             Style::Metal => 1829.0,
             Style::BrickWall | Style::StoneWall | Style::StuccoWall => 3048.0,
+            Style::WovenWire => 3658.0,
+            Style::NoiseWall => 4877.0,
         }
     }
 
@@ -166,6 +186,11 @@ impl Style {
             Style::SplitRail => (Material::Wood, Color3::new(0.6, 0.56, 0.5)),
             Style::Metal => (Material::Metal, Color3::new(0.06, 0.06, 0.065)),
             Style::ChainLink => (Material::Metal, Color3::new(0.66, 0.67, 0.66)),
+            // Field fence wire is fresher and brighter than chain link
+            // reads (thin wire in a few pixels darkens).
+            Style::WovenWire => (Material::Metal, Color3::new(0.8, 0.81, 0.8)),
+            // Precast concrete, a warm grey.
+            Style::NoiseWall => (Material::Concrete, Color3::new(1.0, 0.98, 0.94)),
             // Walls: their finish as photographed.
             Style::BrickWall => (Material::Brick, Color3::new(1.0, 1.0, 1.0)),
             Style::StoneWall => (Material::Slate, Color3::new(1.0, 1.0, 1.0)),
@@ -185,6 +210,10 @@ impl Style {
             Style::BrickWall => 169.0,
             Style::StoneWall => 300.0,
             Style::StuccoWall => 203.0,
+            // A T-post's flange.
+            Style::WovenWire => 19.0,
+            // An HP 10 x 42's flange.
+            Style::NoiseWall => 127.0,
         }
     }
 
@@ -200,6 +229,9 @@ impl Style {
             Style::BrickWall => 225.0,
             Style::StoneWall => 300.0,
             Style::StuccoWall => 254.0,
+            // A 7 inch wooden post.
+            Style::WovenWire => 89.0,
+            Style::NoiseWall => 127.0,
         }
     }
 }
@@ -292,10 +324,12 @@ impl FenceLook {
     }
 
     /// The material and colour its pieces are drawn in: its own, except
-    /// that a Metal or ChainLink fence is metal (in its own colour if its
-    /// material is Metal, else black or galvanized), and Picket and Ranch fences of plain Wood are
-    /// painted: smooth paint in their colour, as the plan's trim is, with
-    /// no grain showing through (a material file keeps its grain).
+    /// that a Metal, ChainLink or WovenWire fence is metal (in its own
+    /// colour if its material is Metal, else black or galvanized), a
+    /// NoiseWall of plain Concrete is the roadside's precast concrete,
+    /// and Picket and Ranch fences of plain Wood are painted: smooth paint
+    /// in their colour, as the plan's trim is, with no grain showing
+    /// through (a material file keeps its grain).
     fn finish(&self) -> (Material, Color3, Option<String>) {
         if let Some(finish) = self.style.wall_finish() {
             // A garden wall's own finish (its file, tinted by its colour),
@@ -310,10 +344,18 @@ impl FenceLook {
             };
         }
         match self.style {
-            Style::Metal | Style::ChainLink if self.material != Material::Metal => {
+            Style::Metal | Style::ChainLink | Style::WovenWire
+                if self.material != Material::Metal =>
+            {
                 let (material, color) = self.style.finish();
                 (material, color, None)
             }
+            // Plain concrete: the roadside's precast, its maps tinted.
+            Style::NoiseWall if self.material == Material::Concrete && self.variant.is_none() => (
+                Material::Concrete,
+                self.color,
+                Some(crate::road_props::PRECAST_CONCRETE_MATERIAL.to_owned()),
+            ),
             Style::Picket | Style::Ranch
                 if self.material == Material::Wood && self.variant.is_none() =>
             {
@@ -653,7 +695,7 @@ impl<'a> Builder<'a> {
             transparency: 0.0,
             wire: None,
             // Chain link's pipes and fittings: weathered galvanizing.
-            dull: self.style == Style::ChainLink,
+            dull: matches!(self.style, Style::ChainLink | Style::WovenWire),
         });
         self.shared.insert(key, swept.clone());
         swept
@@ -673,6 +715,8 @@ impl<'a> Builder<'a> {
                 Style::ChainLink => 20.0,
                 // Walls' piers are their own (`garden_walls`).
                 Style::BrickWall | Style::StoneWall | Style::StuccoWall => 0.0,
+                // Their own (`woven_wire`, `noise_wall`).
+                Style::WovenWire | Style::NoiseWall => 0.0,
             };
         h + above + if gate { 50.0 * MM } else { 0.0 }
     }
@@ -696,6 +740,12 @@ impl<'a> Builder<'a> {
     fn run(&mut self, posts: &[Vec2], gated: (bool, bool), last: bool) {
         if self.style.is_wall() {
             return self.wall_run(posts, gated, last);
+        }
+        if self.style == Style::WovenWire {
+            return self.woven_run(posts, gated, last);
+        }
+        if self.style == Style::NoiseWall {
+            return self.noise_run(posts, gated, last);
         }
         if posts.len() < 2 {
             return;
@@ -754,6 +804,12 @@ impl<'a> Builder<'a> {
     ) {
         if self.style.is_wall() {
             return self.pier(at, ground, level, gate, along);
+        }
+        if self.style == Style::WovenWire {
+            return self.woven_post(at, ground, level, gate, along);
+        }
+        if self.style == Style::NoiseWall {
+            return self.noise_post(at, ground, level, along);
         }
         let d = along.try_normalize().unwrap_or(Vec2::X);
         // A chain link end post is as heavy as a gate post.
@@ -985,6 +1041,8 @@ impl<'a> Builder<'a> {
             }
             // Garden walls build their own (`garden_walls`).
             Style::BrickWall | Style::StoneWall | Style::StuccoWall => {}
+            // Their own (`woven_wire`, `noise_wall`).
+            Style::WovenWire | Style::NoiseWall => {}
             Style::ChainLink => {
                 // A 1 3/8 inch top rail through the posts' caps, the fabric
                 // on the posts' outside faces from it down to a tension
@@ -1447,6 +1505,9 @@ impl<'a> Builder<'a> {
             }
             // Garden walls build their own (`garden_walls`).
             Style::BrickWall | Style::StoneWall | Style::StuccoWall => {}
+            Style::WovenWire => self.tube_gate(start, d, width, ground, mirrored),
+            // An opening in a noise wall is left open.
+            Style::NoiseWall => {}
             Style::ChainLink => {
                 // A welded frame of 1 5/8 inch pipe, the fabric tied in
                 // inside it.

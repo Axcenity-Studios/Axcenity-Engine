@@ -12,7 +12,9 @@
 //! than on a real road so a dash shows.
 
 use axcenity_procedural::PathPreset;
-use axcenity_procedural::road_props::{Barrier, Delineators, Gantries, Lights, Mileposts, Poles};
+use axcenity_procedural::road_props::{
+    Barrier, Delineators, Gantries, Lights, Mileposts, Poles, RoadsideFence,
+};
 use axcenity_render::glam::Vec3;
 use egui::{Color32, Painter, Pos2, Rect, Stroke};
 
@@ -1012,6 +1014,144 @@ pub(crate) fn draw_milepost(painter: &Painter, rect: Rect, mileposts: Mileposts)
     for k in 0..lines {
         let y = high - 0.3 - row * (k as f32 + 0.5);
         bar(&mut scene, -0.2, 0.2, y - v * 2.0, y + v * 2.0, WHITE);
+    }
+    scene.paint(painter, rect);
+}
+
+/// Green enamel T-posts, weathered pine, galvanized wire and precast.
+const T_POST: Color32 = Color32::from_rgb(52, 92, 62);
+const PINE: Color32 = Color32::from_rgb(140, 126, 104);
+const PAINTED_BOARD: Color32 = Color32::from_rgb(236, 234, 226);
+const SPLIT_WOOD: Color32 = Color32::from_rgb(122, 110, 96);
+const NOISE_PANEL: Color32 = Color32::from_rgb(196, 190, 178);
+const NOISE_JOINT: Color32 = Color32::from_rgb(150, 144, 134);
+const NOISE_POST: Color32 = Color32::from_rgb(112, 110, 106);
+
+/// A roadside fence card: three posts out past the road's edge and what
+/// runs between them.
+pub(crate) fn draw_fence(painter: &Painter, rect: Rect, fence: RoadsideFence) {
+    let mut scene = scene();
+    roadside(&mut scene);
+    let x = PROP_X + 1.1;
+    let along = SIDE_HALF.1 - 0.4;
+    let posts = [-along, 0.0, along];
+    // A run along the fence from end to end, `half` thick and from `low`
+    // to `high`.
+    let run = |scene: &mut Scene, half: f32, low: f32, high: f32, color: Color32| {
+        scene.cuboid(
+            Vec3::new(x - half, low, -along),
+            Vec3::new(x + half, high, along),
+            color,
+        );
+    };
+    match fence {
+        RoadsideFence::None => {
+            scene.paint(painter, rect);
+            none_sign(painter, rect);
+            return;
+        }
+        RoadsideFence::WovenWire => {
+            for z in posts {
+                scene.cuboid(
+                    Vec3::new(x - 0.06, 0.0, z - 0.1),
+                    Vec3::new(x + 0.06, 4.2, z + 0.1),
+                    T_POST,
+                );
+                scene.cuboid(
+                    Vec3::new(x - 0.06, 4.2, z - 0.1),
+                    Vec3::new(x + 0.06, 4.5, z + 0.1),
+                    WHITE,
+                );
+            }
+            scene.layer = 4.0;
+            // Line wires closer near the ground, stays between.
+            for share in [0.0, 0.1, 0.22, 0.36, 0.53, 0.74, 1.0] {
+                let y = 0.2 + share * 3.3;
+                run(&mut scene, 0.03, y, y + 0.05, STEEL_DARK);
+            }
+            let mut z = -along + 0.45;
+            while z < along {
+                scene.cuboid(
+                    Vec3::new(x - 0.03, 0.2, z - 0.025),
+                    Vec3::new(x + 0.03, 3.55, z + 0.025),
+                    STEEL_DARK,
+                );
+                z += 0.45;
+            }
+            for y in [3.85, 4.3] {
+                run(&mut scene, 0.03, y, y + 0.06, IRON);
+            }
+        }
+        RoadsideFence::ChainLink => {
+            for z in posts {
+                scene.cuboid(
+                    Vec3::new(x - 0.1, 0.0, z - 0.1),
+                    Vec3::new(x + 0.1, 3.7, z + 0.1),
+                    STEEL,
+                );
+            }
+            scene.layer = 4.0;
+            run(&mut scene, 0.08, 3.4, 3.55, STEEL);
+            // The fabric's diamonds, as a mesh of crossing strokes.
+            run(
+                &mut scene,
+                0.01,
+                0.15,
+                3.45,
+                Color32::from_rgba_unmultiplied(150, 156, 162, 120),
+            );
+            let mut z = -along;
+            while z < along {
+                scene.cuboid(
+                    Vec3::new(x - 0.03, 0.15, z - 0.02),
+                    Vec3::new(x + 0.03, 3.45, z + 0.02),
+                    STEEL_DARK,
+                );
+                z += 0.3;
+            }
+        }
+        RoadsideFence::Ranch => {
+            for z in posts {
+                scene.cuboid(
+                    Vec3::new(x - 0.15, 0.0, z - 0.15),
+                    Vec3::new(x + 0.15, 3.65, z + 0.15),
+                    PAINTED_BOARD,
+                );
+            }
+            scene.layer = 4.0;
+            for y in [0.9, 2.0, 3.1] {
+                run(&mut scene, 0.08, y, y + 0.42, PAINTED_BOARD);
+            }
+        }
+        RoadsideFence::SplitRail => {
+            for z in posts {
+                scene.cuboid(
+                    Vec3::new(x - 0.25, 0.0, z - 0.2),
+                    Vec3::new(x + 0.25, 3.1, z + 0.2),
+                    SPLIT_WOOD,
+                );
+            }
+            scene.layer = 4.0;
+            for y in [1.1, 2.3] {
+                run(&mut scene, 0.18, y, y + 0.38, PINE);
+            }
+        }
+        RoadsideFence::NoiseWall => {
+            // Panels in courses between H-posts, cut short to fit.
+            let (low, high) = (0.0, 6.6);
+            run(&mut scene, 0.25, low, high, NOISE_PANEL);
+            scene.layer = 4.0;
+            for y in [2.2, 4.4] {
+                run(&mut scene, 0.27, y, y + 0.08, NOISE_JOINT);
+            }
+            for z in posts {
+                scene.cuboid(
+                    Vec3::new(x - 0.36, 0.0, z - 0.36),
+                    Vec3::new(x + 0.36, high + 0.1, z + 0.36),
+                    NOISE_POST,
+                );
+            }
+        }
     }
     scene.paint(painter, rect);
 }

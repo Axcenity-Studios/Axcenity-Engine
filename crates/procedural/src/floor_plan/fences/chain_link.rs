@@ -200,7 +200,7 @@ fn tie_points(tie: &Tie) -> Vec<Vec3> {
 /// A round tube `radius` round through `points`, `sides` round, each
 /// corner's normal straight out from its middle (as the renderer's far
 /// wires need), added to `body`.
-fn tube(body: &mut Body, points: &[Vec3], radius: f32, sides: usize) {
+pub(super) fn tube(body: &mut Body, points: &[Vec3], radius: f32, sides: usize) {
     if points.len() < 2 {
         return;
     }
