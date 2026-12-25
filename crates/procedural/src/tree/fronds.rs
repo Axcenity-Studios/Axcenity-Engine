@@ -197,7 +197,7 @@ fn feather(mesh: &mut TreeMesh, fronds: &Fronds, frond: &Frond, parts: usize, rn
             * rng.range(0.9, 1.1);
         // Leaflets narrower than the gap between them, so light shows
         // through a fern's lace.
-        let wide = (reach * 0.11).min(frond.length * 0.9 / parts as f32 * 0.65);
+        let wide = (reach * 0.11).min(frond.length * 0.9 / parts as f32 * 0.85);
         for s in [-1.0f32, 1.0] {
             let way = (side * s + tangent * 0.45 - Vec3::Y * hang).normalize_or(side * s);
             let mut normal = way.cross(tangent).normalize_or(Vec3::Y);

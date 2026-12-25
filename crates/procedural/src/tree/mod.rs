@@ -456,11 +456,13 @@ fn parts(
         primitives.push(primitive(mesh, material));
     }
     if let Some(mesh) = fronds {
-        // Solid leaves of real triangles in the leaves' colour, seen
-        // from either side; evergreen, as palms are.
+        // Leaves of real triangles in the leaves' colour, seen from either
+        // side; evergreen, as palms are. Shaded as cut-out leaf cards are
+        // (nothing is cut: they have no picture), which an opaque leaf
+        // isn't: on the PC's first pictures opaque fronds came out grey.
         let material = ModelMaterial {
             name: "Fronds".to_owned(),
-            alpha_mode: AlphaMode::Opaque,
+            alpha_mode: AlphaMode::Mask { cutoff: 0.5 },
             evergreen: true,
             season_shift: 0.0,
             ..leaf_material

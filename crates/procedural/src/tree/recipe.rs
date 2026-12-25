@@ -1104,6 +1104,8 @@ impl TreeRecipe {
         LeafLook::named("Plain blades").apply(&mut recipe.leaves);
         recipe.leaves.enabled = false;
         recipe.leaves.color = color;
+        // Big flat blades mirror the sky less when rough.
+        recipe.leaves.roughness = 0.75;
         recipe.fronds = Some(fronds);
         recipe
     }
@@ -2239,7 +2241,7 @@ impl TreeRecipe {
                     sink: 0.4,
                     ..Trunk::default()
                 },
-                [0.42, 0.36, 0.3],
+                [0.95, 0.88, 0.78],
                 Fronds {
                     kind: FrondKind::Feather,
                     count: 22,
@@ -2249,7 +2251,7 @@ impl TreeRecipe {
                     width: 0.16,
                     leaflets: 44,
                 },
-                [0.13, 0.19, 0.04],
+                [0.2, 0.29, 0.06],
             ),
             Preset::FanPalm => TreeRecipe::palm(
                 preset,
@@ -2262,7 +2264,7 @@ impl TreeRecipe {
                     wobble: 0.3,
                     ..Trunk::default()
                 },
-                [0.3, 0.24, 0.19],
+                [0.8, 0.7, 0.6],
                 Fronds {
                     kind: FrondKind::Fan,
                     count: 30,
@@ -2272,7 +2274,7 @@ impl TreeRecipe {
                     width: 0.45,
                     leaflets: 24,
                 },
-                [0.09, 0.15, 0.05],
+                [0.15, 0.24, 0.08],
             ),
             Preset::TreeFern => TreeRecipe::palm(
                 preset,
@@ -2285,7 +2287,7 @@ impl TreeRecipe {
                     wobble: 0.3,
                     ..Trunk::default()
                 },
-                [0.17, 0.12, 0.09],
+                [0.55, 0.45, 0.38],
                 Fronds {
                     kind: FrondKind::Feather,
                     count: 16,
@@ -2295,7 +2297,7 @@ impl TreeRecipe {
                     width: 0.26,
                     leaflets: 56,
                 },
-                [0.12, 0.2, 0.04],
+                [0.18, 0.3, 0.06],
             ),
             // The desert sheet's Joshua tree: a trunk forking twice or
             // three times into stout, crooked arms, a rosette of blades on
@@ -2322,10 +2324,10 @@ impl TreeRecipe {
                         width: 0.08,
                         leaflets: 4,
                     },
-                    [0.1, 0.13, 0.05],
+                    [0.16, 0.21, 0.08],
                 );
                 recipe.bark = Bark {
-                    color: [0.52, 0.45, 0.36],
+                    color: [1.0, 0.92, 0.8],
                     ..BarkLook::named("Rough (oak)").bark()
                 };
                 let arm = BranchLevel {
