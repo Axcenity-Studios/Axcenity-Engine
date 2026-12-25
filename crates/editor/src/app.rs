@@ -54,11 +54,14 @@ mod commands;
 mod constraint_tool;
 mod controls_ui;
 mod copy_array;
+mod copy_drag;
+mod culvert_soil;
 mod custom_materials;
 mod data_tables;
 mod dev_console;
 mod dialogues;
 mod documents;
+mod drop_to_surface;
 mod edit_characters;
 mod edits;
 mod effect_tab;
@@ -82,6 +85,7 @@ mod input_settings;
 mod layers;
 mod layouts;
 mod levels;
+mod lights;
 mod lip_sync;
 mod luau_checks;
 mod material_dropper;
@@ -107,10 +111,10 @@ mod organize;
 mod overlaps;
 mod panorama;
 mod people_history;
+mod phases;
 mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
-mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -118,11 +122,13 @@ mod probe_fill;
 mod probes;
 mod project_materials;
 mod project_upgrade;
+mod road_ground;
 mod pull;
 mod quantities;
 mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
+mod roof_trim_rows;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -162,9 +168,13 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_drawn_roofs;
-mod plan_materials;
+mod stair_pictures;
+mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_gutter_pieces;
+mod plan_materials;
+mod quick_tiles;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
@@ -193,9 +203,11 @@ mod terrain_objects;
 mod terrain_paths;
 mod texture_set;
 mod to_terrain;
+mod tool_panel;
 mod toolbox;
 mod tree_ops;
 mod trees;
+mod utility_line;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -445,6 +457,9 @@ pub struct EditorApp {
     wake_log: Option<wake_log::WakeLog>,
     /// The parts the viewport drag under way has moved, for Join Surfaces.
     dragged_parts: Vec<InstanceId>,
+    /// The drag under way's last values, for a Ctrl+drag copy
+    /// (`copy_drag.rs`).
+    last_drag: Option<crate::viewport::DragEdit>,
     /// The game, while Play is on. `world` stays as it was before Play.
     play: Option<Play>,
     /// Play's clients and emulated network (Phase 64 and 67), kept until
@@ -600,11 +615,17 @@ pub struct EditorApp {
     constraint_tool: Option<constraint_tool::ConstraintTool>,
     /// The Measure tool, while it's on (`app/measure.rs`).
     measure_tool: Option<measure::MeasureTool>,
+    /// A road point being dragged, held as one step with its ground.
+    road_drag: Option<road_ground::RoadDrag>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
     /// A solid being made or changed from a sketch, until it's kept or
     /// taken back (`app/shaping.rs`).
     shaping: Option<shaping::Shaping>,
+    /// The frame each tool menu was last wanted on, so one closed over
+    /// the Scene view comes back when its tool starts again
+    /// (`app/tool_panel.rs`).
+    tool_menus_wanted: HashMap<Pane, u64>,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -616,6 +637,8 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
+    utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
@@ -791,6 +814,8 @@ pub struct EditorApp {
     ui_designer: Box<UiDesigner>,
     /// The Terrain panel's tools, settings, previews and work under way.
     terrain: TerrainStudio,
+    /// The Grade tool's hover and preview (`app/terrain/grading.rs`).
+    grade_view: terrain::GradeView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1030,6 +1055,10 @@ impl DockViewer<'_> {
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
             Pane::FloorPlan => self.app.floor_plan_pane(ui),
+            Pane::ToolOptions => self.app.tool_options_pane(ui),
+            Pane::Sketch => self.app.sketch_pane(ui),
+            Pane::PhysicsDrop => self.app.physics_drop_pane(ui),
+            Pane::Section => self.app.section_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
@@ -1238,6 +1267,8 @@ const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
 const GAME_UI_KEY: &str = "game ui while editing";
 const VIEW_CUBE_KEY: &str = "view cube";
+const BOX_FILTER_KEY: &str = "box select filter";
+const BOX_MODE_KEY: &str = "box select";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
 /// Whose graphics settings Play draws with: "game" (the default) or "editor".
@@ -1337,6 +1368,8 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
+    /// Escape with nothing left to put down: the selection clears.
+    clear: bool,
     /// M: anchor the selected parts, or let them go.
     anchor: bool,
     /// Enter, which extends with the Angular tool.
@@ -1344,6 +1377,8 @@ struct Keys {
     rename: bool,
     duplicate: bool,
     delete: bool,
+    /// End: drop the selection onto the surface below.
+    drop_to_surface: bool,
 }
 
 /// What the editor remembers about the open project.
@@ -1478,6 +1513,7 @@ impl EditorApp {
             display_pace: DisplayPace::default(),
             wake_log: wake_log::WakeLog::from_env(),
             dragged_parts: Vec::new(),
+            last_drag: None,
             play: None,
             play_settings: PlaySettings::default(),
             play_window: PlayWindow::default(),
@@ -1539,12 +1575,15 @@ impl EditorApp {
             browser_play: files::BrowserPlay::default(),
             constraint_tool: None,
             measure_tool: None,
+            road_drag: None,
             pull_tool: None,
             shaping: None,
+            tool_menus_wanted: HashMap::new(),
             face_tool: None,
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            utility_line: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             road_kinds: road_kinds::RoadKinds::default(),
@@ -1620,6 +1659,7 @@ impl EditorApp {
             scene_drawn_pass: None,
             ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
+            grade_view: terrain::GradeView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
@@ -1772,6 +1812,10 @@ impl EditorApp {
             {
                 self.viewport.sketch_paper = paper;
             }
+            if let Some(text) = storage.get_string(BOX_FILTER_KEY) {
+                self.viewport.box_filter = crate::viewport::box_filter::BoxFilter::from_text(&text);
+            }
+            self.viewport.box_mode = storage.get_string(BOX_MODE_KEY).as_deref() == Some("on");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
@@ -1986,6 +2030,9 @@ impl eframe::App for EditorApp {
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
         storage.set_string(SKETCH_PAPER_KEY, self.viewport.sketch_paper.key());
+        storage.set_string(BOX_FILTER_KEY, self.viewport.box_filter.to_text());
+        let box_mode = if self.viewport.box_mode { "on" } else { "off" };
+        storage.set_string(BOX_MODE_KEY, box_mode.to_owned());
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
@@ -2882,6 +2929,10 @@ impl EditorApp {
             self.road_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.utility_line.take() {
+            self.utility_line_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2899,6 +2950,18 @@ impl EditorApp {
         }
         if let Some(moved) = output.plugin_handle.take() {
             self.drag_plugin_handle(moved);
+            ctx.request_repaint();
+        }
+        if let Some(edit) = output.light_edit.take() {
+            self.drag_light_handle(edit);
+            ctx.request_repaint();
+        }
+        if let Some(drop) = output.light_drop.take() {
+            self.place_light(drop);
+            ctx.request_repaint();
+        }
+        if let Some(aim) = output.light_aim.take() {
+            self.aim_light(aim);
             ctx.request_repaint();
         }
         if let Some(action) = output.wind.take() {
@@ -2932,6 +2995,7 @@ impl EditorApp {
         }
         if let Some(edit) = output.drag {
             self.dragged_parts = edit.parts.iter().map(|(id, _)| *id).collect();
+            self.last_drag = Some(edit.clone());
             if self.sequence_previewing() {
                 // Tried on the Sequencer's preview: temporary, or keyed
                 // with Record on.
@@ -2960,6 +3024,14 @@ impl EditorApp {
             self.copy_array_label(ctx, rect);
         }
 
+        // A move let go with Ctrl held leaves the original and puts a copy
+        // there, in the move's undo step's place (before it's sealed).
+        if output.drag_copy {
+            self.copy_dragged();
+        }
+        if output.drag_released || output.drag_cancelled {
+            self.last_drag = None;
+        }
         // A drag or a typed value is one undo step: it ends when the mouse
         // is let go and no text box is being typed in.
         let busy = ctx.egui_is_using_pointer() || ctx.egui_wants_keyboard_input();
@@ -3124,6 +3196,8 @@ mod constraint_tests;
 #[cfg(test)]
 mod copy_array_tests;
 #[cfg(test)]
+mod copy_drag_tests;
+#[cfg(test)]
 mod data_table_tests;
 #[cfg(test)]
 mod dev_console_tests;
@@ -3131,6 +3205,8 @@ mod dev_console_tests;
 mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
+#[cfg(test)]
+mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
 #[cfg(test)]
@@ -3182,10 +3258,6 @@ mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
-mod phases_tests;
-#[cfg(test)]
-mod photo_match_tests;
-#[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
 mod mover_tests;
@@ -3212,11 +3284,17 @@ mod palette_tests;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
+mod phases_tests;
+#[cfg(test)]
+mod photo_match_tests;
+#[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
 mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
+#[cfg(test)]
+mod roof_trim_rows_tests;
 #[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
@@ -3244,6 +3322,10 @@ mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
 #[cfg(test)]
+mod road_ground_tests;
+#[cfg(test)]
+mod road_structures_project_tests;
+#[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
 mod round_trip_tests;
@@ -3254,6 +3336,8 @@ mod search_tests;
 #[cfg(test)]
 mod sketch_make_tests;
 #[cfg(test)]
+mod tool_panel_tests;
+#[cfg(test)]
 mod sketch_tests;
 #[cfg(test)]
 mod spline_content_tests;
@@ -3261,6 +3345,8 @@ mod spline_content_tests;
 mod spline_tests;
 #[cfg(test)]
 mod street_kit_tests;
+#[cfg(test)]
+mod utility_line_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

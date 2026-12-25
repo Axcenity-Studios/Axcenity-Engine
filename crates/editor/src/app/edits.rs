@@ -4,6 +4,8 @@
 //! one history step. Play-mode property edits go to the session world instead
 //! and are not recorded. These are methods of [`super::EditorApp`].
 
+use axcenity_locale::tr;
+
 use super::*;
 use crate::prefab_menu::PrefabAction;
 
@@ -38,17 +40,37 @@ impl EditorApp {
             }
         }
     }
+    /// Whether a tool other than the Scene tools is picked up (Measure,
+    /// the Constraint tool, a brush, a Floor Plan or Sketch drawing tool),
+    /// so Escape puts that down before it clears the selection.
+    pub(super) fn tool_armed(&self) -> bool {
+        self.measure_tool.is_some()
+            || self.constraint_tool.is_some()
+            || self.pull_tool.is_some()
+            || self.face_tool.is_some()
+            || self.guide_tool.is_some()
+            || self.road_tool.is_some()
+            || self.terrain.tool.is_some()
+            || self.scatter.painting
+            || self.surface_brush.painting
+            || self.viewport.tool_armed()
+    }
     /// What a selection box in the viewport reached: it replaces the
-    /// selection, or with Shift held is added to it.
+    /// selection, is added to it (Shift), or is taken out of it (Ctrl on a
+    /// plain drag).
     pub(super) fn select_boxed(&mut self, boxed: crate::viewport::BoxSelected) {
-        let mut ids = if boxed.add {
-            self.selection.clone()
-        } else {
-            Vec::new()
+        use crate::viewport::BoxMode;
+        let mut ids = match boxed.mode {
+            BoxMode::Replace => Vec::new(),
+            BoxMode::Add | BoxMode::Remove => self.selection.clone(),
         };
-        for id in boxed.ids {
-            if !ids.contains(&id) {
-                ids.push(id);
+        if boxed.mode == BoxMode::Remove {
+            ids.retain(|id| !boxed.ids.contains(id));
+        } else {
+            for id in boxed.ids {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
             }
         }
         self.select_many(ids);
@@ -724,22 +746,6 @@ impl EditorApp {
                 self.pending_emits
                     .extend(emitters.into_iter().map(|id| (id, 20)));
             }
-            ToolAction::SetLight {
-                class,
-                property,
-                value,
-            } => {
-                let lights = build_tools::lights_in(&self.world, &parts, class);
-                let edits = lights
-                    .into_iter()
-                    .map(|id| (id, vec![Edit::Property(property, value.clone())]))
-                    .collect();
-                self.change_many(
-                    Field::Property(property),
-                    format!("Change {property} of {class}s"),
-                    edits,
-                );
-            }
             ToolAction::ToggleEditPivot => {
                 self.edit_pivot = !self.edit_pivot;
             }
@@ -1003,46 +1009,101 @@ impl EditorApp {
         self.set_on_parts(&parts, "Color", color);
         self.history.seal();
     }
-    /// The selected building tool's options panel, at the top left of the
-    /// viewport, below the viewport bar when it's shown.
+    /// The selected building tool's menu, over the Scene view at its top
+    /// left (below the viewport bar when it's shown), or in its Tool
+    /// Options tab when docked (`app/tool_panel.rs`).
     pub(super) fn tool_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
-        if (self.tool == Tool::Select && !self.edit_pivot) || self.playing() {
+        if !self.tool_options_in_use() {
             return;
         }
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::ToolOptions,
+            width: 260.0,
+            start: super::tool_panel::Start::TopLeft,
+        };
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
-        if self.tool == Tool::Material && !self.edit_pivot {
-            // The dropper's panel draws the app's picker (`material_dropper.rs`).
-            let actions = egui::Area::new(egui::Id::new(super::material_dropper::TOOL_PANEL))
-                .fixed_pos(below_bar.min + egui::vec2(10.0, 10.0))
-                .constrain_to(below_bar)
-                .order(egui::Order::Background)
-                .show(ctx, |ui| {
-                    egui::Frame::popup(ui.style())
-                        .corner_radius(0)
-                        .inner_margin(egui::Margin::same(10))
-                        .show(ui, |ui| {
-                            ui.set_max_width(260.0);
-                            // In a short Scene View the whole panel scrolls,
-                            // so nothing at its bottom is cut off.
-                            egui::ScrollArea::vertical()
-                                .id_salt("material tool panel")
-                                .max_height((below_bar.height() - 40.0).max(120.0))
-                                .show(ui, |ui| self.material_tool_panel(ui))
-                                .inner
-                        })
-                        .inner
-                })
-                .inner;
-            for action in actions {
-                self.apply_tool_action(action);
-                ctx.request_repaint();
-            }
+        let actions = self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |app, ui| app.tool_options_heading(ui),
+            |app, ui| {
+                // In a short Scene View the whole menu scrolls, so nothing
+                // at its bottom is cut off.
+                egui::ScrollArea::vertical()
+                    .id_salt("tool options")
+                    .max_height((below_bar.height() - 60.0).max(120.0))
+                    .show(ui, |ui| app.tool_options_contents(ui))
+                    .inner
+            },
+        );
+        for action in actions.unwrap_or_default() {
+            self.apply_tool_action(action);
+            ctx.request_repaint();
+        }
+    }
+
+    /// A building tool with a menu is picked: not Select, and not
+    /// Lighting, which has no menu (its lights are set by their handles
+    /// and the light bar, `app/lights.rs`).
+    fn tool_options_in_use(&self) -> bool {
+        let no_menu = matches!(self.tool, Tool::Select | Tool::Lighting);
+        (!no_menu || self.edit_pivot) && !self.playing()
+    }
+
+    /// The Tool Options tab: the building tool's menu, docked.
+    pub(super) fn tool_options_pane(&mut self, ui: &mut egui::Ui) {
+        if !self.tool_options_in_use() {
+            Self::tool_menu_waiting(
+                ui,
+                tr(
+                    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.",
+                ),
+            );
             return;
         }
+        self.tool_options_heading(ui);
+        ui.separator();
+        let actions = egui::ScrollArea::vertical()
+            .id_salt("tool options tab")
+            .show(ui, |ui| self.tool_options_contents(ui))
+            .inner;
+        for action in actions {
+            self.apply_tool_action(action);
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// What the building tool's settings act on.
+    fn tool_options_scene(&self) -> (Vec<InstanceId>, Option<InstanceId>) {
         let parts = self.tool_parts();
         let pivot_target =
             crate::viewport::pivot_target(&self.world, &self.selection, self.selected)
                 .map(|(id, _, _, _)| id);
+        (parts, pivot_target)
+    }
+
+    fn tool_options_heading(&mut self, ui: &mut egui::Ui) {
+        if self.tool == Tool::Material && !self.edit_pivot {
+            Self::material_tool_heading(ui);
+            return;
+        }
+        let (parts, pivot_target) = self.tool_options_scene();
+        let scene = PanelScene {
+            world: &self.world,
+            parts: &parts,
+            pivot_target,
+            edit_pivot: self.edit_pivot,
+        };
+        build_tools::panel_heading(ui, self.tool, &scene);
+    }
+
+    fn tool_options_contents(&mut self, ui: &mut egui::Ui) -> Vec<build_tools::ToolAction> {
+        if self.tool == Tool::Material && !self.edit_pivot {
+            // The dropper's menu draws the app's picker (`material_dropper.rs`).
+            return self.material_tool_panel(ui);
+        }
+        let (parts, pivot_target) = self.tool_options_scene();
         let scene = PanelScene {
             world: &self.world,
             parts: &parts,
@@ -1051,26 +1112,9 @@ impl EditorApp {
         };
         let (tool, settings, modes, snap) =
             (self.tool, &mut self.build, &mut self.modes, &mut self.snap);
-        let actions = egui::Area::new(egui::Id::new("building tool panel"))
-            .fixed_pos(below_bar.min + egui::vec2(10.0, 10.0))
-            .constrain_to(below_bar)
-            .order(egui::Order::Background)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_max_width(260.0);
-                        build_tools::panel(ui, tool, &scene, settings, modes, snap)
-                    })
-                    .inner
-            })
-            .inner;
-        for action in actions {
-            self.apply_tool_action(action);
-            ctx.request_repaint();
-        }
+        build_tools::panel(ui, tool, &scene, settings, modes, snap)
     }
+
     /// A UI handle dragged in the viewport or the UI Designer: its new
     /// `Position` and `Size`, and any CSS lengths it rewrote, as one undo
     /// step for the whole drag.
@@ -1805,7 +1849,7 @@ impl EditorApp {
 
     /// Writes restored file text from undo/redo (property clips, stylesheets,
     /// and clip, controller and prefab files).
-    fn apply_history_texts(&mut self, texts: Vec<crate::history::TextChange>) {
+    pub(super) fn apply_history_texts(&mut self, texts: Vec<crate::history::TextChange>) {
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };

@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Riser color": "Farbe der Setzstufen",
+    "Riser material file": "Materialdatei der Setzstufen",
+    "Side color": "Farbe der Wangen",
+    "Side material file": "Materialdatei der Wangen",
+    "Underneath": "Darunter"
+  },
+  "es": {
+    "Riser color": "Color de las contrahuellas",
+    "Riser material file": "Archivo de material de las contrahuellas",
+    "Side color": "Color de los laterales",
+    "Side material file": "Archivo de material de los laterales",
+    "Underneath": "Debajo"
+  },
+  "fr": {
+    "Riser color": "Couleur des contremarches",
+    "Riser material file": "Fichier de matériau des contremarches",
+    "Side color": "Couleur des limons",
+    "Side material file": "Fichier de matériau des limons",
+    "Underneath": "Dessous"
+  },
+  "it": {
+    "Riser color": "Colore delle alzate",
+    "Riser material file": "File materiale delle alzate",
+    "Side color": "Colore dei fianchi",
+    "Side material file": "File materiale dei fianchi",
+    "Underneath": "Sotto"
+  },
+  "ja": {
+    "Riser color": "蹴込み板の色",
+    "Riser material file": "蹴込み板のマテリアルファイル",
+    "Side color": "側桁の色",
+    "Side material file": "側桁のマテリアルファイル",
+    "Underneath": "下側"
+  },
+  "ko": {
+    "Riser color": "챌판 색상",
+    "Riser material file": "챌판 머티리얼 파일",
+    "Side color": "옆판 색상",
+    "Side material file": "옆판 머티리얼 파일",
+    "Underneath": "아래쪽"
+  },
+  "pl": {
+    "Riser color": "Kolor podstopnic",
+    "Riser material file": "Plik materiału podstopnic",
+    "Side color": "Kolor policzków",
+    "Side material file": "Plik materiału policzków",
+    "Underneath": "Pod spodem"
+  },
+  "pt-BR": {
+    "Riser color": "Cor dos espelhos",
+    "Riser material file": "Arquivo de material dos espelhos",
+    "Side color": "Cor das laterais",
+    "Side material file": "Arquivo de material das laterais",
+    "Underneath": "Embaixo"
+  },
+  "ru": {
+    "Riser color": "Цвет подступенков",
+    "Riser material file": "Файл материала подступенков",
+    "Side color": "Цвет косоуров",
+    "Side material file": "Файл материала косоуров",
+    "Underneath": "Снизу"
+  },
+  "tr": {
+    "Riser color": "Rıht rengi",
+    "Riser material file": "Rıht malzeme dosyası",
+    "Side color": "Yan kiriş rengi",
+    "Side material file": "Yan kiriş malzeme dosyası",
+    "Underneath": "Altı"
+  },
+  "zh-Hans": {
+    "Riser color": "踢面颜色",
+    "Riser material file": "踢面材质文件",
+    "Side color": "侧板颜色",
+    "Side material file": "侧板材质文件",
+    "Underneath": "下方"
+  }
+}

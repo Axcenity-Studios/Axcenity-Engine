@@ -123,7 +123,7 @@ impl TerrainStudio {
                         egui::DragValue::new(&mut height).speed(0.25).suffix(" Y"),
                     )
                     .on_hover_text(tr(
-                        "The world height to level to. Ctrl+click the ground to pick it.",
+                        "The world height to level to. Alt+click the ground to pick it.",
                     ));
                 });
                 ui.end_row();
@@ -167,7 +167,7 @@ impl TerrainStudio {
                         .on_hover_text(tr("How far above where the stroke starts the water's surface rests."));
                     } else {
                         ui.add(egui::DragValue::new(&mut level).speed(0.25).suffix(" Y"))
-                            .on_hover_text(tr("The world height of the water's surface. Ctrl+click the ground to pick it."));
+                            .on_hover_text(tr("The world height of the water's surface. Alt+click the ground to pick it."));
                     }
                 });
                 ui.end_row();
