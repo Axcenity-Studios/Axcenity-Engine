@@ -8911,6 +8911,8 @@ declare extern type TerrainPath extends Instance with
 	BufferStops: boolean
 	--- With `Surface` set to `Track`: a station on it, its platforms on the `Right`, `Left` or `Both` sides of its tracks (seen from the line's start), or `None` (the default). A platform's edge is 1.65 m from its track's middle and 0.76 m over the rails' tops, it is 4 m deep with a light coping, dark paving and a yellow line 1 m back from the edge, ramps down at 1 in 8 at its ends, a fence along its back, lamps and benches, and a canopy over its middle when it is 40 m or longer. It collides.
 	Platforms: any
+	--- With `Platforms` set: the roof over the middle 40% of each platform 40 m or longer. `Modern` (the default): steel columns and arms under a profiled steel roof with a fascia, a gutter and light battens. `Traditional`: cast-iron columns and brackets under a slate roof with a valance of pointed boards and hanging lanterns. `None`: no canopy, and a glazed waiting shelter on each platform instead.
+	PlatformCanopy: any
 	--- With `Platforms` set: how long the platforms are in units, ramps and all, never longer than the line. 100 m (285.7 units) by default, at least 20 m.
 	PlatformLength: number
 	--- With `Platforms` set: where along the line the middle of the station is, 0 at its first point to 1 at its last; 0.5 by default. The platforms stay on the line.

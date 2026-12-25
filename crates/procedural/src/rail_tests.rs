@@ -680,18 +680,77 @@ fn a_station_lays_platforms_at_their_real_height_beside_its_track() {
             * 0.35;
         assert!((edge - 1.65).abs() < 0.01, "edge {edge} m out");
     }
-    // A canopy over its middle, and its name on two boards a side.
-    assert!(pieces.iter().any(|(n, _)| n == "PlatformCanopyRoof"));
-    let boards = all_corners(&world, &assets, &pieces, "StationNameBoards");
-    assert_eq!(boards.len(), 4 * 4, "four boards of four corners");
+    // A modern canopy over its middle, its name on boards, and what makes
+    // it a station.
+    for name in [
+        "CanopyRoof",
+        "CanopyFascia",
+        "CanopyLights",
+        "StationNameBoards",
+        "StationClockFaces",
+        "StationHelpPoints",
+        "TicketMachines",
+        "WayOutSignsAhead",
+        "PlatformTactile",
+        "PlatformFence",
+        "PlatformWallGrime",
+    ] {
+        assert!(
+            pieces.iter().any(|(n, _)| n == name),
+            "no {name}: {pieces:?}"
+        );
+    }
+    // The coping overhangs its brick wall.
+    let walls = all_corners(&world, &assets, &pieces, "PlatformWalls");
+    let wall_front = walls
+        .iter()
+        .filter(|c| c[2] > 0.0)
+        .fold(f32::MAX, |a, c| a.min(c[2]))
+        * 0.35;
+    let coping_front = all_corners(&world, &assets, &pieces, "PlatformEdgeLine")
+        .iter()
+        .filter(|c| c[2] > 0.0)
+        .fold(f32::MAX, |a, c| a.min(c[2]))
+        * 0.35;
+    assert!(
+        (wall_front - coping_front - 0.06).abs() < 0.01,
+        "{wall_front} {coping_front}"
+    );
+
+    // A traditional canopy hangs a valance; with none, a waiting shelter
+    // stands on each platform.
+    set(
+        &mut world,
+        path,
+        "PlatformCanopy",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathPlatformCanopy".into(),
+            item: "Traditional".into(),
+        }),
+    );
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    assert!(pieces.iter().any(|(n, _)| n == "CanopyValance"));
+    assert!(pieces.iter().all(|(n, _)| n != "ShelterGlass"));
+    set(
+        &mut world,
+        path,
+        "PlatformCanopy",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathPlatformCanopy".into(),
+            item: "None".into(),
+        }),
+    );
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    assert!(pieces.iter().all(|(n, _)| !n.starts_with("Canopy")));
+    assert!(pieces.iter().any(|(n, _)| n == "ShelterGlass"));
 
     // No station: no platforms.
     set(&mut world, path, "Platforms", platforms("None"));
     let pieces = built(&mut generators, &mut world, &assets, path);
     assert!(
-        pieces
-            .iter()
-            .all(|(n, _)| !n.starts_with("Platform") && n != "StationNameBoards"),
+        pieces.iter().all(|(n, _)| !n.starts_with("Platform")
+            && !n.starts_with("Station")
+            && !n.starts_with("Shelter")),
         "{pieces:?}"
     );
 }

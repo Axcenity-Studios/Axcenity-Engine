@@ -29,7 +29,7 @@ pub mod cant;
 pub mod platforms;
 
 pub use cant::{LINE_SPEED, tightest_bend, tightest_radius};
-pub use platforms::{PLATFORM_LENGTH, Platforms, SHORTEST_PLATFORM};
+pub use platforms::{Canopy, PLATFORM_LENGTH, Platforms, SHORTEST_PLATFORM};
 
 /// A length in metres, in units.
 const fn u(metres: f64) -> f64 {
@@ -651,25 +651,11 @@ fn noise(track: usize, k: usize, salt: u64) -> f64 {
 /// tie plates and spikes are; the band wheels run on is polished bright
 /// steel, rusting over as `rust` (0 to 1) grows.
 pub(crate) fn dress(name: &str, path: &PathSettings, look: &mut axcenity_assets::ModelMaterial) {
+    if platforms::dress(name, path, look) {
+        return;
+    }
     let rust = path.rail_rust;
     match name {
-        // Painted steel and sheet roofing: a little sheen, not mirror.
-        "PlatformSteel" => {
-            look.metalness = 0.3;
-            look.roughness = 0.6;
-        }
-        "PlatformCanopyRoof" => {
-            look.metalness = 0.4;
-            look.roughness = 0.55;
-        }
-        // The station's name, printed on its boards.
-        "StationNameBoards" => {
-            let face = name_face(path.station_name.trim());
-            look.base_color = [1.0; 4];
-            look.base_color_texture = Some(face.image.clone());
-            look.metalness = 0.0;
-            look.roughness = 0.5;
-        }
         "Rails" | "TiePlates" => {
             look.metalness = 0.15;
             look.roughness = 0.85;
@@ -995,10 +981,4 @@ pub(crate) fn lay(
     }
     platforms::lay(path, open, length, &cant, pieces);
     Ok(())
-}
-
-/// A station name board's face: white words on dark blue, a white
-/// border, as long as the name needs.
-fn name_face(name: &str) -> std::sync::Arc<crate::signs::faces::Face> {
-    crate::signs::faces::station_name(name)
 }

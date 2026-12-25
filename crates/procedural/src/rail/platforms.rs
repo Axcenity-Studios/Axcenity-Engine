@@ -4,27 +4,33 @@
 //! the line as the track is, so it follows a gentle curve and rises with
 //! the near rail where the track is canted.
 //!
-//! Real sizes, in metres: the platform's edge 1.65 m from its track's
-//! middle and 0.76 m over the rails' tops (a common European height for
-//! longer trains), 4 m deep from its edge to its back. Along the edge a
-//! 0.45 m light concrete coping, its edge painted white, then dark paving with a painted yellow
-//! line 1 m back (as on the station photos it was checked against); its
-//! front wall set back 60 mm under the coping. At each end a
-//! ramp down to the ground at 1 in 8. A fence along its back, lamps every
-//! 15 m and benches every 20 m between them. Over the middle 40% (when
-//! the platform is 40 m or longer) a canopy on columns every 6 m, its
-//! roof falling to the back, a painted fascia along its front. With a
-//! `StationName`, a name board 2 m up at a quarter and three quarters of
-//! the way along, facing the track. The platform collides as one solid
-//! block for each step along it; its fittings don't.
+//! Real sizes, in metres, checked against station photos: the edge 1.65
+//! m from its track's middle and 0.76 m over the rails' tops (a common
+//! European height for longer trains), 4 m deep from its edge to its back.
+//! Its front a brick wall, grimy near the ballast, under a 150 mm thick
+//! coping that overhangs it by 60 mm, laid in 0.9 m slabs with their
+//! joints, its edge painted white; behind it a 0.4 m strip of buff blister
+//! paving, then dark asphalt with a painted yellow line 1 m back. At each
+//! end a ramp down to the ground at 1 in 8. Along its back a bow-top fence
+//! of hooped bars. Over the middle 40% of a platform 40 m or longer, the
+//! canopy `PlatformCanopy` names ([`canopies`]); what stands on it, from
+//! lamps and benches to a waiting shelter, a clock and its name boards, is
+//! [`furniture`]'s. The platform collides as one solid block for each
+//! step along it; most of its fittings don't.
+
+mod canopies;
+mod furniture;
+mod looks;
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::{Cant, Piece, brick, frame_at, put, u};
+use super::{Cant, Piece, frame_at, put, u};
 use crate::paths::PathSettings;
-use crate::street_kit::shapes;
+use crate::street_kit::shapes::{self, Place};
+
+pub use canopies::Canopy;
 
 /// Which sides of the tracks a station's platforms stand on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -80,37 +86,47 @@ pub const EDGE: f64 = 1.65;
 pub const HEIGHT: f64 = 0.76;
 /// Metres from its edge to its back.
 pub const DEPTH: f64 = 4.0;
+/// The coping along its edge: how far back it reaches, how thick it is,
+/// how long each slab is and the joint between them.
 const COPING: f64 = 0.45;
+const COPING_THICK: f64 = 0.15;
+const COPING_SLAB: f64 = 0.9;
+const JOINT: f64 = 0.012;
 /// The white line painted along its very edge.
 const EDGE_LINE: f64 = 0.08;
-/// The yellow line along it: how far back from its edge, how wide.
+/// The blister paving behind the coping, in 0.4 m tiles.
+const TACTILE: f64 = 0.4;
+/// The yellow line on the paving: how far back from its edge, how wide.
 const WARNING_AT: f64 = 1.0;
 const WARNING: f64 = 0.1;
-/// How thick its coping, warning strip and paving are.
+/// How thick the paving is.
 const SLAB: f64 = 0.08;
 /// How far its front wall stands back under the coping.
 const SET_BACK: f64 = 0.06;
+/// How far under the line its wall goes into the ground.
+const BURY: f64 = 0.8 * 0.35;
 /// A ramp at each end falls 1 in this.
 const RAMP: f64 = 8.0;
 /// Metres between steps along it.
 const STEP: f64 = 1.0;
-const LAMP_SPACING: f64 = 15.0;
-const BENCH_SPACING: f64 = 20.0;
-const COLUMN_SPACING: f64 = 6.0;
-/// The canopy's front and back over the platform's top, metres.
-const CANOPY_FRONT: f64 = 3.5;
-const CANOPY_BACK: f64 = 3.15;
+/// The bow-top fence along its back: its height, the hoops' width and
+/// pitch, and the posts between its panels.
+const FENCE_HEIGHT: f64 = 1.2;
+const HOOP: f64 = 0.16;
+const HOOP_PITCH: f64 = 0.19;
+const FENCE_POSTS: f64 = 2.5;
 
-const WALL: Color3 = Color3::new(0.55, 0.54, 0.51);
-const COPE: Color3 = Color3::new(0.8, 0.79, 0.76);
+const BRICK: Color3 = Color3::new(0.47, 0.31, 0.24);
+/// The brick's foot, darkened by brake dust and splashed ballast: the
+/// lowest band darkest.
+const STAIN: Color3 = Color3::new(0.36, 0.26, 0.21);
+const GRIME: Color3 = Color3::new(0.22, 0.18, 0.15);
+const COPE: Color3 = Color3::new(0.74, 0.72, 0.68);
+const BUFF: Color3 = Color3::new(0.72, 0.63, 0.47);
 const WARNING_YELLOW: Color3 = Color3::new(0.86, 0.68, 0.1);
 const EDGE_WHITE: Color3 = Color3::new(0.92, 0.92, 0.9);
 const PAVING: Color3 = Color3::new(0.33, 0.33, 0.32);
-const STEEL: Color3 = Color3::new(0.2, 0.22, 0.23);
-const ROOF: Color3 = Color3::new(0.42, 0.43, 0.44);
-const FASCIA: Color3 = Color3::new(0.86, 0.85, 0.8);
-const SEAT_WOOD: Color3 = Color3::new(0.36, 0.24, 0.15);
-const LAMP_GLASS: Color3 = Color3::new(0.93, 0.92, 0.86);
+const FENCE_WHITE: Color3 = Color3::new(0.86, 0.87, 0.86);
 
 /// Where along `length` units of line the platforms of `path` run: from
 /// and to (units), or `None` with no station.
@@ -121,6 +137,77 @@ pub fn stretch(path: &PathSettings, length: f64) -> Option<(f64, f64)> {
     let long = f64::from(path.platform_length).min(length);
     let middle = (f64::from(path.platform_at) * length).clamp(long / 2.0, length - long / 2.0);
     Some((middle - long / 2.0, middle + long / 2.0))
+}
+
+/// One platform: the line it's laid along, where along it, which side and
+/// how high, so what's built on it can find its way about.
+struct Side<'a> {
+    line: &'a [DVec3],
+    cant: &'a Cant,
+    /// From and to along the line (units), and how long each ramp is.
+    from: f64,
+    to: f64,
+    ramp: f64,
+    /// 1 on the right, -1 on the left.
+    side: f64,
+    /// Units right of the line of its track's middle and its edge.
+    middle: f64,
+    edge: f64,
+    /// Units its top stands over the line.
+    full: f64,
+    /// The first platform of the station (where its ticket machine is).
+    first: bool,
+}
+
+impl Side<'_> {
+    /// Units right of the line, `metres` back from its edge.
+    fn x(&self, metres: f64) -> f64 {
+        self.edge + self.side * u(metres)
+    }
+
+    /// Its top over the line, `along` it: full height but for the ramps
+    /// at its ends, risen with the near rail.
+    fn top(&self, along: f64) -> f64 {
+        let ends = (along - self.from).min(self.to - along).max(0.0);
+        self.full * (ends / self.ramp).min(1.0) + self.cant.lift(along, self.middle, self.edge)
+    }
+
+    /// Where its level top runs, between its ramps.
+    fn flat(&self) -> (f64, f64) {
+        (self.from + self.ramp, self.to - self.ramp)
+    }
+
+    /// The line's point, its way along and its right, `along` it.
+    fn frame(&self, along: f64) -> Option<(DVec3, DVec3, DVec3)> {
+        let (p, way, right, _) = frame_at(self.line, &self.cant.alongs, along)?;
+        Some((p, way, right))
+    }
+
+    /// A point `x` metres back from its edge and `h` metres over its top,
+    /// `along` the line.
+    fn point(&self, along: f64, x: f64, h: f64) -> Option<DVec3> {
+        let (p, _, right) = self.frame(along)?;
+        Some(p + right * self.x(x) + DVec3::Y * (self.top(along) + u(h)))
+    }
+
+    /// Facing the track from `x` metres back from its edge, `along` the
+    /// line: a street kit piece's space there (its street, -Z, the track).
+    fn place(&self, along: f64, x: f64) -> Option<Place> {
+        let (_, way, _) = self.frame(along)?;
+        Some(Place::upright(self.point(along, x, 0.0)?, way * self.side))
+    }
+
+    /// The way along the line and the way out from the track, level,
+    /// `along` it.
+    fn axes(&self, along: f64) -> Option<(DVec3, DVec3)> {
+        let (_, way, right) = self.frame(along)?;
+        Some((way, right * self.side))
+    }
+
+    /// Steps from `a` to `b` along the line, about a metre apart.
+    fn rows(&self, a: f64, b: f64) -> Vec<Row> {
+        rows(self.line, &self.cant.alongs, a, b)
+    }
 }
 
 /// The platforms of `path` along `line` (open, `length` units, its cant
@@ -136,74 +223,230 @@ pub(super) fn lay(
         return;
     };
     let middles = super::track_middles(path);
-    let rail_top = super::rail_top(path);
-    let full = rail_top + u(HEIGHT);
-    let ramp = full * RAMP;
-    let mut parts = Parts::default();
-    for &side in path.platforms.sides() {
+    let full = super::rail_top(path) + u(HEIGHT);
+    for (k, &side) in path.platforms.sides().iter().enumerate() {
         // Beside the outermost track on that side.
         let middle = middles
             .iter()
             .copied()
             .fold(f64::MIN, |m, x| m.max(x * side))
             * side;
-        let edge = middle + side * u(EDGE);
-        let at = |x: f64| edge + side * u(x);
-        // How high its top is over the line, `along` it: full height but
-        // for the ramps at its ends, risen with the near rail.
-        let top = |along: f64| {
-            let ends = (along - from).min(to - along).max(0.0);
-            full * (ends / ramp).min(1.0) + cant.lift(along, middle, edge)
-        };
-        let rows = rows(line, &cant.alongs, from, to);
-        // The block under it, set back under the coping, and what
-        // collides: the whole of it, step by step.
-        strip(
-            &mut parts.walls,
-            &rows,
-            (at(SET_BACK), at(DEPTH)),
-            |s| top(s) - u(SLAB),
-            -u(0.8),
-        );
-        for pair in rows.windows(2) {
-            let mut hull = Vec::new();
-            for r in pair {
-                for x in [at(0.0), at(DEPTH)] {
-                    for y in [-u(0.8), top(r.along)] {
-                        let p = r.at + r.right * x + DVec3::Y * y;
-                        hull.push([p.x as f32, p.y as f32, p.z as f32]);
-                    }
-                }
-            }
-            parts.walls.pieces.push(hull);
-        }
-        let slab = |body: &mut Body, a: f64, b: f64, rise: f64| {
-            strip(
-                body,
-                &rows,
-                (at(a), at(b)),
-                |s| top(s) + u(rise),
-                |s| top(s) - u(SLAB),
-            )
-        };
-        slab(&mut parts.edge_line, 0.0, EDGE_LINE, 0.0);
-        slab(&mut parts.coping, EDGE_LINE, COPING, 0.0);
-        slab(&mut parts.paving, COPING, WARNING_AT, 0.0);
-        slab(&mut parts.warning, WARNING_AT, WARNING_AT + WARNING, 0.0);
-        slab(&mut parts.paving, WARNING_AT + WARNING, DEPTH, 0.0);
-        fittings(
-            &mut parts,
+        let platform = Side {
             line,
             cant,
-            (from, to),
+            from,
+            to,
+            ramp: full * RAMP,
             side,
-            &at,
-            &top,
-            ramp,
-            path,
-        )
+            middle,
+            edge: middle + side * u(EDGE),
+            full,
+            first: k == 0,
+        };
+        deck(&platform, pieces);
+        fence(&platform, pieces);
+        let canopy = canopies::lay(&platform, path.platform_canopy, pieces);
+        furniture::lay(&platform, path, canopy, pieces);
     }
-    parts.put(pieces);
+    for name in ["PlatformWalls", "CanopyColumns", "CanopySteel"] {
+        if let Some(piece) = pieces.iter_mut().find(|p| p.name == name) {
+            piece.collides = true;
+        }
+    }
+}
+
+/// The platform itself: its wall, coping, blister paving and paving, and
+/// the solid block that collides.
+fn deck(p: &Side, pieces: &mut Vec<Piece>) {
+    let rows = p.rows(p.from, p.to);
+    let top = |s: f64| p.top(s);
+    // The brick wall and the block behind it, under the coping.
+    let mut walls = Body::default();
+    strip(
+        &mut walls,
+        &rows,
+        (p.x(SET_BACK), p.x(DEPTH)),
+        |s| top(s) - u(COPING_THICK.min(SLAB)),
+        -BURY,
+        u(2.0),
+    );
+    for pair in rows.windows(2) {
+        let mut hull = Vec::new();
+        for r in pair {
+            for x in [p.x(0.0), p.x(DEPTH)] {
+                for y in [-BURY, top(r.along)] {
+                    let q = r.at + r.right * x + DVec3::Y * y;
+                    hull.push([q.x as f32, q.y as f32, q.z as f32]);
+                }
+            }
+        }
+        walls.pieces.push(hull);
+    }
+    put(pieces, "PlatformWalls", walls, (Material::Brick, BRICK));
+    // Its foot's grime, a skin over the brick's face: darkest at the
+    // ballast, fading up to half a metre.
+    let face = p.x(SET_BACK) - p.side * u(0.003);
+    let wall_top = |s: f64| top(s) - u(COPING_THICK);
+    for (name, low, high, color) in [
+        ("PlatformWallGrime", -0.1, 0.32, GRIME),
+        ("PlatformWallStain", 0.32, 0.55, STAIN),
+    ] {
+        let mut body = Body::default();
+        let rail = p.full - u(HEIGHT);
+        skin(
+            &mut body,
+            &rows,
+            face,
+            -p.side,
+            |s| (rail + u(high)).min(wall_top(s)),
+            |s| (rail + u(low)).min(wall_top(s)),
+            u(2.0),
+        );
+        put(pieces, name, body, (Material::Brick, color));
+    }
+    // The coping in slabs, its edge painted white, the joints between.
+    let (mut coping, mut edge_line) = (Body::default(), Body::default());
+    each_slab(p.from, p.to, u(COPING_SLAB), |a, b| {
+        let rows = p.rows(a, b);
+        let under = |s: f64| top(s) - u(COPING_THICK);
+        strip(
+            &mut edge_line,
+            &rows,
+            (p.x(0.0), p.x(EDGE_LINE)),
+            top,
+            under,
+            u(2.0),
+        );
+        strip(
+            &mut coping,
+            &rows,
+            (p.x(EDGE_LINE), p.x(COPING)),
+            top,
+            under,
+            u(2.0),
+        );
+    });
+    put(
+        pieces,
+        "PlatformEdgeLine",
+        edge_line,
+        (Material::SmoothPlastic, EDGE_WHITE),
+    );
+    put(pieces, "PlatformCoping", coping, (Material::Concrete, COPE));
+    // Blister paving, one tile each, its domes in the tile's own picture.
+    let mut tactile = Body::default();
+    each_slab(p.from, p.to, u(TACTILE), |a, b| {
+        let rows = p.rows(a, b);
+        strip(
+            &mut tactile,
+            &rows,
+            (p.x(COPING + JOINT), p.x(COPING + TACTILE)),
+            top,
+            |s| top(s) - u(SLAB),
+            u(TACTILE),
+        );
+    });
+    put(
+        pieces,
+        "PlatformTactile",
+        tactile,
+        (Material::Concrete, BUFF),
+    );
+    // Asphalt to its back, the yellow line on it.
+    let (mut paving, mut line) = (Body::default(), Body::default());
+    let slab = |body: &mut Body, a: f64, b: f64| {
+        strip(
+            body,
+            &rows,
+            (p.x(a), p.x(b)),
+            top,
+            |s| top(s) - u(SLAB),
+            u(2.0),
+        )
+    };
+    slab(&mut paving, COPING + TACTILE, WARNING_AT);
+    slab(&mut line, WARNING_AT, WARNING_AT + WARNING);
+    slab(&mut paving, WARNING_AT + WARNING, DEPTH);
+    put(
+        pieces,
+        "PlatformPaving",
+        paving,
+        (Material::Granite, PAVING),
+    );
+    put(
+        pieces,
+        "PlatformWarningStrip",
+        line,
+        (Material::SmoothPlastic, WARNING_YELLOW),
+    );
+}
+
+/// Calls `slab` with the from and to of each slab `long` units from `from`
+/// to `to`, a joint short of the next.
+fn each_slab(from: f64, to: f64, long: f64, mut slab: impl FnMut(f64, f64)) {
+    let count = ((to - from) / long).ceil().max(1.0) as usize;
+    let long = (to - from) / count as f64;
+    for k in 0..count {
+        let a = from + long * k as f64;
+        slab(a, (a + long - u(JOINT)).max(a + long * 0.5));
+    }
+}
+
+/// The bow-top fence along its back, down its ramps too: hoops of round
+/// bar between a top and bottom rail, a post at each panel's end.
+fn fence(p: &Side, pieces: &mut Vec<Piece>) {
+    let mut body = Body::default();
+    let back = DEPTH - 0.05;
+    let count = ((p.to - p.from) / u(HOOP_PITCH)).floor().max(1.0) as usize;
+    let pitch = (p.to - p.from) / count as f64;
+    for k in 0..count {
+        let middle = p.from + pitch * (k as f64 + 0.5);
+        let (Some(foot), Some((way, _))) = (p.point(middle, back, 0.0), p.axes(middle)) else {
+            continue;
+        };
+        // One bar bent into a hoop: up, round and down.
+        let r = u(HOOP / 2.0);
+        let low = u(0.08);
+        let high = u(FENCE_HEIGHT) - r;
+        let mut points = vec![foot - way * r + DVec3::Y * low];
+        for i in 0..=8 {
+            let a = std::f64::consts::PI * (1.0 - i as f64 / 8.0);
+            points.push(foot + way * (r * a.cos()) + DVec3::Y * (high + r * a.sin()));
+        }
+        points.push(foot + way * r + DVec3::Y * low);
+        shapes::add(&mut body, shapes::tube(&points, u(0.009), 4));
+    }
+    // Its rails and posts.
+    let posts = ((p.to - p.from) / u(FENCE_POSTS)).ceil().max(1.0) as usize;
+    let mut rails: [Vec<DVec3>; 2] = Default::default();
+    for i in 0..=posts {
+        let along = p.from + (p.to - p.from) * i as f64 / posts as f64;
+        let Some(foot) = p.point(along, back, 0.0) else {
+            continue;
+        };
+        shapes::add(
+            &mut body,
+            shapes::bar(
+                foot,
+                foot + DVec3::Y * u(FENCE_HEIGHT + 0.05),
+                u(0.06),
+                u(0.06),
+                DVec3::X,
+                0.0,
+            ),
+        );
+        rails[0].push(foot + DVec3::Y * u(0.08));
+        rails[1].push(foot + DVec3::Y * u(FENCE_HEIGHT - HOOP - 0.05));
+    }
+    for rail in &rails {
+        shapes::add(&mut body, shapes::tube(rail, u(0.02), 4));
+    }
+    put(
+        pieces,
+        "PlatformFence",
+        body,
+        (Material::SmoothPlastic, FENCE_WHITE),
+    );
 }
 
 /// One step along the platform: how far along the line, the point on it
@@ -228,7 +471,7 @@ fn rows(line: &[DVec3], alongs: &[f64], from: f64, to: f64) -> Vec<Row> {
         .collect()
 }
 
-/// Something either a height or the same height all along.
+/// Something either a height along the line or the same height all along.
 trait Height {
     fn at(&self, along: f64) -> f64;
 }
@@ -247,23 +490,30 @@ impl Height for f64 {
 
 /// A solid along `rows` between `x` (units right of the line, either way
 /// round) from `bottom` up to `top` (each over the line, along it): its
-/// top, its two sides and its two ends, textured a copy every 2 m.
-fn strip(body: &mut Body, rows: &[Row], x: (f64, f64), top: impl Height, bottom: impl Height) {
+/// top, its two sides and its two ends, textured a copy every `tile`
+/// units from its start.
+fn strip(
+    body: &mut Body,
+    rows: &[Row],
+    x: (f64, f64),
+    top: impl Height,
+    bottom: impl Height,
+    tile: f64,
+) {
     if rows.len() < 2 {
         return;
     }
-    let tile = u(2.0);
+    let start = rows[0].along;
     let corner = |r: &Row, x: f64, y: f64| r.at + r.right * x + DVec3::Y * y;
-    let quad = |body: &mut Body, c: [DVec3; 4], uv: [[f64; 2]; 4], outwards: DVec3| {
-        face(body, c, uv, outwards, tile)
-    };
     let (x0, x1) = x;
     let outside = (x1 - x0).signum();
     for pair in rows.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
         let (ta, tb) = (top.at(a.along), top.at(b.along));
         let (ba, bb) = (bottom.at(a.along), bottom.at(b.along));
-        quad(
+        let (sa, sb) = (a.along - start, b.along - start);
+        let (w0, w1) = (0.0, (x1 - x0).abs());
+        face(
             body,
             [
                 corner(a, x0, ta),
@@ -271,11 +521,12 @@ fn strip(body: &mut Body, rows: &[Row], x: (f64, f64), top: impl Height, bottom:
                 corner(b, x1, tb),
                 corner(b, x0, tb),
             ],
-            [[a.along, x0], [a.along, x1], [b.along, x1], [b.along, x0]],
+            [[sa, w0], [sa, w1], [sb, w1], [sb, w0]],
             DVec3::Y,
+            tile,
         );
         for (x, out) in [(x0, -outside), (x1, outside)] {
-            quad(
+            face(
                 body,
                 [
                     corner(a, x, ba),
@@ -285,21 +536,20 @@ fn strip(body: &mut Body, rows: &[Row], x: (f64, f64), top: impl Height, bottom:
                 ],
                 [[a.along, ba], [b.along, bb], [b.along, tb], [a.along, ta]],
                 a.right * out,
+                tile,
             );
         }
     }
+    let last = rows.len() - 1;
     for (r, out) in [
-        (&rows[0], -(rows[1].at - rows[0].at)),
-        (
-            &rows[rows.len() - 1],
-            rows[rows.len() - 1].at - rows[rows.len() - 2].at,
-        ),
+        (&rows[0], rows[0].at - rows[1].at),
+        (&rows[last], rows[last].at - rows[last - 1].at),
     ] {
         let (t, b) = (top.at(r.along), bottom.at(r.along));
         if t <= b {
             continue;
         }
-        quad(
+        face(
             body,
             [
                 corner(r, x0, b),
@@ -309,407 +559,175 @@ fn strip(body: &mut Body, rows: &[Row], x: (f64, f64), top: impl Height, bottom:
             ],
             [[x0, b], [x1, b], [x1, t], [x0, t]],
             out,
+            tile,
         );
     }
 }
 
-/// What a station is made of, one body for each look.
-#[derive(Default)]
-struct Parts {
-    walls: Body,
-    coping: Body,
-    edge_line: Body,
-    warning: Body,
-    paving: Body,
-    steel: Body,
-    roof: Body,
-    fascia: Body,
-    seats: Body,
-    glass: Body,
-    boards: Body,
-}
-
-impl Parts {
-    fn put(self, pieces: &mut Vec<Piece>) {
-        put(
-            pieces,
-            "PlatformWalls",
-            self.walls,
-            (Material::Concrete, WALL),
-        );
-        if let Some(piece) = pieces.iter_mut().find(|p| p.name == "PlatformWalls") {
-            piece.collides = true;
-        }
-        put(
-            pieces,
-            "PlatformCoping",
-            self.coping,
-            (Material::Concrete, COPE),
-        );
-        put(
-            pieces,
-            "PlatformEdgeLine",
-            self.edge_line,
-            (Material::SmoothPlastic, EDGE_WHITE),
-        );
-        put(
-            pieces,
-            "PlatformWarningStrip",
-            self.warning,
-            (Material::SmoothPlastic, WARNING_YELLOW),
-        );
-        put(
-            pieces,
-            "PlatformPaving",
-            self.paving,
-            (Material::Granite, PAVING),
-        );
-        put(
-            pieces,
-            "PlatformSteel",
-            self.steel,
-            (Material::Metal, STEEL),
-        );
-        put(
-            pieces,
-            "PlatformCanopyRoof",
-            self.roof,
-            (Material::Metal, ROOF),
-        );
-        put(
-            pieces,
-            "PlatformFascia",
-            self.fascia,
-            (Material::Plastic, FASCIA),
-        );
-        put(
-            pieces,
-            "PlatformBenchSeats",
-            self.seats,
-            (Material::Wood, SEAT_WOOD),
-        );
-        put(
-            pieces,
-            "PlatformLampGlass",
-            self.glass,
-            (Material::SmoothPlastic, LAMP_GLASS),
-        );
-        put(
-            pieces,
-            "StationNameBoards",
-            self.boards,
-            (Material::Plastic, Color3::new(1.0, 1.0, 1.0)),
-        );
-    }
-}
-
-/// The fence, lamps, benches, canopy and name boards of the platform on
-/// `side`, `(from, to)` along `line`: `at` gives the units right of the
-/// line `x` metres back from its edge, `top` its top's height along it
-/// and its ramps are `ramp` units long.
-#[allow(clippy::too_many_arguments)]
-fn fittings(
-    parts: &mut Parts,
-    line: &[DVec3],
-    cant: &Cant,
-    (from, to): (f64, f64),
-    side: f64,
-    at: &dyn Fn(f64) -> f64,
-    top: &dyn Fn(f64) -> f64,
-    ramp: f64,
-    path: &PathSettings,
+/// A face standing along `rows` at `x` units right of the line, from
+/// `bottom` up to `top`, facing `out` (1 right, -1 left): a skin on a
+/// wall's face.
+fn skin(
+    body: &mut Body,
+    rows: &[Row],
+    x: f64,
+    out: f64,
+    top: impl Height,
+    bottom: impl Height,
+    tile: f64,
 ) {
-    let frame = |along: f64| {
-        let (p, way, right, _) = frame_at(line, &cant.alongs, along)?;
-        Some((p, way, right))
-    };
-    // A point `x` metres back from the edge, `h` metres over the top.
-    let point = |along: f64, x: f64, h: f64| {
-        let (p, _, right) = frame(along)?;
-        Some(p + right * at(x) + DVec3::Y * (top(along) + u(h)))
-    };
-    let (flat_from, flat_to) = (from + ramp, to - ramp);
-    // The fence along the back, a post every 2.5 m, on the ramps too.
-    let count = ((to - from) / u(2.5)).ceil().max(1.0) as usize;
-    let mut rails: [Vec<DVec3>; 2] = Default::default();
-    for i in 0..=count {
-        let along = from + (to - from) * i as f64 / count as f64;
-        let Some(foot) = point(along, DEPTH - 0.05, 0.0) else {
-            continue;
-        };
-        shapes::add(
-            &mut parts.steel,
-            shapes::bar(
-                foot,
-                foot + DVec3::Y * u(1.1),
-                u(0.05),
-                u(0.05),
-                DVec3::X,
-                0.0,
-            ),
-        );
-        rails[0].push(foot + DVec3::Y * u(1.05));
-        rails[1].push(foot + DVec3::Y * u(0.55));
-    }
-    for rail in &rails {
-        shapes::add(&mut parts.steel, shapes::tube(rail, u(0.025), 6));
-    }
-    if flat_to <= flat_from {
-        return;
-    }
-    // Lamps along the back, each head reaching out towards the edge.
-    let mut along = flat_from + u(LAMP_SPACING / 2.0);
-    let mut lamps = Vec::new();
-    while along < flat_to {
-        lamps.push(along);
-        along += u(LAMP_SPACING);
-    }
-    for &along in &lamps {
-        let (Some(foot), Some((_, way, right))) = (point(along, DEPTH - 0.5, 0.0), frame(along))
-        else {
-            continue;
-        };
-        let out = -right * side;
-        shapes::add(
-            &mut parts.steel,
-            shapes::lathe(
-                foot,
-                DVec3::Y,
-                &[
-                    (0.0, u(0.11)),
-                    (u(0.3), u(0.09)),
-                    (u(0.32), u(0.06)),
-                    (u(4.2), u(0.05)),
-                ],
-                12,
-                false,
-            ),
-        );
-        let head = foot + DVec3::Y * u(4.15) + out * u(0.45);
-        brick(
-            &mut parts.steel,
-            head,
-            [way, DVec3::Y, out],
-            [u(0.14), u(0.06), u(0.45)],
-        );
-        brick(
-            &mut parts.glass,
-            head - DVec3::Y * u(0.065) + out * u(0.15),
-            [way, DVec3::Y, out],
-            [u(0.11), u(0.01), u(0.25)],
-        );
-    }
-    // Benches halfway between the lamps, facing the track.
-    for pair in lamps.windows(2) {
-        let along = (pair[0] + pair[1]) / 2.0;
-        if (along - (from + to) / 2.0).abs() > (to - from) / 2.0 - ramp - u(BENCH_SPACING / 4.0) {
-            continue;
-        }
-        let (Some(seat), Some((_, way, right))) = (point(along, DEPTH - 1.1, 0.45), frame(along))
-        else {
-            continue;
-        };
-        let out = -right * side;
-        let axes = [way, DVec3::Y, out];
-        brick(&mut parts.seats, seat, axes, [u(0.9), u(0.025), u(0.22)]);
-        brick(
-            &mut parts.seats,
-            seat + DVec3::Y * u(0.3) - out * u(0.24),
-            axes,
-            [u(0.9), u(0.17), u(0.02)],
-        );
-        for end in [-0.8, 0.8] {
-            let leg = seat + way * u(end);
-            shapes::add(
-                &mut parts.steel,
-                shapes::bar(leg - DVec3::Y * u(0.45), leg, u(0.05), u(0.4), way, 0.0),
-            );
-        }
-    }
-    // A canopy over the middle, on columns along the back.
-    let long = to - from;
-    if long >= u(40.0) {
-        let (c_from, c_to) = (
-            (from + to) / 2.0 - long * 0.2,
-            (from + to) / 2.0 + long * 0.2,
-        );
-        let count = ((c_to - c_from) / u(COLUMN_SPACING)).round().max(1.0) as usize;
-        for i in 0..=count {
-            let along = c_from + (c_to - c_from) * i as f64 / count as f64;
-            let Some(foot) = point(along, DEPTH - 1.0, 0.0) else {
-                continue;
-            };
-            shapes::add(
-                &mut parts.steel,
-                shapes::lathe(
-                    foot,
-                    DVec3::Y,
-                    &[(0.0, u(0.1)), (u(CANOPY_BACK + 0.05), u(0.1))],
-                    12,
-                    false,
-                ),
-            );
-        }
-        let rows = rows(line, &cant.alongs, c_from - u(1.0), c_to + u(1.0));
-        let (front, back) = (at(0.7), at(DEPTH - 0.2));
-        // Its roof falls from the front to the back.
-        let full = top((from + to) / 2.0);
-        roof(
-            &mut parts.roof,
-            &rows,
-            (front, back),
-            (full + u(CANOPY_FRONT), full + u(CANOPY_BACK)),
-            u(0.08),
-        );
-        strip(
-            &mut parts.fascia,
-            &rows,
-            (front - side * u(0.04), front),
-            full + u(CANOPY_FRONT + 0.1),
-            full + u(CANOPY_FRONT - 0.3),
-        );
-    }
-    // Name boards at a quarter and three quarters of the way along.
-    let name = path.station_name.trim();
-    if name.is_empty() {
-        return;
-    }
-    let face = super::name_face(name);
-    let size = DVec2::new(f64::from(face.size.x), f64::from(face.size.y)) * 0.0254;
-    for t in [0.25, 0.75] {
-        let along = from + (to - from) * t;
-        let (Some(foot), Some((_, way, right))) = (point(along, DEPTH - 1.6, 0.0), frame(along))
-        else {
-            continue;
-        };
-        let facing = -right * side;
-        // Its words read left to right seen from the track.
-        let across = way * -side;
-        let middle = foot + DVec3::Y * u(2.0 + size.y / 2.0);
-        for post in [-0.5, 0.5] {
-            let p = foot + across * u(post * (size.x - 0.2));
-            shapes::add(
-                &mut parts.steel,
-                shapes::bar(
-                    p,
-                    p + DVec3::Y * u(2.0 + size.y),
-                    u(0.07),
-                    u(0.07),
-                    way,
-                    0.0,
-                ),
-            );
-        }
-        // The board's back and edges, then its face.
-        brick(
-            &mut parts.steel,
-            middle - facing * u(0.06),
-            [across, DVec3::Y, facing],
-            [u(size.x / 2.0), u(size.y / 2.0), u(0.025)],
-        );
-        let start = parts.boards.positions.len() as u32;
-        for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            let p = middle + across * u(sx * size.x / 2.0) + DVec3::Y * u(sy * size.y / 2.0)
-                - facing * u(0.03);
-            parts
-                .boards
-                .positions
-                .push([p.x as f32, p.y as f32, p.z as f32]);
-            parts
-                .boards
-                .normals
-                .push([facing.x as f32, facing.y as f32, facing.z as f32]);
-            let inches = glam::Vec2::new(
-                (sx * size.x / 2.0 / 0.0254) as f32,
-                (sy * size.y / 2.0 / 0.0254) as f32,
-            );
-            parts.boards.uvs.push(face.uv.at(inches));
-        }
-        // Anticlockwise seen from the track.
-        let n = (across).cross(DVec3::Y);
-        if n.dot(facing) > 0.0 {
-            parts
-                .boards
-                .indices
-                .extend([start, start + 1, start + 2, start, start + 2, start + 3]);
-        } else {
-            parts
-                .boards
-                .indices
-                .extend([start, start + 2, start + 1, start, start + 3, start + 2]);
-        }
-    }
-}
-
-/// A roof `thick` units deep along `rows`, from `front` to `back` (units
-/// right of the line), its top `high.0` over the line at its front and
-/// `high.1` at its back, so it falls one way across.
-fn roof(body: &mut Body, rows: &[Row], (front, back): (f64, f64), high: (f64, f64), thick: f64) {
-    if rows.len() < 2 {
-        return;
-    }
-    let tile = u(2.0);
-    let corner = |r: &Row, x: f64, y: f64| r.at + r.right * x + DVec3::Y * y;
-    let out = (back - front).signum();
-    let tops = [(front, high.0), (back, high.1)];
+    let corner = |r: &Row, y: f64| r.at + r.right * x + DVec3::Y * y;
     for pair in rows.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
-        for (lift, outwards) in [(0.0, DVec3::Y), (-thick, -DVec3::Y)] {
-            face(
-                body,
-                [
-                    corner(a, tops[0].0, tops[0].1 + lift),
-                    corner(a, tops[1].0, tops[1].1 + lift),
-                    corner(b, tops[1].0, tops[1].1 + lift),
-                    corner(b, tops[0].0, tops[0].1 + lift),
-                ],
-                [
-                    [a.along, front],
-                    [a.along, back],
-                    [b.along, back],
-                    [b.along, front],
-                ],
-                outwards,
-                tile,
-            );
+        let (ta, tb) = (top.at(a.along), top.at(b.along));
+        let (ba, bb) = (bottom.at(a.along), bottom.at(b.along));
+        if ta <= ba && tb <= bb {
+            continue;
         }
-        for ((x, h), side) in tops.into_iter().zip([-out, out]) {
+        face(
+            body,
+            [corner(a, ba), corner(b, bb), corner(b, tb), corner(a, ta)],
+            [[a.along, ba], [b.along, bb], [b.along, tb], [a.along, ta]],
+            a.right * out,
+            tile,
+        );
+    }
+}
+
+/// A shape `section` (points of metres back from the edge and up from the
+/// top, anticlockwise seen from the line's start on the right, its ends
+/// capped where it's convex) swept along `rows` of platform `p`, at
+/// heights over the line `base` gives.
+fn sweep(body: &mut Body, p: &Side, rows: &[Row], section: &[(f64, f64)], base: impl Height) {
+    if rows.len() < 2 || section.len() < 3 {
+        return;
+    }
+    let at = |r: &Row, (x, h): (f64, f64)| {
+        r.at + r.right * p.x(x) + DVec3::Y * (base.at(r.along) + u(h))
+    };
+    let n = section.len();
+    // Anticlockwise from the start on the right: seen from the left the
+    // other way round, so its outsides are turned with the side.
+    let area: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (section[i], section[(i + 1) % n]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum();
+    let turn = area.signum();
+    for pair in rows.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        for i in 0..n {
+            let (s, t) = (section[i], section[(i + 1) % n]);
+            let (dx, dh) = (t.0 - s.0, t.1 - s.1);
+            let outwards = a.right * (p.side * dh * turn) - DVec3::Y * (dx * turn);
+            let long = (dx * dx + dh * dh).sqrt();
             face(
                 body,
-                [
-                    corner(a, x, h - thick),
-                    corner(b, x, h - thick),
-                    corner(b, x, h),
-                    corner(a, x, h),
-                ],
+                [at(a, s), at(a, t), at(b, t), at(b, s)],
                 [
                     [a.along, 0.0],
+                    [a.along, u(long)],
+                    [b.along, u(long)],
                     [b.along, 0.0],
-                    [b.along, thick],
-                    [a.along, thick],
                 ],
-                a.right * side,
-                tile,
+                outwards,
+                u(2.0),
             );
         }
     }
     let last = rows.len() - 1;
-    for (r, outwards) in [
+    for (r, out) in [
         (&rows[0], rows[0].at - rows[1].at),
         (&rows[last], rows[last].at - rows[last - 1].at),
     ] {
+        let corners: Vec<DVec3> = section.iter().map(|&s| at(r, s)).collect();
+        fan(body, &corners, out);
+    }
+}
+
+/// A flat convex shape through `corners`, facing `outwards`.
+fn fan(body: &mut Body, corners: &[DVec3], outwards: DVec3) {
+    if corners.len() < 3 {
+        return;
+    }
+    let n = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
+    let flip = n.dot(outwards) < 0.0;
+    let normal = outwards.normalize_or_zero();
+    let start = body.positions.len() as u32;
+    for c in corners {
+        body.positions.push([c.x as f32, c.y as f32, c.z as f32]);
+        body.normals
+            .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+        body.uvs.push([0.0, 0.0]);
+    }
+    for k in 1..corners.len() as u32 - 1 {
+        if flip {
+            body.indices.extend([start, start + k + 1, start + k]);
+        } else {
+            body.indices.extend([start, start + k, start + k + 1]);
+        }
+    }
+}
+
+/// A flat board of `thick` units cut to `outline` (convex, metres across
+/// `across` and up `up` from `at`), its faces towards and away from
+/// `facing`: a valance board, a sign's blank.
+fn prism(
+    body: &mut Body,
+    at: DVec3,
+    (across, up, facing): (DVec3, DVec3, DVec3),
+    outline: &[DVec2],
+    thick: f64,
+) {
+    let corner = |q: DVec2, t: f64| at + across * u(q.x) + up * u(q.y) + facing * t;
+    let front: Vec<DVec3> = outline.iter().map(|&q| corner(q, thick / 2.0)).collect();
+    let back: Vec<DVec3> = outline.iter().map(|&q| corner(q, -thick / 2.0)).collect();
+    fan(body, &front, facing);
+    fan(body, &back, -facing);
+    let n = outline.len();
+    let c = centroid(outline);
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let q = (outline[i] + outline[j]) / 2.0 - c;
         face(
             body,
-            [
-                corner(r, front, high.0 - thick),
-                corner(r, back, high.1 - thick),
-                corner(r, back, high.1),
-                corner(r, front, high.0),
-            ],
-            [[front, 0.0], [back, 0.0], [back, thick], [front, thick]],
-            outwards,
-            tile,
+            [front[i], front[j], back[j], back[i]],
+            [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            across * q.x + up * q.y,
+            1.0,
         );
+    }
+}
+
+fn centroid(points: &[DVec2]) -> DVec2 {
+    points.iter().copied().sum::<DVec2>() / points.len().max(1) as f64
+}
+
+/// A flat picture `face` (inches, as a sign's) `size` metres, its middle at
+/// `middle`, read across `across` and up `up`, facing `facing`.
+fn picture(
+    body: &mut Body,
+    middle: DVec3,
+    (across, up, facing): (DVec3, DVec3, DVec3),
+    face: &crate::signs::faces::Face,
+    outline: &[glam::Vec2],
+) {
+    let start = body.positions.len() as u32;
+    for q in outline {
+        let p = middle + across * u(f64::from(q.x) * 0.0254) + up * u(f64::from(q.y) * 0.0254);
+        body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+        body.normals
+            .push([facing.x as f32, facing.y as f32, facing.z as f32]);
+        body.uvs.push(face.uv.at(*q));
+    }
+    let flip = across.cross(up).dot(facing) < 0.0;
+    for k in 1..outline.len() as u32 - 1 {
+        if flip {
+            body.indices.extend([start, start + k + 1, start + k]);
+        } else {
+            body.indices.extend([start, start + k, start + k + 1]);
+        }
     }
 }
 
@@ -734,4 +752,44 @@ fn face(body: &mut Body, c: [DVec3; 4], uv: [[f64; 2]; 4], outwards: DVec3, tile
         body.indices
             .extend([start, start + 1, start + 2, start, start + 2, start + 3]);
     }
+}
+
+/// How a station's pieces look past their material and colour: the
+/// blister paving's domes, the pictures on its boards and its clocks', the
+/// sheen of its steel. False for a piece that isn't a station's.
+pub(super) fn dress(
+    name: &str,
+    path: &PathSettings,
+    look: &mut axcenity_assets::ModelMaterial,
+) -> bool {
+    match name {
+        "PlatformTactile" => {
+            look.normal_texture = Some(looks::blisters());
+            look.normal_scale = 1.0;
+            look.roughness = 0.9;
+        }
+        "PlatformSteel" | "CanopySteel" | "CanopyColumns" | "StationHelpPoints"
+        | "TicketMachines" => {
+            look.metalness = 0.3;
+            look.roughness = 0.6;
+        }
+        "CanopyRoof" => {
+            look.metalness = 0.4;
+            look.roughness = 0.55;
+        }
+        "StationNameBoards" | "StationClockFaces" | "WayOutSignsAhead" | "WayOutSignsBehind" => {
+            let face = match name {
+                "StationNameBoards" => crate::signs::faces::station_name(path.station_name.trim()),
+                "StationClockFaces" => crate::signs::faces::station_clock(),
+                "WayOutSignsAhead" => crate::signs::faces::way_out(true),
+                _ => crate::signs::faces::way_out(false),
+            };
+            look.base_color = [1.0; 4];
+            look.base_color_texture = Some(face.image.clone());
+            look.metalness = 0.0;
+            look.roughness = 0.5;
+        }
+        _ => return false,
+    }
+    true
 }

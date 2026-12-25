@@ -160,6 +160,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathPlatforms",
         items: &["None", "Right", "Left", "Both"],
     },
+    // The canopy over a railway station's platforms.
+    PropertyEnum {
+        name: "TerrainPathPlatformCanopy",
+        items: &["None", "Modern", "Traditional"],
+    },
     PropertyEnum {
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],

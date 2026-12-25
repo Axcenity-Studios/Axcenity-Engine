@@ -4865,6 +4865,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "PlatformCanopy",
+        "With `Platforms` set: the roof over the middle 40% of each platform 40 m or longer. `Modern` (the default): steel columns and arms under a profiled steel roof with a fascia, a gutter and light battens. `Traditional`: cast-iron columns and brackets under a slate roof with a valance of pointed boards and hanging lanterns. `None`: no canopy, and a glazed waiting shelter on each platform instead.",
+    ),
+    (
+        ClassName::TerrainPath,
         "StationName",
         "With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.",
     ),

@@ -18,7 +18,7 @@ use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::paths::{Line, Railing, Surface};
-use axcenity_procedural::rail::{self, Platforms, Ties};
+use axcenity_procedural::rail::{self, Canopy, Platforms, Ties};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
@@ -142,6 +142,7 @@ pub(crate) struct RoadOptions {
     pub platform_length: f64,
     pub platform_at: f64,
     pub station_name: String,
+    pub platform_canopy: Canopy,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
@@ -326,6 +327,7 @@ impl RoadOptions {
                 .unwrap_or(0.5)
                 .clamp(0.0, 1.0),
             station_name: text("StationName"),
+            platform_canopy: Canopy::from_name(&item("PlatformCanopy")),
             wear: number("Wear").clamp(0.0, 1.0),
             tire_wear: get("TireWear")
                 .and_then(|v| v.as_number())
@@ -479,6 +481,10 @@ impl RoadOptions {
             ("PlatformLength", Value::Number(self.platform_length)),
             ("PlatformAt", Value::Number(self.platform_at)),
             ("StationName", Value::String(self.station_name.clone())),
+            (
+                "PlatformCanopy",
+                enum_value("TerrainPathPlatformCanopy", self.platform_canopy.name()),
+            ),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
         ]
@@ -1534,7 +1540,9 @@ fn station_options(
         ui,
         tr("Platform length"),
         "PlatformLength",
-        tr("How long the platforms are, ramps and all: 100 m takes a train of four or five coaches."),
+        tr(
+            "How long the platforms are, ramps and all: 100 m takes a train of four or five coaches.",
+        ),
     );
     ui.horizontal(|ui| {
         length_box(
@@ -1572,6 +1580,37 @@ fn station_options(
         options.platform_at = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
     }
     ui.end_row();
+    row(
+        ui,
+        tr("Canopy"),
+        "PlatformCanopy",
+        tr("The roof over the middle of each platform 40 m or longer."),
+    );
+    choices_cell(
+        ui,
+        &mut options.platform_canopy,
+        &[
+            (
+                Canopy::None,
+                tr("None"),
+                tr("No canopy: a waiting shelter stands on each platform instead."),
+            ),
+            (
+                Canopy::Modern,
+                tr("Modern"),
+                tr(
+                    "Steel columns and arms under a profiled steel roof, with a deep fascia and light battens.",
+                ),
+            ),
+            (
+                Canopy::Traditional,
+                tr("Traditional"),
+                tr(
+                    "Cast-iron columns and brackets under a slate roof, with a valance of pointed boards and hanging lanterns.",
+                ),
+            ),
+        ],
+    );
     row(
         ui,
         tr("Station name"),

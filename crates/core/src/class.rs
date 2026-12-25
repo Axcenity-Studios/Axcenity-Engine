@@ -4075,8 +4075,14 @@ impl ClassName {
                 // A station on it: Platforms on its Right, Left or Both
                 // sides of its tracks, PlatformLength units long, their
                 // middle PlatformAt of the way along it (0 to 1), and the
-                // StationName its name boards show (none when empty).
+                // StationName its name boards show (none when empty),
+                // under a PlatformCanopy of steel (Modern), of cast iron
+                // and slate (Traditional) or none.
                 ("Platforms", enum_item("TerrainPathPlatforms", "None")),
+                (
+                    "PlatformCanopy",
+                    enum_item("TerrainPathPlatformCanopy", "Modern"),
+                ),
                 ("PlatformLength", Value::Number(100.0 / 0.35)),
                 ("PlatformAt", Value::Number(0.5)),
                 ("StationName", Value::String(String::new())),

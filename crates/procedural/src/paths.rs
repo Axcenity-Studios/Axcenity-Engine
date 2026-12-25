@@ -154,6 +154,8 @@ pub struct PathSettings {
     pub platform_length: f32,
     pub platform_at: f32,
     pub station_name: String,
+    /// The canopy over its platforms' middle.
+    pub platform_canopy: crate::rail::Canopy,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -600,6 +602,7 @@ impl PathSettings {
                 .clamp(crate::rail::SHORTEST_PLATFORM as f32, 2000.0),
             platform_at: number("PlatformAt", 0.5).clamp(0.0, 1.0),
             station_name: text("StationName"),
+            platform_canopy: crate::rail::Canopy::from_name(item("PlatformCanopy")),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
