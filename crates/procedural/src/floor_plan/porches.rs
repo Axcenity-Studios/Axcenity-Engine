@@ -1065,6 +1065,7 @@ fn pitched_roof(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch, w
         pitch: at.pitch,
         porch: true,
         beside: &[],
+        keep_out: &[],
     };
     eaves.blocks(out, plan, &roof);
 }
@@ -1141,6 +1142,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         pitch: at.pitch,
         porch: true,
         beside: &[],
+        keep_out: &[],
     };
     eaves.blocks(out, plan, &roof);
 }

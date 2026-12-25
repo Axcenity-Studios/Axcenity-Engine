@@ -890,6 +890,7 @@ fn shed_edges(
         pitch: rise.atan(),
         porch: false,
         beside: &[],
+        keep_out: &super::roof_keep_out::keep_outs(plan),
     };
     eaves.blocks(out, plan, roof);
     if !roof.fascia {
@@ -1449,7 +1450,12 @@ fn pitched_parts(
     // edge on top (a gambrel's or mansard's bands at their break, two
     // slopes along a hip or ridge), mitred where they meet
     // (`roof_slabs.rs`).
-    let mut slab = |_: &mut Vec<Block>, corners: [Vec3; 3]| tops.push(corners);
+    // Cut round any chimney's stack coming up through it
+    // (`roof_keep_out.rs`).
+    let keep_out = super::roof_keep_out::keep_outs(plan);
+    let mut slab = |_: &mut Vec<Block>, corners: [Vec3; 3]| {
+        super::roof_keep_out::cut_round(tops, corners, &keep_out)
+    };
     // The skylights' holes in each slope.
     let holes: Vec<(usize, [Vec2; 4])> = plan
         .skylights
@@ -1559,6 +1565,7 @@ fn pitched_parts(
         top: low,
         base: top,
         foot_rise,
+        keep_out: &keep_out,
     };
     for i in (0..n).filter(|&i| !ends[i]) {
         let (a, b) = (outer[i], outer[(i + 1) % n]);

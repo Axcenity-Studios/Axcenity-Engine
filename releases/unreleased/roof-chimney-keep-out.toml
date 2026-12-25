@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Roofs keep out of chimneys"
+details = "A chimney's stack no longer comes up through a whole roof slab: the roof is cut round it. Against a wall under the eaves, the fascia, gutters and soffit stop at the chimney's sides instead of running through the brick, and each gutter end is capped and gets its own downspout."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
