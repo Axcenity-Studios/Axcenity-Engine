@@ -586,44 +586,84 @@ def curved_needle(canvas: Canvas, start, mid, end, width, color, tip_color):
                    color * (1 - f * 0.5) + tip_color * f * 0.5, rough=0.45)
 
 
-def pine_needles(canvas: Canvas, rng, target, *, needles, fan, width):
-    """Pine needles from one short shoot, built in 3D and seen from the side:
-    a wide starburst (`fan` degrees) or a narrow bundle. A tuft on the tree is
-    several of these cards fanned round its twig, so it is spiky from every
-    side; a wide card of many needles melts into a solid, leaf-shaped blob
-    in the smaller copies drawn farther away (2026-12-25 engine check)."""
+def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every):
+    """Scots pine shoots built in 3D and seen from the side: a shoot from the
+    card's foot with `sides` side shoots from a node part way up, each set
+    all round with short needles pointing forward, a denser tuft at its tip.
+    The needles are `needle_len` of the main shoot: on a card about 0.5 m
+    high, 5 to 7 cm, as a Scots pine's are. Each shoot is a narrow bottle
+    brush, so the card stays spiky in the smaller copies drawn farther
+    away, where a wide fan of needles melted into a solid, leaf-shaped blob
+    (2026-12-25 engine checks)."""
     w, h = canvas.w, canvas.h
-    items = []
-    for _ in range(int(rng.integers(*needles))):
-        a = math.radians(float(np.clip(rng.normal(0, fan * 0.5), -fan * 0.8, fan * 0.8)))
-        az = rng.uniform(0, 2 * math.pi)
-        # Wider across the card than toward the viewer.
-        d = unit3([math.sin(a) * math.cos(az) * 1.6, math.cos(a), math.sin(a) * math.sin(az)])
-        start = np.array([rng.normal(0, 0.012), rng.uniform(0.0, 0.18), rng.normal(0, 0.012)])
-        length = rng.uniform(0.7, 1.0) * (1.0 - start[1])
-        bend = unit3(np.cross(d, [0, 0, 1]) + 1e-6) * rng.normal(0, 0.02)
-        mid = start + d * length * 0.5 + bend * length
-        end = start + d * length + bend * length * 0.6
-        items.append((float(end[2]), start, mid, end))
+
+    def shoot(start, direction, length, steps=10):
+        pts = [np.asarray(start, np.float64)]
+        d = unit3(direction)
+        bend = unit3(np.cross(d, rng.normal(size=3))) * rng.normal(0, 0.025)
+        for _ in range(steps):
+            d = unit3(d + bend + [0, 0.02, 0])
+            pts.append(pts[-1] + d * length / steps)
+        return np.array(pts)
+
+    def around(axis, tilt, azimuth):
+        u = unit3(np.cross(axis, [0, 0, 1] + rng.normal(0, 0.1, 3)))
+        v = np.cross(axis, u)
+        return axis * math.cos(tilt) + (u * math.cos(azimuth) + v * math.sin(azimuth)) * math.sin(tilt)
+
+    main = shoot([0, 0, 0], [rng.normal(0, 0.1), 1, rng.normal(0, 0.1)], 1.0)
+    # (points, needle scale, bare share at its foot)
+    shoots = [(main, 1.0, 0.15)]
+    node = float(rng.uniform(0.35, 0.5))
+    k = int(node * (len(main) - 1))
+    axis = unit3(main[k + 1] - main[k])
+    first = rng.uniform(0, 2 * math.pi)
+    for i in range(sides):
+        azimuth = first + 2 * math.pi * i / sides + rng.normal(0, 0.4)
+        d = around(axis, math.radians(rng.uniform(32, 50)), azimuth) * [1.2, 1, 1]
+        shoots.append((shoot(main[k], d, rng.uniform(0.6, 0.9) * (1 - node)), 0.85, 0.1))
+    needles = []
+    for pts, scale, bare in shoots:
+        seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+        total = seg.sum()
+        cum = np.concatenate([[0], np.cumsum(seg)])
+        s = bare * total
+        while s < total:
+            i = min(int(np.searchsorted(cum, s)) - 1, len(seg) - 1)
+            q = pts[i] + (pts[i + 1] - pts[i]) * (s - cum[i]) / max(seg[i], 1e-9)
+            a = unit3(pts[i + 1] - pts[i])
+            along = s / total
+            for _ in range(2):
+                d = around(a, math.radians(rng.uniform(25, 55) * (1 - 0.4 * along ** 3)),
+                           rng.uniform(0, 2 * math.pi))
+                length = needle_len * scale * rng.uniform(0.8, 1.15) * (0.75 + 0.25 * min(1, along * 3))
+                bend = unit3(np.cross(d, [0, 0, 1]) + 1e-6) * rng.normal(0, 0.05)
+                needles.append((q, q + d * length * 0.5 + bend * length, q + d * length + bend * length * 0.6))
+            s += every * rng.uniform(0.7, 1.3)
+        tip, a = pts[-1], unit3(pts[-1] - pts[-2])
+        for _ in range(int(rng.integers(10, 16))):
+            d = around(a, math.radians(rng.uniform(8, 38)), rng.uniform(0, 2 * math.pi))
+            length = needle_len * scale * rng.uniform(0.6, 0.9)
+            needles.append((tip - a * 0.01, tip + d * length * 0.5, tip + d * length))
     # Filling the card: the foot at the bottom middle, y down.
-    every = np.array([q for _, a, m, b in items for q in (a, m, b)])
-    scale = min((h - 6) / max(every[:, 1].max(), 1e-6),
-                (w * 0.5 - 4) / max(np.abs(every[:, 0]).max(), 1e-6))
+    every_point = np.array([q for n in needles for q in n] + [q for pts, *_ in shoots for q in pts])
+    fill = min((h - 6) / max(every_point[:, 1].max(), 1e-6),
+               (w * 0.5 - 4) / max(np.abs(every_point[:, 0]).max(), 1e-6))
 
     def px(q):
-        return np.array([w * 0.5 + q[0] * scale, h - 2 - q[1] * scale], np.float32)
+        return np.array([w * 0.5 + q[0] * fill, h - 2 - q[1] * fill], np.float32)
 
-    draw_stalk(canvas, [px([0, 0, 0]), px([0, 0.2, 0])], [canvas.h / 2600 * 9, canvas.h / 2600 * 5],
-               (0.07, 0.05, 0.03))
+    for pts, *_ in shoots:
+        draw_stalk(canvas, [px(q) for q in pts], np.linspace(1.6, 0.8, len(pts)) * width * h / 2600,
+                   (0.11, 0.08, 0.04))
     green = np.asarray(target, np.float32)
-    zs = np.array([z for z, *_ in items])
+    zs = np.array([n[2][2] for n in needles])
     lo, hi = zs.min(), zs.max()
-    # Far to near, the far ones darker, shaded by the near.
+    # Far to near, the far ones darker.
     for idx in np.argsort(zs):
-        z, start, mid, end = items[idx]
-        depth = (z - lo) / max(hi - lo, 1e-6)
-        v = rng.uniform(0.8, 1.15) * (0.65 + 0.35 * depth)
-        curved_needle(canvas, px(start), px(mid), px(end), canvas.h / 2600 * width * rng.uniform(0.85, 1.15),
+        start, mid, end = needles[idx]
+        v = rng.uniform(0.8, 1.15) * (0.62 + 0.38 * (zs[idx] - lo) / max(hi - lo, 1e-6))
+        curved_needle(canvas, px(start), px(mid), px(end), h / 2600 * width * rng.uniform(0.85, 1.15),
                       green * v, green * v * np.array([1.3, 1.3, 1.0]))
 
 
@@ -831,12 +871,10 @@ def bake_leaves(root: Path):
 
 
 def bake_needles():
-    # Top row starbursts, bottom row narrow bundles.
+    # Top row a shoot with two or three side shoots, bottom row with one.
     def pine(c, rng, i):
-        if i < COLUMNS:
-            pine_needles(c, rng, PINE, needles=(40, 56), fan=48, width=22)
-        else:
-            pine_needles(c, rng, PINE, needles=(18, 28), fan=24, width=24)
+        sides = int(rng.integers(2, 4)) if i < COLUMNS else 1
+        pine_shoots(c, rng, PINE, sides=sides, needle_len=0.13, width=9, every=0.0045)
     write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True)
     write_atlas("needles_spruce", cells(lambda c, rng, i: spruce_spray(c, rng, SPRUCE), 41), (0.35, 0.6),
                 paint=True)
