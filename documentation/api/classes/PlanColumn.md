@@ -36,7 +36,7 @@ How high on the plan its foot stands: 0 (the default) is the floor.
 PlanColumn.Height: number
 ```
 
-How tall it is. 0 (the default) stands it as high as the plan's walls.
+How tall it is. 0 (the default) reaches up to the lowest beam, stairs or ramp over it, else as high as the plan's walls.
 
 #### Width
 
