@@ -95,7 +95,7 @@ DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
 #: how far out it starts, over how far: MakeHuman's arch is narrow for a
 #: smile as wide as Paul's, whose teeth fill it nearly to the corners.
-WIDER, WIDER_FROM, WIDER_OVER = 0.008, 0.012, 0.01
+WIDER, WIDER_FROM, WIDER_OVER = 0.005, 0.012, 0.01
 #: How far the front teeth come forward at the middle (metres), and how
 #: far to the side that fades (a Gaussian's width).
 FORWARD, FORWARD_SPREAD = 0.004, 0.025
@@ -105,12 +105,12 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: Paul's ivory) read yellow and dull beside the teeth of the Excited and
 #: Laughing he locked (the coordinator, 2026-12-24): `mouth.py`'s own warm
 #: ivory is kept.
-ENAMEL_TINT = np.array([1.0, 0.99, 0.965])
+ENAMEL_TINT = np.array([0.95, 0.93, 0.89])
 #: The teeth further back darker: their share of light kept from
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.8, 0.018, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.55, 0.013, 0.014
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
@@ -121,7 +121,7 @@ LOWER_LIGHT = 0.7
 #: darkest share, from how far out): with the upper row as even as Paul's,
 #: the lower side teeth stood bright and grey by the far corner in the
 #: three-quarter view of Excited and Laughing, where the cheek shades them.
-LOWER_BACK_DARKEST, LOWER_BACK_FROM = 0.45, 0.012
+LOWER_BACK_DARKEST, LOWER_BACK_FROM = 0.3, 0.01
 #: The share of that darkening the gum takes: at all of it the gum above
 #: the upper back teeth, where a full smile lifts the lip off it, read as
 #: a dark strip between lip and teeth (the coordinator, 2026-12-24); at
@@ -150,7 +150,7 @@ SQUARE_TO = 0.012
 NARROWER = 0.72
 #: Each tooth's width kept (more than its place's share, so neighbours
 #: close up: at 0.86 the gaps between them showed as dark lines).
-WIDTH_KEPT = 0.9
+WIDTH_KEPT = 0.76
 #: The same for the lower teeth: at 0.93 they stood apart with a dark line
 #: down between each pair when a face bared them.
 LOWER_WIDTH_KEPT = 1.0
@@ -183,8 +183,13 @@ BITE = 0.0012
 #: fill it): each upper tooth's edge is brought down, from its top, to
 #: `EDGE_RISE` above the middle teeth's at `EDGE_AT` out from the middle,
 #: growing as the square, and the middle two (inside `MIDDLE_HALF`)
-#: `MIDDLE_DROP` lower than that. Only made longer, never shorter.
-EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0007, 0.016, 0.0001
+#: `MIDDLE_DROP` lower than that. Made longer or shorter: kept only
+#: longer, the side teeth ended in square blocks below the curve, and the
+#: row's edge was a straight line where Paul's curves down in the middle.
+EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0014, 0.016, 0.0
+#: The curve's middle this far below the middle teeth's own edge (metres):
+#: Paul's open smiles show the upper teeth about half the opening's height.
+EDGE_DOWN = 0.0025
 #: Times each of the teeth's triangles is divided in four by Loop's rules
 #: (`refine.divide_mesh`), which round the surface between its corners:
 #: MakeHuman's teeth have 7,120 triangles for 32 teeth and their gums, and
@@ -379,8 +384,6 @@ def closed_bite(model, teeth, moved, lower):
             continue
         target = moved[below, 1].max() - BITE
         top, bottom = moved[at, 1].max(), moved[at, 1].min()
-        if bottom <= target:
-            continue
         y = moved[at, 1]
         moved[np.nonzero(at)[0], 1] = top - (top - y) * (top - target) / (top - bottom)
         done += 1
@@ -400,15 +403,13 @@ def even_edges(model, teeth, moved, lower):
     middle = [tooth for tooth in teeth_at if middle_x[tooth] < MIDDLE_HALF]
     if not middle:
         return 0
-    edge = np.mean([moved[piece == tooth, 1].min() for tooth in middle])
+    edge = np.mean([moved[piece == tooth, 1].min() for tooth in middle]) - EDGE_DOWN
     done = 0
     for tooth in teeth_at:
         at = piece == tooth
         x = middle_x[tooth]
         target = edge + EDGE_RISE * (x / EDGE_AT) ** 2 - (MIDDLE_DROP if x < MIDDLE_HALF else 0.0)
         top, bottom = moved[at, 1].max(), moved[at, 1].min()
-        if bottom <= target:
-            continue
         y = moved[at, 1]
         moved[np.nonzero(at)[0], 1] = top - (top - y) * (top - target) / (top - bottom)
         done += 1
