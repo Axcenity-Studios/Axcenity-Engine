@@ -360,4 +360,15 @@ impl Asks {
         self.interrupts.retain(|id, _| world.get(*id).is_some());
         self.tracked.retain(|id, _| world.get(*id).is_some());
     }
+
+    /// Whether combat asks `id` to move: an interrupt running or a lunge
+    /// to make, so a character standing idle that nothing else moves is
+    /// staggered, knocked back and lunges too.
+    pub(crate) fn moves(&self, id: InstanceId) -> bool {
+        self.interrupts.contains_key(&id)
+            || self
+                .requests
+                .get(&id)
+                .is_some_and(|request| request.warp.is_some())
+    }
 }
