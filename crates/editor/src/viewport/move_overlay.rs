@@ -103,7 +103,7 @@ pub(super) fn paint_number(
     rect: egui::Rect,
     anchor: egui::Pos2,
     text: String,
-) {
+) -> egui::Rect {
     let galley = painter.layout_no_wrap(
         text,
         egui::FontId::proportional(crate::theme::type_scale::BODY),
@@ -124,6 +124,7 @@ pub(super) fn paint_number(
         galley,
         Color32::WHITE,
     );
+    back
 }
 
 /// Draws `report` over the viewport, once something has changed.

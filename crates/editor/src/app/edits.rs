@@ -739,22 +739,6 @@ impl EditorApp {
                 self.pending_emits
                     .extend(emitters.into_iter().map(|id| (id, 20)));
             }
-            ToolAction::SetLight {
-                class,
-                property,
-                value,
-            } => {
-                let lights = build_tools::lights_in(&self.world, &parts, class);
-                let edits = lights
-                    .into_iter()
-                    .map(|id| (id, vec![Edit::Property(property, value.clone())]))
-                    .collect();
-                self.change_many(
-                    Field::Property(property),
-                    format!("Change {property} of {class}s"),
-                    edits,
-                );
-            }
             ToolAction::ToggleEditPivot => {
                 self.edit_pivot = !self.edit_pivot;
             }
@@ -1021,7 +1005,11 @@ impl EditorApp {
     /// The selected building tool's options panel, at the top left of the
     /// viewport, below the viewport bar when it's shown.
     pub(super) fn tool_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
-        if (self.tool == Tool::Select && !self.edit_pivot) || self.playing() {
+        // The Lighting tool has no panel: it places the light the ribbon's
+        // Lighting menu picked, and a light's own bar and handles set it.
+        if ((self.tool == Tool::Select || self.tool == Tool::Lighting) && !self.edit_pivot)
+            || self.playing()
+        {
             return;
         }
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
