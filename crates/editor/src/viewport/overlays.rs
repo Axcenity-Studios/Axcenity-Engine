@@ -16,7 +16,7 @@ pub(super) fn paint_selection_box(
 
 /// Outlines `id`'s box in `color`, as the selection box is; returns the
 /// highest point drawn, for a name tag.
-fn paint_box(
+pub(super) fn paint_box(
     ui: &egui::Ui,
     rect: egui::Rect,
     screen: &Screen,
