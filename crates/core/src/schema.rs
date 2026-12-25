@@ -252,6 +252,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathEmbankment",
         items: &["Earth", "Riprap"],
     },
+    // What a TerrainPath lays through its fill at each low point it crosses.
+    PropertyEnum {
+        name: "TerrainPathCulvert",
+        items: &["None", "Box"],
+    },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {
         name: "BuildingRoofStyle",

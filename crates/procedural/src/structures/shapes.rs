@@ -155,6 +155,21 @@ fn face(body: &mut Body, points: &[DVec3], inside: DVec3, uv: impl Fn(DVec3) -> 
     }
 }
 
+/// Adds the flat polygon `points` (convex, in order either way round),
+/// facing up.
+pub(crate) fn upward(body: &mut Body, points: &[DVec3]) {
+    let middle = points.iter().copied().sum::<DVec3>() / points.len().max(1) as f64;
+    face(body, points, middle - DVec3::Y, |w| {
+        [w.x / TILE, w.z / TILE]
+    });
+}
+
+/// `points` (a convex polygon, in order) as one face, toward `toward`.
+pub(crate) fn facing(body: &mut Body, points: &[DVec3], toward: DVec3) {
+    let middle = points.iter().copied().sum::<DVec3>() / points.len().max(1) as f64;
+    face(body, points, middle - toward, |w| [w.x / TILE, w.z / TILE]);
+}
+
 /// Moves `p` by up to `amount` in each direction, by a hash of where it
 /// is, so the same point always moves the same way: rough stone that
 /// stays closed where its faces meet.
