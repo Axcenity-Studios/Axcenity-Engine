@@ -1984,6 +1984,13 @@ impl ClassName {
                 // round the horizon at night (light pollution); black adds
                 // none.
                 ("NightGlow", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
+                // How deep the sun's color and the sky round it go as the
+                // sun nears the horizon: 1 as the air makes them, 0 white,
+                // up to 2 deep red.
+                ("SunsetWarmth", Value::Number(1.0)),
+                // Tints the sun's light as it sets, fading in below about
+                // 30 degrees up; white leaves it as it is.
+                ("SunsetTint", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // Its height fog (exponential): how many times thicker than
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...
