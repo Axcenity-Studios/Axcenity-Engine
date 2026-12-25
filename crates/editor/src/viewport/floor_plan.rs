@@ -1142,6 +1142,17 @@ impl PlanInput {
             self.stop();
             return (None, true);
         }
+        // With nothing being drawn, Escape puts the tool down: back to
+        // Select (the next Escape clears the selection, `shortcuts`).
+        if self.tool != PlanTool::Select
+            && !self.takes_keys()
+            && self.drag.is_none()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.stop();
+            self.tool = PlanTool::Select;
+            return (None, true);
+        }
         let over = pointer.filter(|_| response.contains_pointer());
         let moved = match (pointer, origin) {
             (Some(pointer), Some(origin)) => pointer.distance(origin) > CLICK_POINTS,
@@ -3080,6 +3091,31 @@ mod tests {
         assert!(corners[0].distance(Vec2::ZERO) < 1e-3, "{corners:?}");
         assert!((corners[1].length() - 12.0).abs() < 1e-3, "{corners:?}");
         assert!(input.typed.is_empty() && input.drawing());
+    }
+
+    #[test]
+    fn escape_ends_the_run_then_puts_the_wall_tool_down() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        let escape = || {
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]
+        };
+        click(&ctx, &mut input, &world, plan, (0.0, 0.0));
+        assert!(input.drawing());
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert!(!input.drawing(), "the first Escape ends the run");
+        assert_eq!(input.tool, PlanTool::Wall, "and the tool stays armed");
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert_eq!(input.tool, PlanTool::Select, "the second puts it down");
     }
 
     #[test]

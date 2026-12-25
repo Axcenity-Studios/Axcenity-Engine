@@ -962,6 +962,10 @@ pub struct Viewport {
     cursor_window: egui::ViewportId,
     /// Where the viewport was last drawn, in points.
     last_rect: egui::Rect,
+    /// A Floor Plan or Sketch drawing tool was picked (not Select) while
+    /// one was edited, when the viewport was last drawn: Escape puts it
+    /// down before it clears the selection ([`Self::tool_armed`]).
+    tool_armed: bool,
     /// Its size in pixels when last drawn, as the game's UI is laid out.
     last_pixels: (u32, u32),
     /// Where the camera was when the culling overlay went on: culling
@@ -1210,6 +1214,7 @@ impl Viewport {
             held_cursor: (axcenity_core::MouseBehavior::Default, true),
             cursor_window: egui::ViewportId::ROOT,
             last_rect: egui::Rect::NOTHING,
+            tool_armed: false,
             last_pixels: (0, 0),
             frozen_culling: None,
             streaming_overlay: Default::default(),
@@ -1576,6 +1581,13 @@ impl Viewport {
         })
     }
 
+    /// Whether a Floor Plan or Sketch tool other than Select was picked
+    /// (or a sketch is being drawn anywhere or placed) when the viewport
+    /// was last drawn, so Escape puts that down first.
+    pub fn tool_armed(&self) -> bool {
+        self.tool_armed
+    }
+
     /// True while a part or a handle is being dragged, or a terrain stroke
     /// is under way.
     pub fn is_dragging(&self) -> bool {
@@ -1692,6 +1704,16 @@ impl Viewport {
         let size = ui.available_size();
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         self.last_rect = rect;
+        // A right click (released inside egui's click limits; a right
+        // drag looks around and cancels nothing) while a line is drawn
+        // is Escape: the line ends and what's placed stays.
+        let line_drawn = self.plan.drawing()
+            || self.sketch.drawing()
+            || (road_width.is_some() && !self.road_tool.points.is_empty())
+            || measuring.is_some_and(|view| !view.points.is_empty() && !view.done);
+        if tool.is_some() && line_drawn && response.clicked_by(egui::PointerButton::Secondary) {
+            ui.input_mut(|input| input.events.push(escape_press()));
+        }
         // The renderer made while the project loaded isn't here yet: say
         // so with the loading screen's sliding bar (the loading screen
         // covers this while it's up), never wait for it, so the window
@@ -1977,6 +1999,11 @@ impl Viewport {
             (None, false)
         };
         let sketch_released = self.sketch.take_released();
+        self.tool_armed = editing
+            && ((floor_plan.is_some() && self.plan.tool != floor_plan::PlanTool::Select)
+                || (sketch_editing.is_some() && self.sketch.tool != sketch::SketchTool::Select)
+                || self.sketch.anywhere
+                || self.sketch.placing);
         let handle_taken = handle_taken || sketch_taken;
         // Splines take a press on their curve or points while editing.
         let (spline, spline_taken, spline_released) = if editing
@@ -3002,3 +3029,15 @@ fn capture_mouse_in(ctx: &egui::Context, window: egui::ViewportId, captured: boo
 
 #[cfg(test)]
 mod tests;
+
+/// A plain Escape press, as a right click while drawing a line gives the
+/// tools (shared rule 4: right click = Escape, only as a click).
+fn escape_press() -> egui::Event {
+    egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: Some(egui::Key::Escape),
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}

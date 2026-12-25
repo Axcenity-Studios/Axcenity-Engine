@@ -857,6 +857,18 @@ impl SketchInput {
                 self.stop();
                 return (None, false);
             };
+            // Nothing being drawn: Escape puts a drawing tool down, back
+            // to Select (the next Escape clears the selection).
+            if self.tool != SketchTool::Select
+                && !self.drawing()
+                && self.drag.is_none()
+                && !self.arrow_busy()
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            {
+                self.stop();
+                self.tool = SketchTool::Select;
+                return (None, true);
+            }
             if self
                 .path
                 .as_ref()

@@ -1316,6 +1316,8 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
+    /// Escape with nothing left to put down: the selection clears.
+    clear: bool,
     /// Enter, which switches Anchored or CanCollide with those tools.
     toggle: bool,
     rename: bool,
