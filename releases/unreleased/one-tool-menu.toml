@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Every tool menu over the Scene view moves, docks as a tab and closes the same way"
+details = "The building tools' settings (Move, Resize, Rotate, Transform, Edit Pivot, Paint, Angular, Material), the Sketch, Floor Plan, Physics Drop and Section menus are now one kind of panel. Each has the same header: its name, a Dock button and a close button. Drag the name to move the menu anywhere over the Scene view, drag its right edge to make it wider or narrower, and drop it onto any panel to dock it there as a tab (the panel lights up to show where it goes). Dock puts it in a tab beside Properties; closing that tab puts it back over the Scene view where it was. A closed menu comes back the next time its tool starts, or from View > Panels > Tool Menus. Where you put each menu, how wide it is, and whether it's docked or closed are saved with the layout, so they're the same after a restart."
+features = ["editor.building-tools", "editor.sketches", "editor.floor-plans", "editor.physics-drop"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

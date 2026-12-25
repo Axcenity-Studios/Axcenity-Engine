@@ -2335,6 +2335,7 @@ impl EditorApp {
                 self.settings.open = true;
                 self.settings.page = settings::SettingsPage::Appearance;
             }
+            Command::TogglePane(pane) if pane.is_tool_menu() => self.layout.toggle_menu(pane),
             Command::TogglePane(pane) => self.layout.toggle(pane),
             Command::ShowScene => self.layout.open(Pane::Scene),
             Command::ResetLayout => self.layout.reset(),
