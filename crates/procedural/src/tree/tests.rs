@@ -17,6 +17,33 @@ fn in_levels(preset: Preset) -> TreeRecipe {
     recipe
 }
 
+/// The species set out in levels rather than grown: the spruces' and
+/// pines' whorls (grown, they came out a pole and a looping round crown,
+/// 2026-12-25).
+const IN_LEVELS: [Preset; 5] = [
+    Preset::Spruce,
+    Preset::BlueSpruce,
+    Preset::Pine,
+    Preset::WhitePine,
+    Preset::PineSapling,
+];
+
+/// The white pine as it was grown before it was set out in levels
+/// (2026-12-25): a crown of seven flat tiers, which the tests of grown
+/// tiers read.
+fn tiered_pine() -> TreeRecipe {
+    let mut recipe = TreeRecipe::preset(Preset::WhitePine);
+    let growth = &mut recipe.growth;
+    growth.method = super::GrowthMethod::Grown;
+    (growth.tiers, growth.scaffolds, growth.sprouting) = (7, 0, 0);
+    (growth.crown_base, growth.crown_width, growth.widest) = (0.32, 0.32, 0.35);
+    (growth.lobes, growth.lobe_size, growth.gaps) = (0.8, 0.15, 0.35);
+    (growth.buds, growth.leader, growth.crooked) = (2200, 0.9, 0.3);
+    growth.leafy_below = super::Growth::default().leafy_below;
+    (growth.fullness, growth.up) = (1.6, 0.3);
+    recipe
+}
+
 #[test]
 fn the_same_recipe_and_variant_give_the_same_tree() {
     for recipe in every_preset() {
@@ -1159,8 +1186,9 @@ fn leaf_cards_face_out_of_the_crown_in_crossed_pairs_with_bent_light() {
         }
         let share = outward as f32 / cards as f32;
         assert!(share > 0.7, "{}: {share}", recipe.name);
+        // (Pine brushes and spruce shelves aren't crossed.)
         assert!(
-            crossed as f32 > cards as f32 * 0.1,
+            recipe.leaves.crossed < 0.1 || crossed as f32 > cards as f32 * 0.1,
             "{}: {crossed} of {cards}",
             recipe.name
         );
@@ -1388,10 +1416,14 @@ fn grown_presets() -> impl Iterator<Item = TreeRecipe> {
 }
 
 #[test]
-fn every_species_is_grown_and_an_older_recipe_keeps_its_levels() {
+fn every_species_but_the_whorled_conifers_is_grown_and_an_older_recipe_keeps_its_levels() {
     // Palms are one unbranched trunk under their fronds.
-    for recipe in every_preset().filter(|recipe| recipe.fronds.is_none()) {
-        assert!(recipe.growth.grown(), "{}", recipe.name);
+    for preset in Preset::ALL {
+        let recipe = TreeRecipe::preset(preset);
+        if recipe.fronds.is_none() {
+            let grown = !IN_LEVELS.contains(&preset);
+            assert_eq!(recipe.growth.grown(), grown, "{}", recipe.name);
+        }
     }
     // A recipe saved before trees were grown says nothing of it, and
     // grows level by level as it did.
@@ -1405,13 +1437,20 @@ fn every_species_is_grown_and_an_older_recipe_keeps_its_levels() {
 
 #[test]
 fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
+    // Grown as they were before they were set out in levels, as a
+    // recipe of one of them can still be.
     for preset in [
         Preset::Pine,
         Preset::WhitePine,
         Preset::Spruce,
         Preset::BlueSpruce,
     ] {
-        let recipe = TreeRecipe::preset(preset);
+        let mut recipe = if preset == Preset::WhitePine {
+            tiered_pine()
+        } else {
+            TreeRecipe::preset(preset)
+        };
+        recipe.growth.method = super::GrowthMethod::Grown;
         for variant in 0..3 {
             let tree = generate(&recipe, variant);
             let stems = &tree.skeleton.stems;
@@ -1452,6 +1491,7 @@ fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
 fn a_crown_grown_in_tiers_has_its_boughs_in_plates_with_air_between() {
     // Level, even tiers, so each plate is where it's counted.
     let mut recipe = TreeRecipe::preset(Preset::Pine);
+    recipe.growth.method = super::GrowthMethod::Grown;
     recipe.growth.lobes = 0.0;
     recipe.growth.droop = 0.0;
     recipe.growth.up = 0.0;
@@ -1716,9 +1756,9 @@ fn a_grove_of_one_kind_differs_in_build_from_seed_to_seed() {
 
 #[test]
 fn a_pines_lower_boughs_lie_flat_and_only_its_top_sweeps_up() {
-    // The white pine grows in tiers (the Scots pine, 2026-12-25, in a
-    // crooked umbrella instead).
-    let mut recipe = TreeRecipe::preset(Preset::WhitePine);
+    // The white pine as it grew in tiers (the Scots pine, 2026-12-25, in
+    // a crooked umbrella instead).
+    let mut recipe = tiered_pine();
     recipe.growth.variety = 0.0;
     let skeleton = grow::grow(&recipe, 0);
     let bottom = recipe.growth.crown_base * recipe.trunk.length;

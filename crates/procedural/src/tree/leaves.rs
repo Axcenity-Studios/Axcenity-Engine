@@ -508,6 +508,19 @@ pub fn mesh(
             let mut facing =
                 (away.normalize_or(out) + out * 0.4 + Vec3::Y * 0.3).normalize_or(Vec3::Y);
             facing = glam::Quat::from_axis_angle(along, roll) * facing;
+            // Or lying flat along its limb, face up: one of a bough's
+            // shelves of needles (its crossed partner stands across it).
+            let flat = leaves.flat.clamp(0.0, 1.0);
+            if flat > 0.0 {
+                let across = cluster.axis.cross(Vec3::Y).normalize_or(side);
+                let mut level = across.cross(cluster.axis).normalize_or(Vec3::Y);
+                if level.y < 0.0 {
+                    level = -level;
+                }
+                let lying = along.reject_from(level).normalize_or(cluster.axis);
+                along = along.lerp(lying, flat).normalize_or(along);
+                facing = facing.lerp(level, flat).normalize_or(level);
+            }
             // Or crosswise to the leaf before, on the same stalk.
             if rng.unit() < crossed
                 && let Some((at, way, across)) = before.take()
