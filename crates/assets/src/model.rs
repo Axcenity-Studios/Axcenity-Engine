@@ -200,6 +200,20 @@ impl Model {
         fit_with(primitives, pieces, None, false)
     }
 
+    /// [`Model::from_primitives_with_collision`] keeping its triangles in
+    /// the order given, for a model made while the game or the editor
+    /// runs whose maker laid them in a good order already and gives its own
+    /// simpler copies: a causeway's riprap, thousands of small stones each
+    /// in the order the simplifier left it, made again as its road is
+    /// dragged. Putting them in vertex cache order (`vertex_order`) took
+    /// about 70 ms of a 1.3 million triangle causeway's 160.
+    pub fn from_primitives_in_order(
+        primitives: Vec<Primitive>,
+        pieces: Vec<Vec<[f32; 3]>>,
+    ) -> Result<Model, ModelError> {
+        fit_in_order(primitives, pieces, None, false, false)
+    }
+
     /// [`Model::from_primitives_with_collision`] with simpler copies to
     /// draw far away, simplified as a loaded model's are ([`lod`]): for
     /// models made while the game or the editor runs (a floor plan's trims
@@ -3211,10 +3225,22 @@ fn fit(
 /// [`fit`], with simpler copies only if `simplify` (`Some`), and clusters
 /// only if `to_clusters` too.
 fn fit_with(
+    primitives: Vec<Primitive>,
+    pieces: Vec<Vec<[f32; 3]>>,
+    simplify: Option<Option<InProject<'_>>>,
+    to_clusters: bool,
+) -> Result<Model, ModelError> {
+    fit_in_order(primitives, pieces, simplify, to_clusters, true)
+}
+
+/// [`fit_with`], putting the triangles in vertex cache order when
+/// `reorder`.
+fn fit_in_order(
     mut primitives: Vec<Primitive>,
     pieces: Vec<Vec<[f32; 3]>>,
     simplify: Option<Option<InProject<'_>>>,
     to_clusters: bool,
+    reorder: bool,
 ) -> Result<Model, ModelError> {
     // A file with only `_LOD1` objects has them as its full model.
     if primitives
@@ -3316,7 +3342,9 @@ fn fit_with(
                 Some(in_project) => lod::attach_leaving(primitives, in_project, to_clusters),
                 None => primitives,
             };
-            vertex_order::order(&mut primitives);
+            if reorder {
+                vertex_order::order(&mut primitives);
+            }
             if let Some(in_project) = simplify.filter(|_| to_clusters) {
                 clusters::attach(&mut primitives, in_project);
             }
