@@ -9,9 +9,7 @@
 //! 2.8 m) holds 2.8 / `size_m` copies, so planks and tiles come out their
 //! real size on any part or floor without changing its tiling.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 use axcenity_core::units::METRES_PER_UNIT;
 use eframe::egui;
@@ -430,41 +428,41 @@ pub(crate) fn is_library_file(path: &str) -> bool {
 /// A small picture of `entry`: up to 1.2 m of it, its pattern at its real
 /// size, made once.
 pub(crate) fn thumbnail(ctx: &egui::Context, entry: &'static Entry) -> Option<egui::TextureHandle> {
-    static THUMBS: OnceLock<Mutex<HashMap<&'static str, Option<egui::TextureHandle>>>> =
-        OnceLock::new();
     const SIDE: usize = 48;
-
-    let thumbs = THUMBS.get_or_init(Default::default);
-    let mut thumbs = thumbs.lock().unwrap_or_else(|p| p.into_inner());
-    thumbs
-        .entry(entry.stem)
-        .or_insert_with(|| {
-            let image = image::load_from_memory(entry.maps[0]).ok()?;
-            // Enough pixels a copy that each of the picture's is an average.
-            // Up to 1.2 m, less of a fine one so its pattern still shows.
-            let copies = (entry.size_m * 0.6).clamp(0.25, 1.2) / entry.size_m;
-            let across = ((SIDE as f32 / copies).ceil() as u32).clamp(8, image.width());
-            let small = image
-                .resize_exact(across, across, image::imageops::FilterType::Triangle)
-                .to_rgba8();
-            let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
-            for y in 0..SIDE {
-                for x in 0..SIDE {
-                    let at = |i: usize| {
-                        let copy = (i as f32 + 0.5) / SIDE as f32 * copies;
-                        ((copy.fract() * across as f32) as u32).min(across - 1)
-                    };
-                    pixels.extend_from_slice(&small.get_pixel(at(x), at(y)).0);
-                }
+    // Kept in the context that draws it, as a texture belongs to one
+    // context (a picture made for another draws blank).
+    let id = egui::Id::new(("architecture thumbnail", entry.stem));
+    if let Some(kept) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return kept;
+    }
+    let made = (|| {
+        let image = image::load_from_memory(entry.maps[0]).ok()?;
+        // Enough pixels a copy that each of the picture's is an average.
+        // Up to 1.2 m, less of a fine one so its pattern still shows.
+        let copies = (entry.size_m * 0.6).clamp(0.25, 1.2) / entry.size_m;
+        let across = ((SIDE as f32 / copies).ceil() as u32).clamp(8, image.width());
+        let small = image
+            .resize_exact(across, across, image::imageops::FilterType::Triangle)
+            .to_rgba8();
+        let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let at = |i: usize| {
+                    let copy = (i as f32 + 0.5) / SIDE as f32 * copies;
+                    ((copy.fract() * across as f32) as u32).min(across - 1)
+                };
+                pixels.extend_from_slice(&small.get_pixel(at(x), at(y)).0);
             }
-            let picture = egui::ColorImage::from_rgba_unmultiplied([SIDE, SIDE], &pixels);
-            Some(ctx.load_texture(
-                format!("architecture-{}", entry.stem),
-                picture,
-                egui::TextureOptions::LINEAR,
-            ))
-        })
-        .clone()
+        }
+        let picture = egui::ColorImage::from_rgba_unmultiplied([SIDE, SIDE], &pixels);
+        Some(ctx.load_texture(
+            format!("architecture-{}", entry.stem),
+            picture,
+            egui::TextureOptions::LINEAR,
+        ))
+    })();
+    ctx.data_mut(|d| d.insert_temp(id, made.clone()));
+    made
 }
 
 impl EditorApp {
