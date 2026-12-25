@@ -640,6 +640,8 @@ pub const LAYOUTS: &[Layout] = &[
             MATERIAL_FILE,
             // Drawn roofs.
             ("Outline", tr_key("Drawn outline")),
+            // Roof trim and flashing choices (the Roof step's rows).
+            ("Trim", tr_key("Trim and flashing")),
         ],
     },
     Layout {

@@ -123,6 +123,7 @@ mod quantities;
 mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
+mod roof_trim_rows;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -3218,6 +3219,8 @@ mod plan_drawing_tests;
 mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
+#[cfg(test)]
+mod roof_trim_rows_tests;
 #[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]

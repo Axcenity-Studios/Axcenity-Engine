@@ -688,6 +688,7 @@ impl EditorApp {
                         });
                         asks.roof_covering =
                             super::roof_coverings::covering_menu(ui, roof.covering);
+                        self.roof_trim_rows(ui, roof);
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
@@ -697,7 +698,7 @@ impl EditorApp {
                         }
                     });
                 }
-                if input.tool == PlanTool::Select && !rooms.is_empty() {
+                if tool == PlanTool::Select && !rooms.is_empty() {
                     let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
                     options(ui, &selection_title("Room", &ids, &self.world), |ui| {
                         ui.horizontal_wrapped(|ui| {
