@@ -90,7 +90,8 @@ impl Paved {
     /// The paved TerrainPath `id`, if it's one.
     pub fn of(world: &World, id: InstanceId, spacing: f32) -> Option<Paved> {
         let settings = PathSettings::of(world.get(id)?)?;
-        if settings.surface == Surface::None || settings.width <= 0.0 {
+        // A railway meets roads at level crossings, not junctions.
+        if matches!(settings.surface, Surface::None | Surface::Track) || settings.width <= 0.0 {
             return None;
         }
         let spline = spline_of(world, id)?;

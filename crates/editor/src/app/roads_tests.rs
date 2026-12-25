@@ -13,7 +13,7 @@ use crate::properties::Edit;
 
 /// An editor with a 256-unit Terrain round the origin (2 units a sample),
 /// sloping 0.1 a unit along X from 20 high at the middle, with one layer.
-fn sloped_ground() -> (EditorApp, InstanceId) {
+pub(super) fn sloped_ground() -> (EditorApp, InstanceId) {
     let mut app = EditorApp::new(None);
     let workspace = app.world.workspace();
     let terrain = app.world.create(ClassName::Terrain).unwrap();
@@ -42,7 +42,7 @@ fn sloped_ground() -> (EditorApp, InstanceId) {
     (app, terrain)
 }
 
-fn ground_at(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> f32 {
+pub(super) fn ground_at(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> f32 {
     let data = app.world.terrain(terrain).unwrap();
     let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
     placement.ground_y(data, x, z).unwrap()

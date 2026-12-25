@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Choose a roof's trim and flashing"
+details = "The Floor Plan panel's Roof step has a Trim row under Covering: painted, vinyl, metal, copper, wood or an architectural material, in a colour of your own, for the whole roof's fascia, rakes, soffit, gutters and flashing. Under Set parts apart, each of those and the ridge caps can be made apart, and each has a reset. Drawn roofs copy it."
+features = ["editor.building-tools"]
+prs = []
