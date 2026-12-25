@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Auf eine Straßenseite klicken, um dort Masten aufzustellen, oder über Straßen ziehen. Der runde Griff neben einer Straße setzt ihre Masten auf die andere Seite.",
+    "Click to put these poles on the road's other side": "Klicken, um diese Masten auf die andere Straßenseite zu setzen",
+    "Flip utility poles": "Leitungsmasten umsetzen",
+    "Lay utility line": "Stromleitung verlegen",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Leitungsmasten entlang gezeichneter Straßen aufstellen: auf eine Straßenseite zeigen und klicken oder über mehrere Straßen ziehen. Die Masten jeder Straße stehen für sich, sodass jeder verschoben oder gelöscht werden kann. Esc legt das Werkzeug weg.",
+    "Point at the side of a road for its poles": "Auf eine Straßenseite zeigen, um dort Masten aufzustellen",
+    "Poles along this side: click, or drag along more roads": "Masten entlang dieser Seite: klicken oder über weitere Straßen ziehen",
+    "Utility line": "Stromleitung"
+  },
+  "es": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Haz clic en un lado de una calle para poner sus postes, o arrastra por las calles. El tirador redondo junto a una calle pasa sus postes al otro lado.",
+    "Click to put these poles on the road's other side": "Haz clic para pasar estos postes al otro lado de la calle",
+    "Flip utility poles": "Cambiar de lado los postes",
+    "Lay utility line": "Tender línea eléctrica",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Coloca postes de servicio a lo largo de las calles dibujadas: apunta a un lado de una calle y haz clic, o arrastra por varias. Los postes de cada calle son independientes, así que cada uno se puede mover o borrar. Esc guarda la herramienta.",
+    "Point at the side of a road for its poles": "Apunta a un lado de una calle para poner sus postes",
+    "Poles along this side: click, or drag along more roads": "Postes por este lado: haz clic o arrastra por más calles",
+    "Utility line": "Línea eléctrica"
+  },
+  "fr": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Cliquez sur un côté d'une route pour y placer ses poteaux, ou faites glisser le long des routes. La poignée ronde à côté d'une route passe ses poteaux de l'autre côté.",
+    "Click to put these poles on the road's other side": "Cliquez pour passer ces poteaux de l'autre côté de la route",
+    "Flip utility poles": "Changer les poteaux de côté",
+    "Lay utility line": "Poser une ligne électrique",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Placez des poteaux électriques le long des routes tracées : pointez un côté d'une route et cliquez, ou faites glisser le long de plusieurs. Les poteaux de chaque route sont indépendants, chacun peut donc être déplacé ou supprimé. Échap range l'outil.",
+    "Point at the side of a road for its poles": "Pointez un côté d'une route pour y placer ses poteaux",
+    "Poles along this side: click, or drag along more roads": "Poteaux de ce côté : cliquez, ou faites glisser le long d'autres routes",
+    "Utility line": "Ligne électrique"
+  },
+  "it": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Fai clic su un lato di una strada per i suoi pali, o trascina lungo le strade. La maniglia rotonda accanto a una strada sposta i suoi pali sull'altro lato.",
+    "Click to put these poles on the road's other side": "Fai clic per spostare questi pali sull'altro lato della strada",
+    "Flip utility poles": "Sposta i pali dall'altro lato",
+    "Lay utility line": "Posa linea elettrica",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Posiziona pali della linea lungo le strade disegnate: punta un lato di una strada e fai clic, o trascina lungo più strade. I pali di ogni strada sono a sé, quindi ognuno si può spostare o eliminare. Esc chiude lo strumento.",
+    "Point at the side of a road for its poles": "Punta un lato di una strada per i suoi pali",
+    "Poles along this side: click, or drag along more roads": "Pali lungo questo lato: fai clic o trascina lungo altre strade",
+    "Utility line": "Linea elettrica"
+  },
+  "ja": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "道路の片側をクリックすると電柱が立ちます。道路に沿ってドラッグすることもできます。道路の横の丸いハンドルで電柱を反対側に移せます。",
+    "Click to put these poles on the road's other side": "クリックすると、これらの電柱を道路の反対側に移します",
+    "Flip utility poles": "電柱を反対側へ",
+    "Lay utility line": "電線を敷設",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "描いた道路に沿って電柱を立てます。道路の片側を指してクリックするか、複数の道路に沿ってドラッグします。各道路の電柱は個別なので、それぞれ移動や削除ができます。Esc でツールを閉じます。",
+    "Point at the side of a road for its poles": "電柱を立てる道路の側を指してください",
+    "Poles along this side: click, or drag along more roads": "この側に電柱：クリックするか、さらに道路に沿ってドラッグ",
+    "Utility line": "電線"
+  },
+  "ko": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "도로의 한쪽을 클릭하면 전봇대가 서고, 도로를 따라 드래그할 수도 있습니다. 도로 옆의 둥근 핸들로 전봇대를 반대쪽으로 옮깁니다.",
+    "Click to put these poles on the road's other side": "클릭하면 이 전봇대를 도로 반대쪽으로 옮깁니다",
+    "Flip utility poles": "전봇대 반대쪽으로",
+    "Lay utility line": "전선 깔기",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "그린 도로를 따라 전봇대를 세웁니다. 도로의 한쪽을 가리켜 클릭하거나 여러 도로를 따라 드래그하세요. 각 도로의 전봇대는 따로 서 있어 하나씩 옮기거나 삭제할 수 있습니다. Esc로 도구를 닫습니다.",
+    "Point at the side of a road for its poles": "전봇대를 세울 도로의 한쪽을 가리키세요",
+    "Poles along this side: click, or drag along more roads": "이쪽에 전봇대: 클릭하거나 더 많은 도로를 따라 드래그",
+    "Utility line": "전선"
+  },
+  "pl": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Kliknij stronę drogi, aby postawić przy niej słupy, albo przeciągnij wzdłuż dróg. Okrągły uchwyt obok drogi przenosi jej słupy na drugą stronę.",
+    "Click to put these poles on the road's other side": "Kliknij, aby przenieść te słupy na drugą stronę drogi",
+    "Flip utility poles": "Przenieś słupy na drugą stronę",
+    "Lay utility line": "Poprowadź linię energetyczną",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Ustaw słupy energetyczne wzdłuż narysowanych dróg: wskaż stronę drogi i kliknij albo przeciągnij wzdłuż kilku. Słupy każdej drogi są osobne, więc każdy można przesunąć lub usunąć. Esc odkłada narzędzie.",
+    "Point at the side of a road for its poles": "Wskaż stronę drogi, przy której mają stanąć słupy",
+    "Poles along this side: click, or drag along more roads": "Słupy wzdłuż tej strony: kliknij lub przeciągnij wzdłuż kolejnych dróg",
+    "Utility line": "Linia energetyczna"
+  },
+  "pt-BR": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Clique em um lado de uma via para colocar os postes, ou arraste pelas vias. A alça redonda ao lado de uma via passa os postes para o outro lado.",
+    "Click to put these poles on the road's other side": "Clique para passar estes postes para o outro lado da via",
+    "Flip utility poles": "Passar os postes para o outro lado",
+    "Lay utility line": "Lançar linha de energia",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Coloque postes ao longo das vias desenhadas: aponte para um lado de uma via e clique, ou arraste por várias. Os postes de cada via são independentes, então cada um pode ser movido ou excluído. Esc guarda a ferramenta.",
+    "Point at the side of a road for its poles": "Aponte para um lado de uma via para colocar os postes",
+    "Poles along this side: click, or drag along more roads": "Postes deste lado: clique ou arraste por mais vias",
+    "Utility line": "Linha de energia"
+  },
+  "ru": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Щёлкните по стороне дороги, чтобы поставить столбы, или протяните вдоль дорог. Круглая ручка рядом с дорогой переносит её столбы на другую сторону.",
+    "Click to put these poles on the road's other side": "Щёлкните, чтобы перенести эти столбы на другую сторону дороги",
+    "Flip utility poles": "Перенести столбы на другую сторону",
+    "Lay utility line": "Проложить ЛЭП",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Поставить столбы ЛЭП вдоль нарисованных дорог: наведите на сторону дороги и щёлкните или протяните вдоль нескольких. Столбы каждой дороги отдельные, поэтому каждый можно переместить или удалить. Esc убирает инструмент.",
+    "Point at the side of a road for its poles": "Наведите на сторону дороги для её столбов",
+    "Poles along this side: click, or drag along more roads": "Столбы вдоль этой стороны: щёлкните или протяните вдоль других дорог",
+    "Utility line": "ЛЭП"
+  },
+  "tr": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "Direkler için bir yolun bir tarafına tıkla ya da yollar boyunca sürükle. Yolun yanındaki yuvarlak tutamak direklerini diğer tarafa alır.",
+    "Click to put these poles on the road's other side": "Bu direkleri yolun diğer tarafına almak için tıkla",
+    "Flip utility poles": "Direkleri diğer tarafa al",
+    "Lay utility line": "Elektrik hattı çek",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "Çizdiğin yollar boyunca elektrik direkleri dik: bir yolun bir tarafını göster ve tıkla ya da birkaç yol boyunca sürükle. Her yolun direkleri ayrıdır, bu yüzden her biri taşınabilir veya silinebilir. Esc aracı kaldırır.",
+    "Point at the side of a road for its poles": "Direkler için bir yolun bir tarafını göster",
+    "Poles along this side: click, or drag along more roads": "Bu taraf boyunca direkler: tıkla ya da daha fazla yol boyunca sürükle",
+    "Utility line": "Elektrik hattı"
+  },
+  "zh-Hans": {
+    "Click the side of a road for its poles, or drag along roads. The round handle beside a road puts its poles on the other side.": "点击道路的一侧立电线杆，或沿道路拖动。道路旁的圆形手柄可将其电线杆移到另一侧。",
+    "Click to put these poles on the road's other side": "点击将这些电线杆移到道路另一侧",
+    "Flip utility poles": "将电线杆移到另一侧",
+    "Lay utility line": "架设电线",
+    "Lay utility poles along roads you've drawn: point at the side of a road and click, or drag along several. Each road's poles stand on their own, so each can be moved or deleted. Esc puts the tool away.": "沿已绘制的道路立电线杆：指向道路的一侧并点击，或沿多条道路拖动。每条道路的电线杆都是独立的，可以分别移动或删除。按 Esc 收起工具。",
+    "Point at the side of a road for its poles": "指向道路的一侧来立电线杆",
+    "Poles along this side: click, or drag along more roads": "沿这一侧立杆：点击，或沿更多道路拖动",
+    "Utility line": "电线"
+  }
+}

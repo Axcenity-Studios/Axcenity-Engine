@@ -4571,7 +4571,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Surface",
-        "What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it.",
+        "What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it. `Track` lays a railway: a crushed stone ballast bed Width units across at its foot, and on it `Tracks` tracks of standard gauge steel rails on ties (see `Ties`). Pieces Surface (the ballast), Rails, RailHeads, and Ties, RailPads and RailClips or WoodTies, WoodTiesDark, WoodTiesOld and TiePlates.",
     ),
     (
         ClassName::TerrainPath,
@@ -4587,6 +4587,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "Manholes",
         "Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StormDrains",
+        "Whether a paved road with curbs has storm drains: a 1 m cast-iron curb box with a low opening in its face and an iron grate in the gutter in front of it, on each side at the low end of every stretch of curb between junctions, at dips, and at least every 90 m; none on a bridge or in a tunnel. On by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4835,6 +4840,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "UtilityPolesSeparate",
+        "If true, its utility poles stand as StreetFixtures inside it, each one to select, move or delete, instead of being drawn as part of the road. False in a road saved before there were separate poles, so it looks as it did; the Roads panel turns it on.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "UtilityPolesOtherSide",
+        "If true, separate poles on one edge stand on the other edge from the one UtilityPoleSides picks. The side is picked the same way whichever way the road was drawn. False by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlacedPoles",
+        "The spots it has stood a separate pole on, so a pole deleted from it stays gone. The road keeps it; it isn't set by hand. \"\" by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Bridge",
         "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on prestressed concrete girders, on bents of round columns about 16 m apart), `SteelGirder` (steel plate girders, stiffened and braced, on hammerhead piers about 25 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Girders rest on rubber bearing pads, and columns stand on stepped pedestals. Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
     ),
@@ -4856,7 +4876,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "EmbankmentSides",
-        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).",
+        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it), `Riprap` (rough stone, as a causeway over wetland or water has) or `Gabions` (stepped welded-wire baskets of stone, as a road over a stream or soft ground has).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RiprapDensity",
+        "How much of a `Riprap` side's slope its loose stones cover, from 0.2 (a few stones scattered over the dark bedding) to 1 (the default: packed, no spot of the slope far from a stone). The row of bigger stones along the slope's foot is always laid, and the same stones stay as it changes.",
     ),
     (
         ClassName::TerrainPath,
@@ -4867,6 +4892,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "BarrierCushions",
         "What shields a `ConcreteBarrier` or `MedianBarrier` where its run begins in front of oncoming traffic: `Enum.TerrainPathCushions.None` (the default; the barrier's end flares away from the road), `SandBarrels` (an array of yellow sand-filled plastic barrels with black lids, 0.9 m across: rows of three, three, two and one before an edge barrier, two, two and one before a median's ends) or `CrashCushion` (a steel crash cushion 5.5 m long: telescoping thrie-beam side panels over steel diaphragms on a ground track, with a yellow nose striped yellow and black towards the traffic). On a road's edge only the end that traffic meets first has one; a median has one at both ends. Pieces SandBarrels and SandBarrelLids, or CrashCushionPanels, CrashCushionFrames, CrashCushionNoses and CrashCushionStripes.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Tracks",
+        "With `Surface` set to `Track`: how many railway tracks lie side by side in its ballast bed, 1 to 4. 1 by default (2 for the Double Track kind).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TrackSpacing",
+        "With `Surface` set to `Track` and two or more `Tracks`: units between the middles of two tracks side by side, from 10.3 (3.6 m, an old yard's) to 100. 11.7 by default (4.1 m, a main line's).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Ties",
+        "With `Surface` set to `Track`: what the rails are laid on, across the track: `Enum.TerrainPathTies.Concrete` (the default: precast concrete ties 2.6 m long, 0.6 m apart, the rails clipped down on rubber pads) or `Wood` (creosoted wooden ties 2.59 m long, about 0.5 m apart, each a little askew, the rails on steel tie plates spiked down).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RailRust",
+        "With `Surface` set to `Track`: 0 to 1, how rusty its rails are, their running faces too at 1, as on a line no train has used in years. 0 by default (0.8 for the Siding kind).",
     ),
     (
         ClassName::GrassLayer,
@@ -5047,6 +5092,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::StreetFixture,
         "CanCollide",
         "Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "JoinsRun",
+        "If false, the road it stands in strings no lines to or from it, so it is left out of the road's run of poles. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "RoadSpot",
+        "Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -6119,6 +6174,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Where it is on the plan (X across, Y deep, in units): the downspout comes down from the gutter nearest it, within 6, at the point on that gutter nearest it (at least a little in from an open gutter's ends).",
     ),
     (
+        ClassName::PlanDownspout,
+        "Head",
+        "What it has at the top of its run down the wall (`PlanDownspoutHead`): AsRoof (the default) takes its roof's DownspoutHead and DownspoutHeadModel; None leaves it without a head, Plain gives it the built-in one. HeadModel, when set, wins over both.",
+    ),
+    (
+        ClassName::PlanDownspout,
+        "HeadModel",
+        "A head model of its own (a project or asset library file), over Head and its roof's head; \"\" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size.",
+    ),
+    (
         ClassName::PlanPorch,
         "Start",
         "One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.",
@@ -6306,6 +6371,44 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Color",
         "The color of its posts, balusters and handrail.",
     ),
+    (ClassName::PlanFence, "Start", "One end, on the plan."),
+    (ClassName::PlanFence, "End", "The other end, on the plan."),
+    (
+        ClassName::PlanFence,
+        "Style",
+        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts) or Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal).",
+    ),
+    (
+        ClassName::PlanFence,
+        "Height",
+        "Units from the ground to the top of its pickets, boards or top rail (3.05: 3 1/2 ft). Its posts stand on the ground under them and reach a little into it.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Slope",
+        "On sloping ground (`PlanFenceSlope`): Follow (the default: racked, its rails parallel to the ground from post to post) or Step (each bay level on the higher ground at its ends, stepping down the slope).",
+    ),
+    (
+        ClassName::PlanFence,
+        "Gate",
+        "A gate in it (`PlanFenceGate`): None (the default), Walk (one leaf 40 inches wide) or Drive (two leaves, 12 ft across), between heavier gate posts, on strap hinges with a latch.",
+    ),
+    (
+        ClassName::PlanFence,
+        "GateAt",
+        "Where the gate's middle is along it: 0 at its Start, 1 at its End (0.5, the middle). A gate keeps clear of its end posts.",
+    ),
+    (ClassName::PlanFence, "Material", "What it's made of."),
+    (
+        ClassName::PlanFence,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Color",
+        "The color of its posts, rails and pickets or boards (white paint by default).",
+    ),
     (
         ClassName::PlanStair,
         "Material",
@@ -6447,6 +6550,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "GutterLayout",
         "How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutHead",
+        "What its downspouts have at the top of their run down the wall (`PlanRoofDownspoutHead`): None (the default) runs the pipe straight on from the gutter's outlet, Plain gives each a built-in sheet-metal hopper head, open on top with a band round its rim, the pipe going on down from its foot. A flat roof's parapet scupper always spills into a head, Plain unless one is set. A PlanDownspout's own Head and HeadModel win over it.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutHeadModel",
+        "A head model for every downspout in place of DownspoutHead (a project or asset library file); \"\" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size, the pipe going into its top and on down from the middle of its bottom.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutStrapModel",
+        "A model drawn for each strap holding its downspouts to the wall, in place of a plain band; \"\" (the default) for none. Set up as a wall piece round the pipe (Y up, front -Z, back on +Z against the wall), drawn at its own size.",
     ),
     (
         ClassName::Sketch,
@@ -11030,6 +11148,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRailing => {
             "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanFence => {
+            "Inside a FloorPlan: a fence from Start to End on the plan, round its plot, standing on the ground under it (terrain, or the part it stands on): posts at its ends and evenly between, no more than its Style's bay apart, its rails and its pickets, boards or rails, following the ground or stepping down it (Slope), with a walk or drive Gate if it has one. Fences that meet share the post there. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRamp => {
             "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."

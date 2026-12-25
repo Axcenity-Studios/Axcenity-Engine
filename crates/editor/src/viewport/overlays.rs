@@ -527,6 +527,89 @@ pub(super) fn paint_terrain_brush(
     }
 }
 
+/// A Terrain Studio tool's preview: its outline solid and see-through,
+/// how far its sides reach dashed, the clicks as dots and a one-line label
+/// by the cursor. Blue when it can be made, red when it can't (shared
+/// rule 9).
+pub(super) fn paint_terrain_ghost(
+    painter: &egui::Painter,
+    screen: &Screen,
+    ghost: &TerrainGhost,
+    cursor: Option<egui::Pos2>,
+) {
+    use crate::theme::overlay;
+    let color = if ghost.fits {
+        overlay::SELECTED
+    } else {
+        overlay::WARNING
+    };
+    let shadow = egui::Stroke::new(3.5_f32, egui::Color32::from_black_alpha(110));
+    let line = egui::Stroke::new(2.0_f32, color);
+    let segments = |points: &[Vec3]| -> Vec<[egui::Pos2; 2]> {
+        points
+            .windows(2)
+            .filter_map(|pair| screen.line(pair[0], pair[1]))
+            .collect()
+    };
+    // The outline: filled faintly between its screen points when it's
+    // in front of the camera, so the area reads as one shape.
+    let outline = segments(&ghost.outline);
+    let corners: Vec<egui::Pos2> = ghost
+        .outline
+        .iter()
+        .filter_map(|&point| screen.point(point))
+        .collect();
+    if corners.len() == ghost.outline.len() && corners.len() >= 3 {
+        painter.add(egui::Shape::convex_polygon(
+            corners,
+            color.gamma_multiply(0.18),
+            egui::Stroke::NONE,
+        ));
+    }
+    for segment in &outline {
+        painter.line_segment(*segment, shadow);
+        painter.line_segment(*segment, line);
+    }
+    let dashed = egui::Stroke::new(1.4_f32, color.gamma_multiply(0.85));
+    for segment in segments(&ghost.reach) {
+        painter.add(egui::Shape::dashed_line(&segment, dashed, 6.0, 4.0));
+    }
+    for &point in &ghost.points {
+        if let Some(at) = screen.point(point) {
+            painter.circle_filled(at, 4.5, egui::Color32::from_black_alpha(140));
+            painter.circle_filled(at, 3.0, color);
+        }
+    }
+    if let Some(at) = cursor
+        && !ghost.label.is_empty()
+    {
+        let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+        let galley = painter.layout_no_wrap(ghost.label.clone(), font, egui::Color32::WHITE);
+        let place = at + egui::vec2(18.0, -galley.size().y - 18.0);
+        let back = egui::Rect::from_min_size(place, galley.size()).expand2(egui::vec2(6.0, 4.0));
+        let back = back.translate(egui::vec2(
+            (painter.clip_rect().right() - 4.0 - back.right()).min(0.0),
+            (painter.clip_rect().top() + 4.0 - back.top()).max(0.0),
+        ));
+        painter.rect_filled(
+            back,
+            crate::theme::radius::CONTROL,
+            overlay::LABEL_BACK.gamma_multiply(0.9),
+        );
+        painter.rect_stroke(
+            back,
+            crate::theme::radius::CONTROL,
+            egui::Stroke::new(1.0, color),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(
+            back.min + egui::vec2(6.0, 4.0),
+            galley,
+            egui::Color32::WHITE,
+        );
+    }
+}
+
 /// During Play with streaming on (Phase 80): the two radii around the
 /// camera, laid flat at its feet: what's always loaded, and how far
 /// things load.

@@ -12,18 +12,20 @@ use super::canvas::{
 use crate::rng::Rng;
 
 /// How worn a painted marking is.
-struct Paint {
-    color: Vec3,
+pub(super) struct Paint {
+    pub(super) color: Vec3,
     /// 0 (fresh) to 1 (nearly gone).
-    wear: f32,
+    pub(super) wear: f32,
     /// Cracked into flakes that lift and come away.
-    peeling: bool,
+    pub(super) peeling: bool,
+    /// 0 to 1: how much road dirt greys it.
+    pub(super) dirt: f32,
 }
 
 /// Paints a marking where `cover(i)` (0 to 1) says, worn off the tops of
 /// the asphalt's grains first, chipped, and (when it peels) cracked into
 /// lifting flakes.
-fn paint_marking(
+pub(super) fn paint_marking(
     canvas: &mut Canvas,
     grounds: &Grounds,
     depth_m: f32,
@@ -69,7 +71,7 @@ fn paint_marking(
         if a <= 0.0 {
             continue;
         }
-        let dirty = smooth(0.35, 0.9, grime[i]) * 0.35 + ground.height * 0.08;
+        let dirty = (smooth(0.35, 0.9, grime[i]) * 0.35 + ground.height * 0.08) * paint.dirt;
         let color = paint.color * (1.0 - dirty) + srgb(50, 46, 40) * dirty;
         canvas.paint(i, a, color, 0.5 + 0.2 * dirty);
         canvas.raise(i, 0.0008 * a + lift);
@@ -161,6 +163,7 @@ pub(super) fn lane_line(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32, ye
             rng.range(0.04, 0.22)
         },
         peeling: yellow || rng.unit() < 0.2,
+        dirt: 1.0,
     };
     paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
 }
@@ -304,6 +307,7 @@ pub(super) fn crosswalk(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
         color: srgb(230, 230, 222),
         wear: rng.range(0.1, 0.4),
         peeling: rng.unit() < 0.5,
+        dirt: 1.0,
     };
     paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
 }
