@@ -82,6 +82,9 @@ pub enum Blocked {
     /// Meeting another road `angle` degrees from its heading, less than
     /// `least`: too shallow for a junction.
     SharpMeeting { angle: f32, least: f32 },
+    /// Passing over or under another road (or itself) `have` units from
+    /// it: too far to join it, too close to pass with `need` between.
+    Clearance { have: f32, need: f32 },
 }
 
 impl Blocked {
@@ -121,8 +124,22 @@ impl Blocked {
                     ("least", &format!("{least:.0}°")),
                 ],
             ),
+            Blocked::Clearance { have, need } => axcenity_locale::tr_args(
+                "Too close to another road: {have} apart, needs {need}",
+                &[
+                    ("have", &tenths(f64::from(have))),
+                    ("need", &tenths(f64::from(need))),
+                ],
+            ),
         }
     }
+}
+
+/// `units` (a length in world units) in the chosen unit, to a tenth of
+/// one: `2.8 m`, not `2.796 m`, as a card has no room for more.
+fn tenths(units: f64) -> String {
+    let unit = axcenity_editor_kit::lengths::shown().in_units();
+    axcenity_editor_kit::lengths::text((units / unit * 10.0).round() / 10.0 * unit)
 }
 
 impl Blocked {
@@ -136,6 +153,7 @@ impl Blocked {
             ShapeReason::CrossesItself => Blocked::CrossesItself,
             ShapeReason::RunsAlong => Blocked::RunsAlong,
             ShapeReason::SharpMeeting { angle, least } => Blocked::SharpMeeting { angle, least },
+            ShapeReason::Clearance { have, need } => Blocked::Clearance { have, need },
         }
     }
 }
@@ -1387,6 +1405,40 @@ mod tests {
             None
         );
         assert_eq!(shape_blocked(&side, &[Vec3::ZERO], limits, &other), None);
+    }
+
+    #[test]
+    fn a_road_too_close_over_another_is_blocked_and_one_high_enough_passes() {
+        let limits = RoadLimits {
+            width: 12.0,
+            steepest: 0.2,
+        };
+        let other = [NearbyRoad {
+            line: (0..=100)
+                .map(|x| Vec3::new(x as f32 - 50.0, 0.0, 0.0))
+                .collect(),
+            half: 6.0,
+            ..NearbyRoad::default()
+        }];
+        // Crossing it level a little over its middle: too close to pass.
+        let near = [Vec3::new(0.0, 8.0, -60.0), Vec3::new(0.0, 8.0, -30.0)];
+        let blocked = shape_blocked(&near, &[Vec3::new(0.0, 8.0, 40.0)], limits, &other);
+        assert!(
+            matches!(blocked, Some(Blocked::Clearance { have, need }) if have == 8.0 && need > 18.0),
+            "{blocked:?}"
+        );
+        // Short, to a tenth of the unit shown.
+        let text =
+            axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Metres, || {
+                blocked.unwrap().text()
+            });
+        assert_eq!(text, "Too close to another road: 2.8 m apart, needs 6.4 m");
+        // Well over it: a bridge passing over, not a problem.
+        let high = [Vec3::new(0.0, 25.0, -60.0), Vec3::new(0.0, 25.0, -30.0)];
+        assert_eq!(
+            shape_blocked(&high, &[Vec3::new(0.0, 25.0, 40.0)], limits, &other),
+            None
+        );
     }
 
     #[test]

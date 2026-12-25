@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Too close to another road: {have} apart, needs {need}": "Zu nah an einer anderen Straße: {have} Abstand, nötig {need}"
+  },
+  "es": {
+    "Too close to another road: {have} apart, needs {need}": "Demasiado cerca de otra carretera: {have} de separación, necesita {need}"
+  },
+  "fr": {
+    "Too close to another road: {have} apart, needs {need}": "Trop près d’une autre route : {have} d’écart, il faut {need}"
+  },
+  "it": {
+    "Too close to another road: {have} apart, needs {need}": "Troppo vicina a un’altra strada: {have} di distanza, servono {need}"
+  },
+  "ja": {
+    "Too close to another road: {have} apart, needs {need}": "別の道路に近すぎます: 間隔 {have}、必要 {need}"
+  },
+  "ko": {
+    "Too close to another road: {have} apart, needs {need}": "다른 도로와 너무 가깝습니다: 간격 {have}, 필요 {need}"
+  },
+  "pl": {
+    "Too close to another road: {have} apart, needs {need}": "Zbyt blisko innej drogi: {have} odstępu, potrzeba {need}"
+  },
+  "pt-BR": {
+    "Too close to another road: {have} apart, needs {need}": "Muito perto de outra estrada: {have} de distância, precisa de {need}"
+  },
+  "ru": {
+    "Too close to another road: {have} apart, needs {need}": "Слишком близко к другой дороге: {have} между ними, нужно {need}"
+  },
+  "tr": {
+    "Too close to another road: {have} apart, needs {need}": "Başka bir yola çok yakın: aradaki mesafe {have}, gereken {need}"
+  },
+  "zh-Hans": {
+    "Too close to another road: {have} apart, needs {need}": "离另一条道路太近：相距 {have}，需要 {need}"
+  }
+}
