@@ -870,7 +870,9 @@ impl Preset {
             Preset::Birch => "A slender pale trunk with fine, drooping twigs.",
             Preset::Willow => "Long leafy whips hanging from arching limbs.",
             Preset::Poplar => "A tall, narrow column of upswept limbs.",
-            Preset::Pine => "A Scots pine: a tall trunk, orange higher up, under a crooked, open crown.",
+            Preset::Pine => {
+                "A Scots pine: a tall trunk, orange higher up, under a crooked, open crown."
+            }
             Preset::Spruce => "A dark cone of drooping boughs down to the ground.",
             Preset::Bush => "A low shrub of many stems, leafy all over.",
             Preset::Dead => "A bare, broken, weathered tree.",
@@ -1199,20 +1201,21 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.8,
-                    per_cluster: 3,
-                    size: 1.0,
+                    clusters: 1.0,
+                    per_cluster: 4,
+                    size: 0.75,
                     size_jitter: 0.25,
                     spread: 45.0,
-                    droop: 0.3,
+                    droop: 0.55,
                     fold: 0.03,
                     face_out: 0.4,
                     twig_start: 0.1,
                     limb_start: 0.35,
-                    pockets: 0.15,
-                    pocket_size: 2.5,
+                    pockets: 0.4,
+                    pocket_size: 3.0,
                     flutter: 0.09,
                     top_scale: 1.35,
+                    shade_thinning: 0.8,
                     ..LeafLook::named("Small (birch)").leaves()
                 },
                 mesh: MeshDetail {
@@ -1228,11 +1231,11 @@ impl TreeRecipe {
                 growth: Growth {
                     method: GrowthMethod::Grown,
                     crown_base: 0.3,
-                    crown_width: 0.24,
+                    crown_width: 0.21,
                     widest: 0.45,
                     fullness: 1.8,
-                    lobes: 0.3,
-                    buds: 2200,
+                    lobes: 0.6,
+                    buds: 1400,
                     leader: 0.75,
                     up: 0.5,
                     straightness: 0.7,
@@ -1241,13 +1244,14 @@ impl TreeRecipe {
                     prune: 0.5,
                     twigs: 1.3,
                     twig_length: 1.6,
-                    twig_droop: 1.0,
+                    twig_droop: 1.4,
                     reach: 0.15,
                     kill: 0.037,
                     step: 0.015,
                     lobe_size: 0.13,
                     crooked: 0.25,
                     variety: 1.0,
+                    gaps: 0.4,
                     ..Growth::default()
                 },
                 ..base
