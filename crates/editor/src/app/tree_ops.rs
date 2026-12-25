@@ -1104,6 +1104,11 @@ impl EditorApp {
     /// script still goes through the "delete its file?" question. Several
     /// scripts are left, and a note says to delete those one at a time.
     pub(super) fn delete_selected(&mut self) {
+        // With stretches of a road's lines picked, Delete takes those lines
+        // off rather than the road (`app/lane_lines.rs`).
+        if self.delete_lane_lines() {
+            return;
+        }
         let mut ids: Vec<InstanceId> = Vec::new();
         for id in self.selection_roots() {
             let id = self.delete_target(id);

@@ -756,6 +756,25 @@ pub fn decode_top_level(texture: &CookedTexture) -> Option<Vec<u8>> {
     Some(rgba)
 }
 
+/// One BC7 level's `blocks`, `width` by `height` pixels, decoded to RGBA8
+/// (4 bytes a pixel, rows from the top) on the CPU, or `None` if they
+/// don't hold that many pixels.
+pub fn decode_bc7_level(blocks: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    let (width, height) = (width.max(1) as usize, height.max(1) as usize);
+    let mut pixels = vec![0u32; width * height];
+    texture2ddecoder::decode_bc7(blocks, width, height, &mut pixels).ok()?;
+    // The decoder's pixels are blue, green, red, alpha in memory.
+    Some(
+        pixels
+            .iter()
+            .flat_map(|pixel| {
+                let [blue, green, red, alpha] = pixel.to_le_bytes();
+                [red, green, blue, alpha]
+            })
+            .collect(),
+    )
+}
+
 /// The project file `relative` as a cooked [`Image`], if it has a current
 /// cooked copy. Its pixels are decoded from the file only if asked for.
 pub(crate) fn cooked_image(project: &Path, relative: &str) -> Option<Image> {
