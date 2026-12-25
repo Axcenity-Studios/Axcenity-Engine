@@ -18,9 +18,9 @@ const SCREEN: egui::Vec2 = egui::vec2(1440.0, 900.0);
 const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
     ("app/tool_panel.rs", 1, "the shared tool menu itself"),
     (
-        "app/edits.rs",
+        "app/lights.rs",
         1,
-        "the Lighting tool's panel (its own thread puts it next to the light)",
+        "the Lighting tool's light bar at the bottom of the Scene view (no menu)",
     ),
     (
         "app/viewport_bar.rs",

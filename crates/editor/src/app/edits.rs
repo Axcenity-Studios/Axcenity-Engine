@@ -1012,11 +1012,6 @@ impl EditorApp {
         if !self.tool_options_in_use() {
             return;
         }
-        // The Lighting tool's menu is the lights thread's own, for now.
-        if self.tool == Tool::Lighting && !self.edit_pivot {
-            self.lighting_tool_panel(ctx, viewport);
-            return;
-        }
         let menu = super::tool_panel::ToolMenu {
             pane: Pane::ToolOptions,
             width: 260.0,
@@ -1045,8 +1040,12 @@ impl EditorApp {
     }
 
     /// Whether a building tool with settings is in use.
+    /// A building tool with a menu is picked: not Select, and not
+    /// Lighting, which has no menu (its lights are set by their handles
+    /// and the light bar, `app/lights.rs`).
     fn tool_options_in_use(&self) -> bool {
-        (self.tool != Tool::Select || self.edit_pivot) && !self.playing()
+        let no_menu = matches!(self.tool, Tool::Select | Tool::Lighting);
+        (!no_menu || self.edit_pivot) && !self.playing()
     }
 
     /// The Tool Options tab: the building tool's menu, docked.
@@ -1113,40 +1112,6 @@ impl EditorApp {
         build_tools::panel(ui, tool, &scene, settings, modes, snap)
     }
 
-    /// The Lighting tool's own menu (the lights thread is replacing it).
-    fn lighting_tool_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
-        let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
-        let (parts, pivot_target) = self.tool_options_scene();
-        let scene = PanelScene {
-            world: &self.world,
-            parts: &parts,
-            pivot_target,
-            edit_pivot: self.edit_pivot,
-        };
-        let (tool, settings, modes, snap) =
-            (self.tool, &mut self.build, &mut self.modes, &mut self.snap);
-        let actions = egui::Area::new(egui::Id::new("lighting tool panel"))
-            .fixed_pos(below_bar.min + egui::vec2(10.0, 10.0))
-            .constrain_to(below_bar)
-            .order(egui::Order::Background)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_max_width(260.0);
-                        build_tools::panel_heading(ui, tool, &scene);
-                        ui.separator();
-                        build_tools::panel(ui, tool, &scene, settings, modes, snap)
-                    })
-                    .inner
-            })
-            .inner;
-        for action in actions {
-            self.apply_tool_action(action);
-            ctx.request_repaint();
-        }
-    }
     /// A UI handle dragged in the viewport or the UI Designer: its new
     /// `Position` and `Size`, and any CSS lengths it rewrote, as one undo
     /// step for the whole drag.
