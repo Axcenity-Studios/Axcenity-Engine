@@ -9,7 +9,7 @@ use glam::{DVec2, DVec3};
 use crate::Generators;
 use crate::paths::{PathSettings, road_line_held};
 use crate::road_props::{self, PropSettings};
-use crate::roads::{Piece, SPACING};
+use crate::roads::{Copied, Piece, SPACING};
 use crate::structures::{self, Part, StructureSettings};
 
 fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
@@ -129,6 +129,31 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
     let props = PropSettings::of(instance).filter(PropSettings::any);
     let (line, held) = road_line_held(world, path, SPACING).unwrap();
     let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+    let mut copied = Vec::new();
+    let mut pieces = structures::pieces(
+        &settings,
+        &kinds,
+        props.as_ref(),
+        &line,
+        &held,
+        &ground_of(world),
+        &mut copied,
+    )
+    .unwrap();
+    // (riprap's stones too, with their far copies checked on their own)
+    pieces.extend(copied.into_iter().map(|c| c.piece));
+    pieces
+}
+
+/// The pieces `path` lays with their own far copies, and those copies.
+fn copied(world: &World, path: InstanceId) -> Vec<Copied> {
+    let instance = world.get(path).unwrap();
+    let settings = PathSettings::of(instance).unwrap();
+    let kinds = StructureSettings::of(instance).unwrap();
+    let props = PropSettings::of(instance).filter(PropSettings::any);
+    let (line, held) = road_line_held(world, path, SPACING).unwrap();
+    let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+    let mut copied = Vec::new();
     structures::pieces(
         &settings,
         &kinds,
@@ -136,8 +161,10 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         &line,
         &held,
         &ground_of(world),
+        &mut copied,
     )
-    .unwrap()
+    .unwrap();
+    copied
 }
 
 fn named<'a>(pieces: &'a [Piece], name: &str) -> &'a Piece {
@@ -157,6 +184,68 @@ fn points(piece: &Piece) -> impl Iterator<Item = DVec3> + '_ {
         .positions
         .iter()
         .map(|p| DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])))
+}
+
+/// Looking at `bodies` from far off toward `-toward`, at points 0.02
+/// apart over `us` along `u` and `vs` along `v` (both square to
+/// `toward`): how many first meet one of `front` (not `behind`), and how
+/// many meet any.
+fn first_seen(
+    front: &[&axcenity_mesh_edit::profile::Body],
+    behind: &[&axcenity_mesh_edit::profile::Body],
+    [toward, u, v]: [DVec3; 3],
+    us: (f64, f64),
+    vs: (f64, f64),
+) -> (usize, usize) {
+    const STEP: f64 = 0.02;
+    let (nu, nv) = (
+        ((us.1 - us.0) / STEP) as usize,
+        ((vs.1 - vs.0) / STEP) as usize,
+    );
+    // (nearest, whether in front)
+    let mut seen = vec![(f64::MIN, None); nu * nv];
+    for (is_front, body) in front
+        .iter()
+        .map(|b| (true, b))
+        .chain(behind.iter().map(|b| (false, b)))
+    {
+        let at = |i: u32| {
+            let p = DVec3::from(body.positions[i as usize].map(f64::from));
+            DVec3::new(p.dot(u), p.dot(v), p.dot(toward))
+        };
+        for t in body.indices.chunks_exact(3) {
+            let [p, q, r] = [at(t[0]), at(t[1]), at(t[2])];
+            let (low, high) = (p.min(q).min(r), p.max(q).max(r));
+            if high.x < us.0 || low.x > us.1 || high.y < vs.0 || low.y > vs.1 {
+                continue;
+            }
+            let area = (q.x - p.x) * (r.y - p.y) - (r.x - p.x) * (q.y - p.y);
+            if area.abs() < 1e-12 {
+                continue;
+            }
+            let i0 = ((low.x - us.0) / STEP).ceil().max(0.0) as usize;
+            let i1 = (((high.x - us.0) / STEP).floor() as usize).min(nu - 1);
+            let j0 = ((low.y - vs.0) / STEP).ceil().max(0.0) as usize;
+            let j1 = (((high.y - vs.0) / STEP).floor() as usize).min(nv - 1);
+            for i in i0..=i1 {
+                for j in j0..=j1 {
+                    let (x, y) = (us.0 + i as f64 * STEP, vs.0 + j as f64 * STEP);
+                    let w1 = ((x - p.x) * (r.y - p.y) - (r.x - p.x) * (y - p.y)) / area;
+                    let w2 = ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / area;
+                    if w1 < 0.0 || w2 < 0.0 || w1 + w2 > 1.0 {
+                        continue;
+                    }
+                    let depth = p.z + w1 * (q.z - p.z) + w2 * (r.z - p.z);
+                    let cell = &mut seen[i * nv + j];
+                    if depth > cell.0 {
+                        *cell = (depth, Some(is_front));
+                    }
+                }
+            }
+        }
+    }
+    let met = seen.iter().filter_map(|(_, front)| *front);
+    (met.clone().filter(|&front| front).count(), met.count())
 }
 
 /// The children of `path` (what the road maker made), by name.
@@ -488,24 +577,107 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
     let spread = off_slope.iter().fold(f64::MIN, |a, &b| a.max(b))
         - off_slope.iter().fold(f64::MAX, |a, &b| a.min(b));
     assert!(spread > 1.0, "{spread}");
-    // Loose stones from the debris generator lie down both sides, out to
-    // the foot, and don't collide.
-    let stones = named(&pieces, "RiprapStones");
-    assert!(!stones.collides);
-    let (near, far) = points(stones)
+    // Loose stones from the debris generator lie down both sides, from
+    // below the soil at the top out to the foot, and don't collide. They
+    // come in sections along the road, each in the stone's material file,
+    // with two simpler copies made of each stone's own simpler copy.
+    let copies = copied(&world, path);
+    let sections: Vec<&Piece> = copies.iter().map(|c| &c.piece).collect();
+    let lods: Vec<&Vec<axcenity_mesh_edit::profile::Body>> =
+        copies.iter().map(|c| &c.lods).collect();
+    assert!(sections.len() >= 4, "{}", sections.len());
+    let stone_points = || sections.iter().flat_map(|s| points(s));
+    let (near, far) = stone_points()
         .filter(|p| p.x.abs() < 40.0)
         .fold((f64::MAX, 0.0_f64), |(a, b), p| {
             (a.min(p.z.abs()), b.max(p.z.abs()))
         });
-    assert!(near > 9.0 && far > 26.0 && far < 38.0, "{near} {far}");
-    assert!(points(stones).any(|p| p.z < 0.0) && points(stones).any(|p| p.z > 0.0));
+    assert!(near > 10.5 && far > 26.0 && far < 38.0, "{near} {far}");
+    assert!(stone_points().any(|p| p.z < 0.0) && stone_points().any(|p| p.z > 0.0));
+    // Every stone's faces face out on both sides of the road (one side's
+    // are laid on mirrored axes), so none is drawn inside out.
+    for side in [1.0, -1.0] {
+        let (mut out, mut all) = (0, 0);
+        for s in &sections {
+            let body = &s.body;
+            for t in body.indices.chunks_exact(3) {
+                let p = [t[0], t[1], t[2]]
+                    .map(|i| DVec3::from(body.positions[i as usize].map(f64::from)));
+                if p[0].z * side <= 0.0 {
+                    continue;
+                }
+                let n: DVec3 = t
+                    .iter()
+                    .map(|&i| DVec3::from(body.normals[i as usize].map(f64::from)))
+                    .sum();
+                all += 1;
+                if (p[1] - p[0]).cross(p[2] - p[0]).dot(n) > 0.0 {
+                    out += 1;
+                }
+            }
+        }
+        assert!(all > 0 && out * 10 > all * 9, "{out} of {all} face out");
+    }
+    let soil = named(&pieces, "RiprapSoil");
+    let soil_out = points(soil)
+        .filter(|p| p.x.abs() < 5.0)
+        .map(|p| p.z.abs())
+        .fold(0.0, f64::max);
+    assert!(soil_out > 11.0 && soil_out < 13.5, "{soil_out}");
+    for (section, lods) in sections.iter().zip(&lods) {
+        assert!(!section.collides);
+        assert_eq!(section.variant, structures::RIPRAP_STONE_MATERIAL);
+        let triangles = |body: &axcenity_mesh_edit::profile::Body| body.indices.len() / 3;
+        assert_eq!(lods.len(), 2);
+        let (full, middle, far) = (
+            triangles(&section.body),
+            triangles(&lods[0]),
+            triangles(&lods[1]),
+        );
+        assert!(
+            full >= 2 * middle && middle >= 2 * far && far > 0,
+            "{full} {middle} {far}"
+        );
+        assert!(full <= 65_536, "{full}");
+    }
+    // Small stones (0.3 to 0.6 m), so thousands of them on a 120-unit
+    // causeway.
+    let stones_seen = lods.iter().map(|l| l[1].positions.len()).sum::<usize>();
+    assert!(stones_seen > 2000, "{stones_seen}");
+    // Packed tight: looking straight at the slope (it falls 1 in 2 out
+    // from the road), between the soil and the foot, the stones hide
+    // nearly all of the bedding under them.
+    let bedding: Vec<&axcenity_mesh_edit::profile::Body> = pieces
+        .iter()
+        .filter(|p| p.name == "Riprap" || p.name == "RiprapSoil")
+        .map(|p| &p.body)
+        .collect();
+    let stone_bodies: Vec<&axcenity_mesh_edit::profile::Body> =
+        sections.iter().map(|s| &s.body).collect();
+    let toward = DVec3::new(0.0, 2.0, 1.0).normalize();
+    let down = DVec3::new(0.0, -1.0, 2.0).normalize();
+    // (down the slope from 14 to 24 out: under the soil, over the foot)
+    let road_edge = points(riprap)
+        .filter(|p| p.x.abs() < 5.0 && p.z > 0.0)
+        .map(|p| p.y + (p.z - 10.0) / 2.0)
+        .fold(f64::MIN, f64::max);
+    let at = |z: f64| DVec3::new(0.0, road_edge - (z - 10.0) / 2.0, z).dot(down);
+    let (stone_first, rays) = first_seen(
+        &stone_bodies,
+        &bedding,
+        [toward, DVec3::X, down],
+        (-3.0, 3.0),
+        (at(14.0), at(24.0)),
+    );
+    let hidden = stone_first as f64 / rays as f64;
+    assert!(hidden > 0.93, "stones hide {hidden:.2} of the bedding");
     // Packed: no spot of the slope is far from a stone.
-    let near_stone: Vec<DVec2> = points(stones).map(|p| DVec2::new(p.x, p.z)).collect();
-    for z in 12..26 {
+    let near_stone: Vec<DVec2> = stone_points().map(|p| DVec2::new(p.x, p.z)).collect();
+    for z in 13..26 {
         for x in -20..20 {
             let spot = DVec2::new(f64::from(x), f64::from(z));
             assert!(
-                near_stone.iter().any(|p| p.distance(spot) < 1.5),
+                near_stone.iter().any(|p| p.distance(spot) < 0.8),
                 "bare slope at {spot}"
             );
         }
