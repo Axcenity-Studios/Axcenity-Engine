@@ -87,7 +87,7 @@ fn screen<F: FnOnce(&mut Face)>(
 
 /// A monitor's screen: rects on it from (0, 0) top left to (1, 1) bottom
 /// right, each over the last.
-struct Face {
+pub(super) struct Face {
     scene: Scene,
     origin: Vec3,
     size: (f32, f32),
@@ -98,7 +98,7 @@ impl Face {
         turned(self.origin + Vec3::new(u * self.size.0, -v * self.size.1, 0.0))
     }
 
-    fn rect(&mut self, (u0, v0): (f32, f32), (u1, v1): (f32, f32), color: Color32) {
+    pub(super) fn rect(&mut self, (u0, v0): (f32, f32), (u1, v1): (f32, f32), color: Color32) {
         self.scene.layer += 0.01;
         let points = vec![
             self.point((u0, v0)),
@@ -396,7 +396,7 @@ pub(super) fn draw_face_studio(painter: &Painter, rect: Rect) {
 /// One of the editor's panels as a standing metal board, turned to face
 /// the eye, with an accent title bar and `draw` putting rects on its dark
 /// face under it.
-fn board<F: FnOnce(&mut Face, &Look)>(painter: &Painter, rect: Rect, draw: F) {
+pub(super) fn board<F: FnOnce(&mut Face, &Look)>(painter: &Painter, rect: Rect, draw: F) {
     let look = look(painter);
     let mut scene = metal_scene(&look);
     let (w, h) = (2.6, 3.2);
@@ -426,12 +426,12 @@ fn board<F: FnOnce(&mut Face, &Look)>(painter: &Painter, rect: Rect, draw: F) {
 }
 
 /// A panel's dark face.
-fn inset(look: &Look) -> Color32 {
+pub(super) fn inset(look: &Look) -> Color32 {
     crate::theme::mix(look.body, Color32::BLACK, 0.72)
 }
 
 /// A light bar of "text" in the look's line colour.
-fn line_bar(face: &mut Face, look: &Look, (u, v): (f32, f32), width: f32) {
+pub(super) fn line_bar(face: &mut Face, look: &Look, (u, v): (f32, f32), width: f32) {
     face.rect((u, v), (u + width, v + 0.07), look.line);
 }
 

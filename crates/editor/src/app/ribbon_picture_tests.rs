@@ -57,7 +57,9 @@ fn the_tools_and_parts_buttons_draw_pictures() {
 /// without a point going NaN, which would stop the whole frame drawing.
 #[test]
 fn the_build_pictures_draw_finite_shapes() {
-    use crate::app::ribbon_pictures::{BuildPicture, draw_build, draw_part_tool};
+    use crate::app::ribbon_pictures::{
+        BuildPicture, CodePicture, draw_build, draw_code, draw_part_tool,
+    };
     for light in [false, true] {
         let ctx = theme::test_context();
         let appearance = Appearance {
@@ -74,6 +76,12 @@ fn the_build_pictures_draw_finite_shapes() {
             pictures.push((
                 format!("{which:?}"),
                 Box::new(move |p, r| draw_build(p, r, which)),
+            ));
+        }
+        for which in CodePicture::ALL {
+            pictures.push((
+                format!("{which:?}"),
+                Box::new(move |p, r| draw_code(p, r, which)),
             ));
         }
         for tool in crate::gizmo::Tool::BUILD {
@@ -110,14 +118,16 @@ fn the_build_pictures_show_big() {
     let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
         return;
     };
-    use crate::app::ribbon_pictures::{BuildPicture, draw_build, draw_part_tool};
+    use crate::app::ribbon_pictures::{
+        BuildPicture, CodePicture, draw_build, draw_code, draw_part_tool,
+    };
     let appearance = Appearance {
         ui_scale: 4.0,
         ..Appearance::default()
     };
     crate::snapshot::snapshot(
         &folder.join("build-pictures-big.png"),
-        egui::vec2(560.0, 260.0),
+        egui::vec2(560.0, 300.0),
         vec![Vec::new(); 4],
         |ui| {
             theme::apply(ui.ctx(), &appearance);
@@ -135,6 +145,10 @@ fn the_build_pictures_show_big() {
                 }
                 for tool in crate::gizmo::Tool::BUILD {
                     draw_part_tool(painter, egui::Rect::from_min_size(at(k), size), tool);
+                    k += 1;
+                }
+                for which in CodePicture::ALL {
+                    draw_code(painter, egui::Rect::from_min_size(at(k), size), which);
                     k += 1;
                 }
             });

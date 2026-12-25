@@ -78,6 +78,14 @@ impl<'a> RibbonButton<'a> {
         self
     }
 
+    /// Drawn with `picture` when there is one; otherwise as it was.
+    pub fn picture_if(mut self, picture: Option<Picture<'a>>) -> Self {
+        if picture.is_some() {
+            self.picture = picture;
+        }
+        self
+    }
+
     /// Highlighted with the accent, like the tool that's picked.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;

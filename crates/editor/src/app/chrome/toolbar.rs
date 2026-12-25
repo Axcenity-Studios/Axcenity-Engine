@@ -1,6 +1,6 @@
 use super::ribbon_menus::{insert_hint, insert_items, insert_menu};
 use super::*;
-use crate::app::ribbon_pictures::{self, BuildPicture, SnapPicture};
+use crate::app::ribbon_pictures::{self, BuildPicture, CodePicture, SnapPicture};
 use crate::widgets::Tip;
 use axcenity_locale::{tr, tr_key};
 
@@ -846,7 +846,8 @@ impl EditorApp {
                 })
             }
             RibbonGroup::Check => ribbon::group_tinted(ui, tr("Check"), Some(group.hue()), |ui| {
-                let button = RibbonButton::new(icons::MAGNIFYING_GLASS, tr("Check Assets"));
+                let button = RibbonButton::new(icons::MAGNIFYING_GLASS, tr("Check Assets"))
+                    .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::CheckAssets));
                 clicks.check_assets = ui
                     .add_enabled(can_play, button)
                     .tip(tr(
@@ -879,6 +880,7 @@ impl EditorApp {
                     ),
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())
+                        .picture_if(pane_picture(pane))
                         .switch()
                         .selected(self.layout.is_open(pane));
                     if ui.add(btn).tip(hint).clicked() {
@@ -1862,7 +1864,10 @@ impl EditorApp {
             RibbonGroup::Scripts => {
                 ribbon::group_tinted(ui, tr("Scripts"), Some(group.hue()), |ui| {
                     for class in explorer::SCRIPT_CLASSES {
-                        let button = RibbonButton::new(theme::class_icon(class), class.as_str());
+                        let button = RibbonButton::new(theme::class_icon(class), class.as_str())
+                            .picture(move |p, r| {
+                                ribbon_pictures::draw_code(p, r, script_picture(class))
+                            });
                         if ui
                             .add_enabled(!playing && can_play, button)
                             .tip(explorer::script_hover(class))
@@ -1888,6 +1893,7 @@ impl EditorApp {
                         ),
                     ] {
                         let btn = RibbonButton::new(pane.icon(), pane.label())
+                            .picture_if(pane_picture(pane))
                             .switch()
                             .selected(self.layout.is_open(pane));
                         if ui.add(btn).tip(hint).clicked() {
@@ -2084,6 +2090,8 @@ impl EditorApp {
             RibbonGroup::Overlays => {
                 ribbon::group_tinted(ui, tr("View"), Some(group.hue()), |ui| {
                     let cube = RibbonButton::new(icons::CUBE_FOCUS, tr("View Cube"))
+                        .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::ViewCube))
+                        .switch()
                         .selected(self.view_cube);
                     if ui
                         .add(cube)
@@ -2095,7 +2103,10 @@ impl EditorApp {
                     {
                         self.view_cube = !self.view_cube;
                     }
-                    let dial = RibbonButton::new(icons::WIND, tr("Wind")).selected(self.wind_dial);
+                    let dial = RibbonButton::new(icons::WIND, tr("Wind"))
+                        .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::Wind))
+                        .switch()
+                        .selected(self.wind_dial);
                     if ui
                         .add(dial)
                         .tip(format!("Show or hide the wind dial. {WIND_DIAL_HINT}"))
@@ -2103,7 +2114,10 @@ impl EditorApp {
                     {
                         self.wind_dial = !self.wind_dial;
                     }
-                    let grid = RibbonButton::new(icons::GRID_NINE, tr("Grid")).selected(self.grid);
+                    let grid = RibbonButton::new(icons::GRID_NINE, tr("Grid"))
+                        .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::Grid))
+                        .switch()
+                        .selected(self.grid);
                     if ui
                     .add(grid)
                     .tip(
@@ -2116,6 +2130,7 @@ impl EditorApp {
                 }
                     let any = self.overlays.any() || self.light_cones || self.game_ui;
                     let button = RibbonButton::new(icons::STACK_SIMPLE, tr("Overlays"))
+                        .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::Overlays))
                         .selected(any)
                         .dropdown();
                     let button = ui.add(button).tip(
@@ -2125,6 +2140,7 @@ impl EditorApp {
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| self.overlay_items(ui, true));
                     let mode = RibbonButton::new(icons::EYE, tr("View Mode"))
+                        .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::ViewMode))
                         .selected(self.view_mode != ViewMode::Lit)
                         .dropdown();
                     let mode = ui.add(mode).tip(tr(
@@ -2643,4 +2659,31 @@ fn sketch_picture(tool: crate::viewport::sketch::SketchTool) -> BuildPicture {
         SketchTool::Arc => BuildPicture::Arc,
         _ => BuildPicture::Line,
     }
+}
+
+/// The picture for a script class's Insert button.
+fn script_picture(class: ClassName) -> CodePicture {
+    match class {
+        ClassName::LocalScript => CodePicture::ClientScript,
+        ClassName::ModuleScript => CodePicture::ModuleScript,
+        _ => CodePicture::Script,
+    }
+}
+
+/// The picture for a panel's show-or-hide button, where it has one.
+fn pane_picture(pane: Pane) -> Option<ribbon::Picture<'static>> {
+    let which = match pane {
+        Pane::BehaviorTree => CodePicture::BehaviorTree,
+        Pane::Dialogue => CodePicture::Dialogue,
+        Pane::DataTable => CodePicture::DataTable,
+        Pane::Profiler => CodePicture::Profiler,
+        Pane::PerformanceAdvisor => CodePicture::PerformanceAdvisor,
+        Pane::Mixer => CodePicture::Mixer,
+        Pane::Tests => CodePicture::Tests,
+        Pane::LodInspector => CodePicture::LodInspector,
+        _ => return None,
+    };
+    Some(Box::new(move |p, r| {
+        ribbon_pictures::draw_code(p, r, which)
+    }))
 }

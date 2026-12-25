@@ -15,6 +15,7 @@ use super::option_pictures::{INK, Scene};
 
 mod build;
 mod building;
+mod code;
 mod fx;
 mod gameplay;
 mod interface;
@@ -24,6 +25,7 @@ mod tools;
 mod world;
 
 pub(crate) use build::{BuildPicture, draw_build, draw_part_tool};
+pub(crate) use code::{CodePicture, draw_code};
 pub(crate) use building::{draw_floor_plan, draw_plan_tool, draw_roof};
 pub(crate) use interface::{
     draw_assets, draw_console, draw_explorer, draw_properties, draw_scene_panels,
