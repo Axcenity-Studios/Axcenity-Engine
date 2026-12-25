@@ -1148,7 +1148,7 @@ def logs(folder: Path, out: Path) -> None:
     # How far from the log's middle line, 0 there and 1 at its top and foot.
     across = np.abs(within - spacing / 2) / half
     joint = across >= 1.0
-    peeled = np.array([0.66, 0.39, 0.13], np.float32)
+    peeled = np.array([0.8, 0.46, 0.15], np.float32)
     face = np.zeros((SIZE, SIZE, 3), np.float32)
     dark = np.zeros((SIZE, SIZE), np.float32)
     for k in range(9):
