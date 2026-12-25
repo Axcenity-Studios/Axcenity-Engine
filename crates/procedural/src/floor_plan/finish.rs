@@ -48,6 +48,7 @@ pub(super) struct Face {
 /// The faces of `inner` (the room's outline at the walls' faces) with the
 /// holes of `plan`'s openings in them.
 pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
+    let inner = &split_at_steps(plan, inner)[..];
     let n = inner.len();
     let corner_reflex = |k: usize| {
         let (prev, here, next) = (inner[(k + n - 1) % n], inner[k], inner[(k + 1) % n]);
@@ -74,10 +75,11 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             let mut past_end = None;
             for (index, wall) in plan.walls.iter().enumerate() {
                 let wd = wall.direction();
-                // Along this face, with its middle half a wall behind it.
-                if wd.perp_dot(d).abs() > 1e-3
-                    || ((wall.start - a).dot(normal) + wall.thickness / 2.0).abs() > 0.05
-                {
+                // Along this face, with its middle half a wall behind it at
+                // both ends (a short face's way is a little off for
+                // rounding where the outline turns, a hair, at a T).
+                let off = |p: Vec2| ((wall.start - p).dot(normal) + wall.thickness / 2.0).abs();
+                if wd.perp_dot(d).abs() > 1e-2 || off(a) > 0.05 || off(b) > 0.05 {
                     continue;
                 }
                 // The one whose middle line covers the face's middle.
@@ -125,6 +127,54 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             })
         })
         .collect()
+}
+
+/// The corners `inner`, with one more on a side where two walls along it,
+/// one running on from the other, differ in height (where a T-junction's
+/// stem leaning over the one ends beside the other, the side runs on
+/// past their joint): there a face on each, as where the outline turns
+/// there, so each wall's face gets a skin as high as it is.
+fn split_at_steps(plan: &Plan, inner: &[Vec2]) -> Vec<Vec2> {
+    let n = inner.len();
+    let mut out = Vec::new();
+    for i in 0..n {
+        let (a, b) = (inner[i], inner[(i + 1) % n]);
+        out.push(a);
+        let length = a.distance(b);
+        if length < 0.1 {
+            continue;
+        }
+        let d = (b - a) / length;
+        let normal = d.perp();
+        let along: Vec<&Wall> = plan
+            .walls
+            .iter()
+            .filter(|wall| {
+                let off = |p: Vec2| ((wall.start - p).dot(normal) + wall.thickness / 2.0).abs();
+                wall.direction().perp_dot(d).abs() <= 1e-2 && off(a) <= 0.05 && off(b) <= 0.05
+            })
+            .collect();
+        let top = |wall: &Wall, p: Vec2| wall.top_at((p - wall.start).dot(wall.direction()));
+        let mut steps: Vec<f32> = Vec::new();
+        for (k, x) in along.iter().enumerate() {
+            for y in &along[k + 1..] {
+                for p in [x.start, x.end] {
+                    let t = (p - a).dot(d);
+                    if [y.start, y.end].iter().any(|q| q.distance(p) < 1e-3)
+                        && t > 0.05
+                        && t < length - 0.05
+                        && (top(x, p) - top(y, p)).abs() > 0.01
+                    {
+                        steps.push(t);
+                    }
+                }
+            }
+        }
+        steps.sort_by(f32::total_cmp);
+        steps.dedup_by(|x, y| (*x - *y).abs() < 1e-3);
+        out.extend(steps.into_iter().map(|t| a + d * t));
+    }
+    out
 }
 
 /// The wall whose end the face from `a` to `b` (the open side on its

@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Angled inside walls meeting where two wall heights join keep their finish"
+details = "An inside wall standing at an angle where a taller and a lower wall of the same thickness meet no longer shows bare wall or flickering finish there, and a handful of rarer joints (a short wall face at a T, a window stool at a finish's end, a sharp corner, a corner post beside a lower wall) are clean too."
+features = ["editor.floor-plans"]
+prs = []
