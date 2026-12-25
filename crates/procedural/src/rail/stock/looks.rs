@@ -171,12 +171,13 @@ fn moquette_at(i: usize, j: usize) -> [f64; 3] {
 
 fn floor_at(i: usize, j: usize) -> [f64; 3] {
     const BASE: [f64; 3] = [0.34, 0.35, 0.37];
-    // Flecks two pixels across (about a centimetre).
-    let (fi, fj) = (i / 4, j / 4);
+    // Flecks three pixels across (about 8 mm), the light ones few and
+    // only a little lighter than the ground, as a real floor's are.
+    let (fi, fj) = (i / 3, j / 3);
     let fleck = noise(fi, fj, 2);
     let mut c = BASE;
-    if fleck > 0.93 {
-        c = [0.66, 0.66, 0.64];
+    if fleck > 0.95 {
+        c = [0.5, 0.5, 0.49];
     } else if fleck < 0.04 {
         c = [0.15, 0.15, 0.16];
     } else if fleck < 0.05 {
