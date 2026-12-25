@@ -1666,3 +1666,38 @@ fn a_roof_saved_before_gutter_layout_keeps_a_gutter_on_every_eave() {
         "AtEveryEnd"
     );
 }
+
+/// A Camera saved while its rig's shake was called `Shake` (from 2026-12-23)
+/// loads with it as `ShakeStyle`, and saves it under that name.
+#[test]
+fn a_camera_saved_with_shake_loads_it_as_shake_style() {
+    let older = r#"{
+  "format_version": 1,
+  "workspace": {
+    "children": [
+      {
+        "class": "Camera",
+        "name": "Drone",
+        "properties": {
+          "Shake": "CameraShake.Drone",
+          "ShakeAmount": 0.5
+        }
+      }
+    ]
+  }
+}"#;
+    let loaded = parse_world(older).unwrap();
+    let id = loaded
+        .find_first_child(loaded.workspace(), "Drone")
+        .unwrap();
+    let camera = loaded.get(id).unwrap();
+    let drone = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "CameraShake".to_owned(),
+        item: "Drone".to_owned(),
+    });
+    assert_eq!(camera.property("ShakeStyle"), Some(&drone));
+    assert_eq!(camera.property("ShakeAmount"), Some(&Value::Number(0.5)));
+    let saved = write_world(&loaded);
+    assert!(saved.contains("\"ShakeStyle\": \"CameraShake.Drone\""), "{saved}");
+    assert!(!saved.contains("\"Shake\""), "{saved}");
+}
