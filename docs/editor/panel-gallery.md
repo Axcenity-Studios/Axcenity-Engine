@@ -54,7 +54,10 @@ On Linux this makes a git worktree for the gallery beside the checkout
 the lowest priority. `--update` fetches `origin/main` and redraws only when
 something under `crates/`, `assets/locales/` or `scripts/panel-gallery/`
 changed since the gallery was last drawn, and the load average is under
-half the cores (otherwise it tries the next hour). Its log:
+half the cores (otherwise it tries the next hour). The build uses 2 cargo
+jobs (`--jobs` changes it), the timer's run is capped at 10 GB of memory,
+and pictures are drawn in a `.drawing-*` folder inside the gallery folder,
+not in `/tmp`. Its log:
 `journalctl --user -u axcenity-panel-gallery`. Stop it with
 `systemctl --user disable --now axcenity-panel-gallery.timer`. No GitHub
 Actions are involved.

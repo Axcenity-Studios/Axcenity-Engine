@@ -23,6 +23,8 @@ Usage (from the repository root):
   --out <folder>       where the gallery goes
   --pictures <folder>  build the page from pictures already drawn there
   --force              with --update, draw even if nothing changed
+  --jobs <n>           cargo build jobs (default 2, so the build leaves
+                       room for other work on the computer)
 
 Needs Pillow (`pip install pillow`, or `dnf install python3-pillow`).
 """
@@ -44,6 +46,7 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_OUT = Path.home() / "Documents" / "Axcenity Panel Gallery"
 # A change under any of these redraws the gallery.
 WATCHED = ["crates", "assets/locales", "scripts/panel-gallery"]
+JOBS = 2  # cargo build jobs; --jobs changes it
 TESTS = [
     "app::panel_gallery::panel_gallery_properties",
     "app::panel_gallery::panel_gallery_panes",
@@ -78,7 +81,8 @@ def git(*args, cwd=ROOT):
 def test_binary():
     """Builds the editor's test binary and returns its path."""
     out = subprocess.run(
-        ["cargo", "test", "-p", "axcenity-editor", "--no-run", "--message-format=json-render-diagnostics"],
+        ["cargo", "test", "-p", "axcenity-editor", "--no-run", "-j", str(JOBS),
+         "--message-format=json-render-diagnostics"],
         cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True,
     ).stdout
     for line in out.splitlines():
@@ -264,7 +268,7 @@ def update(out, force):
         sys.exit("this checkout has changes of its own; --update only runs in the gallery's own worktree")
     git("checkout", "--detach", "FETCH_HEAD")
     # The script may have changed with main: run main's copy from here on.
-    run([sys.executable, str(ROOT / "scripts/panel-gallery/panel-gallery.py"), "--out", str(out)])
+    run([sys.executable, str(ROOT / "scripts/panel-gallery/panel-gallery.py"), "--out", str(out), "--jobs", str(JOBS)])
 
 
 def install_timer(out):
@@ -288,6 +292,7 @@ WorkingDirectory={worktree}
 Nice=19
 IOSchedulingClass=idle
 CPUWeight=10
+MemoryMax=10G
 ExecStart=/usr/bin/env python3 "{script}" --update --out "{out}"
 """)
     (units / "axcenity-panel-gallery.timer").write_text("""[Unit]
@@ -313,8 +318,11 @@ def main():
     parser.add_argument("--pictures", type=Path)
     parser.add_argument("--update", action="store_true")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--install-timer", action="store_true")
     args = parser.parse_args()
+    global JOBS
+    JOBS = max(1, args.jobs)
     out = args.out.expanduser()
     if args.install_timer:
         install_timer(out)
@@ -326,7 +334,9 @@ def main():
     if args.pictures:
         build(args.pictures, out, commit)
     else:
-        with tempfile.TemporaryDirectory(prefix="axcenity-panel-gallery-") as folder:
+        # Drawn next to the gallery, not in /tmp (often a small RAM disk).
+        out.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".drawing-", dir=out) as folder:
             draw(Path(folder))
             build(Path(folder), out, commit)
     # What was drawn, so --update knows when there's something new.
