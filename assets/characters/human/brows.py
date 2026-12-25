@@ -83,7 +83,7 @@ HAIR_LIGHT, HAIR_DARK = 1.3, 0.75
 #: inner end, the shape that kept the smiles worried, where his brows are
 #: one thickness from the inner end to the arch and thin out gradually.
 #: Version 4.
-THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 0.88, 0.75, 0.3, 0.62, 0.4
+THICK, THICK_START, THICK_FULL, THICK_ARCH, THICK_END = 1.08, 1.0, 0.22, 0.62, 0.4
 #: Each column of the painting stretched or squeezed by at most this
 #: much toward that thickness (stretched further, the tail's hairs read as
 #: smears).

@@ -87,9 +87,10 @@ LONGER, MIDDLE_LONGER = 1.65, 1.6
 #: the locked Excited and Laughing, 2026-12-24).
 SIDE_LONGER, SIDE_FROM, SIDE_OVER = 1.2, 0.011, 0.004
 MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
-#: How far the lower teeth and the tongue go down (metres): as far as the
-#: upper front teeth's edges.
-LOWER = 0.0012
+#: How far the lower teeth and the tongue go down (metres): at 1.2 mm
+#: their edges showed as a thin pale line along the lower lip in Excited
+#: and Laughing (the coordinator, 2026-12-25), where Paul's show none.
+LOWER = 0.0027
 #: How far the whole upper set then goes down (metres).
 DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
@@ -110,7 +111,7 @@ ENAMEL_TINT = np.array([0.95, 0.93, 0.89])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.55, 0.013, 0.014
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.68, 0.015, 0.014
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
@@ -121,7 +122,7 @@ LOWER_LIGHT = 0.7
 #: darkest share, from how far out): with the upper row as even as Paul's,
 #: the lower side teeth stood bright and grey by the far corner in the
 #: three-quarter view of Excited and Laughing, where the cheek shades them.
-LOWER_BACK_DARKEST, LOWER_BACK_FROM = 0.3, 0.01
+LOWER_BACK_DARKEST, LOWER_BACK_FROM = 0.5, 0.01
 #: The share of that darkening the gum takes: at all of it the gum above
 #: the upper back teeth, where a full smile lifts the lip off it, read as
 #: a dark strip between lip and teeth (the coordinator, 2026-12-24); at
@@ -138,9 +139,11 @@ ROUND, ROUND_HEIGHT = 0.0001, 0.35
 #: a string of round lumps with dark notches between them where Paul's
 #: teeth end nearly straight across.
 SQUARE_HEIGHT, SQUARE_POWER = 0.4, 2.5
-#: Only the front teeth (their middle this near the middle): squared, the
-#: side teeth hung down past the corners of an open smile like fangs.
-SQUARE_TO = 0.012
+#: The teeth squared, out to this far from the middle (metres): all of
+#: them since their edges are set onto the smile's curve both ways (when
+#: edges were only lengthened, squared side teeth hung down like fangs;
+#: left round, they stepped up unevenly beside the squared front ones).
+SQUARE_TO = 0.04
 #: Each tooth's share of its width kept, and of its place along the arch
 #: from the middle: MakeHuman's teeth are wide for the mouth, so a smile
 #: as wide as Paul's showed eight big teeth where his shows ten to twelve,
@@ -151,6 +154,8 @@ NARROWER = 0.72
 #: Each tooth's width kept (more than its place's share, so neighbours
 #: close up: at 0.86 the gaps between them showed as dark lines).
 WIDTH_KEPT = 0.76
+#: The two middle upper teeth's (they stood out as wide flat blocks).
+MIDDLE_WIDTH_KEPT = 0.68
 #: The same for the lower teeth: at 0.93 they stood apart with a dark line
 #: down between each pair when a face bared them.
 LOWER_WIDTH_KEPT = 1.0
@@ -263,9 +268,15 @@ def narrower(model, teeth, moved, lower):
                 direction = old_tangent / max(np.linalg.norm(old_tangent), 1e-9)
                 across = xz @ direction
                 kept = LOWER_WIDTH_KEPT if in_set is lower else WIDTH_KEPT
+                inward = 0.0
+                if in_set is not lower and abs(centres[k, 0]) < MIDDLE_HALF:
+                    # Narrowed about its inner side, so no gap opens
+                    # between the two middle teeth.
+                    inward = (kept - MIDDLE_WIDTH_KEPT) * np.abs(across).max()
+                    kept = MIDDLE_WIDTH_KEPT
                 xz = xz - (1.0 - kept) * across[:, None] * direction
                 xz = xz @ np.array([[c, s_], [-s_, c]])
-                moved[np.nonzero(at)[0], 0] = target[0] + xz[:, 0]
+                moved[np.nonzero(at)[0], 0] = target[0] + xz[:, 0] - side * inward
                 moved[np.nonzero(at)[0], 2] = target[1] + xz[:, 1]
 
 
