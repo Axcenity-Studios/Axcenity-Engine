@@ -4145,6 +4145,9 @@ impl ClassName {
                 // asks with its StopLines), On (also on roads without a
                 // centre line) or Off.
                 ("StopLines", enum_item("IntersectionChoice", "Automatic")),
+                // Turn arrows in the lanes coming in: Automatic (where two
+                // or more lanes come in), On or Off.
+                ("TurnArrows", enum_item("IntersectionChoice", "Automatic")),
                 // What stands at it: Automatic (the more of what its roads
                 // ask with their JunctionControl), None, Yield, Stop (the
                 // smaller roads stop), AllWayStop or Signals.

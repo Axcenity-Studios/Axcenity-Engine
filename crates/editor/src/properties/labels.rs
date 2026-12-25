@@ -911,6 +911,7 @@ pub const LAYOUTS: &[Layout] = &[
             ],
         )],
         advanced: &[
+            ("TurnArrows", tr_key("Turn arrows")),
             ("CornerRadius", tr_key("Corner radius")),
             ("MainRoad", tr_key("Main road")),
             POSITION,

@@ -22,9 +22,10 @@ use super::EditorApp;
 use crate::widgets::Tip;
 
 /// The settings an Intersection carries, as Copy takes them.
-const SETTINGS: [&str; 5] = [
+const SETTINGS: [&str; 6] = [
     "Crosswalks",
     "StopLines",
+    "TurnArrows",
     "Control",
     "CornerRadius",
     "MainRoad",
@@ -109,12 +110,13 @@ pub(crate) fn intersection_card(
         ("AllWayStop", tr("All-way stop")),
         ("Signals", tr("Signals")),
     ];
-    let mut row = |ui: &mut egui::Ui,
-                   label: &str,
-                   tip: &str,
-                   name: &'static str,
-                   enum_name: &str,
-                   items: &[(&'static str, &str)]| {
+    let row = |ui: &mut egui::Ui,
+               label: &str,
+               tip: &str,
+               name: &'static str,
+               enum_name: &str,
+               items: &[(&'static str, &str)]|
+     -> Option<IntersectionAction> {
         ui.label(egui::RichText::new(label).strong()).tip(tip);
         let now = card.item(name);
         let mut picked = items
@@ -128,28 +130,26 @@ pub(crate) fn intersection_card(
             .map(|(item, shown)| (*item, *shown, tip))
             .collect();
         super::road_panel::balanced_choices(ui, &mut picked, &choices);
-        if picked != before {
-            action = Some(IntersectionAction::Set(name, enum_value(enum_name, picked)));
-        }
         ui.add_space(6.0);
+        (picked != before).then(|| IntersectionAction::Set(name, enum_value(enum_name, picked)))
     };
-    row(
+    action = action.or(row(
         ui,
         tr("Crosswalks"),
         tr("Zebra crossings on every way in."),
         "Crosswalks",
         "IntersectionChoice",
         &choice,
-    );
-    row(
+    ));
+    action = action.or(row(
         ui,
         tr("Stop lines"),
         tr("Stop lines where traffic stops. On paints them on roads without a centre line too."),
         "StopLines",
         "IntersectionChoice",
         &choice,
-    );
-    row(
+    ));
+    action = action.or(row(
         ui,
         tr("Signs or signals"),
         tr(
@@ -159,11 +159,24 @@ pub(crate) fn intersection_card(
         "Control",
         "IntersectionControl",
         &control,
-    );
+    ));
     egui::CollapsingHeader::new(tr("More options"))
         .id_salt("intersection_more")
         .default_open(false)
         .show(ui, |ui| {
+            if let Some(turn) = row(
+                ui,
+                tr("Turn arrows"),
+                tr(
+                    "Arrows in each lane coming in, saying where it can go. Automatic paints \
+                    them where two or more lanes come in.",
+                ),
+                "TurnArrows",
+                "IntersectionChoice",
+                &choice,
+            ) {
+                action = Some(turn);
+            }
             egui::Grid::new("intersection_more_grid")
                 .num_columns(2)
                 .spacing([8.0, 6.0])

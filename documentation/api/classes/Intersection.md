@@ -38,6 +38,14 @@ Intersection.StopLines: any
 
 Stop lines where traffic stops at the junction: `Enum.IntersectionChoice.Automatic` (the default: each road as its own StopLines says, on roads with a centre line), `On` (also on roads without one) or `Off` (none, though traffic still stops there).
 
+#### TurnArrows
+
+```luau
+Intersection.TurnArrows: any
+```
+
+Arrows painted in each lane coming into the junction, saying where it can go (left, straight on, right, or two of them): `Enum.IntersectionChoice.Automatic` (the default: where two or more lanes come in), `On` (every lane, one lane in too) or `Off`.
+
 #### Control
 
 ```luau
