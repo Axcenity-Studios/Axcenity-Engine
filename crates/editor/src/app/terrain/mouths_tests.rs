@@ -134,46 +134,62 @@ fn the_bore_lines_the_opening_and_its_portal_covers_every_holed_cell() {
     mouth::write(&mut data, &cut);
     let data = &data;
     let pieces = bore_pieces(&face, &cut, data, &placement);
-    let (blocks, wings): (Vec<_>, Vec<_>) = pieces.iter().partition(|p| p.shape == PartType::Block);
+    let blocks: Vec<_> = pieces.iter().filter(|p| p.name != "TunnelWing").collect();
     // Facing +X out of the hill: turned 90°, running into -X.
     assert!(
         blocks.iter().all(|p| (p.turn - 90.0).abs() < 1e-6),
         "{pieces:?}"
     );
     // A wing each side, turned to face in toward the opening (+Z toward
-    // it), its top the portal's and its foot on the cutting's side slope.
-    assert_eq!(wings.len(), 2, "{pieces:?}");
+    // it), its top the portal's at the portal and its outer end where the
+    // cutting's side meets the ground behind the face.
     let crown = blocks
         .iter()
+        .filter(|p| p.name == "TunnelPortal")
         .map(|p| p.middle.y + p.size.y / 2.0)
         .fold(f64::NEG_INFINITY, f64::max);
-    for wing in &wings {
-        assert_eq!(wing.name, "TunnelWing");
-        let toward = if wing.middle.z > face.at.z {
-            180.0
-        } else {
-            0.0
-        };
-        assert!(
-            (wing.turn.rem_euclid(360.0) - toward).abs() < 1e-6,
-            "{wing:?}"
-        );
-        assert!((wing.middle.y + wing.size.y / 2.0 - crown).abs() < 1e-6);
-        // Its outer tip, where the cutting's side reaches the portal's top,
-        // just in front of the face.
-        let tip = (wing.middle.z - face.at.z).abs() + wing.size.z / 2.0;
-        let sign = (wing.middle.z - face.at.z).signum();
-        let side = placement
-            .ground_y(
-                data,
-                (face.at.x + 1.0) as f32,
-                (face.at.z + sign * (tip - 1.0)) as f32,
-            )
-            .unwrap() as f64;
-        assert!(
-            (side - (crown - 0.5)).abs() < 0.6,
-            "ground {side} by the tip, top {crown}"
-        );
+    let behind = blocks
+        .iter()
+        .filter(|p| p.name == "TunnelPortal")
+        .map(|p| p.middle.x - p.size.z / 2.0)
+        .fold(f64::INFINITY, f64::min)
+        - 0.5;
+    let wings: Vec<_> = pieces.iter().filter(|p| p.name == "TunnelWing").collect();
+    let ground = |x: f64, z: f64| placement.ground_y(data, x as f32, z as f32).unwrap() as f64;
+    for sign in [1.0, -1.0] {
+        let side: Vec<_> = wings
+            .iter()
+            .filter(|p| (p.middle.z - face.at.z).signum() == sign)
+            .collect();
+        assert!(!side.is_empty(), "{pieces:?}");
+        let toward = if sign > 0.0 { 180.0 } else { 0.0 };
+        for wing in &side {
+            assert!(
+                (wing.turn.rem_euclid(360.0) - toward).abs() < 1e-6,
+                "{wing:?}"
+            );
+        }
+        let top = side
+            .iter()
+            .map(|p| p.middle.y + p.size.y / 2.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!((top - crown).abs() < 1e-6, "{side:?}");
+        // At its outer tip it comes down to the ground behind it: it never
+        // stands over the land beside the cutting (`mouth_tests` checks the
+        // ground meets past it).
+        let tip = side
+            .iter()
+            .map(|p| (p.middle.z - face.at.z).abs() + p.size.z / 2.0)
+            .fold(0.0, f64::max);
+        let low = side
+            .iter()
+            .map(|p| match p.shape {
+                PartType::Wedge => p.middle.y - p.size.y / 2.0,
+                _ => p.middle.y + p.size.y / 2.0,
+            })
+            .fold(f64::INFINITY, f64::min);
+        let z = face.at.z + sign * (tip - 0.5);
+        assert!(low <= ground(behind, z) + 0.3, "top {low} at the tip");
     }
     let end = pieces.iter().find(|p| p.name == "TunnelEnd").unwrap();
     assert!((end.middle.x - (face.at.x - BORE_DEPTH - 0.25)).abs() < 1e-6);
