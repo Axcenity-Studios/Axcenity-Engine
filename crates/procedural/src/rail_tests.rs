@@ -755,6 +755,57 @@ fn a_station_lays_platforms_at_their_real_height_beside_its_track() {
     );
 }
 
+#[test]
+fn people_can_stand_under_either_canopy_only_its_columns_get_in_the_way() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway_through(
+        &mut world,
+        PathPreset::Railway,
+        &[(-200.0, 0.0), (200.0, 0.0)],
+    );
+    set(&mut world, path, "Platforms", platforms("Both"));
+    let mut generators = Generators::default();
+    for style in ["Modern", "Traditional"] {
+        set(
+            &mut world,
+            path,
+            "PlatformCanopy",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "TerrainPathPlatformCanopy".into(),
+                item: style.into(),
+            }),
+        );
+        let pieces = built(&mut generators, &mut world, &assets, path);
+        for (name, id) in pieces
+            .iter()
+            .filter(|(n, _)| n == "CanopySteel" || n == "CanopyColumns")
+        {
+            let part = world.get(*id).unwrap();
+            if part.property("CanCollide") != Some(&Value::Bool(true)) {
+                continue;
+            }
+            let Some(Value::String(mesh)) = part.property("MeshId") else {
+                panic!("{name} has no model");
+            };
+            let model = assets.model_ready(mesh).unwrap();
+            // Without pieces of its own a model collides as one hull
+            // round everything: here, the whole canopy.
+            assert!(!model.collision.is_empty(), "{style} {name}: one hull");
+            for solid in &model.collision {
+                let (low, high) = solid
+                    .iter()
+                    .fold((f32::MAX, f32::MIN), |(l, h), c| (l.min(c[2]), h.max(c[2])));
+                assert!(
+                    (high - low) * 0.35 < 0.4,
+                    "{style} {name}: a solid {} m across",
+                    (high - low) * 0.35
+                );
+            }
+        }
+    }
+}
+
 fn platforms(item: &str) -> Value {
     Value::EnumItem(axcenity_core::EnumItem {
         enum_name: "TerrainPathPlatforms".into(),

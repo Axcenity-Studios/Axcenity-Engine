@@ -400,6 +400,7 @@ impl Trains {
                     .and_then(Value::as_number)
                     .unwrap_or(or)
             };
+            let can_collide = !matches!(instance.property("CanCollide"), Some(Value::Bool(false)));
             let (departed, speed, wait, delay) = (
                 number("Departed", 0.0),
                 number("Speed", 100.0),
@@ -454,6 +455,20 @@ impl Trains {
                 continue;
             }
             let lamps_changed = rig.shown.is_none_or(|(_, forward, _)| forward != shown.1);
+            let moving = |open: f64| open > 1e-4 && open < 0.999;
+            let leaves_changed = rig
+                .shown
+                .is_none_or(|(_, _, was)| moving(was) != moving(open));
+            // Closing: anyone in a doorway is put clear of the leaves.
+            let closing = match state.wait {
+                Some((stop, into, seconds)) if station(stop) => into > seconds / 2.0 && open < 0.75,
+                _ => false,
+            };
+            let riders = if closing && open > 0.0 {
+                characters(world)
+            } else {
+                Vec::new()
+            };
             rig.shown = Some(shown);
             let n = rig.cars.len();
             let (left, right) = rig.platforms;
@@ -495,6 +510,25 @@ impl Trains {
                         turn * Quat::from_rotation_y(std::f32::consts::PI)
                     };
                     put(world, leaf.part, offset, leaf_turn, leaf.center);
+                    // A leaf on its way collides with nothing, so it
+                    // never shoves or snags anyone; open or shut it does.
+                    if leaves_changed {
+                        let collides = can_collide && !(opens && moving(open));
+                        let _ = world.set_property(leaf.part, "CanCollide", Value::Bool(collides));
+                    }
+                }
+                for (parts, at) in &riders {
+                    for doorway in stock::DOORWAYS {
+                        for side in [-1.0, 1.0] {
+                            let on_right = (side > 0.0) != car.turned;
+                            if !(if on_right { right } else { left }) {
+                                continue;
+                            }
+                            if let Some(by) = clear_of_doorway(place, turn, *at, doorway, side) {
+                                shift(world, parts, by);
+                            }
+                        }
+                    }
                 }
                 if let Some((lamps, center)) = car.lamps {
                     put(world, lamps, DVec3::ZERO, turn, center);
@@ -507,6 +541,73 @@ impl Trains {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Every character in the world: the parts its controller moves, and
+/// their middle.
+fn characters(world: &World) -> Vec<(Vec<InstanceId>, Vec3)> {
+    let mut found = Vec::new();
+    for controller in world.all_below(world.workspace(), ClassName::is_character_controller) {
+        let Some(model) = world.get(controller).and_then(|c| c.parent()) else {
+            continue;
+        };
+        let parts: Vec<(InstanceId, Vec3)> = world
+            .descendants_iter(model)
+            .filter_map(|id| {
+                let instance = world.get(id)?;
+                if !instance.class().is_base_part() {
+                    return None;
+                }
+                let p = instance.property("Position")?.as_vector3()?;
+                Some((id, Vec3::new(p.x, p.y, p.z)))
+            })
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let middle = parts.iter().map(|&(_, p)| p).sum::<Vec3>() / parts.len() as f32;
+        found.push((parts.into_iter().map(|(id, _)| id).collect(), middle));
+    }
+    found
+}
+
+/// How far to move a character whose middle is `at` so it's clear of a
+/// car's closing doorway (its middle `doorway` metres along the car, on
+/// `side`): standing in it, it's put inside the car if it's more in than
+/// out, or out on the platform past the step if not. `None` when it's
+/// not in the doorway.
+fn clear_of_doorway(place: DVec3, turn: Quat, at: Vec3, doorway: f64, side: f64) -> Option<Vec3> {
+    let local = (turn.inverse() * (at - place.as_vec3())).as_dvec3() * 0.35;
+    let out = side * local.z;
+    let inside = (local.x - doorway).abs() < stock::DOOR_HALF + 0.25
+        && out > 0.95
+        && out < stock::STEP_OUT + 0.3
+        && local.y > 0.4
+        && local.y < stock::DOOR_TOP + 0.5;
+    if !inside {
+        return None;
+    }
+    let to = if out < stock::HALF_WIDTH - 0.05 {
+        0.85
+    } else {
+        stock::STEP_OUT + 0.55
+    };
+    let by = DVec3::new(0.0, 0.0, side * (to - out)) / 0.35;
+    Some(turn * by.as_vec3())
+}
+
+/// Moves each of `parts` by `by`.
+fn shift(world: &mut World, parts: &[InstanceId], by: Vec3) {
+    for &part in parts {
+        if let Some(p) = world
+            .get(part)
+            .and_then(|i| i.property("Position"))
+            .and_then(Value::as_vector3)
+        {
+            let moved = Vec3::new(p.x, p.y, p.z) + by;
+            let _ = world.set_property(part, "Position", Value::Vector3(vector3(moved)));
         }
     }
 }

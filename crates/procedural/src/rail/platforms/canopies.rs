@@ -218,6 +218,20 @@ fn modern(p: &Side, from: f64, to: f64, pieces: &mut Vec<Piece>) -> Covered {
             [way, DVec3::Y, out],
             [u(0.18), u(0.01), u(0.18)],
         );
+        // The steel collides as its columns only: without pieces of its
+        // own it would be one hull over the whole canopy, which shuts
+        // anyone under it in.
+        let height = u(arm_top(COLUMN_X) - 0.2);
+        steel.pieces.extend(
+            shapes::bevel_box(
+                foot + DVec3::Y * (height / 2.0),
+                [way, DVec3::Y, out],
+                [u(0.08), height / 2.0, u(0.08)],
+                0.0,
+                true,
+            )
+            .pieces,
+        );
         let outline = [
             DVec2::new(front + 0.05, arm_top(front + 0.05) - 0.1),
             DVec2::new(COLUMN_X, arm_top(COLUMN_X) - 0.42),

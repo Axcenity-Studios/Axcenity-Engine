@@ -274,8 +274,13 @@ pub fn door_leaf() -> Fixture {
 
 /// Half a door leaf's width, metres.
 pub const LEAF_HALF: f64 = trim::LEAF_HALF;
-/// The middles of a car's doorways along it, metres from its middle.
+/// The middles of a car's doorways along it, metres from its middle,
+/// half a doorway's width, its head over the rails, and how far out from
+/// the car's middle the step under it reaches.
 pub const DOORWAYS: [f64; 2] = [-trim::DOOR_AT, trim::DOOR_AT];
+pub const DOOR_HALF: f64 = trim::DOOR_HALF;
+pub const DOOR_TOP: f64 = trim::DOOR_TOP;
+pub const STEP_OUT: f64 = trim::STEP_OUT;
 
 /// A cab's lamps in the car's own space: white headlights lit when its
 /// end `leads`, red tail lights lit when it doesn't.
