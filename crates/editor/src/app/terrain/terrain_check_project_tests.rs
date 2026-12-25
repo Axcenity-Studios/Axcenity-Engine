@@ -173,13 +173,13 @@ fn make_terrain_check_project() {
     click(&mut app, 200.0, 20.0);
     // A tunnel mouth clicked at the foot of the ridge's west side.
     app.terrain.pick(Some(TerrainTool::Mouth));
-    let mouth = at(&app, 135.0, 165.0);
+    let mouth = at(&app, 150.0, 165.0);
     app.terrain_pointer(pointer(mouth, false, false));
     eprintln!(
         "mouth: {:?}",
         app.mouth_view.shown(&app.terrain).map(|g| g.label.clone())
     );
-    click(&mut app, 135.0, 165.0);
+    click(&mut app, 150.0, 165.0);
     assert_eq!(app.history.undo_label(), Some("Cut Tunnel Mouth"));
     // A sea in the north-east corner made from a water box, not the
     // terrain's own water, lying against the land (PR 1719: it wets the
@@ -259,8 +259,8 @@ fn make_terrain_check_project() {
         ),
         view(
             "mouth",
-            (118.0, g(&app, 135.0, 165.0) + 6.0, 180.0),
-            (165.0, g(&app, 135.0, 165.0) + 4.0, 165.0),
+            (126.0, g(&app, 150.0, 165.0) + 6.0, 178.0),
+            (168.0, g(&app, 150.0, 165.0) + 5.0, 165.0),
         ),
         view(
             "sea",
@@ -269,8 +269,8 @@ fn make_terrain_check_project() {
         ),
         view(
             "mouth-high",
-            (110.0, g(&app, 135.0, 165.0) + 40.0, 215.0),
-            (162.0, g(&app, 135.0, 165.0) + 4.0, 165.0),
+            (118.0, g(&app, 150.0, 165.0) + 40.0, 212.0),
+            (165.0, g(&app, 150.0, 165.0) + 5.0, 165.0),
         ),
     ];
     std::fs::write(parent.join("views.txt"), views.join(";")).unwrap();
