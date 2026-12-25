@@ -1177,8 +1177,20 @@ impl TreeRecipe {
                         ..twigs.clone()
                     },
                 ],
+                // A silver birch: white papery bark, its foot rough, dark
+                // and fissured (Paul's reference sheet).
                 bark: Bark {
-                    ..BarkLook::named("Papery (birch)").bark()
+                    color: [0.5, 0.48, 0.46],
+                    upper: Some(UpperBark {
+                        color: [1.0, 1.0, 1.0],
+                        roughness: 0.8,
+                        texture: textures::BIRCH_BARK.to_owned(),
+                        normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
+                        orm_map: textures::BIRCH_BARK_ORM.to_owned(),
+                        from: 0.1,
+                        ragged: 0.4,
+                    }),
+                    ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
                     clusters: 1.8,

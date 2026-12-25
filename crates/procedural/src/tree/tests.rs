@@ -333,7 +333,10 @@ fn trunk_tip(tree: &super::Tree, level: &super::TreeLevel) -> usize {
 
 #[test]
 fn the_trunk_base_meets_the_trunk_without_a_gap() {
-    for recipe in every_preset() {
+    for mut recipe in every_preset() {
+        // Bark of another look higher up takes triangles from both, but
+        // not one corner moves (`bark_of_another_look_starts_part_way_up`).
+        recipe.bark.upper = None;
         let tree = generate(&recipe, 0);
         for level in &tree.levels {
             let trunk = mesher::ring_corners(&recipe, tree.skeleton.stems[0].radii[0]);
@@ -1796,8 +1799,8 @@ fn bark_of_another_look_starts_part_way_up_along_a_ragged_line() {
     };
     for (level, plain) in tree.levels.iter().zip(&one_bark.levels) {
         assert_eq!(
-            level.bark.triangles() + level.upper.triangles(),
-            plain.bark.triangles()
+            level.base.triangles() + level.bark.triangles() + level.upper.triangles(),
+            plain.base.triangles() + plain.bark.triangles()
         );
         let low = middles(&level.bark);
         let high = middles(&level.upper);

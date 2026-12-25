@@ -1223,11 +1223,10 @@ fn smoothstep(low: f32, high: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Moves the triangles of `level`'s bark above where its recipe's upper
-/// bark starts ([`super::Bark::upper`]) into `level.upper`: by each
-/// triangle's middle against a line `from` of `height` up, raised and
-/// lowered round the tree by a smooth noise as far as `ragged` says. The
-/// base (the trunk's foot) keeps the lower bark.
+/// Moves the triangles of `level`'s bark and base above where its
+/// recipe's upper bark starts ([`super::Bark::upper`]) into `level.upper`:
+/// by each triangle's middle against a line `from` of `height` up, raised
+/// and lowered round the tree by a smooth noise as far as `ragged` says.
 pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLevel) {
     let Some(upper) = &recipe.bark.upper else {
         return;
@@ -1237,24 +1236,29 @@ pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLeve
     // The noise changes over about a trunk's width, so the line wanders
     // in tongues and flakes rather than a zigzag a triangle wide.
     let scale = (recipe.trunk.radius * 1.5).max(0.1);
-    let mesh = &level.bark;
-    let above: Vec<bool> = mesh
-        .indices
-        .chunks_exact(3)
-        .map(|corners| {
-            let middle = corners
-                .iter()
-                .map(|&c| Vec3::from(mesh.positions[c as usize]))
-                .sum::<Vec3>()
-                / 3.0;
-            let noise = super::leaves::value_noise(middle / scale, recipe.seed ^ 0xBA4C);
-            middle.y > line + wander * (noise * 2.0 - 1.0)
-        })
-        .collect();
-    if !above.iter().any(|&a| a) {
-        return;
+    let above = |mesh: &TreeMesh| -> Vec<bool> {
+        mesh.indices
+            .chunks_exact(3)
+            .map(|corners| {
+                let middle = corners
+                    .iter()
+                    .map(|&c| Vec3::from(mesh.positions[c as usize]))
+                    .sum::<Vec3>()
+                    / 3.0;
+                let noise = super::leaves::value_noise(middle / scale, recipe.seed ^ 0xBA4C);
+                middle.y > line + wander * (noise * 2.0 - 1.0)
+            })
+            .collect()
+    };
+    let mut upper = TreeMesh::default();
+    for mesh in [&mut level.base, &mut level.bark] {
+        let high = above(mesh);
+        if !high.iter().any(|&h| h) {
+            continue;
+        }
+        let low: Vec<bool> = high.iter().map(|&h| !h).collect();
+        upper.append(&mesh.subset(&high));
+        *mesh = mesh.subset(&low);
     }
-    let below: Vec<bool> = above.iter().map(|&a| !a).collect();
-    level.upper = mesh.subset(&above);
-    level.bark = mesh.subset(&below);
+    level.upper = upper;
 }
