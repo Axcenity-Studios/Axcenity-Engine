@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Five wooden outside wall finishes: half-timber, shiplap, tongue and groove, fish-scale shingles, log wall"
+details = "A floor plan's walls can now also be faced in Half-timber (dark oak beams, posts and braces framing cream plaster), Shiplap (flat painted boards with a shadow gap between, so its tint paints it), Tongue and groove (upright V-jointed cedar boards), Fish-scale shingles (round-butt shingles, painted, as on a Victorian gable) or Log wall (round logs with pale chinking between). Each timber, board, shingle or log stands out of the wall where the texture draws it. They're on the Walls row of the Floor Plan panel and in the Outside and Inside finish properties."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

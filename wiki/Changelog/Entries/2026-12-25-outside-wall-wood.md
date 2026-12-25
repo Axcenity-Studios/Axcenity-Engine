@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Five wooden outside wall finishes** (`procedural` `floor_plan/wall_sides.rs` `Finish`, `wall_sides/relief.rs` `Relief::Bands`, `relief/units.rs` `Units`; `assets/finishes/bake.py`): HalfTimber, Shiplap, TongueAndGroove, FishScaleShingles and Logs, from the building gap list (Paul 2026-12-25), all drawn by `bake.py` over ambientCG grain (Wood026, Wood048, Wood063, Plaster003). Half-timber's timbers and the fish-scale shingles are units the script writes as it draws them. Shiplap and logs are a new `Relief::Bands`, a section swept along the face course by course (the horizontal twin of `Strips`); tongue and groove is `Strips` with a V-chamfered board. `scripts/asset-credits.py` `FINISH_MAPS` now takes two sets for one finish (timber and plaster). `docs/editor/floor-plans.md`.

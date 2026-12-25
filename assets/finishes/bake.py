@@ -65,7 +65,7 @@ PHOTOS = {
 }
 # Sets only drawn from (their colour picked over for a drawn finish's
 # faces), not baked as finishes of their own: id -> size.
-SOURCES = {"Rock030": "1K"}
+SOURCES = {"Rock030": "1K", "Wood026": "1K", "Wood048": "1K", "Wood063": "1K", "Plaster003": "1K"}
 # Sets that need their 2K maps (one copy across a map).
 TWO_K = {set_id for set_id, copies, *_ in PHOTOS.values() if copies == 1}
 # Metal finishes: their metalness.
@@ -869,6 +869,257 @@ def adobe(folder: Path, out: Path) -> None:
     save(packed(0.95 + 0.03 * noise(rng, 6.0), 0.95, ao, 0.0), out / "adobe_rough_ao.jpg")
 
 
+def grain(folder: Path, set_id: str, turn: bool = False, contrast: float = 1.0) -> np.ndarray:
+    """A wood or plaster photo's light and dark only, about 1, its broad
+    patches taken out (`turn`: a quarter turn, grain running up)."""
+    lum = to_linear(tiled(find(folder, set_id, "Color"), 1, turn)) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    lum = lum / np.maximum(broad(lum, SIZE / 2), 1e-4)
+    return 1.0 + contrast * (lum - 1.0)
+
+
+def rows_up(y: float) -> float:
+    """The picture row (from the top) `y` units up from the map's bottom."""
+    return SIZE - y * SIZE / 8.0
+
+
+def shiplap(folder: Path, out: Path) -> None:
+    """Shiplap: 16 flat boards to a copy (17.5 cm), each over a 1 cm
+    shadow gap at its foot (where `relief.rs` `SHIPLAP` leaves the board
+    below showing), one butt joint a course, painted white over a faint
+    grain (ambientCG Wood048), so a tint paints it."""
+    rng = np.random.default_rng(43)
+    wood = grain(folder, "Wood048", contrast=0.25)
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    up = (SIZE - yy) * 8.0 / SIZE
+    within = np.mod(up, 0.5)
+    course = np.floor(up / 0.5).astype(int)
+    gap = within < 0.03
+    joints = rng.uniform(0, SIZE, 16)
+    seam = np.abs(((xx - joints[course % 16]) + SIZE / 2) % SIZE - SIZE / 2) < 0.8
+    white = np.array([0.80, 0.79, 0.76], np.float32)
+    shade = 0.95 + 0.05 * wood + 0.02 * noise(rng, 60.0)
+    # The paint's soft shadow just under each board's foot and over its top.
+    shade = np.where(gap, 0.3 + 0.25 * within / 0.03, shade)
+    shade = np.where(seam & ~gap, shade * 0.75, shade)
+    save(to_srgb(white * shade[..., None]), out / "shiplap_color.jpg")
+    height = np.where(gap, 0.0, 1.0) + 0.01 * wood - 0.3 * seam
+    save(normals_of(broad(height, 1.5), 3.0), out / "shiplap_normal.jpg")
+    ao = np.where(gap, 0.45, 1.0) * np.where(seam, 0.85, 1.0)
+    save(packed(0.72 + 0.03 * wood, 0.7, ao, 0.0), out / "shiplap_rough_ao.jpg")
+
+
+def tongue_and_groove(folder: Path, out: Path) -> None:
+    """Tongue and groove: 20 vertical boards to a copy (14 cm), V-jointed
+    where `relief.rs` `TONGUE_AND_GROOVE` chamfers them, each a strip of
+    clear-finished cedar (the grain of ambientCG Wood026, running up, over
+    cedar's pink tan) a shade of its own, some boards redder."""
+    rng = np.random.default_rng(47)
+    wood = grain(folder, "Wood026", True, 1.0)
+    color = np.array([0.6, 0.36, 0.24], np.float32) * np.clip(wood, 0.3, 1.8)[..., None]
+    across = 20
+    w = SIZE / across
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    board = np.floor(xx / w).astype(int)
+    edge = np.minimum(np.mod(xx, w), w - np.mod(xx, w))
+    groove = per_metre(0.007)
+    face = np.zeros((SIZE, SIZE, 3), np.float32)
+    for b in range(across):
+        mask = board == b
+        piece = np.roll(color, (int(rng.integers(0, SIZE)), int(rng.integers(0, SIZE))), axis=(0, 1))
+        red = rng.uniform(0.0, 1.0) ** 2
+        tone = np.array([1.0, 1.0 - 0.25 * red, 1.0 - 0.35 * red], np.float32)
+        face[mask] = piece[mask] * rng.uniform(0.78, 1.08) * tone
+    v = np.clip(edge / groove, 0, 1)
+    color = face * (0.45 + 0.55 * v)[..., None]
+    save(to_srgb(color), out / "tongue_and_groove_color.jpg")
+    height = v + 0.02 * wood
+    save(normals_of(height, 2.0), out / "tongue_and_groove_normal.jpg")
+    save(packed(0.7 + 0.05 * wood, 0.65, 0.6 + 0.4 * v, 0.0), out / "tongue_and_groove_rough_ao.jpg")
+
+
+def fish_scale_shingles(folder: Path, out: Path) -> None:
+    """Fish-scale shingles: 5 inch (12.7 cm) round-butt shingles, 22 to a
+    copy across and 22 courses up, each course over the joints of the one
+    below, painted white over a faint grain (ambientCG Wood048), each a
+    shade of its own; a soft shadow under each round butt. Writes each
+    shingle's exposed outline (straight sides down to its round butt) as
+    its unit."""
+    rng = np.random.default_rng(53)
+    wood = grain(folder, "Wood048", True, 0.3)
+    n = 22
+    w = 8.0 / n
+    r = w / 2
+    gap = 0.012
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    px = xx * 8.0 / SIZE
+    py = (SIZE - yy) * 8.0 / SIZE
+    shade = np.full((SIZE, SIZE), 0.55, np.float32)
+    height = np.zeros((SIZE, SIZE), np.float32)
+    covered = np.zeros((SIZE, SIZE), bool)
+    shapes = []
+    # Courses from the top down, so each lies over the one below it.
+    for k in reversed(range(n)):
+        foot = k * w
+        offset = (k % 2) * r
+        for i in range(-1, n + 1):
+            left = offset + i * w + gap / 2
+            right = offset + (i + 1) * w - gap / 2
+            middle = (left + right) / 2
+            if not -r < middle < 8.0 + r:
+                continue
+            radius = (right - left) / 2
+            top = foot + w - gap / 2
+            # Its exposed shape: from its top down its sides to a round
+            # butt at `foot`.
+            for ox in (-8.0, 0.0, 8.0):
+                for oy in (-8.0, 0.0, 8.0):
+                    cx, cy = middle + ox, foot + radius + oy
+                    inside = (np.abs(px - cx) <= radius) & (py <= top + oy) & (
+                        (py >= cy) | ((px - cx) ** 2 + (py - cy) ** 2 <= radius**2)
+                    ) & ~covered
+                    if not inside.any():
+                        continue
+                    # Lighter in its middle, darker towards its round edge.
+                    d = np.sqrt((px - cx) ** 2 + np.minimum(py - cy, 0) ** 2) / radius
+                    tone = rng.uniform(0.9, 1.04)
+                    shade[inside] = (tone * (0.97 - 0.12 * d**3))[inside]
+                    height[inside] = (1.0 - 0.25 * d**4)[inside]
+                    covered |= inside
+            if 0.0 <= middle < 8.0:
+                arc = [(middle + radius * np.cos(a), foot + radius - radius * np.sin(a)) for a in np.linspace(0, np.pi, 9)][::-1]
+                # Anticlockwise: from the butt's left round its bottom to
+                # its right, then up and across its top.
+                outline = [(middle - radius, foot + radius)] + [
+                    (middle - radius * np.cos(a), foot + radius - radius * np.sin(a)) for a in np.linspace(0, np.pi, 9)[1:-1]
+                ] + [(middle + radius, foot + radius), (middle + radius, top), (middle - radius, top)]
+                shapes.append(outline)
+    # Under each butt the course below is in its shadow.
+    lit = broad(covered.astype(np.float32), 3.0)
+    shade = shade * (0.75 + 0.25 * wood * 0 + 0.25 * lit) * (0.97 + 0.03 * wood)
+    white = np.array([0.80, 0.79, 0.76], np.float32)
+    save(to_srgb(white * shade[..., None]), out / "fish_scale_shingles_color.jpg")
+    save(normals_of(broad(height, 1.5) + 0.01 * wood, 4.0), out / "fish_scale_shingles_normal.jpg")
+    ao = np.clip(0.55 + 0.45 * height, 0, 1)
+    save(packed(0.75 + 0.03 * wood, 0.72, ao, 0.0), out / "fish_scale_shingles_rough_ao.jpg")
+    write_units(out, "fish_scale_shingles", shapes)
+
+
+def half_timber(folder: Path, out: Path) -> None:
+    """Half-timber: dark oak timbers (ambientCG Wood026's grain) framing
+    cream lime plaster (ambientCG Plaster003): a beam across at each
+    storey's foot (each copy's bottom, 2.8 m), posts every 1.4 m, a rail a
+    little over a metre up, and a brace in each bay's lower panel and every
+    other upper one, leaning in towards the post between. Writes each
+    timber's outline (convex, ending on the ones it meets) as its unit."""
+    rng = np.random.default_rng(59)
+    T = 0.6
+    rail = (3.0, 3.0 + 0.8 * T)
+    brace = 0.5
+    tiny = 0.012
+    timbers = []  # (outline in units, grain runs up)
+    # The beam across each storey's foot, over the copy's seam.
+    timbers.append(([(-0.0, -T / 2), (8.0, -T / 2), (8.0, T / 2), (0.0, T / 2)], False))
+    for post in (0.0, 4.0):
+        timbers.append(([(post - T / 2, T / 2 + tiny), (post + T / 2, T / 2 + tiny), (post + T / 2, 8.0 - T / 2 - tiny), (post - T / 2, 8.0 - T / 2 - tiny)], True))
+        left, right = post + T / 2 + tiny, post + 4.0 - T / 2 - tiny
+        timbers.append(([(left, rail[0]), (right, rail[0]), (right, rail[1]), (left, rail[1])], False))
+    for bay, post in enumerate((0.0, 4.0)):
+        left, right = post + T / 2 + tiny, post + 4.0 - T / 2 - tiny
+        # Lower panel: from the bay's outer foot up to the post between.
+        low, high = T / 2 + tiny, rail[0] - tiny
+        if bay == 0:
+            timbers.append(([(left, low), (left + brace, low), (right, high), (right - brace, high)], True))
+        else:
+            timbers.append(([(right - brace, low), (right, low), (left + brace, high), (left, high)], True))
+        if bay == 1:
+            low, high = rail[1] + tiny, 8.0 - T / 2 - tiny
+            timbers.append(([(left, low), (left + brace, low), (right, high), (right - brace, high)], True))
+    plaster = grain(folder, "Plaster003", contrast=1.0)
+    plaster_n = tiled(find(folder, "Plaster003", "NormalGL"), 1, False)
+    along = grain(folder, "Wood026", False, 1.2)
+    up = grain(folder, "Wood026", True, 1.2)
+    color = (np.array([0.76, 0.71, 0.58], np.float32) * (0.92 + 0.08 * plaster + 0.04 * noise(rng, 120.0))[..., None]).astype(np.float32)
+    height = np.zeros((SIZE, SIZE), np.float32)
+    is_timber = np.zeros((SIZE, SIZE), bool)
+    image = Image.new("L", (SIZE, SIZE), 0)
+    shapes = []
+    for outline, runs_up in timbers:
+        shapes.append(outline)
+        mask_img = Image.new("L", (SIZE * 3, SIZE * 3), 0)
+        draw = ImageDraw.Draw(mask_img)
+        for ox in (-8.0, 0.0, 8.0):
+            for oy in (-8.0, 0.0, 8.0):
+                draw.polygon([((x + ox + 8.0) * SIZE / 8.0, (8.0 - (y + oy) + 8.0) * SIZE / 8.0 - SIZE) for x, y in outline], fill=255)
+        big = np.asarray(mask_img, np.float32) / 255.0
+        mask = big[SIZE : 2 * SIZE, SIZE : 2 * SIZE] if big.shape[0] == 3 * SIZE else big[:SIZE, :SIZE]
+        # The timber's colour reaches a little past its outline, so the
+        # sides the wall builds from that outline are timber, not plaster.
+        inside = broad(mask, 5.0) > 0.12
+        g = up if runs_up else along
+        tone = rng.uniform(0.85, 1.15)
+        dark = np.array([0.075, 0.05, 0.034], np.float32) * tone
+        color[inside] = (dark * g[..., None])[inside]
+        is_timber |= inside
+    # A dark line where plaster meets timber, and the timbers' eased edges.
+    edge = broad(is_timber.astype(np.float32), 4.0)
+    rim = np.clip(edge * (1 - edge) * 4, 0, 1)
+    color = color * (1 - 0.35 * rim * ~is_timber)[..., None]
+    height = np.where(is_timber, 1.0, 0.0) * np.clip(broad(is_timber.astype(np.float32), 3.0) * 2, 0, 1)
+    height = height + np.where(is_timber, 0.03 * np.where(True, up, along), 0.0)
+    timber_n = normals_of(height, 4.0)
+    soft = plaster_n * 2 - 1
+    soft[..., :2] *= 0.5
+    soft = (soft / np.linalg.norm(soft, axis=-1, keepdims=True) + 1) / 2
+    normal = np.where(is_timber[..., None], timber_n, soft)
+    save(to_srgb(color), out / "half_timber_color.jpg")
+    save(normal, out / "half_timber_normal.jpg")
+    ao = np.clip(1.0 - 0.3 * rim, 0, 1)
+    rough = np.where(is_timber, 0.8, 0.93)
+    save(packed(rough, 0.88, ao, 0.0), out / "half_timber_rough_ao.jpg")
+    write_units(out, "half_timber", shapes)
+
+
+def logs(folder: Path, out: Path) -> None:
+    """A log wall: 9 round logs to a copy (31 cm a course, where
+    `relief.rs` `LOG` rounds them), honey-stained (ambientCG Wood063), each
+    a shade of its own with a few checks along it, and pale chinking
+    (ambientCG Plaster003's grain) in the 2.8 cm between them."""
+    rng = np.random.default_rng(61)
+    color = to_linear(tiled(find(folder, "Wood063", "Color"), 1, False))
+    wood = grain(folder, "Wood063", False, 1.0)
+    plaster = grain(folder, "Plaster003", contrast=1.0)
+    spacing = 8.0 / 9.0
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    up = (SIZE - yy) * 8.0 / SIZE
+    within = np.mod(up, spacing)
+    log = np.floor(up / spacing).astype(int)
+    chink = (within < 0.04) | (within > spacing - 0.04)
+    face = np.zeros((SIZE, SIZE, 3), np.float32)
+    for k in range(9):
+        mask = log == k
+        piece = np.roll(color, (int(rng.integers(0, SIZE)), int(rng.integers(0, SIZE))), axis=(0, 1))
+        face[mask] = (piece * rng.uniform(0.85, 1.1))[mask]
+    # A few checks (drying cracks) along the logs.
+    checks = Image.new("L", (SIZE, SIZE), 0)
+    draw = ImageDraw.Draw(checks)
+    for _ in range(14):
+        k = int(rng.integers(0, 9))
+        y = rows_up(k * spacing + rng.uniform(0.25, 0.65) * spacing)
+        x = rng.uniform(0, SIZE)
+        length = rng.uniform(80, 300)
+        points = [(x + t, y + 2.0 * np.sin(t / 40 + k)) for t in np.linspace(0, length, 12)]
+        for ox in (-SIZE, 0, SIZE):
+            draw.line([(px + ox, py) for px, py in points], fill=255, width=2)
+    check = np.asarray(checks.filter(ImageFilter.GaussianBlur(0.6)), np.float32) / 255.0
+    pale = np.array([0.68, 0.64, 0.55], np.float32) * (0.92 + 0.08 * plaster)[..., None]
+    color = np.where(chink[..., None], pale, face * (1 - 0.6 * check)[..., None])
+    save(to_srgb(color), out / "logs_color.jpg")
+    height = np.where(chink, 0.0, 1.0) + 0.03 * wood - 0.4 * check
+    save(normals_of(broad(height, 1.5), 3.0), out / "logs_normal.jpg")
+    ao = np.where(chink, 0.85, 1.0) * (1 - 0.4 * check)
+    save(packed(np.where(chink, 0.95, 0.75 + 0.05 * wood), 0.8, ao, 0.0), out / "logs_rough_ao.jpg")
+
+
 def filled_pits(out: Path, name: str, width: int = 9) -> None:
     """Fills most of the small dark pits in a stone photo's maps (those
     narrower than `width` pixels and well darker than round them), with
@@ -1097,6 +1348,11 @@ DRAWN = {
     "limewashed_brick": lambda folder, out: limewashed_brick(out),
     "painted_brick": painted_brick,
     "adobe": adobe,
+    "shiplap": shiplap,
+    "tongue_and_groove": tongue_and_groove,
+    "fish_scale_shingles": fish_scale_shingles,
+    "half_timber": half_timber,
+    "logs": logs,
 }
 
 

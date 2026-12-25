@@ -50,6 +50,16 @@ pub enum Relief {
     /// One rail along the wall, `section` its (height above the floor,
     /// out) corners.
     Rail { section: &'static [[f32; 2]] },
+    /// Bands running along the wall, a band's foot every `spacing` from
+    /// `phase` above the plan's ground, `section` its (up from its foot,
+    /// out) corners: shiplap's boards, a log wall's logs. Corner boards
+    /// over its ends if `corner_boards`.
+    Bands {
+        phase: f32,
+        spacing: f32,
+        section: &'static [[f32; 2]],
+        corner_boards: bool,
+    },
     /// Each brick, stone or panel of `set` standing `out` from the face,
     /// its front `bevel` in from its foot all round (`units.rs`).
     Units { set: Units, out: f32, bevel: f32 },
@@ -59,7 +69,11 @@ impl Relief {
     /// Whether its ends want a corner board over them (boards and ribs
     /// do; masonry's units are cut flush at the corner).
     pub fn wants_corner_boards(self) -> bool {
-        matches!(self, Relief::Courses { .. } | Relief::Strips { .. })
+        match self {
+            Relief::Courses { .. } | Relief::Strips { .. } => true,
+            Relief::Bands { corner_boards, .. } => corner_boards,
+            Relief::Rail { .. } | Relief::Units { .. } => false,
+        }
     }
 
     /// How far its furthest point stands out of its skin's face.
@@ -67,7 +81,9 @@ impl Relief {
         let furthest = |section: &[[f32; 2]]| section.iter().map(|p| p[1]).fold(0.0, f32::max);
         match self {
             Relief::Courses { butt, thin, .. } => butt.max(thin),
-            Relief::Strips { section, .. } | Relief::Rail { section } => furthest(section),
+            Relief::Strips { section, .. }
+            | Relief::Rail { section }
+            | Relief::Bands { section, .. } => furthest(section),
             Relief::Units { out, .. } => out,
         }
     }
@@ -78,6 +94,32 @@ const BATTEN: &[[f32; 2]] = &[[-0.085, 0.0], [0.085, 0.0], [0.075, 0.07], [-0.07
 
 /// A ribbed metal sheet's rib: 12.5 cm at its foot, 2 cm deep.
 const RIB: &[[f32; 2]] = &[[-0.18, 0.0], [0.18, 0.0], [0.08, 0.06], [-0.08, 0.06]];
+
+/// A shiplap board, 16 to a copy (17.5 cm a board): flat, 1.4 cm thick,
+/// its foot rabbeted back 1 cm over the board below to leave the shadow
+/// gap.
+const SHIPLAP: &[[f32; 2]] = &[[0.03, 0.0], [0.5, 0.0], [0.5, 0.04], [0.04, 0.04]];
+
+/// A tongue-and-groove board, 14 cm across, its edges chamfered into a V
+/// with the next.
+const TONGUE_AND_GROOVE: &[[f32; 2]] = &[[-0.2, 0.0], [0.2, 0.0], [0.18, 0.04], [-0.18, 0.04]];
+
+/// A log, 9 to a copy (31 cm a course): round in front (flattened a
+/// little, as hewn logs are), 8 cm out, chinking in the 1.4 cm either
+/// side of it.
+const LOG: &[[f32; 2]] = &[
+    [0.040, 0.000],
+    [0.849, 0.000],
+    [0.829, 0.092],
+    [0.772, 0.154],
+    [0.682, 0.198],
+    [0.569, 0.226],
+    [0.444, 0.235],
+    [0.319, 0.226],
+    [0.207, 0.198],
+    [0.117, 0.154],
+    [0.060, 0.092],
+];
 
 /// A chair rail over the wainscot's top rail, its top at the wainscot's
 /// (`WAINSCOT_HEIGHT`, 0.91 m): 5.6 cm tall, 3 cm out at its rounded nose.
@@ -139,9 +181,9 @@ impl Finish {
                 bevel: 0.006,
             },
             // Cut stone stands 1.5 cm out of its fine joints, ledgestone's
-            // split stones 2 cm out of their dark gaps, blocks 4 mm out of
-            // their tooled joints; painted and limewashed brick as brick
-            // (limewash over the red brick's own bricks).
+            // split stones 1 cm out of their narrow gaps, blocks 2 mm out
+            // of their tooled joints, painted brick 5 mm out of its filled
+            // joints, limewashed brick as the red brick's own bricks.
             Finish::Ashlar => Relief::Units {
                 set: Units::Ashlar,
                 out: 0.045,
@@ -166,6 +208,37 @@ impl Finish {
                 set: Units::Brick,
                 out: 0.025,
                 bevel: 0.01,
+            },
+            // The wooden walls: half-timber's timbers 2 cm proud of their
+            // plaster infill, shiplap's boards over their shadow gaps,
+            // tongue and groove's V-jointed boards, fish-scale shingles'
+            // round butts 1.4 cm thick, a log wall's round logs.
+            Finish::HalfTimber => Relief::Units {
+                set: Units::HalfTimber,
+                out: 0.06,
+                bevel: 0.008,
+            },
+            Finish::Shiplap => Relief::Bands {
+                phase: 0.0,
+                spacing: 0.5,
+                section: SHIPLAP,
+                corner_boards: true,
+            },
+            Finish::TongueAndGroove => Relief::Strips {
+                phase: 0.2,
+                spacing: 0.4,
+                section: TONGUE_AND_GROOVE,
+            },
+            Finish::FishScaleShingles => Relief::Units {
+                set: Units::FishScale,
+                out: 0.04,
+                bevel: 0.004,
+            },
+            Finish::Logs => Relief::Bands {
+                phase: 0.0,
+                spacing: 8.0 / 9.0,
+                section: LOG,
+                corner_boards: false,
             },
             _ => return None,
         })
@@ -297,6 +370,24 @@ fn relief_on(body: &mut Body, relief: Relief, piece: &Piece) {
             let rail: Vec<Vec2> = section.iter().map(|&[y, out]| Vec2::new(y, out)).collect();
             let section = clipped(&rail, piece.low, piece.high);
             along(body, piece, &section);
+        }
+        Relief::Bands {
+            phase,
+            spacing,
+            section,
+            ..
+        } => {
+            let first = ((piece.low - phase) / spacing).floor() as i32 - 1;
+            let last = ((piece.high - phase) / spacing).ceil() as i32;
+            for k in first..last {
+                let foot = phase + k as f32 * spacing;
+                let band: Vec<Vec2> = section
+                    .iter()
+                    .map(|&[y, out]| Vec2::new(foot + y, out))
+                    .collect();
+                let section = clipped(&band, piece.low, piece.high);
+                along(body, piece, &section);
+            }
         }
         Relief::Units { set, out, bevel } => units::lay(body, piece, set, out, bevel),
     }

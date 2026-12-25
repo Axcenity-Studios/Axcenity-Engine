@@ -667,6 +667,12 @@ FINISH_MAPS = {
     "ledgestone": "Rock030",
     "concrete_block": "Concrete017",
     "limewashed_brick": "Bricks059",
+    "shiplap": "Wood048",
+    "tongue_and_groove": "Wood026",
+    "fish_scale_shingles": "Wood048",
+    # Timber or logs from one set, the plaster or chinking from another.
+    "half_timber": ("Wood026", "Plaster003"),
+    "logs": ("Wood063", "Plaster003"),
     "wood_shingles": None,
     "subway_tile": None,
     "floral_wallpaper": None,
@@ -686,8 +692,9 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             "ambient occlusion maps; the wood shingles, subway tile, both "
             "wallpapers and the wainscoting drawn by the script itself; the "
             "concrete's form joints and tie holes, the limewash over the brick, "
-            "and the ledgestone and concrete block faces drawn over ambientCG "
-            "photos (Rock030, Concrete017, Bricks059). Licence "
+            "the ledgestone and concrete block faces, and the wood boards, "
+            "shingles, timbers and logs drawn over ambientCG photos (Rock030, "
+            "Concrete017, Bricks059, Wood026, Wood048, Wood063, Plaster003). Licence "
             f"of every set: {CC0}."
         )
     )
@@ -707,9 +714,10 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
     for prefix, set_id in FINISH_MAPS.items():
         if prefix not in used:
             continue
+        sets = (set_id,) if isinstance(set_id, str) else set_id or ()
         source = (
-            f"{set_id} by Lennart Demes (https://ambientcg.com/a/{set_id})"
-            if set_id
+            " and ".join(f"{s} by Lennart Demes (https://ambientcg.com/a/{s})" for s in sets)
+            if sets
             else "Drawn by assets/finishes/bake.py (Axcenity Engine's own)"
         )
         out.append(item(f"{source}: {', '.join(sorted(used[prefix]))}."))
