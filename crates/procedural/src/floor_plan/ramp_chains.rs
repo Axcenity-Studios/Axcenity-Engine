@@ -20,8 +20,8 @@ use super::*;
 
 /// Units a railing's line keeps in from a ramp's edges and from the ends
 /// of its run: half a post and its base trim, so each post stands wholly
-/// on the ramp (the railings thread's `railings::INSET`).
-const RAIL_INSET: f32 = 0.25;
+/// on the ramp.
+const RAIL_INSET: f32 = super::railings::INSET;
 
 /// What a ramp is in its run: how high its foot is, what it climbs, and
 /// its stretches, landings it shares with the ramps on either side
