@@ -102,6 +102,9 @@ pub struct River {
     pub flood: Option<f32>,
     /// The paint layer laid along the water's edge, if any.
     pub edge: Option<usize>,
+    /// A layer of stones or gravel scattered in small spots along the
+    /// water's edge, if any.
+    pub stones: Option<usize>,
 }
 
 impl River {
@@ -119,6 +122,7 @@ impl River {
             wander: WANDER,
             flood: None,
             edge: None,
+            stones: None,
         }
     }
 
@@ -519,13 +523,18 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     out.water.sort_by_key(|&(index, _)| index);
     out.water_rect = bounds.rect();
     // The edge layer: a band round the waterline, wider on the inside of
-    // bends, broken up.
-    if let Some(layer) = river.edge.filter(|&layer| layer < MAX_TERRAIN_LAYERS) {
-        let paint = Operation::Paint {
-            layer,
-            mode: PaintMode::Blend,
-            locked: [false; MAX_TERRAIN_LAYERS],
-        };
+    // bends, broken up; and stones in spots along it.
+    let paint_of = |layer: Option<usize>| {
+        layer
+            .filter(|&layer| layer < MAX_TERRAIN_LAYERS)
+            .map(|layer| Operation::Paint {
+                layer,
+                mode: PaintMode::Blend,
+                locked: [false; MAX_TERRAIN_LAYERS],
+            })
+    };
+    let (edge, stones) = (paint_of(river.edge), paint_of(river.stones));
+    if edge.is_some() || stones.is_some() {
         let mut bounds = Bounds::default();
         for z in z0..z1 {
             for x in x0..x1 {
@@ -544,14 +553,25 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
                         } else {
                             0.2
                         };
-                if here.away > spread {
+                if here.away > spread * 1.5 {
                     continue;
                 }
                 let index = z * size_x + x;
                 let above = after(index) - station.water;
-                let top = EDGE_ABOVE * if here.inside { 1.5 } else { 0.7 };
-                let band = smoothstep((above + EDGE_BELOW) / 0.4) * smoothstep((top - above) / 0.6);
-                let near = 1.0 - smoothstep(here.away / spread);
+                // Its top wanders up and down the bank, and it meets the
+                // grass over a short way, not one soft line along a
+                // contour; tufts of it lie a little higher up.
+                let top = EDGE_ABOVE
+                    * if here.inside { 1.5 } else { 0.7 }
+                    * (0.45 + 1.1 * speckle(at + Vec2::splat(31.0), 6.0));
+                let under = smoothstep((above + EDGE_BELOW) / 0.4);
+                let tufts = smoothstep((speckle(at + Vec2::splat(13.0), 2.5) - 0.7) / 0.1)
+                    * smoothstep((top * 2.2 - above) / 0.3);
+                let band = under * smoothstep((top - above) / 0.25).max(tufts);
+                let near = 1.0
+                    - smoothstep(
+                        here.away / (spread * (0.5 + speckle(at + Vec2::splat(19.0), 7.0))),
+                    );
                 // In patches: stretches of grass or bare soil meet the
                 // water between them, more of them on the outside of a
                 // bend, few on its inside where the bars are.
@@ -563,13 +583,24 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
                 };
                 let patch = smoothstep((patches - 0.42) / 0.16).max(bar.min(1.0));
                 let amount = band * near * patch * (0.6 + 0.4 * speckle(at, 3.0));
-                if amount < 0.02 {
-                    continue;
-                }
+                // Stones in spots a unit or two across, from under the
+                // water to the band's top, on bars and between them alike.
+                let spots = smoothstep((speckle(at + Vec2::splat(71.0), 1.6) - 0.76) / 0.06);
+                let stony = spots * under * smoothstep((top * 1.3 - above) / 0.3) * near;
                 let Some(&before) = data.paint().get(index) else {
                     continue;
                 };
-                let painted = brush::paint_sample(before, &paint, amount);
+                let mut painted = before;
+                if let Some(edge) = &edge
+                    && amount >= 0.02
+                {
+                    painted = brush::paint_sample(painted, edge, amount);
+                }
+                if let Some(stones) = &stones
+                    && stony >= 0.02
+                {
+                    painted = brush::paint_sample(painted, stones, stony * 0.9);
+                }
                 if painted != before {
                     out.paint.push((index, painted));
                     bounds.add(x, z);

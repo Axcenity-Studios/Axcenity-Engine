@@ -219,7 +219,10 @@ fn it_fades_in_at_its_source_and_its_width_wanders() {
     let source = even.halves[0];
     let middle = even.halves[n / 2];
     assert!(source < middle * 0.5, "source {source}, middle {middle}");
-    assert!(source < middle * 0.2, "a spring, not a full river: {source}");
+    assert!(
+        source < middle * 0.2,
+        "a spring, not a full river: {source}"
+    );
     // Its first stretch is a damp groove; water shows a little way on.
     let (mut dug, placement) = (data.clone(), placement);
     write(&mut dug, &even);
@@ -312,6 +315,49 @@ fn its_edge_is_painted_round_the_waterline_but_not_in_the_deep() {
             .any(|x| layer_at(x as f32, side * 7.0) > 0)
     };
     assert!(edge(1.0) && edge(-1.0));
+}
+
+/// Stones lie in small spots along the edge (a few samples here and
+/// there, never the whole band), and where the edge meets the grass it
+/// does so at different places along the river, not along one line.
+#[test]
+fn stones_lie_in_spots_along_the_edge_and_its_top_wanders() {
+    let (mut data, placement) = valley(0.05, 0.0);
+    let river = River {
+        edge: Some(1),
+        stones: Some(2),
+        ..straight(-150.0, 150.0)
+    };
+    let planned = apply(&mut data, &placement, &river);
+    let stony = planned.paint.iter().filter(|(_, w)| w[2] > 40).count();
+    let edged = planned.paint.iter().filter(|(_, w)| w[1] > 40).count();
+    assert!(stony > 10, "{stony} stony samples");
+    assert!(stony * 3 < edged, "{stony} stony, {edged} edged");
+    // How far out from the water the edge reaches over this flat land, at
+    // each x along one side: it varies, by a sample (2 units) or more.
+    let (size_x, _) = data.size();
+    let reaches: Vec<f32> = (-100..100)
+        .step_by(4)
+        .filter_map(|x| {
+            (0..30)
+                .map(|step| 7.0 + step as f32 * 0.5)
+                .filter(|&z| {
+                    let grid = placement.to_grid(&data, x as f32, z).round();
+                    data.paint()[grid.y as usize * size_x + grid.x as usize][1] > 40
+                })
+                .reduce(f32::max)
+        })
+        .collect();
+    let (low, high) = reaches
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(l, h), &r| {
+            (l.min(r), h.max(r))
+        });
+    assert!(
+        reaches.len() > 20 && high - low >= 2.0,
+        "{low} to {high} over {}",
+        reaches.len()
+    );
 }
 
 #[test]
