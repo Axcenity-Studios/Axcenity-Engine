@@ -35,7 +35,8 @@ only smaller. Then:
   the touch down (the library's squat to 55), the back hardly bends, and
   every part eases to the Idle's pose over its second half, so it stands
   up straight. At each key from the touch down on, the hips are moved
-  down or up so the lower foot is on the ground where the Idle's are.
+  down or up so the lower foot is on the ground where the Idle's are, and
+  the other leg bends to bring its foot down as well (`reach_down`).
   (Coordinator's review of the first version, 2026-12-25: it looked
   lifted, the arms hung still, the landing barely gave and stayed
   hunched.)
@@ -67,7 +68,7 @@ from knuckles import File  # noqa: E402
 from posture import about, matrix_quat, quat_matrix  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_natural_jump", 2
+MARK, VERSION = "axcenity_natural_jump", 3
 #: The pose each take is calmed toward: the Idle's first.
 CALM = ("Idle", 0.0)
 #: Keys a second the new takes are written at (the library's own rate).
@@ -300,12 +301,57 @@ def on_the_ground(model, calm, channels, sources):
                              {i: calm.at(i, "translation", CALM[1]) for i in every})
     ground = min(calm_pose[f][1, 3] for f in feet)
     for key, t in enumerate(sources):
-        if t < TOUCH_DOWN:
-            continue
         placed = pose_at(model, calm, channels, key)
         low = min(placed[f][1, 3] for f in feet)
+        # Reaching for the ground, a foot is only kept out of it.
+        if t < TOUCH_DOWN and low >= ground:
+            continue
         above = placed[model.parent[hips]][:3, :3] if hips in model.parent else np.eye(3)
         channels[(hips, "translation")][key] += above.T @ np.array([0.0, ground - low, 0.0])
+        if t < TOUCH_DOWN:
+            continue
+        # The library lands on both feet: the other, lifted by the smaller
+        # squat, is brought down to the ground too.
+        placed = pose_at(model, calm, channels, key)
+        for side in ("Left", "Right"):
+            if placed[model.names[side + "Foot"]][1, 3] > ground + 0.002:
+                reach_down(model, channels, placed, side, ground, key)
+
+
+def between(a, b):
+    """The least turn taking direction `a` to direction `b`."""
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    axis = np.cross(a, b)
+    sine = np.linalg.norm(axis)
+    if sine < 1e-9:
+        return np.eye(3)
+    return about(axis / sine, np.arctan2(sine, np.dot(a, b)))
+
+
+def reach_down(model, channels, placed, side, ground, key):
+    """Bends the leg on `side` (thigh and knee, the knee kept in its
+    plane) so its ankle is at `ground`, the foot keeping its turn in the
+    world, so the sole lands flat as the library's does."""
+    thigh, shin, foot = (model.names[side + b] for b in ("UpperLeg", "LowerLeg", "Foot"))
+    a, b, c = (placed[i][:3, 3] for i in (thigh, shin, foot))
+    target = np.array([c[0], ground, c[2]])
+    upper, lower = np.linalg.norm(b - a), np.linalg.norm(c - b)
+    to = target - a
+    reach = min(np.linalg.norm(to), upper + lower - 1e-4)
+    way = to / np.linalg.norm(to)
+    bent = (b - a) - np.dot(b - a, way) * way
+    bent /= np.linalg.norm(bent)
+    angle = np.arccos(np.clip((upper ** 2 + reach ** 2 - lower ** 2) / (2 * upper * reach), -1.0, 1.0))
+    knee = a + upper * (np.cos(angle) * way + np.sin(angle) * bent)
+    ankle = a + way * reach
+    first = between(b - a, knee - a)
+    second = between(first @ (c - b), ankle - knee)
+    thigh_world = first @ placed[thigh][:3, :3]
+    shin_world = second @ first @ placed[shin][:3, :3]
+    hips_world = placed[model.parent[thigh]][:3, :3]
+    channels[(thigh, "rotation")][key] = matrix_quat(hips_world.T @ thigh_world)
+    channels[(shin, "rotation")][key] = matrix_quat(thigh_world.T @ shin_world)
+    channels[(foot, "rotation")][key] = matrix_quat(shin_world.T @ placed[foot][:3, :3])
 
 
 def append(model, rows, kind="f4", limits=False):

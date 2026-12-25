@@ -799,7 +799,7 @@ mod tests {
     /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
     /// smaller: the feet tuck up less in the air, the arms stay lower,
     /// the landing squats a quarter of the way rather than half, and from
-    /// the touch down the lower foot stays on the ground.
+    /// the touch down both feet stay on the ground.
     #[test]
     fn the_natural_jump_is_smaller_than_the_librarys_and_lands_on_its_feet() {
         let model = axcenity_assets::load_model(
@@ -822,7 +822,7 @@ mod tests {
         );
         // Over a take: the highest the lower foot gets, the highest a hand
         // gets, the lowest the hips get and, from `from` seconds, how far
-        // the lower foot strays from `ground`.
+        // either foot strays from `ground`.
         let measure = |name: &str, from: f32, ground: f32| {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
@@ -838,7 +838,9 @@ mod tests {
                 reach = reach.max(height(hand[0]).max(height(hand[1])));
                 low = low.min(height(hips));
                 if time >= from {
-                    stray = stray.max((lower - ground).abs());
+                    for foot in feet {
+                        stray = stray.max((height(foot) - ground).abs());
+                    }
                 }
             }
             (foot, reach, low, stray)
@@ -860,7 +862,7 @@ mod tests {
             idle_hips - natural_hips < 0.5 * (idle_hips - hard_hips),
             "the landing takes the hips to {natural_hips} (library {hard_hips}, standing {idle_hips})"
         );
-        assert!(stray < 0.01, "the foot strays {stray} m from the ground");
+        assert!(stray < 0.01, "a foot strays {stray} m from the ground");
         // Jump runs on into Fall where Fall starts.
         let end = |name: &str, last: bool| {
             let take = takes.iter().find(|take| take.name == name).unwrap();
