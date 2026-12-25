@@ -81,7 +81,7 @@ pub const CLIFF_TOP_VARIES: f32 = 0.22;
 /// cracks that run down it, and a broken top edge.
 pub const CLIFF_GULLIES: f32 = 3.0;
 /// The most [`CLIFF_GULLIES`] is multiplied by, either way.
-const PUSH_MOST: f32 = 2.3;
+const PUSH_MOST: f32 = 3.2;
 /// How tall a cliff's beds of rock are, in units: where a cliff is bedded
 /// its face rises in steps, a steep riser and a ledge each.
 pub const CLIFF_BED: f32 = 5.0;
@@ -384,15 +384,25 @@ impl CliffAt {
     /// lies there (0 to 1).
     fn shape(&self, inland: f32, at: Vec2) -> (f32, f32) {
         // Gullies and cracks run straight down the face: narrow, sharp
-        // cuts where a sine along it crosses 0, every 15 or so units and
-        // finer between; buttresses stand out between them; and the rock
-        // is rough in and out all over.
-        let ridge =
-            |scale: f32, seed: f32| (1.0 - river::wobble(self.along, scale, seed).abs()).powi(6);
-        let gullies = ridge(5.0, 6.1) + 0.4 * ridge(2.1, 1.7);
-        let buttress = river::wobble(self.along, 9.0, 8.7);
-        let rough = 2.0 * speckle(at, 3.0) - 1.0;
-        let push = 0.55 * buttress - gullies + 0.35 * rough;
+        // cuts where a sine along it crosses 0, of two spacings (about 15
+        // and 25 units) and finer cracks between, each deep in some
+        // stretches and shallow in others, so no two are alike;
+        // buttresses stand out between them; and the rock is rough in and
+        // out along it.
+        let along = self.along;
+        let ridge = |scale: f32, seed: f32, sharp: i32| {
+            (1.0 - river::wobble(along, scale, seed).abs()).powi(sharp)
+        };
+        let deep =
+            |seed: f32| 0.25 + 0.75 * smoothstep((river::wobble(along, 31.0, seed) + 0.3) / 0.9);
+        let gullies = deep(4.4) * ridge(5.0, 6.1, 8)
+            + 1.3 * deep(9.2) * ridge(8.3, 2.9, 10)
+            + 0.35 * deep(1.3) * ridge(2.1, 1.7, 6);
+        let buttress = river::wobble(along, 9.0, 8.7);
+        // Along it only: noise across it would squeeze and stretch the
+        // scree's slope.
+        let rough = 2.0 * speckle(Vec2::new(along, 0.5), 3.0) - 1.0;
+        let push = (0.6 * buttress - 1.2 * gullies + 0.35 * rough).clamp(-PUSH_MOST, PUSH_MOST);
         let inland = inland - self.wander - CLIFF_GULLIES * self.small * push;
         let blocks = 0.6 * speckle(at, 2.3) + 0.4 * speckle(at + Vec2::new(53.0, 11.0), 3.9);
         let out = -(inland + self.face + self.scree_run);
@@ -637,7 +647,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                         on as u8 as f32 * (0.75 + 0.25 * speckle(at, 2.0))
                     }
                     Shore::Quay => 0.0,
-                } * (1.0 - smoothstep(past / 4.0));
+                } * end_fade(past, at);
                 if amount < 0.02 {
                     continue;
                 }
@@ -657,6 +667,22 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
     out.curve = curve;
     out
 }
+
+/// How much of a coast's paint reaches `past` units beyond either end of
+/// its line, at `at`: all of it at the end, fading out over `END_FADE`,
+/// where it fades moved back and forth by noise so a beach or a cliff's
+/// rock doesn't end in a straight line across the ground (2026-12-25, the
+/// cove: its beach met the grass and the cliffs in hard straight edges).
+fn end_fade(past: f32, at: Vec2) -> f32 {
+    let noise = 0.6 * speckle(at + Vec2::new(13.0, 29.0), 6.0)
+        + 0.4 * speckle(at + Vec2::new(71.0, 3.0), 2.2);
+    // Never short of its end.
+    let ragged = past - END_FADE * 0.6 * (2.0 - 2.0 * noise);
+    1.0 - smoothstep(ragged / END_FADE)
+}
+
+/// How far past a coast's ends its paint fades out, in units.
+const END_FADE: f32 = 8.0;
 
 /// Writes `planned`'s ground and paint into `data`.
 pub fn write(data: &mut TerrainData, planned: &CoastPlan) {

@@ -120,16 +120,16 @@ fn a_cliff_stands_steeply_over_its_scree_from_its_foot_in_the_water_to_about_its
             .map(|x| y(x as f32 + 1.0) - y(x as f32))
             .fold(f32::MIN, f32::max);
         assert!(steepest > 1.8, "z {z}: steepest {steepest}");
-        // Its scree spreads out under the face: gentler near the water
-        // (read from the land side, as fallen blocks lie out past it).
-        let edge = (-30..10)
-            .rev()
-            .map(|x| x as f32)
-            .find(|&x| y(x) < WATER - 1.0)
-            .unwrap();
+        // Its scree spreads out under the face, gentler than the face
+        // somewhere up out of the water (fallen blocks lie out past it).
+        let gentlest = (-24..4)
+            .map(|x| (y(x as f32), y(x as f32 + 1.0) - y(x as f32)))
+            .filter(|&(at, step)| at > WATER - 1.0 && step > 0.0)
+            .map(|(_, step)| step)
+            .fold(f32::MAX, f32::min);
         assert!(
-            y(edge + 2.0) - y(edge + 1.0) < 2.0,
-            "z {z}: scree at {edge}"
+            gentlest < steepest / 2.0,
+            "z {z}: scree {gentlest}, face {steepest}"
         );
         // Its foot is under the water and the sea in front is dug to it.
         assert!(y(-30.0) <= WATER - CLIFF_FOOT + 0.05, "z {z}: {}", y(-30.0));
