@@ -117,4 +117,23 @@ fn a_lamps_color_is_its_color_tinted_by_its_temperature() {
         .unwrap();
     let warm = color(&world);
     assert!(warm.r > warm.g && warm.g > warm.b, "{warm:?}");
+    // The tint is applied to the color's light, not its sRGB numbers: a
+    // 3200 K lamp is a soft warm white, its blue about half its red as
+    // shown, not the deep orange the sRGB numbers times the tint give.
+    world
+        .set_property(lamp, "Temperature", Value::Number(3200.0))
+        .unwrap();
+    let bulb = color(&world);
+    let blue_share = bulb.b / bulb.r;
+    assert!((0.4..0.6).contains(&blue_share), "{bulb:?}");
+    let decode = |c: f32| ((c + 0.055) / 1.055).powf(2.4);
+    let tint = temperature_tint(3200.0);
+    assert!(
+        (decode(bulb.r) - tint[0] as f32).abs() < 1e-4,
+        "{bulb:?} {tint:?}"
+    );
+    assert!(
+        (decode(bulb.b) - tint[2] as f32).abs() < 1e-4,
+        "{bulb:?} {tint:?}"
+    );
 }

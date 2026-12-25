@@ -632,14 +632,19 @@ impl Viewport {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(30, 32, 38));
         let grid = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(52, 55, 64));
+        // In short pieces, each drawn only with both ends in front of the
+        // camera, so no line wraps round from behind it.
         for step in -20..=20 {
             let at = step as f32 * 2.0;
-            for (a, b) in [
-                (Vec3::new(at, 0.0, -40.0), Vec3::new(at, 0.0, 40.0)),
-                (Vec3::new(-40.0, 0.0, at), Vec3::new(40.0, 0.0, at)),
-            ] {
-                if let Some(line) = screen.line(a, b) {
-                    painter.line_segment(line, grid);
+            for piece in -20..20 {
+                let (from, to) = (piece as f32 * 2.0, piece as f32 * 2.0 + 2.0);
+                for (a, b) in [
+                    (Vec3::new(at, 0.0, from), Vec3::new(at, 0.0, to)),
+                    (Vec3::new(from, 0.0, at), Vec3::new(to, 0.0, at)),
+                ] {
+                    if let (Some(a), Some(b)) = (screen.point(a), screen.point(b)) {
+                        painter.line_segment([a, b], grid);
+                    }
                 }
             }
         }
@@ -717,6 +722,27 @@ pub(super) fn paint(
         match handle.measure {
             Measure::Range if marker.kind == MarkerKind::Point => {
                 circle(marker.position, distance, egui::Stroke::new(1.5_f32, color));
+            }
+            // The inner cone's own ring, dashed inside the cone's rim, so
+            // what its dot changes shows: where the beam starts to fade.
+            Measure::Inner { .. } => {
+                if let Some((beam, _)) = marker.cone {
+                    let u = handle.axis;
+                    let v = beam.cross(u).normalize_or_zero();
+                    let points: Vec<egui::Pos2> = (0..=64)
+                        .filter_map(|i| {
+                            let turn = i as f32 / 64.0 * std::f32::consts::TAU;
+                            screen
+                                .point(handle.origin + (u * turn.cos() + v * turn.sin()) * distance)
+                        })
+                        .collect();
+                    painter.extend(egui::Shape::dashed_line(
+                        &points,
+                        egui::Stroke::new(1.0_f32, color.gamma_multiply(0.8)),
+                        6.0,
+                        4.0,
+                    ));
+                }
             }
             Measure::Radius if distance > 0.0 => {
                 circle(

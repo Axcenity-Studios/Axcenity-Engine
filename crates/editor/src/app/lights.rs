@@ -307,8 +307,9 @@ impl EditorApp {
                              household bulb is about 2700 K, a candle 1900 K, a clear sky \
                              over 10000 K.",
                         ));
-                        ui.vertical(|ui| {
-                            ui.set_width(130.0);
+                        // One row high, as the other boxes are: the warm-to-cool
+                        // strip runs along the box's own bottom edge.
+                        ui.allocate_ui(egui::vec2(130.0, 20.0), |ui| {
                             let spec = numeric::Scrub {
                                 range: [
                                     axcenity_core::photometry::KELVIN_RANGE[0] as f32,
@@ -324,7 +325,17 @@ impl EditorApp {
                                 &mut kelvin,
                                 &spec,
                             );
-                            paint_warm_to_cool(ui, response.rect.width());
+                            let strip = egui::Rect::from_min_max(
+                                egui::pos2(
+                                    response.rect.left() + 2.0,
+                                    response.rect.bottom() - 3.0,
+                                ),
+                                egui::pos2(
+                                    response.rect.right() - 2.0,
+                                    response.rect.bottom() - 1.0,
+                                ),
+                            );
+                            paint_warm_to_cool(ui.painter(), strip);
                             if response.changed() || response.drag_stopped() {
                                 edits.push((
                                     "Temperature",
@@ -642,10 +653,10 @@ impl EditorApp {
     }
 }
 
-/// A thin strip under the temperature box, from a candle's orange through
-/// white to a clear sky's blue, so which way is warmer reads at a glance.
-fn paint_warm_to_cool(ui: &mut egui::Ui, width: f32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 3.0), egui::Sense::hover());
+/// A thin strip along the bottom of the temperature box (`rect`), from a
+/// candle's orange through white to a clear sky's blue, so which way is
+/// warmer reads at a glance.
+fn paint_warm_to_cool(painter: &egui::Painter, rect: egui::Rect) {
     let steps = 24;
     let [low, high] = axcenity_core::photometry::KELVIN_RANGE;
     for step in 0..steps {
@@ -660,7 +671,7 @@ fn paint_warm_to_cool(ui: &mut egui::Ui, width: f32) {
         });
         let x0 = rect.left() + rect.width() * step as f32 / steps as f32;
         let x1 = rect.left() + rect.width() * (step + 1) as f32 / steps as f32;
-        ui.painter().rect_filled(
+        painter.rect_filled(
             egui::Rect::from_x_y_ranges(x0..=x1, rect.y_range()),
             0.0,
             egui::Color32::from_rgb(r, g, b),

@@ -201,18 +201,46 @@ pub fn temperature_tint(kelvin: f64) -> [f64; 3] {
 }
 
 /// The color a lamp gives off: its `Color` tinted by its `Temperature`
-/// ([`temperature_tint`]; none for a lamp saved before it had one).
+/// ([`temperature_tint`]; none for a lamp saved before it had one). The
+/// tint is light, so it multiplies the color's linear light: `Color` is
+/// sRGB, as the renderer reads a lamp's color (multiplying the sRGB
+/// numbers would square the tint once the renderer linearises them, and a
+/// 3200 K bulb would glow deep orange instead of a soft warm white). What
+/// comes back is sRGB again; a channel the tint takes past 1 stays past 1,
+/// on the same curve, so the renderer gets the tinted light exactly.
 pub fn lamp_color(lamp: &Instance) -> Option<crate::Color3> {
     let color = lamp.property("Color").and_then(Value::as_color3)?;
     let tint = lamp
         .property("Temperature")
         .and_then(Value::as_number)
         .map_or([1.0; 3], temperature_tint);
+    if tint == [1.0; 3] {
+        return Some(color);
+    }
+    let tinted = |srgb: f32, tint: f64| encode(decode(srgb) * tint as f32);
     Some(crate::Color3::new(
-        color.r * tint[0] as f32,
-        color.g * tint[1] as f32,
-        color.b * tint[2] as f32,
+        tinted(color.r, tint[0]),
+        tinted(color.g, tint[1]),
+        tinted(color.b, tint[2]),
     ))
+}
+
+/// An sRGB channel's linear light (the sRGB curve, as the renderer's).
+fn decode(srgb: f32) -> f32 {
+    if srgb <= 0.04045 {
+        srgb / 12.92
+    } else {
+        ((srgb + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// [`decode`]'s inverse, past 1 too.
+fn encode(linear: f32) -> f32 {
+    if linear <= 0.003_130_8 {
+        linear * 12.92
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 #[cfg(test)]
