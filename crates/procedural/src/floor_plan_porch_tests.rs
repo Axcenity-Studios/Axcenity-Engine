@@ -274,10 +274,12 @@ fn a_raised_deck_gets_a_railing_round_its_open_sides_open_where_its_steps_go_dow
     assert!(!named(&made, "Step").is_empty(), "{made:?}");
     let balusters = named(&made, "Baluster");
     assert!(balusters.len() > 20, "{made:?}");
-    // On the deck, inside its edges; none across the steps' way down (4
-    // wide in the middle of the front, at Z 10).
+    // Over the deck (on the railing's bottom rail), inside its edges;
+    // none across the steps' way down (4 wide in the middle of the
+    // front, at Z 10).
     for (_, at, size, _) in &balusters {
-        assert!((at.y - size.y / 2.0).abs() < 1e-3, "{at} {size}");
+        let foot = at.y - size.y / 2.0;
+        assert!((-1e-3..0.5).contains(&foot), "{at} {size}");
         assert!(at.x > 30.5 && at.x < 36.6, "{at}");
         assert!(at.x < 36.0 || (at.z - 10.0).abs() > 2.0, "{at}");
     }
