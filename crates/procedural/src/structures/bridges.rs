@@ -16,6 +16,8 @@ use crate::paths::PathSettings;
 use crate::road_props::PropSettings;
 use crate::roads::Piece;
 
+mod abutments;
+pub use abutments::{BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL};
 mod girders;
 
 /// The material file of a bridge's cast concrete: plywood form panels
@@ -113,14 +115,28 @@ pub(super) fn bridge(
     } else {
         kind
     };
-    match kind {
-        BridgeKind::Girder => girders::concrete(&span, ground, out),
-        BridgeKind::SteelGirder => girders::steel(&span, ground, out),
-        BridgeKind::Viaduct => viaduct(&span, ground, out),
-        BridgeKind::Arch => arch(&span, ground, out),
-        BridgeKind::Truss => truss(&span, ground, out),
-        BridgeKind::Suspension => suspension(&span, ground, out),
-    }
+    // A girder bridge's bridge seat (the top its abutments' bearings
+    // stand on), for a panel wall abutment.
+    let seat = match kind {
+        BridgeKind::Girder => Some(girders::concrete(&span, ground, out)),
+        BridgeKind::SteelGirder => Some(girders::steel(&span, ground, out)),
+        BridgeKind::Viaduct => {
+            viaduct(&span, ground, out);
+            None
+        }
+        BridgeKind::Arch => {
+            arch(&span, ground, out);
+            None
+        }
+        BridgeKind::Truss => {
+            truss(&span, ground, out);
+            None
+        }
+        BridgeKind::Suspension => {
+            suspension(&span, ground, out);
+            None
+        }
+    };
     if kind != BridgeKind::Arch {
         slab(&span, out);
         parapets(
@@ -142,7 +158,7 @@ pub(super) fn bridge(
         );
     }
     for at_start in [true, false] {
-        abutment(&span, at_start, ground, out);
+        abutment(&span, at_start, seat, ground, out);
     }
     for piece in out.iter_mut() {
         if let Some(look) = photographed(piece) {
@@ -748,6 +764,7 @@ fn suspension(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec
 fn abutment(
     span: &Span,
     at_start: bool,
+    seat: Option<f64>,
     ground: &impl Fn(DVec2) -> Option<f64>,
     out: &mut Vec<Piece>,
 ) {
@@ -763,7 +780,13 @@ fn abutment(
     let drop = (end.at.y + top - g).max(1.0);
     let wing = (SKIRT_RUN as f64 * drop).min(LONGEST_WING);
     let (r, l) = (span.half[0], span.half[1]);
-    let bottom = top - drop - ABUTMENT_BURY;
+    let towards = if at_start { 1.0 } else { -1.0 };
+    // A panel wall stands a little into the span, down to the ground
+    // there (lower, where the ground falls away under the span).
+    let face =
+        seat.and_then(|_| ground_beside(ground, &end.moved(towards * abutments::REACH), 0.0, 0.0));
+    let deepest = face.map_or(drop, |g| drop.max(end.at.y + top - g));
+    let bottom = top - deepest - ABUTMENT_BURY;
     let section = vec![
         DVec2::new(-l, top),
         DVec2::new(r, top),
@@ -772,6 +795,10 @@ fn abutment(
         DVec2::new(-(l + wing), bottom),
         DVec2::new(-(l + wing), top - drop),
     ];
+    if let Some(seat) = seat {
+        abutments::mse(&end, towards, &section, seat, ground, out);
+        return;
+    }
     let (back, front) = if at_start {
         (end.moved(-ABUTMENT_BACK), end.moved(0.6))
     } else {

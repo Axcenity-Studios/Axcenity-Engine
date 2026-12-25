@@ -95,8 +95,13 @@ const WEATHERING_STEEL: Color3 = Color3::new(0.36, 0.23, 0.15);
 const PAD_RUBBER: Color3 = Color3::new(0.07, 0.07, 0.075);
 
 /// A concrete deck on prestressed bulb-tee girders, on bents of round
-/// columns about 16 m apart.
-pub(super) fn concrete(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
+/// columns about 16 m apart. Returns the top of the seats' footing at
+/// the ends (above the line), where an abutment's bridge seat stands.
+pub(super) fn concrete(
+    span: &Span,
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    out: &mut Vec<Piece>,
+) -> f64 {
     let at = supports(span.start, span.end, CONCRETE_SPAN);
     let between = span.length() / (at.len() + 1) as f64;
     let depth = (between / 20.0).clamp(BT_SHALLOWEST, BT_DEEPEST);
@@ -119,11 +124,17 @@ pub(super) fn concrete(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out:
     for &a in &at {
         bent(span, &span.frame(a), seat_top - SEAT[2], ground, out);
     }
+    seat_top - SEAT[2]
 }
 
 /// A concrete deck on steel plate girders, braced by cross frames, on
-/// hammerhead piers about 25 m apart.
-pub(super) fn steel(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
+/// hammerhead piers about 25 m apart. Returns the abutments' bridge seat
+/// top, as [`concrete`] does.
+pub(super) fn steel(
+    span: &Span,
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    out: &mut Vec<Piece>,
+) -> f64 {
     let at = supports(span.start, span.end, STEEL_SPAN);
     let between = span.length() / (at.len() + 1) as f64;
     let depth = (between / 25.0).clamp(PLATE_SHALLOWEST, PLATE_DEEPEST);
@@ -210,6 +221,7 @@ pub(super) fn steel(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &m
             out,
         );
     }
+    seat_top - SEAT[2]
 }
 
 /// Where the girders run across the deck: evenly, about `spacing` apart,

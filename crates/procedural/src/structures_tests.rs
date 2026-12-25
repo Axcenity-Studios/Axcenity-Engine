@@ -302,7 +302,10 @@ fn every_bridge_kind_lays_its_own_structure() {
         }
         // Cast concrete and weathering steel are drawn photographed; the
         // rest keeps its plain material.
-        for piece in &pieces {
+        for piece in pieces
+            .iter()
+            .filter(|p| !p.name.starts_with("AbutmentPanels"))
+        {
             let look = if piece.name == "SteelGirders" {
                 structures::WEATHERING_STEEL_MATERIAL
             } else if piece.material == axcenity_core::Material::Concrete
@@ -739,4 +742,70 @@ fn a_deck_makes_room_for_a_barrier_and_lowers_its_edge_for_it() {
     update(&mut world);
     let children = made(&world, path);
     assert!(children.iter().any(|n| n == "Guardrails"), "{children:?}");
+}
+
+#[test]
+fn girder_bridges_end_on_panel_walls_under_their_bearings() {
+    // A gorge: steep sides from 30 high down to its floor.
+    let gorge = |x: f32| 30.0 * ((x.abs() - 30.0) / 10.0).clamp(0.0, 1.0);
+    for kind in ["Girder", "SteelGirder"] {
+        let mut world = World::new();
+        terrain(&mut world, gorge);
+        let path = bridge(&mut world);
+        set(&mut world, path, "Bridge", item("TerrainPathBridge", kind));
+        let pieces = structure(&world, path);
+        // In three batches a shade apart, the bridge's concrete and it
+        // darker.
+        let batches: Vec<&Piece> = pieces
+            .iter()
+            .filter(|p| p.name.starts_with("AbutmentPanels"))
+            .collect();
+        assert_eq!(batches.len(), 3, "{kind}");
+        let mut looks: Vec<&str> = batches.iter().map(|p| p.variant.as_str()).collect();
+        looks.sort_unstable();
+        let mut want = [
+            structures::BRIDGE_CONCRETE_MATERIAL,
+            structures::BRIDGE_PANEL_DARK_MATERIAL,
+            structures::BRIDGE_PANEL_GREY_MATERIAL,
+        ];
+        want.sort_unstable();
+        assert_eq!(looks, want, "{kind}");
+        let panel_points = || batches.iter().flat_map(|p| points(p));
+        for batch in &batches {
+            assert!(batch.body.volume() > 0.0, "{kind}");
+        }
+        // Under the coping, which is under the bearings' seats.
+        let highest = panel_points().map(|p| p.y).fold(f64::MIN, f64::max);
+        let pads = points(named(&pieces, "BridgeBearings"))
+            .map(|p| p.y)
+            .fold(f64::MAX, f64::min);
+        assert!(highest < pads - 1.0, "{kind}: {highest} {pads}");
+        // Some of them stand over the ground at both ends.
+        for end in [-1.0, 1.0] {
+            let shows = panel_points()
+                .filter(|p| p.x * end > 0.0)
+                .any(|p| p.y > f64::from(gorge(p.x as f32)) + 0.5);
+            assert!(shows, "{kind} {end}");
+        }
+        // The abutment still reaches the deck behind the girders' ends.
+        let abutment_top = points(named(&pieces, "BridgeAbutments"))
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max);
+        let deck_top = points(named(&pieces, "BridgeDeck"))
+            .map(|p| p.y)
+            .fold(f64::MIN, f64::max);
+        assert!((abutment_top - deck_top).abs() < 0.5, "{kind}");
+    }
+    // Other bridges keep their plain walls.
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    set(
+        &mut world,
+        path,
+        "Bridge",
+        item("TerrainPathBridge", "Viaduct"),
+    );
+    let pieces = structure(&world, path);
+    assert!(pieces.iter().all(|p| p.name != "AbutmentPanels"));
 }
