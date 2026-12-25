@@ -325,6 +325,7 @@ mod tests {
             location: None,
             trace: Vec::new(),
             time: 0,
+            repeats: 1,
         }
     }
 

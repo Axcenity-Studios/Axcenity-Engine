@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A character's new voice matches its body type"
+details = "In Character Studio, picking a voice model gives a male character a man's voice to start from and a female character a woman's: the described voice starts as a man's or a woman's description, and the preset models start on their first man or woman."
+features = ["editor.voices"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
