@@ -33,7 +33,8 @@ struct Maps {
     // _HAIR or _CLOTH); for toon, y: its bands (0: read its ramp, bound in
     // the specular map's place), z: softness, w: highlight size; for skin,
     // hair and cloth, see skin.wgsl, hair.wgsl and cloth.wgsl; for
-    // standard, y: a leaf's translucency.
+    // standard, y: a leaf's translucency, w its Season (2: thin cloth,
+    // `lit_thin_cloth` whether or not it hangs).
     shading: vec4<f32>,
     // x: toon's rim light. Cloth's sheen colour (cloth.wgsl). For
     // standard: x its clear coat, y its height map's depth, w the coat's
@@ -1605,7 +1606,8 @@ fn lit_pixel(
     } else if maps.shading.x == SHADING_CLOTH {
         color = cloth_surface(in, facing, geometric, shaded, metalness, roughness, occlusion,
             dielectric, solid);
-    } else if maps.shading.y > 0.0 && in.hangs > 0.5 && maps.shading.z < 0.5 {
+    } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
+        && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
             solid, maps.shading.y);
     } else if maps.shading.y > 0.0 {
@@ -2020,7 +2022,8 @@ fn lit_leaf(
             weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
 }
 
-// Thin cloth that hangs (a drape, washing on a line) with light coming
+// Thin cloth that hangs (a drape, washing on a line), or a material file's
+// thin cloth (an awning, a blind: `Material::thin_cloth`), with light coming
 // through it: lit by the way it faces and in its own colors, with none of
 // what makes a leaf a leaf (the crown's shape, the tones from leaf to leaf,
 // the green of the light that comes through). Before 2026-11-23 a drape

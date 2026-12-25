@@ -87,6 +87,7 @@ mod terrain_colour;
 mod terrain_ripples;
 mod texture_budget;
 mod texture_levels;
+mod thin_cloth;
 mod ui;
 mod upscaling;
 mod virtual_geometry;

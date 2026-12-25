@@ -36,6 +36,7 @@ mod assets;
 mod assistant;
 mod assistant_settings;
 mod autorecover;
+mod awning_canvas;
 mod behavior_trees;
 mod block_undo;
 mod bookmarks;

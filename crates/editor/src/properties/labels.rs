@@ -321,6 +321,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Canopy", tr_key("Style")),
                     ("CanopyDepth", tr_key("Depth")),
                     ("CanopySides", tr_key("Closed sides")),
+                    ("CanopyValance", tr_key("Valance")),
                     ("CanopyColor", tr_key("Color")),
                     ("CanopyStripeColor", tr_key("Stripe color")),
                 ],

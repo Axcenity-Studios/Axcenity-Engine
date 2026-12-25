@@ -65,7 +65,7 @@ mod trims;
 mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
-pub use canopies::{Canopy, CanopyStyle};
+pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,

@@ -82,6 +82,7 @@ fn every_style_hangs_outside_over_the_opening_and_under_the_walls_top() {
             let blocks = canopy_under(kind, height, &[("Canopy", style(name))]);
             assert!(!blocks.is_empty(), "{name} over a {kind}");
             let all: Vec<Vec3> = blocks.iter().flat_map(points).collect();
+            assert!(all.iter().all(|p| p.is_finite()), "{name} over a {kind}");
             // Its back is against the wall's outside face, never in it.
             let back = all.iter().map(|p| p.z).fold(f32::MIN, f32::max);
             assert!(
@@ -135,18 +136,18 @@ fn every_style_hangs_outside_over_the_opening_and_under_the_walls_top() {
 #[test]
 fn an_awning_reaches_its_depth_and_its_ends_are_open_or_closed() {
     let open = canopy("Window", &[("Canopy", style("Fabric"))]);
-    // Its own depth over a window: the valance's front 2.2 out.
-    let front = open
-        .iter()
-        .flat_map(points)
-        .map(|p| p.z)
-        .fold(f32::MAX, f32::min);
-    assert!((front - (-0.505 - 2.2 - 0.025)).abs() < 0.01, "{front}");
-    assert_eq!(
-        named(&open, "CanopyArm").len(),
-        2,
-        "open ends show the arms"
-    );
+    // Its own depth over a window: the valance's front 2.2 out (its hem a
+    // little more, folded).
+    let front = |blocks: &[Block], name: &str| {
+        named(blocks, name)
+            .into_iter()
+            .flat_map(points)
+            .map(|p| p.z)
+            .fold(f32::MAX, f32::min)
+    };
+    assert!((front(&open, "CanopyValance") - (-0.505 - 2.2)).abs() < 0.005);
+    assert!((front(&open, "CanopyHem") - (-0.505 - 2.2 - 0.0175)).abs() < 0.005);
+    assert_eq!(named(&open, "CanopyArm").len(), 2, "open ends show the arms");
     assert!(named(&open, "CanopySide").is_empty());
     let closed = canopy(
         "Window",
@@ -157,13 +158,95 @@ fn an_awning_reaches_its_depth_and_its_ends_are_open_or_closed() {
         ],
     );
     assert_eq!(named(&closed, "CanopySide").len(), 2);
-    assert!(named(&closed, "CanopyArm").is_empty());
-    let front = closed
-        .iter()
+    assert!((front(&closed, "CanopyValance") - (-0.505 - 3.0)).abs() < 0.005);
+    // Each side reaches down to its arm's foot on the wall, hiding it.
+    let arm_foot = named(&closed, "CanopyArm")
+        .into_iter()
         .flat_map(points)
-        .map(|p| p.z)
+        .map(|p| p.y)
         .fold(f32::MAX, f32::min);
-    assert!((front - (-0.505 - 3.0 - 0.025)).abs() < 0.01, "{front}");
+    let side_foot = named(&closed, "CanopySide")
+        .into_iter()
+        .flat_map(points)
+        .map(|p| p.y)
+        .fold(f32::MAX, f32::min);
+    assert!((side_foot - arm_foot).abs() < 0.1, "{side_foot} {arm_foot}");
+}
+
+#[test]
+fn an_awnings_frame_shows_under_its_sagging_cloth() {
+    let blocks = canopy("Door", &[("Canopy", style("Fabric"))]);
+    assert_eq!(named(&blocks, "CanopyRail").len(), 1);
+    assert_eq!(named(&blocks, "CanopyFrontBar").len(), 1);
+    // A door 2.95 wide and 0.6 each side: 4.15 of rafters, three bays.
+    let mut rafters: Vec<f32> = named(&blocks, "CanopyRafter")
+        .into_iter()
+        .map(|b| b.center.x)
+        .collect();
+    rafters.sort_by(f32::total_cmp);
+    assert_eq!(rafters.len(), 3, "{rafters:?}");
+    assert!(rafters.windows(2).all(|w| w[1] - w[0] <= 2.4 + 1e-3));
+    // The cloth is canvas, and sags between rafters: down the middle of
+    // the slope it's lower half way between two than over one.
+    let cloth = named(&blocks, "CanopyCloth");
+    assert!(cloth.iter().all(|b| matches!(&b.look,
+        Look::Swept(s) if s.variant.as_deref() == Some(crate::floor_plan::AWNING_CANVAS))));
+    let pts: Vec<Vec3> = cloth.into_iter().flat_map(points).collect();
+    let mid_slope = -0.505 - 1.4;
+    let top_at = |x: f32| {
+        pts.iter()
+            .filter(|p| (p.x - x).abs() < 0.08 && (p.z - mid_slope).abs() < 0.15)
+            .map(|p| p.y)
+            .fold(f32::MIN, f32::max)
+    };
+    let (over, between) = (top_at(rafters[0] + 0.05), top_at((rafters[0] + rafters[1]) / 2.0));
+    assert!(over - between > 0.02, "over a rafter {over}, between {between}");
+    // The arms run from low on the wall up to the front bar.
+    for arm in named(&blocks, "CanopyArm") {
+        let pts = points(arm);
+        let foot = pts.iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+        let tip = pts.iter().min_by(|a, b| a.z.total_cmp(&b.z)).unwrap();
+        assert!(foot.z > -0.6 && foot.y < 6.6 - 2.0, "{foot}");
+        assert!(tip.z < -0.5 - 2.5 && tip.y > foot.y + 0.5, "{tip}");
+    }
+}
+
+#[test]
+fn an_awnings_valance_is_scalloped_or_straight_and_hemmed() {
+    let span = |blocks: &[Block]| {
+        let pts: Vec<Vec3> = named(blocks, "CanopyHem")
+            .into_iter()
+            .flat_map(points)
+            .collect();
+        let low = pts.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        let high = pts.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        high - low
+    };
+    let scalloped = canopy("Window", &[("Canopy", style("Fabric"))]);
+    assert_eq!(named(&scalloped, "CanopyHem").len(), 1);
+    assert_eq!(named(&scalloped, "CanopyWelt").len(), 1);
+    // The hem follows the scallops: 0.2 deep, under 0.07 of hem.
+    assert!((span(&scalloped) - 0.27).abs() < 0.02, "{}", span(&scalloped));
+    let straight = canopy(
+        "Window",
+        &[
+            ("Canopy", style("Fabric")),
+            (
+                "CanopyValance",
+                Value::EnumItem(EnumItem {
+                    enum_name: "PlanValance".to_owned(),
+                    item: "Straight".to_owned(),
+                }),
+            ),
+        ],
+    );
+    assert!((span(&straight) - 0.07).abs() < 0.01, "{}", span(&straight));
+    // A striped awning's valance has a piece to each stripe.
+    let striped = canopy("Window", &[("Canopy", style("Striped"))]);
+    assert_eq!(
+        named(&striped, "CanopyValance").len(),
+        named(&striped, "CanopyCloth").len()
+    );
 }
 
 #[test]

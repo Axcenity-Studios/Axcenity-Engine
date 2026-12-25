@@ -4389,10 +4389,13 @@ impl ClassName {
                 // or a flat canopy on Chains. CanopyDepth is how far it
                 // reaches out (0 for the style's own), CanopySides closes
                 // an awning's ends, CanopyColor colours its cloth or metal
-                // and CanopyStripeColor a striped awning's other stripes.
+                // and CanopyStripeColor a striped awning's other stripes;
+                // CanopyValance cuts an awning's valance in scallops or
+                // straight.
                 ("Canopy", enum_item("PlanCanopy", "None")),
                 ("CanopyDepth", Value::Number(0.0)),
                 ("CanopySides", Value::Bool(false)),
+                ("CanopyValance", enum_item("PlanValance", "Scalloped")),
                 ("CanopyColor", Value::Color3(Color3::new(0.12, 0.3, 0.22))),
                 (
                     "CanopyStripeColor",

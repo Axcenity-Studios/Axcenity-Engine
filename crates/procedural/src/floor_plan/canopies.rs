@@ -13,27 +13,53 @@
 //! The profiles are drawn as the sweep takes them (`mesh_edit` `profile`
 //! `sweep`): X out of the wall, Y up, from the canopy's back top edge.
 
-use axcenity_mesh_edit::profile::{Joins, Sweep};
+use axcenity_mesh_edit::profile::{Body, Joins, Sweep};
 use glam::DVec2;
 
 use super::*;
 
 /// Units the canopy reaches past each side of the opening; a door hood
-/// further, so its brackets stand clear of the casing.
+/// or a fabric awning further, so its brackets or arms stand clear of the
+/// casing.
 const SPREAD: f32 = 0.35;
-const HOOD_SPREAD: f32 = 0.6;
+const BRACED_SPREAD: f32 = 0.6;
 /// Units its top is over a window's top (clear of the frame's head).
 const ABOVE_WINDOW: f32 = 0.35;
 /// Units its top is over a door's top (clear of the casing over it).
 const ABOVE_DOOR: f32 = 0.55;
 /// Units it keeps under its wall's top.
 const UNDER_WALL_TOP: f32 = 0.1;
-/// A fabric awning's cloth: thickness, the valance's height, how far it
-/// falls for each unit out, and each stripe's width.
+/// A fabric awning's cloth: thickness, how far it falls for each unit
+/// out, and each stripe's width.
 const CLOTH: f32 = 0.025;
-const VALANCE: f32 = 0.5;
 const CLOTH_FALL: f32 = 0.6;
 const STRIPE: f32 = 0.6;
+/// Its frame: the steel tube's radius (an inch across), the most room
+/// between two rafters, and how far down the wall its arms' feet are for
+/// each unit it's deep, under the cloth's front.
+const TUBE: f32 = 0.035;
+const RAFTER_SPACING: f32 = 2.4;
+const ARM_DROP: f32 = 0.3;
+/// How far the cloth sags between two rafters, for each unit between
+/// them, at the middle of the slope.
+const SAG: f32 = 0.035;
+/// Its valance: how far it hangs (to a scallop's tips), a scallop's depth
+/// and its width as near as fits; the hem's height and thickness; the
+/// welt along its top's radius.
+const VALANCE: f32 = 0.55;
+const SCALLOP: (f32, f32) = (0.2, 0.6);
+const HEM: (f32, f32) = (0.07, 0.06);
+const WELT: f32 = 0.022;
+/// Cuts down the slope, round the front bar and along the width between
+/// two rafters.
+const SLOPE_STEPS: usize = 12;
+const ROLL_STEPS: usize = 6;
+const BAY_STEPS: usize = 10;
+
+/// The material file a fabric awning's cloth is drawn in: woven canvas
+/// (`assets/finishes/awning_canvas_*`), which its colour dyes and which
+/// lets a little light through. The editor writes it into the project.
+pub const AWNING_CANVAS: &str = "assets/materials/finishes/Awning canvas.material.json";
 /// A metal canopy's sheet: thickness, fall for each unit out, its
 /// standing seams' spacing, width and height, its front lip's height.
 const SHEET: f32 = 0.04;
@@ -60,6 +86,8 @@ const SLAB: f32 = 0.22;
 /// A chain's links: length, width and wire radius.
 const LINK: (f32, f32) = (0.16, 0.09);
 const WIRE: f64 = 0.018;
+/// Cuts round each of a link's two ends.
+const LINK_STEPS: usize = 6;
 
 /// What hangs over an opening outside (`Canopy`, `PlanCanopy`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -123,6 +151,38 @@ impl CanopyStyle {
     }
 }
 
+/// How a fabric awning's valance ends (`CanopyValance`, `PlanValance`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Valance {
+    /// Cut in round scallops, a hem following them.
+    #[default]
+    Scalloped,
+    /// Cut straight, hemmed.
+    Straight,
+}
+
+impl Valance {
+    pub const ALL: [Valance; 2] = [Valance::Scalloped, Valance::Straight];
+
+    /// Its name, as `PlanValance` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Valance::Scalloped => "Scalloped",
+            Valance::Straight => "Straight",
+        }
+    }
+
+    fn of(value: Option<&Value>) -> Valance {
+        match value {
+            Some(Value::EnumItem(item)) => Valance::ALL
+                .into_iter()
+                .find(|valance| valance.name() == item.item)
+                .unwrap_or_default(),
+            _ => Valance::default(),
+        }
+    }
+}
+
 /// An opening's canopy as its PlanOpening asks for it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Canopy {
@@ -131,6 +191,8 @@ pub struct Canopy {
     pub depth: f32,
     /// A fabric awning's ends are closed with cloth.
     pub sides: bool,
+    /// How a fabric awning's valance ends.
+    pub valance: Valance,
     pub color: Color3,
     pub stripe_color: Color3,
 }
@@ -141,6 +203,7 @@ impl Canopy {
             style: CanopyStyle::of(item.property("Canopy")),
             depth: number(item, "CanopyDepth", 0.0).clamp(0.0, 20.0),
             sides: flag(item, "CanopySides", false),
+            valance: Valance::of(item.property("CanopyValance")),
             color: color(item, "CanopyColor", Color3::new(0.12, 0.3, 0.22)),
             stripe_color: color(item, "CanopyStripeColor", Color3::new(0.93, 0.9, 0.82)),
         }
@@ -159,6 +222,9 @@ struct Seat {
     /// Units from `top` up to the wall's top: how high a tie rod or chain
     /// can be fixed.
     room: f32,
+    /// Units from `top` down to the lowest an awning's arm may be fixed
+    /// (over a window's sill, or the floor under a door): negative.
+    low: f32,
 }
 
 impl Seat {
@@ -205,9 +271,9 @@ fn poly(points: &[(f32, f32)]) -> Vec<DVec2> {
 
 /// A round bar's profile, `r` across its middle.
 fn round(r: f64) -> Vec<DVec2> {
-    (0..8)
+    (0..12)
         .map(|i| {
-            let a = std::f64::consts::TAU * f64::from(i) / 8.0;
+            let a = std::f64::consts::TAU * f64::from(i) / 12.0;
             DVec2::new(r * a.cos(), r * a.sin())
         })
         .collect()
@@ -246,10 +312,9 @@ pub(super) fn canopy_blocks(
         canopy.style.depth(door)
     };
     let face = wall.thickness / 2.0 + super::cladding::outside_reach(plan, index) + 0.005;
-    let spread = if canopy.style == CanopyStyle::Hood {
-        HOOD_SPREAD
-    } else {
-        SPREAD
+    let spread = match canopy.style {
+        CanopyStyle::Hood | CanopyStyle::Fabric | CanopyStyle::Striped => BRACED_SPREAD,
+        _ => SPREAD,
     };
     let from = (hole.from - spread).max(0.0);
     let to = (hole.to + spread).min(wall.length());
@@ -266,6 +331,7 @@ pub(super) fn canopy_blocks(
         top,
         out,
         room: wall.height - top,
+        low: hole.sill + 0.3 - top,
     };
     let mut blocks = Vec::new();
     match canopy.style {
@@ -283,57 +349,416 @@ fn frame_look() -> Look {
     part(Material::Metal, Color3::new(0.12, 0.12, 0.12), 0.0)
 }
 
+/// The cloth's top seen from the awning's end (out, up): down the slope
+/// from the wall, rolled round the front bar to its front. Each point with
+/// the way out of the cloth there, how far round the section it is
+/// (units), and how much of the sag between rafters it takes (1 at the
+/// slope's middle, 0 where it's held at the wall and on the bar).
+struct Section {
+    points: Vec<(Vec2, Vec2, f32, f32)>,
+    /// The front bar's middle, the back rail's.
+    bar: Vec2,
+    rail: Vec2,
+    /// How far out the valance's back is.
+    valance: f32,
+}
+
+fn section(depth: f32, fall: f32) -> Section {
+    let k = fall / depth;
+    let down = Vec2::new(1.0, -k).normalize();
+    let up = down.perp();
+    // The cloth's top lies on the line from the wall's top down, touching
+    // the front bar's roll; its front (the valance's) is `depth` out.
+    let roll = TUBE + CLOTH;
+    let bar_x = depth - CLOTH - 0.003 - roll;
+    let bar = Vec2::new(bar_x, -(bar_x + up.x * roll) * k - up.y * roll);
+    let held = bar + up * roll;
+    let rail_x = TUBE + 0.003 + up.x * roll;
+    let rail = Vec2::new(rail_x, -rail_x * k) - up * roll;
+    let mut points = Vec::new();
+    for i in 0..=SLOPE_STEPS {
+        let t = i as f32 / SLOPE_STEPS as f32;
+        let p = held * t;
+        points.push((p, up, 0.0, (std::f32::consts::PI * t).sin().max(0.0).powf(0.8)));
+    }
+    // Round the bar's front, to a little under its middle.
+    let (from, to) = (up.y.atan2(up.x), -0.35_f32);
+    for i in 1..=ROLL_STEPS {
+        let a = from + (to - from) * i as f32 / ROLL_STEPS as f32;
+        let n = Vec2::new(a.cos(), a.sin());
+        points.push((bar + n * roll, n, 0.0, 0.0));
+    }
+    let mut along = 0.0;
+    for i in 1..points.len() {
+        along += points[i].0.distance(points[i - 1].0);
+        points[i].2 = along;
+    }
+    Section {
+        points,
+        bar,
+        rail,
+        valance: bar.x + roll + 0.003,
+    }
+}
+
+/// Where an awning's rafters are along it (units from `a`): one at each
+/// end and as many between as keep them `RAFTER_SPACING` apart at most.
+fn rafters(width: f32) -> Vec<f32> {
+    let (first, last) = (TUBE * 1.5, width - TUBE * 1.5);
+    let bays = ((last - first) / RAFTER_SPACING).ceil().max(1.0) as usize;
+    (0..=bays)
+        .map(|i| first + (last - first) * i as f32 / bays as f32)
+        .collect()
+}
+
+/// How far the cloth sags at `u` units along, between two rafters.
+fn sag(rafters: &[f32], u: f32) -> f32 {
+    rafters
+        .windows(2)
+        .find(|pair| u >= pair[0] && u <= pair[1])
+        .map_or(0.0, |pair| {
+            let span = pair[1] - pair[0];
+            SAG * span * (std::f32::consts::PI * (u - pair[0]) / span).sin()
+        })
+}
+
+/// Pushes the quad `corners` (in turn round it) to `body` with its own
+/// flat normal, facing `facing`.
+fn quad(body: &mut Body, corners: [Vec3; 4], uvs: [[f32; 2]; 4], facing: Vec3) {
+    let normal = (corners[1] - corners[0])
+        .cross(corners[2] - corners[0])
+        .normalize_or_zero();
+    let (corners, uvs) = if normal.dot(facing) < 0.0 {
+        (
+            [corners[0], corners[3], corners[2], corners[1]],
+            [uvs[0], uvs[3], uvs[2], uvs[1]],
+        )
+    } else {
+        (corners, uvs)
+    };
+    let normal = normal * normal.dot(facing).signum();
+    let base = body.positions.len() as u32;
+    for (p, uv) in corners.iter().zip(uvs) {
+        body.positions.push(p.to_array());
+        body.normals.push(normal.to_array());
+        body.uvs.push(uv);
+    }
+    body.indices
+        .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+}
+
+/// The cloth from `u0` to `u1` units along: its top and underside follow
+/// `section`, sagging between `rafters`, with its edges closed. Its maps
+/// are laid a unit to a copy of the canvas, its warp down the slope.
+fn cloth(
+    seat: &Seat,
+    section: &Section,
+    rafters: &[f32],
+    (u0, u1): (f32, f32),
+    look: &Look,
+) -> Option<Block> {
+    let mut us: Vec<f32> = vec![u0, u1];
+    for pair in rafters.windows(2) {
+        for i in 0..=BAY_STEPS {
+            us.push(pair[0] + (pair[1] - pair[0]) * i as f32 / BAY_STEPS as f32);
+        }
+    }
+    us.retain(|&u| u >= u0 && u <= u1);
+    us.sort_by(f32::total_cmp);
+    us.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+    let rows = section.points.len();
+    let tile = 8.0;
+    // Each cut's top and underside, and the way out of its top.
+    let at = |u: f32, j: usize, under: bool| -> Vec3 {
+        let (p, n, _, weight) = section.points[j];
+        let q = p - n * (sag(rafters, u) * weight + if under { CLOTH } else { 0.0 });
+        // Its underside at the wall stops on the wall's face.
+        seat.at(seat.share(u), q.x.max(0.0), q.y)
+    };
+    let mut body = Body::default();
+    for under in [false, true] {
+        let base = body.positions.len() as u32;
+        for (i, &u) in us.iter().enumerate() {
+            for j in 0..rows {
+                let p = at(u, j, under);
+                // The way out by its neighbours, across and along.
+                let (i0, i1) = (i.saturating_sub(1), (i + 1).min(us.len() - 1));
+                let (j0, j1) = (j.saturating_sub(1), (j + 1).min(rows - 1));
+                let across = at(us[i1], j, under) - at(us[i0], j, under);
+                let down = at(u, j1, under) - at(u, j0, under);
+                let (_, n, _, _) = section.points[j];
+                let expected = seat.out.extend(0.0);
+                let expected = Vec3::new(expected.x * n.x, n.y, expected.y * n.x);
+                let mut normal = across.cross(down).normalize_or(expected);
+                if normal.dot(expected) < 0.0 {
+                    normal = -normal;
+                }
+                if under {
+                    normal = -normal;
+                }
+                body.positions.push(p.to_array());
+                body.normals.push(normal.to_array());
+                body.uvs.push([u / tile, section.points[j].2 / tile]);
+            }
+        }
+        for i in 1..us.len() {
+            for j in 1..rows {
+                let v = |i: usize, j: usize| base + (i * rows + j) as u32;
+                let (a, b, c, d) = (v(i - 1, j - 1), v(i, j - 1), v(i, j), v(i - 1, j));
+                // Facing out of the top (or the underside) as its corners'
+                // normals do.
+                let pa = Vec3::from(body.positions[a as usize]);
+                let face = (Vec3::from(body.positions[b as usize]) - pa)
+                    .cross(Vec3::from(body.positions[c as usize]) - pa);
+                if face.dot(Vec3::from(body.normals[a as usize])) >= 0.0 {
+                    body.indices.extend([a, b, c, a, c, d]);
+                } else {
+                    body.indices.extend([a, c, b, a, d, c]);
+                }
+            }
+        }
+    }
+    // Its edges: along the wall, at the front (tucked under the bar) and
+    // at each end.
+    let last = rows - 1;
+    let out = Vec3::new(seat.out.x, 0.0, seat.out.y);
+    for i in 1..us.len() {
+        let (ua, ub) = (us[i - 1], us[i]);
+        let tucked = at(ua, last, false) - at(ua, last - 1, false);
+        for (j, facing) in [(0, -out), (last, tucked)] {
+            let uv = [[ua / tile, 0.0], [ub / tile, 0.0], [ub / tile, 0.01], [ua / tile, 0.01]];
+            quad(
+                &mut body,
+                [at(ua, j, false), at(ub, j, false), at(ub, j, true), at(ua, j, true)],
+                uv,
+                facing,
+            );
+        }
+    }
+    let along = (seat.b - seat.a).normalize_or_zero();
+    for (u, facing) in [(us[0], -along), (us[us.len() - 1], along)] {
+        let facing = Vec3::new(facing.x, 0.0, facing.y);
+        for j in 1..rows {
+            let (va, vb) = (section.points[j - 1].2 / tile, section.points[j].2 / tile);
+            quad(
+                &mut body,
+                [at(u, j - 1, false), at(u, j, false), at(u, j, true), at(u, j - 1, true)],
+                [[0.0, va], [0.0, vb], [0.01, vb], [0.01, va]],
+                facing,
+            );
+        }
+    }
+    // A convex piece for each stretch between two cuts along, to collide as.
+    let ends = [0, SLOPE_STEPS, last];
+    for i in 1..us.len() {
+        body.pieces.push(
+            [us[i - 1], us[i]]
+                .into_iter()
+                .flat_map(|u| ends.iter().flat_map(move |&j| [(u, j, false), (u, j, true)]))
+                .map(|(u, j, under)| at(u, j, under).to_array())
+                .collect(),
+        );
+    }
+    let path = [seat.at(seat.share(u0), 0.0, 0.0), seat.at(seat.share(u1), 0.0, 0.0)];
+    sweeps::block_of("CanopyCloth", body, &path, false, look)
+}
+
+/// How far up from the valance's top its foot is at `u` units along: a
+/// scallop's curve (`scallops` of them across `width`) or straight.
+fn valance_foot(valance: Valance, scallops: usize, width: f32, u: f32) -> f32 {
+    match valance {
+        Valance::Straight => -VALANCE,
+        Valance::Scalloped => {
+            let w = width / scallops as f32;
+            let t = ((u / w).fract()).clamp(0.0, 1.0);
+            -VALANCE + SCALLOP.0 * (1.0 - (std::f32::consts::PI * t).sin().max(0.0).powf(0.8))
+        }
+    }
+}
+
+/// Points along the valance's foot from `u0` to `u1` (units along).
+fn foot_points(valance: Valance, scallops: usize, width: f32, (u0, u1): (f32, f32)) -> Vec<(f32, f32)> {
+    let steps = match valance {
+        Valance::Straight => 1,
+        Valance::Scalloped => {
+            (((u1 - u0) / (width / scallops as f32)) * 12.0).ceil().max(1.0) as usize
+        }
+    };
+    let mut us: Vec<f32> = (0..=steps)
+        .map(|i| u0 + (u1 - u0) * i as f32 / steps as f32)
+        .collect();
+    // A scallop's points, where they fall inside.
+    if valance == Valance::Scalloped {
+        let w = width / scallops as f32;
+        us.extend((1..scallops).map(|k| k as f32 * w).filter(|&u| u > u0 && u < u1));
+        us.sort_by(f32::total_cmp);
+        us.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    }
+    us.into_iter()
+        .map(|u| (u, valance_foot(valance, scallops, width, u)))
+        .collect()
+}
+
+/// `outline` (X units along from `a`, Y up from the canopy's top) made
+/// `thick` thick, its back `out` units from the wall.
+fn hanging(
+    name: &'static str,
+    seat: &Seat,
+    outline: &[DVec2],
+    out: f32,
+    thick: f32,
+    look: &Look,
+) -> Option<Block> {
+    let path = [seat.at(0.0, out, 0.0), seat.at(0.0, out + thick, 0.0)];
+    let how = Sweep {
+        flip: true,
+        tile: 8.0,
+        ..sweeps::open()
+    };
+    sweeps::swept(name, outline, &path, &how, look)
+}
+
 fn fabric(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
     let fall = depth * CLOTH_FALL;
-    // The cloth: a slope down and out, and a valance hanging at its front.
-    let slope = poly(&[
-        (0.0, -CLOTH),
-        (depth, -fall - CLOTH),
-        (depth, -fall),
-        (0.0, 0.0),
-    ]);
-    let valance = rect(depth, -fall - VALANCE, depth + CLOTH, -fall);
-    let plain = part(Material::Fabric, canopy.color, 0.0);
-    let stripe = part(Material::Fabric, canopy.stripe_color, 0.0);
+    let section = section(depth, fall);
+    let width = seat.a.distance(seat.b);
+    let rafters = rafters(width);
+    let dyed = |color| part(Material::Fabric, color, 0.0).with_variant(Some(AWNING_CANVAS));
+    let plain = dyed(canopy.color);
+    let stripe = dyed(canopy.stripe_color);
     let stripes = if canopy.style == CanopyStyle::Striped {
-        (seat.a.distance(seat.b) / STRIPE).round().max(1.0) as usize
+        (width / STRIPE).round().max(1.0) as usize
     } else {
         1
     };
-    for i in 0..stripes {
-        let span = (i as f32 / stripes as f32, (i + 1) as f32 / stripes as f32);
-        let look = if i % 2 == 1 { &stripe } else { &plain };
-        blocks.extend(seat.along("CanopyCloth", &slope, span, look));
-        blocks.extend(seat.along("CanopyValance", &valance, span, look));
-    }
-    let frame = frame_look();
-    // The rail along the wall it hangs from.
-    blocks.extend(seat.along(
-        "CanopyRail",
-        &rect(0.0, -0.12, 0.08, -CLOTH),
-        (0.0, 1.0),
-        &frame,
-    ));
-    let end = seat.share(CLOTH);
-    if canopy.sides {
-        // Cloth down each end from under the slope to the valance's foot.
-        let side = poly(&[
-            (0.0, -fall - VALANCE),
-            (depth, -fall - VALANCE),
-            (depth, -fall - CLOTH),
-            (0.0, -CLOTH),
-        ]);
-        blocks.extend(seat.along("CanopySide", &side, (0.0, end), &plain));
-        blocks.extend(seat.along("CanopySide", &side, (1.0 - end, 1.0), &plain));
+    // A scallop to each stripe, or as near `SCALLOP`'s width as fits.
+    let scallops = if stripes > 1 {
+        stripes
     } else {
-        // Open ends show the frame: an arm down each under the cloth.
-        let r = 0.03;
-        for along in [seat.share(0.08), 1.0 - seat.share(0.08)] {
-            let p = seat.at(along, 0.04, -CLOTH - r as f32);
-            let q = seat.at(along, depth - 0.04, -fall - CLOTH - r as f32);
-            blocks.extend(bar("CanopyArm", p, q, r, &frame));
+        (width / SCALLOP.1).round().max(1.0) as usize
+    };
+    // The valance hangs from just under the front bar's middle.
+    let top = section.bar.y + TUBE * 0.6;
+    for i in 0..stripes {
+        let span = (
+            width * i as f32 / stripes as f32,
+            width * (i + 1) as f32 / stripes as f32,
+        );
+        let look = if i % 2 == 1 { &stripe } else { &plain };
+        blocks.extend(cloth(seat, &section, &rafters, span, look));
+        let mut outline = vec![(span.0, top)];
+        outline.extend(
+            foot_points(canopy.valance, scallops, width, span)
+                .into_iter()
+                .map(|(u, y)| (u, top + y)),
+        );
+        outline.push((span.1, top));
+        blocks.extend(hanging(
+            "CanopyValance",
+            seat,
+            &poly(&outline),
+            section.valance,
+            CLOTH,
+            look,
+        ));
+    }
+    // The hem along the valance's foot, folded so a little thicker, and
+    // the welt along its top: in the awning's own colour, as its binding.
+    let foot = foot_points(canopy.valance, scallops, width, (0.0, width));
+    let mut hem: Vec<(f32, f32)> = foot.iter().map(|&(u, y)| (u, top + y)).collect();
+    hem.extend(foot.iter().rev().map(|&(u, y)| (u, top + y + HEM.0)));
+    blocks.extend(hanging(
+        "CanopyHem",
+        seat,
+        &poly(&hem),
+        section.valance - (HEM.1 - CLOTH) / 2.0,
+        HEM.1,
+        &plain,
+    ));
+    let welt: Vec<DVec2> = round(f64::from(WELT))
+        .into_iter()
+        .map(|p| p + DVec2::new(f64::from(section.valance + CLOTH / 2.0), f64::from(top)))
+        .collect();
+    blocks.extend(seat.along("CanopyWelt", &welt, (0.0, 1.0), &plain));
+    // The frame: a rail on the wall, a bar along the front, rafters from
+    // one to the other under the cloth, and an arm at each end from low
+    // on the wall up to the front bar.
+    let frame = frame_look();
+    let tube = f64::from(TUBE);
+    let (rail, bar) = (section.rail, section.bar);
+    blocks.extend(bar_along("CanopyRail", seat, rail, tube, &frame));
+    blocks.extend(bar_along("CanopyFrontBar", seat, bar, tube, &frame));
+    for &u in &rafters {
+        let along = seat.share(u);
+        blocks.extend(self::bar(
+            "CanopyRafter",
+            seat.at(along, rail.x, rail.y),
+            seat.at(along, bar.x, bar.y),
+            tube,
+            &frame,
+        ));
+    }
+    let foot_y = (-fall - ARM_DROP * depth).max(seat.low);
+    let ends = [rafters[0] + TUBE * 0.5, rafters[rafters.len() - 1] - TUBE * 0.5];
+    let arms = foot_y < rail.y - 0.6;
+    if arms {
+        for &u in &ends {
+            let along = seat.share(u);
+            blocks.extend(self::bar(
+                "CanopyArm",
+                seat.at(along, TUBE + 0.01, foot_y),
+                seat.at(along, bar.x - TUBE * 0.5, bar.y - TUBE * 0.4),
+                tube,
+                &frame,
+            ));
+            let half = seat.share(0.07);
+            blocks.extend(seat.along(
+                "CanopyPlate",
+                &rect(0.0, foot_y - 0.07, 0.025, foot_y + 0.07),
+                (along - half, along + half),
+                &frame,
+            ));
         }
     }
+    if canopy.sides {
+        // Cloth down each end, from under the slope and round the bar to
+        // a line from the valance's foot back to the arm's foot on the wall,
+        // a welt along it.
+        let low = top + valance_foot(canopy.valance, scallops, width, 0.0);
+        let wall_foot = if arms { foot_y } else { low };
+        let mut outline: Vec<(f32, f32)> = vec![(0.0, wall_foot)];
+        outline.extend(
+            section
+                .points
+                .iter()
+                .map(|&(p, n, _, _)| p - n * CLOTH)
+                .map(|p| (p.x.max(0.0), p.y)),
+        );
+        outline.push((section.valance, low));
+        let side = poly(&outline);
+        let end = seat.share(CLOTH);
+        blocks.extend(seat.along("CanopySide", &side, (0.0, end), &plain));
+        blocks.extend(seat.along("CanopySide", &side, (1.0 - end, 1.0), &plain));
+        for along in [end / 2.0, 1.0 - end / 2.0] {
+            blocks.extend(self::bar(
+                "CanopyWelt",
+                seat.at(along, 0.01, wall_foot),
+                seat.at(along, section.valance, low),
+                f64::from(WELT * 0.8),
+                &plain,
+            ));
+        }
+    }
+}
+
+/// A round bar `r` across along the whole seat, its middle at `at`
+/// (out, up).
+fn bar_along(name: &'static str, seat: &Seat, at: Vec2, r: f64, look: &Look) -> Option<Block> {
+    let outline: Vec<DVec2> = round(r)
+        .into_iter()
+        .map(|p| p + DVec2::new(f64::from(at.x), f64::from(at.y)))
+        .collect();
+    seat.along(name, &outline, (0.0, 1.0), look)
 }
 
 fn metal(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
@@ -482,12 +907,12 @@ fn chain(p: Vec3, q: Vec3, blocks: &mut Vec<Block>) {
         let b = start + way * (LINK.0 - WIRE as f32 - r);
         // A stadium: two half circles joined by straight sides.
         let mut path = Vec::new();
-        for i in 0..=4 {
-            let t = std::f32::consts::PI * i as f32 / 4.0;
+        for i in 0..=LINK_STEPS {
+            let t = std::f32::consts::PI * i as f32 / LINK_STEPS as f32;
             path.push(b + way * (r * t.sin()) + across * (half_w * t.cos()));
         }
-        for i in 0..=4 {
-            let t = std::f32::consts::PI * i as f32 / 4.0;
+        for i in 0..=LINK_STEPS {
+            let t = std::f32::consts::PI * i as f32 / LINK_STEPS as f32;
             path.push(a - way * (r * t.sin()) - across * (half_w * t.cos()));
         }
         blocks.extend(sweeps::swept(

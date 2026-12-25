@@ -2799,8 +2799,12 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 // shader.wgsl's `glossy_leaf`.
                 if material.glossy_leaf { 1.0 } else { 0.0 },
                 // Its `keeps_leaves`: the Season leaves it be (1), or its
-                // species' turn (`season_shift`, 0.4 a whole shift).
-                if material.evergreen {
+                // species' turn (`season_shift`, 0.4 a whole shift); 2 for
+                // thin cloth (shader.wgsl's `lit_thin_cloth`), which the
+                // Season leaves be too.
+                if material.thin_cloth && material.translucency > 0.0 {
+                    2.0
+                } else if material.evergreen {
                     1.0
                 } else if material.season_shift.is_finite() {
                     material.season_shift.clamp(-1.0, 1.0) * 0.4

@@ -71,6 +71,12 @@ pub struct MaterialFile {
     /// and ordinary by day (`docs/rendering/retroreflection.md`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retroreflection: Option<f32>,
+    /// How much light from behind comes through it, 0 (none, the default)
+    /// to 1: thin cloth such as an awning, a blind or a lampshade, which
+    /// glows in its own colour seen from the shady side. It's lit as thin
+    /// cloth, not as a leaf (`docs/rendering/materials.md`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translucency: Option<f32>,
     #[serde(skip_serializing_if = "MaterialMaps::is_empty")]
     pub maps: MaterialMaps,
     /// How many times as often the maps repeat, across and down.
@@ -509,6 +515,7 @@ impl MaterialFile {
             clear_coat: self.clear_coat.or(base.clear_coat),
             clear_coat_roughness: self.clear_coat_roughness.or(base.clear_coat_roughness),
             retroreflection: self.retroreflection.or(base.retroreflection),
+            translucency: self.translucency.or(base.translucency),
             maps: MaterialMaps {
                 color: map(&own.color, &below.color),
                 normal: map(&own.normal, &below.normal),
@@ -585,6 +592,10 @@ impl MaterialFile {
                 .retroreflection
                 .filter(|share| share.is_finite())
                 .map_or(default.retroreflection, |share| share.clamp(0.0, 1.0)),
+            translucency: self
+                .translucency
+                .filter(|share| share.is_finite())
+                .map_or(default.translucency, |share| share.clamp(0.0, 1.0)),
             maps: StandardMaps {
                 color: map(&maps.color, Channel::Red),
                 normal: map(&maps.normal, Channel::Red),
@@ -653,6 +664,8 @@ pub struct StandardMaterial {
     pub clear_coat_roughness: f32,
     /// 0 to 1: how brightly it shines back at a light near the eye.
     pub retroreflection: f32,
+    /// 0 to 1: how much light from behind comes through it, as thin cloth.
+    pub translucency: f32,
     pub maps: StandardMaps,
     pub tiling: [f32; 2],
     pub offset: [f32; 2],
@@ -711,6 +724,7 @@ impl Default for StandardMaterial {
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
             retroreflection: 0.0,
+            translucency: 0.0,
             maps: StandardMaps::default(),
             tiling: [1.0, 1.0],
             offset: [0.0, 0.0],
