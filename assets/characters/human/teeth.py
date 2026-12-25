@@ -128,8 +128,9 @@ LOWER_LIGHT = 0.55
 #: share of light kept at its very side, and from how far out (a share of
 #: its half width along the arch). Clenched and bared, the rows read as one
 #: flat white strip with no gaps (the coordinator, 2026-12-25, on Disgusted
-#: and Wincing).
-GAP_DARKEST, GAP_FROM = 0.42, 0.6
+#: and Wincing). At 0.42 the gaps read as dark lines between separate
+#: pegs, where his are faint (the coordinator, 2026-12-25): half as dark.
+GAP_DARKEST, GAP_FROM = 0.7, 0.6
 #: The lower teeth darker toward the back than the upper ones (their
 #: darkest share, from how far out): with the upper row as even as Paul's,
 #: the lower side teeth stood bright and grey by the far corner in the
