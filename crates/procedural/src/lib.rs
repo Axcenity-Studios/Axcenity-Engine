@@ -90,6 +90,7 @@ mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 mod footprint;
+pub mod crossings;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
