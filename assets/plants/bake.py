@@ -3015,8 +3015,10 @@ def clover(name, maps, leaves, radius, seed, flowers):
             angle = rng.uniform(0, math.tau)
             base = (distance * math.cos(angle), distance * math.sin(angle), 0.0)
             yaw = rng.uniform(0, math.tau)
-            tall = rng.uniform(0.06, 0.11) * metre
-            lean = math.radians(rng.uniform(0, 20))
+            # Uneven: some held up, some low among the leaves, a few
+            # leaning far over.
+            tall = (0.025 + 0.085 * rng.random() ** 1.5) * metre
+            lean = math.radians(rng.uniform(0, 20) + (35 if rng.random() < 0.3 else 0))
             if level < 2:
                 points = stalk(builder, base, tall, lean, yaw, 0.0012 * metre, rng)
                 top, up = points[-1], direction_of(points)
@@ -3106,15 +3108,18 @@ def sow_thistle(name, maps, seed, branches):
             points = [add(start, (math.sin(angle) * length * f * math.cos(yaw), math.sin(angle) * length * f * math.sin(yaw), math.cos(angle) * length * f + length * 0.15 * f * f)) for f in (0.0, 0.35, 0.7, 1.0)]
             tube(builder, points, [0.0022 * metre * (1 - 0.4 * k / 3) for k in range(4)], max(3, sides - 1), WEED_STALK_UV, WEED_STALK_V / length)
             tips.append((points[-1], direction_of(points)))
-        # Clasping stem leaves, alternating, smaller upward.
-        for k in range(rng.randint(4, 6)):
-            t = 0.12 + 0.6 * k / 5
-            i = min(5, int(t * 6))
-            p = stem[i]
-            yaw = lean_yaw + k * math.pi * 0.9 + rng.uniform(-0.3, 0.3)
-            length = rng.uniform(0.07, 0.13) * metre * (1 - 0.5 * t)
+        # Clasping, toothed stem leaves all the way up, alternating,
+        # smaller upward: a leafy stem, as sow thistle is.
+        leaves_up = rng.randint(8, 11)
+        for k in range(leaves_up):
+            t = 0.08 + 0.74 * k / (leaves_up - 1) + rng.uniform(-0.03, 0.03)
+            f = t * 6
+            i = min(5, int(f))
+            p = tuple(stem[i][c] + (stem[i + 1][c] - stem[i][c]) * (f - i) for c in range(3))
+            yaw = lean_yaw + k * 2.39996 + rng.uniform(-0.3, 0.3)
+            length = rng.uniform(0.09, 0.16) * metre * (1 - 0.45 * t)
             if rng.random() <= keep:
-                leaf(builder, weed_rect("sow_stem"), length, yaw, math.radians(rng.uniform(25, 55)), math.radians(rng.uniform(20, 50)), rng.uniform(-0.4, 0.4), max(2, segments // 2), rng, base=p, widen=0.9, wave=0.12, waves=2, cup=0.25, columns=columns)
+                leaf(builder, weed_rect("sow_stem"), length, yaw, math.radians(rng.uniform(20, 50)), math.radians(rng.uniform(25, 55)), rng.uniform(-0.4, 0.4), max(2, segments // 2 + 1), rng, base=p, widen=1.05, wave=0.14, waves=2.5, cup=0.25, columns=columns)
         # A loose cluster at every tip: open heads, buds, a puff or two.
         for top, up in tips:
             for h in range(rng.randint(3, 6)):
@@ -3220,7 +3225,7 @@ def build(src: Path, names: list[str]) -> None:
         # The edge weeds, for walls' and paths' feet (drawn, no scans).
         ("Dandelion", lambda: dandelion("Dandelion", maps, 101, 3, 1, 2)),
         ("Plantain", lambda: plantain("Plantain", maps, 103, 6)),
-        ("CloverPatch", lambda: clover("CloverPatch", maps, 90, 0.12 * UNITS_PER_METRE, 107, 6)),
+        ("CloverPatch", lambda: clover("CloverPatch", maps, 90, 0.12 * UNITS_PER_METRE, 107, 3)),
         ("MeadowGrass", lambda: meadow_grass("MeadowGrass", maps, 109, 7)),
         ("SowThistle", lambda: sow_thistle("SowThistle", maps, 113, 4)),
     ]
