@@ -264,6 +264,75 @@ pub(crate) fn side_of(world: &World, road: InstanceId, props: &PropSettings) -> 
     }
 }
 
+/// The side (0 right, 1 left, going from its Spline's first point) the
+/// separate poles of `road` pick by themselves, before
+/// `UtilityPolesOtherSide` (the Utility line tool sets that to put them
+/// on the side it was drawn along).
+pub fn auto_side(world: &World, road: InstanceId) -> usize {
+    chain_side(world, road)
+}
+
+/// The side `road`'s separate poles stand on now, when they stand on one
+/// side: `None` with no poles, poles on both sides or drawn ones.
+pub fn standing_side(world: &World, road: InstanceId) -> Option<usize> {
+    let props = PropSettings::of(world.get(road)?)?;
+    (props.separate_poles && props.poles != Poles::None && props.pole_sides != Sides::Both)
+        .then(|| side_of(world, road, &props))
+}
+
+/// `road`'s middle line as its Spline lays it, a point about every 4
+/// units, at the Spline's own heights.
+pub fn road_line(world: &World, road: InstanceId) -> Option<Vec<DVec3>> {
+    let curve = SplineCurve::of(world, spline_of(world, road)?)?;
+    let line: Vec<DVec3> = curve
+        .polyline(4.0)
+        .into_iter()
+        .map(|p| DVec3::new(p.x.into(), p.y.into(), p.z.into()))
+        .collect();
+    (line.len() >= 2).then_some(line)
+}
+
+/// Which side of `line` `at` is, seen from above (0 right, 1 left, going
+/// from its first point, as [`auto_side`] counts), how far from it, and
+/// the nearest point on it with the line's way there.
+pub fn side_of_line(line: &[DVec3], at: DVec3) -> Option<LineSide> {
+    let flat = |v: DVec3| v.with_y(0.0);
+    line.windows(2)
+        .filter_map(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            let along = flat(b - a);
+            let length = along.length();
+            if length < 1e-9 {
+                return None;
+            }
+            let way = along / length;
+            let t = flat(at - a).dot(way).clamp(0.0, length);
+            let nearest = a + (b - a) * (t / length);
+            let off = flat(at - nearest);
+            let right = DVec3::new(-way.z, 0.0, way.x);
+            Some(LineSide {
+                side: usize::from(off.dot(right) < 0.0),
+                distance: off.length(),
+                nearest,
+                way,
+            })
+        })
+        .min_by(|a, b| a.distance.total_cmp(&b.distance))
+}
+
+/// Where a point is beside a road's line ([`side_of_line`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LineSide {
+    /// 0 right, 1 left, going from the line's first point.
+    pub side: usize,
+    /// How far from the line, level, in units.
+    pub distance: f64,
+    /// The nearest point on the line.
+    pub nearest: DVec3,
+    /// The line's way there, level.
+    pub way: DVec3,
+}
+
 /// A road's ends as its Spline lays them: its first and last points and
 /// the ways it leaves each (out of the road), and every point between.
 struct Ends {

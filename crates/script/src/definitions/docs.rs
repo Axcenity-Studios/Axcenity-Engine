@@ -6149,6 +6149,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Where it is on the plan (X across, Y deep, in units): the downspout comes down from the gutter nearest it, within 6, at the point on that gutter nearest it (at least a little in from an open gutter's ends).",
     ),
     (
+        ClassName::PlanDownspout,
+        "Head",
+        "What it has at the top of its run down the wall (`PlanDownspoutHead`): AsRoof (the default) takes its roof's DownspoutHead and DownspoutHeadModel; None leaves it without a head, Plain gives it the built-in one. HeadModel, when set, wins over both.",
+    ),
+    (
+        ClassName::PlanDownspout,
+        "HeadModel",
+        "A head model of its own (a project or asset library file), over Head and its roof's head; \"\" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size.",
+    ),
+    (
         ClassName::PlanPorch,
         "Start",
         "One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.",
@@ -6520,6 +6530,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "Trim",
         "The materials and colours chosen for its trim, split by semicolons, each `Part: Material r g b` with a material file's path after it where one is drawn (\"Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2 0.2\"). `Trim` is the whole roof's (fascia, rakes, soffit, gutters and flashing); `Fascia`, `Rakes`, `Soffit`, `Gutters`, `Flashing` and `RidgeCaps` set a part apart. Empty (the default) keeps the plan's TrimColor paint.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutHead",
+        "What its downspouts have at the top of their run down the wall (`PlanRoofDownspoutHead`): None (the default) runs the pipe straight on from the gutter's outlet, Plain gives each a built-in sheet-metal hopper head, open on top with a band round its rim, the pipe going on down from its foot. A flat roof's parapet scupper always spills into a head, Plain unless one is set. A PlanDownspout's own Head and HeadModel win over it.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutHeadModel",
+        "A head model for every downspout in place of DownspoutHead (a project or asset library file); \"\" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size, the pipe going into its top and on down from the middle of its bottom.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutStrapModel",
+        "A model drawn for each strap holding its downspouts to the wall, in place of a plain band; \"\" (the default) for none. Set up as a wall piece round the pipe (Y up, front -Z, back on +Z against the wall), drawn at its own size.",
     ),
     (
         ClassName::Sketch,
