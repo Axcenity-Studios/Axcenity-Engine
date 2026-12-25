@@ -198,6 +198,8 @@ pub struct PaintedFace {
     pub b: Vec2,
     pub top: f32,
     pub color: Color3,
+    /// The PlanRoom it's round.
+    pub room: InstanceId,
 }
 
 /// Where the paint of `plan`'s rooms (those with PaintWalls on) goes: the
@@ -227,6 +229,7 @@ pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
                     b: face.b,
                     top,
                     color,
+                    room: room.id,
                 }),
         );
     }

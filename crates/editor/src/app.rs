@@ -87,6 +87,7 @@ mod luau_checks;
 mod material_dropper;
 mod material_files;
 mod material_picker;
+mod material_reach;
 mod material_tab;
 pub(crate) mod mcp;
 mod measure;

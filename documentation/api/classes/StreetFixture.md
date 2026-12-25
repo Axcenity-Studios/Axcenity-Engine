@@ -62,3 +62,15 @@ StreetFixture.CanCollide: boolean
 
 Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.
 
+#### JoinsRun
+
+```luau
+StreetFixture.JoinsRun: boolean
+```
+
+#### RoadSpot
+
+```luau
+StreetFixture.RoadSpot: string
+```
+
