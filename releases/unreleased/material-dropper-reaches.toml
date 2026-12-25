@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Material dropper: paint a whole wall, a room or everything in one material with one click"
+details = "The Material tool's panel now picks how much a click covers, as picture cards: Whole object, This face, This wall (both sides of one floor plan wall), This room (a room's floor, or its side of every wall round it), Joined parts (the part and every part touching it in the same material) and Everywhere (every surface in the material you click). Before you click, the Scene view lights up exactly what the click will change. The material picker's first group, In this world, lists the materials the world already uses, so matching an existing wall is one click. Each click is one undo step."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
