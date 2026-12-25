@@ -918,7 +918,7 @@ fn the_repositorys_own_release_files_are_consistent() {
     // The latest release: update this with each `prepare`.
     assert_eq!(
         history.latest_published().map(|r| r.version.to_string()),
-        Some("0.3.0-alpha.1".into())
+        Some("0.4.0-alpha.1".into())
     );
     // Nothing internal survives into what would be published.
     for (_, change) in history.public().changes() {
