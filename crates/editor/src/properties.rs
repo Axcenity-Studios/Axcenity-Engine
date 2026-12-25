@@ -171,12 +171,14 @@ pub fn show(
 ) -> Option<Edit> {
     let palette = theme::palette(ui.ctx());
     if playing {
-        notice(
+        play_notice(
             ui,
-            icons::INFO,
-            "Changes made during Play are undone at Stop, unless you keep them: click the pin \
-             beside a value you changed, or right-click the object in the Explorer and pick \
-             Keep changes.",
+            tr(
+                "Changes here are undone at Stop unless you keep them: click the pin beside a \
+                value you changed. Presets and the Day and Night, Climate, Weather, Water and \
+                Camera tools change the project, so they're greyed out or hidden until you \
+                stop.",
+            ),
         );
     }
     let pin = |field: Field| {
@@ -1609,6 +1611,59 @@ fn notice(ui: &mut egui::Ui, icon: &str, text: &str) {
             });
         });
     ui.add_space(4.0);
+}
+
+/// The line at the top of Properties during Play: it says that the game
+/// is running (so what the panel shows is the game, and what can't change
+/// until Stop), with a Stop button beside it. A click is picked up by
+/// [`take_stop`].
+pub(crate) fn play_notice(ui: &mut egui::Ui, text: &str) {
+    let palette = theme::palette(ui.ctx());
+    let mut stop = false;
+    egui::Frame::new()
+        .fill(palette.surface)
+        .stroke(egui::Stroke::new(1.0_f32, palette.warning))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(8, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(icons::PLAY).color(palette.warning));
+                ui.label(
+                    egui::RichText::new(tr("You're playing"))
+                        .strong()
+                        .color(palette.text_strong),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    stop = ui
+                        .button(theme::with_icon(icons::STOP, tr("Stop")))
+                        .on_hover_text(tr("Stop the game and go back to editing."))
+                        .clicked();
+                });
+            });
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(text)
+                        .size(theme::type_scale::SMALL)
+                        .color(palette.text_secondary),
+                )
+                .wrap(),
+            );
+        });
+    ui.add_space(4.0);
+    if stop {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(egui::Id::new(STOP_ASKED), true));
+    }
+}
+
+/// Where [`play_notice`] keeps a click on Stop until [`take_stop`].
+const STOP_ASKED: &str = "properties play notice stop";
+
+/// Whether Stop was clicked on [`play_notice`] since the last call.
+pub fn take_stop(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|data| data.remove_temp::<bool>(egui::Id::new(STOP_ASKED)))
+        .unwrap_or(false)
 }
 
 /// Rows for the properties of `instance` named in `names` (those it has),
