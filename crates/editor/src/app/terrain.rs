@@ -602,3 +602,5 @@ mod tests;
 mod tile_tests;
 #[cfg(test)]
 mod world_preset_tests;
+#[cfg(test)]
+mod terrain_check_project_tests;
