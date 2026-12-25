@@ -53,10 +53,11 @@ fn the_tools_and_parts_buttons_draw_pictures() {
     assert!(shapes > 13 * 6, "{shapes} filled shapes");
 }
 
-/// Every Build tab picture (and each Part Tool's) draws in both themes
-/// without a point going NaN, which would stop the whole frame drawing.
+/// Every Build, Code and Playtest picture (and the redrawn World and
+/// studio ones) draws in both themes without a point going NaN, which
+/// would stop the whole frame drawing, and inside its box.
 #[test]
-fn the_build_pictures_draw_finite_shapes() {
+fn the_build_pictures_draw_finite_shapes_inside_their_box() {
     use crate::app::ribbon_pictures::{
         BuildPicture, CodePicture, draw_build, draw_code, draw_part_tool,
     };
@@ -71,7 +72,8 @@ fn the_build_pictures_draw_finite_shapes() {
             ..Appearance::default()
         };
         theme::apply(&ctx, &appearance);
-        let mut pictures: Vec<(String, Box<dyn Fn(&egui::Painter, egui::Rect)>)> = Vec::new();
+        type Draw = Box<dyn Fn(&egui::Painter, egui::Rect)>;
+        let mut pictures: Vec<(String, Draw)> = Vec::new();
         for which in BuildPicture::ALL {
             pictures.push((
                 format!("{which:?}"),
@@ -90,6 +92,21 @@ fn the_build_pictures_draw_finite_shapes() {
                 Box::new(move |p, r| draw_part_tool(p, r, tool)),
             ));
         }
+        use crate::app::ribbon_pictures as pictures_of;
+        for (name, draw) in [
+            (
+                "Road",
+                pictures_of::draw_road as fn(&egui::Painter, egui::Rect),
+            ),
+            ("Street kit", pictures_of::draw_street_kit),
+            ("Light", pictures_of::draw_light),
+            ("Effect", pictures_of::draw_effect),
+            ("Tree Studio", pictures_of::draw_tree_studio),
+            ("Character Studio", pictures_of::draw_character_studio),
+            ("Face Studio", pictures_of::draw_face_studio),
+        ] {
+            pictures.push((name.to_owned(), Box::new(draw)));
+        }
         for (name, draw) in &pictures {
             let output = crate::theme::run(&ctx, Default::default(), |ui| {
                 let rect =
@@ -104,6 +121,18 @@ fn the_build_pictures_draw_finite_shapes() {
                             .iter()
                             .all(|v| v.pos.x.is_finite() && v.pos.y.is_finite()),
                         "{name} draws a NaN point (light theme: {light})"
+                    );
+                    // And stays in its box, give or take an outline.
+                    let room =
+                        egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(34.0, 28.0))
+                            .expand(4.0);
+                    assert!(
+                        mesh.vertices.iter().all(|v| room.contains(v.pos)),
+                        "{name} draws outside its box: {:?}",
+                        mesh.vertices
+                            .iter()
+                            .map(|v| v.pos)
+                            .find(|at| !room.contains(*at))
                     );
                 }
             }
@@ -127,7 +156,7 @@ fn the_build_pictures_show_big() {
     };
     crate::snapshot::snapshot(
         &folder.join("build-pictures-big.png"),
-        egui::vec2(560.0, 300.0),
+        egui::vec2(560.0, 330.0),
         vec![Vec::new(); 4],
         |ui| {
             theme::apply(ui.ctx(), &appearance);
@@ -151,9 +180,75 @@ fn the_build_pictures_show_big() {
                     draw_code(painter, egui::Rect::from_min_size(at(k), size), which);
                     k += 1;
                 }
+                use crate::app::ribbon_pictures as pictures;
+                let places: [fn(&egui::Painter, egui::Rect); 7] = [
+                    pictures::draw_road,
+                    pictures::draw_street_kit,
+                    pictures::draw_light,
+                    pictures::draw_effect,
+                    pictures::draw_tree_studio,
+                    pictures::draw_character_studio,
+                    pictures::draw_face_studio,
+                ];
+                for draw in places {
+                    draw(painter, egui::Rect::from_min_size(at(k), size));
+                    k += 1;
+                }
             });
         },
     );
+}
+
+/// With `AXCENITY_SNAPSHOTS` set: a few pictures from every tab in blue,
+/// orange and green, to see that the marks follow the accent and the
+/// bodies stay silver.
+#[test]
+fn the_pictures_follow_the_accent() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
+        return;
+    };
+    use crate::app::ribbon_pictures::{self as pictures, BuildPicture, CodePicture};
+    let draws: [fn(&egui::Painter, egui::Rect); 10] = [
+        |p, r| pictures::draw_tool(p, r, crate::gizmo::Tool::Select),
+        |p, r| pictures::draw_part(p, r, PartType::Wedge),
+        |p, r| pictures::draw_build(p, r, BuildPicture::Pull),
+        |p, r| pictures::draw_build(p, r, BuildPicture::Negate),
+        pictures::draw_road,
+        pictures::draw_vehicle,
+        pictures::draw_spawn,
+        |p, r| pictures::draw_code(p, r, CodePicture::Script),
+        |p, r| pictures::draw_code(p, r, CodePicture::Network),
+        |p, r| pictures::draw_code(p, r, CodePicture::PauseOnErrors),
+    ];
+    for (name, accent) in [
+        ("accent-blue", theme::Accent::Blue),
+        ("accent-orange", theme::Accent::Orange),
+        ("accent-green", theme::Accent::Green),
+    ] {
+        let appearance = Appearance {
+            accent,
+            ui_scale: 3.0,
+            ..Appearance::default()
+        };
+        crate::snapshot::snapshot(
+            &folder.join(format!("ribbon-pictures-{name}.png")),
+            egui::vec2(10.0 * 44.0 + 8.0, 40.0),
+            vec![Vec::new(); 4],
+            |ui| {
+                theme::apply(ui.ctx(), &appearance);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let origin = ui.max_rect().min;
+                    for (k, draw) in draws.iter().enumerate() {
+                        let at = origin + egui::vec2(k as f32 * 44.0 + 4.0, 4.0);
+                        draw(
+                            ui.painter(),
+                            egui::Rect::from_min_size(at, egui::vec2(34.0, 28.0)),
+                        );
+                    }
+                });
+            },
+        );
+    }
 }
 
 /// With `AXCENITY_SNAPSHOTS` set: every tab's ribbon at its real size, in
@@ -273,6 +368,27 @@ fn the_whole_editor_shows_the_picture_ribbon() {
         (
             "ribbon-pictures-editor-create-1280",
             BuiltInTab::Home,
+            (1280.0, 720.0),
+            Accent::Blue,
+            ThemeChoice::Dark,
+        ),
+        (
+            "ribbon-pictures-editor-build",
+            BuiltInTab::Model,
+            (1920.0, 1080.0),
+            Accent::Blue,
+            ThemeChoice::Dark,
+        ),
+        (
+            "ribbon-pictures-editor-build-1440",
+            BuiltInTab::Model,
+            (1440.0, 900.0),
+            Accent::Blue,
+            ThemeChoice::Dark,
+        ),
+        (
+            "ribbon-pictures-editor-playtest-1280",
+            BuiltInTab::Test,
             (1280.0, 720.0),
             Accent::Blue,
             ThemeChoice::Dark,

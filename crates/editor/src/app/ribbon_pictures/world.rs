@@ -3,14 +3,10 @@
 //! mountains, a raised bump under a brush ring, scattered rocks and
 //! bushes, a road, a utility pole, a tree.
 
-use axcenity_procedural::PathPreset;
-use axcenity_procedural::road_props::Poles;
-
-use super::super::road_pictures::{self, GRASS, GRASS_DARK, ground, noise, tufts};
+use super::super::road_pictures::{GRASS, GRASS_DARK, ground, noise, tufts};
 use super::parts::{ball, upright};
 use super::*;
 
-pub(super) const EMERALD: Color32 = Color32::from_rgb(76, 217, 142);
 const ROCK: Color32 = Color32::from_rgb(138, 140, 136);
 const SNOW: Color32 = Color32::from_rgb(240, 244, 248);
 const BARK: Color32 = Color32::from_rgb(120, 84, 56);
@@ -130,16 +126,6 @@ pub(super) fn draw_scatter(painter: &Painter, rect: Rect) {
     scene.paint(painter, rect);
 }
 
-/// Road: the Roads panel's own Road card.
-pub(super) fn draw_road(painter: &Painter, rect: Rect) {
-    road_pictures::draw_kind(painter, rect, PathPreset::Road);
-}
-
-/// Street kit: the Roads panel's wooden utility poles.
-pub(super) fn draw_street_kit(painter: &Painter, rect: Rect) {
-    road_pictures::draw_poles(painter, rect, Poles::Wood);
-}
-
 /// A broadleaf tree on (`x`, `z`), `size` tall.
 pub(super) fn tree(scene: &mut Scene, x: f32, z: f32, size: f32) {
     let layer = scene.layer;
@@ -165,43 +151,4 @@ pub(super) fn draw_nature(painter: &Painter, rect: Rect) {
     scene.layer = 1.0;
     tree(&mut scene, 0.0, 0.0, 5.6);
     scene.paint(painter, rect);
-}
-
-/// Tree Studio: a tree in a studio's frame (corner marks), on its own.
-pub(super) fn draw_tree_studio(painter: &Painter, rect: Rect) {
-    let inner = rect.shrink2(vec2(rect.width() * 0.16, rect.height() * 0.1));
-    let mut scene = scene();
-    tree(&mut scene, 0.0, 0.0, 5.0);
-    // A disc of ground under it, as the studio's preview stands it.
-    scene.layer = -1.0;
-    let disc: Vec<Vec3> = (0..24)
-        .map(|k| {
-            let t = std::f32::consts::TAU * k as f32 / 24.0;
-            Vec3::new(t.cos() * 1.6, 0.0, t.sin() * 1.6)
-        })
-        .collect();
-    scene.face(disc, Vec3::new(0.0, -1.0, 0.0), GRASS);
-    scene.paint(painter, inner);
-    corner_marks(painter, rect.shrink(1.5), EMERALD);
-}
-
-/// Four corner marks round `rect`: a studio's frame.
-pub(super) fn corner_marks(painter: &Painter, rect: Rect, color: Color32) {
-    let len = rect.height() * 0.26;
-    let stroke = Stroke::new(2.0, color);
-    for (corner, dx, dy) in [
-        (rect.left_top(), 1.0, 1.0),
-        (rect.right_top(), -1.0, 1.0),
-        (rect.left_bottom(), 1.0, -1.0),
-        (rect.right_bottom(), -1.0, -1.0),
-    ] {
-        painter.add(Shape::line(
-            vec![
-                corner + vec2(0.0, dy * len),
-                corner,
-                corner + vec2(dx * len, 0.0),
-            ],
-            stroke,
-        ));
-    }
 }

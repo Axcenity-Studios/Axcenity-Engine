@@ -238,9 +238,11 @@ impl egui::Widget for RibbonButton<'_> {
             match self.picture {
                 Some(draw) => {
                     let mut painter = painter.clone();
-                    // Greyed out, but still clear what it is.
+                    // Greyed out, but still clear what it is: a disabled ui
+                    // already fades everything to about half, which left
+                    // the metal too dim on the dark ribbon, so set it.
                     if !enabled {
-                        painter.multiply_opacity(0.55);
+                        painter.set_opacity(0.6);
                     }
                     draw(
                         &painter,

@@ -20,6 +20,7 @@ mod fx;
 mod gameplay;
 mod interface;
 mod parts;
+mod places;
 mod snapping;
 mod tools;
 mod world;
@@ -31,6 +32,10 @@ pub(crate) use interface::{
     draw_assets, draw_console, draw_explorer, draw_properties, draw_scene_panels,
 };
 pub(crate) use parts::draw_part;
+pub(crate) use places::{
+    draw_character_studio, draw_effect, draw_face_studio, draw_light, draw_road, draw_street_kit,
+    draw_tree_studio,
+};
 pub(crate) use snapping::{SnapPicture, draw_snap};
 pub(crate) use tools::{draw_edit_pivot, draw_reset_pivot, draw_tool};
 
@@ -48,8 +53,6 @@ macro_rules! silvered {
 
 silvered! {
     draw_decals => fx::draw_decals,
-    draw_effect => fx::draw_effect,
-    draw_light => fx::draw_light,
     draw_particles => fx::draw_particles,
     draw_post_fx => fx::draw_post_fx,
     draw_sky => fx::draw_sky,
@@ -59,10 +62,8 @@ silvered! {
     draw_spawn => gameplay::draw_spawn,
     draw_vehicle => gameplay::draw_vehicle,
     draw_animation => interface::draw_animation,
-    draw_character_studio => interface::draw_character_studio,
     draw_controls => interface::draw_controls,
     draw_elements => interface::draw_elements,
-    draw_face_studio => interface::draw_face_studio,
     draw_game_menu => interface::draw_game_menu,
     draw_layout => interface::draw_layout,
     draw_screen => interface::draw_screen,
@@ -70,11 +71,8 @@ silvered! {
     draw_ui_designer => interface::draw_ui_designer,
     draw_brush => world::draw_brush,
     draw_nature => world::draw_nature,
-    draw_road => world::draw_road,
     draw_scatter => world::draw_scatter,
-    draw_street_kit => world::draw_street_kit,
     draw_terrain => world::draw_terrain,
-    draw_tree_studio => world::draw_tree_studio,
 }
 
 /// Draws `draw`'s picture, then turns its colours to the polished look:
@@ -334,6 +332,52 @@ impl Tone {
             _ => {}
         }
     }
+}
+
+/// Gives a flat 2D outline (`points`, going round once) a thickness: its
+/// sides stepped back by `depth`, the ones facing down or right drawn in
+/// `side`, so the shape stands off the ribbon like the 3D pictures.
+pub(super) fn extrude(
+    painter: &Painter,
+    points: &[Pos2],
+    depth: egui::Vec2,
+    side: Color32,
+    edge: Stroke,
+) {
+    let n = points.len();
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        let along = b - a;
+        // The outward normal of a clockwise (screen) outline.
+        let out = vec2(along.y, -along.x);
+        // Only the sides that face the depth, and not the slivers nearly
+        // edge-on to it, whose feathered outline would spike.
+        let facing = out.normalized().dot(depth.normalized()) * signed_area(points).signum();
+        if facing <= 0.3 {
+            continue;
+        }
+        painter.add(Shape::convex_polygon(
+            vec![a, b, b + depth, a + depth],
+            side,
+            Stroke::NONE,
+        ));
+    }
+    let back: Vec<Pos2> = points.iter().map(|&point| point + depth).collect();
+    let mut outline = back.clone();
+    outline.push(back[0]);
+    painter.add(Shape::line(outline, edge));
+}
+
+/// Twice the signed area of a 2D outline: its sign says which way round
+/// it goes.
+fn signed_area(points: &[Pos2]) -> f32 {
+    let n = points.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a.x * b.y - b.x * a.y
+        })
+        .sum()
 }
 
 /// The picture of a group folded into one button for want of room.

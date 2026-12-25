@@ -497,8 +497,8 @@ pub(crate) fn draw_build(painter: &Painter, rect: Rect, which: BuildPicture) {
             // A part tilted to lie flat on a slope.
             let slope = crate::theme::mix(look.body, look.accent, 0.35);
             let inside = p(0.0, -1.0, 0.0);
-            let (h0, h1) = (0.0, 1.6);
-            for (a, b) in [((-1.8, h0), (1.8, h1))] {
+            let (a, b) = ((-1.8, 0.0), (1.8, 1.6));
+            {
                 scene.face(
                     vec![
                         p(a.0, a.1, -1.2),
@@ -781,16 +781,21 @@ pub(crate) fn draw_build(painter: &Painter, rect: Rect, which: BuildPicture) {
             metal(&mut scene, &look, p(0.0, 0.0, -0.6), p(1.5, 1.2, 0.6));
             scene.layer = 2.0;
             let at = painted(scene, painter, rect);
-            let seam: Vec<Vec3> = (0..5)
-                .map(|k| p(0.0, 0.12 + k as f32 * 0.24, 0.62))
+            // The weld bead: a zigzag in the accent down the front seam
+            // and across the top.
+            let bead: Vec<Pos2> = (0..=8)
+                .map(|k| {
+                    let t = k as f32 / 8.0;
+                    let wiggle = if k % 2 == 0 { -0.08 } else { 0.08 };
+                    at(p(wiggle, 0.05 + 1.12 * t, 0.62))
+                })
+                .chain((0..=6).map(|k| {
+                    let t = k as f32 / 6.0;
+                    let wiggle = if k % 2 == 0 { 0.08 } else { -0.08 };
+                    at(p(wiggle, 1.22, 0.6 - 1.2 * t))
+                }))
                 .collect();
-            for point in seam {
-                painter.circle(at(point), 1.6, look.accent, Stroke::NONE);
-            }
-            painter.line_segment(
-                [at(p(0.0, 1.2, 0.6)), at(p(0.0, 1.2, -0.6))],
-                mark(&look, 1.6),
-            );
+            thin(painter, &bead, look.accent, 1.8, false);
         }
         B::Constraint => {
             // Two plates on a hinge, the pin in the accent.
@@ -924,6 +929,13 @@ fn gear(painter: &Painter, look: &Look, centre: Pos2, radius: f32) {
             centre + vec2(t.cos(), t.sin()) * r
         })
         .collect();
+    extrude(
+        painter,
+        &ring,
+        vec2(radius * 0.12, radius * 0.22),
+        crate::theme::mix(look.body, Color32::BLACK, 0.4),
+        look.edge,
+    );
     let mut mesh = egui::Mesh::default();
     mesh.colored_vertex(centre, crate::theme::mix(look.body, Color32::WHITE, 0.2));
     for point in &ring {

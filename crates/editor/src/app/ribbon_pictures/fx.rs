@@ -5,42 +5,16 @@
 
 use super::super::road_pictures::ground;
 use super::parts::{ball, upright};
-use super::world::corner_marks;
 use super::*;
 
 pub(super) const GOLD: Color32 = Color32::from_rgb(242, 201, 76);
 pub(super) const VIOLET: Color32 = Color32::from_rgb(180, 124, 255);
-const GLOW: Color32 = Color32::from_rgb(255, 236, 160);
-const METAL: Color32 = Color32::from_rgb(150, 156, 164);
 const CLOUD: Color32 = Color32::from_rgb(236, 240, 246);
 const CABINET: Color32 = Color32::from_rgb(70, 74, 82);
 const CONCRETE: Color32 = Color32::from_rgb(178, 180, 182);
 const STAIN: Color32 = Color32::from_rgb(70, 66, 62);
 const SKY_BLUE: Color32 = Color32::from_rgb(120, 170, 222);
 const HILL: Color32 = Color32::from_rgb(92, 150, 80);
-
-/// Light: a bulb glowing, with rays out from it.
-pub(super) fn draw_light(painter: &Painter, rect: Rect) {
-    let mut scene = scene();
-    upright(&mut scene, Vec3::new(0.0, 0.0, 0.0), 0.42, 0.7, METAL);
-    scene.layer = 2.0;
-    let centre = Vec3::new(0.0, 1.55, 0.0);
-    ball(&mut scene, centre, 0.95, GOLD);
-    // Room round the bulb for its rays.
-    let room = rect.shrink2(vec2(rect.width() * 0.2, rect.height() * 0.1));
-    let middle = scene.projector(room)(centre);
-    let r = rect.height() * 0.22;
-    painter.circle_filled(middle, r * 1.9, GLOW.gamma_multiply(0.18));
-    scene.paint(painter, room);
-    let stroke = Stroke::new(2.0, GOLD);
-    for k in 0..7 {
-        let t = std::f32::consts::PI * (1.0 + k as f32 / 6.0);
-        let d = vec2(t.cos(), t.sin());
-        painter.line_segment([middle + d * r * 1.35, middle + d * r * 1.85], stroke);
-    }
-    // A shine on the glass.
-    painter.circle_filled(middle + vec2(-r * 0.35, -r * 0.35), r * 0.18, WHITE);
-}
 
 /// Sky: the sun behind a cloud, over the ground.
 pub(super) fn draw_sky(painter: &Painter, rect: Rect) {
@@ -219,11 +193,4 @@ pub(super) fn draw_post_fx(painter: &Painter, rect: Rect) {
         Stroke::new(1.4, WHITE),
     );
     painter.rect_stroke(frame, 2.0, Stroke::new(1.0, INK), egui::StrokeKind::Outside);
-}
-
-/// Effect: the effect editor, sparks in a studio's frame.
-pub(super) fn draw_effect(painter: &Painter, rect: Rect) {
-    let inner = rect.shrink2(vec2(rect.width() * 0.16, rect.height() * 0.12));
-    draw_particles(painter, inner);
-    corner_marks(painter, rect.shrink(1.5), VIOLET);
 }

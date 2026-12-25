@@ -5,7 +5,6 @@
 //! Sequencer's lanes, a character and a face.
 
 use super::gameplay::{Pose, figure};
-use super::world::corner_marks;
 use super::*;
 
 pub(super) const LAVENDER: Color32 = Color32::from_rgb(158, 140, 255);
@@ -14,7 +13,6 @@ const DISPLAY: Color32 = Color32::from_rgb(34, 40, 56);
 const PANEL: Color32 = Color32::from_rgb(78, 86, 112);
 const TEXT: Color32 = Color32::from_rgb(222, 226, 240);
 const HEALTH: Color32 = Color32::from_rgb(92, 214, 120);
-const SKIN: Color32 = Color32::from_rgb(232, 186, 150);
 const CORAL: Color32 = Color32::from_rgb(235, 111, 111);
 
 /// How far the monitors are turned toward the eye (radians round the
@@ -342,53 +340,6 @@ pub(super) fn draw_sequencer(painter: &Painter, rect: Rect) {
         WHITE,
         Stroke::NONE,
     ));
-}
-
-/// Character Studio: a character standing in a studio's frame.
-pub(super) fn draw_character_studio(painter: &Painter, rect: Rect) {
-    let inner = rect.shrink2(vec2(rect.width() * 0.2, rect.height() * 0.1));
-    let mut scene = scene();
-    figure(&mut scene, Vec3::ZERO, LAVENDER, super::gameplay::STANDING);
-    scene.paint(painter, inner);
-    corner_marks(painter, rect.shrink(1.5), LAVENDER);
-}
-
-/// Face Studio: a smiling face with its rig's control dots.
-pub(super) fn draw_face_studio(painter: &Painter, rect: Rect) {
-    let c = rect.center();
-    let r = rect.height() * 0.42;
-    painter.circle(c, r, SKIN, Stroke::new(1.0, INK));
-    let eye = r * 0.13;
-    for x in [-0.36, 0.36] {
-        let at = c + vec2(x * r, -r * 0.15);
-        painter.circle_filled(at, eye, INK);
-        // Brows.
-        painter.line_segment(
-            [
-                at + vec2(-r * 0.18, -r * 0.3),
-                at + vec2(r * 0.18, -r * 0.36),
-            ],
-            Stroke::new(1.2, INK),
-        );
-    }
-    let smile: Vec<Pos2> = (0..=10)
-        .map(|k| {
-            let t = std::f32::consts::PI * (0.15 + 0.7 * k as f32 / 10.0);
-            c + vec2(t.cos() * r * 0.45, r * 0.12 + t.sin() * r * 0.32)
-        })
-        .collect();
-    painter.add(Shape::line(smile, Stroke::new(1.3, INK)));
-    // The rig's dots: brows and mouth corners.
-    for d in [
-        vec2(-0.55, -0.5),
-        vec2(0.55, -0.5),
-        vec2(-0.45, 0.3),
-        vec2(0.45, 0.3),
-        vec2(0.0, 0.62),
-    ] {
-        painter.circle(c + d * r, 1.9, LAVENDER, Stroke::new(0.7, INK));
-    }
-    corner_marks(painter, rect.shrink(1.5), LAVENDER);
 }
 
 // ------------------------------------------------------------- panels

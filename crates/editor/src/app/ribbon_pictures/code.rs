@@ -28,12 +28,14 @@ pub(crate) enum CodePicture {
     Grid,
     Overlays,
     ViewMode,
+    Network,
+    PauseOnErrors,
 }
 
 impl CodePicture {
     /// Every Code and Test tab picture, for tests.
     #[cfg(test)]
-    pub(crate) const ALL: [CodePicture; 17] = [
+    pub(crate) const ALL: [CodePicture; 19] = [
         CodePicture::Script,
         CodePicture::ClientScript,
         CodePicture::ModuleScript,
@@ -51,6 +53,8 @@ impl CodePicture {
         CodePicture::Grid,
         CodePicture::Overlays,
         CodePicture::ViewMode,
+        CodePicture::Network,
+        CodePicture::PauseOnErrors,
     ];
 }
 
@@ -500,6 +504,83 @@ pub(crate) fn draw_code(painter: &Painter, rect: Rect, which: CodePicture) {
             box_edges(&mut scene, low, high, Stroke::new(1.2, look.accent), false);
             scene.paint(painter, frame.rect(0.2, 0.28, 1.0, 1.0));
             eye(painter, &look, frame.at(0.24, 0.2), frame.len(0.22));
+        }
+        C::Network => {
+            // The game played over a network: a server and a player's
+            // screen, packets travelling between them, one held up.
+            let server = frame.rect(0.0, 0.18, 0.26, 0.92);
+            for k in 0..3 {
+                let h = server.height() / 3.0;
+                let unit = Rect::from_min_size(
+                    server.min + vec2(0.0, h * k as f32),
+                    vec2(server.width(), h - 0.8),
+                );
+                plate(painter, &look, unit, look.body);
+                painter.circle_filled(unit.right_center() - vec2(2.4, 0.0), 1.1, look.accent);
+            }
+            let screen = frame.rect(0.66, 0.24, 1.0, 0.68);
+            plate(painter, &look, screen, look.body);
+            painter.rect_filled(screen.shrink(1.6), 0.5, look.glass);
+            let foot = frame.at(0.83, 0.68);
+            painter.add(Shape::convex_polygon(
+                vec![
+                    foot - vec2(1.2, 0.0),
+                    foot + vec2(1.2, 0.0),
+                    foot + vec2(3.0, frame.len(0.14)),
+                    foot + vec2(-3.0, frame.len(0.14)),
+                ],
+                dark(&look),
+                look.edge,
+            ));
+            let (from, to) = (frame.at(0.3, 0.5), frame.at(0.62, 0.5));
+            painter.line_segment([from, to], Stroke::new(1.0, look.line.gamma_multiply(0.6)));
+            for (t, lit) in [(0.15, false), (0.5, true), (0.85, false)] {
+                let at = from.lerp(to, t);
+                if lit {
+                    painter.circle(at, 2.2, look.accent, look.edge);
+                } else {
+                    painter.circle_filled(at, 1.4, look.line);
+                }
+            }
+        }
+        C::PauseOnErrors => {
+            // A script error stops the game: a warning sign and a pause badge.
+            let (top, left, right) = (
+                frame.at(0.42, 0.04),
+                frame.at(0.0, 0.86),
+                frame.at(0.84, 0.86),
+            );
+            extrude(
+                painter,
+                &[top, right, left],
+                vec2(frame.len(0.06), frame.len(0.1)),
+                dark(&look),
+                look.edge,
+            );
+            painter.add(Shape::convex_polygon(
+                vec![top, right, left],
+                look.body,
+                look.edge,
+            ));
+            painter.line_segment(
+                [top + vec2(0.0, 2.0), top.lerp(left, 0.2) + vec2(1.0, 0.0)],
+                look.shine,
+            );
+            let ink = Stroke::new(2.2, dark(&look));
+            painter.line_segment([frame.at(0.42, 0.34), frame.at(0.42, 0.6)], ink);
+            painter.circle_filled(frame.at(0.42, 0.72), 1.3, dark(&look));
+            let badge = frame.at(0.8, 0.74);
+            let r = frame.len(0.22);
+            painter.circle(badge, r, look.accent, look.edge);
+            for dx in [-0.32, 0.32] {
+                painter.line_segment(
+                    [
+                        badge + vec2(dx * r, -r * 0.45),
+                        badge + vec2(dx * r, r * 0.45),
+                    ],
+                    Stroke::new(1.6, WHITE),
+                );
+            }
         }
     }
 }

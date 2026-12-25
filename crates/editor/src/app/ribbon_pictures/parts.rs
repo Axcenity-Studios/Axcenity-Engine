@@ -282,7 +282,7 @@ fn round(x: f32, r: f32) -> f32 {
 }
 
 /// Sphere: a ball shaded smoothly with a highlight.
-fn smooth_ball(painter: &Painter, rect: Rect, look: &Look) {
+pub(super) fn smooth_ball(painter: &Painter, rect: Rect, look: &Look) {
     let r = rect.height().min(rect.width()) * 0.46;
     let c = rect.center();
     let top = |x: f32| c.y - round(x, r);
@@ -300,7 +300,7 @@ fn smooth_ball(painter: &Painter, rect: Rect, look: &Look) {
 const ELLIPSE: f32 = 0.54;
 
 /// Cylinder: standing, its side shaded round, its top a light ellipse.
-fn smooth_cylinder(painter: &Painter, rect: Rect, look: &Look) {
+pub(super) fn smooth_cylinder(painter: &Painter, rect: Rect, look: &Look) {
     let a = rect.width().min(rect.height() * 1.05) * 0.4;
     let b = a * ELLIPSE;
     let c = rect.center();

@@ -971,7 +971,9 @@ impl Scene {
                     color,
                     outline,
                 } => {
-                    if normal.dot(eye) <= 0.01 {
+                    // Facing away, or so nearly edge-on that it is a sliver
+                    // whose feathered edge would spike out past the picture.
+                    if normal.dot(eye) <= 0.06 {
                         continue;
                     }
                     let lit = match self.finish {
@@ -998,12 +1000,12 @@ impl Scene {
                     }
                     if let Some(finish) = self.finish {
                         soft_face(painter, &points, fill, finish.sheen);
-                        if *outline {
+                        if *outline && !sliver(&points) {
                             painter.add(Shape::closed_line(points, finish.edge));
                         }
                         continue;
                     }
-                    let edge = if *outline {
+                    let edge = if *outline && !sliver(&points) {
                         Stroke::new(0.6, INK.gamma_multiply(0.75))
                     } else {
                         Stroke::NONE
@@ -1598,4 +1600,22 @@ fn hipped(
     for side in sides {
         scene.face(side, inside, ROOF);
     }
+}
+
+/// Whether a face drawn to the screen is a thin sliver (a round side seen
+/// edge-on): outlining it would make the outline's sharp corners spike.
+fn sliver(points: &[Pos2]) -> bool {
+    let n = points.len();
+    let area: f32 = (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a.x * b.y - b.x * a.y
+        })
+        .sum::<f32>()
+        .abs()
+        / 2.0;
+    let perimeter: f32 = (0..n)
+        .map(|i| points[i].distance(points[(i + 1) % n]))
+        .sum();
+    area < perimeter * perimeter * 0.012
 }

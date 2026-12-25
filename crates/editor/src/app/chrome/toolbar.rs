@@ -2452,6 +2452,8 @@ impl EditorApp {
         let network_btn = ui
             .add(
                 RibbonButton::new(icons::WIFI_HIGH, tr("Network"))
+                    .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::Network))
+                    .switch()
                     .selected(emulating)
                     .dropdown(),
             )
@@ -2527,7 +2529,12 @@ impl EditorApp {
         // Pause on errors toggle matching View Cube / Grid / Profiler ribbon toggles.
         let pause_on_error = self.play_settings.pause_on_error;
         if ui
-            .add(RibbonButton::new(icons::BUG, tr("Pause on errors")).selected(pause_on_error))
+            .add(
+                RibbonButton::new(icons::BUG, tr("Pause on errors"))
+                    .picture(|p, r| ribbon_pictures::draw_code(p, r, CodePicture::PauseOnErrors))
+                    .switch()
+                    .selected(pause_on_error),
+            )
             .tip(tr(
                 "A script error pauses Play where it happened, with that script's variables, \
                  instead of only being shown in Output.",
