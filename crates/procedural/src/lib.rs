@@ -24,6 +24,9 @@
 //! [`Generators::update`] each frame: the editor while editing, and the
 //! script runtime's step in the game, the server and editor Play.
 
+pub mod bare_paths;
+#[cfg(test)]
+mod bare_paths_tests;
 mod bend;
 mod breakable;
 #[cfg(test)]
@@ -47,6 +50,8 @@ mod floor_plan_bracket_tests;
 mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
+#[cfg(test)]
+mod floor_plan_fence_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
@@ -84,6 +89,8 @@ mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
+mod floor_plan_stair_style_tests;
+#[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_structure_tests;
@@ -100,6 +107,7 @@ mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
+pub mod crossings;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
@@ -110,6 +118,9 @@ mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
+mod part_tops;
+#[cfg(test)]
+mod part_tops_tests;
 pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
@@ -123,6 +134,9 @@ mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
 pub mod road_poles;
+pub mod road_shape;
+#[cfg(test)]
+mod road_shape_tests;
 #[cfg(test)]
 mod road_poles_tests;
 pub mod road_props;
@@ -131,6 +145,8 @@ mod road_props_tests;
 mod roads;
 #[cfg(test)]
 mod roads_tests;
+#[cfg(test)]
+mod roof_sweep_tests;
 pub mod route;
 mod scatter;
 pub mod signals;
@@ -260,6 +276,8 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        // Where the blocks a road may lie on are (`part_tops`).
+        let mut blocks: Option<u64> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -312,15 +330,24 @@ impl Generators {
                 let (roads, roads_follow_ground) =
                     *roads.get_or_insert_with(|| roads_signature(world, assets));
                 roads.hash(&mut hasher);
-                // Retaining walls read the ground too (`road_props`).
+                // Retaining walls read the ground too (`road_props`), and a
+                // painted path, for where there's no terrain to paint.
                 if roads_follow_ground
                     || world.get(id).is_some_and(|i| {
                         i.property("FollowGround") == Some(&Value::Bool(true))
                             || road_props::reads_ground(i)
                             || structures::reads_ground(world, id)
+                            || bare_paths::reads_ground(i)
                     })
                 {
                     terrains.hash(&mut hasher);
+                    blocks
+                        .get_or_insert_with(|| {
+                            let mut blocks = DefaultHasher::new();
+                            part_tops::Tops::of(world).hash_into(&mut blocks);
+                            blocks.finish()
+                        })
+                        .hash(&mut hasher);
                 }
             }
             let base = hasher.clone();
@@ -563,6 +590,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanFence
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam
@@ -744,6 +772,9 @@ fn make_plan_item(
             }
             ClassName::PlanRailing => {
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
+            }
+            ClassName::PlanFence => {
+                floor_plan::fence_blocks(&plan, plan.fences.iter().find(|f| f.id == item)?)
             }
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)

@@ -58,7 +58,7 @@ PHOTOS = {
     "soapstone": ("ambientcg:Marble016", 1.2, 0.6, None, 0.5, 0.0),
     "terrazzo": ("ambientcg:Terrazzo005", 0.6, 0.9, None, 0.3, 0.0),
     # Porch & site.
-    "deck_boards": ("polyhaven:wood_floor_deck", 1.8, 0.6, (0.30, 0.18, 0.09), 0.6, 0.0),
+    "deck_boards": ("polyhaven:wood_floor_deck", 1.8, 0.85, (0.30, 0.18, 0.09), 0.6, 0.0),
     "stamped_concrete": ("polyhaven:stone_pathway", 1.95, 1.0, (0.36, 0.32, 0.27), 0.7, 0.0),
     "bluestone_flagstone": ("polyhaven:slate_driveway", 2.09, 0.5, None, 0.65, 0.0),
     "brick_pavers": ("polyhaven:brick_floor_02", 1.87, 0.6, (0.30, 0.12, 0.07), 0.75, 0.0),
@@ -76,6 +76,8 @@ DRAWN = {
     "frosted_glass": 1.0,
     "subway_tile": 0.6,
     "butcher_block": 0.6,
+    "painted_lap_siding": 1.2,
+    "painted_board_and_batten": 1.2,
 }
 
 
@@ -251,11 +253,26 @@ def toned(name: str, color, normal, ao, rough, raw_ao, raw_height):
         edge = np.abs(np.roll(raw_height, -1, axis=1) - np.roll(raw_height, 1, axis=1))
     ids = boards(edge, pitch, top)
     rng = np.random.default_rng(11)
-    tones = {k: (rng.uniform(0.84, 1.16), rng.uniform(-0.04, 0.04)) for k in np.unique(ids)}
-    light = np.vectorize(lambda k: tones[k][0], otypes=[np.float32])(ids)
-    warm = np.vectorize(lambda k: tones[k][1], otypes=[np.float32])(ids)
+    # Deck boards run the whole porch: one tone down each, a gentle one,
+    # so from a few metres off they read as long boards, not patches.
+    long = name == "deck_boards"
+    by = (ids // 1000) * 1000 if long else ids
+    spread = 0.07 if long else 0.16
+    tones = {k: (rng.uniform(1 - spread, 1 + spread), rng.uniform(-0.04, 0.04)) for k in np.unique(by)}
+    light = np.vectorize(lambda k: tones[k][0], otypes=[np.float32])(by)
+    warm = np.vectorize(lambda k: tones[k][1], otypes=[np.float32])(by)
     color = color * light[..., None] * (1 + warm[..., None] * np.array([1.0, 0.0, -1.0]))
     joint = seams(ids)
+    if long:
+        # The wood's own knots and streaks softened, and a gap about 6 mm
+        # wide between two boards, dark all along, so the boards show as
+        # long lines from a distance.
+        mean = color.reshape(-1, 3).mean(axis=0)
+        color = mean + 0.6 * (color - mean)
+        gap = seams((ids // 1000) * 1000)
+        gap = np.minimum(gap, np.minimum(np.roll(gap, 1, axis=0), np.roll(gap, -1, axis=0)))
+        joint = np.minimum(joint, gap)
+        color = color * (0.12 + 0.88 * gap)[..., None]
     color = color * (0.35 + 0.65 * joint)[..., None]
     normal = combined(normal, normals_of(joint, 3.0))
     ao = ao * (0.55 + 0.45 * joint)
@@ -560,6 +577,61 @@ def butcher_block(folder: Path, out: Path) -> None:
     save(packed(out_rough, 0.45, ao, 0.0), out / "butcher_block_rough_ao.jpg")
 
 
+def painted_siding(name: str, out: Path, upright: bool) -> None:
+    """White painted siding, 1.2 m a copy, its faint grain taken from the
+    painted wood's maps: lap siding (`upright` False), eight 150 mm courses
+    each lapping over the one below with a shadow under its edge, its
+    grain along it; or board and batten, three 400 mm boards up the wall
+    with a 64 mm batten over each joint, their grain up."""
+    rng = np.random.default_rng(51 if upright else 53)
+    px_m = SIZE / DRAWN[name]
+    paint = read(out / "painted_satin_wood_color.jpg")
+    grain = read(out / "painted_satin_wood_normal.jpg")
+    if not upright:
+        grain = np.rot90(grain) * 2 - 1
+        grain = (np.stack([-grain[..., 1], grain[..., 0], grain[..., 2]], axis=-1) + 1) / 2
+        paint = np.rot90(paint)
+    base = to_linear(paint)
+    pos = np.arange(SIZE, dtype=np.float32) + 0.5
+    if upright:
+        batten, ease = 0.064 * px_m, 0.004 * px_m
+        across = pos * 3 / SIZE
+        edge = np.abs(across - np.round(across)) * SIZE / 3  # pixels to a joint
+        one = np.clip((batten / 2 - edge) / ease, 0.0, 1.0)
+        height = np.sin(one * np.pi / 2)[None, :] * np.ones((SIZE, 1), np.float32)
+        thick = 0.019 * px_m
+        # A batten casts a soft shade on the boards beside it.
+        near = np.clip((edge - batten / 2) / (0.02 * px_m), 0.0, 1.0)[None, :]
+        ao = (0.8 + 0.2 * near) * np.ones((SIZE, 1), np.float32)
+        ao = np.maximum(ao, height)
+        # Each batten its own grain, slid up the wall.
+        battens = np.round(across).astype(int) % 3
+        for k in range(3):
+            cols = (battens == k) & (height[0] > 0)
+            grain[:, cols] = np.roll(grain[:, cols], int(rng.integers(0, SIZE)), axis=0)
+    else:
+        courses = 8
+        t = (pos * courses / SIZE) % 1.0  # 0 at a course's top, 1 at its edge
+        lip = 0.003 * px_m / (SIZE / courses)
+        face = 0.25 + 0.75 * t
+        face = np.where(t > 1 - lip, 1.0 - (t - (1 - lip)) / lip * 0.2, face)
+        height = face[:, None] * np.ones((1, SIZE), np.float32)
+        thick = 0.012 * px_m
+        # The shadow under each course's edge, fading down the next.
+        ao = (0.62 + 0.38 * np.clip(t / 0.18, 0.0, 1.0))[:, None] * np.ones((1, SIZE), np.float32)
+        # Each course its own grain, slid along it.
+        course = np.floor(pos * courses / SIZE).astype(int)
+        for k in range(courses):
+            rows = course == k
+            grain[rows] = np.roll(grain[rows], int(rng.integers(0, SIZE)), axis=1)
+    shade = noise(rng, 200.0)
+    color = base * (1.0 + 0.015 * shade)[..., None] * (0.55 + 0.45 * ao)[..., None]
+    save(to_srgb(color), out / f"{name}_color.jpg")
+    save(combined(grain, normals_of(broad(height, 2.0) * thick, 1.0)), out / f"{name}_normal.jpg")
+    rough = 0.5 + 0.04 * shade
+    save(packed(rough, 0.5, ao, 0.0), out / f"{name}_rough_ao.jpg")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if args[:1] == ["--fetch"]:
@@ -585,6 +657,9 @@ def main() -> None:
     print("subway_tile")
     butcher_block(folder, out)
     print("butcher_block")
+    painted_siding("painted_lap_siding", out, False)
+    painted_siding("painted_board_and_batten", out, True)
+    print("siding")
 
 
 if __name__ == "__main__":

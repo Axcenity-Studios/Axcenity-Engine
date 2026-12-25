@@ -173,7 +173,10 @@ impl Finish {
 }
 
 /// One skin piece as relief sees it: across (`from`, `to`) along `u`, up
-/// (`low`, `high`), its face `out` along `n` from the plan's origin.
+/// (`low`, `high`), its face `out` along `n` from the plan's origin. A
+/// piece that isn't a box (a gable's triangle) has `cuts` too: the edges
+/// of its convex outline (across, up), anticlockwise, which each solid on
+/// it is cut to.
 struct Piece {
     u: Vec3,
     n: Vec3,
@@ -182,6 +185,7 @@ struct Piece {
     low: f32,
     high: f32,
     out: f32,
+    cuts: Vec<[Vec2; 2]>,
 }
 
 impl Piece {
@@ -198,7 +202,16 @@ impl Piece {
             low: block.center.y - block.size.y / 2.0,
             high: block.center.y + block.size.y / 2.0,
             out: block.center.dot(n) + block.size.z / 2.0,
+            cuts: Vec::new(),
         }
+    }
+
+    /// How far inside its `cut` (across, up) the point `p` is: 0 on its
+    /// line, negative outside it.
+    fn inside(&self, [a, b]: [Vec2; 2], p: Vec3) -> f32 {
+        (b - a)
+            .normalize_or_zero()
+            .perp_dot(Vec2::new(p.dot(self.u), p.y) - a)
     }
 
     /// The point `across` along, `up` above the ground and `out` from the
@@ -229,58 +242,64 @@ pub(in crate::floor_plan) fn relief_block(
     for piece in pieces
         .iter()
         // Boxes only: a shaped hole's fill is a mesh (`openings::shaped`).
-        .filter(|block| matches!(block.look, Look::Part { .. }))
+        // Nor on the wedges round a sharp corner.
+        .filter(|block| matches!(block.look, Look::Part { wedge: false, .. }))
         .map(Piece::of)
         .filter(|piece| piece.to - piece.from >= 0.05)
     {
-        match relief {
-            Relief::Courses {
-                phase,
-                spacing,
-                butt,
-                thin,
-            } => {
-                let first = ((piece.low - phase) / spacing).floor() as i32;
-                let last = ((piece.high - phase) / spacing).ceil() as i32;
-                for k in first..last {
-                    let foot = phase + k as f32 * spacing;
-                    let course = [
-                        Vec2::new(foot, 0.0),
-                        Vec2::new(foot + spacing, 0.0),
-                        Vec2::new(foot + spacing, thin),
-                        Vec2::new(foot, butt),
-                    ];
-                    let section = clipped(&course, piece.low, piece.high);
-                    along(&mut body, &piece, &section);
-                }
-            }
-            Relief::Strips {
-                phase,
-                spacing,
-                section,
-            } => {
-                let reach = section.iter().map(|p| p[0].abs()).fold(0.0, f32::max);
-                let first = ((piece.from - reach - phase) / spacing).ceil() as i32;
-                let last = ((piece.to + reach - phase) / spacing).floor() as i32;
-                for k in first..=last {
-                    let middle = phase + k as f32 * spacing;
-                    let strip: Vec<Vec2> = section
-                        .iter()
-                        .map(|&[x, y]| Vec2::new(middle + x, y))
-                        .collect();
-                    let section = clipped(&strip, piece.from, piece.to);
-                    up(&mut body, &piece, &section);
-                }
-            }
-            Relief::Rail { section } => {
-                let rail: Vec<Vec2> = section.iter().map(|&[y, out]| Vec2::new(y, out)).collect();
-                let section = clipped(&rail, piece.low, piece.high);
-                along(&mut body, &piece, &section);
-            }
-            Relief::Units { set, out, bevel } => units::lay(&mut body, &piece, set, out, bevel),
-        }
+        relief_on(&mut body, relief, &piece);
     }
     of_body("Relief", body, *material, *color, variant.clone())
+}
+
+/// `relief` over `piece`, added to `body`.
+fn relief_on(body: &mut Body, relief: Relief, piece: &Piece) {
+    match relief {
+        Relief::Courses {
+            phase,
+            spacing,
+            butt,
+            thin,
+        } => {
+            let first = ((piece.low - phase) / spacing).floor() as i32;
+            let last = ((piece.high - phase) / spacing).ceil() as i32;
+            for k in first..last {
+                let foot = phase + k as f32 * spacing;
+                let course = [
+                    Vec2::new(foot, 0.0),
+                    Vec2::new(foot + spacing, 0.0),
+                    Vec2::new(foot + spacing, thin),
+                    Vec2::new(foot, butt),
+                ];
+                let section = clipped(&course, piece.low, piece.high);
+                along(body, piece, &section);
+            }
+        }
+        Relief::Strips {
+            phase,
+            spacing,
+            section,
+        } => {
+            let reach = section.iter().map(|p| p[0].abs()).fold(0.0, f32::max);
+            let first = ((piece.from - reach - phase) / spacing).ceil() as i32;
+            let last = ((piece.to + reach - phase) / spacing).floor() as i32;
+            for k in first..=last {
+                let middle = phase + k as f32 * spacing;
+                let strip: Vec<Vec2> = section
+                    .iter()
+                    .map(|&[x, y]| Vec2::new(middle + x, y))
+                    .collect();
+                let section = clipped(&strip, piece.from, piece.to);
+                up(body, piece, &section);
+            }
+        }
+        Relief::Rail { section } => {
+            let rail: Vec<Vec2> = section.iter().map(|&[y, out]| Vec2::new(y, out)).collect();
+            let section = clipped(&rail, piece.low, piece.high);
+            along(body, piece, &section);
+        }
+        Relief::Units { set, out, bevel } => units::lay(body, piece, set, out, bevel),
+    }
 }
 
 /// The convex polygon `points` cut to where `keep` is at least 0 (a
@@ -296,6 +315,76 @@ fn cut(points: Vec<Vec2>, keep: impl Fn(Vec2) -> f32) -> Vec<Vec2> {
         if (ka >= 0.0) != (kb >= 0.0) {
             out.push(a + (b - a) * (ka / (ka - kb)));
         }
+    }
+    out
+}
+
+/// A flat face that isn't a box finished as a wall's outside is (a
+/// gable's triangles over the wall): over the convex `outline` (across
+/// along `u`, up; anticlockwise seen from outside, out along `n`), a skin
+/// named `name` from `near` to `far` along `n` from the plan's origin in
+/// `look`, its texture lined up with the walls' skins, and `relief` over
+/// its face cut to the outline, so the bricks or siding courses carry on
+/// up from the wall's below.
+pub(in crate::floor_plan) fn face_finish(
+    name: &'static str,
+    (u, n): (Vec3, Vec3),
+    outline: &[Vec2],
+    (near, far): (f32, f32),
+    relief: Option<Relief>,
+    look: &Look,
+) -> Vec<Block> {
+    let Look::Part {
+        material,
+        color,
+        variant,
+        ..
+    } = look
+    else {
+        return Vec::new();
+    };
+    if outline.len() < 3 {
+        return Vec::new();
+    }
+    // Anticlockwise (across, up), its inside on each edge's left.
+    let mut outline = outline.to_vec();
+    let twice: f32 = (0..outline.len())
+        .map(|i| outline[i].perp_dot(outline[(i + 1) % outline.len()]))
+        .sum();
+    if twice < 0.0 {
+        outline.reverse();
+    }
+    let (lo, hi) = outline.iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(lo, hi), &p| (lo.min(p), hi.max(p)),
+    );
+    let piece = Piece {
+        u,
+        n,
+        from: lo.x,
+        to: hi.x,
+        low: lo.y,
+        high: hi.y,
+        out: far,
+        cuts: Vec::new(),
+    };
+    let mut skin = Body::default();
+    prism(
+        &mut skin,
+        &piece,
+        &outline,
+        |p, t| u * p.x + Vec3::Y * p.y + n * t,
+        (near, far),
+    );
+    let mut out: Vec<Block> = of_body(name, skin, *material, *color, variant.clone())
+        .into_iter()
+        .collect();
+    if let Some(relief) = relief {
+        let mut body = Body::default();
+        let k = outline.len();
+        let cuts = (0..k).map(|i| [outline[i], outline[(i + 1) % k]]).collect();
+        relief_on(&mut body, relief, &Piece { cuts, ..piece });
+        out.extend(of_body("Relief", body, *material, *color, variant.clone()));
     }
     out
 }
@@ -367,6 +456,7 @@ pub(in crate::floor_plan) fn sloped_top(
         low,
         high: tops.0.max(tops.1),
         out: 0.0,
+        cuts: Vec::new(),
     };
     let mut body = Body::default();
     if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 && start == 0.0 {
@@ -448,16 +538,84 @@ fn prism(
     }
     let ring = |t: f32| -> Vec<Vec3> { section.iter().map(|&p| at(p, t)).collect() };
     let (near, far) = (ring(start), ring(end));
-    let middle = (near.iter().chain(&far).copied().sum::<Vec3>()) / (2 * section.len()) as f32;
     let n = section.len();
-    for i in 0..n {
-        let j = (i + 1) % n;
-        face(body, piece, &[near[i], near[j], far[j], far[i]], middle);
+    let mut faces: Vec<Vec<Vec3>> = (0..n)
+        .map(|i| {
+            let j = (i + 1) % n;
+            vec![near[i], near[j], far[j], far[i]]
+        })
+        .collect();
+    let corners = near.iter().chain(&far).copied().collect();
+    faces.push(near);
+    faces.push(far);
+    solid(body, piece, faces, corners);
+}
+
+/// The convex solid of flat `faces` (one may be left open, unseen), cut
+/// to the piece's `cuts` and closed over each cut, added to `body` (and
+/// its corners as one of its pieces).
+fn solid(body: &mut Body, piece: &Piece, mut faces: Vec<Vec<Vec3>>, mut corners: Vec<Vec3>) {
+    for &edge in &piece.cuts {
+        let keep = |p: Vec3| piece.inside(edge, p);
+        if faces.iter().flatten().all(|&p| keep(p) >= -1e-5) {
+            continue;
+        }
+        let mut cap: Vec<Vec3> = Vec::new();
+        faces = faces
+            .into_iter()
+            .filter_map(|corners| {
+                let mut kept = Vec::new();
+                for i in 0..corners.len() {
+                    let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+                    let (ka, kb) = (keep(a), keep(b));
+                    if ka >= 0.0 {
+                        kept.push(a);
+                    }
+                    if (ka >= 0.0) != (kb >= 0.0) {
+                        let p = a + (b - a) * (ka / (ka - kb));
+                        kept.push(p);
+                        cap.push(p);
+                    }
+                }
+                (kept.len() >= 3).then_some(kept)
+            })
+            .collect();
+        if faces.is_empty() {
+            return;
+        }
+        corners.clear();
+        // The cut's face: where the cut crosses the solid, round its middle.
+        if cap.len() >= 3 {
+            let centre = cap.iter().copied().sum::<Vec3>() / cap.len() as f32;
+            let along = Vec3::new(edge[1].x - edge[0].x, edge[1].y - edge[0].y, 0.0);
+            let along = (piece.u * along.x + Vec3::Y * along.y).normalize_or_zero();
+            let mut ring: Vec<(f32, Vec3)> = cap
+                .iter()
+                .map(|&p| {
+                    let d = p - centre;
+                    (d.dot(piece.n).atan2(d.dot(along)), p)
+                })
+                .collect();
+            ring.sort_by(|a, b| a.0.total_cmp(&b.0));
+            ring.dedup_by(|a, b| a.1.distance(b.1) < 1e-5);
+            if ring.len() >= 3 {
+                faces.push(ring.into_iter().map(|(_, p)| p).collect());
+            }
+        }
     }
-    face(body, piece, &near, middle);
-    face(body, piece, &far, middle);
+    if corners.is_empty() {
+        for &p in faces.iter().flatten() {
+            if corners.iter().all(|q| q.distance(p) > 1e-5) {
+                corners.push(p);
+            }
+        }
+    }
+    let middle = corners.iter().copied().sum::<Vec3>() / corners.len() as f32;
+    for corners in &faces {
+        face(body, piece, corners, middle);
+    }
     body.pieces
-        .push(near.iter().chain(&far).map(|p| p.to_array()).collect());
+        .push(corners.iter().map(|p| p.to_array()).collect());
 }
 
 /// The flat convex polygon `corners` facing away from `middle`, its
