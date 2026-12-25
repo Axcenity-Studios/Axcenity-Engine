@@ -14,6 +14,7 @@
 //! [`super`]): metres made units, X toward its front, Y up from the rails'
 //! tops, Z across.
 
+use axcenity_assets::ModelMaterial;
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
@@ -21,7 +22,9 @@ use glam::{DVec2, DVec3};
 use super::{end_rings, running_gear, skin};
 use crate::street_kit::{Fixture, Part, m, shapes};
 
+mod face;
 mod inside;
+mod seating;
 
 /// A car's body: its length, half its width, its height over the rails.
 pub const LENGTH: f64 = 22.6;
@@ -232,11 +235,16 @@ pub fn metro_car(cab: bool, shut: bool) -> Fixture {
         },
         opening,
     );
-    let mut parts = vec![Part::new("CarBodies", shell, Material::SmoothPlastic, BODY)];
+    // Its texture runs along the car, a tile every four units, so the
+    // brushing's streaks lie along it.
+    for (uv, p) in shell.uvs.iter_mut().zip(&shell.positions) {
+        *uv = [p[0] / 4.0, (p[1] + p[2].abs()) / 4.0];
+    }
+    let mut parts = vec![Part::finished("CarBodies", shell, brushed())];
     parts.extend(roof(&section));
     parts.extend(outside(cab));
     if cab {
-        parts.extend(front());
+        parts.extend(face::front());
     }
     if shut {
         let mut leaves: Vec<Part> = Vec::new();
@@ -274,6 +282,19 @@ pub fn door_leaf() -> Fixture {
 /// space.
 pub fn saloon_lights(cab: bool) -> Vec<DVec3> {
     inside::lights(cab)
+}
+
+/// Bare aluminium, brushed along the car: a little metal, a little
+/// rough, so it catches the light without going dark as a mirror would.
+fn brushed() -> ModelMaterial {
+    let c = BODY;
+    ModelMaterial {
+        base_color: [c.r, c.g, c.b, 1.0],
+        base_color_texture: Some(super::looks::brushed()),
+        metalness: 0.35,
+        roughness: 0.38,
+        ..ModelMaterial::default()
+    }
 }
 
 /// A flat piece standing `proud` metres off side `s` (+1 is +Z) of the
@@ -350,8 +371,10 @@ fn leaf(x: f64, s: f64) -> Vec<Part> {
 }
 
 /// The side windows' glass in black rubber, the teal line under them,
-/// the side destination signs by the middle doors.
+/// the fluted lower sides and the side destination signs by the middle
+/// doors.
 fn outside(cab: bool) -> Vec<Part> {
+    let mut flutes = Body::default();
     let (mut glass, mut cab_glass, mut rubber, mut line, mut signs) = (
         Body::default(),
         Body::default(),
@@ -388,6 +411,22 @@ fn outside(cab: bool) -> Vec<Part> {
             on_side(&mut line, s, (from, to), (1.6, 1.72), 0.004, 0.02);
             from = c + DOOR_HALF + 0.05;
         }
+        // The lower side fluted: ribs along it between the doorways,
+        // from over the foot up to under the line.
+        let mut from = -LENGTH / 2.0 + 0.2;
+        for c in DOORWAYS.iter().copied().chain([f64::INFINITY]) {
+            let to = (c - DOOR_HALF - 0.08).min(if cab {
+                face_at(1.3, HALF_WIDTH) - CORNER - 0.05
+            } else {
+                LENGTH / 2.0 - 0.2
+            });
+            let mut y = FLOOR + 0.1;
+            while y < 1.55 {
+                on_side(&mut flutes, s, (from, to), (y, y + 0.022), 0.006, 0.012);
+                y += 0.045;
+            }
+            from = c + DOOR_HALF + 0.08;
+        }
         // A destination sign beside the middle doorway, over the window.
         on_side(
             &mut signs,
@@ -403,130 +442,12 @@ fn outside(cab: bool) -> Vec<Part> {
         Part::new("CarWindowRubbers", rubber, Material::Rubber, RUBBER),
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarSideSigns", signs, Material::SmoothPlastic, SIGNS),
+        Part::finished("CarFlutes", flutes, brushed()),
     ];
     if cab {
         parts.push(Part::new("CarCabWindows", cab_glass, Material::Glass, MASK));
     }
     parts
-}
-
-/// A patch of the cab's face, `z` across and `y` up, `proud` metres off
-/// it along its normal.
-fn on_face(z: (f64, f64), y: (f64, f64), proud: f64) -> Body {
-    shapes::surface(6, 8, |u, v| {
-        let (y, z) = (y.0 + (y.1 - y.0) * u, z.0 + (z.1 - z.0) * v);
-        (DVec3::new(face_at(y, z), y, z) + face_normal(y, z) * proud) / 0.35
-    })
-}
-
-/// A frame `width` wide round the face's opening `z` by `y`.
-fn face_frame(body: &mut Body, z: (f64, f64), y: (f64, f64), width: f64, proud: f64) {
-    let w = width;
-    for (zz, yy) in [
-        ((z.0 - w, z.1 + w), (y.0 - w, y.0)),
-        ((z.0 - w, z.1 + w), (y.1, y.1 + w)),
-        ((z.0 - w, z.0), (y.0, y.1)),
-        ((z.1, z.1 + w), (y.0, y.1)),
-    ] {
-        shapes::add(body, on_face(zz, yy, proud));
-    }
-}
-
-/// The cab's front: a black face inside the body's aluminium rim, with
-/// two windscreens either side of the middle door (it opens onto the
-/// track for getting out in a tunnel), the destination sign over that
-/// door, a headlight pair low on each side, marker and tail lights high
-/// in the corners, and the anticlimber across its foot.
-fn front() -> Vec<Part> {
-    let (mut face, mut glass, mut rubber, mut sign) = (
-        Body::default(),
-        Body::default(),
-        Body::default(),
-        Body::default(),
-    );
-    let (mut lamps, mut tails, mut steel) = (Body::default(), Body::default(), Body::default());
-    let rim = HALF_WIDTH - CORNER - 0.08;
-    let (low, high) = (1.22, CANT_RAIL + 0.04);
-    shapes::add(&mut face, on_face((-rim, rim), (low, high), 0.006));
-    // The windscreens and the door's window, and the door's outline.
-    let (w0, w1) = (2.0, 2.86);
-    for (z0, z1) in [(-rim + 0.12, -0.52), (-0.3, 0.3), (0.52, rim - 0.12)] {
-        shapes::add(&mut glass, on_face((z0, z1), (w0, w1), 0.012));
-        face_frame(&mut rubber, (z0, z1), (w0, w1), 0.03, 0.014);
-    }
-    face_frame(
-        &mut rubber,
-        (-0.4, 0.4),
-        (low + 0.05, high - 0.24),
-        0.012,
-        0.012,
-    );
-    // The sign, lit from behind (dark until the lines give it words).
-    shapes::add(
-        &mut sign,
-        on_face((-0.38, 0.38), (high - 0.2, high - 0.04), 0.012),
-    );
-    face_frame(
-        &mut rubber,
-        (-0.38, 0.38),
-        (high - 0.2, high - 0.04),
-        0.02,
-        0.014,
-    );
-    // A headlight pair low on each side, marker and tail lights high.
-    let lamp = |body: &mut Body, y: f64, z: f64, r: f64| {
-        shapes::add(
-            body,
-            shapes::lathe(
-                DVec3::new(m(face_at(y, z) - 0.01), m(y), m(z)),
-                DVec3::X,
-                &[
-                    (0.0, 0.0),
-                    (0.0, m(r)),
-                    (m(0.03), m(r * 0.94)),
-                    (m(0.04), 0.0),
-                ],
-                20,
-                false,
-            ),
-        );
-    };
-    for s in [-1.0, 1.0] {
-        lamp(&mut lamps, 1.55, s * (rim - 0.14), 0.085);
-        lamp(&mut lamps, 1.55, s * (rim - 0.36), 0.085);
-        face_frame(
-            &mut rubber,
-            (s * (rim - 0.04), s * (rim - 0.46)),
-            (1.43, 1.67),
-            0.02,
-            0.012,
-        );
-        lamp(&mut tails, high - 0.12, s * (rim - 0.12), 0.055);
-        lamp(&mut lamps, high - 0.12, s * (rim - 0.3), 0.045);
-    }
-    // The anticlimber's ribs across the face's foot.
-    for k in 0..3 {
-        let y = 1.0 + 0.07 * k as f64;
-        let x = face_at(1.0, 0.0);
-        shapes::add(
-            &mut steel,
-            shapes::mbox(
-                [x - 0.1, y, -1.05],
-                [x + 0.05, y + 0.05, 1.05],
-                0.012,
-                false,
-            ),
-        );
-    }
-    vec![
-        Part::new("CarFaces", face, Material::SmoothPlastic, MASK),
-        Part::new("CarWindscreens", glass, Material::Glass, GLASS),
-        Part::new("CarFaceRubbers", rubber, Material::Rubber, RUBBER),
-        Part::new("CarHeadsigns", sign, Material::SmoothPlastic, SIGNS),
-        Part::new("CarHeadlights", lamps, Material::SmoothPlastic, LAMPS),
-        Part::new("CarTailLights", tails, Material::SmoothPlastic, TAIL),
-        Part::new("CarAnticlimbers", steel, Material::Plastic, UNDER),
-    ]
 }
 
 /// The roof: a grey sheet over the shell's top between the shoulders,

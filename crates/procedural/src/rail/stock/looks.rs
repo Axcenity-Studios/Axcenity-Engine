@@ -24,6 +24,21 @@ pub(super) fn floor() -> Arc<Image> {
     MADE.get_or_init(|| Arc::new(paint(floor_at))).clone()
 }
 
+/// Brushed aluminium for a metro car's sides, one tile: fine streaks
+/// along the car (each row of pixels its own shade, drifting slowly
+/// along it), near white so the part's colour shows through.
+pub(super) fn brushed() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| Arc::new(paint(brushed_at))).clone()
+}
+
+/// A metro saloon's floor: warm grey rubber with fine light and dark
+/// flecks, one tile.
+pub(super) fn metro_floor() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| Arc::new(paint(metro_floor_at))).clone()
+}
+
 /// The saloon's two small signs side by side, each a square half: no
 /// smoking (a cigarette in a red ring with a bar across, on white) on the
 /// left, and a priority seat (a person seated, in white on blue) on the
@@ -188,13 +203,44 @@ fn floor_at(i: usize, j: usize) -> [f64; 3] {
     mix(c, c.map(|v| v * mottle), 1.0)
 }
 
+fn brushed_at(i: usize, j: usize) -> [f64; 3] {
+    // Each row's shade, and a slow drift along it so streaks fade in
+    // and out rather than running the whole tile.
+    let row = noise(0, j, 4);
+    let drift = noise(i / 96, j, 5) * (1.0 - (i % 96) as f64 / 96.0)
+        + noise(i / 96 + 1, j, 5) * ((i % 96) as f64 / 96.0);
+    let v = 0.88 + 0.06 * row + 0.06 * drift;
+    [v, v, v * 1.01]
+}
+
+fn metro_floor_at(i: usize, j: usize) -> [f64; 3] {
+    const BASE: [f64; 3] = [0.4, 0.37, 0.34];
+    let fleck = noise(i / 2, j / 2, 6);
+    let mut c = BASE;
+    if fleck > 0.93 {
+        c = [0.58, 0.56, 0.52];
+    } else if fleck < 0.06 {
+        c = [0.22, 0.2, 0.19];
+    } else if fleck < 0.075 {
+        c = [0.5, 0.3, 0.22];
+    }
+    let mottle = 0.93 + 0.14 * noise(i / 24, j / 24, 7);
+    c.map(|v| v * mottle)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn the_saloon_pictures_are_patterned_not_flat() {
-        for (image, least) in [(moquette(), 8), (floor(), 8), (signs(), 4)] {
+        for (image, least) in [
+            (moquette(), 8),
+            (floor(), 8),
+            (signs(), 4),
+            (metro_floor(), 8),
+            (brushed(), 1),
+        ] {
             let mut seen = std::collections::HashSet::new();
             for px in image.rgba().chunks(4) {
                 seen.insert([px[0] / 16, px[1] / 16, px[2] / 16]);

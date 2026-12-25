@@ -11,19 +11,19 @@ use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
 use super::super::interior::quad;
-use super::super::seats::rounded;
+use super::super::looks;
+use super::seating::Seating;
 use super::{
     CAB_WALL, DOOR_HALF, DOOR_TOP, DOORWAYS, FLOOR, LENGTH, WINDOW_BOTTOM, WINDOW_TOP, side_windows,
 };
 use crate::street_kit::{Part, m, shapes};
+use axcenity_assets::ModelMaterial;
 
 const WALLS: Color3 = Color3::new(0.8, 0.8, 0.78);
 const CEILINGS: Color3 = Color3::new(0.88, 0.88, 0.86);
 const LIGHTS: Color3 = Color3::new(1.0, 0.97, 0.9);
-const FLOORS: Color3 = Color3::new(0.36, 0.34, 0.32);
-const AISLE: Color3 = Color3::new(0.46, 0.44, 0.41);
-const SEATS: Color3 = Color3::new(0.16, 0.24, 0.42);
-const SHELLS: Color3 = Color3::new(0.62, 0.63, 0.64);
+const SHELLS: Color3 = Color3::new(0.84, 0.84, 0.82);
+const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
 const POLES: Color3 = Color3::new(0.78, 0.79, 0.8);
 const SCREENS: Color3 = Color3::new(0.5, 0.56, 0.58);
 const DISPLAYS: Color3 = Color3::new(0.02, 0.02, 0.025);
@@ -34,18 +34,13 @@ const CARDS: Color3 = Color3::new(0.93, 0.93, 0.9);
 /// height at the walls and along the middle, metres.
 pub(super) const WALL: f64 = 1.44;
 pub(super) const CEILING: f64 = 3.0;
-const CEILING_MIDDLE: f64 = 3.12;
+pub(super) const CEILING_MIDDLE: f64 = 3.12;
 /// The aisle side of the seat pairs across the car.
-const AISLE_EDGE: f64 = 0.47;
+pub(super) const AISLE_EDGE: f64 = 0.47;
 /// A grab pole's radius (38 mm across), and how high the rails overhead
 /// hang.
 const POLE: f64 = 0.019;
 const RAIL_AT: f64 = 2.86;
-/// Seat rows' pitch and a seat's own sizes.
-const PITCH: f64 = 0.76;
-const CUSHION: f64 = 0.45;
-const BACK: f64 = 0.68;
-const RECLINE: f64 = 8.0;
 
 /// A side wall's piece from `x` along and `y` up, both sides, facing in.
 fn wall(body: &mut Body, x: (f64, f64), y: (f64, f64)) {
@@ -65,7 +60,7 @@ fn wall(body: &mut Body, x: (f64, f64), y: (f64, f64)) {
 }
 
 /// A pole from `a` to `b`, metres.
-fn pole(body: &mut Body, a: DVec3, b: DVec3) {
+pub(super) fn pole(body: &mut Body, a: DVec3, b: DVec3) {
     shapes::add(body, shapes::tube(&[a / 0.35, b / 0.35], m(POLE), 10));
 }
 
@@ -135,41 +130,31 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
     }
     // The floor, a lighter strip down the aisle and across each doorway.
     let mut floors = Body::default();
-    quad(
+    shapes::add(
         &mut floors,
-        [
-            DVec3::new(x0, FLOOR, -WALL),
-            DVec3::new(x1, FLOOR, -WALL),
-            DVec3::new(x1, FLOOR, WALL),
-            DVec3::new(x0, FLOOR, WALL),
-        ],
-        DVec3::Y,
+        shapes::mbox([x0, FLOOR - 0.04, -WALL], [x1, FLOOR, WALL], 0.0, false),
     );
     let mut aisle = Body::default();
     let lift = FLOOR + 0.002;
-    quad(
+    let strip = |body: &mut Body, x: (f64, f64), z: (f64, f64)| {
+        shapes::add(
+            body,
+            shapes::mbox(
+                [x.0, FLOOR, z.0.min(z.1)],
+                [x.1, lift, z.0.max(z.1)],
+                0.0,
+                false,
+            ),
+        );
+    };
+    strip(
         &mut aisle,
-        [
-            DVec3::new(x0, lift, -AISLE_EDGE + 0.04),
-            DVec3::new(x1, lift, -AISLE_EDGE + 0.04),
-            DVec3::new(x1, lift, AISLE_EDGE - 0.04),
-            DVec3::new(x0, lift, AISLE_EDGE - 0.04),
-        ],
-        DVec3::Y,
+        (x0, x1),
+        (-AISLE_EDGE + 0.04, AISLE_EDGE - 0.04),
     );
     for &(a, b) in &doors {
         for s in [-1.0, 1.0] {
-            let (za, zb) = (s * (AISLE_EDGE - 0.04), s * WALL);
-            quad(
-                &mut aisle,
-                [
-                    DVec3::new(a, lift, za),
-                    DVec3::new(b, lift, za),
-                    DVec3::new(b, lift, zb),
-                    DVec3::new(a, lift, zb),
-                ],
-                DVec3::Y,
-            );
+            strip(&mut aisle, (a, b), (s * (AISLE_EDGE - 0.04), s * WALL));
         }
     }
     // The ceiling: flat down the middle, sloping down to the walls, the
@@ -200,15 +185,24 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             ],
             normal,
         );
-        let z = s * (middle + 0.04);
-        shapes::add(
+        // The diffuser down most of the slope, just under it, lit.
+        let along = |t: f64| {
+            DVec3::new(
+                0.0,
+                CEILING_MIDDLE + (CEILING - CEILING_MIDDLE) * t,
+                s * (middle + (WALL - middle) * t),
+            ) + normal * 0.012
+        };
+        let (p, q) = (along(0.06), along(0.62));
+        quad(
             &mut lights,
-            shapes::mbox(
-                [x0 + 0.3, CEILING_MIDDLE - 0.035, z.min(z + s * 0.14)],
-                [x1 - 0.3, CEILING_MIDDLE - 0.005, z.max(z + s * 0.14)],
-                0.01,
-                false,
-            ),
+            [
+                p + DVec3::X * (x0 + 0.25),
+                p + DVec3::X * (x1 - 0.25),
+                q + DVec3::X * (x1 - 0.25),
+                q + DVec3::X * (x0 + 0.25),
+            ],
+            normal,
         );
         // The cards: a strip leaning out over the windows.
         let (ya, yb) = (high + 0.01, CEILING - 0.02);
@@ -232,24 +226,19 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
         }
     }
     // The seats, screens, poles and rails.
-    let (mut padded, mut shells, mut poles, mut screens, mut displays) = (
-        Body::default(),
-        Body::default(),
-        Body::default(),
-        Body::default(),
-        Body::default(),
-    );
+    let (mut poles, mut screens, mut displays) =
+        (Body::default(), Body::default(), Body::default());
+    let mut seating = Seating::default();
     // Each bay between doorways: rows across the car, the first half
     // facing toward the bay's start, the rest toward its end.
     for w in doors.windows(2) {
-        let (a, b) = (w[0].1 + 0.32, w[1].0 - 0.32);
-        rows(&mut padded, &mut shells, &mut poles, (a, b));
+        seating.rows((w[0].1 + 0.32, w[1].0 - 0.32));
     }
     // The end bays: benches along both walls.
     let end_bays = [(x0 + 0.1, doors[0].0 - 0.32), (doors[2].1 + 0.32, x1 - 0.1)];
     for (a, b) in end_bays {
         for s in [-1.0, 1.0] {
-            bench(&mut padded, &mut shells, (a, b), s);
+            seating.bench((a, b), s);
         }
     }
     for &(a, b) in &doors {
@@ -358,6 +347,15 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
         );
     }
     let looked = |name, body, material, color| Part::new(name, body, material, color);
+    let textured = |image, tint: f32, roughness| ModelMaterial {
+        base_color: [tint, tint, tint, 1.0],
+        base_color_texture: Some(image),
+        metalness: 0.0,
+        roughness,
+        ..ModelMaterial::default()
+    };
+    let mut seats = textured(looks::moquette(), 0.85, 0.95);
+    seats.base_color = [0.75, 0.8, 0.95, 1.0];
     vec![
         looked("CarInteriors", room, Material::SmoothPlastic, WALLS),
         looked(
@@ -366,160 +364,38 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             Material::SmoothPlastic,
             BULKHEADS,
         ),
-        looked("CarFloors", floors, Material::Rubber, FLOORS),
-        looked("CarAisles", aisle, Material::Rubber, AISLE),
-        looked("CarCeilings", ceiling, Material::SmoothPlastic, CEILINGS),
+        Part::finished(
+            "CarFloors",
+            floors,
+            textured(looks::metro_floor(), 0.82, 0.75),
+        ),
+        Part::finished("CarAisles", aisle, textured(looks::metro_floor(), 1.0, 0.7)),
+        Part::finished("CarCeilings", ceiling, {
+            // Lit through by the diffusers either side, as a real one is.
+            let mut look = crate::sketch::material_look(Material::SmoothPlastic, CEILINGS);
+            look.emissive = [0.12, 0.12, 0.115];
+            look
+        }),
         looked("CarCeilingLights", lights, Material::Neon, LIGHTS),
         looked("CarCards", cards, Material::SmoothPlastic, CARDS),
-        looked("CarSeats", padded, Material::Fabric, SEATS),
-        looked("CarSeatShells", shells, Material::SmoothPlastic, SHELLS),
+        Part::finished("CarSeats", seating.padded, seats),
+        looked(
+            "CarSeatShells",
+            seating.shells,
+            Material::SmoothPlastic,
+            SHELLS,
+        ),
+        looked(
+            "CarSeatFrames",
+            seating.frames,
+            Material::SmoothPlastic,
+            FRAMES,
+        ),
+        looked("CarSeatRails", seating.rails, Material::Metal, POLES),
         looked("CarGrabPoles", poles, Material::Metal, POLES),
         looked("CarScreens", screens, Material::Glass, SCREENS),
         looked("CarDisplays", displays, Material::SmoothPlastic, DISPLAYS),
     ]
-}
-
-/// Rows of seat pairs across the car from `a` to `b` along it: the
-/// first half facing toward `a`, the rest toward `b`, backs together in
-/// the middle.
-fn rows(padded: &mut Body, shells: &mut Body, poles: &mut Body, (a, b): (f64, f64)) {
-    let count = ((b - a) / PITCH).floor() as usize;
-    let count = count - count % 2;
-    let middle = (a + b) / 2.0;
-    for k in 0..count / 2 {
-        for facing in [-1.0, 1.0] {
-            // The back's foot: from the middle out, a pitch a row.
-            let back = middle + facing * (0.03 + k as f64 * PITCH);
-            for s in [-1.0, 1.0] {
-                pair(padded, shells, poles, back, -facing, s);
-                // A pole up from the aisle corner of the backs that meet
-                // in the bay's middle, and of the bay's end rows.
-                if k == 0 && facing > 0.0 || k + 1 == count / 2 {
-                    let z = s * (AISLE_EDGE + 0.03);
-                    let x = back - facing * 0.02;
-                    pole(
-                        poles,
-                        DVec3::new(x, FLOOR + CUSHION + BACK - 0.02, z),
-                        DVec3::new(x, CEILING_MIDDLE, z),
-                    );
-                }
-            }
-        }
-    }
-}
-
-/// A pair of seats across the car on side `s`, their back's foot at
-/// `back`, facing `facing` (+1 toward the car's front): a padded cushion
-/// and a lower back on a grey shell hung from the wall, a grab rail
-/// along the back's top and an arm rest at the aisle.
-fn pair(padded: &mut Body, shells: &mut Body, poles: &mut Body, back: f64, facing: f64, s: f64) {
-    let f = facing;
-    let (sin, cos) = RECLINE.to_radians().sin_cos();
-    let forward = DVec3::new(f * cos, sin, 0.0);
-    let up = DVec3::new(-f * sin, cos, 0.0);
-    let (z0, z1) = (s * AISLE_EDGE, s * (WALL - 0.03));
-    let width = ((z1 - z0).abs() - 0.02) / 2.0;
-    for k in 0..2 {
-        let zc = (z0 + z1) / 2.0 + (k as f64 - 0.5) * (width + 0.02);
-        rounded(
-            padded,
-            DVec3::new(back + f * 0.25, FLOOR + CUSHION - 0.05, zc),
-            [DVec3::X, DVec3::Y, DVec3::Z],
-            [0.215, 0.05, width / 2.0],
-            0.04,
-        );
-        let foot = DVec3::new(back, FLOOR + CUSHION, zc);
-        rounded(
-            padded,
-            foot + up * (BACK / 2.0),
-            [forward, up, DVec3::Z],
-            [0.045, BACK / 2.0, width / 2.0],
-            0.04,
-        );
-    }
-    // The shell under the cushions and behind the backs, one for the
-    // pair.
-    let zc = (z0 + z1) / 2.0;
-    let span = (z1 - z0).abs() / 2.0;
-    let foot = DVec3::new(back, FLOOR + CUSHION, zc);
-    rounded(
-        shells,
-        foot + up * (BACK / 2.0) - forward * 0.055,
-        [forward, up, DVec3::Z],
-        [0.012, BACK / 2.0 + 0.01, span],
-        0.01,
-    );
-    rounded(
-        shells,
-        DVec3::new(back + f * 0.24, FLOOR + CUSHION - 0.13, zc),
-        [DVec3::X, DVec3::Y, DVec3::Z],
-        [0.22, 0.03, span],
-        0.015,
-    );
-    // The grab rail over the back's top, bent down at each end onto it.
-    let top = |z: f64, lift: f64| {
-        (DVec3::new(back, FLOOR + CUSHION, z) + up * (BACK + lift) - forward * 0.05) / 0.35
-    };
-    let (za, zb) = (z0 + s * 0.04, z1 - s * 0.08);
-    shapes::add(
-        poles,
-        shapes::tube(
-            &[top(za, -0.02), top(za, 0.05), top(zb, 0.05), top(zb, -0.02)],
-            m(0.012),
-            8,
-        ),
-    );
-    // The arm rest at the aisle.
-    rounded(
-        shells,
-        DVec3::new(back + f * 0.26, FLOOR + CUSHION + 0.2, z0 + s * 0.025),
-        [DVec3::X, DVec3::Y, DVec3::Z],
-        [0.17, 0.025, 0.025],
-        0.02,
-    );
-    rounded(
-        shells,
-        DVec3::new(back + f * 0.08, FLOOR + CUSHION + 0.1, z0 + s * 0.025),
-        [DVec3::X, DVec3::Y, DVec3::Z],
-        [0.03, 0.1, 0.02],
-        0.015,
-    );
-}
-
-/// A bench along the wall on side `s` from `a` to `b`: seats facing
-/// across the car, their backs against the wall.
-fn bench(padded: &mut Body, shells: &mut Body, (a, b): (f64, f64), s: f64) {
-    let count = ((b - a) / 0.46).floor().max(1.0) as usize;
-    let width = (b - a) / count as f64;
-    let (sin, cos) = RECLINE.to_radians().sin_cos();
-    let forward = DVec3::new(0.0, sin, -s * cos);
-    let up = DVec3::new(0.0, cos, s * sin);
-    let wall = s * (WALL - 0.06);
-    for k in 0..count {
-        let xc = a + width * (k as f64 + 0.5);
-        rounded(
-            padded,
-            DVec3::new(xc, FLOOR + CUSHION - 0.05, wall - s * 0.24),
-            [DVec3::X, DVec3::Y, DVec3::Z],
-            [width / 2.0 - 0.01, 0.05, 0.215],
-            0.04,
-        );
-        let foot = DVec3::new(xc, FLOOR + CUSHION, wall);
-        rounded(
-            padded,
-            foot + up * (BACK / 2.0),
-            [DVec3::X, up, forward],
-            [width / 2.0 - 0.01, BACK / 2.0, 0.045],
-            0.04,
-        );
-    }
-    rounded(
-        shells,
-        DVec3::new((a + b) / 2.0, FLOOR + CUSHION - 0.13, wall - s * 0.23),
-        [DVec3::X, DVec3::Y, DVec3::Z],
-        [(b - a) / 2.0, 0.03, 0.23],
-        0.015,
-    );
 }
 
 /// Where the lights that light the saloon hang, metres in the car's
