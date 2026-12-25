@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "renderer"
 title = "Rooms inside a street's light probes are no longer lit as the street"
-details = "A light probe volume baked over a street has probes every few units through its houses, and the ones standing outside lit the rooms as if they were out in the open: Overgrown Street's rooms were about five times as bright as with ray traced lighting. Each probe now counts only where it stands as open to the sky as the surface it lights, so rooms take the daylight that comes in through their openings, and a room's own light probe volume keeps its light."
+details = "A light probe volume baked over a street has probes every few units through its houses, and the ones standing outside lit the rooms as if they were out in the open. Each probe now counts only where it stands as open to the sky as the surface it lights, so rooms built from floor plans and parts take the daylight that comes in through their openings, and a room's own light probe volume keeps its light. Houses made from imported models that collide as one solid block (Overgrown Street's) aren't helped yet."
 features = []
 fixes = []
 introduces_issues = []
