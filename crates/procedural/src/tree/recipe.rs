@@ -1885,10 +1885,11 @@ impl TreeRecipe {
             Preset::Spruce => TreeRecipe {
                 trunk: Trunk {
                     length: 34.0,
-                    radius: 0.62,
+                    // Slender, as the reference's (0.62 was twice as wide).
+                    radius: 0.4,
                     tip_radius: 0.04,
                     // Its roots swell out under the trunk's foot.
-                    flare: 0.6,
+                    flare: 0.4,
                     lean: 1.0,
                     wobble: 0.15,
                     buttress: 0.2,
@@ -1934,12 +1935,15 @@ impl TreeRecipe {
                     // side of a bough's outer two thirds (turned half round
                     // each time, as the Pine's), so each bough is a frond
                     // and the crown reads in tiers with the trunk between.
+                    // Longer toward the bough's tip, so each tier has
+                    // less between the layers and hangs most at its edge.
                     BranchLevel {
-                        count: 12,
+                        count: 14,
                         start: 0.3,
                         angle: 70.0,
                         roll: 180.0,
                         length: 0.3,
+                        length_along: Curve::new(&[[0.0, 0.7], [0.7, 1.0], [1.0, 0.85]]),
                         // Hanging down like a curtain.
                         gravity: 1.2,
                         upward: 0.0,
@@ -1960,7 +1964,7 @@ impl TreeRecipe {
                 // crown); light that follows the crown a little, so each
                 // tier is lit on top and shaded below.
                 leaves: Leaves {
-                    clusters: 5.0,
+                    clusters: 6.0,
                     per_cluster: 3,
                     size: 1.0,
                     size_jitter: 0.2,
@@ -2176,15 +2180,35 @@ impl TreeRecipe {
                 let mut recipe = TreeRecipe::preset(Preset::Spruce);
                 recipe.name = preset.name().to_owned();
                 recipe.trunk.length = 28.0;
+                // On its shorter trunk the spruce's flare hardly swells.
+                recipe.trunk.flare = 0.6;
                 let [boughs, twigs] = &mut recipe.levels[..] else {
                     unreachable!("the spruce has boughs and twigs");
                 };
-                (boughs.length, boughs.gravity, boughs.upward) = (0.3, 0.2, 0.2);
-                (twigs.gravity, twigs.angle) = (0.3, 60.0);
+                // Stiff, nearly level boughs with their tips a little up,
+                // whorls less crowded and boughs down to a short bare
+                // foot, fitted to the reference's outline: a broad cone,
+                // widest a third of the way up, under a pointed top.
+                (boughs.length, boughs.gravity, boughs.upward) = (0.28, 0.15, 0.35);
+                (boughs.start, boughs.bare_below, boughs.crowding) = (0.06, 0.06, 0.3);
+                boughs.length_along = Curve::new(&[
+                    [0.0, 0.92],
+                    [0.3, 1.0],
+                    [0.45, 0.95],
+                    [0.6, 0.52],
+                    [0.7, 0.4],
+                    [0.8, 0.26],
+                    [0.9, 0.14],
+                    [1.0, 0.05],
+                ]);
+                // Stiff twigs from further in: a dense crown, no trunk
+                // showing through.
+                (twigs.gravity, twigs.angle, twigs.start) = (0.3, 60.0, 0.25);
                 let leaves = &mut recipe.leaves;
-                // Stiff sprays, less flat on their boughs than the spruce's.
-                (leaves.droop, leaves.flat) = (0.3, 0.3);
-                leaves.color = [0.15, 0.2, 0.21];
+                // Silver-blue, and lit evenly as the crown is (0.2 left its
+                // lower half dark).
+                leaves.color = [0.3, 0.38, 0.4];
+                leaves.soft_normals = 0.5;
                 recipe
             }
             // A rounded boxwood shrub (Paul's sheet): the Bush's stems

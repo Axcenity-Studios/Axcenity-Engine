@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: a blue spruce fitted to its reference"
+details = "The blue spruce is a broad, dense cone under a pointed top, with stiff, nearly level boughs and silver-blue needles, in fewer triangles than before."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
