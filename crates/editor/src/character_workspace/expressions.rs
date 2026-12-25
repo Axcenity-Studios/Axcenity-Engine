@@ -178,6 +178,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Eyes,
+        tr_key("Lower lids up"),
+        tr_key("Raises both lower eyelids alone, as in a warm smile"),
+        Pair("Lower_Lid_Raise"),
+    ),
+    row(
+        Eyes,
         tr_key("Look down or up"),
         tr_key("Turns the eyes down (left of the middle) or up (right of it)"),
         Signed {
@@ -271,6 +277,36 @@ pub const ROWS: &[Row] = &[
         tr_key("Lower lip down"),
         tr_key("Lowers the lower lip off the teeth"),
         One("Lower_Lip_Lower"),
+    ),
+    row(
+        Mouth,
+        tr_key("Upper lip thickness"),
+        tr_key("Thins the upper lip (left of the middle) or fills it out (right of it)"),
+        Signed {
+            less: "Upper_Lip_Thin",
+            more: "Upper_Lip_Full",
+        },
+    ),
+    row(
+        Mouth,
+        tr_key("Lower lip thickness"),
+        tr_key("Thins the lower lip (left of the middle) or fills it out (right of it)"),
+        Signed {
+            less: "Lower_Lip_Thin",
+            more: "Lower_Lip_Full",
+        },
+    ),
+    row(
+        Mouth,
+        tr_key("Upper lip arc"),
+        tr_key("Curves the upper lip up toward the corners over the teeth"),
+        One("Upper_Lip_Arc"),
+    ),
+    row(
+        Mouth,
+        tr_key("Lower lip arc"),
+        tr_key("Drops the lower lip in a wide, level arc under the front teeth"),
+        One("Lower_Lip_Arc"),
     ),
     row(
         Mouth,

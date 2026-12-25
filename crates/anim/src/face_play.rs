@@ -903,9 +903,9 @@ mod tests {
             0.0,
             &mut Vec::new(),
         );
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.95, 1.0));
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (1.0, 1.0));
         assert_eq!(at(&layer, "Mouth_Smile_Right"), (0.0, 0.0));
-        assert_eq!(at(&layer, "Jaw_Open"), (0.28, 1.0), "middle controls stay");
+        assert_eq!(at(&layer, "Jaw_Open"), (0.19, 1.0), "middle controls stay");
     }
 
     #[test]

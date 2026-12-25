@@ -702,6 +702,70 @@ FaceControls.Nostril_Flare_Right: number
 
 Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.
 
+#### Lower_Lid_Raise_Left
+
+```luau
+FaceControls.Lower_Lid_Raise_Left: number
+```
+
+Raises the left lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+
+#### Lower_Lid_Raise_Right
+
+```luau
+FaceControls.Lower_Lid_Raise_Right: number
+```
+
+Raises the right lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+
+#### Upper_Lip_Thin
+
+```luau
+FaceControls.Upper_Lip_Thin: number
+```
+
+Thins the upper lip, 0 to 1, its edge drawn up and in toward its top while the middle keeps its bow.
+
+#### Upper_Lip_Full
+
+```luau
+FaceControls.Upper_Lip_Full: number
+```
+
+Fills the upper lip out, 0 to 1, its edge rolled down and forward.
+
+#### Lower_Lip_Thin
+
+```luau
+FaceControls.Lower_Lip_Thin: number
+```
+
+Thins the lower lip, 0 to 1, its foot drawn up toward its edge, which stays on the teeth.
+
+#### Lower_Lip_Full
+
+```luau
+FaceControls.Lower_Lip_Full: number
+```
+
+Fills the lower lip out, 0 to 1, its edge rolled up and forward.
+
+#### Upper_Lip_Arc
+
+```luau
+FaceControls.Upper_Lip_Arc: number
+```
+
+Curves the upper lip's edge up toward the corners over the teeth, 0 to 1, as in a broad smile.
+
+#### Lower_Lip_Arc
+
+```luau
+FaceControls.Lower_Lip_Arc: number
+```
+
+Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.
+
 ### Functions
 
 #### SetExpression

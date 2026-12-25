@@ -7313,6 +7313,22 @@ declare extern type FaceControls extends Instance with
 	Nostril_Flare_Left: number
 	--- Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.
 	Nostril_Flare_Right: number
+	--- Raises the left lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+	Lower_Lid_Raise_Left: number
+	--- Raises the right lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+	Lower_Lid_Raise_Right: number
+	--- Thins the upper lip, 0 to 1, its edge drawn up and in toward its top while the middle keeps its bow.
+	Upper_Lip_Thin: number
+	--- Fills the upper lip out, 0 to 1, its edge rolled down and forward.
+	Upper_Lip_Full: number
+	--- Thins the lower lip, 0 to 1, its foot drawn up toward its edge, which stays on the teeth.
+	Lower_Lip_Thin: number
+	--- Fills the lower lip out, 0 to 1, its edge rolled up and forward.
+	Lower_Lip_Full: number
+	--- Curves the upper lip's edge up toward the corners over the teeth, 0 to 1, as in a broad smile.
+	Upper_Lip_Arc: number
+	--- Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.
+	Lower_Lip_Arc: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()

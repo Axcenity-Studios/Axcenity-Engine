@@ -743,17 +743,29 @@ fn expressions_overrides_and_blinks_reach_the_shapes() {
     assert_eq!(at(&compose(&mut world, 0.0), "Mouth_Smile_Left"), 0.25);
 
     // The eyes blink by themselves within the longest wait between
-    // blinks, and the expression stays on. Happy's squint (0.25, through
-    // the mask) has the lids 0.18 of the way shut already, and the blink
+    // blinks, and the expression stays on. Happy's squint (through the
+    // mask) has the lids part of the way shut already, and the blink
     // closes the rest.
+    let squint = crate::face_play::built_in_expression("Happy")
+        .unwrap()
+        .controls
+        .get("Eye_Squint_Left")
+        .copied()
+        .unwrap_or(0.0);
     let mut motion = crate::face_play::FaceMotion::new(3);
     let mut closed = 0.0f32;
+    let mut room = 0.0f32;
     for _ in 0..(7.0 / FRAME) as usize {
         let controls = compose_with(&mut world, &mut motion, FRAME);
-        assert!((at(&controls, "Eye_Squint_Left") - 0.25).abs() < 1e-4);
+        assert!((at(&controls, "Eye_Squint_Left") - squint).abs() < 1e-4);
         closed = closed.max(at(&controls, "Blink_Left").min(at(&controls, "Blink_Right")));
+        room = crate::face_play::blink_room(&controls)[0];
     }
-    assert!((closed - (1.0 - 0.71 * 0.25)).abs() < 1e-3, "{closed}");
+    // (A frame can fall just either side of the blink's fullest moment.)
+    assert!(
+        closed <= room + 1e-3 && closed > room - 0.02,
+        "{closed} against {room}"
+    );
     assert_eq!(world.face(face).unwrap().expressions.len(), 1);
 }
 

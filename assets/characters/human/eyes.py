@@ -135,27 +135,27 @@ WHITE_NEAR, WHITE_FAR = np.array([0.95, 0.78, 0.7]), np.array([0.95, 0.55, 0.48]
 WHITE_FROM, WHITE_TO = 1.1, 2.0
 LID_SHADE, SHADE_FROM = 0.4, 0.05
 #: The share of their opacity the lower lashes keep.
-LOWER_LASHES = 0.55
+LOWER_LASHES = 0.35
 #: The lashes' alpha cut-off (glTF's 0.5 by default): lower, the upper
 #: lashes read as one soft dark line instead of separate spikes.
 LASH_CUTOFF = 0.35
 #: The upper lid's crease: how far above the lid's edge over the iris
 #: (0.3 of it at the corners), how deep and how wide (metres).
-CREASE_UP, CREASE_DEPTH, CREASE_WIDTH = 0.0042, 0.0008, 0.0015
+CREASE_UP, CREASE_DEPTH, CREASE_WIDTH = 0.0042, 0.0005, 0.0018
 #: The fold in the normal map: how deep (metres) and over how far below
 #: and above the line its slopes run.
-FOLD_DEPTH, FOLD_BELOW, FOLD_ABOVE = 0.0012, 0.0014, 0.0005
+FOLD_DEPTH, FOLD_BELOW, FOLD_ABOVE = 0.0007, 0.0016, 0.0012
 #: The share of their opacity the lashes over the inner corners keep, and
 #: the share of the lashes' span from the nose that counts as inner.
 INNER_LASHES, INNER_LASHES_REACH = 0.4, 0.2
 #: The lashes drawn this share of their length from the lid (MakeHuman's
 #: are long separate spikes whose shadows mark the white; Paul's read as a
 #: dense dark line along the lid).
-LASH_LENGTH = 0.7
+LASH_LENGTH = 0.6
 #: The lower lashes drawn this share of their length (version 5: as long
 #: as the upper ones, they read as spider legs under the eye; real lower
 #: lashes are about half as long).
-LOWER_LENGTH = 0.7
+LOWER_LENGTH = 0.45
 #: Version 5: the lashes' painting is MakeHuman's `eyelashes03` (CC0, the
 #: same cards as `eyelashes01`, the base's, laid out apart): many fine
 #: hairs where `eyelashes01` paints a few thick ones, which read as

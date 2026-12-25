@@ -335,6 +335,49 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
         CheeksAndNose,
         "Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.",
     ),
+    // Added 2026-12-24, after the others for the same reason: the moves
+    // Paul asked to place by hand (lid placement, lip thickness and the
+    // lips' arc), which the shapes are fitted to his references with.
+    control(
+        "Lower_Lid_Raise_Left",
+        Eyes,
+        "Raises the left lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.",
+    ),
+    control(
+        "Lower_Lid_Raise_Right",
+        Eyes,
+        "Raises the right lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.",
+    ),
+    control(
+        "Upper_Lip_Thin",
+        Mouth,
+        "Thins the upper lip, 0 to 1, its edge drawn up and in toward its top while the middle keeps its bow.",
+    ),
+    control(
+        "Upper_Lip_Full",
+        Mouth,
+        "Fills the upper lip out, 0 to 1, its edge rolled down and forward.",
+    ),
+    control(
+        "Lower_Lip_Thin",
+        Mouth,
+        "Thins the lower lip, 0 to 1, its foot drawn up toward its edge, which stays on the teeth.",
+    ),
+    control(
+        "Lower_Lip_Full",
+        Mouth,
+        "Fills the lower lip out, 0 to 1, its edge rolled up and forward.",
+    ),
+    control(
+        "Upper_Lip_Arc",
+        Mouth,
+        "Curves the upper lip's edge up toward the corners over the teeth, 0 to 1, as in a broad smile.",
+    ),
+    control(
+        "Lower_Lip_Arc",
+        Mouth,
+        "Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.",
+    ),
 ];
 
 /// The index of the control named `name` in [`FACE_CONTROLS`].
@@ -593,7 +636,7 @@ mod tests {
                 Some(*control)
             );
         }
-        assert_eq!(FACE_CONTROLS.len(), 62);
+        assert_eq!(FACE_CONTROLS.len(), 70);
         assert_eq!(face_control("Blink"), None);
     }
 

@@ -80,7 +80,7 @@ GUM = 1.5735
 #: `MIDDLE_FADE`): MakeHuman's are 0.9 mm longer than their neighbours, and
 #: lengthened alike they hung 1.5 mm below them, larger than Paul's even
 #: row; 1.41 leaves them 0.5 mm lower, a gentle smile arc.
-LONGER, MIDDLE_LONGER = 1.5, 1.4
+LONGER, MIDDLE_LONGER = 1.35, 1.3
 #: The canines and the teeth past them lengthened less (from how far out
 #: from the middle, over how far): at the front teeth's length the canines
 #: came to points like fangs with the mouth open (the coordinator beside
@@ -95,7 +95,7 @@ DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
 #: how far out it starts, over how far: MakeHuman's arch is narrow for a
 #: smile as wide as Paul's, whose teeth fill it nearly to the corners.
-WIDER, WIDER_FROM, WIDER_OVER = 0.005, 0.012, 0.01
+WIDER, WIDER_FROM, WIDER_OVER = 0.008, 0.012, 0.01
 #: How far the front teeth come forward at the middle (metres), and how
 #: far to the side that fades (a Gaussian's width).
 FORWARD, FORWARD_SPREAD = 0.004, 0.025
@@ -110,7 +110,7 @@ ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.3, 0.010, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.45, 0.013, 0.016
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
@@ -134,7 +134,7 @@ ROUND, ROUND_HEIGHT = 0.0002, 0.35
 #: smaller toward the corners. Each set is drawn along its own arch at
 #: `NARROWER` of the size, so the teeth stay touching and the arch's shape
 #: is kept.
-NARROWER = 0.83
+NARROWER = 0.72
 #: Each tooth's width kept (more than its place's share, so neighbours
 #: close up: at 0.86 the gaps between them showed as dark lines).
 WIDTH_KEPT = 0.9

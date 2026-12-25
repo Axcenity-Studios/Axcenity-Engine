@@ -77,7 +77,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 7
+VERSION = 8
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -173,16 +173,29 @@ SCULPTED = {
     "Lip_Roll_Upper": [("lip_roll_upper", 1.0)],
     "Brow_Outer_Raise_{Side}": [("brow_outer_up", 1.0)],
     "Dimple_{Side}": [("dimple", 1.0)],
+    "Lower_Lid_Raise_{Side}": [("lower_lid", 1.0)],
+    "Upper_Lip_Thin": [("upper_thin", 1.0)],
+    "Upper_Lip_Full": [("upper_full", 1.0)],
+    "Lower_Lip_Thin": [("lower_thin", 1.0)],
+    "Lower_Lip_Full": [("lower_full", 1.0)],
+    "Upper_Lip_Arc": [("upper_arc", 1.0)],
+    "Lower_Lip_Arc": [("lower_arc", 1.0)],
 }
 #: The standard controls nothing here makes.
 UNMAPPED = ("Tongue_Out", "Tongue_Up", "Tongue_Down")
 
 # The sculpted moves' sizes (metres, degrees).
 #: How far the lower lid turns up round the eyeball's middle at 1.
-LID_TURN = 10.0
+LID_TURN = 13.0
 #: The lower lid's reach from the eyeball's middle: all of it inside
 #: `LID_NEAR`, none past `LID_FAR`.
 LID_NEAR, LID_FAR = 0.0145, 0.0205
+#: The lower lid's roll as it rises (version 8): the band of lid under the
+#: lashes pushed out of the skin (metres), centred this far from the
+#: eyeball's middle and this wide. The second model's blind check of our
+#: smiles beside Paul's (2026-12-24): his lower lids are "raised and
+#: puffed", ours flat.
+LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.0012, 0.0152, 0.0022
 #: How far the brow's inner end goes toward the nose as it lowers (in,
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0015, -0.0004, 0.0]), 0.011
@@ -220,7 +233,7 @@ CHEEK_AT = (0.004, -0.026)
 #: and none up they still read flat at sheet size (the coordinator: push
 #: up as well as out, so the cheek crowds the lower lid): 6 mm out, 3 up,
 #: and `Cheek_Raise_*` takes the lower lid all the squint's way up (0.8).
-APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.006, 0.003, (0.002, -0.024), 0.012
+APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.008, 0.003, (0.002, -0.024), 0.014
 #: The dimpler (AU14, `Dimple_*`): the corner drawn back, in and a little
 #: up (metres), over `DIMPLE_SPREAD`, and a small dent into the skin
 #: `DIMPLE_OUT` beside the corner, `DIMPLE_DEPTH` deep over `DIMPLE_WIDTH`.
@@ -245,7 +258,7 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.0055, 0.0065, -0.0045]), 0.014
 #: Version 5: 4.5 mm out (7): with the cheek's apple above it the 7 mm
 #: bulge left a brown, stain-like band beside the corners of Excited and
 #: Laughing (the coordinator, 2026-12-24) instead of a soft crease.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0045, 0.003, 0.008, 0.03
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0055, 0.003, 0.008, 0.03
 #: The fold's line: from beside the nose's wing (its share of the corner's
 #: distance from the middle, and its height over the corner) to below and
 #: outside the corner (metres). On Paul's Happy it runs from beside the
@@ -255,7 +268,7 @@ FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: The fold's own line drawn into the skin (metres), and how wide it is:
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
 #: and ours was a soft slope.
-FOLD_IN, FOLD_WIDTH = 0.0, 0.0025
+FOLD_IN, FOLD_WIDTH = 0.0006, 0.0025
 #: The share of the fold's length from the nose's wing over which it
 #: fades in: at a quarter it began halfway to the corner, a short patch
 #: beside the mouth where Paul's runs from the nostril.
@@ -272,9 +285,43 @@ LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.002, 0.0]), 0.014
 #: 5: back 1 mm (forward 1): ours hung thick and forward and jutted in
 #: side view, where Paul's thins and draws back against the teeth.
 LOWER_LIFT, LOWER_HEIGHT = np.array([0.0, 0.0015, -0.001]), 0.012
-#: How far below the corner the lower lip's arc reaches (all of it there,
-#: fading over 8 mm below).
-ARC_DEPTH = 0.014
+#: The lower lip as a wide U (`lower_arc`, version 8): the controls that
+#: lift the mouth's corners, and the power of the share of the way out to
+#: the corner by which the lower lip goes up with them. Each of these drew
+#: the lower lip up in nearly straight lines from the corners to its
+#: middle, so every smile and open smile made a V (Paul, 2026-12-24: "very
+#: rarely does anybody make that expression"); in Paul's Happy, Excited
+#: and Laughing the lip's edge drops steeply just inside the corners and
+#: runs nearly level under the front teeth: a quarter of the way in, it is
+#: 78 to 87 % as deep as at the middle (a V is 50 %, ours were 61 to 69),
+#: and an eighth of the way in about half. The lip stays level out to
+#: `ARC_FROM` of the way to the corner and rises from there (a smoothstep),
+#: which gives both.
+ARC_CONTROLS = ("Mouth_Smile_{Side}", "Lip_Corner_Pull_{Side}", "Mouth_Wide")
+ARC_FROM = 0.45
+#: How far below the corner it reaches (all of it there, fading over 8 mm
+#: below), and how much of the jaw's weight marks the lower lip.
+ARC_DEPTH, ARC_FADE = 0.014, 0.008
+ARC_JAW = 0.3
+#: The controls whose moves hold the corner's skin together (`seal_corners`),
+#: how much and how far round the corner (metres).
+SEALED = ("Mouth_Smile_Left", "Mouth_Smile_Right", "Lip_Corner_Pull_Left", "Lip_Corner_Pull_Right",
+          "Mouth_Wide", "Upper_Lip_Raise", "Upper_Lip_Raise_Left", "Upper_Lip_Raise_Right",
+          "Upper_Lip_Arc", "Lower_Lip_Arc", "Lower_Lip_Lower", "Upper_Lip_Thin", "Lower_Lip_Thin",
+          "Smile_Fold_Left", "Smile_Fold_Right")
+SEAL, SEAL_REACH = 0.9, 0.004
+#: Where the lips' seam ends (the mouth's corner as seen), from the smile's
+#: most moved corner (metres): that is skin 4.6 mm outside it.
+LIP_CORNER = np.array([-0.0046, -0.0014, -0.0005])
+#: The jaw's skin weights fall from 0.89 at the lower lip's middle to 0.7
+#: a quarter of the way in and 0.2 at the corner, so the open mouth's lower
+#: lip dropped in a V as well. `Jaw_Open` gets a shape (beside its bone)
+#: that drops the lower lip as if its weight held at `JAW_LIP` out to
+#: `JAW_ARC[0]` of the way to the corner, falling to none at
+#: `JAW_ARC[1]`, for the profile's jaw turn (`JAW_DEGREES`), and how far
+#: below the corner that reaches (all of it there, fading over 10 mm).
+JAW_LIP, JAW_ARC, JAW_DEGREES = 0.86, (0.58, 0.78), 25.0
+JAW_DEPTH, JAW_FADE = 0.02, 0.01
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
@@ -282,6 +329,28 @@ UPPER_LIFT, UPPER_FADE = np.array([0.0, 0.005, 0.0]), 0.022
 #: The upper lip's middle lifted a little more (its edge dipped there over
 #: the front teeth, where Paul's runs in one smooth curve), and how wide.
 MIDDLE_LIFT, MIDDLE_WIDTH = 0.0012, 0.006
+
+#: The controls Paul asked to place by hand (version 8, 2026-12-24),
+#: which the shapes are fitted to his references with. The lips' red
+#: parts' heights (from the seam: the upper lip up, the lower lip down),
+#: over which their edges move against their borders, which stay.
+UPPER_RED, LOWER_RED = 0.009, 0.011
+#: Thinning: the edge toward the border and back into the mouth; at the
+#: middle only `THIN_MIDDLE` of it, so the upper lip keeps its bow.
+UPPER_THIN = np.array([0.0, 0.002, -0.0015])
+#: The lower lip thins the other way: its foot (the border with the chin's
+#: skin) drawn up toward its edge, which stays on the teeth, the skin under
+#: it following less over `LOWER_THIN_FADE`.
+LOWER_THIN, LOWER_THIN_FADE = np.array([0.0, 0.002, 0.0]), 0.008
+THIN_MIDDLE = 0.5
+#: Filling out: the edge away from the border and forward, rolled out.
+UPPER_FULL, LOWER_FULL = np.array([0.0, -0.0015, 0.0015]), np.array([0.0, 0.0015, 0.0015])
+#: The upper lip's arc: the whole lip up most toward the corners (full
+#: from `UPPER_ARC_AT` of the way out), and the lower lip's: the whole lip
+#: down, level out to `LOWER_ARC_FROM` of the way to the corner, rising
+#: to none at it (metres), fading into the chin below.
+UPPER_ARC, UPPER_ARC_AT = 0.0025, 0.75
+LOWER_ARC, LOWER_ARC_FROM = np.array([0.0, -0.003, -0.0005]), 0.45
 
 #: The lips rolled in for speech (F and V, M, B and P): each lip turned
 #: round a left-right line at its foot (the lower lip's fold over the chin,
@@ -499,10 +568,12 @@ def sculpted(body, human, model):
     below = smooth((eye[1] + 0.0005 - rest[:, 1]) / 0.004)
     front = smooth((rest[:, 2] - eye[2]) / 0.004)
     inside = smooth((LID_FAR - reach) / (LID_FAR - LID_NEAR))
-    corners = smooth(1.2 - np.abs(rest[:, 0] - eye[0]) / 0.016)
+    corners = smooth(1.15 - np.abs(rest[:, 0] - eye[0]) / 0.014)
     left = smooth(rest[:, 0] / 0.006)
     amount = below * front * inside * corners * left
     out["lower_lid"] = turn_about(rest, eye, np.array([1.0, 0.0, 0.0]), -LID_TURN * amount)
+    roll = below * front * corners * left * np.exp(-((reach - LID_PUFF_AT) / LID_PUFF_WIDTH) ** 2)
+    out["lower_lid"] += relaxed(body, (LID_PUFF * roll)[:, None] * body.normals, 3)
     # The cheek: up, forward and a little out round its middle below the
     # outer eye, fading out above the mouth's corner and into the lid.
     corner = rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", rest), axis=1).argmax()]
@@ -583,20 +654,6 @@ def sculpted(body, human, model):
     spread = np.linalg.norm((rest - corner)[:, :2], axis=1)
     near_corner = np.exp(-(spread / SMILE_SPREAD) ** 2) * smooth((rest[:, 2] - (corner[2] - 0.03)) / 0.02) * left
     smile = near_corner[:, None] * SMILE_CORNER
-    # The lower lip as an arc (version 7): the corner's falloff drew it in
-    # straight lines from each corner to a point at its middle, a V that
-    # held every smile and open mouth (Paul, 2026-12-24: "very rarely does
-    # anybody make that expression; the lip should be more arced"). On the
-    # lower lip each corner of the skin takes the corner's move by the
-    # square of its share of the way out to the corner, so the lip's edge
-    # is a parabola, flat at the middle, that meets the other side's
-    # without a point.
-    out_share = np.clip(rest[:, 0] / abs(corner[0]), 0.0, 1.0)
-    arc = body.jaw ** 2 * smooth(((corner[1] + 0.002) - rest[:, 1]) / 0.003)
-    arc *= 1.0 - smooth(((corner[1] - ARC_DEPTH) - rest[:, 1]) / 0.008)
-    arc *= smooth((abs(corner[0]) + 0.003 - rest[:, 0]) / 0.006) * smooth((rest[:, 2] - (corner[2] - 0.006)) / 0.004)
-    arc *= smooth(0.5 + rest[:, 0] / 0.004)
-    smile = smile * (1.0 - arc[:, None]) + (arc * out_share ** 2)[:, None] * SMILE_CORNER
     wing = np.array([FOLD_TOP[0] * corner[0], corner[1] + FOLD_TOP[1]])
     below = np.array([corner[0] + FOLD_BOTTOM[0], corner[1] + FOLD_BOTTOM[1]])
     along = below - wing
@@ -658,7 +715,108 @@ def sculpted(body, human, model):
     # The jaw's skin forward, as far as the jaw holds it.
     out["jaw_forward"] = body.jaw[:, None] * np.array([0.0, 0.0, JAW_FORWARD])
     out["lip_roll_lower"], out["lip_roll_upper"] = lip_rolls(body, model, corner)
+    out.update(lip_controls(body, corner))
     return out
+
+
+def lip_controls(body, corner):
+    """The lips' thickness and arcs (both sides): {move: corner moves}."""
+    rest = body.rest
+    share = np.clip(np.abs(rest[:, 0]) / abs(corner[0]), 0.0, 1.0)
+    # Fading out at the corners, which these leave where they are, and
+    # behind the lips' front.
+    toward = smooth((abs(corner[0]) - np.abs(rest[:, 0])) / 0.008)
+    front = smooth((rest[:, 2] - (corner[2] - 0.012)) / 0.006)
+    upper = (1.0 - body.jaw) ** 2 * front
+    lower = smooth((body.jaw - 0.05) / 0.3) * front
+    rise = (rest[:, 1] - (corner[1] - 0.003)) / UPPER_RED
+    upper_edge = smooth(rise / 0.15 + 0.5) * np.clip(1.0 - rise, 0.0, 1.0) * upper * toward
+    drop = ((corner[1] + 0.001) - rest[:, 1]) / LOWER_RED
+    lower_edge = smooth(drop / 0.15 + 0.5) * np.clip(1.0 - drop, 0.0, 1.0) * lower * toward
+    middle = THIN_MIDDLE + (1.0 - THIN_MIDDLE) * smooth(np.abs(rest[:, 0]) / 0.012)
+    # The lower lip's foot: none at its edge, all of it at its foot, less
+    # below it into the chin.
+    foot = np.clip(drop, 0.0, 1.0) * (1.0 - smooth((drop - 1.0) * LOWER_RED / LOWER_THIN_FADE))
+    lower_foot = smooth(drop / 0.15 + 0.5) * foot * lower * toward
+    out = {
+        "upper_thin": (upper_edge * middle)[:, None] * UPPER_THIN,
+        "lower_thin": lower_foot[:, None] * LOWER_THIN,
+        "upper_full": upper_edge[:, None] * UPPER_FULL,
+        "lower_full": lower_edge[:, None] * LOWER_FULL,
+    }
+    # The arcs move each lip whole, the skin beyond it less.
+    above = (rest[:, 1] - (corner[1] + 0.004)) / (UPPER_FADE - 0.004)
+    upper_lip = smooth((rest[:, 1] - (corner[1] - 0.003)) / 0.002) * (1.0 - smooth(above)) * upper
+    arc = smooth(share / UPPER_ARC_AT) * smooth((abs(corner[0]) + 0.004 - np.abs(rest[:, 0])) / 0.008)
+    out["upper_arc"] = (UPPER_ARC * arc * upper_lip)[:, None] * np.array([0.0, 1.0, 0.0])
+    below = ((corner[1] - LOWER_RED) - rest[:, 1]) / 0.012
+    lower_lip = smooth(((corner[1] + 0.002) - rest[:, 1]) / 0.003) * (1.0 - smooth(below)) * lower
+    level = 1.0 - smooth((share - LOWER_ARC_FROM) / (1.0 - LOWER_ARC_FROM))
+    out["lower_arc"] = (level * lower_lip)[:, None] * LOWER_ARC
+    return {name: relaxed(body, moves, 3) for name, moves in out.items()}
+
+
+def lower_arc(body, shapes, corner):
+    """The lower lip's rise in `ARC_CONTROLS` made a wide U: on the lower
+    lip and the skin below it, each corner of the skin goes up as the
+    mouth's corner on its side does, times its share of the way out to
+    that corner past `ARC_FROM`, smoothed. Left and right moves are kept."""
+    rest = body.rest
+    left_corner = int(np.linalg.norm(rest - corner, axis=1).argmin())
+    right_corner = int(np.linalg.norm(rest - corner * [-1.0, 1.0, 1.0], axis=1).argmin())
+    share = smooth((np.abs(rest[:, 0]) / abs(corner[0]) - ARC_FROM) / (1.0 - ARC_FROM))
+    lip = smooth((body.jaw - 0.05) / ARC_JAW)
+    lip *= smooth(((corner[1] + 0.002) - rest[:, 1]) / 0.003)
+    lip *= 1.0 - smooth(((corner[1] - ARC_DEPTH) - rest[:, 1]) / ARC_FADE)
+    lip *= smooth((abs(corner[0]) + 0.003 - np.abs(rest[:, 0])) / 0.006)
+    lip *= smooth((rest[:, 2] - (corner[2] - 0.006)) / 0.004)
+    on_left = rest[:, 0] > 0.0
+    names = [c.format(Side=cap) for c in ARC_CONTROLS for cap in (("Left", "Right") if "{Side}" in c else (None,))]
+    for name in names:
+        if name not in shapes:
+            continue
+        moves = shapes[name]
+        rise = np.where(on_left, moves[left_corner, 1], moves[right_corner, 1]) * share
+        moves[:, 1] = moves[:, 1] * (1.0 - lip) + rise * lip
+
+
+def seal_corners(body, shapes, corner):
+    """The skin round each corner of the mouth moved as the corner itself
+    is, by `SEAL` (all of it at the corner, fading over `SEAL_REACH`), in
+    the controls that stretch the mouth: the lips' seam there opened a
+    small dark tear into the mouth in every smile (Character Studio,
+    2026-12-24)."""
+    rest = body.rest
+    seam = corner + LIP_CORNER
+    corners = [int(np.linalg.norm(rest - seam * [sx, 1.0, 1.0], axis=1).argmin()) for sx in (1.0, -1.0)]
+    for name in SEALED:
+        if name not in shapes:
+            continue
+        moves = shapes[name]
+        for at in corners:
+            near = np.exp(-(np.linalg.norm(rest - rest[at], axis=1) / SEAL_REACH) ** 2) * SEAL
+            moves[:] = moves * (1.0 - near[:, None]) + near[:, None] * moves[at]
+
+
+def jaw_arc(body, corner):
+    """`Jaw_Open`'s shape: the lower lip dropped with the jaw as a wide U
+    (`JAW_LIP`), on top of the jaw bone's turn."""
+    rest = body.rest
+    share = np.clip(np.abs(rest[:, 0]) / abs(corner[0]), 0.0, 1.0)
+    wanted = JAW_LIP * (1.0 - smooth((share - JAW_ARC[0]) / (JAW_ARC[1] - JAW_ARC[0])))
+    region = smooth((body.jaw - 0.05) / 0.1)
+    region *= smooth(((corner[1] + 0.002) - rest[:, 1]) / 0.003)
+    region *= 1.0 - smooth(((corner[1] - JAW_DEPTH) - rest[:, 1]) / JAW_FADE)
+    region *= smooth((rest[:, 2] - (corner[2] - 0.014)) / 0.006)
+    more = np.maximum(wanted - body.jaw, 0.0) * region
+    pivot = body.joint("Jaw")
+    angle = np.radians(JAW_DEGREES)
+    turn = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(angle), -np.sin(angle)], [0.0, np.sin(angle), np.cos(angle)]])
+    turned = (rest - pivot) @ turn.T + pivot
+    chin = int(np.argmax(rest[:, 2] - 10.0 * np.abs(rest[:, 0]) - 10.0 * np.maximum(rest[:, 1] - (corner[1] - 0.02), 0.0)))
+    if turned[chin, 1] > rest[chin, 1]:
+        turned = (rest - pivot) @ turn + pivot
+    return relaxed(body, more[:, None] * (turned - rest), 1)
 
 
 def lip_rolls(body, model, corner):
@@ -819,6 +977,9 @@ def make(body, human, model):
             shapes[control] = shapes.get(control, 0.0) + made
             own[control] = made
     corner = body.rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", body.rest), axis=1).argmax()]
+    lower_arc(body, shapes, corner)
+    seal_corners(body, shapes, corner)
+    shapes["Jaw_Open"] = jaw_arc(body, corner)
     fold = smile_fold(body, shapes, corner)
     shapes["Smile_Fold_Left"], shapes["Smile_Fold_Right"] = fold, body.mirror(fold)
     for name, moves in shapes.items():
