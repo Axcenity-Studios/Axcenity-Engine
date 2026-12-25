@@ -138,6 +138,35 @@ impl Finish {
                 out: 0.012,
                 bevel: 0.006,
             },
+            // Cut stone stands 1.5 cm out of its fine joints, ledgestone's
+            // split stones 2 cm out of their dark gaps, blocks 4 mm out of
+            // their tooled joints; painted and limewashed brick as brick
+            // (limewash over the red brick's own bricks).
+            Finish::Ashlar => Relief::Units {
+                set: Units::Ashlar,
+                out: 0.045,
+                bevel: 0.012,
+            },
+            Finish::Ledgestone => Relief::Units {
+                set: Units::Ledgestone,
+                out: 0.03,
+                bevel: 0.006,
+            },
+            Finish::ConcreteBlock => Relief::Units {
+                set: Units::ConcreteBlock,
+                out: 0.006,
+                bevel: 0.003,
+            },
+            Finish::PaintedBrick => Relief::Units {
+                set: Units::PaintedBrick,
+                out: 0.015,
+                bevel: 0.01,
+            },
+            Finish::LimewashedBrick => Relief::Units {
+                set: Units::Brick,
+                out: 0.025,
+                bevel: 0.01,
+            },
             _ => return None,
         })
     }

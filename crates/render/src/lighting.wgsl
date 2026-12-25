@@ -261,7 +261,10 @@ struct Light {
     // in `point_shadow_map` (its six layers start at six times it), or -1
     // if it casts no shadows, y: the width of one shadow texel per unit
     // from the light, z: 0 if it casts no shadows at all, otherwise 1 plus
-    // how far from it ray traced shadows start.
+    // how far from it ray traced shadows start, w: which surfaces show its
+    // highlight (`Highlights` in draw_list.rs): 0 every one, 1 not
+    // mirror-like ones (`lamp_off_mirrors`), 2 only those
+    // (`lamp_mirrors_only`).
     shadow: vec4<f32>,
     // A rect light's right, as long as half its width, and w: half its
     // height.
@@ -1444,6 +1447,91 @@ var<private> coarse_facing: vec3<f32> = vec3<f32>(0.0);
 var<private> coarse_toward: vec3<f32> = vec3<f32>(0.0);
 var<private> coarse_share: f32 = 0.0;
 
+// How open to the sky the surface `surroundings` is lighting stands, by
+// the weather field (`sky_open`'s y), for the baked probes around it
+// (`probe_agrees`); below 0 where that isn't known (no field, or a traced
+// hit's light).
+var<private> probe_point_open: f32 = -1.0;
+
+// How open to the sky the weather field says `p` is, by the one cell it's
+// in (the near field's, else the far field's): below 0 where neither
+// knows. One read, not `weather_exposure_at`'s blend: it's asked for each
+// of a volume's eight probes round a pixel, and a second blend in the
+// scene shader ran lavapipe's compiler out of memory. A probe in a wall's
+// cell (walls are thinner than a cell) may stand on either side of it, so
+// it's judged by the most open cell beside it: a street's probe in a
+// house's outside wall is the street's, one in a wall between two rooms
+// theirs. One over the wall's top is in the open. A rise in the ground
+// (a bank, a hillside) is a wall's cell to the field too: the yard
+// beside Overgrown Street's HouseFarWest is, and the street's brightest
+// probe there stood a little over it. Until 2026-12-25 a probe in a wall's cell was trusted whatever
+// it saw, and the brightest of the street's probes round the back wall of
+// Overgrown Street's HouseFarWest stood in one (the PC's probe readout,
+// `which_probes_light_a_point`).
+fn field_cell_open(p: vec3<f32>) -> f32 {
+    let size = i32(frame.weather_bounds.w);
+    let grid = floor((p.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if all(grid >= vec2<f32>(0.0)) && all(grid < vec2<f32>(f32(size))) {
+        return field_open_or_beside(0u, vec2<i32>(grid), size, p.y);
+    }
+    let far = frame.weather_far;
+    if far.z <= 0.0 || far.w <= 0.0 {
+        return -1.0;
+    }
+    let far_size = i32(far.w);
+    let far_grid = floor((p.xz - far.xy) / far.z);
+    if any(far_grid < vec2<f32>(0.0)) || any(far_grid >= vec2<f32>(f32(far_size))) {
+        return -1.0;
+    }
+    return field_open_or_beside(weather_far_first(), vec2<i32>(far_grid), far_size, p.y);
+}
+
+// `field_cell_open` in one field (its cells from `first`, `size` across):
+// cell `at`'s openness `y` high, or for a wall's cell the most open of the
+// four beside it that aren't walls (below 0 if all are).
+fn field_open_or_beside(first: u32, at: vec2<i32>, size: i32, y: f32) -> f32 {
+    let cell = weather_field[first + u32(clamp(at.y, 0, size - 1) * size + clamp(at.x, 0, size - 1))];
+    if !weather_cell_solid(cell) {
+        return weather_cell_open(cell, y);
+    }
+    // Over the wall's top (or a bank's: the field takes a slope standing
+    // over the ground round it for a wall), the sky.
+    let over = smoothstep(cell.x - 0.6, cell.x - 0.1, y);
+    var most = select(-1.0, over, over > 0.0);
+    for (var side = 0; side < 4; side++) {
+        let way = select(vec2<i32>(select(-1, 1, side == 1), 0), vec2<i32>(0, select(-1, 1, side == 3)), side >= 2);
+        let beside = clamp(at + way, vec2<i32>(0), vec2<i32>(size - 1));
+        let next = weather_field[first + u32(beside.y * size + beside.x)];
+        if !weather_cell_solid(next) {
+            most = max(most, weather_cell_open(next, y));
+        }
+    }
+    return most;
+}
+
+// How far a baked probe at `probe` (world space) can be trusted to light
+// the surface `surroundings` is lighting, 0 to 1, by the weather field: a
+// probe out in the open can't see a room under a roof beside it, nor one
+// in a room the street outside. A baked probe knows nothing of what it
+// sees (ray traced GI's do, `probe_visibility`), and a street's volume is
+// baked with probes every few units through its houses: Overgrown Street's
+// rooms were lit as the street outside them, five times as bright as
+// without the volume, and as ray traced GI lit them (PC walk into a house,
+// 2026-12-25). What it can't be trusted for is doubted, and goes to the
+// sky the field lets in, as a hidden probe's does.
+const PROBES_FIELD_AGREE: vec2<f32> = vec2<f32>(0.25, 0.75);
+fn probe_agrees(probe: vec3<f32>) -> f32 {
+    if probe_point_open < 0.0 {
+        return 1.0;
+    }
+    let open = field_cell_open(probe);
+    if open < 0.0 {
+        return 1.0;
+    }
+    return 1.0 - smoothstep(PROBES_FIELD_AGREE.x, PROBES_FIELD_AGREE.y,
+        abs(open - probe_point_open));
+}
+
 // `surrounding_parts`, weighing each probe by its visibility only if
 // `seen` (and ray traced GI keeps it).
 fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen: bool) -> ProbeLight {
@@ -1513,6 +1601,13 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
                 let weighed = probe_visibility(at_probe, local, local_n, spacing, to_world, vis);
                 share *= weighed.x;
                 sees = weighed.y;
+            } else if share > 0.0 && probe_point_open >= 0.0 {
+                // A baked probe (or one GI hasn't traced): by the field.
+                let at_probe = ((vec3<f32>(at) + 0.5) / counts - 0.5) * 2.0 * half_size;
+                let offset = vec3<f32>(volume.to_box[0].w, volume.to_box[1].w, volume.to_box[2].w);
+                let agrees = probe_agrees(to_world * (at_probe - offset));
+                share *= agrees;
+                sees = agrees;
             }
             seen_share += usable * sees;
             valid += share;
@@ -1605,10 +1700,13 @@ fn dominant(n: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec3<f32> {
 fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     environment: f32) -> Surroundings {
     let toward = dominant(n, r, roughness);
-    let parts = surrounding_parts(position, n, toward);
     // The sky's share, less what a roof over it hides, and what the probes
-    // doubted where nothing is over it (`sky_open`).
+    // doubted where nothing is over it (`sky_open`); read first, for the
+    // baked probes to be weighed by (`probe_agrees`).
     let roofs = sky_open(position, n);
+    probe_point_open = select(-1.0, roofs.y, weather_field_on());
+    let parts = surrounding_parts(position, n, toward);
+    probe_point_open = -1.0;
     surface_sky_open = select(1.0, roofs.y, weather_field_on());
     surface_roofs = roofs;
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
@@ -2081,10 +2179,14 @@ fn see_through_specular(
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, false);
         slot += lamp_slots(lamps, i);
+        let light = tile_light(lamps, i);
+        if lamp_mirrors_only(light) {
+            reflected += catchlight(light, world_position, n, v, roughness, f0);
+            continue;
+        }
         if lamp.visible <= 0.0 {
             continue;
         }
-        let light = tile_light(lamps, i);
         if lamp_is_sized(light) {
             // Glass shows a window's or a softbox's reflection where it is.
             let lobes = lamp_lobes(light, lamp_reach(light, world_position), world_position, n, v,
@@ -4841,6 +4943,53 @@ fn tile_lamps(pixel: vec2<f32>) -> TileLamps {
 // strong it is there, 0 beyond its range, outside its cone or behind a rect
 // light. Surfaces and volumetric fog share it, so they always agree.
 fn lamp_reach(light: Light, world_position: vec3<f32>) -> vec4<f32> {
+    let reach = lamp_reach_open(light, world_position);
+    // A catchlight lights nothing; only `catchlight` shows it.
+    return vec4<f32>(reach.xyz, select(reach.w, 0.0, lamp_mirrors_only(light)));
+}
+
+// The roughness below which a surface is mirror-like (an eye's is 0.08),
+// for `Highlights`: its highlight fades between the two.
+const MIRROR_ROUGHNESS: vec2<f32> = vec2<f32>(0.12, 0.25);
+
+// How much of a lamp's highlight a surface of `roughness` shows where the
+// lamp keeps off mirror-like surfaces: none on a mirror, all on skin.
+fn mirror_kept(roughness: f32) -> f32 {
+    return smoothstep(MIRROR_ROUGHNESS.x, MIRROR_ROUGHNESS.y, roughness);
+}
+
+// Whether `light` keeps its highlight off mirror-like surfaces (a
+// portrait's softbox, kept out of the eyes).
+fn lamp_off_mirrors(light: Light) -> bool {
+    return light.shadow.w > 0.5 && light.shadow.w < 1.5;
+}
+
+// Whether `light` is a catchlight: only a highlight on mirror-like
+// surfaces, and no light.
+fn lamp_mirrors_only(light: Light) -> bool {
+    return light.shadow.w > 1.5;
+}
+
+// What a mirror-like surface reflects of a catchlight (`light`, see
+// `lamp_mirrors_only`), lit as a sized lamp's highlight and gone on
+// rougher surfaces.
+fn catchlight(light: Light, world_position: vec3<f32>, n: vec3<f32>, v: vec3<f32>,
+    roughness: f32, f0: vec3<f32>) -> vec3<f32> {
+    let kept = 1.0 - mirror_kept(roughness);
+    if kept <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let reach = lamp_reach_open(light, world_position);
+    if reach.w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let lobes = lamp_lobes(light, reach, world_position, n, v, roughness);
+    return shade_specular(n, v, lobes.specular_l, roughness, f0) * light.radiance_cone.rgb
+        * (lobes.specular * kept);
+}
+
+// `lamp_reach` for every lamp, catchlights too.
+fn lamp_reach_open(light: Light, world_position: vec3<f32>) -> vec4<f32> {
     let to_center = light.position_range.xyz - world_position;
     let center_squared = dot(to_center, to_center);
     let range = light.position_range.w;
@@ -4901,7 +5050,8 @@ struct LampLobes {
 // Whether `light` has a size: a rect light, or a point or spot light with
 // a radius.
 fn lamp_is_sized(light: Light) -> bool {
-    return light.radiance_cone.w < -2.5 || light.rect.w > 0.0;
+    // A lamp that keeps its highlight off mirrors needs its specular apart.
+    return light.radiance_cone.w < -2.5 || light.rect.w > 0.0 || lamp_off_mirrors(light);
 }
 
 // The integral of the cosine over the arc from `a` to `b` (both
@@ -5033,13 +5183,19 @@ fn bulb_lobes(light: Light, world_position: vec3<f32>, n: vec3<f32>, v: vec3<f32
 // `lamp_reach` there.
 fn lamp_lobes(light: Light, reach: vec4<f32>, world_position: vec3<f32>, n: vec3<f32>,
     v: vec3<f32>, roughness: f32) -> LampLobes {
+    var lobes: LampLobes;
     if light.radiance_cone.w < -2.5 {
         let range = light.position_range.w;
         let to_center = light.position_range.xyz - world_position;
         let edge = clamp(1.0 - pow(length(to_center) / range, 4.0), 0.0, 1.0);
-        return rect_lobes(light, world_position, n, v, roughness, edge * edge);
+        lobes = rect_lobes(light, world_position, n, v, roughness, edge * edge);
+    } else {
+        lobes = bulb_lobes(light, world_position, n, v, roughness, reach.w);
     }
-    return bulb_lobes(light, world_position, n, v, roughness, reach.w);
+    if lamp_off_mirrors(light) {
+        lobes.specular *= mirror_kept(roughness);
+    }
+    return lobes;
 }
 
 // What a surface gives back of a sized lamp's `lobes` (times the lamp's
@@ -5315,10 +5471,15 @@ fn shade_surface(
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
         slot += lamp_slots(lamps, i);
+        let light = tile_light(lamps, i);
+        if lamp_mirrors_only(light) {
+            // An eye's catchlight (`Highlights::MirrorsOnly`).
+            lit += catchlight(light, world_position, n, v, roughness, f0);
+            continue;
+        }
         if lamp.visible <= 0.0 {
             continue;
         }
-        let light = tile_light(lamps, i);
         if lamp_is_sized(light) {
             // Lit over its rectangle or bulb, not from one point.
             let lobes = lamp_lobes(light, lamp_reach(light, world_position), world_position, n, v,

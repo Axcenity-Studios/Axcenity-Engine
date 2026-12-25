@@ -446,6 +446,12 @@ pub(super) fn built_in(file: &str) -> Option<Photographed> {
         .find(|(_, path, _)| *path == file)
 }
 
+/// The material file a road laid in `surface` names, when it's one of
+/// the photographed ones (asphalt, cobblestones).
+pub(super) fn surface_material(surface: Surface) -> Option<&'static str> {
+    photographed(surface).map(|(_, path, _)| path)
+}
+
 /// The photographed surface `surface`, if it is one.
 fn photographed(surface: Surface) -> Option<Photographed> {
     match surface {

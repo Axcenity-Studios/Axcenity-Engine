@@ -33,6 +33,7 @@ use glam::{DVec2, DVec3, Vec2, Vec3};
 
 use crate::bikeways;
 use crate::junctions::{self, Cuts, Meeting, Paved, StopLine, corner_gutter, right};
+use crate::lane_lines;
 use crate::paths::{
     CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, Railing, SURFACE_RISE, Surface, road_line,
     road_line_held,
@@ -45,8 +46,8 @@ use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans, paint_wear,
-    stop_drips, wear_along, wheel_paths,
+    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans, stop_drips,
+    wear_along, wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
@@ -58,8 +59,6 @@ pub(crate) const SPACING: f32 = 1.0;
 /// above the surface.
 pub(crate) const LINE_WIDTH: f64 = 0.35;
 pub(crate) const LINE_RISE: f64 = 0.02;
-/// Units between the middles of a double line's two lines.
-const DOUBLE_GAP: f64 = 0.7;
 /// A dashed line's dash and the gap after it (3 m and 9 m).
 const DASH: f64 = 8.6;
 const DASH_GAP: f64 = 25.7;
@@ -110,7 +109,7 @@ const BOARDS: Color3 = Color3::new(0.62, 0.52, 0.4);
 const UNDER_BOARDS: Color3 = Color3::new(0.16, 0.13, 0.1);
 const CURB: Color3 = Color3::new(0.66, 0.65, 0.62);
 const SIDEWALK: Color3 = Color3::new(0.68, 0.68, 0.67);
-const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
+pub const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// One piece a road is made of, before it's a MeshPart.
 pub(crate) struct Piece {
@@ -218,63 +217,19 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
     out
 }
 
-/// The painted lines on `path`'s surface: each line's middle (units right
-/// of the road's line), whether it's dashed, its colour and whether it's
-/// an edge line.
+/// The painted lines on `path`'s surface as its kind paints them (not
+/// its `LineMarkings`): each line's middle (units right of the road's
+/// line), whether it's dashed, its colour and whether it's an edge line.
+/// A double line is two ([`lane_lines`] has each line as one).
 pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool)> {
-    if matches!(path.surface, Surface::None | Surface::Track) {
-        return Vec::new();
-    }
-    let half = f64::from(path.width) / 2.0;
-    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
-    if usable <= LINE_WIDTH {
-        return Vec::new();
-    }
-    let bike = bike_layout(path);
-    let mut lines = Vec::new();
-    let center = path.center_color;
-    // With a median barrier the centre line is painted each side of it,
-    // where the lanes start.
-    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
-    let mut middle = |at: f64, dashed: bool| {
-        if inner > 0.0 {
-            lines.push((at - inner, dashed, center, false));
-            lines.push((at + inner, dashed, center, false));
-        } else {
-            lines.push((at, dashed, center, false));
-        }
-    };
-    match path.center_line {
-        Line::None => {}
-        Line::Dashed => middle(0.0, true),
-        Line::Solid => middle(0.0, false),
-        Line::DoubleSolid if inner > 0.0 => middle(0.0, false),
-        Line::DoubleSolid => {
-            middle(-DOUBLE_GAP / 2.0, false);
-            middle(DOUBLE_GAP / 2.0, false);
-        }
-    }
-    // Between lanes going the same way, each side of the middle.
-    let lanes = path.lanes_each_way.max(1);
-    let edge = if path.edge_lines {
-        usable - EDGE_LINE_IN
-    } else {
-        usable
-    };
-    // With bike lanes, the travel lanes share what's left inside them
-    // (`bikeways` paints the bike lanes' own lines).
-    let travel = bike.map_or(edge, |b| b.travel);
-    for k in 1..lanes {
-        let at = inner + (travel - inner) * f64::from(k) / f64::from(lanes);
-        lines.push((at, true, WHITE_PAINT, false));
-        lines.push((-at, true, WHITE_PAINT, false));
-    }
-
-    if path.edge_lines && edge > LINE_WIDTH {
-        lines.push((edge, false, WHITE_PAINT, true));
-        lines.push((-edge, false, WHITE_PAINT, true));
-    }
-    lines
+    lane_lines::lines(path)
+        .into_iter()
+        .flat_map(|line| {
+            line.strokes(line.look.style)
+                .into_iter()
+                .map(move |(at, dashed)| (at, dashed, line.look.color, line.edge))
+        })
+        .collect()
 }
 
 /// Units from the line to the middle of each lane going one way, from
@@ -879,58 +834,90 @@ fn pieces(
     if path.surface == Surface::Track {
         rail::lay(path, &open, length, closed, &cuts.surface, &mut pieces)?;
     }
-    // Paint: one piece per colour, each line (or dash) its own sweep.
+    // Paint: one piece per colour (and wear), each line (or dash) its own
+    // sweep, each line painted stretch by stretch as its kind and its
+    // `LineMarkings` say (`lane_lines`).
     let top = f64::from(SURFACE_RISE);
-    for (middle, dashed, color, edge) in painted_lines(path) {
-        let outline = rectangle(
-            middle - LINE_WIDTH / 2.0,
-            middle + LINE_WIDTH / 2.0,
-            top - 0.05,
-            top + LINE_RISE,
-        );
-        let side = usize::from(middle < 0.0);
+    let along = lane_lines::Along::new(&open);
+    let mut other_paint: Vec<(Color3, f32)> = Vec::new();
+    for road_line in lane_lines::lines(path) {
+        let side = usize::from(road_line.middle < 0.0);
         let mut out: Vec<&[(f64, f64)]> = vec![&cuts.paint];
-        if edge {
+        if road_line.edge {
             out.push(&cuts.edge[side]);
         }
-        let mut stretches = Vec::new();
-        if dashed {
-            let keep = kept(length, &out);
-            let mut at = 0.0;
-            while at < length {
-                let dash = (at, (at + DASH).min(length));
-                for &(a, b) in &keep {
-                    let (from, to) = (dash.0.max(a), dash.1.min(b));
-                    if to - from > 0.05 {
-                        stretches.push(cut(&open, from, to));
+        let keep = kept(length, &out);
+        let painted = lane_lines::stretches(&road_line, &path.line_marks, &path.points);
+        // Each stretch's lines, placed so one carrying on from the stretch
+        // before keeps its place.
+        let placed = lane_lines::placed_strokes(&road_line, &painted);
+        // A line painted one way all along a ring is one closed sweep.
+        let whole = painted.len() == 1;
+        let beat = DASH + DASH_GAP;
+        for ((from, to, look), strokes) in painted.into_iter().zip(placed) {
+            let (from, to) = (along.at(from), along.at(to));
+            let name = lane_lines::paint_name(path, look, &mut other_paint);
+            let color = lane_lines::worn_color(look.color, look.wear);
+            for (middle, dashed) in strokes {
+                let outline = rectangle(
+                    middle - LINE_WIDTH / 2.0,
+                    middle + LINE_WIDTH / 2.0,
+                    top - 0.05,
+                    top + LINE_RISE,
+                );
+                let mut bits = Vec::new();
+                if dashed {
+                    // Whole dashes on the road's own beat: each one that
+                    // starts in the stretch, so none is cut to a stub where
+                    // the line changes (only where a junction cuts it).
+                    let mut at = (from / beat).ceil() * beat;
+                    while at < to {
+                        let dash = (at, (at + DASH).min(length));
+                        for &(a, b) in &keep {
+                            let (a, b) = (dash.0.max(a), dash.1.min(b));
+                            if b - a > 0.05 {
+                                bits.push((a, b));
+                            }
+                        }
+                        at += beat;
+                    }
+                } else {
+                    for &(a, b) in &keep {
+                        let (a, b) = (from.max(a), to.min(b));
+                        // A solid line left only a stub between two
+                        // junctions' stop lines isn't painted (unless it's
+                        // a short stretch of its own).
+                        let shortest = if whole {
+                            SHORTEST_LINE
+                        } else {
+                            SHORTEST_LINE.min(to - from)
+                        };
+                        if b - a > 0.05 && (closed || b - a >= shortest) {
+                            bits.push((a, b));
+                        }
                     }
                 }
-                at += DASH + DASH_GAP;
+                let ring = closed && whole && !dashed;
+                for (a, b) in bits {
+                    let run = if ring {
+                        line.to_vec()
+                    } else {
+                        cut(&open, a, b)
+                    };
+                    if run.len() < 2 || run.windows(2).all(|p| p[0].distance(p[1]) < 1e-3) {
+                        continue;
+                    }
+                    let how = Sweep {
+                        closed: ring,
+                        ..how(false)
+                    };
+                    let part = profile::sweep(&outline, &run, &how)?;
+                    put(&mut pieces, name, part, || paint_piece(name, color));
+                    if ring {
+                        break;
+                    }
+                }
             }
-        } else {
-            stretches = runs(&out);
-        }
-        let name = if color == WHITE_PAINT {
-            "WhiteLines"
-        } else {
-            "CenterLine"
-        };
-        for run in stretches {
-            if run.len() < 2 || run.windows(2).all(|p| p[0].distance(p[1]) < 1e-3) {
-                continue;
-            }
-            // A solid line left only a stub between two junctions' stop
-            // lines isn't painted.
-            let long: f64 = run.windows(2).map(|p| flat(p[0], p[1])).sum();
-            if !dashed && !closed && long < SHORTEST_LINE {
-                continue;
-            }
-            let how = Sweep {
-                closed: closed && !dashed,
-                ..how(false)
-            };
-            let part = profile::sweep(&outline, &run, &how)?;
-            put(&mut pieces, name, part, || paint_piece(name, color));
         }
     }
     // Bike lanes: the green, and over it their lines, the buffer's
@@ -1724,9 +1711,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         return nothing;
     };
     let name = instance.name().to_owned();
-    let Some(path) = PathSettings::of(instance) else {
+    let Some(mut path) = PathSettings::of(instance) else {
         return nothing;
     };
+    if !path.line_marks.is_empty() {
+        path.points = lane_lines::point_fractions(world, id);
+    }
     let mut props = road_props::PropSettings::of(instance).filter(|props| props.any());
     let structure = StructureSettings::of(instance).unwrap_or_default();
     let closed = crate::paths::spline_of(world, id)
@@ -1949,6 +1939,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         ));
     }
     crate::road_poles::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
+    crate::road_lights::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
     results.extend(
         trees
             .iter()
@@ -2340,7 +2331,7 @@ impl<'a> Crown<'a> {
     /// surface bends ([`Self::creases`]), so it bends there too and stays
     /// on it.
     fn lay(&self, name: &str, body: &mut Body) {
-        if Self::PAINT.contains(&name) {
+        if Self::PAINT.contains(&name) || lane_lines::OTHER_PAINT.contains(&name) {
             for x in self.creases() {
                 self.cut_across(body, x);
             }
@@ -3036,12 +3027,23 @@ pub(crate) fn chunks(piece: Piece, line: &[DVec3]) -> Vec<Piece> {
 /// wears a dirt trail. The seed is the line's first point and length, so
 /// the same road always wears the same way.
 pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear> {
-    if path.wear <= 0.0 || line.len() < 2 {
+    if line.len() < 2 {
         return Vec::new();
     }
     let seed = wear_seed(line);
-    let curbs = if path.curbs { GUTTER } else { 0.0 };
+    // How worn the road's own paint is: its Wear, on asphalt.
+    let mut road_paint = 0.0;
     let mut placed = Vec::new();
+    if path.wear <= 0.0 {
+        placed.extend(lane_lines::paint_wear_decals(
+            path,
+            line,
+            0.0,
+            seed.rotate_left(59),
+        ));
+        return placed;
+    }
+    let curbs = if path.curbs { GUTTER } else { 0.0 };
     match path.surface {
         Surface::Asphalt => {
             // Tyres leave their share of its wear.
@@ -3097,17 +3099,9 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
                 (path.wear, tires),
                 seed.rotate_left(53),
             ));
-            // Its paint fades and chips with it.
-            let every_line: Vec<f32> = painted_lines(path)
-                .into_iter()
-                .map(|(middle, ..)| middle as f32)
-                .collect();
-            placed.extend(paint_wear(
-                line,
-                &every_line,
-                path.wear,
-                seed.rotate_left(59),
-            ));
+            // Its paint fades and chips with it (and with each line's own
+            // Wear, below).
+            road_paint = path.wear;
         }
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
@@ -3126,6 +3120,12 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
             seed.rotate_left(17),
         ));
     }
+    placed.extend(lane_lines::paint_wear_decals(
+        path,
+        line,
+        road_paint,
+        seed.rotate_left(59),
+    ));
     placed
 }
 

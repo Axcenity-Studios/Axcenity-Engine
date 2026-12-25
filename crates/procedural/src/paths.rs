@@ -178,6 +178,14 @@ pub struct PathSettings {
     /// read from the path by [`of`](Self::of): who applies the road sets
     /// it.
     pub beside: PavedBeside,
+    /// Its `LineMarkings`: changes to its painted lines, line by line and
+    /// stretch by stretch ([`lane_lines`](crate::lane_lines)).
+    pub line_marks: Vec<crate::lane_lines::LineMark>,
+    /// Where each of its Spline's points lies along it, as a share of its
+    /// length, for placing `line_marks`. Not read by [`of`](Self::of):
+    /// the road sets it ([`lane_lines::point_fractions`](crate::lane_lines::point_fractions));
+    /// empty reads as one stretch.
+    pub points: Vec<f64>,
 }
 
 /// What other roads pave beside a road where they meet it, seen from
@@ -635,6 +643,8 @@ impl PathSettings {
             ),
             soil_layer: None,
             beside: PavedBeside::default(),
+            line_marks: crate::lane_lines::parse(&text("LineMarkings")),
+            points: Vec::new(),
         })
     }
 }

@@ -187,7 +187,7 @@ pub fn junctions(world: &World) -> Vec<Junction> {
                 priority: crossing.priority,
                 outline: crossing.outline,
                 intersection: crossing.intersection.map(|i| i.id),
-                problems: crossing.problems,
+                problems: crossing.problems.iter().map(ToString::to_string).collect(),
                 corners: crossing
                     .corners
                     .iter()

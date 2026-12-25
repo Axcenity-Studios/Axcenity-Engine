@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "The Roads panel shows the next road in 3D"
+details = "At the top of the Roads panel's options is a 3D view of a short, gently bending stretch of the road about to be drawn, made with the options the panel shows: its surface, lanes and paint, curbs, sidewalks, streetlights, barriers and the rest. It's made by the same generator as roads in the scene, so it's what will be drawn, and it's made again a moment after an option changes, keeping its angle. Drag over it to turn it round, double-click to see all of it."
+features = ["terrain.studio"]
+prs = []
