@@ -520,3 +520,57 @@ fn the_sketch_draws_no_lines_round_specks() {
     );
     assert!(studs > 150, "the studs are inked: darkest {studs}");
 }
+
+/// A twig in front of leaves is part of the foliage and draws no outline,
+/// but a solid block in front of them keeps its own.
+#[test]
+fn the_sketch_leaves_twigs_over_leaves_unlined_but_not_walls() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    let mut leaves = big_block_at(Vec3::new(0.0, 0.0, -14.0));
+    leaves.material.alpha_cutoff = 0.5;
+    let scaled = |scale: Vec3, at: Vec3| DrawItem {
+        transform: Mat4::from_scale_rotation_translation(scale, glam::Quat::IDENTITY, at),
+        ..big_block_at(at)
+    };
+    // A twig three pixels wide across the leaves, and a block over their
+    // right side.
+    let twig = scaled(Vec3::new(0.3, 5.0, 0.3), Vec3::new(-0.5, 0.0, -10.0));
+    let wall = scaled(Vec3::splat(2.0), Vec3::new(1.8, 0.0, -10.0));
+    let mut list = list_of(vec![leaves, twig, wall]);
+    list.ambient.intensity = 0.5;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        std::fs::write(
+            std::path::Path::new(&folder).join("sketch-twig.rgba"),
+            &pixels,
+        )
+        .unwrap();
+    }
+    let brightness = |x: u32, y: u32| {
+        let p = &pixels[((y * size + x) * 4) as usize..][..3];
+        (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
+    };
+    let darkest = |xs: std::ops::Range<u32>, ys: std::ops::Range<u32>| {
+        ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
+            .map(|(x, y)| brightness(x, y))
+            .min()
+            .unwrap()
+    };
+    let twig_ink = darkest(54..64, 56..72);
+    assert!(
+        twig_ink > 150,
+        "the twig over the leaves is outlined: darkest {twig_ink}"
+    );
+    let wall_ink = darkest(68..77, 58..70);
+    assert!(
+        wall_ink < 120,
+        "the block over the leaves lost its outline: darkest {wall_ink}"
+    );
+}

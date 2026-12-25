@@ -48,9 +48,9 @@ const DRAWN: f32 = 0.25;
 const LEAF: f32 = 0.5;
 // The smallest gap between leaves, in pixels, that a line is drawn round.
 const GAP: i32 = 4;
-// The narrowest crack, in pixels, a line is drawn round: a seam a pixel
-// wide between two pieces of road, seen far off, isn't an edge.
-const CRACK: i32 = 2;
+// How thin, in pixels, a solid thing in front of leaves (a twig, a
+// branch inside the canopy) is drawn as part of the foliage, unlined.
+const THIN: i32 = 8;
 // How far, in pixels, a line must run on from any of its pixels: shorter,
 // it's a speck (the edge of a road paint seam far off, a stud) and draws
 // nothing.
@@ -116,17 +116,19 @@ fn clear_beyond(pixel: vec2<i32>, away: vec2<i32>) -> bool {
     return true;
 }
 
-// Whether what's behind the outline at `pixel`, toward `away`, stays far
-// behind for CRACK pixels: a crack a pixel wide shows something far off
-// through it, then the same surface again.
-fn far_beyond(pixel: vec2<i32>, away: vec2<i32>, center: f32) -> bool {
-    let crack = max(CRACK, i32(round(f32(CRACK) * sketch.settings.w)));
-    for (var step = 2; step <= crack; step++) {
-        if nearness(pixel + away * step) > center * (1.0 - DEPTH_EDGE) {
-            return false;
+// Whether the solid surface at `pixel` is thin on its own side, away
+// from `away`: it ends (at a leaf, a step back or the sky) within THIN
+// pixels. A twig or a branch inside a canopy is; a wall isn't.
+fn thin(pixel: vec2<i32>, away: vec2<i32>, center: f32) -> bool {
+    let reach = max(THIN, i32(round(f32(THIN) * sketch.settings.w)));
+    for (var step = 1; step <= reach; step++) {
+        let at = pixel - away * step;
+        let face = facing(at);
+        if face.w < DRAWN || leafy(face) || nearness(at) < center * (1.0 - DEPTH_EDGE) {
+            return true;
         }
     }
-    return true;
+    return false;
 }
 
 @fragment
@@ -153,9 +155,10 @@ fn fs_lines(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         // nothing but ink: a tree's outline is against the sky or a
         // solid surface behind it, round its outside and its big gaps.
         let away = select(-axes[i], axes[i], ahead < behind);
-        let among_leaves = leafy(normal) && !clear_beyond(pixel, away);
-        let crack = !far_beyond(pixel, away, center);
-        if bend < -DEPTH_EDGE * center && !among_leaves && !crack {
+        // A twig in front of leaves is part of the foliage too.
+        let twig = !leafy(normal) && leafy(facing(pixel + away)) && thin(pixel, away, center);
+        let among_leaves = (leafy(normal) || twig) && !clear_beyond(pixel, away);
+        if bend < -DEPTH_EDGE * center && !among_leaves {
             line = OUTLINE_INK;
         }
     }
