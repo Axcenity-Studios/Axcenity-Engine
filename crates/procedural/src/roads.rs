@@ -480,7 +480,11 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         ("Surface" | "Corners", Surface::Cobblestone) => (Material::Granite, SETTS, variant),
         ("Surface" | "Corners", Surface::Planks) => (Material::Wood, UNDER_BOARDS, String::new()),
         ("Surface" | "Corners", _) => (Material::Concrete, CONCRETE, variant),
-        ("Curbs", _) => (Material::Concrete, CURB, String::new()),
+        ("Curbs", _) => (
+            Material::Concrete,
+            CURB,
+            streetscape::CURB_MATERIAL.to_owned(),
+        ),
         ("Verge", _) => {
             let (material, color) = streetscape::verge_look(path.verge_surface)
                 .unwrap_or((Material::Concrete, SIDEWALK));
