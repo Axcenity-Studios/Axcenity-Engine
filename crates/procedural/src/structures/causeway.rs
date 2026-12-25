@@ -8,11 +8,12 @@
 //! before Apply (the slope meets the old ground) and after it (the ground
 //! leaves the slope there).
 //!
-//! Over that bedding lie loose stones grown by the debris generator (a few
-//! of its rocks, made once and reused), packed down the slope from a strip
-//! of soil at its top, in graded sizes of 0.3 to 0.6 m with a row of the
-//! biggest along its foot, drawn in photographed granite where the
-//! project has its material ([`RIPRAP_STONE_MATERIAL`]). They're laid in
+//! Over that bedding lie loose stones of broken quarry rock (a few blocks,
+//! each a box with corners and edges broken off by flat cuts, made once
+//! and reused), packed down the slope from a strip of soil at its top, in
+//! graded sizes of 0.25 to 0.7 m with a row of the biggest along its
+//! foot, drawn in photographed granite in three tones where the project
+//! has its materials ([`RIPRAP_STONE_TONES`]). They're laid in
 //! sections along the road, each with simpler copies made of each stone's
 //! own simpler copy, so a section far away draws a few triangles a stone
 //! and remaking the road never simplifies the whole mesh.
@@ -49,16 +50,18 @@ const SOIL: f64 = 2.0;
 
 /// Metres to units (a unit is 0.35 m).
 const M: f64 = 1.0 / 0.35;
-/// How many different stones there are, and how far apart (units) their
+/// How many different stones there are (a gabion's rounded ones,
+/// riprap's broken quarry ones), and how far apart (units) their
 /// places are along the road and out down the slope (each other row
 /// shifted half a place along): close enough for neighbours to touch
 /// and overlap, so no slope shows between them.
 const STONE_LOOKS: u64 = 6;
+const QUARRY_LOOKS: u64 = 8;
 const ALONG_STEP: f64 = 0.34 * M;
 const OUT_STEP: f64 = 0.28 * M;
-/// Stones' sizes (their longest side) on the slope, graded from 0.3 to
-/// 0.6 m (more middling ones than either end), and along its foot.
-const SLOPE_STONES: (f64, f64) = (0.3 * M, 0.6 * M);
+/// Stones' sizes (their longest side) on the slope, graded from 0.25 to
+/// 0.7 m (more middling ones than either end), and along its foot.
+const SLOPE_STONES: (f64, f64) = (0.25 * M, 0.7 * M);
 const FOOT_STONES: (f64, f64) = (0.55 * M, 0.75 * M);
 /// The smaller stones (0.16 to 0.28 m) filling the gaps where three
 /// stones meet.
@@ -69,9 +72,18 @@ const SUNK: f64 = 0.35;
 const MOST_STONES: usize = 60_000;
 /// Units along the road a section of stones covers (on one side).
 const SECTION: f64 = 10.0;
-/// Triangles of each stone at each level, simplified once from the
-/// debris generator's rock.
+/// Triangles of each of a gabion's rounded stones at each level,
+/// simplified once from the debris generator's rock.
 const STONE_TRIANGLES: [usize; 3] = [80, 32, 12];
+/// Flat cuts that break a quarry stone's box at its nearest and middle
+/// levels (its farthest is the eight faces between its furthest
+/// corners each way), and how far in from its middle each cuts (a box
+/// half a unit across, its corners 0.87 out).
+const QUARRY_CUTS: [usize; 2] = [16, 2];
+const CUT_DEPTH: (f64, f64) = (0.22, 0.46);
+/// A quarry stone's height for its longest side across (1): blocky, a
+/// little flat.
+const QUARRY_HEIGHT: f64 = 0.75;
 /// Units of the road's texture coordinates a copy of a material covers
 /// (a road's material repeats every 8).
 const UV_UNITS: f64 = 8.0;
@@ -87,6 +99,13 @@ const STONES: Color3 = Color3::new(0.55, 0.54, 0.51);
 /// written into a project by the editor once a road lays riprap. Without
 /// it they're drawn in grey Granite.
 pub const RIPRAP_STONE_MATERIAL: &str = "assets/materials/RiprapStone.material.json";
+/// The stones' three tones: the granite as photographed, greyer, and
+/// darker (one stone in two, three in ten and one in five).
+pub const RIPRAP_STONE_TONES: [&str; 3] = [
+    RIPRAP_STONE_MATERIAL,
+    "assets/materials/RiprapStone Grey.material.json",
+    "assets/materials/RiprapStone Dark.material.json",
+];
 /// The material file the bedding under the stones is drawn in: the
 /// architecture library's pea gravel, darkened, written into a project by
 /// the editor with the stones' material. Without it the bedding is dark
@@ -184,6 +203,203 @@ pub(super) fn stone_shapes() -> &'static [Stone] {
             })
             .collect()
     })
+}
+
+/// Broken quarry stones at their levels: made once. Each is a box with
+/// [`QUARRY_CUTS`] corners and edges broken off by flat cuts, so its
+/// faces are flat and its edges sharp, fitted into a unit box round the
+/// origin (longest side across 1, [`QUARRY_HEIGHT`] tall).
+pub(super) fn quarry_shapes() -> &'static [Stone] {
+    static SHAPES: OnceLock<Vec<Stone>> = OnceLock::new();
+    SHAPES.get_or_init(|| {
+        (0..QUARRY_LOOKS)
+            .map(|seed| {
+                let near = broken_block(seed, QUARRY_CUTS[0]);
+                let middle = broken_block(seed, QUARRY_CUTS[1]);
+                let far = furthest_corners(&near);
+                [near, middle, far].map(|faces| StoneMesh::of(&flat_mesh(&fitted(faces))))
+            })
+            .collect()
+    })
+}
+
+/// A box half a unit across with `cuts` flat cuts through it, each
+/// keeping what's within a roll of [`CUT_DEPTH`] of its middle along a
+/// rolled way: its faces' corners, anticlockwise seen from outside. The
+/// same cuts in the same order for `seed` whatever `cuts` is.
+fn broken_block(seed: u64, cuts: usize) -> Vec<Vec<DVec3>> {
+    let corner = |x: f64, y: f64, z: f64| DVec3::new(x, y, z) * 0.5;
+    let mut faces: Vec<Vec<DVec3>> = vec![
+        vec![
+            corner(1., -1., -1.),
+            corner(1., 1., -1.),
+            corner(1., 1., 1.),
+            corner(1., -1., 1.),
+        ],
+        vec![
+            corner(-1., -1., -1.),
+            corner(-1., -1., 1.),
+            corner(-1., 1., 1.),
+            corner(-1., 1., -1.),
+        ],
+        vec![
+            corner(-1., 1., -1.),
+            corner(-1., 1., 1.),
+            corner(1., 1., 1.),
+            corner(1., 1., -1.),
+        ],
+        vec![
+            corner(-1., -1., -1.),
+            corner(1., -1., -1.),
+            corner(1., -1., 1.),
+            corner(-1., -1., 1.),
+        ],
+        vec![
+            corner(-1., -1., 1.),
+            corner(1., -1., 1.),
+            corner(1., 1., 1.),
+            corner(-1., 1., 1.),
+        ],
+        vec![
+            corner(-1., -1., -1.),
+            corner(-1., 1., -1.),
+            corner(1., 1., -1.),
+            corner(1., -1., -1.),
+        ],
+    ];
+    for k in 0..cuts {
+        let r = |n: u64| roll(seed + 100, k as i64, 0, n);
+        let z = 2.0 * r(0) - 1.0;
+        let around = std::f64::consts::TAU * r(1);
+        let way = DVec3::new(
+            (1.0 - z * z).sqrt() * around.cos(),
+            z,
+            (1.0 - z * z).sqrt() * around.sin(),
+        );
+        let depth = CUT_DEPTH.0 + (CUT_DEPTH.1 - CUT_DEPTH.0) * r(2);
+        faces = cut(&faces, way, depth);
+    }
+    faces
+}
+
+/// `faces` (a convex solid's) cut by the plane `way · p = depth`, keeping
+/// the side toward its middle and closing the cut with a new face.
+fn cut(faces: &[Vec<DVec3>], way: DVec3, depth: f64) -> Vec<Vec<DVec3>> {
+    let mut kept = Vec::new();
+    let mut on_cut: Vec<DVec3> = Vec::new();
+    for face in faces {
+        let mut out = Vec::new();
+        for (i, &a) in face.iter().enumerate() {
+            let b = face[(i + 1) % face.len()];
+            let (da, db) = (way.dot(a) - depth, way.dot(b) - depth);
+            if da <= 0.0 {
+                out.push(a);
+            }
+            if (da < 0.0) != (db < 0.0) && (da - db).abs() > 1e-12 {
+                let p = a + (b - a) * (da / (da - db));
+                out.push(p);
+                on_cut.push(p);
+            }
+        }
+        if out.len() >= 3 {
+            kept.push(out);
+        }
+    }
+    // Nothing cut off (or all of it): as it was.
+    if on_cut.len() < 3 || kept.is_empty() {
+        return faces.to_vec();
+    }
+    let middle = on_cut.iter().copied().sum::<DVec3>() / on_cut.len() as f64;
+    let u = way.any_orthonormal_vector();
+    let v = way.cross(u);
+    // Round the cut anticlockwise seen from outside (along `way`).
+    on_cut.sort_by(|a, b| {
+        let (pa, pb) = (*a - middle, *b - middle);
+        pa.dot(v)
+            .atan2(pa.dot(u))
+            .total_cmp(&pb.dot(v).atan2(pb.dot(u)))
+    });
+    on_cut.dedup_by(|a, b| a.distance(*b) < 1e-9);
+    if on_cut.len() >= 3 {
+        kept.push(on_cut);
+    }
+    kept
+}
+
+/// The eight faces between a solid's furthest corners along each axis
+/// each way: its simplest copy.
+fn furthest_corners(faces: &[Vec<DVec3>]) -> Vec<Vec<DVec3>> {
+    let corners: Vec<DVec3> = faces.iter().flatten().copied().collect();
+    let furthest = |way: DVec3| {
+        corners
+            .iter()
+            .copied()
+            .max_by(|a, b| a.dot(way).total_cmp(&b.dot(way)))
+            .unwrap_or(way * 0.5)
+    };
+    let [xp, xn, yp, yn, zp, zn] = [
+        DVec3::X,
+        -DVec3::X,
+        DVec3::Y,
+        -DVec3::Y,
+        DVec3::Z,
+        -DVec3::Z,
+    ]
+    .map(furthest);
+    let mut out = Vec::new();
+    for (a, b) in [(xp, zp), (zp, xn), (xn, zn), (zn, xp)] {
+        out.push(vec![a, yp, b]);
+        out.push(vec![b, yn, a]);
+    }
+    // Wound to face out (as the box's were).
+    for face in &mut out {
+        let normal = (face[1] - face[0]).cross(face[2] - face[0]);
+        let middle = (face[0] + face[1] + face[2]) / 3.0;
+        if normal.dot(middle) < 0.0 {
+            face.reverse();
+        }
+    }
+    out
+}
+
+/// `faces` moved to the middle of their box and scaled to its longest
+/// side across 1 and [`QUARRY_HEIGHT`] tall.
+fn fitted(mut faces: Vec<Vec<DVec3>>) -> Vec<Vec<DVec3>> {
+    let (low, high) = faces
+        .iter()
+        .flatten()
+        .fold((DVec3::MAX, DVec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+    let size = (high - low).max(DVec3::splat(1e-6));
+    let scale = DVec3::new(
+        1.0 / size.x.max(size.z),
+        QUARRY_HEIGHT / size.y,
+        1.0 / size.x.max(size.z),
+    );
+    for p in faces.iter_mut().flatten() {
+        *p = (*p - (low + high) / 2.0) * scale;
+    }
+    faces
+}
+
+/// `faces` as a mesh, each face flat (its own corners, facing its way).
+fn flat_mesh(faces: &[Vec<DVec3>]) -> DebrisMesh {
+    let mut mesh = DebrisMesh::default();
+    for face in faces {
+        let normal = face.windows(2).map(|w| w[0].cross(w[1])).sum::<DVec3>()
+            + face[face.len() - 1].cross(face[0]);
+        let normal = normal.normalize_or_zero();
+        let base = mesh.positions.len() as u32;
+        for p in face {
+            mesh.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+            mesh.normals
+                .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+            mesh.uvs.push([0.0, 0.0]);
+        }
+        for i in 1..face.len() as u32 - 1 {
+            mesh.indices.extend([base, base + i, base + i + 1]);
+        }
+    }
+    mesh
 }
 
 /// `mesh` simplified to about `target` triangles (as it is when it has
@@ -389,18 +605,31 @@ pub(super) fn riprap(
             );
         }
     }
-    for (_, [near, middle, far]) in sections {
+    for ((key, _), [near, middle, far]) in sections {
         if near.indices.is_empty() {
             continue;
         }
         loose.push(Copied {
             piece: Piece {
                 collides: false,
-                variant: RIPRAP_STONE_MATERIAL.to_owned(),
+                variant: RIPRAP_STONE_TONES[(key % 4) as usize].to_owned(),
                 ..piece("RiprapStones", near, Material::Granite, STONES)
             },
             lods: vec![middle, far],
         });
+    }
+}
+
+/// Which of [`RIPRAP_STONE_TONES`] a stone whose roll is `roll` is drawn
+/// in: one in two as photographed, three in ten greyer, one in five
+/// darker.
+fn tone_of(roll: f64) -> usize {
+    if roll < 0.5 {
+        0
+    } else if roll < 0.8 {
+        1
+    } else {
+        2
     }
 }
 
@@ -460,7 +689,7 @@ fn stones(
     laid: &mut usize,
     sections: &mut Vec<((u64, i64), Section)>,
 ) {
-    let shapes = stone_shapes();
+    let shapes = quarry_shapes();
     if shapes.is_empty() {
         return;
     }
@@ -484,12 +713,16 @@ fn stones(
             (outward + DVec3::Y * run_per_up) / fall,
             f.way,
         ];
-        let key = (side, (along / SECTION).floor() as i64);
-        let at = match sections.iter().position(|(have, _)| *have == key) {
-            Some(at) => at,
-            None => {
-                sections.push((key, Default::default()));
-                sections.len() - 1
+        // Its section by side, tone and place along the road.
+        let along_key = (along / SECTION).floor() as i64;
+        let section_of = |sections: &mut Vec<((u64, i64), Section)>, tone: f64| {
+            let key = (side * 4 + tone_of(tone) as u64, along_key);
+            match sections.iter().position(|(have, _)| *have == key) {
+                Some(at) => at,
+                None => {
+                    sections.push((key, Default::default()));
+                    sections.len() - 1
+                }
             }
         };
         // Stone from the soil's foot (less on a short slope) down.
@@ -503,8 +736,9 @@ fn stones(
                 continue;
             }
             let (least, most) = if foot { FOOT_STONES } else { SLOPE_STONES };
-            // Graded: two rolls averaged, so most are middling.
-            let grade = (roll(side, i, j, 1) + roll(side, i, j, 6)) / 2.0;
+            // Graded: two rolls mixed, so more are middling than either
+            // end, but not by much.
+            let grade = 0.65 * roll(side, i, j, 1) + 0.35 * roll(side, i, j, 6);
             let size = least + (most - least) * grade;
             let out_by = if foot {
                 reach - 0.2 * size
@@ -538,6 +772,7 @@ fn stones(
                 axes,
                 shift: [roll(side, i, j, 7), roll(side, i, j, 8)],
             };
+            let at = section_of(sections, roll(side, i, j, 12));
             let section = &mut sections[at].1;
             for (body, level) in section.iter_mut().zip(shape) {
                 add_stone(body, level, &stone);
@@ -578,6 +813,8 @@ fn stones(
                 };
                 // (simpler shapes, and none far off: they're small and
                 // half hidden)
+                let at = section_of(sections, roll(side, i, j, 12));
+                let section = &mut sections[at].1;
                 for (body, level) in section.iter_mut().zip([&shape[1], &shape[2]]) {
                     add_stone(body, level, &stone);
                 }

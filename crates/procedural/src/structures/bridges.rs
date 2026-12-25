@@ -28,6 +28,11 @@ pub const BRIDGE_CONCRETE_MATERIAL: &str = "assets/materials/BridgeConcrete.mate
 /// The material file of a steel girder bridge's girders: weathering
 /// steel's dark brown patina.
 pub const WEATHERING_STEEL_MATERIAL: &str = "assets/materials/WeatheringSteel.material.json";
+/// The material files of a stone arch bridge's dressed stone: coursed
+/// ashlar blocks of buff limestone for its walls, piers and parapets, and
+/// the same a shade lighter for the ring of voussoirs round each opening.
+pub const BRIDGE_STONE_MATERIAL: &str = "assets/materials/BridgeStone.material.json";
+pub const BRIDGE_RING_STONE_MATERIAL: &str = "assets/materials/BridgeRingStone.material.json";
 
 /// Units thick a deck's concrete slab is (about 30 cm): a little deeper
 /// than the road's own buried surface (`roads::BURY`), so the road's
@@ -176,13 +181,19 @@ pub(super) fn bridge(
 }
 
 /// The photographed look a bridge's piece is drawn with, where it has
-/// one: its cast concrete, and weathering steel girders. The editor
+/// one: its cast concrete, weathering steel girders, and an arch
+/// bridge's dressed stone (the built-in Granite's polished grain read as
+/// noise on a wall). The editor
 /// writes these material files into a project once a road lays a bridge;
 /// until then (or where one is missing) a piece keeps its plain
 /// material.
 fn photographed(piece: &Piece) -> Option<&'static str> {
     if piece.name == "SteelGirders" {
         Some(WEATHERING_STEEL_MATERIAL)
+    } else if piece.name == "ArchRings" {
+        Some(BRIDGE_RING_STONE_MATERIAL)
+    } else if matches!(piece.name, "BridgeArches" | "StoneParapets") {
+        Some(BRIDGE_STONE_MATERIAL)
     } else if piece.material == Material::Concrete && piece.name.starts_with("Bridge") {
         Some(BRIDGE_CONCRETE_MATERIAL)
     } else {

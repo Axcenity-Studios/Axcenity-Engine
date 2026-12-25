@@ -475,6 +475,18 @@ fn grey_stone(jpeg: &[u8]) -> Option<Vec<u8>> {
 
 /// The riprap stones' material file: the granite on the stones' own
 /// texture coordinates (8 units a copy, as a road's), its repeats hidden.
+/// The shade riprap stone `material` (one of
+/// [`axcenity_procedural::structures::RIPRAP_STONE_TONES`]) is drawn in:
+/// the granite as photographed, greyer, or darker.
+fn riprap_tone(material: &str) -> [f32; 3] {
+    use axcenity_procedural::structures::RIPRAP_STONE_TONES;
+    match RIPRAP_STONE_TONES.iter().position(|tone| *tone == material) {
+        Some(1) => [0.8, 0.82, 0.84],
+        Some(2) => [0.66, 0.64, 0.62],
+        _ => [1.0; 3],
+    }
+}
+
 fn riprap_stone_material() -> axcenity_assets::MaterialFile {
     stone_material(RIPRAP_STONE_MAPS[0].0)
 }
@@ -606,7 +618,24 @@ static WEATHERING_STEEL_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
-static BRIDGE_LOOKS: [BridgeLook; 4] = [
+/// A stone arch bridge's dressed stone: our own coursed ashlar
+/// (`ashlar.py`).
+static BRIDGE_STONE_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/ashlar_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/ashlar_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/ashlar_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_rough_ao.jpg"),
+    ),
+];
+
+static BRIDGE_LOOKS: [BridgeLook; 6] = [
     // Its form panels come out the size of plywood sheets (1.2 m wide),
     // its tie holes about 0.6 m apart.
     (
@@ -635,6 +664,20 @@ static BRIDGE_LOOKS: [BridgeLook; 4] = [
         4.9,
         [0.86, 0.85, 0.83],
     ),
+    // An arch bridge's ashlar: courses about half a metre high, the walls
+    // a shade darker than the ring of voussoirs round each opening.
+    (
+        axcenity_procedural::structures::BRIDGE_STONE_MATERIAL,
+        &BRIDGE_STONE_MAPS,
+        3.2,
+        [0.9, 0.89, 0.87],
+    ),
+    (
+        axcenity_procedural::structures::BRIDGE_RING_STONE_MATERIAL,
+        &BRIDGE_STONE_MAPS,
+        3.2,
+        [1.0; 3],
+    ),
 ];
 
 /// A bridge look's material file: its photo covering `metres` on a
@@ -651,6 +694,9 @@ fn bridge_material(
     // `photographed_material` fits a photo to a road's 8 units a copy.
     axcenity_assets::MaterialFile {
         color: Some(shade),
+        // Dressed stone's joints stay lined up: only lighter and darker
+        // patches hide its repeats.
+        keep_joints_lined_up: std::ptr::eq(maps, &BRIDGE_STONE_MAPS).then_some(true),
         ..photographed_material(maps, units * 8.0 / structure, None)
     }
 }
@@ -1131,7 +1177,7 @@ impl EditorApp {
     /// kept). Until then the stones are plain grey and the bedding dark.
     /// Run after the generators; looked for on disk once a project.
     pub(super) fn install_used_riprap(&mut self) {
-        use axcenity_procedural::structures::{GABION_STONE_MATERIAL, RIPRAP_STONE_MATERIAL};
+        use axcenity_procedural::structures::{GABION_STONE_MATERIAL, RIPRAP_STONE_TONES};
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };
@@ -1139,7 +1185,10 @@ impl EditorApp {
         static DONE: std::sync::Mutex<Vec<(std::path::PathBuf, &str)>> =
             std::sync::Mutex::new(Vec::new());
         let mut done = DONE.lock().unwrap_or_else(|p| p.into_inner());
-        for material in [RIPRAP_STONE_MATERIAL, GABION_STONE_MATERIAL] {
+        for material in RIPRAP_STONE_TONES
+            .into_iter()
+            .chain([GABION_STONE_MATERIAL])
+        {
             if done.iter().any(|(p, m)| *p == project && *m == material) {
                 continue;
             }
@@ -1228,7 +1277,10 @@ impl EditorApp {
         let file = if gabion {
             stone_material(GABION_STONE_COLOR)
         } else {
-            riprap_stone_material()
+            axcenity_assets::MaterialFile {
+                color: Some(riprap_tone(material)),
+                ..riprap_stone_material()
+            }
         };
         match write_photographed(project, &maps, material, &file) {
             Ok(()) => {

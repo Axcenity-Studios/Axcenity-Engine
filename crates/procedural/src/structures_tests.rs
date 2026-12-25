@@ -371,14 +371,18 @@ fn every_bridge_kind_lays_its_own_structure() {
         for name in expect.iter().chain(&["BridgeAbutments"]) {
             named(&pieces, name);
         }
-        // Cast concrete and weathering steel are drawn photographed; the
-        // rest keeps its plain material.
+        // Cast concrete, weathering steel and an arch's dressed stone are
+        // drawn photographed; the rest keeps its plain material.
         for piece in pieces
             .iter()
             .filter(|p| !p.name.starts_with("AbutmentPanels"))
         {
             let look = if piece.name == "SteelGirders" {
                 structures::WEATHERING_STEEL_MATERIAL
+            } else if piece.name == "ArchRings" {
+                structures::BRIDGE_RING_STONE_MATERIAL
+            } else if matches!(piece.name, "BridgeArches" | "StoneParapets") {
+                structures::BRIDGE_STONE_MATERIAL
             } else if piece.material == axcenity_core::Material::Concrete
                 && piece.name.starts_with("Bridge")
             {
@@ -1334,9 +1338,20 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
         .map(|p| p.z.abs())
         .fold(0.0, f64::max);
     assert!(soil_out > 11.0 && soil_out < 13.5, "{soil_out}");
+    // The stones in three tones, each in its own sections.
+    for tone in structures::RIPRAP_STONE_TONES {
+        assert!(
+            sections.iter().any(|s| s.variant == tone),
+            "no stones in {tone}"
+        );
+    }
     for (section, lods) in sections.iter().zip(&lods) {
         assert!(!section.collides);
-        assert_eq!(section.variant, structures::RIPRAP_STONE_MATERIAL);
+        assert!(
+            structures::RIPRAP_STONE_TONES.contains(&section.variant.as_str()),
+            "{}",
+            section.variant
+        );
         let triangles = |body: &axcenity_mesh_edit::profile::Body| body.indices.len() / 3;
         assert_eq!(lods.len(), 2);
         let (full, middle, far) = (
