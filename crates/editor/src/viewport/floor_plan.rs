@@ -110,7 +110,7 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 17] = [
+    pub const ALL: [PlanTool; 18] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
