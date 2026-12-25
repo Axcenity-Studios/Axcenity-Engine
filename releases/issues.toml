@@ -18,3 +18,13 @@ status = "fixed"
 introduced = "0.1.0-alpha.3"
 confirmed_affected = ["0.1.0-alpha.3"]
 details = "The About box and start page read Cargo.toml's version (0.1.0); the tag and installer said 0.1.0-alpha.3."
+
+[[issue]]
+id = "AX-0003"
+title = "Script tabs lose type checking of the engine API with luau-lsp 1.71.0"
+subsystem = "scripting"
+status = "open"
+introduced = "0.4.0-alpha.1"
+confirmed_affected = ["0.4.0-alpha.1"]
+workaround = "Use the luau-lsp 1.70.1 that ships in the editor's tools folder (the default). If AXCENITY_LUAU_LSP, the PATH or a VS Code Luau extension points at 1.71.0, point AXCENITY_LUAU_LSP at tools/luau-lsp instead."
+details = "luau-lsp 1.71.0 refuses the engine's definitions file (\"Code is too complex to typecheck\"), so a script tab shows only the editor's own checks. 1.70.1, the version every package ships, is not affected."
