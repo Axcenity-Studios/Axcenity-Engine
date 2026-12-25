@@ -310,7 +310,7 @@ leaves and moss laid out into new plants, recoloured to measured albedo.
 Licence of every source: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - BarkChips.glb: from Bark014 (https://ambientcg.com/a/Bark014).
-- Bilberry.glb: from LeafSet024 (https://ambientcg.com/a/LeafSet024).
+- Bilberry.glb: drawn by bake.py, no third-party source.
 - Cattails.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
 - Duckweed.glb: drawn by bake.py, no third-party source.
@@ -335,8 +335,7 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/grass_medium_02).
 - SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
-- WoodSorrel.glb: from Shrub Sorrel 01 by Rico Cilliers
-  (https://polyhaven.com/a/shrub_sorrel_01).
+- WoodSorrel.glb: drawn by bake.py, no third-party source.
 
 Wall finishes
 -------------

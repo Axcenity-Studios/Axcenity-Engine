@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Moss cushions, bilberry, wood sorrel and ferns look right up close"
+details = "The ground plants the biomes scatter were checked beside photographs and rebuilt where they fell short. Taiga moss cushions are now rounded balls of fine, spiky shoots instead of flat patches. Bilberry has green, angular stems with small oval leaves. Wood sorrel has folded, heart-shaped leaflets in threes and a few white flowers. Ferns rise and arch over from their crown. Oak seedling leaves no longer shine white in the sun."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
