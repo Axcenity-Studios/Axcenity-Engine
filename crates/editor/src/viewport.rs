@@ -333,6 +333,8 @@ pub enum SplineAction {
     Move { point: InstanceId, to: Vec3 },
     /// An Alt-drag from `after` was let go at `at`: add a point there.
     Add { after: InstanceId, at: Vec3 },
+    /// A drag of `point` was let go after it moved.
+    Moved(InstanceId),
 }
 
 /// A Spline point held with the left button.

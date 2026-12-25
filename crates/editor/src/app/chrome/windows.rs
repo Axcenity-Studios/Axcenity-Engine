@@ -556,6 +556,7 @@ impl EditorApp {
             || self.viewport.sketch.drawing()
             || self.viewport.sketch.arrow_busy()
             || array_typing;
+        let backspace_taken = self.measure_tool.is_some() || self.viewport.plan.takes_keys();
         let tool_key = |input: &mut egui::InputState| {
             if playing || animating || !scene || pulling {
                 return None;
@@ -587,11 +588,15 @@ impl EditorApp {
                 // also fly the camera right.
                 duplicate: !graph && shortcuts::consume(input, Action::Duplicate),
                 rename: !blocks && shortcuts::consume(input, Action::Rename),
+                // Backspace deletes too, as on macOS, unless a tool takes
+                // it back (a typed length, a road's or a measure's last point).
                 delete: !animating
                     && !graph
                     && !outline
                     && !pull_typing
-                    && shortcuts::consume(input, Action::Delete),
+                    && (shortcuts::consume(input, Action::Delete)
+                        || (!backspace_taken
+                            && input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))),
             }
         });
         if keys.redo {
