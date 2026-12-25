@@ -149,12 +149,9 @@ impl EditorApp {
                 return;
             }
             &Edit::Reset(name) => {
-                let default = instance
-                    .class()
-                    .default_properties()
-                    .into_iter()
-                    .find(|(property, _)| *property == name);
-                if let Some((_, default)) = default {
+                let default =
+                    crate::properties::normal_value(shown(&self.world, &self.play), instance, name);
+                if let Some(default) = default {
                     self.apply(id, Edit::Property(name, default));
                 }
                 return;
@@ -525,11 +522,7 @@ impl EditorApp {
                     .filter(|&&id| can_change(id, name))
                     .filter_map(|&id| {
                         let instance = world.get(id)?;
-                        let (_, default) = instance
-                            .class()
-                            .default_properties()
-                            .into_iter()
-                            .find(|(property, _)| *property == name)?;
+                        let default = crate::properties::normal_value(world, instance, name)?;
                         (instance.property(name)? != &default)
                             .then(|| (id, vec![Edit::Property(name, default)]))
                     })
@@ -643,6 +636,34 @@ impl EditorApp {
             .map(|(id, _)| id)
             .collect()
     }
+    /// The Build tab's Anchor button and its M key: anchors the selected
+    /// parts, or lets them go when every one is anchored already, as one
+    /// undo step. Properties' Anchored box does the same for one.
+    pub(super) fn toggle_anchored(&mut self) {
+        if self.playing() {
+            return;
+        }
+        let property = "Anchored";
+        let parts = self.tool_parts();
+        if parts.is_empty() {
+            return;
+        }
+        let all_on = self.all_anchored(&parts);
+        self.set_on_parts(&parts, property, Value::Bool(!all_on));
+        self.history.seal();
+    }
+
+    /// Whether every one of `parts` is anchored.
+    pub(super) fn all_anchored(&self, parts: &[InstanceId]) -> bool {
+        parts.iter().all(|&id| {
+            self.world
+                .get(id)
+                .and_then(|i| i.property("Anchored"))
+                .and_then(Value::as_bool)
+                != Some(false)
+        })
+    }
+
     /// Does what a building tool's panel asked, to the parts it acts on,
     /// as one undo step.
     pub(super) fn apply_tool_action(&mut self, action: ToolAction) {
@@ -1752,14 +1773,20 @@ impl EditorApp {
         };
         let stepped = restored.is_some();
         if let Some(restored) = restored {
-            self.apply_history_texts(restored.texts);
-            self.write_package_files(&restored.blobs);
-            self.report_skipped(restored.skipped);
+            self.apply_restored(restored);
         }
         self.forget_selection_outside_tree();
         // A spline put back makes its road or scatter again at once.
         self.generate_frame();
         stepped
+    }
+
+    /// Puts back the files an undo or redo `restored`, and says what it
+    /// left alone.
+    pub(super) fn apply_restored(&mut self, restored: crate::history::Restored) {
+        self.apply_history_texts(restored.texts);
+        self.write_package_files(&restored.blobs);
+        self.report_skipped(restored.skipped);
     }
 
     /// Writes restored file text from undo/redo (property clips, stylesheets,

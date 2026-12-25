@@ -2,7 +2,7 @@ use super::ribbon_menus::{insert_hint, insert_items, insert_menu};
 use super::*;
 use crate::app::ribbon_pictures::{self, BuildPicture, CodePicture, SnapPicture};
 use crate::widgets::Tip;
-use axcenity_locale::{tr, tr_key};
+use axcenity_locale::{tr, tr_args, tr_key};
 
 /// Why the scene tools are greyed out.
 const SCENE_HIDDEN: &str = "These act on the Scene View: show it (Show Scene, before these \
@@ -252,6 +252,87 @@ impl EditorApp {
     /// Insert ▸ Decals: a plain decal, the built-in wear decals (cracks,
     /// a pothole patch, lane paint, tracks, stains, curb debris, a trail)
     /// and a Road Wear scatter palette of them.
+    /// Effects ▸ Particles: a plain ParticleEmitter, or one set up as a
+    /// fire, smoke, sparks and so on inside each selected part, and a test
+    /// burst from the selected parts' emitters. (This was the Emission
+    /// tool's particle half; a part's own glow is in Properties.)
+    fn particles_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        playing: bool,
+        chosen: &mut Option<Insertable>,
+    ) {
+        let particles = Insertable::ParticleEmitter;
+        let button = ui
+            .add_enabled(
+                !playing,
+                RibbonButton::new(theme::insert_icon(particles), tr("Particles"))
+                    .picture(ribbon_pictures::draw_particles)
+                    .dropdown(),
+            )
+            .on_hover_text(tr(
+                "Insert a ParticleEmitter, or put one set up as fire, smoke, sparks, stars or \
+                 magic in each selected part.",
+            ))
+            .on_disabled_hover_text(tr("Press Stop to edit."));
+        let parts = self.tool_parts();
+        let emitters =
+            build_tools::lights_in(&self.world, &parts, ClassName::ParticleEmitter).len();
+        let mut action = None;
+        egui::Popup::menu(&button).show(|ui| {
+            insert_items(ui, &[&[particles]], chosen);
+            ui.separator();
+            ui.label(
+                egui::RichText::new(tr("In the selected parts"))
+                    .size(theme::type_scale::SMALL)
+                    .weak(),
+            );
+            for kind in axcenity_core::ParticleType::ALL {
+                if ui
+                    .add_enabled(
+                        !parts.is_empty(),
+                        egui::Button::new(theme::menu_item(
+                            ui.ctx(),
+                            theme::class_icon(ClassName::ParticleEmitter),
+                            kind.as_str(),
+                        )),
+                    )
+                    .tip(tr_args(
+                        "Put a ParticleEmitter set up as {kind} in each selected part.",
+                        &[("kind", &kind.as_str().to_lowercase())],
+                    ))
+                    .on_disabled_hover_text(tr("Select the parts to give it to."))
+                    .clicked()
+                {
+                    action = Some(build_tools::ToolAction::AddEmitter(kind));
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .add_enabled(
+                    emitters > 0,
+                    egui::Button::new(theme::menu_item(
+                        ui.ctx(),
+                        icons::SPARKLE,
+                        tr("Burst from the selected parts"),
+                    )),
+                )
+                .tip(tr(
+                    "Give off 20 particles from each of their emitters, to see them.",
+                ))
+                .on_disabled_hover_text(tr("The selected parts have no ParticleEmitter."))
+                .clicked()
+            {
+                action = Some(build_tools::ToolAction::Burst);
+                ui.close();
+            }
+        });
+        if let Some(action) = action {
+            self.apply_tool_action(action);
+        }
+    }
+
     fn decals_menu(&mut self, ui: &mut egui::Ui, playing: bool, chosen: &mut Option<Insertable>) {
         let button = ui
             .add_enabled(
@@ -777,6 +858,42 @@ impl EditorApp {
         }
     }
 
+    /// Build ▸ Anchor: one click anchors the selected parts, or lets them
+    /// go when they're all anchored already (M does the same). It shows lit
+    /// while the selection is anchored. Properties' Anchored box sets one.
+    fn anchor_button(&mut self, ui: &mut egui::Ui, playing: bool) {
+        let parts = self.tool_parts();
+        let anchored = !parts.is_empty() && self.all_anchored(&parts);
+        let key = shortcuts::Action::Anchor.menu_text(ui.ctx());
+        let button = RibbonButton::new(icons::ANCHOR, tr("Anchor"))
+            .picture(|p, r| ribbon_pictures::draw_build(p, r, BuildPicture::Anchor))
+            .switch()
+            .selected(anchored);
+        let hover = if anchored {
+            tr_args(
+                "Let the selected parts go ({key}): unanchored parts fall and collide.",
+                &[("key", &key)],
+            )
+        } else {
+            tr_args(
+                "Anchor the selected parts ({key}): anchored parts stay where they are.",
+                &[("key", &key)],
+            )
+        };
+        if ui
+            .add_enabled(!playing && !parts.is_empty(), button)
+            .tip(hover)
+            .on_disabled_hover_text(if playing {
+                tr("Press Stop to edit.")
+            } else {
+                tr("Select the parts to anchor.")
+            })
+            .clicked()
+        {
+            self.toggle_anchored();
+        }
+    }
+
     /// Whether a Scene View showed last frame (docked, split or in its own
     /// window). The ribbon's scene tools and their keys need one.
     pub(in crate::app) fn scene_shown(&self, ctx: &egui::Context) -> bool {
@@ -930,7 +1047,9 @@ impl EditorApp {
             }),
             RibbonGroup::Build => {
                 ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
-                    self.tool_buttons(ui, &Tool::BUILD);
+                    self.tool_buttons(ui, &[Tool::Paint, Tool::Material]);
+                    self.anchor_button(ui, playing);
+                    self.tool_buttons(ui, &[Tool::Lighting, Tool::Angular]);
                     let editor = RibbonButton::new(Pane::Material.icon(), tr("Material Editor"))
                         .picture(|p, r| {
                             ribbon_pictures::draw_build(p, r, BuildPicture::MaterialEditor)
@@ -1161,17 +1280,7 @@ impl EditorApp {
                         playing,
                         &mut clicks.insert,
                     );
-                    let particles = Insertable::ParticleEmitter;
-                    let button = RibbonButton::new(theme::insert_icon(particles), tr("Particles"))
-                        .picture(ribbon_pictures::draw_particles);
-                    if ui
-                        .add_enabled(!playing, button)
-                        .tip(insert_hint(particles))
-                        .on_disabled_hover_text(tr("Press Stop to edit."))
-                        .clicked()
-                    {
-                        clicks.insert = Some(particles);
-                    }
+                    self.particles_menu(ui, playing, &mut clicks.insert);
                     self.decals_menu(ui, playing, &mut clicks.insert);
                     insert_menu(
                         ui,

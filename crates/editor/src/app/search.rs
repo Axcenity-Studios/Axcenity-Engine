@@ -311,6 +311,10 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::EditPivot => icons::CROSSHAIR_SIMPLE,
         Command::ResetPivot => icons::ARROW_COUNTER_CLOCKWISE,
         Command::PhysicsDrop => icons::ARROW_LINE_DOWN,
+        Command::Anchor => icons::ANCHOR,
+        Command::AddParticles(_) | Command::ParticleBurst => {
+            theme::class_icon(ClassName::ParticleEmitter)
+        }
         Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
@@ -466,6 +470,17 @@ fn command_description(command: &Command) -> String {
             "Drop the selected parts with physics: they fall and settle without Play, then \
              Apply keeps where they landed or Discard puts them back.",
         ),
+        Command::Anchor => tr_key(
+            "Anchor the selected parts so they stay where they are, or let them go when they \
+             are all anchored already: unanchored parts fall and collide.",
+        ),
+        Command::AddParticles(_) => tr_key(
+            "Put a ParticleEmitter set up as this kind in each selected part. Fine-tune it in \
+             Properties.",
+        ),
+        Command::ParticleBurst => {
+            tr_key("Give off 20 particles from each of the selected parts' emitters, to see them.")
+        }
         Command::PaintSurfaces => tr_key(
             "Paint other materials onto the selected parts with a brush, blended over their own \
              look. Its layers and settings are in Properties.",
@@ -771,9 +786,7 @@ fn tool_description(tool: Tool) -> String {
         Tool::Transform => tr_key("Move, resize and rotate handles together."),
         Tool::Paint => tr_key("Click parts to paint them the picked color."),
         Tool::Material => tr_key("Click parts to give them the picked material."),
-        Tool::Anchor => tr_key("Click parts to anchor them in place, or free them."),
         Tool::Lighting => tr_key("Click in the Scene view to place a light."),
-        Tool::Emission => tr_key("Click parts to make them glow."),
         Tool::Angular => tr_key("Place copies of a part at an angle around a point."),
     };
     let text = tr(text);

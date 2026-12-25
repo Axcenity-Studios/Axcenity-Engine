@@ -121,6 +121,7 @@ Instance classes: everything that can be in the tree.
 | [Fracture](classes/Fracture.md) | Breaks the Part or MeshPart it's in into pieces. |
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
 | [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
+| [PromptStyle](classes/PromptStyle.md) | How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
@@ -187,7 +188,7 @@ Instance classes: everything that can be in the tree.
 | [PlanSkylight](classes/PlanSkylight.md) | Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. |
 | [PlanGutter](classes/PlanGutter.md) | Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). |
 | [PlanDownspout](classes/PlanDownspout.md) | Inside a FloorPlan: a downspout placed by hand under the gutter nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Downspout tool places them). |
-| [PlanPorch](classes/PlanPorch.md) | Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. |
+| [PlanPorch](classes/PlanPorch.md) | Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. |
 | [PlanUnderlay](classes/PlanUnderlay.md) | Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. |
 | [Sketch](classes/Sketch.md) | A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. |
 | [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |

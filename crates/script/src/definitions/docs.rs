@@ -1796,6 +1796,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::WaterVolume,
+        "WaterTurbidity",
+        "0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "TurbidityColor",
+        "The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "DepthTint",
+        "0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "Disturbance",
+        "0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.",
+    ),
+    (
+        ClassName::WaterVolume,
         "FluidDensity",
         "The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.",
     ),
@@ -3860,6 +3880,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Terrain,
+        "WaterTurbidity",
+        "0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.",
+    ),
+    (
+        ClassName::Terrain,
+        "TurbidityColor",
+        "The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.",
+    ),
+    (
+        ClassName::Terrain,
+        "DepthTint",
+        "0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.",
+    ),
+    (
+        ClassName::Terrain,
+        "Disturbance",
+        "0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.",
+    ),
+    (
+        ClassName::Terrain,
         "FluidDensity",
         "Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.",
     ),
@@ -3992,6 +4032,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainLayer,
         "MacroVariation",
         "0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "ShoreWetness",
+        "How many units above the terrain's water (its flood and painted water) the layer stays wet, 0 by default. At 0 (with a white SubmergedColor) it is wet just at and under the water as the terrain's wettest layer is (a band of at most 0.15 units); a terrain with no layer set stays dry. Toward the water it darkens as it soaks, then turns shiny wet mud at the waterline; the edge is uneven and its hollows stay wet longest. It follows the ground and the water's level, the same from every camera.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "SubmergedColor",
+        "A tint the layer takes under the terrain's water, more of it deeper (algae, silt). White (the default) leaves it as it is.",
     ),
     (
         ClassName::TerrainLayer,
@@ -4662,6 +4712,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "Dip",
         "Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Camber",
+        "Percent the road's surface falls from its crown (its middle, or each side of a median) down to each edge, so rain runs off, 0 to 8. Its edges stay where they are, so curbs, sidewalks and the ground beside it don't move. Where it comes into a bigger road it flattens over its last 10 units to meet that road's edge. A boardwalk has none. 2 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -5673,12 +5728,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "IsOpen",
-        "Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.",
+        "Whether a door, or a window that opens (any WindowType but Fixed), is open. In Play it moves there over about a second on every device; set it from a server Script to open or close it for everyone. Players' prompts toggle it unless it IsLocked.",
     ),
     (
         ClassName::PlanOpening,
         "SwingAngle",
-        "Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).",
+        "Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default). A casement window's sashes swing out this far (up to 90), an awning window's up to 45.",
     ),
     (
         ClassName::PlanOpening,
@@ -5693,7 +5748,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Interactive",
-        "Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.",
+        "Whether players get a prompt in Play to open and close the door or window (true by default). Turn it off for ones only scripts move. The prompt's look comes from the game's PromptStyle.",
     ),
     (
         ClassName::PlanOpening,
@@ -5723,7 +5778,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "WindowType",
-        "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.",
+        "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.",
     ),
     (
         ClassName::PlanOpening,
@@ -6089,6 +6144,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.",
     ),
     (
+        ClassName::PlanPorch,
+        "Raised",
+        "With Deck on: the deck stands at the rooms' floor, with its skirt or piers and steps. Off, the floor is a patio laid on the ground (a little above it), with no skirt, piers or steps.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Posts",
+        "Posts at most PostSpacing apart carrying a beam along its front. Off, it has none, and a roof hangs off the wall like an awning.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Railings",
+        "A railing round a raised deck's open edges (off by default), open where its steps go down.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "RoofShape",
+        "Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).",
+    ),
+    (
+        ClassName::PlanPorch,
+        "MatchHouseRoof",
+        "Its roof is covered in the main roof's covering (on by default). Off, it uses RoofCovering instead.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "RoofCovering",
+        "Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).",
+    ),
+    (
         ClassName::PlanUnderlay,
         "File",
         "The drawing to trace over, a project file such as \"assets/drawings/ground-floor.dxf\" (a DXF floor plan). Empty for none.",
@@ -6143,7 +6228,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRailing,
         "Spacing",
-        "The most units between balusters (0.5).",
+        "The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.",
     ),
     (ClassName::PlanRailing, "Material", "What it's made of."),
     (
@@ -6287,6 +6372,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "BellyBand",
         "If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Outline",
+        "A roof drawn by hand (the floor plan panel's Draw Roof tool): the outline it covers, as plan points `x z` split by commas (\"0 0, 30 0, 30 20, 0 20\"), along the walls' middles where it stands on walls; its eaves reach past it by its Overhang. It needn't follow rooms or walls: it can cover part of a house, reach past it or stand on posts, at the height of the lowest wall under its edges (or its own Base). Empty (the default) covers the outside of the plan's walls, or the rooms whose Roof names it. An outline with fewer than three corners, more than 64 or crossing itself is left empty.",
     ),
     (
         ClassName::PlanRoof,
@@ -6561,6 +6651,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Extrude,
         "ShellThickness",
         "Hollows the solid out to walls this thick, in units (a shell); 0 leaves it solid.",
+    ),
+    (
+        ClassName::Extrude,
+        "Shapes",
+        "The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); \"\" uses every shape.",
+    ),
+    (
+        ClassName::Sweep,
+        "Shapes",
+        "The names of the sketch's shapes it carries along its Path, one a line; \"\" uses every shape.",
+    ),
+    (
+        ClassName::Revolve,
+        "Shapes",
+        "The names of the sketch's shapes it turns, one a line; \"\" uses every shape.",
     ),
     (
         ClassName::Extrude,
@@ -7908,6 +8013,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ProximityPrompt,
         "Dialogue",
         "A dialogue file (`assets/dialogue/Farmer.dialogue.json`) it starts when triggered, with no script, said by the Model it's in. Empty starts none.",
+    ),
+    (
+        ClassName::ProximityPrompt,
+        "PromptStyle",
+        "The PromptStyle it's drawn with. None (the default) uses the first PromptStyle in the game, or the standard look when there's none.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "Size",
+        "How big the whole prompt is, its text, key and box together: 1 is the standard size, 0.5 half and 2 twice (from 0.25 to 4). Players' text size setting scales it too.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "Placement",
+        "`Enum.PromptPlacement`: OnObject (the default) shows each prompt over its part; BelowCenter shows it just under the middle of the screen, where the crosshair is; Bottom near the bottom of the screen. Prompts placed on the screen stack when more than one shows.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "Offset",
+        "Pixels the prompt is moved from where Placement puts it: X to the right, Y down (scaled by Size). Move it off a door's middle so it doesn't cover the view.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "ShowBackground",
+        "If true (the default), a rounded box is drawn behind the key and text. Off shows the key and text on their own.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "BackgroundColor",
+        "The colour of the box behind the prompt.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "BackgroundTransparency",
+        "How see-through the box is: 0 solid, 1 invisible.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "CornerRadius",
+        "Pixels the box's corners are rounded by, at Size 1.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "ShowObjectText",
+        "If true (the default), the prompt says its ObjectText after its ActionText (\"Open · Door\"); off, only the ActionText (\"Open\").",
+    ),
+    (
+        ClassName::PromptStyle,
+        "TextColor",
+        "The colour of the prompt's text.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "KeyColor",
+        "The colour of the round cap the key or button is shown in.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "KeyTextColor",
+        "The colour of the key's letter on its cap.",
+    ),
+    (
+        ClassName::PromptStyle,
+        "RingColor",
+        "The colour of the ring round the key that fills while it's held (for a prompt with a HoldDuration).",
     ),
     (
         ClassName::ClickDetector,
@@ -10815,7 +10985,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a downspout placed by hand under the gutter nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Downspout tool places them). It makes nothing itself: the roof runs the pipe down the wall to the ground."
         }
         ClassName::PlanPorch => {
-            "Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. Each part can be on or off: a deck at the floor closed in by a skirt down into the ground (or on piers) with steps down from the middle of its front, or a patio laid on the ground (Raised off); a railing; posts at most PostSpacing apart carrying a beam; and a roof (RoofShape shed, flat, gable or hip) from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
@@ -10952,6 +11122,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::ProximityPrompt => {
             "A prompt to do something, under a part or an Attachment. When the player character is within MaxActivationDistance (and, with RequiresLineOfSight, nothing solid is between them), the nearest prompt for its Action shows ActionText · ObjectText over it with the bound key or controller button, and holding that action for HoldDuration seconds fires Triggered. Styled in CSS as `InteractPrompt`, with `::key` and `::ring`."
+        }
+        ClassName::PromptStyle => {
+            "How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it."
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."

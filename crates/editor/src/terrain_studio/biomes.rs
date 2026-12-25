@@ -7,7 +7,7 @@
 use super::grass::{
     ALPINE_GRASS, FOREST_GRASS, GrassPreset, MARSH_GRASS, WILDFLOWERS, WOODLAND_GRASS,
 };
-use super::presets::{LayerPreset, Rule as LayerRule, SAND};
+use super::presets::{LayerPreset, Rule as LayerRule, SAND, WetShore};
 use super::scatter::{
     DECIDUOUS_FLOOR_SET, DUNE_SET, FOREST_SET, RulePreset, SWAMP_SET, TAIGA_FLOOR_SET,
 };
@@ -102,6 +102,14 @@ pub const SWAMP_WATER: WaterPreset = WaterPreset {
     swell_height: 0.0,
     swell_length: 160.0,
     swell_turn: 0.0,
+    // Peat silt held in it, browning what's under it with depth, and a
+    // few rings from insects and bubbles on its still top. Lightly: at 0.3
+    // the pools were one even brown, the floor gone at the edge (the
+    // round 10 shots).
+    turbidity: 0.1,
+    turbidity_color: [0.3, 0.26, 0.15],
+    depth_tint: 0.85,
+    disturbance: 0.2,
 };
 
 impl BiomePreset {
@@ -150,6 +158,7 @@ const fn ground(
         triplanar: false,
         rule: LayerRule::None,
         textures: Some(textures),
+        shore: None,
         tint,
         ripples: None,
     }
@@ -266,21 +275,31 @@ pub const SWAMP_POOLS: BiomePools = BiomePools {
     },
     look: SWAMP_WATER,
 };
+/// The Swamp Mud's wet band round its pools: 1.5 units (half a metre) up
+/// the banks, a pale silty tint under the water.
+const SWAMP_SHORE: WetShore = WetShore {
+    wetness: 1.5,
+    submerged: [0.75, 0.7, 0.6],
+};
 /// Low, wet, flat ground: dark mud with shallow pools of its own, reeds
 /// and cattails standing in them, duckweed floating on them, sedges on
 /// the banks, a few willows and dead trees.
 pub const SWAMP: BiomePreset = BiomePreset {
     name: "Swamp",
-    ground: Some(ground(
-        "Swamp Mud",
-        [0.3, 0.25, 0.18],
-        // Wet, a little shinier than its map: at 0.42 the sun glinted off
-        // every grain, and the bank read as pale gravel (the engine shots,
-        // 2026-12-24).
-        0.62,
-        "swamp_mud",
-        [0.95, 0.95, 0.9],
-    )),
+    ground: Some(LayerPreset {
+        // Soaked and shiny toward its pools, silty under them.
+        shore: Some(SWAMP_SHORE),
+        ..ground(
+            "Swamp Mud",
+            [0.3, 0.25, 0.18],
+            // Wet, a little shinier than its map: at 0.42 the sun glinted
+            // off every grain, and the bank read as pale gravel (the engine
+            // shots, 2026-12-24).
+            0.62,
+            "swamp_mud",
+            [0.95, 0.95, 0.9],
+        )
+    }),
     low: 0.0,
     high: 0.25,
     max_slope: 15.0,
@@ -611,7 +630,9 @@ impl TerrainStudio {
             .unwrap_or_default()
             .to_owned();
         responsive::form(ui, ("biome", biome), |ui| {
-            field(ui, tr("Ground"));
+            if let Some(start) = field_property(ui, tr("Ground"), instance, "GroundLayer") {
+                set("GroundLayer", start);
+            }
             egui::ComboBox::from_id_salt(("biome ground", biome))
                 .selected_text(if ground.is_empty() {
                     tr("None")
@@ -634,7 +655,9 @@ impl TerrainStudio {
                 ));
             ui.end_row();
             let auto = instance.property("AutoEnabled").and_then(Value::as_bool) != Some(false);
-            field(ui, tr("Placed"));
+            if let Some(start) = field_property(ui, tr("Placed"), instance, "AutoEnabled") {
+                set("AutoEnabled", start);
+            }
             let mut painted_only = !auto;
             if ui
                 .checkbox(&mut painted_only, tr("Only where painted"))
@@ -648,7 +671,11 @@ impl TerrainStudio {
             }
             ui.end_row();
             if auto {
-                field(ui, tr("Heights"));
+                for (property, start) in
+                    field_properties(ui, tr("Heights"), instance, &["MinHeight", "MaxHeight"])
+                {
+                    set(property, start);
+                }
                 ui.horizontal(|ui| {
                     let mut low = number("MinHeight", 0.0);
                     let mut high = number("MaxHeight", 10000.0).min(top);
@@ -680,7 +707,9 @@ impl TerrainStudio {
                     }
                 });
                 ui.end_row();
-                field(ui, tr("Max slope"));
+                if let Some(start) = field_property(ui, tr("Max slope"), instance, "MaxSlope") {
+                    set("MaxSlope", start);
+                }
                 let mut slope = number("MaxSlope", 90.0);
                 if numeric::slider(ui, "slope", &mut slope, 0.0..=90.0, "°")
                     .on_hover_text(tr("It doesn't cover ground steeper than this"))
@@ -709,7 +738,9 @@ impl TerrainStudio {
                         tr("0 gives smooth edges; 1 breaks them up the most"),
                     ),
                 ] {
-                    field(ui, label);
+                    if let Some(start) = field_property(ui, label, instance, name) {
+                        set(name, start);
+                    }
                     let mut value = number(name, otherwise);
                     if numeric::slider(ui, name, &mut value, 0.0..=1.0, "")
                         .on_hover_text(tip)
@@ -724,7 +755,11 @@ impl TerrainStudio {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned();
-                field(ui, tr("Patches"));
+                for (property, start) in
+                    field_properties(ui, tr("Patches"), instance, &["PatchLayer"])
+                {
+                    set(property, start);
+                }
                 egui::ComboBox::from_id_salt(("biome patches", biome))
                     .selected_text(if patch.is_empty() {
                         tr("None")
@@ -752,7 +787,11 @@ impl TerrainStudio {
                     ));
                 ui.end_row();
                 if !patch.is_empty() {
-                    field(ui, tr("Patch cover"));
+                    if let Some(start) =
+                        field_property(ui, tr("Patch cover"), instance, "PatchAmount")
+                    {
+                        set("PatchAmount", start);
+                    }
                     let mut amount = number("PatchAmount", 0.0);
                     if numeric::slider(ui, "PatchAmount", &mut amount, 0.0..=1.0, "")
                         .on_hover_text(tr("How much of the biome's ground the patches cover"))
@@ -761,7 +800,11 @@ impl TerrainStudio {
                         set("PatchAmount", Value::Number(amount));
                     }
                     ui.end_row();
-                    field(ui, tr("Patch size"));
+                    if let Some(start) =
+                        field_property(ui, tr("Patch size"), instance, "PatchScale")
+                    {
+                        set("PatchScale", start);
+                    }
                     let mut scale = number("PatchScale", 10.0);
                     if ui
                         .add(
