@@ -15,10 +15,12 @@
 //! A basket is 76 mm welded mesh of 3.5 mm galvanized wire, dulled with
 //! age ([`DULL_GALVANIZED_MATERIAL`]), with 8 mm wire framing its edges
 //! and a diaphragm of mesh wire across its middle, packed with stone: the
-//! debris generator's rocks, fist- to head-sized (120 to 280 mm) and
+//! debris generator's rocks, fist- to head-sized (140 to 300 mm) and
 //! rounded, in riprap's photographed granite turned grey
-//! ([`GABION_STONE_MATERIAL`]), laid against its faces over a near-black
-//! core, so the gaps between them read as depth. The stones and wire come
+//! ([`GABION_STONE_MATERIAL`]), packed against its faces so they rest on
+//! each other, with smaller stones in the gaps on its upright faces, over
+//! a core the grey of stone in shadow, so what shows between them reads
+//! as depth. The stones and wire come
 //! in sections along the road with simpler copies (fewer wires, simpler
 //! stones), as riprap's stones do. A long run lays at most
 //! [`MOST_STONES`]: past that every basket keeps the same share of its
@@ -58,19 +60,24 @@ const WIRE: f64 = 0.0035 * M;
 const MESH: f64 = 0.0762 * M;
 const EDGE_WIRE: f64 = 0.008 * M;
 /// The stones against the faces: their longest side (fist- to
-/// head-sized), and how far apart their places are on a face.
-const STONES: (f64, f64) = (0.12 * M, 0.28 * M);
-const STONE_STEP: f64 = 0.19 * M;
+/// head-sized), and how far apart their places are on a face: closer
+/// than they're long, so they rest on each other.
+const STONES: (f64, f64) = (0.14 * M, 0.30 * M);
+const STONE_STEP: f64 = 0.18 * M;
+/// The smaller stones filling the gaps between them on a basket's
+/// upright faces, one where four places meet.
+const FILLERS: (f64, f64) = (0.07 * M, 0.12 * M);
 /// The most stones a road lays in baskets.
-const MOST_STONES: usize = 60_000;
+const MOST_STONES: usize = 80_000;
 /// Units along the road a section of stones and wire covers (on one
 /// side).
 const SECTION: f64 = 28.0;
 
-/// The core: the dark gaps between the stones and behind them, so the
-/// stones stand out with depth. The stones' colour where the project has
-/// no photograph for them, and the wire's without its material file.
-const CORE: Color3 = Color3::new(0.08, 0.075, 0.07);
+/// The core: the gaps between the stones and behind them, the grey of
+/// stone in shadow, so the stones stand out with depth without black
+/// holes between them. The stones' colour where the project has no
+/// photograph for them, and the wire's without its material file.
+const CORE: Color3 = Color3::new(0.17, 0.165, 0.155);
 /// How far the core's open faces stand behind the mesh: about half a
 /// stone, so the stones stand half out of the dark between them.
 const CORE_INSET: f64 = 0.09 * M;
@@ -507,9 +514,14 @@ fn stone_grid(width: f64, height: f64) -> (i64, i64) {
 fn stone_spots(basket: &Basket) -> usize {
     faces_of(basket)
         .iter()
-        .map(|&(_, width, height)| {
+        .map(|&(face, width, height)| {
             let (columns, rows) = stone_grid(width, height);
-            (columns * rows) as usize
+            let fillers = if matches!(face, Face::Tread) {
+                0
+            } else {
+                (columns - 1) * (rows - 1)
+            };
+            (columns * rows + fillers) as usize
         })
         .sum()
 }
@@ -583,8 +595,9 @@ fn lay_stones(
                 // outside just behind the wire.
                 // Rounded quarry stone: deep enough to stand out of the
                 // dark core between them.
-                let stretch = DVec3::new(1.0, 0.75 + 0.25 * r(9), 0.75 + 0.25 * r(10));
-                let half = 0.5 * size * stretch.y;
+                let stretch = DVec3::new(1.0, 0.6 + 0.2 * r(9), 0.85 + 0.15 * r(10));
+                // (some a little further back, as packed stone lies)
+                let half = 0.5 * size * stretch.y + 0.015 * M * r(12);
                 let shape = &shapes[(r(4) * shapes.len() as f64) as usize % shapes.len()];
                 let stone = Laid {
                     size,
@@ -595,6 +608,38 @@ fn lay_stones(
                     shift: [r(7), r(8)],
                 };
                 for (body, level) in stones.iter_mut().zip(shape) {
+                    add_stone(body, level, &stone);
+                }
+                laid += 1;
+            }
+        }
+        // Smaller stones where four places meet, on the upright faces
+        // (a tread's gaps hardly show), a little further back.
+        if matches!(face, Face::Tread) {
+            continue;
+        }
+        for i in 1..columns {
+            for j in 1..rows {
+                let i_key = (from / STONE_STEP).round() as i64 * 64 + i;
+                let j_key = (course as i64 * 8 + index as i64) * 64 + j + 32;
+                let r = |k: u64| roll(side, i_key, j_key, k);
+                if keep < 1.0 && r(11) > keep {
+                    continue;
+                }
+                let size = FILLERS.0 + (FILLERS.1 - FILLERS.0) * r(1);
+                let (p, [u_axis, v_axis, outward]) = place(i as f64 * du, j as f64 * dv);
+                let stretch = DVec3::new(1.0, 0.7 + 0.3 * r(9), 0.8 + 0.2 * r(10));
+                let shape = &shapes[(r(4) * shapes.len() as f64) as usize % shapes.len()];
+                let stone = Laid {
+                    size,
+                    stretch,
+                    turn: r(5) * std::f64::consts::TAU,
+                    at: p - outward * (0.5 * size * stretch.y + WIRE + 0.02 * M),
+                    axes: [u_axis, outward, v_axis],
+                    shift: [r(7), r(8)],
+                };
+                // (simpler shapes: they're small and half hidden)
+                for (body, level) in stones.iter_mut().zip([&shape[1], &shape[2], &shape[2]]) {
                     add_stone(body, level, &stone);
                 }
                 laid += 1;
