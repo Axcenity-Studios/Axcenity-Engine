@@ -6589,6 +6589,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Extrude,
+        "Shapes",
+        "The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); \"\" uses every shape.",
+    ),
+    (
+        ClassName::Sweep,
+        "Shapes",
+        "The names of the sketch's shapes it carries along its Path, one a line; \"\" uses every shape.",
+    ),
+    (
+        ClassName::Revolve,
+        "Shapes",
+        "The names of the sketch's shapes it turns, one a line; \"\" uses every shape.",
+    ),
+    (
+        ClassName::Extrude,
         "ShellOpen",
         "Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).",
     ),

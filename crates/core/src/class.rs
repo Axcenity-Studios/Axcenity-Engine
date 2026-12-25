@@ -4674,6 +4674,7 @@ impl ClassName {
                 ("ShellOpen", enum_item("ShellOpen", "Top")),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::SketchHole => vec![
@@ -4713,6 +4714,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::Revolve => vec![
@@ -4732,6 +4734,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::RoadSign => vec![
@@ -6469,6 +6472,16 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
         ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+    ]
+}
+
+/// Which of its sketch's closed shapes a sketch feature (Extrude, Sweep,
+/// Revolve) is made from.
+fn shapes_property() -> Vec<(&'static str, Value)> {
+    vec![
+        // The names of the sketch's shapes it uses, one per line; shapes
+        // inside one of them go with it (holes). "" uses every shape.
+        ("Shapes", Value::String(String::new())),
     ]
 }
 

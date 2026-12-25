@@ -1971,6 +1971,11 @@ impl Viewport {
                 sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
             self.sketch.sized =
                 sketch_editing.and_then(|sketch| sketch::sized_profile(world, sketch, selected));
+            self.sketch.shape_face = match (sketch_editing, self.sketch.extrude) {
+                (Some(sketch), None) => sketch::picked_shape(world, sketch, selected)
+                    .and_then(|profile| pull::shape_cap(world, sketch, profile)),
+                _ => None,
+            };
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {

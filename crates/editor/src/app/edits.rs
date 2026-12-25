@@ -1785,14 +1785,20 @@ impl EditorApp {
         };
         let stepped = restored.is_some();
         if let Some(restored) = restored {
-            self.apply_history_texts(restored.texts);
-            self.write_package_files(&restored.blobs);
-            self.report_skipped(restored.skipped);
+            self.apply_restored(restored);
         }
         self.forget_selection_outside_tree();
         // A spline put back makes its road or scatter again at once.
         self.generate_frame();
         stepped
+    }
+
+    /// Puts back the files an undo or redo `restored`, and says what it
+    /// left alone.
+    pub(super) fn apply_restored(&mut self, restored: crate::history::Restored) {
+        self.apply_history_texts(restored.texts);
+        self.write_package_files(&restored.blobs);
+        self.report_skipped(restored.skipped);
     }
 
     /// Writes restored file text from undo/redo (property clips, stylesheets,

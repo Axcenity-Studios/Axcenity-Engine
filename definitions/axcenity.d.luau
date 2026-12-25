@@ -9634,6 +9634,8 @@ declare extern type Extrude extends Instance with
 	ShellThickness: number
 	--- Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
 	ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
+	--- The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9710,6 +9712,8 @@ declare extern type Sweep extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it carries along its Path, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9747,6 +9751,8 @@ declare extern type Revolve extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it turns, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
