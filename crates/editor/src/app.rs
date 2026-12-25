@@ -796,6 +796,8 @@ pub struct EditorApp {
     ui_designer: Box<UiDesigner>,
     /// The Terrain panel's tools, settings, previews and work under way.
     terrain: TerrainStudio,
+    /// The Grade tool's hover and preview (`app/terrain/grading.rs`).
+    grade_view: terrain::GradeView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1631,6 +1633,7 @@ impl EditorApp {
             scene_drawn_pass: None,
             ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
+            grade_view: terrain::GradeView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
