@@ -43,6 +43,12 @@ This step, in plain Python:
 - **The iris keeps its depth.** MakeHuman's ball carries its iris as a
   disc set back about 1 mm from the front of the white, so it already
   shifts against the eye's reflections as the view turns.
+- **The iris reflects like a cornea** (version 6, 2026-12-25): its normals
+  are a dome's, more sharply curved than the white, turning back to the
+  ball's at the limbus. With the ball's flatter normals a light in front
+  and above reflected under the upper lid, so the eye had no catchlight
+  (Paul, 2026-12-24, asked for a small reflection near the top of the
+  iris in place of Character Studio's big square).
 
 It rewrites `HumanParts.glb` in place and marks it (`extras.axcenity_eyes`
 on the armature), so a second run changes nothing (a file of version 1
@@ -77,8 +83,9 @@ PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_eyes"
 #: 1 and 2 drew the shell as a clear cornea; 3 leaves it out; 4 makes the
-#: iris brown; 5 lighter, for the engine, with MakeHuman's fuller lashes.
-VERSION = 5
+#: iris brown; 5 lighter, for the engine, with MakeHuman's fuller lashes;
+#: 6 gives the iris a cornea's normals.
+VERSION = 6
 #: The ball's material: opaque, and wet.
 BALL_ROUGHNESS = 0.08
 #: The material versions 1 and 2 gave the shell.
@@ -115,6 +122,11 @@ IRIS_SIZE = 0.91
 #: bright wall, and through a smile's narrowed lids the iris read as a box.
 IRIS_BACK = 0.0003
 RIM_FROM, RIM_DARK = 0.8, 0.3
+#: The cornea's radius as a share of the ball's (7.8 mm on a 12 mm eye),
+#: and over what share of the drawn iris's radius its normals turn back to
+#: the ball's (see `cornea_normals`).
+CORNEA_SHARE = 0.65
+CORNEA_BLEND = (0.85, 1.25)
 #: The iris's edge softened: over this band of its radius each texel is
 #: mixed with the map blurred by `EDGE_BLUR` of the radius (the painting's
 #: edge is a hard line where a real limbus fades into the white).
@@ -303,6 +315,38 @@ def lid_shade(model, primitive, uv, position, size):
     return shade
 
 
+def limbus_angle(position, centre, axis, ball, drawn):
+    """The angle from the eye's axis (radians) at which the drawn iris
+    ends: halfway between its outermost corner and the white's nearest."""
+    away = position - centre
+    angle = np.arccos(np.clip(away @ axis / np.linalg.norm(away, axis=1), -1.0, 1.0))
+    return 0.5 * (angle[ball & (drawn < 1.0)].max() + angle[ball & (drawn >= 1.0)].min())
+
+
+def cornea_normals(points, centre, radius, axis, drawn, limbus):
+    """Version 6: the normals of a cornea over the iris's corners `points`.
+
+    A real cornea is a dome more sharply curved than the white (`CORNEA_SHARE`
+    of the ball's radius) meeting it at the limbus; its normals face a
+    light in front and above at a point a little above the pupil. The
+    ball's own normals, flatter, put that point under the upper lid, so
+    the eye showed no catchlight. Only the normals change: the iris keeps
+    its place and its depth. From `CORNEA_BLEND[0]` of the drawn iris's
+    radius to `CORNEA_BLEND[1]` they turn back to the ball's, so no ring
+    shows where the cornea meets the white.
+    """
+    dome = CORNEA_SHARE * radius
+    rise = radius * np.cos(limbus) - np.sqrt(dome ** 2 - (radius * np.sin(limbus)) ** 2)
+    cornea = points - (centre + rise * axis)
+    cornea /= np.linalg.norm(cornea, axis=1)[:, None]
+    ball = points - centre
+    ball /= np.linalg.norm(ball, axis=1)[:, None]
+    t = np.clip((drawn - CORNEA_BLEND[0]) / (CORNEA_BLEND[1] - CORNEA_BLEND[0]), 0.0, 1.0)
+    t = (t * t * (3 - 2 * t))[:, None]
+    normals = cornea * (1 - t) + ball * t
+    return normals / np.linalg.norm(normals, axis=1)[:, None]
+
+
 def brown_iris(model, report):
     """Version 4: each iris painted in `IRIS_HUE` at its own lightness."""
     mesh = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
@@ -352,6 +396,12 @@ def brown_iris(model, report):
         target = size - IRIS_BACK * np.clip((1.4 - out[bowl]) / 0.4, 0.0, 1.0)
         position[bowl] = centre + away / reach[:, None] * np.maximum(reach, target)[:, None]
         normals[bowl] = away / reach[:, None]
+        drawn = out / IRIS_SIZE
+        axis = position[ball & (drawn < 0.3)].mean(axis=0) - centre
+        axis /= np.linalg.norm(axis)
+        dome = ball & (drawn < CORNEA_BLEND[1])
+        normals[dome] = cornea_normals(position[dome], centre, size, axis, drawn[dome],
+                                       limbus_angle(position, centre, axis, ball, drawn))
     write_positions(model, primitive["attributes"]["POSITION"], position)
     write_positions(model, primitive["attributes"]["NORMAL"], normals)
     linear = to_linear(image[..., :3])
