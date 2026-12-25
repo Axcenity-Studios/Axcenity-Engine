@@ -7,14 +7,14 @@
 //!   treads on two beams. Stairs saved before styles are Basic.
 //! - **Residential**: hardwood treads with a nosing over painted riser
 //!   boards, between closed stringers (skirt boards) that run above the
-//!   treads' line. Open underneath, a painted soffit closes it.
+//!   treads' line, on cut stringers that show from below when it's open.
 //! - **Industrial**: steel channel stringers (a C10's web and flanges)
 //!   carrying welded bar grating treads with a checker plate nosing, no
 //!   risers; landings of checker plate on a channel frame.
 //! - **Concrete**: cast steps on a sloped waist slab, or solid to the
 //!   ground.
 //! - **Stone**: stone treads with a bullnose over stone riser faces, on a
-//!   masonry core (on a waist slab, or solid to the ground).
+//!   masonry core clad in the same stone (on a waist slab, or solid to the ground).
 //! - **Modern**: thick open treads on one steel spine down the middle,
 //!   each on a bracket.
 //! - **Deck**: two boards a tread on three cut (sawtooth) stringers, as
@@ -22,7 +22,7 @@
 //!
 //! The stair's Material, Color and MaterialVariant are its treads' (and
 //! landings' tops); its risers and its sides (stringers, skirts, spine,
-//! core, soffit and supports) have `RiserColor`/`RiserMaterialVariant` and
+//! core and supports) have `RiserColor`/`RiserMaterialVariant` and
 //! `SideColor`/`SideMaterialVariant`. A Basic stair is all one look.
 //! What's under a flight or a landing is [`super::undersides`]'s.
 //!
@@ -208,7 +208,7 @@ impl StairStyle {
                 Material::Slate,
                 rgb(0.85, 0.8, 0.71),
                 rgb(0.85, 0.8, 0.71),
-                rgb(0.8, 0.78, 0.74),
+                rgb(0.85, 0.8, 0.71),
                 0.09,
             ),
             StairStyle::Modern => (
@@ -248,10 +248,12 @@ impl StairStyle {
         let (treads, risers, sides) = match self {
             StairStyle::Basic | StairStyle::Industrial | StairStyle::Concrete => (None, None, None),
             StairStyle::Residential => (Some(("stained_oak", false)), painted, painted),
+            // Clad in the same stone down its sides and under it, so it
+            // doesn't read as concrete from below.
             StairStyle::Stone => (
                 Some(("travertine_slab", false)),
                 Some(("travertine_slab", false)),
-                None,
+                Some(("travertine_slab", false)),
             ),
             StairStyle::Modern => (
                 Some(("stained_oak", false)),
@@ -521,18 +523,11 @@ fn residential(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
         out.extend(undersides::fill(&span, &looks.side));
         return;
     }
-    // A painted soffit across under the skirts' bottoms, from where they
-    // leave the ground.
-    let soffit = |x: f32| f.at(x, line.0 + x * line.1 - vertical + 0.05, 0.0);
-    let low = (span.from - f.from).dot(f.d);
-    out.extend(undersides::slab(
-        "Soffit",
-        soffit(low),
-        soffit(f.length),
-        inner * 2.0,
-        0.05,
-        &looks.side,
-    ));
+    // Open underneath, as a real one is before it's plastered: the cut
+    // stringers between the skirts, the backs of the treads and risers
+    // showing between them.
+    let seat = |k: u32| f.top(k) - HARDWOOD;
+    cut_stringers(out, f, &seat, RISER_BOARD, (-inner, inner), &looks.side);
     undersides::under(out, &span, build.underside, &build.kit);
 }
 
@@ -774,7 +769,6 @@ fn deck(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
     let looks = &build.looks;
     let half = f.width / 2.0;
     let (board_thick, gap) = DECK_BOARD;
-    let (stringer, throat) = CUT_STRINGER;
     let going = f.going();
     let seat = |k: u32| f.top(k) - board_thick;
     for k in 0..f.treads {
@@ -806,32 +800,55 @@ fn deck(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
             ));
         }
     }
-    // Cut stringers: teeth the treads sit on over a throat.
-    let vertical = throat * (1.0 + f.slope().powi(2)).sqrt();
-    // The line through the inner corners of the teeth.
-    let line = (seat(0) - f.riser, f.slope());
-    let bottom = |x: f32| line.0 + x * line.1 - vertical;
-    let mut outline = vec![Vec2::new(0.0, f.ground)];
-    if bottom(0.0) < f.ground && line.1 > 1e-4 {
-        let x = ((f.ground - line.0 + vertical) / line.1).min(f.length);
-        outline.push(Vec2::new(x, f.ground));
-    }
-    outline.push(Vec2::new(f.length, bottom(f.length).max(f.ground)));
-    for k in (0..f.treads).rev() {
-        outline.push(Vec2::new(going * (k + 1) as f32, seat(k)));
-        outline.push(Vec2::new(going * k as f32, seat(k)));
-    }
-    let count = if f.width > 3.0 { 3 } else { 2 };
-    for i in 0..count {
-        let z = -half + (f.width - stringer) * i as f32 / (count - 1) as f32;
-        out.extend(prism("Stringer", f, (z, stringer), &outline, &looks.side));
-    }
+    let (line, vertical) = cut_stringers(out, f, &seat, 0.0, (-half, half), &looks.side);
     let span = f.span(line, vertical);
     if build.solid() {
         out.extend(undersides::fill(&span, &looks.side));
     } else {
         undersides::under(out, &span, build.underside, &build.kit);
     }
+}
+
+/// Cut stringers between `sides` (3 on a flight wider than 3 units, else
+/// 2): 2x12s whose teeth the treads sit on, each tooth's top at
+/// `seat(k)`, its upright face `shift` behind the step's front (a riser
+/// board's thickness, where one stands in front of it). Returns the line
+/// through the teeth's inner corners and how deep the throat under it is,
+/// upright.
+fn cut_stringers(
+    out: &mut Vec<Block>,
+    f: &FlightAt,
+    seat: &dyn Fn(u32) -> f32,
+    shift: f32,
+    sides: (f32, f32),
+    look: &Look,
+) -> ((f32, f32), f32) {
+    let (stringer, throat) = CUT_STRINGER;
+    let going = f.going();
+    let vertical = throat * (1.0 + f.slope().powi(2)).sqrt();
+    // The line through the inner corners of the teeth.
+    let line = (seat(0) - f.riser - shift * f.slope(), f.slope());
+    let bottom = |x: f32| line.0 + x * line.1 - vertical;
+    let mut outline = vec![Vec2::new(shift, f.ground)];
+    if bottom(shift) < f.ground && line.1 > 1e-4 {
+        let x = ((f.ground - line.0 + vertical) / line.1).min(f.length);
+        outline.push(Vec2::new(x, f.ground));
+    }
+    outline.push(Vec2::new(f.length, bottom(f.length).max(f.ground)));
+    for k in (0..f.treads).rev() {
+        outline.push(Vec2::new(
+            (going * (k + 1) as f32 + shift).min(f.length),
+            seat(k),
+        ));
+        outline.push(Vec2::new(going * k as f32 + shift, seat(k)));
+    }
+    outline.dedup_by(|a, b| a.distance(*b) < 1e-4);
+    let count = if sides.1 - sides.0 > 3.0 { 3 } else { 2 };
+    for i in 0..count {
+        let z = sides.0 + (sides.1 - sides.0 - stringer) * i as f32 / (count - 1) as f32;
+        out.extend(prism("Stringer", f, (z, stringer), &outline, look));
+    }
+    (line, vertical)
 }
 
 /// A landing over `outline` with its top at `top`, in `build`'s style,

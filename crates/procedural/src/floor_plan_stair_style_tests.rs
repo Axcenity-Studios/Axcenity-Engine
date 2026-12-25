@@ -197,11 +197,33 @@ fn a_solid_underside_is_filled_down_to_the_ground() {
 }
 
 #[test]
-fn residential_and_masonry_stairs_look_finished_from_below_when_open() {
-    // Seen from under the flight, a ceiling-like underside (a soffit or a
-    // waist slab), not the backs of the steps.
+fn an_open_residential_stair_shows_its_cut_stringers_and_the_backs_of_its_steps() {
+    // Open underneath, as one is before it's plastered (the coordinator's
+    // review, 2026-12-25): stringers between the skirts, and from below
+    // the backs of the treads and risers between them.
+    let blocks = styled(StairStyle::Residential, Underside::Open);
+    assert!(named(&blocks, "Soffit").is_empty());
+    let stringers = named(&blocks, "Stringer");
+    assert!(stringers.len() >= 2, "{} stringers", stringers.len());
+    let up = first_above(&blocks, Vec3::new(0.7, 0.0, 8.0)).unwrap();
+    let shown: Vec<&str> = blocks
+        .iter()
+        .filter(|b| {
+            first_above(std::slice::from_ref(*b), Vec3::new(0.7, 0.0, 8.0))
+                .is_some_and(|u| (u - up).abs() < 1e-4)
+        })
+        .map(|b| b.name)
+        .collect();
+    assert!(
+        shown.iter().any(|n| *n == "Step" || *n == "Riser"),
+        "from below it shows {shown:?}"
+    );
+}
+
+#[test]
+fn masonry_stairs_look_finished_from_below_when_open() {
+    // Seen from under the flight, a waist slab, not the backs of the steps.
     for (style, name) in [
-        (StairStyle::Residential, "Soffit"),
         (StairStyle::Concrete, "Waist"),
         (StairStyle::Stone, "Waist"),
     ] {

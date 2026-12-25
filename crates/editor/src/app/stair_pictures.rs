@@ -94,10 +94,12 @@ fn draw(painter: &Painter, rect: Rect, style: StairStyle, underside: Underside, 
         Vec3::new(1.0, 0.75, -0.45)
     };
     let light = Vec3::new(0.4, 1.0, -0.6);
-    let mut scene = Scene::new(eye, light).seamless();
+    let mut scene = Scene::new(eye, light).seamless().hard_edged();
     if below {
         // Seen from under, the faces' light is the bounce off the ground.
-        scene = Scene::new(eye, Vec3::new(0.5, -0.4, -0.6)).seamless();
+        scene = Scene::new(eye, Vec3::new(0.5, -0.4, -0.6))
+            .seamless()
+            .hard_edged();
     }
     for face in faces.iter() {
         if face.outline {
@@ -170,13 +172,30 @@ fn color(look: &Look) -> Option<Color32> {
     ))
 }
 
+/// A solid underside's colour on a card: a dark one (Industrial's and
+/// Modern's painted steel) is drawn most of the way to a light grey, or the fill
+/// is a black wedge that hides the stairs' shape (the coordinator's
+/// review, 2026-12-25).
+fn lighter_fill(color: Color32) -> Color32 {
+    let [r, g, b, _] = color.to_array();
+    let light = 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32;
+    if light >= 90.0 {
+        return color;
+    }
+    let mix = |c: u8| (c as f32 * 0.3 + 200.0 * 0.7).round() as u8;
+    Color32::from_rgb(mix(r), mix(g), mix(b))
+}
+
 /// Every block's faces, in the world.
 fn faces_of(blocks: &[Block]) -> Vec<Face> {
     let mut out = Vec::new();
     for block in blocks {
-        let Some(color) = color(&block.look) else {
+        let Some(mut color) = color(&block.look) else {
             continue;
         };
+        if block.name == "Infill" {
+            color = lighter_fill(color);
+        }
         let place = |p: Vec3| block.center + block.rotation * p;
         let inside = block.center;
         match &block.look {
