@@ -73,7 +73,7 @@ ShowUninstDetails hide
 !define MUI_WELCOMEPAGE_TEXT "Setup will install ${PRODUCT} ${VERSION} for your Windows account. You don't need administrator rights.$\r$\n$\r$\nBuild worlds from parts, script them in Luau or with blocks, press Play to test, and export your game for Windows, macOS and Linux.$\r$\n$\r$\nThis is an early release: expect rough edges, and keep backups of your projects.$\r$\n$\r$\nClick Next to continue."
 
 !define MUI_LICENSEPAGE_TEXT_TOP "Axcenity Engine is free and open source under the Apache License 2.0."
-!define MUI_LICENSEPAGE_TEXT_BOTTOM "Click I Agree to accept the license and continue."
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "Privacy: the editor only checks GitHub for updates (Settings > Updates turns it off) and sends nothing else unless you ask (PRIVACY.md). Click I Agree to continue."
 
 !define MUI_DIRECTORYPAGE_TEXT_TOP "Setup will install ${PRODUCT} in the folder below. To use a different folder, click Browse.$\r$\n$\r$\nUpdates from inside the editor install into this same folder."
 
@@ -94,7 +94,9 @@ ShowUninstDetails hide
 !define MUI_UNFINISHPAGE_NOREBOOTSUPPORT
 
 VIProductVersion "${V_MAJOR}.${V_MINOR}.${V_PATCH}.0"
-VIAddVersionKey "ProductName" "${PRODUCT}"
+; One product name for every program of a release, the same one the
+; axcenity-exe-stamp tool writes; the wizard and Apps list still say ${PRODUCT}.
+VIAddVersionKey "ProductName" "Axcenity Engine"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
@@ -160,6 +162,7 @@ Section "${PRODUCT}" SecEditor
   File /r "${STAGE}\*.*"
   File "${STAGE}\LICENSE"
   File "${STAGE}\NOTICE"
+  File "${STAGE}\PRIVACY.md"
   File "${STAGE}\THIRD_PARTY_LICENSES.txt"
   File "${STAGE}\THIRD_PARTY_LICENSES.html"
   File "${STAGE}\INSTALL.txt"

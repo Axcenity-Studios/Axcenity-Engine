@@ -136,7 +136,7 @@ Prebuilt alpha releases are available from [axcenity.com](https://axcenity.com) 
 
 Each editor download bundles the game player for Windows, macOS, and Linux so you can export standalone games for any supported desktop platform.
 
-> Alpha builds are not code-signed. See [docs/project/install.md](docs/project/install.md) for platform-specific installation notes, checksum verification, and updating instructions.
+> Alpha builds are not code-signed yet ([code signing policy](docs/project/code-signing.md), [privacy](PRIVACY.md)). See [docs/project/install.md](docs/project/install.md) for platform-specific installation notes, checksum verification, and updating instructions.
 
 **On a Mac**, install or update from the Terminal so it opens without a warning:
 

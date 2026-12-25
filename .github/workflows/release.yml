@@ -251,6 +251,18 @@ jobs:
               "target/aarch64-apple-darwin/$PROFILE/$bin" \
               "target/x86_64-apple-darwin/$PROFILE/$bin"
           done
+      # Rust leaves a Windows program with no version resource, so Explorer's
+      # Details tab shows no product name or version (and code signing, if
+      # the project ever signs, checks them). docs/project/releases.md
+      - name: Stamp the Windows programs' product name and version
+        if: matrix.host == 'windows'
+        run: |
+          set -euo pipefail
+          cargo run --profile "$PROFILE" --locked -p axcenity-exe-stamp -- --version "$VERSION" \
+            dist-bin/axcenity-editor.exe="Axcenity Editor" \
+            dist-bin/axcenity-player.exe="Axcenity Player" \
+            dist-bin/axcenity-server.exe="Axcenity Server" \
+            dist-bin/axcenity-updater.exe="Axcenity Updater"
       - name: Smoke test, the binaries say what they are
         run: |
           set -euo pipefail
@@ -270,9 +282,70 @@ jobs:
           path: runner/image.txt
           retention-days: 7
 
+  # Code signing with SignPath (docs/project/code-signing.md). It runs only
+  # once Paul's SignPath project exists: the repository variable
+  # SIGNPATH_ORGANIZATION_ID and the `release` environment's secret
+  # SIGNPATH_API_TOKEN. Without them it's skipped and the release is
+  # unsigned, as before. Each signing request waits until a person approves
+  # it in SignPath.
+  sign-windows-programs:
+    name: Sign the Windows programs
+    needs: [validate, build]
+    if: needs.validate.outputs.full == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-windows
+          path: unsigned
+      - uses: actions/upload-artifact@v4
+        id: unsigned
+        with:
+          name: windows-programs-unsigned
+          path: |
+            unsigned/axcenity-editor.exe
+            unsigned/axcenity-player.exe
+            unsigned/axcenity-server.exe
+            unsigned/axcenity-updater.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Submit to SignPath and wait for approval
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'axcenity-engine' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: windows-programs
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 21600
+          output-artifact-directory: signed
+          parameters: |
+            version: ${{ toJSON(needs.validate.outputs.version) }}
+      - name: Check the signatures
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -y -q osslsigncode
+          for exe in axcenity-editor axcenity-player axcenity-server axcenity-updater; do
+            osslsigncode verify -in "signed/$exe.exe" | grep -E "Signer's certificate|Signature verification"
+          done
+      # package-windows lays these over bin-windows.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-windows-signed
+          path: signed/
+          if-no-files-found: error
+          retention-days: 7
+
   package-windows:
     name: Package Windows
-    needs: [validate, build]
+    needs: [validate, build, sign-windows-programs]
+    # Also when signing was skipped (no SignPath yet), never when it failed.
+    if: >-
+      always() && needs.build.result == 'success' &&
+      (needs.sign-windows-programs.result == 'success' || needs.sign-windows-programs.result == 'skipped')
     runs-on: windows-latest
     defaults:
       run:
@@ -294,6 +367,12 @@ jobs:
         run: |
           choco install nsis -y
           python -m pip install --only-binary=:all: --require-hashes -r packaging/requirements.txt
+      - name: Use the signed programs
+        if: needs.sign-windows-programs.result == 'success'
+        run: |
+          set -euo pipefail
+          cp -f ci-bins/bin-windows-signed/*.exe ci-bins/bin-windows/
+          ls -l ci-bins/bin-windows
       - name: Stage payload and update archive
         run: |
           set -euo pipefail
@@ -455,10 +534,19 @@ jobs:
   draft:
     name: Sign and draft the release
     needs: [validate, package-windows, package-macos, package-linux]
+    # Spelled out because a skipped sign-windows-programs (no SignPath yet)
+    # would otherwise skip every job after it, this one included.
+    if: >-
+      !cancelled() && needs.package-windows.result == 'success' &&
+      needs.package-macos.result == 'success' && needs.package-linux.result == 'success'
     runs-on: ubuntu-latest
     environment: release
     permissions:
       contents: write
+      # Build provenance attestations (Sigstore): GitHub signs a statement
+      # that this workflow built each download from this commit.
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ needs.validate.outputs.tag }}
       VERSION: ${{ needs.validate.outputs.version }}
@@ -477,6 +565,38 @@ jobs:
         with:
           pattern: runner-*
           path: runners
+      # The installer is signed before the manifest and checksums list it.
+      - uses: actions/upload-artifact@v4
+        id: unsigned-installer
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        with:
+          name: windows-installer-unsigned
+          path: dist/AxcenityEditor-${{ env.VERSION }}-windows-x86_64.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign the Windows installer (SignPath; approve it there)
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'axcenity-engine' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: windows-installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 21600
+          output-artifact-directory: signed-installer
+          parameters: |
+            version: ${{ toJSON(needs.validate.outputs.version) }}
+      - name: Use the signed installer
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q osslsigncode
+          name="AxcenityEditor-${VERSION}-windows-x86_64.exe"
+          osslsigncode verify -in "signed-installer/$name" | grep -E "Signer's certificate|Signature verification"
+          cp -f "signed-installer/$name" "dist/$name"
       - name: History, manifest and notes
         env:
           COMMIT: ${{ needs.validate.outputs.commit }}
@@ -531,6 +651,14 @@ jobs:
           cd dist
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      # Anyone can check a download came from this workflow and commit with
+      # `gh attestation verify FILE --repo Axcenity-Studios/Axcenity-Engine`
+      # (docs/project/releases.md). It proves where a file came from; it
+      # doesn't stop the Windows or Mac "unknown publisher" warnings.
+      - name: Attest where the downloads came from
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
       - name: Create or update the draft
         env:
           GH_TOKEN: ${{ github.token }}
