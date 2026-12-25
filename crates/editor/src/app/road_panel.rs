@@ -995,6 +995,17 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             ui.end_row();
             row(
                 ui,
+                tr("Condition"),
+                "Wear, TireWear",
+                tr(
+                    "How old and worn it looks, in one choice: sets Wear and Tire wear below, \
+                     and with them its mix of cracks, repairs and stains.",
+                ),
+            );
+            condition_choice(ui, options);
+            ui.end_row();
+            row(
+                ui,
                 tr("Wear"),
                 "Wear",
                 tr(
@@ -1146,6 +1157,46 @@ fn real_size(ui: &mut egui::Ui, units: f64) {
             .color(crate::theme::palette(ui.ctx()).text_weak),
     )
     .on_hover_text(tr("A unit is 0.35 m."));
+}
+
+/// The road's condition, read from its wear: picking one sets its wear and
+/// tire wear.
+fn condition_choice(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    use axcenity_procedural::wear_decals::Condition;
+    let now = Condition::of(options.wear);
+    ui.horizontal_wrapped(|ui| {
+        for (condition, name, tip) in [
+            (
+                Condition::New,
+                tr("New"),
+                tr("Fresh asphalt: barely a stain."),
+            ),
+            (
+                Condition::LightlyUsed,
+                tr("Lightly used"),
+                tr("A few years on: light wheel paths, stains, the odd crack, sealed."),
+            ),
+            (
+                Condition::Aged,
+                tr("Aged"),
+                tr("Cracked along its wheel paths, joints and edges, patched here and there."),
+            ),
+            (
+                Condition::Deteriorated,
+                tr("Deteriorated"),
+                tr("Left to crumble: crazed, potholed and cold-patched."),
+            ),
+        ] {
+            if ui
+                .selectable_label(now == condition, name)
+                .tip(tip)
+                .clicked()
+            {
+                options.wear = condition.wear();
+                options.tire_wear = condition.tire_wear();
+            }
+        }
+    });
 }
 
 /// The rows for what lies beside a road's sidewalk: its planting strip,
