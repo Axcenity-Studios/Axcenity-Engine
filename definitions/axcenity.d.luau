@@ -8912,6 +8912,16 @@ declare extern type TerrainPath extends Instance with
 	GantrySpacing: number
 	--- On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.
 	GantryCatwalk: boolean
+	--- On, each sign gantry has a lane control signal hung under its bottom chord over the middle of each lane it serves: a black box with a 760 mm (30 in) square face and a visor, its green LED arrow pointing down at the lane (open). Off by default. Pieces GantrySignalHeads, GantrySignalHangers and GantrySignalLights.
+	GantryLaneSignals: boolean
+	--- On, each sign gantry carries an LED message board in front of its truss over each direction's lanes (a cantilever's over its right-hand lanes): a grey cabinet 4.5 to 8.8 m wide and 1.9 m tall, centred on the truss, its black face (in a grey frame) showing GantryMessage in amber 5 by 7 dot characters 350 mm tall. Off by default. Pieces GantryBoards, GantryBoardFaces, GantryBoardBrackets and GantryBoardLights.
+	GantryMessageBoard: boolean
+	--- What the message boards show (with GantryMessageBoard): up to three lines, a `/` between one and the next, in capitals; letters, digits and `- . , : ' ! ? & + %` show, anything else is left blank, and a line longer than the board is cut. Default "ROAD WORK AHEAD/EXPECT DELAYS"; empty leaves the boards dark.
+	GantryMessage: string
+	--- The lanes whose lane signals (with GantryLaneSignals) show a red X, closed, a comma between each: `R1` is the lane next to the middle on the right of the road's line (the traffic going along it), `R2` the next out, `L1` the lane next to the middle on its left. Every other lane's signal shows a green arrow, open. Empty by default (every lane open). A script can set it to open and close lanes as the game runs: `road.GantryClosedLanes = "R2"`. Pieces GantrySignalClosedLights.
+	GantryClosedLanes: string
+	--- What the message boards over the traffic coming back (left of the road's line) show, written as GantryMessage is. Empty by default: those boards show GantryMessage too.
+	GantryMessageBack: string
 	--- The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.
 	Mileposts: any
 	--- The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.
@@ -8942,6 +8952,20 @@ declare extern type TerrainPath extends Instance with
 	Ties: any
 	--- With `Surface` set to `Track`: 0 to 1, how rusty its rails are, their running faces too at 1, as on a line no train has used in years. 0 by default (0.8 for the Siding kind).
 	RailRust: number
+	--- With `Surface` set to `Track`: the speed in km/h the railway is laid for. On its curves the outer rail is raised (cant) for trains at that speed, up to 150 mm, and none under 40 km/h; the Draw Road tool won't draw a curve tighter than such a line may take (a 455 m radius at 100 km/h, never under 100 m). 100 by default (120 for the Double Track kind, 60 for Branch Line, 20 for Siding).
+	LineSpeed: number
+	--- With `Surface` set to `Track`: whether each end of its track has a buffer stop, a rail-built frame with two buffers and a red lamp that a train can't run past, which collides. Not on a ring, or where a stretch of the track is cut away. True by default; false lets the track run on off the edge of a map.
+	BufferStops: boolean
+	--- With `Surface` set to `Track`: a station on it, its platforms on the `Right`, `Left` or `Both` sides of its tracks (seen from the line's start), or `None` (the default). A platform's edge is 1.65 m from its track's middle and 0.76 m over the rails' tops, it is 4 m deep with a light coping, dark paving and a yellow line 1 m back from the edge, ramps down at 1 in 8 at its ends, a fence along its back, lamps and benches, and a canopy over its middle when it is 40 m or longer. It collides.
+	Platforms: any
+	--- With `Platforms` set: the roof over the middle 40% of each platform 40 m or longer. `Modern` (the default): steel columns and arms under a profiled steel roof with a fascia, a gutter and light battens. `Traditional`: cast-iron columns and brackets under a slate roof with a valance of pointed boards and hanging lanterns. `None`: no canopy, and a glazed waiting shelter on each platform instead.
+	PlatformCanopy: any
+	--- With `Platforms` set: how long the platforms are in units, ramps and all, never longer than the line. 100 m (285.7 units) by default, at least 20 m.
+	PlatformLength: number
+	--- With `Platforms` set: where along the line the middle of the station is, 0 at its first point to 1 at its last; 0.5 by default. The platforms stay on the line.
+	PlatformAt: number
+	--- With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.
+	StationName: string
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
@@ -9265,6 +9289,10 @@ declare extern type PlanOpening extends Instance with
 	TopRise: number
 	--- A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0"` is a half round over straight sides.
 	ShapePoints: string
+	--- What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.
+	HeadStyle: any
+	--- What a window stands on outside (`PlanOpeningSill`). Auto (the default) goes by the wall's outside: a Brick sill on brick (bricks on edge, sloping out), a Stone sill on stone, the wooden Ledge on anything else. Stone is a cast stone sill sloping out with ends that run into the wall past the window's sides. None leaves the frame on the wall. A file saved before sills keeps Ledge.
+	SillStyle: any
 	--- A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
 	LeafMaterialVariant: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
@@ -9688,6 +9716,8 @@ declare extern type PlanPorch extends Instance with
 	MatchHouseRoof: boolean
 	--- Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).
 	RoofCovering: any
+	--- How its railing is built (`PlanRailingStyle`, Porch by default), as a PlanStair's `RailingStyle`. Its posts, when it has them, stay its own.
+	RailingStyle: any
 	[string]: any
 end
 
@@ -10168,6 +10198,29 @@ declare extern type WorkZoneDevice extends Instance with
 	[string]: any
 end
 
+--- A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights.
+declare extern type Train extends Instance with
+	--- Where it was put, in units: it stands on the railway's track nearest here (on a double track, the nearer track), with its middle level with this point, and sets off from here in a game.
+	Position: Vector3
+	--- Its top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 100 by default.
+	Speed: number
+	--- Seconds it waits at the station, and at each end of the line before it turns back. 30 by default.
+	StopTime: number
+	--- Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.
+	Direction: any
+	--- The TerrainPath it runs on. Nil (the default) takes the railway nearest its Position.
+	Railway: Instance?
+	--- How many cars, 1 to 8: a cab at each end, the cars between without. 2 by default.
+	Cars: number
+	--- Seconds it waits, standing where it was put, before it sets off. 0 by default.
+	StartDelay: number
+	--- Whether its cars block characters and parts.
+	CanCollide: boolean
+	--- When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.
+	Departed: number
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -10378,6 +10431,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PedestrianSignal") -> PedestrianSignal)
 		& ((className: "SignalCabinet") -> SignalCabinet)
 		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
+		& ((className: "Train") -> Train)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

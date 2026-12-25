@@ -10,7 +10,9 @@ use std::rc::Rc;
 use crate::egui::{self, Color32, Painter, Rect, Stroke};
 use axcenity_core::{ClassName, EnumItem, Value, Vector2, World};
 use axcenity_procedural::building::{Block, Look};
-use axcenity_procedural::floor_plan::{Plan, StairStyle, Underside, stair_blocks};
+use axcenity_procedural::floor_plan::{
+    Plan, RailingStyle, StairStyle, Underside, railing_blocks, stair_blocks,
+};
 use axcenity_render::glam::Vec3;
 
 use super::option_pictures::{CARD_WIDTH, PICTURE, Scene, card};
@@ -188,6 +190,13 @@ fn lighter_fill(color: Color32) -> Color32 {
 
 /// Every block's faces, in the world.
 fn faces_of(blocks: &[Block]) -> Vec<Face> {
+    faces_of_kept(blocks, false)
+}
+
+/// Every block's faces, keeping a swept piece's long thin ones when
+/// `thin` (a railing's pipes and cables are nothing else; drawn hard
+/// edged, they don't spike).
+fn faces_of_kept(blocks: &[Block], thin: bool) -> Vec<Face> {
     let mut out = Vec::new();
     for block in blocks {
         let Some(mut color) = color(&block.look) else {
@@ -204,7 +213,7 @@ fn faces_of(blocks: &[Block]) -> Vec<Face> {
                 let at = |i: u32| place(Vec3::from(body.positions[i as usize]));
                 for t in body.indices.chunks_exact(3) {
                     let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
-                    if sliver(&[a, b, c]) {
+                    if !thin && sliver(&[a, b, c]) {
                         continue;
                     }
                     // Its winding says which way it faces: a point just
@@ -271,6 +280,118 @@ fn faces_of(blocks: &[Block]) -> Vec<Face> {
     out
 }
 
+// Stair handles and railings at creation: the Railing row's cards.
+
+/// Each railing card's faces, by its style's place in
+/// `RailingStyle::ALL`.
+type RailingCache = HashMap<usize, Rc<Vec<Face>>>;
+
+thread_local! {
+    static RAILING_FACES: RefCell<RailingCache> = RefCell::new(HashMap::new());
+}
+
+/// A Railing row's card: a short run of the railing `style` builds, from
+/// in front, or for None the bare floor's edge with a dashed line where a
+/// railing would be.
+pub(super) fn railing_button(
+    ui: &mut egui::Ui,
+    on: bool,
+    style: Option<RailingStyle>,
+) -> egui::Response {
+    let name = style.map_or("None", RailingStyle::name);
+    card(
+        ui,
+        on,
+        name,
+        PICTURE,
+        CARD_WIDTH,
+        |painter, rect, _| match style {
+            Some(style) => draw_railing(painter, rect, style),
+            None => draw_no_railing(painter, rect),
+        },
+    )
+}
+
+fn draw_railing(painter: &Painter, rect: Rect, style: RailingStyle) {
+    let key = RailingStyle::ALL
+        .iter()
+        .position(|s| *s == style)
+        .unwrap_or(0);
+    let faces = RAILING_FACES.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| Rc::new(faces_of_kept(&railing_blocks_of(style), true)))
+            .clone()
+    });
+    // The railing runs along +x: from in front, a little above and to
+    // the right, so its posts' sides and its rail's top show.
+    let eye = Vec3::new(0.35, 0.3, -1.0);
+    let mut scene = Scene::new(eye, Vec3::new(0.4, 1.0, -0.6))
+        .seamless()
+        .hard_edged();
+    for face in faces.iter() {
+        if face.outline {
+            scene.face(face.points.clone(), face.inside, face.color);
+        } else {
+            scene.mark(face.points.clone(), face.inside, face.color);
+        }
+    }
+    scene.paint(painter, rect);
+}
+
+/// No railing: the floor's edge, and a dashed outline where one would be.
+fn draw_no_railing(painter: &Painter, rect: Rect) {
+    let floor = rect.bottom() - rect.height() * 0.18;
+    let edge = Rect::from_min_max(
+        egui::pos2(rect.left() + 4.0, floor),
+        egui::pos2(rect.right() - 4.0, floor + 5.0),
+    );
+    painter.rect_filled(edge, 1.0, Color32::from_gray(150));
+    let top = rect.top() + rect.height() * 0.3;
+    let dash = Stroke::new(1.0, Color32::from_gray(120));
+    let (left, right) = (edge.left() + 4.0, edge.right() - 4.0);
+    let dashes = |from: egui::Pos2, to: egui::Pos2| {
+        painter.extend(egui::Shape::dashed_line(&[from, to], dash, 3.0, 3.0));
+    };
+    dashes(egui::pos2(left, floor), egui::pos2(left, top));
+    dashes(egui::pos2(left, top), egui::pos2(right, top));
+    dashes(egui::pos2(right, top), egui::pos2(right, floor));
+}
+
+/// A picture's railing: 6 units of `style`, its posts at each end.
+fn railing_blocks_of(style: RailingStyle) -> Vec<Block> {
+    let mut world = World::new();
+    let Ok(plan) = world.create(ClassName::FloorPlan) else {
+        return Vec::new();
+    };
+    let _ = world.set_parent(plan, Some(world.workspace()));
+    let Ok(railing) = world.create(ClassName::PlanRailing) else {
+        return Vec::new();
+    };
+    let _ = world.set_parent(railing, Some(plan));
+    for (name, value) in [
+        ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+        ("End", Value::Vector2(Vector2::new(6.0, 0.0))),
+        (
+            "Style",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanRailingStyle".to_owned(),
+                item: style.name().to_owned(),
+            }),
+        ),
+    ] {
+        let _ = world.set_property(railing, name, value);
+    }
+    let Some(read) = Plan::of(&world, plan) else {
+        return Vec::new();
+    };
+    read.railings
+        .first()
+        .map(|r| railing_blocks(&read, r))
+        .unwrap_or_default()
+}
+
 /// Whether a face has a corner so sharp that its drawn, feathered edge
 /// would spike out past the picture (a long thin triangle in a solid's
 /// end, the end of a thin wedge); such faces are too thin to see anyway.
@@ -295,6 +416,14 @@ mod tests {
                 let faces = faces_of(&blocks(style, underside));
                 assert!(faces.len() >= 6 * 6, "{style:?} {underside:?}");
             }
+        }
+    }
+
+    #[test]
+    fn every_railing_card_has_a_railing_to_draw() {
+        for style in RailingStyle::ALL {
+            let faces = faces_of_kept(&railing_blocks_of(style), true);
+            assert!(faces.len() >= 12, "{style:?}: {}", faces.len());
         }
     }
 

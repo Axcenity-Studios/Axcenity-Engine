@@ -106,6 +106,9 @@ const CANTILEVER_TIP: f64 = 1.0;
 const WALK_UNDER: f64 = 1000.0;
 const WALK: [f64; 2] = [1000.0, 30.0];
 const RAIL: [f64; 4] = [1070.0, 530.0, 21.0, 100.0];
+/// How far the catwalk's outer edge stands in front of the truss's front
+/// face, mm: lane signals hang in front of it.
+pub(super) const WALK_OUT: f64 = WALK[0] - 100.0;
 /// At most this many gantries a road.
 const MOST: usize = 32;
 /// Units each side of a gantry clear of streetlights and edge posts.

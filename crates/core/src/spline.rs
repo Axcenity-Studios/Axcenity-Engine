@@ -61,10 +61,16 @@ pub enum Elevation {
     Bridge,
     /// Under the ground, which Apply leaves alone over it.
     Tunnel,
+    /// Picked from the point's height over what's under it (the Roads
+    /// panel's default): on the ground when it's on it, at its own height
+    /// when it's raised (on fill, or a bridge where it's high enough over
+    /// a dip) or lowered (in a cutting, or a tunnel where it's deep
+    /// enough), as `axcenity_procedural::elevation` decides.
+    Automatic,
 }
 
 impl Elevation {
-    pub const NAMES: [&'static str; 4] = ["Ground", "Embankment", "Bridge", "Tunnel"];
+    pub const NAMES: [&'static str; 5] = ["Ground", "Embankment", "Bridge", "Tunnel", "Automatic"];
 
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -72,6 +78,7 @@ impl Elevation {
             "Embankment" => Some(Self::Embankment),
             "Bridge" => Some(Self::Bridge),
             "Tunnel" => Some(Self::Tunnel),
+            "Automatic" => Some(Self::Automatic),
             _ => None,
         }
     }
@@ -589,6 +596,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PedestrianSignal
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
+            | ClassName::Train
     )
 }
 

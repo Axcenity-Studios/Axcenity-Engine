@@ -77,6 +77,40 @@ fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
 }
 
 #[test]
+fn curbside_pieces_stand_on_the_ground_at_their_real_heights() {
+    // Each piece's top, in metres, as the real one stands.
+    for (name, low, high) in [
+        ("BikeRack", 0.9, 0.95),
+        ("ParkingMeter", 1.48, 1.54),
+        ("DoubleParkingMeter", 1.48, 1.54),
+        ("RemovableBollard", 0.9, 0.97),
+        ("RuralMailbox", 1.28, 1.33),
+        ("GalvanizedRuralMailbox", 1.28, 1.33),
+        ("NewspaperBox", 1.18, 1.22),
+        ("NewspaperBoxes", 1.18, 1.22),
+    ] {
+        let piece = KIT.iter().find(|p| p.name == name).unwrap();
+        assert_eq!(piece.group, "Curbside");
+        let fixture = (piece.build)();
+        let all: Vec<DVec3> = fixture
+            .parts
+            .iter()
+            .flat_map(|p| corners(&p.body))
+            .collect();
+        let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+        let bottom = all.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        assert!(bottom > -1e-6, "{name} goes {bottom} under the ground");
+        assert!(top > m(low) && top < m(high), "{name} top {}", top * 0.35);
+        // Something solid to bump into, and nothing loose: every part
+        // that collides has its pieces.
+        assert!(fixture.parts.iter().any(|p| p.collides), "{name}");
+        for part in fixture.parts.iter().filter(|p| p.collides) {
+            assert!(!part.body.pieces.is_empty(), "{name} {}", part.name);
+        }
+    }
+}
+
+#[test]
 fn a_pole_faces_out_and_collides_as_its_shaft() {
     for kind in [PoleKind::Wood, PoleKind::Concrete] {
         let pole = poles::pole(kind, true);

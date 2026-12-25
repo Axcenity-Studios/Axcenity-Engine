@@ -78,7 +78,7 @@ pub(super) fn count(hidden: u32) {
     }
 }
 
-/// A depth image (0 near, 1 far, as wgpu's clip space) and its farthest
+/// A depth image (read reversed, kept 0 near, 1 far) and its farthest
 /// depth over each 2 × 2, 4 × 4, … block: a CPU depth pyramid.
 pub(super) struct DepthImage {
     view_proj: Mat4,
@@ -126,10 +126,13 @@ impl DepthImage {
     /// `depth` row by row, `width` × `height`, seen through `view_proj`.
     pub(super) fn new(view_proj: Mat4, width: u32, height: u32, depth: Vec<f32>) -> Self {
         assert_eq!(depth.len(), (width * height) as usize);
+        // The camera's depth is reversed (`DEPTH_CLEAR`: 1 near, 0 far);
+        // kept here as 1 minus it, the usual way round, which keeps its
+        // order (a measuring tool: the last digits don't matter).
         let mut levels = vec![Level {
             width: width.max(1),
             height: height.max(1),
-            farthest: depth,
+            farthest: depth.into_iter().map(|depth| 1.0 - depth).collect(),
         }];
         while let Some(last) = levels.last()
             && (last.width > 1 || last.height > 1)
@@ -157,10 +160,12 @@ impl DepthImage {
                 return false;
             }
             let ndc = clip.truncate() / clip.w;
-            if ndc.z <= 0.0 {
+            // 0 near, 1 far, as the image keeps it.
+            let depth = 1.0 - ndc.z;
+            if depth <= 0.0 {
                 return false;
             }
-            nearest = nearest.min(ndc.z);
+            nearest = nearest.min(depth);
             // Pixels, Y down.
             let pixel = glam::Vec2::new((ndc.x * 0.5 + 0.5) * width, (0.5 - ndc.y * 0.5) * height);
             low = low.min(pixel);
@@ -309,7 +314,7 @@ mod tests {
         let clip = view_proj * Vec4::new(0.0, 0.0, 5.0, 1.0);
         let mut depth = vec![clip.z / clip.w; 64 * 64];
         // One far pixel (the sky) in the middle.
-        depth[32 * 64 + 32] = 1.0;
+        depth[32 * 64 + 32] = super::super::DEPTH_CLEAR;
         let image = DepthImage::new(view_proj, 64, 64, depth);
         assert!(!image.hides((Vec3::new(0.0, 0.0, -2.0), 1.0)));
         // Off to the side, away from the hole, it is still hidden.

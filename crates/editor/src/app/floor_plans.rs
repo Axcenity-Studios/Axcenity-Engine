@@ -34,6 +34,15 @@ const NEW_STAIR: [(&str, f64); 3] = [
     ("RailingHeight", 2.6),
 ];
 
+/// A `PlanRailingStyle` property value (stair handles and railings at
+/// creation).
+fn railing_style_value(style: axcenity_procedural::floor_plan::RailingStyle) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "PlanRailingStyle".to_owned(),
+        item: style.name().to_owned(),
+    })
+}
+
 /// Units a new floor plan's floors stand above the ground it's put on: a
 /// floor level with the ground would flicker with it.
 pub(crate) const GROUND_LIFT: f32 = 0.25;
@@ -252,6 +261,9 @@ impl EditorApp {
             | PlanAction::AddPorch { .. }
             | PlanAction::AddRailing { .. }) => self.add_plan_pieces(&action),
             PlanAction::AddRamp { plan, start, end } => self.add_plan_ramp(plan, start, end),
+            // Stair handles and railings at creation.
+            PlanAction::BendRun { piece, at } => self.bend_plan_run(piece, at),
+            PlanAction::SwingFoot { piece, start } => self.swing_plan_foot(piece, start),
             PlanAction::RemoveRamp(ramp) => {
                 self.delete(ramp);
                 self.generate_frame();
@@ -523,6 +535,21 @@ impl EditorApp {
                 }
             }
             None => {
+                // Stair handles and railings at creation: the Ramp tool's
+                // Railing row.
+                let input = &self.viewport.plan;
+                let sides = if input.ramp_railings { "Both" } else { "None" };
+                properties.push((
+                    "Railing",
+                    Value::EnumItem(axcenity_core::EnumItem {
+                        enum_name: "PlanStairRailing".to_owned(),
+                        item: sides.to_owned(),
+                    }),
+                ));
+                properties.push((
+                    "RailingStyle",
+                    railing_style_value(input.ramp_railing_style),
+                ));
                 if let Some((name, value)) = self.base_on_ground(plan, start) {
                     if let Value::Number(up) = value {
                         base = up as f32;
@@ -562,7 +589,13 @@ impl EditorApp {
         &self,
         action: &PlanAction,
     ) -> Option<(InstanceId, Vec<NewPiece>)> {
-        self.new_plan_pieces_styled(action, Vec::new())
+        // A ghost's stairs take the style's shape (its settings), not its
+        // library files.
+        let shape = match action {
+            PlanAction::AddStair { .. } => self.viewport.plan.stair_style.settings(),
+            _ => Vec::new(),
+        };
+        self.new_plan_pieces_styled(action, shape)
     }
 
     /// [`Self::new_plan_pieces`], new stairs taking `stair_style` (their
@@ -690,7 +723,18 @@ impl EditorApp {
         if matches!(action, PlanAction::AddPorch { .. }) {
             // Simple porches: the kind the panel's cards picked.
             let kind = super::porch_options::PorchKind::ALL[self.viewport.plan.porch_kind.min(3)];
-            let settings = self.porch_kind_settings(kind);
+            let mut settings = self.porch_kind_settings(kind);
+            // Stair handles and railings at creation: the railing the
+            // panel's Railing row picked, round a raised floor.
+            if let Some(railing) = self.viewport.plan.porch_railing
+                && kind.raised()
+            {
+                settings.retain(|(key, _)| *key != "Railings");
+                settings.push(("Railings", Value::Bool(railing.is_some())));
+                if let Some(style) = railing {
+                    settings.push(("RailingStyle", railing_style_value(style)));
+                }
+            }
             for piece in &mut pieces {
                 piece.properties.extend(settings.iter().cloned());
             }
@@ -911,6 +955,13 @@ impl EditorApp {
         let underside = input.stair_underside;
         stair_properties.extend(style);
         stair_properties.push(("Underside", enum_value("PlanUnderside", underside.name())));
+        // Stair handles and railings at creation: the Railing row's style
+        // (picking a stair style picks its own there first).
+        stair_properties.retain(|(key, _)| *key != "RailingStyle");
+        stair_properties.push((
+            "RailingStyle",
+            railing_style_value(self.viewport.plan.stair_railing_style),
+        ));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
