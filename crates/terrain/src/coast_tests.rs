@@ -87,31 +87,70 @@ fn the_water_side_is_found_from_the_ground_whichever_way_the_line_runs() {
 }
 
 #[test]
-fn a_cliff_stands_steeply_from_its_foot_in_the_water_to_its_top() {
+fn a_cliff_stands_steeply_over_its_scree_from_its_foot_in_the_water_to_about_its_height() {
     let (mut data, placement) = shore_ground();
+    let before = data.clone();
     let mut coast = Coast::new(line(), Shore::Cliff, WATER);
     coast.height = 12.0;
     apply(&mut data, &placement, &coast);
-    let y = |x: f32| ground(&data, &placement, x, 0.0);
-    // Top at 18 from the edge inland (the land was lower: built up).
-    assert!((y(-4.0) - 18.0).abs() < 0.1, "{}", y(-4.0));
-    assert!((y(-1.0) - 18.0).abs() < 0.1, "{}", y(-1.0));
-    // Its face falls 16 over 3.5 units out; its foot 2 under the water.
-    assert!(y(-6.0) < 12.0 && y(-6.0) > 6.0, "{}", y(-6.0));
-    assert!((y(-9.0) - (WATER - 2.0)).abs() < 0.1, "{}", y(-9.0));
-    // Inland past its top the land slopes back down to the old ground.
-    assert!(y(10.0) < 18.0 && y(10.0) > 9.5, "{}", y(10.0));
+    let (mut tops, mut edges) = (Vec::new(), Vec::new());
+    for z in (-50..=50).step_by(5) {
+        let y = |x: f32| ground(&data, &placement, x, z as f32);
+        let top = (-16..=4).map(|x| y(x as f32)).fold(f32::MIN, f32::max);
+        // About its height over the water: higher or lower along it.
+        let (low, high) = (1.0 - CLIFF_TOP_VARIES, 1.0 + CLIFF_TOP_VARIES);
+        assert!(
+            top > WATER + 12.0 * low - 0.2 && top < WATER + 12.0 * high + 0.2,
+            "z {z}: top {top}"
+        );
+        // A face steeper than two up for each across somewhere.
+        let steepest = (-24..4)
+            .map(|x| y(x as f32 + 1.0) - y(x as f32))
+            .fold(f32::MIN, f32::max);
+        assert!(steepest > 2.0, "z {z}: steepest {steepest}");
+        // Its scree spreads out under the face: gentler near the water.
+        let edge = (-30..10)
+            .map(|x| x as f32)
+            .find(|&x| y(x) > WATER - 1.0)
+            .unwrap();
+        assert!(y(edge + 1.0) - y(edge) < 1.5, "z {z}: scree at {edge}");
+        // Its foot is under the water and the sea in front is dug to it.
+        assert!(y(-30.0) <= WATER - CLIFF_FOOT + 0.05, "z {z}: {}", y(-30.0));
+        tops.push(top);
+        edges.push(
+            (-30..10)
+                .map(|x| x as f32)
+                .find(|&x| y(x) > top - 1.0)
+                .unwrap(),
+        );
+        // Inland it slopes gently back down to the old ground.
+        let behind = y(30.0);
+        assert!(behind >= ground(&before, &placement, 30.0, z as f32) - 1e-3);
+        assert!(behind < top, "z {z}: {behind}");
+    }
+    let spread = |v: &[f32]| {
+        v.iter().fold(f32::MIN, |a, &b| a.max(b)) - v.iter().fold(f32::MAX, |a, &b| a.min(b))
+    };
+    assert!(spread(&tops) > 1.5, "its top rises and falls: {tops:?}");
+    assert!(spread(&edges) > 1.5, "its edge wanders: {edges:?}");
 }
 
 #[test]
 fn a_cliff_leaves_land_already_higher_than_its_top() {
     let (mut data, placement) = shore_ground();
+    let original = data.clone();
     let mut coast = Coast::new(line(), Shore::Cliff, WATER);
     coast.height = 4.0;
-    let before = ground(&data, &placement, 20.0, 0.0);
     apply(&mut data, &placement, &coast);
-    assert_eq!(ground(&data, &placement, 20.0, 0.0), before);
-    assert!((ground(&data, &placement, -4.0, 0.0) - 10.0).abs() < 0.1);
+    for z in [-40.0, 0.0, 40.0] {
+        for x in [16.0, 20.0, 30.0] {
+            assert_eq!(
+                ground(&data, &placement, x, z),
+                ground(&original, &placement, x, z),
+                "{x}, {z}"
+            );
+        }
+    }
 }
 
 #[test]

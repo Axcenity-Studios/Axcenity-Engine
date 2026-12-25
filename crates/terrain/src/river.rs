@@ -300,7 +300,7 @@ pub(crate) fn smoothstep(t: f32) -> f32 {
 
 /// Repeatable noise from -1 to 1 along a line: a few sines whose phases
 /// come from `seed`.
-fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
+pub(crate) fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
     let x = along / scale.max(1.0);
     (0.55 * (x + seed).sin()
         + 0.3 * (x * 2.3 + seed * 1.7).sin()

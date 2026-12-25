@@ -11,11 +11,19 @@
 //! - **Beach**: one even slope from [`BEACH_DROP`] under the water up to
 //!   [`BEACH_RISE`] over it, [`Coast::width`] units inland, sand painted
 //!   over it in patches where the terrain has a sand layer.
-//! - **Cliff**: a steep face ([`CLIFF_RUN`] across for each unit of
-//!   height) from [`CLIFF_FOOT`] under the water up to [`Coast::height`]
-//!   over it. Land lower than its top is built up to it and land already
-//!   higher is left; the sea in front is dug to its foot; the face is
-//!   painted with a rock layer if the terrain has one.
+//! - **Cliff**: a steep face (about [`CLIFF_RUN`] across for each unit of
+//!   height) over a slope of fallen rock ([`SCREE_RUN`], up the lowest
+//!   [`SCREE_SHARE`] of it) from [`CLIFF_FOOT`] under the water up to
+//!   about [`Coast::height`] over it. Along the line its top rises and
+//!   falls by up to [`CLIFF_TOP_VARIES`] of its height, its edge wanders
+//!   in and out by up to [`CLIFF_WANDER`] (headlands and gullies), and
+//!   its face is steeper in places than others, so no stretch is a wall;
+//!   over its last [`CLIFF_TAPER`] at either end it comes down to meet the
+//!   land beside it.
+//!   Where the land behind is already higher than that, its top is the
+//!   land's. Land lower than its top is built up to it and slopes gently
+//!   back down behind; the sea in front is dug to its foot; the face and
+//!   its scree are painted with a rock layer if the terrain has one.
 //! - **Quay**: a level apron [`QUAY_ABOVE`] over the water,
 //!   [`QUAY_APRON`] deep, standing straight up out of water
 //!   [`QUAY_DEPTH`] deep, for a quay wall to stand against.
@@ -48,6 +56,22 @@ pub const CLIFF_RUN: f32 = 0.25;
 pub const CLIFF_FOOT: f32 = 2.0;
 /// How far inland from a cliff's edge its land is made up to its top.
 pub const CLIFF_TOP: f32 = 4.0;
+/// How much a cliff's top rises and falls along it, as a share of its
+/// height.
+pub const CLIFF_TOP_VARIES: f32 = 0.22;
+/// How far from its ends a cliff comes down to the land beside it.
+pub const CLIFF_TAPER: f32 = 14.0;
+/// How far a cliff's edge wanders in and out of its line, in units.
+pub const CLIFF_WANDER: f32 = 3.0;
+/// Units across for each unit of height a cliff's scree slopes.
+pub const SCREE_RUN: f32 = 1.1;
+/// How much of a cliff's height its scree reaches up, on average.
+pub const SCREE_SHARE: f32 = 0.2;
+/// Units across for each unit of height the land behind a cliff's top
+/// slopes back down to the old ground.
+const CLIFF_BACK: f32 = 5.0;
+/// How far inland from a cliff's line the land's own height is read.
+const LAND_READ: f32 = CLIFF_TOP + CLIFF_WANDER + 3.0;
 /// How high over the water a quay's apron is.
 pub const QUAY_ABOVE: f32 = 4.0;
 /// How far inland a quay's level apron runs.
@@ -109,21 +133,67 @@ impl Coast {
                 let width = self.width.max(1.0);
                 (width, width * BEACH_DROP / BEACH_RISE)
             }
-            Shore::Cliff => (CLIFF_TOP, self.face() + SEA_OUT),
+            Shore::Cliff => {
+                // Its tallest, gentlest face and scree, wandered out.
+                let tall = self.height.max(0.5) * CLIFF_LAND_MOST + CLIFF_FOOT;
+                let face = tall * CLIFF_RUN * 1.6 + tall * SCREE_SHARE * 1.3 * SCREE_RUN;
+                (CLIFF_TOP + CLIFF_WANDER, face + CLIFF_WANDER + SEA_OUT)
+            }
             Shore::Quay => (QUAY_APRON, SEA_OUT),
         }
     }
 
-    /// How far out a cliff's face runs from its edge.
-    fn face(&self) -> f32 {
-        (self.height.max(0.5) + CLIFF_FOOT) * CLIFF_RUN
+    /// A cliff's shape `along` units from its line's start, with the land
+    /// behind it at `land` (world Y) if read.
+    ///
+    /// Within [`CLIFF_TAPER`] of its ends (`ends` units away) it comes down
+    /// toward the water, meeting the land beside it, so it doesn't end in a wall.
+    fn cliff_at(&self, along: f32, ends: f32, land: Option<f32>) -> CliffAt {
+        let height = self.height.max(0.5);
+        let varies = 1.0
+            + CLIFF_TOP_VARIES
+                * (0.7 * river::wobble(along, 70.0, 1.3) + 0.3 * river::wobble(along, 19.0, 4.1));
+        let mut top = self.water + height * varies;
+        if let Some(land) = land {
+            top = top.max(land.min(self.water + height * CLIFF_LAND_MOST));
+        }
+        // Down toward the water (land higher than that is left as it is).
+        let low = self.water + 0.5;
+        if top > low {
+            top = low + (top - low) * smoothstep(ends / CLIFF_TAPER);
+        }
+        let foot = self.water - CLIFF_FOOT;
+        let scree_share = SCREE_SHARE * (1.0 + 0.5 * river::wobble(along, 26.0, 9.1));
+        let scree = self.water + (top - self.water) * scree_share;
+        let run = CLIFF_RUN * (1.0 + 0.6 * river::wobble(along, 33.0, 5.3));
+        // Small cliffs wander less.
+        let wander = CLIFF_WANDER
+            * (height / 12.0).min(1.0)
+            * (0.7 * river::wobble(along, 18.0, 2.2) + 0.3 * river::wobble(along, 41.0, 7.7));
+        CliffAt {
+            top,
+            scree,
+            foot,
+            face: (top - scree) * run,
+            scree_run: (scree - foot) * SCREE_RUN,
+            wander,
+        }
     }
 
     /// The design at `inland` units from the line (negative in the water)
     /// and `past` units beyond either end: how far outside its band, its
     /// height (world Y) at the nearest point of the band, and its sides.
-    fn design(&self, inland: f32, past: f32) -> (f32, f32, Sides) {
+    fn design(&self, inland: f32, past: f32, cliff: &CliffAt) -> (f32, f32, Sides) {
         let (inward, out) = self.band();
+        // A cliff's edge wanders: measured from where its edge is here.
+        let inland = match self.shore {
+            Shore::Cliff => inland - cliff.wander,
+            _ => inland,
+        };
+        let (inward, out) = match self.shore {
+            Shore::Cliff => (CLIFF_TOP, cliff.face + cliff.scree_run + SEA_OUT),
+            _ => (inward, out),
+        };
         let clamped = inland.clamp(-out, inward);
         let away = (inland - inward).max(-out - inland).max(past).max(0.0);
         let water = self.water;
@@ -138,19 +208,37 @@ impl Coast {
                 (away, y, sides)
             }
             Shore::Cliff => {
-                let top = water + self.height.max(0.5);
-                let foot = water - CLIFF_FOOT;
-                let face = self.face();
+                let CliffAt {
+                    top,
+                    scree,
+                    foot,
+                    face,
+                    scree_run,
+                    ..
+                } = *cliff;
                 if clamped >= 0.0 {
-                    // Built up to its top, never cut down to it.
+                    // Built up to its top, never cut down to it, and
+                    // sloping gently back down behind (past its ends as
+                    // steeply as it always did, not out over the water).
+                    let behind = past <= (inland - inward).max(0.0);
                     let sides = Sides {
-                        side_slope: 1.5,
+                        side_slope: if behind { CLIFF_BACK } else { 1.5 },
                         earthwork: Earthwork::FillOnly,
                         rounding: 0.6,
                     };
                     (away, top, sides)
                 } else if clamped >= -face {
-                    let y = foot + (top - foot) * (1.0 + clamped / face);
+                    let y = scree + (top - scree) * (1.0 + clamped / face);
+                    let sides = Sides {
+                        side_slope: 0.5,
+                        earthwork: Earthwork::CutAndFill,
+                        rounding: 0.0,
+                    };
+                    (away, y, sides)
+                } else if clamped >= -face - scree_run {
+                    // Fallen rock: steep under the face, spreading out.
+                    let t = 1.0 + (clamped + face) / scree_run.max(1e-3);
+                    let y = foot + (scree - foot) * t.powf(1.6);
                     let sides = Sides {
                         side_slope: 0.5,
                         earthwork: Earthwork::CutAndFill,
@@ -188,6 +276,24 @@ impl Coast {
     }
 }
 
+/// How much higher than its height a cliff's top goes to meet higher land
+/// behind it, as a share of its height.
+const CLIFF_LAND_MOST: f32 = 1.6;
+
+/// A cliff's shape at one place along it.
+#[derive(Clone, Copy, Debug, Default)]
+struct CliffAt {
+    /// World Y of its top, the top of its scree and its foot.
+    top: f32,
+    scree: f32,
+    foot: f32,
+    /// How far across its face and its scree run.
+    face: f32,
+    scree_run: f32,
+    /// How far inland of its line its edge is here.
+    wander: f32,
+}
+
 /// What shaping a coast would do.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CoastPlan {
@@ -221,10 +327,11 @@ impl CoastPlan {
     }
 }
 
-/// Where along `curve` is nearest `at`: how far to its left (negative to
-/// its right) and how far past either end.
-fn nearest(curve: &[Vec2], at: Vec2) -> Option<(f32, f32)> {
-    let mut best: Option<(f32, f32, usize)> = None;
+/// Where along `curve` (whose points are `alongs` from its start) is
+/// nearest `at`: how far to its left (negative to its right), how far past
+/// either end and how far along.
+fn nearest(curve: &[Vec2], alongs: &[f32], at: Vec2) -> Option<(f32, f32, f32)> {
+    let mut best: Option<(f32, f32, usize, f32)> = None;
     for (i, pair) in curve.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
         let span = b - a;
@@ -235,12 +342,12 @@ fn nearest(curve: &[Vec2], at: Vec2) -> Option<(f32, f32)> {
         };
         let point = a + span * t;
         let distance = point.distance_squared(at);
-        if best.is_none_or(|(d, _, _)| distance < d) {
+        if best.is_none_or(|(d, _, _, _)| distance < d) {
             let left = (at - point).dot(span.normalize_or_zero().perp());
-            best = Some((distance, left, i));
+            best = Some((distance, left, i, alongs[i] + span.length() * t));
         }
     }
-    let (_, left, segment) = best?;
+    let (_, left, segment, along) = best?;
     let n = curve.len();
     let first = (curve[1] - curve[0]).normalize_or_zero();
     let last = (curve[n - 1] - curve[n - 2]).normalize_or_zero();
@@ -254,7 +361,7 @@ fn nearest(curve: &[Vec2], at: Vec2) -> Option<(f32, f32)> {
     } else {
         0.0
     });
-    Some((left, past))
+    Some((left, past, along))
 }
 
 /// What shaping `coast` into `data` (placed by `placement`) would do,
@@ -286,14 +393,55 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
     let to_land = if water_left { -1.0 } else { 1.0 };
     out.water_left = water_left;
     out.length = length;
+    let mut alongs = vec![0.0];
+    for pair in curve.windows(2) {
+        alongs.push(alongs.last().unwrap() + pair[0].distance(pair[1]));
+    }
+    // Toward the land from each point.
+    let inward_at = |i: usize| {
+        let (a, b) = (
+            curve[i.min(curve.len() - 2)],
+            curve[(i + 1).min(curve.len() - 1)],
+        );
+        (b - a).normalize_or_zero().perp() * to_land
+    };
+    // A cliff's land behind it, read once per point and evened out over a
+    // few, so its top meets higher land without copying every bump.
+    let read: Vec<Option<f32>> = (0..curve.len())
+        .map(|i| ground(curve[i] + inward_at(i) * LAND_READ))
+        .collect();
+    let land: Vec<Option<f32>> = (0..curve.len())
+        .map(|i| {
+            let near: Vec<f32> = read[i.saturating_sub(3)..(i + 4).min(read.len())]
+                .iter()
+                .flatten()
+                .copied()
+                .collect();
+            (!near.is_empty()).then(|| near.iter().sum::<f32>() / near.len() as f32)
+        })
+        .collect();
+    let cliff_at = |along: f32| {
+        if coast.shore != Shore::Cliff {
+            return CliffAt::default();
+        }
+        let i = alongs
+            .partition_point(|&a| a <= along)
+            .clamp(1, alongs.len() - 1);
+        let span = (alongs[i] - alongs[i - 1]).max(1e-6);
+        let t = ((along - alongs[i - 1]) / span).clamp(0.0, 1.0);
+        let here = match (land[i - 1], land[i]) {
+            (Some(a), Some(b)) => Some(a + (b - a) * t),
+            (a, b) => a.or(b),
+        };
+        coast.cliff_at(along, along.min(length - along), here)
+    };
     // Where the land on the water's side already stands over its top.
     let (inward, outward) = coast.band();
-    out.backwards = curve
-        .windows(2)
-        .filter(|pair| {
-            let side = (pair[1] - pair[0]).normalize_or_zero().perp() * to_land;
-            let top = coast.design(inward, 0.0).1;
-            ground(pair[0] - side * outward.min(PROBE)).is_some_and(|y| y > top)
+    out.backwards = (0..curve.len() - 1)
+        .filter(|&i| {
+            let cliff = coast.cliff_at(alongs[i], f32::INFINITY, None);
+            let top = coast.design(inward, 0.0, &cliff).1;
+            ground(curve[i] - inward_at(i) * outward.min(PROBE)).is_some_and(|y| y > top)
         })
         .count();
     let (mut min, mut max) = (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY));
@@ -305,11 +453,14 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
     let (min, max) = (min - Vec2::splat(band), max + Vec2::splat(band));
     let reach = [inward + 1.0, -outward - 1.0, 0.0]
         .into_iter()
-        .map(|inland| coast.design(inland, 0.0).2.reach(placement))
+        .map(|inland| {
+            let cliff = cliff_at(0.0);
+            coast.design(inland, 0.0, &cliff).2.reach(placement)
+        })
         .fold(0.0, f32::max);
     out.ground = grade::plan_with(data, placement, reach, (min, max), |at| {
-        let (left, past) = nearest(&curve, at)?;
-        Some(coast.design(left * to_land, past))
+        let (left, past, along) = nearest(&curve, &alongs, at)?;
+        Some(coast.design(left * to_land, past, &cliff_at(along)))
     });
     // Paint: sand over a beach in patches, rock over a cliff's face.
     let layer = coast
@@ -331,7 +482,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
         for z in z0..z1 {
             for x in x0..x1 {
                 let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
-                let Some((left, past)) = nearest(&curve, at) else {
+                let Some((left, past, along)) = nearest(&curve, &alongs, at) else {
                     continue;
                 };
                 let inland = left * to_land;
@@ -351,7 +502,9 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                         top * patchy * inside
                     }
                     Shore::Cliff => {
-                        let face = coast.face();
+                        let cliff = cliff_at(along);
+                        let inland = inland - cliff.wander;
+                        let face = cliff.face + cliff.scree_run;
                         let on = inland < 0.5 && inland > -face - 0.5;
                         on as u8 as f32 * (0.75 + 0.25 * speckle(at, 2.0))
                     }
