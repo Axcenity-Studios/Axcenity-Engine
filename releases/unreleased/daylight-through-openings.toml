@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rooms are lit by the daylight from their windows and doors"
+details = "With ray traced global illumination off (every preset), a room with windows and an open door drew its floor and ceiling nearly black, since only the sky seen straight through an opening lit them. Now the daylight that comes in through a door or window, glazed or not, is carried on round the room with no light to place, brightest by the opening and fading toward the back, while a closed room stays dark, its corners too. Leaves and grass inside a dark room no longer glow from behind."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -253,6 +253,9 @@ pub struct ViewportOutput {
     pub ui_drag: Option<UiDragEdit>,
     /// True on the frame a drag is let go, which ends that drag's undo step.
     pub drag_released: bool,
+    /// With `drag_released`: Ctrl was held as a move was let go, so it
+    /// copies (`EditorApp::copy_dragged`).
+    pub drag_copy: bool,
     /// True on the frame Escape stops a drag: its undo step is taken back,
     /// so what it moved goes back where it was.
     pub drag_cancelled: bool,
@@ -326,6 +329,25 @@ pub struct TerrainBrush {
     pub color: egui::Color32,
 }
 
+/// What a Terrain Studio tool will do to the ground, drawn over it before
+/// the click that does it (the Grade tool's ramp or pad; shared rule 9).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TerrainGhost {
+    /// Drawn solid: the outline of what's set to the design.
+    pub outline: Vec<Vec3>,
+    /// Drawn dashed: how far out its sides reach on the ground.
+    pub reach: Vec<Vec3>,
+    /// Marked with a dot: the clicks.
+    pub points: Vec<Vec3>,
+    /// One line by the cursor: its size and the earth it moves, or why it
+    /// can't be made.
+    pub label: String,
+    /// False draws it red: it can't be made as it is.
+    pub fits: bool,
+    /// The earth it digs and builds up (cubic units), for the tool's panel.
+    pub earth: Option<(f32, f32)>,
+}
+
 /// The mouse and left button over the terrain being brushed this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TerrainPointer {
@@ -338,6 +360,9 @@ pub struct TerrainPointer {
     pub down: bool,
     /// The stroke ended this frame.
     pub released: bool,
+    /// An Alt+click (no drag; Alt+drag orbits): pick up what's under the
+    /// mouse, as an eyedropper (shared building-tool rule 17).
+    pub picked: bool,
     pub modifiers: egui::Modifiers,
     /// Seconds since the last frame.
     pub seconds: f32,
@@ -523,6 +548,8 @@ pub struct ViewportScene<'a> {
     pub headless: Option<InstanceId>,
     /// A Terrain Studio brush, which takes the left button while it's on.
     pub terrain_brush: Option<TerrainBrush>,
+    /// What the Terrain Studio's tool will make, before the click.
+    pub terrain_ghost: Option<&'a TerrainGhost>,
     /// The Constraint tool, when it's on: the left button picks part
     /// surfaces instead of selecting or dragging. Holds the first surface
     /// once it's picked, to mark it.
@@ -902,6 +929,9 @@ struct DragInput {
     edit: Option<DragEdit>,
     ui_edit: Option<UiDragEdit>,
     released: bool,
+    /// Ctrl was held as a move was let go: a copy goes where it was
+    /// moved, and the original goes back.
+    copy: bool,
     /// Escape stopped the drag: what it moved goes back.
     cancelled: bool,
 }
@@ -995,6 +1025,10 @@ pub struct Viewport {
     cursor_window: egui::ViewportId,
     /// Where the viewport was last drawn, in points.
     last_rect: egui::Rect,
+    /// A Floor Plan or Sketch drawing tool was picked (not Select) while
+    /// one was edited, when the viewport was last drawn: Escape puts it
+    /// down before it clears the selection ([`Self::tool_armed`]).
+    tool_armed: bool,
     /// Its size in pixels when last drawn, as the game's UI is laid out.
     last_pixels: (u32, u32),
     /// Where the camera was when the culling overlay went on: culling
@@ -1285,6 +1319,7 @@ impl Viewport {
             held_cursor: (axcenity_core::MouseBehavior::Default, true),
             cursor_window: egui::ViewportId::ROOT,
             last_rect: egui::Rect::NOTHING,
+            tool_armed: false,
             last_pixels: (0, 0),
             frozen_culling: None,
             streaming_overlay: Default::default(),
@@ -1651,6 +1686,13 @@ impl Viewport {
         })
     }
 
+    /// Whether a Floor Plan or Sketch tool other than Select was picked
+    /// (or a sketch is being drawn anywhere or placed) when the viewport
+    /// was last drawn, so Escape puts that down first.
+    pub fn tool_armed(&self) -> bool {
+        self.tool_armed
+    }
+
     /// True while a part or a handle is being dragged, or a terrain stroke
     /// is under way.
     pub fn is_dragging(&self) -> bool {
@@ -1715,6 +1757,7 @@ impl Viewport {
             headless,
             playing: game_playing,
             terrain_brush,
+            terrain_ghost,
             constraint_pick,
             measure: measuring,
             light_place,
@@ -1778,12 +1821,22 @@ impl Viewport {
         let size = ui.available_size();
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         self.last_rect = rect;
+        // A right click (released inside egui's click limits; a right
+        // drag looks around and cancels nothing) while a line is drawn
+        // is Escape: the line ends and what's placed stays.
+        let line_drawn = self.plan.drawing()
+            || self.sketch.drawing()
+            || (road_width.is_some() && !self.road_tool.points.is_empty())
+            || measuring.is_some_and(|view| !view.points.is_empty() && !view.done);
+        if tool.is_some() && line_drawn && response.clicked_by(egui::PointerButton::Secondary) {
+            ui.input_mut(|input| input.events.push(escape_press()));
+        }
         // The renderer made while the project loaded isn't here yet: say
         // so with the loading screen's sliding bar (the loading screen
         // covers this while it's up), never wait for it, so the window
         // keeps answering.
         if self.target.is_none() && self.renderer_on_its_way() {
-            crate::loading::paint_scene_view_wait(ui, rect);
+            crate::loading::paint_scene_view_wait(ui, rect, axcenity_render::pipeline_builds());
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();
@@ -2126,6 +2179,11 @@ impl Viewport {
             (None, false)
         };
         let sketch_released = self.sketch.take_released();
+        self.tool_armed = editing
+            && ((floor_plan.is_some() && self.plan.tool != floor_plan::PlanTool::Select)
+                || (sketch_editing.is_some() && self.sketch.tool != sketch::SketchTool::Select)
+                || self.sketch.anywhere
+                || self.sketch.placing);
         let handle_taken = handle_taken || sketch_taken;
         // A selected road's painted lines take a press on them, after the
         // road's own points.
@@ -2719,6 +2777,10 @@ impl Viewport {
         if let (Some(brush), Some(point)) = (brush, terrain.and_then(|t| t.point)) {
             paint_terrain_brush(&ui.painter_at(rect), &screen, world, brush, point);
         }
+        if let Some(ghost) = terrain_ghost.filter(|_| brush.is_some()) {
+            let at = ui.input(|input| input.pointer.latest_pos());
+            overlays::paint_terrain_ghost(&ui.painter_at(rect), &screen, ghost, at);
+        }
         // Handles only show with a tool, so not during Play, but the
         // outline always does.
         if let Some(handles) = &handles {
@@ -2922,7 +2984,7 @@ impl Viewport {
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
-        if let Some(typed) = self.light_typing_box(ui, &light_handles) {
+        if let Some(typed) = self.light_typing_box(ui, &screen, &light_handles) {
             light_edit = Some(typed);
         }
         let light_aim = if editing {
@@ -2944,6 +3006,7 @@ impl Viewport {
             drag: drag.edit,
             ui_drag: drag.ui_edit,
             drag_released: drag.released || spline_released || plan_released || sketch_released,
+            drag_copy: drag.released && drag.copy,
             drag_cancelled: drag.cancelled,
             drop,
             terrain,
@@ -3250,3 +3313,15 @@ fn capture_mouse_in(ctx: &egui::Context, window: egui::ViewportId, captured: boo
 
 #[cfg(test)]
 mod tests;
+
+/// A plain Escape press, as a right click while drawing a line gives the
+/// tools (shared rule 4: right click = Escape, only as a click).
+fn escape_press() -> egui::Event {
+    egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: Some(egui::Key::Escape),
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}

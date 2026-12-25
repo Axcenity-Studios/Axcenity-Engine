@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Gabion baskets for embankment sides"
+details = "A raised road's sides can now be stepped in gabions: welded-wire baskets of stone, 0.5 m courses of 2 m baskets set back up the slope, with stones packed against the galvanized mesh. Pick Gabions under Sides in the Roads panel (or EmbankmentSides in scripts). Riprap and gabions now also start below the level ground kept for a guardrail's posts, where riprap used to lay almost nothing after Apply."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

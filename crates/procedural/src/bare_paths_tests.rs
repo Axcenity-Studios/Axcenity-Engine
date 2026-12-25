@@ -1,0 +1,154 @@
+//! A painted path (Footpath, Trail, Gravel and Dirt Roads) lays a strip of
+//! its own ground where there's no terrain to paint (`bare_paths.rs`).
+
+use std::sync::Arc;
+
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, TerrainData, Value, Vector3, World};
+
+use crate::Generators;
+use crate::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+use crate::paths::PathPreset;
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+/// A flat 256-unit terrain round the origin at height 0 (X and Z from -128
+/// to 128).
+fn terrain(world: &mut World) -> InstanceId {
+    let workspace = world.workspace();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(workspace)).unwrap();
+    set(
+        world,
+        terrain,
+        "Position",
+        Value::Vector3(Vector3::default()),
+    );
+    set(
+        world,
+        terrain,
+        "Size",
+        Value::Vector3(Vector3::new(256.0, 100.0, 256.0)),
+    );
+    world.set_terrain(terrain, Arc::new(TerrainData::flat(129, 129, 0.0).unwrap()));
+    terrain
+}
+
+/// A Spline through `points` with a TerrainPath set up as `preset`.
+fn path(world: &mut World, preset: PathPreset, points: &[(f32, f32, f32)]) -> InstanceId {
+    let workspace = world.workspace();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(workspace)).unwrap();
+    for &(x, y, z) in points {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, y, z)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    for (name, value) in preset.properties() {
+        set(world, path, name, value);
+    }
+    path
+}
+
+/// The X each of `path`'s strips (made in stretches) reaches from and to,
+/// and its material file.
+fn strips(world: &World, path: InstanceId) -> Vec<(f32, f32, String)> {
+    world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter(|child| child.name() == "Strip")
+        .map(|strip| {
+            let at = strip
+                .property("Position")
+                .and_then(Value::as_vector3)
+                .unwrap();
+            let size = strip.property("Size").and_then(Value::as_vector3).unwrap();
+            let variant = match strip.property("MaterialVariant") {
+                Some(Value::String(file)) => file.clone(),
+                _ => String::new(),
+            };
+            (at.x - size.x / 2.0, at.x + size.x / 2.0, variant)
+        })
+        .collect()
+}
+
+fn made(world: &mut World) {
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    let problems = generators.update(world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+#[test]
+fn a_footpath_on_a_baseplate_lays_its_gravel_and_a_trail_its_earth() {
+    let mut world = World::new();
+    let gravel = path(
+        &mut world,
+        PathPreset::Footpath,
+        &[(-40.0, 1.0, 0.0), (0.0, 1.0, 0.0), (40.0, 1.0, 0.0)],
+    );
+    let earth = path(
+        &mut world,
+        PathPreset::Trail,
+        &[(-40.0, 1.0, 20.0), (0.0, 1.0, 20.0), (40.0, 1.0, 20.0)],
+    );
+    made(&mut world);
+    let laid = strips(&world, gravel);
+    assert!(!laid.is_empty(), "the footpath shows");
+    let (from, to) = laid
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), s| (a.min(s.0), b.max(s.1)));
+    assert!(from < -39.0 && to > 39.0, "all along it: {from} to {to}");
+    assert!(laid.iter().all(|s| s.2 == GRAVEL_PATH_MATERIAL));
+    assert!(
+        strips(&world, earth)
+            .iter()
+            .all(|s| s.2 == DIRT_PATH_MATERIAL)
+    );
+    assert!(!strips(&world, earth).is_empty());
+}
+
+#[test]
+fn a_footpath_over_the_terrain_is_only_paint_and_lays_a_strip_past_its_edge() {
+    let mut world = World::new();
+    terrain(&mut world);
+    let on = path(
+        &mut world,
+        PathPreset::Footpath,
+        &[(-60.0, 0.0, 0.0), (0.0, 0.0, 0.0), (60.0, 0.0, 0.0)],
+    );
+    let off = path(
+        &mut world,
+        PathPreset::Footpath,
+        &[(60.0, 0.0, 30.0), (120.0, 0.0, 30.0), (200.0, 0.0, 30.0)],
+    );
+    // A street lays its own surface, so never a strip.
+    let street = path(
+        &mut world,
+        PathPreset::Street,
+        &[(-60.0, 5.0, 200.0), (60.0, 5.0, 200.0)],
+    );
+    made(&mut world);
+    assert!(strips(&world, on).is_empty(), "painted on the terrain");
+    assert!(strips(&world, street).is_empty());
+    let laid = strips(&world, off);
+    let from = laid.iter().map(|s| s.0).fold(f32::MAX, f32::min);
+    assert!(
+        (126.0..=130.0).contains(&from),
+        "from the terrain's edge: {from}"
+    );
+    // Over the terrain's edge, the paint stops and the strip goes on.
+    assert!(laid.iter().map(|s| s.1).fold(f32::MIN, f32::max) > 199.0);
+}

@@ -375,7 +375,8 @@ impl RoadLine {
 /// lines between lanes (right then left, from the middle out) and the
 /// edge lines (right then left), as its kind paints them.
 pub fn lines(path: &PathSettings) -> Vec<RoadLine> {
-    if path.surface == Surface::None {
+    // Rail track has no road paint.
+    if matches!(path.surface, Surface::None | Surface::Track) {
         return Vec::new();
     }
     let half = f64::from(path.width) / 2.0;

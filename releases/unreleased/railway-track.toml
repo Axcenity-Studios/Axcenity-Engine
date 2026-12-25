@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Railway track: main lines, branch lines, sidings and double track"
+details = "The Roads panel draws railways as well as roads. A railway is a bed of crushed stone ballast with standard gauge steel rails on ties: concrete ties with clipped rails for a main line, or hand-laid wooden ties with spiked tie plates for a branch line or a rusty siding, and one to four tracks side by side. Pick Railway, Branch Line, Siding or Double Track, or set a TerrainPath's Surface to Track and change its Tracks, TrackSpacing, Ties and RailRust."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

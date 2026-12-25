@@ -22,7 +22,7 @@
 mod relief;
 
 pub use relief::Relief;
-pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
+pub(in crate::floor_plan) use relief::{face_finish, relief_block, sloped_top};
 
 use super::cladding::{Layer, TOP_LIP, end_cap, open_ends, skin, skin_ends, wall_faces};
 use super::finish::{Face, faces};
@@ -457,7 +457,7 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                     !end.outside
                         && [face.a, face.b]
                             .into_iter()
-                            .any(|corner| (along(corner) - end.at).abs() < 2e-3)
+                            .any(|corner| (along(corner) - end.at).abs() <= end.reach + 2e-3)
                 })
                 .flat_map(|end| {
                     end_cap(

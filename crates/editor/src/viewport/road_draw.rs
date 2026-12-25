@@ -33,6 +33,9 @@ pub struct RoadSnaps {
     pub roads: bool,
     /// A road's end, to carry on from it.
     pub ends: bool,
+    /// A road's own points, the middle of each stretch between them and
+    /// where it crosses another road.
+    pub points: bool,
     /// Turns of whole steps of the Rotate snap.
     pub angles: bool,
     /// The heading of a road nearby, to run beside it.
@@ -44,6 +47,7 @@ impl Default for RoadSnaps {
         Self {
             roads: true,
             ends: true,
+            points: true,
             angles: true,
             parallel: true,
         }
@@ -52,12 +56,17 @@ impl Default for RoadSnaps {
 
 /// A road already in the world, as the tool snaps to it: its line (the
 /// middle of the road) and how far its edges are from it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct NearbyRoad {
     pub line: Vec<Vec3>,
     pub half: f32,
     /// A ring, with no ends to snap to.
     pub closed: bool,
+    /// The spots on it the mouse snaps to besides its ends: its points
+    /// ([`Snapped::Point`]), the middle of each stretch between two
+    /// ([`Snapped::Middle`]) and where it crosses another road
+    /// ([`Snapped::Junction`]), on its line.
+    pub targets: Vec<(Vec3, Snapped)>,
 }
 
 /// One road of a grid: its points and whether it's a ring.
@@ -67,19 +76,59 @@ pub struct Street {
     pub closed: bool,
 }
 
-/// What a point snapped to, for the marker at the mouse.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a point snapped to, for the marker and label at the mouse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Snapped {
     /// The end of a road already there.
     End,
-    /// The middle of a road already there: the new one makes a junction.
+    /// One of a road's own points.
+    Point,
+    /// The middle of a stretch between two of a road's points.
+    Middle,
+    /// Where two roads cross.
+    Junction,
+    /// Anywhere on a road already there: the new one makes a junction.
     Road,
     /// The heading of a road nearby.
     Parallel,
 }
 
-/// How near a road's end the mouse must be (units, from above) to snap
-/// to it.
+impl Snapped {
+    /// Whether a leg ending here joins the road it's on.
+    pub fn joins(self) -> bool {
+        self != Snapped::Parallel
+    }
+
+    /// The word at the mouse.
+    pub fn label(self) -> &'static str {
+        use axcenity_locale::tr;
+        match self {
+            Snapped::End => tr("End"),
+            Snapped::Point => tr("Point"),
+            Snapped::Middle => tr("Middle"),
+            Snapped::Junction => tr("Junction"),
+            Snapped::Road => tr("On road"),
+            Snapped::Parallel => tr("Beside road"),
+        }
+    }
+
+    /// Which wins when two spots are as near: an end, then a junction,
+    /// a point and a middle.
+    fn rank(self) -> u8 {
+        match self {
+            Snapped::End => 0,
+            Snapped::Junction => 1,
+            Snapped::Point => 2,
+            Snapped::Middle => 3,
+            Snapped::Road | Snapped::Parallel => 4,
+        }
+    }
+}
+
+/// How near a road's end or point the mouse must be (units, from above)
+/// to snap to it, where the Scene view doesn't say
+/// ([`snap_to_roads_within`] takes a reach measured on screen): tests.
+#[cfg(test)]
 const END_REACH: f32 = 6.0;
 /// How far past a road's edge the mouse may be to snap onto its middle.
 const ROAD_REACH: f32 = 2.0;
@@ -114,21 +163,45 @@ fn nearest_on(line: &[Vec3], at: Vec2) -> Option<(Vec3, f32, Vec2)> {
 }
 
 /// Where a road end or a road's middle near `at` (from above) puts the
-/// next point, if `snaps` takes it: an end before a middle.
+/// next point, if `snaps` takes it: an end or point before a middle.
+#[cfg(test)]
 pub fn snap_to_roads(at: Vec3, roads: &[NearbyRoad], snaps: RoadSnaps) -> Option<(Vec3, Snapped)> {
+    snap_to_roads_within(at, roads, snaps, END_REACH)
+}
+
+/// [`snap_to_roads`] catching an end, point, middle or junction within
+/// `reach` units of `at` from above (the Scene view gives the same reach
+/// on screen whatever the zoom): the nearest of them (an end first when
+/// two are about as near), then anywhere on a road within its width.
+pub fn snap_to_roads_within(
+    at: Vec3,
+    roads: &[NearbyRoad],
+    snaps: RoadSnaps,
+    reach: f32,
+) -> Option<(Vec3, Snapped)> {
     let here = flat(at);
-    if snaps.ends {
-        let end = roads
-            .iter()
-            .filter(|road| !road.closed)
-            .flat_map(|road| [road.line.first(), road.line.last()])
-            .flatten()
-            .map(|&end| (end, flat(end).distance(here)))
-            .filter(|&(_, d)| d <= END_REACH)
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((end, _)) = end {
-            return Some((end, Snapped::End));
+    let mut spots: Vec<(Vec3, Snapped)> = Vec::new();
+    for road in roads {
+        if snaps.ends && !road.closed {
+            for end in [road.line.first(), road.line.last()].into_iter().flatten() {
+                spots.push((*end, Snapped::End));
+            }
         }
+        if snaps.points {
+            spots.extend(road.targets.iter().copied());
+        }
+    }
+    // The nearest, an end ahead of a junction, a point and a middle by a
+    // tenth of the reach each: a road's end where another's stretch has
+    // its middle is the end.
+    let score = |kind: Snapped, d: f32| d + f32::from(kind.rank()) * reach * 0.1;
+    let nearest = spots
+        .into_iter()
+        .map(|(spot, kind)| (spot, kind, flat(spot).distance(here)))
+        .filter(|&(_, _, d)| d <= reach)
+        .min_by(|a, b| score(a.1, a.2).total_cmp(&score(b.1, b.2)));
+    if let Some((spot, kind, _)) = nearest {
+        return Some((spot, kind));
     }
     if snaps.roads {
         let on = roads
@@ -143,6 +216,93 @@ pub fn snap_to_roads(at: Vec3, roads: &[NearbyRoad], snaps: RoadSnaps) -> Option
         }
     }
     None
+}
+
+/// The spots on `line` (a road's, every few units) the mouse snaps to
+/// besides its ends: its own `points` (as placed on the line), the middle
+/// of each stretch between two, and where it crosses each of `others`.
+pub fn targets_on(line: &[Vec3], points: &[Vec3], others: &[&[Vec3]]) -> Vec<(Vec3, Snapped)> {
+    let mut out = Vec::new();
+    // Each point, on the line, and how far along it that is.
+    let mut along_of = Vec::new();
+    for &point in points {
+        if let Some((on, _, _)) = nearest_on(line, flat(point)) {
+            along_of.push(distance_along(line, on));
+            out.push((on, Snapped::Point));
+        }
+    }
+    for pair in along_of.windows(2) {
+        out.push((
+            point_along(line, (pair[0] + pair[1]) / 2.0),
+            Snapped::Middle,
+        ));
+    }
+    for other in others {
+        for (a, b) in line.iter().zip(line.iter().skip(1)) {
+            for (c, d) in other.iter().zip(other.iter().skip(1)) {
+                if let Some(t) = crossing(flat(*a), flat(*b), flat(*c), flat(*d)) {
+                    out.push((a.lerp(*b, t), Snapped::Junction));
+                }
+            }
+        }
+    }
+    // A road's first and last points are its ends.
+    out.retain(|(spot, kind)| {
+        *kind != Snapped::Point
+            || [line.first(), line.last()]
+                .into_iter()
+                .flatten()
+                .all(|end| flat(*end).distance(flat(*spot)) > 0.5)
+    });
+    out
+}
+
+/// Units from the start of `line` to `on` (a spot on it), from above.
+fn distance_along(line: &[Vec3], on: Vec3) -> f32 {
+    let here = flat(on);
+    let mut walked = 0.0;
+    let mut best = (f32::MAX, 0.0);
+    for pair in line.windows(2) {
+        let (a, b) = (flat(pair[0]), flat(pair[1]));
+        let step = b - a;
+        let length = step.length();
+        let t = if length > 1e-6 {
+            ((here - a).dot(step) / (length * length)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let off = (a + step * t).distance(here);
+        if off < best.0 {
+            best = (off, walked + length * t);
+        }
+        walked += length;
+    }
+    best.1
+}
+
+/// The spot `along` units along `line` from its start, from above.
+fn point_along(line: &[Vec3], along: f32) -> Vec3 {
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        let length = flat(pair[1]).distance(flat(pair[0]));
+        if walked + length >= along && length > 0.0 {
+            return pair[0].lerp(pair[1], (along - walked) / length);
+        }
+        walked += length;
+    }
+    line.last().copied().unwrap_or_default()
+}
+
+/// How far along `a`-`b` it crosses `c`-`d` (0 to 1), if it does.
+fn crossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> Option<f32> {
+    let (r, s) = (b - a, d - c);
+    let across = r.perp_dot(s);
+    if across.abs() < 1e-9 {
+        return None;
+    }
+    let t = (c - a).perp_dot(s) / across;
+    let u = (c - a).perp_dot(r) / across;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
 }
 
 /// The heading of a road near `from` that a leg heading `way` (from
@@ -355,6 +515,7 @@ mod tests {
             line: vec![Vec3::new(-100.0, 2.0, 0.0), Vec3::new(100.0, 2.0, 0.0)],
             half: 12.0,
             closed: false,
+            targets: Vec::new(),
         }
     }
 
@@ -378,6 +539,57 @@ mod tests {
             ..on
         };
         assert_eq!(snap_to_roads(Vec3::new(30.0, 0.0, 9.0), &roads, off), None);
+    }
+
+    #[test]
+    fn every_point_middle_and_crossing_of_a_road_is_a_spot_to_snap_to() {
+        let line: Vec<Vec3> = (0..=50)
+            .map(|i| Vec3::new(-100.0 + i as f32 * 4.0, 2.0, 0.0))
+            .collect();
+        let points = [
+            Vec3::new(-100.0, 2.0, 0.0),
+            Vec3::new(-20.0, 3.0, 0.5),
+            Vec3::new(100.0, 2.0, 0.0),
+        ];
+        let across = [Vec3::new(30.0, 2.0, -50.0), Vec3::new(30.0, 2.0, 50.0)];
+        let targets = targets_on(&line, &points, &[&across]);
+        let kinds = |kind| -> Vec<f32> {
+            targets
+                .iter()
+                .filter(|(_, k)| *k == kind)
+                .map(|(at, _)| at.x)
+                .collect()
+        };
+        // Its first and last points are its ends, not points.
+        assert_eq!(kinds(Snapped::Point), vec![-20.0]);
+        let middles = kinds(Snapped::Middle);
+        assert_eq!(middles.len(), 2);
+        assert!((middles[0] + 60.0).abs() < 0.1 && (middles[1] - 40.0).abs() < 0.1);
+        assert_eq!(kinds(Snapped::Junction), vec![30.0]);
+        let road = NearbyRoad {
+            targets,
+            ..avenue()
+        };
+        let roads = [road];
+        let on = RoadSnaps::default();
+        // Within the reach: the point, on its line.
+        let (at, kind) = snap_to_roads_within(Vec3::new(-21.0, 0.0, 1.5), &roads, on, 3.0).unwrap();
+        assert_eq!(kind, Snapped::Point);
+        assert_eq!(at, Vec3::new(-20.0, 2.0, 0.0));
+        let (_, kind) = snap_to_roads_within(Vec3::new(31.0, 0.0, 1.0), &roads, on, 3.0).unwrap();
+        assert_eq!(kind, Snapped::Junction);
+        // Past it (zoomed in, the same distance is farther on screen): on
+        // the road.
+        let (_, kind) = snap_to_roads_within(Vec3::new(-21.0, 0.0, 1.5), &roads, on, 1.0).unwrap();
+        assert_eq!(kind, Snapped::Road);
+        // With Road points off, only the road.
+        let no_points = RoadSnaps {
+            points: false,
+            ..on
+        };
+        let (_, kind) =
+            snap_to_roads_within(Vec3::new(-21.0, 0.0, 1.5), &roads, no_points, 3.0).unwrap();
+        assert_eq!(kind, Snapped::Road);
     }
 
     #[test]
