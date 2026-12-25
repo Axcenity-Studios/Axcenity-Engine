@@ -32,7 +32,7 @@ mod gabions;
 mod shapes;
 mod tunnels;
 
-pub use causeway::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL};
+pub use causeway::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL, RIPRAP_STONE_TONES};
 pub use gabions::GABION_STONE_MATERIAL;
 
 use axcenity_core::spline::Elevation;
@@ -50,6 +50,7 @@ pub use bridges::{
     BRIDGE_CONCRETE_MATERIAL, BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL,
     WEATHERING_STEEL_MATERIAL,
 };
+pub use bridges::{BRIDGE_RING_STONE_MATERIAL, BRIDGE_STONE_MATERIAL};
 /// Units one copy of a structure's texture coordinates covers (a
 /// photographed look's `tiling` fits its photo to it).
 pub const TEXTURE_UNITS: f64 = shapes::TILE;
@@ -258,7 +259,8 @@ pub(crate) struct Stretch {
 /// (`held`, one for each point; empty for all on the ground) and the
 /// ground's height at world (X, Z) (`None` off any terrain).
 fn part_of(held: Held, p: DVec3, ground: Option<f64>) -> Option<Part> {
-    if held.on_ground() {
+    if held.on_ground() || held.on_part {
+        // On the ground, or lying on a block's top.
         return None;
     }
     match (held.elevation, ground) {
@@ -394,8 +396,10 @@ pub(crate) fn prop_gaps(
 /// each up), reading the ground through `ground` (its cells' highest
 /// corners through `tops`, and the holed cell round a point through
 /// `hole_cell`); `props` are its roadside settings, which a deck makes
-/// room for. Pieces with their own far copies (riprap's stones) go into
-/// `copied`. An error says why one can't be made.
+/// room for, and `below` the other roads under it, which its bridges'
+/// piers keep off ([`roads_below`]). Pieces with their own far copies
+/// (riprap's stones) go into `copied`. An error says why one can't be
+/// made.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pieces(
     path: &PathSettings,
@@ -406,6 +410,7 @@ pub(crate) fn pieces(
     ground: &impl Fn(DVec2) -> Option<f64>,
     tops: &impl Fn(DVec2) -> Option<f64>,
     hole_cell: &impl Fn(DVec2) -> Option<[DVec2; 4]>,
+    below: &[RoadBelow],
     copied: &mut Vec<Copied>,
 ) -> Result<Vec<Piece>, String> {
     let mut out = Vec::new();
@@ -421,7 +426,16 @@ pub(crate) fn pieces(
         let run = &frames[stretch.from..=stretch.to];
         match stretch.part {
             Part::Span => {
-                bridges::bridge(path, settings.bridge, props, run, &frames, ground, &mut out);
+                bridges::bridge(
+                    path,
+                    settings.bridge,
+                    props,
+                    run,
+                    &frames,
+                    ground,
+                    below,
+                    &mut out,
+                );
             }
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
@@ -630,6 +644,140 @@ fn put(out: &mut Vec<Piece>, piece: Piece) {
         shapes::add(&mut have.body, piece.body);
     } else {
         out.push(piece);
+    }
+}
+
+/// A stretch of another road under a road's bridges, seen from above: its
+/// line (X, Z), lower than the bridge, and how far from it a pier keeps
+/// (out past its level shelf, where its shoulder is, by [`PIER_CLEAR`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RoadBelow {
+    pub(crate) line: Vec<DVec2>,
+    pub(crate) keep: f64,
+}
+
+/// How far past a road's level shelf a pier over it keeps: a metre.
+const PIER_CLEAR: f64 = 1.0 / axcenity_core::units::METRES_PER_UNIT;
+
+/// How far from a road's line (seen from above) another road counts as
+/// under its bridges: past the widest deck and its piers' footings.
+const BELOW_WITHIN: f64 = 80.0;
+
+impl RoadBelow {
+    /// Whether a pier's footing at world (X, Z) `p` would stand on it.
+    pub(crate) fn reaches(&self, p: DVec2) -> bool {
+        self.line.windows(2).any(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            let ab = b - a;
+            let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            (a + ab * t).distance(p) < self.keep
+        })
+    }
+}
+
+/// The stretches of the other roads in `world` that pass under `line`
+/// (the road `id`'s, world points), more than
+/// [`MEET_HEIGHT`](crate::elevation::MEET_HEIGHT) lower than it (so not
+/// meeting it), for its bridges' piers to keep off.
+pub(crate) fn roads_below(world: &World, id: InstanceId, line: &[DVec3]) -> Vec<RoadBelow> {
+    let plan: Vec<DVec2> = line.iter().map(|p| DVec2::new(p.x, p.z)).collect();
+    let Some((low, high)) = bounds(&plan) else {
+        return Vec::new();
+    };
+    let (low, high) = (low - BELOW_WITHIN, high + BELOW_WITHIN);
+    let mut below = Vec::new();
+    for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
+        let Some(settings) = world.get(other).and_then(PathSettings::of) else {
+            continue;
+        };
+        if other == id || settings.surface == crate::paths::Surface::None || settings.width <= 0.0 {
+            continue;
+        }
+        // (Roads nowhere near, seen roughly from above, aren't read.)
+        let rough = crate::paths::spline_of(world, other)
+            .and_then(|spline| axcenity_core::spline::SplineCurve::of(world, spline))
+            .map(|curve| crate::paths::curve_points(&curve, 20.0))
+            .unwrap_or_default();
+        let rough: Vec<DVec2> = rough
+            .iter()
+            .map(|p| DVec2::new(f64::from(p.x), f64::from(p.z)))
+            .collect();
+        if bounds(&rough).is_none_or(|(a, b)| a.cmpgt(high).any() || b.cmplt(low).any()) {
+            continue;
+        }
+        let Some(theirs) = crate::paths::road_line(world, other, crate::roads::SPACING) else {
+            continue;
+        };
+        let keep = f64::from(settings.level_span()) + PIER_CLEAR;
+        let mut stretch: Vec<DVec2> = Vec::new();
+        for q in theirs {
+            let at = DVec2::new(f64::from(q.x), f64::from(q.z));
+            let nearest = line.iter().zip(&plan).min_by(|a, b| {
+                a.1.distance_squared(at)
+                    .total_cmp(&b.1.distance_squared(at))
+            });
+            let under = nearest.is_some_and(|(p, flat)| {
+                flat.distance(at) < BELOW_WITHIN
+                    && f64::from(q.y) < p.y - f64::from(crate::elevation::MEET_HEIGHT)
+            });
+            if under {
+                stretch.push(at);
+            } else if !stretch.is_empty() {
+                below.push(RoadBelow {
+                    line: one_or_more(std::mem::take(&mut stretch)),
+                    keep,
+                });
+            }
+        }
+        if !stretch.is_empty() {
+            below.push(RoadBelow {
+                line: one_or_more(stretch),
+                keep,
+            });
+        }
+    }
+    below
+}
+
+/// The corners of the box round `points`, seen from above.
+fn bounds(points: &[DVec2]) -> Option<(DVec2, DVec2)> {
+    let first = *points.first()?;
+    Some(
+        points
+            .iter()
+            .fold((first, first), |(low, high), &p| (low.min(p), high.max(p))),
+    )
+}
+
+/// A line of at least two points (a lone point twice).
+fn one_or_more(mut line: Vec<DVec2>) -> Vec<DVec2> {
+    if line.len() == 1 {
+        line.push(line[0]);
+    }
+    line
+}
+
+/// What the structure holding up `line` (a road in `world`) stands on at
+/// world (X, Z): the terrain, or the top of a block over it that's no
+/// higher than the road ([`Tops`](crate::part_tops::Tops)), so a road
+/// lying on a block isn't over a dip and a pier off one stands on the
+/// block below, not the terrain under it (or in the air, with none).
+pub(crate) fn ground_reader(
+    world: &World,
+    line: &[DVec3],
+) -> impl Fn(DVec2) -> Option<f64> + use<> {
+    let terrain = crate::road_props::ground_reader(world);
+    let tops = crate::part_tops::Tops::of(world);
+    let up_to =
+        line.iter().map(|p| p.y).fold(f64::MIN, f64::max) as f32 + crate::part_tops::TOP_REACH;
+    move |at: DVec2| {
+        let block = tops
+            .at(glam::Vec2::new(at.x as f32, at.y as f32), up_to)
+            .map(f64::from);
+        match (terrain(at), block) {
+            (Some(ground), Some(block)) => Some(ground.max(block)),
+            (ground, block) => ground.or(block),
+        }
     }
 }
 

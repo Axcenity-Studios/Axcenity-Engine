@@ -75,8 +75,12 @@ impl EditorApp {
             return;
         }
         match action {
-            SplineAction::Edit(spline) => self.select_from_viewport(Some(spline)),
+            SplineAction::Edit(spline) => {
+                self.spline_segments.clear();
+                self.select_from_viewport(Some(spline));
+            }
             SplineAction::Pick(point) => {
+                self.spline_segments.clear();
                 self.select_from_viewport(Some(point));
                 self.start_road_drag(point);
             }
@@ -85,6 +89,9 @@ impl EditorApp {
             // A road's point that was dragged gives the road back the
             // selection, so Delete then deletes the road and not the point.
             // A point that's only clicked stays selected.
+            SplineAction::Segment { start, add } => self.pick_segment(start, add),
+            SplineAction::Straighten(straight) => self.straighten_segments(straight),
+            SplineAction::Break => self.break_segments(),
             SplineAction::Moved(point) => {
                 self.end_road_drag(point);
                 if let Some(spline) = crate::splines::spline_of(&self.world, point)

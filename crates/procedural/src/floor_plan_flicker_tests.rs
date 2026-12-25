@@ -708,37 +708,13 @@ fn random_house(world: &mut World, plan: InstanceId, dice: &mut Dice) -> String 
                 .collect()
         })
         .collect();
-    let mut sizes: Vec<(f64, f64)> = lines
+    let sizes: Vec<(f64, f64)> = lines
         .iter()
         .map(|_| {
             let thickness = dice.pick(&[0.5, 1.0, 1.0, 1.5]);
             (thickness, dice.pick(&[6.0, 8.0, 10.0, 10.0]))
         })
         .collect();
-    // (A stem at an angle on the joint of two walls as thick as each
-    // other but not as high isn't covered yet: those two as high.)
-    let way = |(a, b): (Vec2, Vec2)| (b - a).normalize();
-    for i in 0..lines.len() {
-        for j in 0..lines.len() {
-            let joint = [lines[i].1, lines[i].0]
-                .into_iter()
-                .find(|&p| lines[j].0.distance(p) < 1e-3 || lines[j].1.distance(p) < 1e-3);
-            let Some(p) = joint else { continue };
-            let stem = (0..lines.len()).any(|k| {
-                k != i
-                    && k != j
-                    && (lines[k].0.distance(p) < 1e-3 || lines[k].1.distance(p) < 1e-3)
-                    && way(lines[k]).dot(way(lines[i])).abs() > 0.01
-            });
-            if i < j
-                && way(lines[i]).perp_dot(way(lines[j])).abs() < 1e-3
-                && stem
-                && sizes[i].0 == sizes[j].0
-            {
-                sizes[j].1 = sizes[i].1;
-            }
-        }
-    }
     let mut ids = Vec::new();
     for ((a, b), (thickness, height)) in lines.into_iter().zip(sizes) {
         let id = wall(world, plan, (a.x, a.y), (b.x, b.y));
@@ -832,6 +808,114 @@ fn random_houses_with_mixed_finishes_never_flicker() {
         let found = flickering(&world, plan);
         if !found.is_empty() {
             failures.push(format!("house {round}: {made}\n  {}", found.join("\n  ")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn every_head_and_sill_on_brick_or_stone_never_flickers_or_leaves_bare_wall() {
+    let item = |name: &str, item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: name.to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut failures = Vec::new();
+    for outside in ["Brick", "Fieldstone", "Stucco"] {
+        for (head, sill) in [
+            ("Soldier", "Brick"),
+            ("FlatArch", "Stone"),
+            ("Lintel", "Stone"),
+            ("Keystone", "Brick"),
+            ("Crown", "Ledge"),
+            ("Pediment", "Stone"),
+        ] {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let walls = square(&mut world, plan);
+            for (k, kind) in [(0, "Door"), (1, "Window"), (2, "Window")] {
+                let id = opening(&mut world, plan, walls[k], kind);
+                set(&mut world, id, "Offset", Value::Number(8.0));
+                set(&mut world, id, "HeadStyle", item("PlanOpeningHead", head));
+                set(&mut world, id, "SillStyle", item("PlanOpeningSill", sill));
+            }
+            set(&mut world, plan, "OutsideFinish", finish(outside));
+            set(&mut world, plan, "InsideFinish", finish("Drywall"));
+            make(&mut world);
+            let found: Vec<String> = flickering(&world, plan)
+                .into_iter()
+                .chain(bare(&world, plan, 0.05))
+                .collect();
+            if !found.is_empty() {
+                failures.push(format!(
+                    "{head} and {sill} on {outside}:\n  {}",
+                    found.join("\n  ")
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn cut_stone_ledgestone_block_painted_and_limewashed_brick_and_adobe_never_flicker() {
+    // The gap list's masonry finishes, each over a few random houses,
+    // with and without the plan's cladding under it.
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+    let mut failures = Vec::new();
+    for name in [
+        "Ashlar",
+        "Ledgestone",
+        "ConcreteBlock",
+        "PaintedBrick",
+        "LimewashedBrick",
+        "Adobe",
+    ] {
+        for round in 0..6 {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let made = random_house(&mut world, plan, &mut dice);
+            set(&mut world, plan, "OutsideFinish", finish(name));
+            if round % 2 == 1 {
+                set(&mut world, plan, "Cladding", Value::Bool(true));
+            }
+            make(&mut world);
+            let found = flickering(&world, plan);
+            if !found.is_empty() {
+                failures.push(format!("{name} {round}: {made}\n  {}", found.join("\n  ")));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn half_timber_shiplap_boards_fish_scales_and_logs_never_flicker() {
+    // The gap list's wooden finishes, each over a few random houses, with
+    // and without the plan's cladding under it.
+    let mut dice = Dice(0x51_7cc1_b727_220a);
+    let mut failures = Vec::new();
+    for name in [
+        "HalfTimber",
+        "Shiplap",
+        "TongueAndGroove",
+        "FishScaleShingles",
+        "Logs",
+    ] {
+        for round in 0..6 {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let made = random_house(&mut world, plan, &mut dice);
+            set(&mut world, plan, "OutsideFinish", finish(name));
+            if round % 2 == 1 {
+                set(&mut world, plan, "Cladding", Value::Bool(true));
+            }
+            make(&mut world);
+            let found = flickering(&world, plan);
+            if !found.is_empty() {
+                failures.push(format!("{name} {round}: {made}\n  {}", found.join("\n  ")));
+            }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

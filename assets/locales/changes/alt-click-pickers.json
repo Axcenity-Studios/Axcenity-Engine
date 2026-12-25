@@ -1,0 +1,101 @@
+{
+  "de": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "Dort ist keine Straße zum Aufnehmen. Alt+Klick auf eine Straße, um weitere wie sie zu zeichnen.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "Dort ist nichts gemalt, das sich aufnehmen ließe. Alt+Klick auf eine gemalte Pflanze oder ein Objekt.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "Dort gibt es nichts aufzunehmen. Alt+Klick auf einen Part, um mit seinem Aussehen zu malen.",
+    "Picked up {name} to paint with.": "{name} zum Malen aufgenommen.",
+    "Picked up {name}: it's in this palette now.": "{name} aufgenommen: Es ist jetzt in dieser Palette.",
+    "Picked up {road}: the next road you draw is like it.": "{road} aufgenommen: Die nächste Straße, die du zeichnest, wird wie sie.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Ziehe auf einem ausgewählten Part, um zu malen. Umschalt+Ziehen malt sein eigenes Aussehen zurück. Alt+Klick nimmt ein Aussehen auf. [ und ] ändern die Größe."
+  },
+  "es": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "No hay ninguna carretera ahí que recoger. Alt+clic sobre una carretera para dibujar más como ella.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "No hay nada pintado ahí que recoger. Alt+clic sobre una planta u objeto pintado.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "No hay nada que recoger ahí. Alt+clic sobre una pieza para pintar con su aspecto.",
+    "Picked up {name} to paint with.": "Recogido {name} para pintar.",
+    "Picked up {name}: it's in this palette now.": "Recogido {name}: ya está en esta paleta.",
+    "Picked up {road}: the next road you draw is like it.": "Recogida {road}: la próxima carretera que dibujes será como ella.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Arrastra sobre una pieza seleccionada para pintar. Mayús+arrastrar vuelve a pintar su propio aspecto. Alt+clic recoge un aspecto. [ y ] cambian el tamaño."
+  },
+  "fr": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "Aucune route ici à prélever. Alt+clic sur une route pour en tracer d'autres pareilles.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "Rien de peint ici à prélever. Alt+clic sur une plante ou un objet peint.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "Rien à prélever ici. Alt+clic sur une pièce pour peindre avec son aspect.",
+    "Picked up {name} to paint with.": "{name} prélevé pour peindre.",
+    "Picked up {name}: it's in this palette now.": "{name} prélevé : il est maintenant dans cette palette.",
+    "Picked up {road}: the next road you draw is like it.": "{road} prélevée : la prochaine route tracée lui ressemblera.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Faites glisser sur une pièce sélectionnée pour peindre. Maj+glisser repeint son propre aspect. Alt+clic prélève un aspect. [ et ] changent la taille."
+  },
+  "it": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "Lì non c'è nessuna strada da prendere. Alt+clic su una strada per disegnarne altre uguali.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "Lì non c'è niente di dipinto da prendere. Alt+clic su una pianta o un oggetto dipinto.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "Lì non c'è niente da prendere. Alt+clic su una parte per dipingere con il suo aspetto.",
+    "Picked up {name} to paint with.": "Preso {name} per dipingere.",
+    "Picked up {name}: it's in this palette now.": "Preso {name}: ora è in questa tavolozza.",
+    "Picked up {road}: the next road you draw is like it.": "Presa {road}: la prossima strada che disegni sarà come lei.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Trascina su una parte selezionata per dipingere. Maiusc+trascina ridipinge il suo aspetto. Alt+clic preleva un aspetto. [ e ] cambiano la dimensione."
+  },
+  "ja": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "そこには拾える道路がありません。道路を Alt+クリックすると、同じような道路を描けます。",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "そこには拾える描画済みのものがありません。描画した植物や小物を Alt+クリックしてください。",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "そこには拾えるものがありません。パーツを Alt+クリックすると、その見た目で塗れます。",
+    "Picked up {name} to paint with.": "塗るために {name} を拾いました。",
+    "Picked up {name}: it's in this palette now.": "{name} を拾いました。このパレットに入りました。",
+    "Picked up {road}: the next road you draw is like it.": "{road} を拾いました。次に描く道路は同じになります。",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "選択したパーツの上をドラッグして塗ります。Shift+ドラッグで元の見た目に塗り戻します。Alt+クリックで見た目を拾います。[ と ] でサイズを変更。"
+  },
+  "ko": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "그곳에는 가져올 도로가 없습니다. 도로를 Alt+클릭하면 같은 도로를 더 그립니다.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "그곳에는 가져올 칠한 것이 없습니다. 칠한 식물이나 소품을 Alt+클릭하세요.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "그곳에는 가져올 것이 없습니다. 파트를 Alt+클릭하면 그 모습으로 칠합니다.",
+    "Picked up {name} to paint with.": "칠할 {name}을(를) 가져왔습니다.",
+    "Picked up {name}: it's in this palette now.": "{name}을(를) 가져왔습니다. 이제 이 팔레트에 있습니다.",
+    "Picked up {road}: the next road you draw is like it.": "{road}을(를) 가져왔습니다. 다음에 그리는 도로가 같아집니다.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "선택한 파트 위를 드래그해 칠합니다. Shift+드래그로 원래 모습을 다시 칠합니다. Alt+클릭으로 모습을 가져옵니다. [ 와 ]로 크기를 바꿉니다."
+  },
+  "pl": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "Nie ma tam drogi do pobrania. Alt+kliknij drogę, aby rysować kolejne takie same.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "Nie ma tam nic namalowanego do pobrania. Alt+kliknij namalowaną roślinę lub rekwizyt.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "Nie ma tam nic do pobrania. Alt+kliknij część, aby malować jej wyglądem.",
+    "Picked up {name} to paint with.": "Pobrano {name} do malowania.",
+    "Picked up {name}: it's in this palette now.": "Pobrano {name}: jest teraz w tej palecie.",
+    "Picked up {road}: the next road you draw is like it.": "Pobrano {road}: następna narysowana droga będzie taka sama.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Przeciągnij po zaznaczonej części, aby malować. Shift+przeciągnięcie przywraca jej własny wygląd. Alt+klik pobiera wygląd. [ i ] zmieniają rozmiar."
+  },
+  "pt-BR": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "Não há estrada ali para pegar. Alt+clique em uma estrada para desenhar outras iguais.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "Não há nada pintado ali para pegar. Alt+clique em uma planta ou objeto pintado.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "Não há nada para pegar ali. Alt+clique em uma peça para pintar com a aparência dela.",
+    "Picked up {name} to paint with.": "{name} pego para pintar.",
+    "Picked up {name}: it's in this palette now.": "{name} pego: agora está nesta paleta.",
+    "Picked up {road}: the next road you draw is like it.": "{road} pega: a próxima estrada que você desenhar será igual.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Arraste sobre uma peça selecionada para pintar. Shift+arrastar pinta de volta a aparência dela. Alt+clique pega uma aparência. [ e ] mudam o tamanho."
+  },
+  "ru": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "Там нет дороги. Alt+щелчок по дороге, чтобы рисовать такие же.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "Там нечего взять. Alt+щелчок по нарисованному растению или предмету.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "Там нечего взять. Alt+щелчок по детали, чтобы красить её видом.",
+    "Picked up {name} to paint with.": "{name} взят для рисования.",
+    "Picked up {name}: it's in this palette now.": "{name} взят: теперь он в этой палитре.",
+    "Picked up {road}: the next road you draw is like it.": "{road} взята: следующая дорога будет такой же.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Проведите по выбранной детали, чтобы красить. Shift+перетаскивание возвращает её собственный вид. Alt+щелчок берёт вид. [ и ] меняют размер."
+  },
+  "tr": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "Orada alınacak bir yol yok. Benzerini çizmek için bir yola Alt+tıklayın.",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "Orada alınacak boyanmış bir şey yok. Boyanmış bir bitkiye veya nesneye Alt+tıklayın.",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "Orada alınacak bir şey yok. Görünümüyle boyamak için bir parçaya Alt+tıklayın.",
+    "Picked up {name} to paint with.": "Boyamak için {name} alındı.",
+    "Picked up {name}: it's in this palette now.": "{name} alındı: artık bu palette.",
+    "Picked up {road}: the next road you draw is like it.": "{road} alındı: çizeceğiniz sonraki yol onun gibi olacak.",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "Boyamak için seçili bir parçanın üzerinde sürükleyin. Shift+sürükleme kendi görünümünü geri boyar. Alt+tıklama bir görünümü alır. [ ve ] boyutu değiştirir."
+  },
+  "zh-Hans": {
+    "No road there to pick up. Alt+click on a road to draw more like it.": "那里没有可吸取的道路。Alt+点击道路即可画出同样的道路。",
+    "Nothing painted there to pick up. Alt+click on a painted plant or prop.": "那里没有可吸取的绘制内容。请 Alt+点击已绘制的植物或道具。",
+    "Nothing to pick up there. Alt+click on a part to paint with its look.": "那里没有可吸取的内容。Alt+点击部件即可用它的外观绘制。",
+    "Picked up {name} to paint with.": "已吸取 {name} 用于绘制。",
+    "Picked up {name}: it's in this palette now.": "已吸取 {name}：它现在在这个调色板里。",
+    "Picked up {road}: the next road you draw is like it.": "已吸取 {road}：你画的下一条道路会和它一样。",
+    "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.": "在选中的部件上拖动来绘制。Shift+拖动会绘回它本身的外观。Alt+点击可吸取外观。[ 和 ] 调整大小。"
+  }
+}

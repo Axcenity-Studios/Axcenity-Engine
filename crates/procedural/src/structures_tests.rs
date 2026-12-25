@@ -141,9 +141,10 @@ fn structure(world: &World, path: InstanceId) -> Vec<Piece> {
         props.as_ref(),
         &line,
         &held,
-        &ground_of(world),
+        &structures::ground_reader(world, &line),
         &crate::road_props::cell_top_reader(world),
         &crate::road_props::hole_cell_reader(world),
+        &structures::roads_below(world, path, &line),
         &mut copied,
     )
     .unwrap();
@@ -167,9 +168,10 @@ fn copied(world: &World, path: InstanceId) -> Vec<Copied> {
         props.as_ref(),
         &line,
         &held,
-        &ground_of(world),
+        &structures::ground_reader(world, &line),
         &crate::road_props::cell_top_reader(world),
         &crate::road_props::hole_cell_reader(world),
+        &structures::roads_below(world, path, &line),
         &mut copied,
     )
     .unwrap();
@@ -371,14 +373,18 @@ fn every_bridge_kind_lays_its_own_structure() {
         for name in expect.iter().chain(&["BridgeAbutments"]) {
             named(&pieces, name);
         }
-        // Cast concrete and weathering steel are drawn photographed; the
-        // rest keeps its plain material.
+        // Cast concrete, weathering steel and an arch's dressed stone are
+        // drawn photographed; the rest keeps its plain material.
         for piece in pieces
             .iter()
             .filter(|p| !p.name.starts_with("AbutmentPanels"))
         {
             let look = if piece.name == "SteelGirders" {
                 structures::WEATHERING_STEEL_MATERIAL
+            } else if piece.name == "ArchRings" {
+                structures::BRIDGE_RING_STONE_MATERIAL
+            } else if matches!(piece.name, "BridgeArches" | "StoneParapets") {
+                structures::BRIDGE_STONE_MATERIAL
             } else if piece.material == axcenity_core::Material::Concrete
                 && piece.name.starts_with("Bridge")
             {
@@ -404,6 +410,14 @@ fn every_bridge_kind_lays_its_own_structure() {
             let (low, high) =
                 points(rings).fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
             assert!(low > 5.0 && high < 30.0 && high - low > 8.0, "{low} {high}");
+            // The ring is cut into wedge stones (each its own convex
+            // piece), five or more an opening each side, with mortar set
+            // back behind their joints.
+            let stones = rings.body.pieces.len();
+            assert!(stones >= 20, "{stones} stones");
+            let mortar = named(&pieces, "ArchMortar");
+            assert_eq!(mortar.variant, "");
+            assert!(mortar.body.pieces.len() * 10 > stones * 8);
             let walls = named(&pieces, "BridgeArches");
             let foot = points(walls).map(|p| p.y).fold(f64::MAX, f64::min);
             assert!(foot < 0.0, "{foot}");
@@ -1334,9 +1348,20 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
         .map(|p| p.z.abs())
         .fold(0.0, f64::max);
     assert!(soil_out > 11.0 && soil_out < 13.5, "{soil_out}");
+    // The stones in three tones, each in its own sections.
+    for tone in structures::RIPRAP_STONE_TONES {
+        assert!(
+            sections.iter().any(|s| s.variant == tone),
+            "no stones in {tone}"
+        );
+    }
     for (section, lods) in sections.iter().zip(&lods) {
         assert!(!section.collides);
-        assert_eq!(section.variant, structures::RIPRAP_STONE_MATERIAL);
+        assert!(
+            structures::RIPRAP_STONE_TONES.contains(&section.variant.as_str()),
+            "{}",
+            section.variant
+        );
         let triangles = |body: &axcenity_mesh_edit::profile::Body| body.indices.len() / 3;
         assert_eq!(lods.len(), 2);
         let (full, middle, far) = (
@@ -1640,6 +1665,85 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
         .filter(|p| p.x.abs() < 3.0)
         .fold(f64::MIN, |a, p| a.max(p.z));
     assert!(riprap > foot - 1.0, "{riprap} {foot}");
+}
+
+/// An anchored, colliding block of `size` centred at `at`.
+fn block(world: &mut World, at: Vector3, size: Vector3) -> InstanceId {
+    let workspace = world.workspace();
+    let part = world.create(ClassName::Part).unwrap();
+    world.set_parent(part, Some(workspace)).unwrap();
+    set(world, part, "Position", Value::Vector3(at));
+    set(world, part, "Size", Value::Vector3(size));
+    set(world, part, "Anchored", Value::Bool(true));
+    set(world, part, "CanCollide", Value::Bool(true));
+    part
+}
+
+#[test]
+fn an_automatic_road_off_a_blocks_top_grades_out_on_piers_standing_on_whats_under_it() {
+    let mut world = World::new();
+    terrain(&mut world, |_| 0.0);
+    // A deck 12 high (x -120 to -40), and further on a low one 4 high
+    // (x 0 to 80) under the road.
+    block(
+        &mut world,
+        Vector3::new(-80.0, 6.0, 0.0),
+        Vector3::new(80.0, 12.0, 60.0),
+    );
+    block(
+        &mut world,
+        Vector3::new(40.0, 2.0, 0.0),
+        Vector3::new(80.0, 4.0, 60.0),
+    );
+    let path = road(
+        &mut world,
+        &[
+            (-110.0, 12.0, "Automatic"),
+            (-50.0, 12.0, "Automatic"),
+            (90.0, 12.0, "Automatic"),
+            (120.0, 0.0, "Automatic"),
+        ],
+    );
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    // Off the deck's edge it carries straight on at its height, not down
+    // to the terrain first; on the deck it lies on it.
+    let (line, held) = road_line_held(&world, path, SPACING).unwrap();
+    for (p, held) in line.iter().zip(&held) {
+        if p.x > -110.0 && p.x < 85.0 {
+            // (the curve through its points a little over them before it
+            // turns down to the last)
+            assert!(p.y > 11.7 && p.y < 13.0, "{p}");
+        }
+        if p.x > -105.0 && p.x < -45.0 {
+            assert!(held.on_part || held.on_ground(), "{p} {held:?}");
+        }
+    }
+    let pieces = structure(&world, path);
+    let deck = named(&pieces, "BridgeDeck");
+    let start = points(deck).map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!(
+        start > -46.0,
+        "the deck starts at the block's edge: {start}"
+    );
+    // Its piers stand on the low block where it's under them, on the
+    // terrain elsewhere: none in the air or through the block.
+    let piers = named(&pieces, "BridgePiers");
+    let on_block = points(piers)
+        .filter(|p| p.x > 5.0 && p.x < 75.0)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        on_block < 4.0 && on_block > 4.0 - 2.0,
+        "on the low block: {on_block}"
+    );
+    let on_terrain = points(piers)
+        .filter(|p| p.x < -5.0 || p.x > 85.0)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        on_terrain == f64::MAX || on_terrain < 0.0,
+        "on the terrain: {on_terrain}"
+    );
 }
 
 #[test]
@@ -1950,5 +2054,109 @@ fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
         pieces
             .iter()
             .all(|p| !p.name.starts_with("Deck") && !p.name.starts_with("Approach"))
+    );
+}
+
+/// A road along Z at `x`, `y` high, of the [`road`] kind.
+fn road_along_z(world: &mut World, x: f32, y: f32) -> InstanceId {
+    let path = road(world, &[(0.0, y, "Ground"), (0.0, y, "Ground")]);
+    let spline = world.get(path).unwrap().parent().unwrap();
+    for (point, z) in world
+        .get(spline)
+        .unwrap()
+        .children()
+        .to_vec()
+        .into_iter()
+        .zip([-110.0, 110.0])
+    {
+        if world.get(point).unwrap().class() == ClassName::SplinePoint {
+            set(
+                world,
+                point,
+                "Position",
+                Value::Vector3(Vector3::new(x, y, z)),
+            );
+        }
+    }
+    path
+}
+
+#[test]
+fn a_bridges_piers_keep_off_a_road_under_it() {
+    // The bridge over the valley alone: where its first pier stands.
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    // Where each pier stands along X (its feet, under the ground, more
+    // than 10 from the next pier's).
+    let feet = |pieces: &[Piece]| -> Vec<f64> {
+        let mut xs: Vec<f64> = points(named(pieces, "BridgePiers"))
+            .filter(|p| p.y < f64::from(valley(p.x as f32)) - 0.5)
+            .map(|p| p.x)
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        let mut piers: Vec<Vec<f64>> = Vec::new();
+        for x in xs {
+            match piers.last_mut() {
+                Some(pier) if x - pier[pier.len() - 1] < 10.0 => pier.push(x),
+                _ => piers.push(vec![x]),
+            }
+        }
+        piers
+            .iter()
+            .map(|pier| (pier[0] + pier[pier.len() - 1]) / 2.0)
+            .collect()
+    };
+    let alone = feet(&structure(&world, path));
+    let under = alone[0];
+    assert!(alone.len() >= 2 && under < 0.0, "{alone:?}");
+    // A lane along the valley's floor right there.
+    let lower = road_along_z(&mut world, under as f32, 0.0);
+    set(&mut world, lower, "Width", Value::Number(8.0));
+    set(&mut world, lower, "Curbs", Value::Bool(false));
+    let shelf = |world: &World| {
+        f64::from(
+            PathSettings::of(world.get(lower).unwrap())
+                .unwrap()
+                .level_span(),
+        )
+    };
+    let below = {
+        let (line, _) = road_line_held(&world, path, SPACING).unwrap();
+        let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+        structures::roads_below(&world, path, &line)
+    };
+    assert_eq!(below.len(), 1, "{below:?}");
+    assert!(
+        below[0].keep > shelf(&world),
+        "past its shelf: {}",
+        below[0].keep
+    );
+    // Its pier moves off it, past its level shelf and a metre more: as
+    // many piers as before.
+    let pieces = structure(&world, path);
+    let clear = points(named(&pieces, "BridgePiers"))
+        .map(|p| (p.x - under).abs())
+        .fold(f64::MAX, f64::min);
+    assert!(
+        clear >= below[0].keep - 0.01,
+        "{clear} from the road under it"
+    );
+    let moved = feet(&pieces);
+    assert_eq!(moved.len(), alone.len(), "{moved:?} {alone:?}");
+    // A road too wide to step round within the span loses the pier
+    // there: a longer span over it, the other pier left as it was.
+    set(&mut world, lower, "Width", Value::Number(20.0));
+    set(&mut world, lower, "Curbs", Value::Bool(true));
+    let pieces = structure(&world, path);
+    let piers = named(&pieces, "BridgePiers");
+    assert!(
+        points(piers).all(|p| (p.x - under).abs() >= shelf(&world)),
+        "no pier on the wide road"
+    );
+    let left = feet(&pieces);
+    assert!(
+        left.len() < alone.len() && left.iter().all(|&x| x > 5.0),
+        "{left:?}"
     );
 }

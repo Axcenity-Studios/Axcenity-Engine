@@ -122,6 +122,9 @@ pub struct Porch {
     pub roof_shape: PorchRoof,
     /// What covers its roof: `None` for the house's main roof's covering.
     pub covering: Option<Covering>,
+    // Stair handles and railings at creation:
+    /// How its railing is built.
+    pub railing_style: super::railings::Style,
 }
 
 /// Units: how thick the deck is, and how far its edge reaches past the
@@ -736,6 +739,7 @@ fn porch_railings(
         .with_variant(porch.post_variant.as_deref());
     let runs = railing_runs(at, porch, (w, steps));
     let mut rails = super::railings::Rails::new(out, &look, RAILING);
+    rails.style = porch.railing_style;
     for &(a, b) in &runs {
         if !porch.posts {
             rails.post(a, 0.0);
@@ -905,6 +909,8 @@ fn stand_in_roof(id: InstanceId, pitch: f32, overhang: f32) -> Roof {
         gutter_layout: super::roof_edges::GutterLayout::Automatic,
         downspouts: Default::default(),
         outline: Vec::new(),
+        gable_points: None,
+        against: Vec::new(),
     }
 }
 
@@ -917,8 +923,11 @@ fn eaves_roof(plan: &Plan, at: &Placed, porch: &Porch) -> Roof {
     Roof {
         brackets: None,
         gable_accent: None,
-        // Not the main roof's hand-drawn outline: the porch's is its own.
+        // Not the main roof's hand-drawn outline or gable ends: the
+        // porch's are its own.
         outline: Vec::new(),
+        gable_points: None,
+        against: Vec::new(),
         ..roof
     }
 }

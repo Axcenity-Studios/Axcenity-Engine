@@ -16,6 +16,7 @@ mod area_lights;
 mod auto_exposure;
 mod camera_probe;
 mod camera_view;
+mod canopy_bounce;
 mod card_set;
 mod character_models_evidence;
 mod clear_coat;
@@ -522,6 +523,7 @@ fn point_light(position: Vec3, range: f32) -> Light {
         cone: None,
         rect: None,
         point_shadows: None,
+        highlights: Default::default(),
         radius: 0.0,
     }
 }
@@ -1921,6 +1923,7 @@ fn shadowing_point_light(position: Vec3, range: f32) -> Light {
     Light {
         brightness: 4.0,
         point_shadows: Some(crate::PointShadows { near: [0.0; 6] }),
+        highlights: Default::default(),
         radius: 0.0,
         ..point_light(position, range)
     }

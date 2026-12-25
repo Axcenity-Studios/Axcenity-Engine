@@ -11,6 +11,7 @@
 //! hardware joins the same list.
 
 pub mod cabinets;
+pub mod curbside;
 pub mod hydrants;
 pub mod parking;
 pub mod poles;
@@ -26,6 +27,7 @@ use axcenity_mesh_edit::profile::Body;
 
 pub use shapes::Place;
 
+use crate::road_props;
 use crate::roads::Piece;
 
 /// Units in `metres` metres: the kit is measured in metres, as the real
@@ -47,6 +49,10 @@ pub struct Part {
     /// sign's printed sheeting (laid along a road, a part draws in its
     /// material and colour only).
     pub finish: Option<axcenity_assets::ModelMaterial>,
+    /// A project material file it's drawn in (a road piece's
+    /// `MaterialVariant`, such as galvanized steel's maps), or empty. A
+    /// StreetFixture makes such parts a MeshPart of their own with it.
+    pub variant: String,
 }
 
 impl Part {
@@ -71,6 +77,7 @@ impl Part {
             color,
             collides: false,
             finish: None,
+            variant: String::new(),
         }
     }
 
@@ -104,7 +111,7 @@ impl Part {
             body: self.body,
             material: self.material,
             color: self.color,
-            variant: String::new(),
+            variant: self.variant,
             collides: self.collides,
             shadow: true,
             retroreflection: 0.0,
@@ -124,6 +131,7 @@ pub fn put(parts: &mut Vec<Part>, part: Part) {
             && p.name == part.name
             && p.material == part.material
             && p.color == part.color
+            && p.variant == part.variant
     }) {
         shapes::add(&mut have.body, part.body);
     } else {
@@ -143,7 +151,8 @@ pub struct Fixture {
 
 /// A SpotLight a kit piece shines, as a road's streetlights do: from `at`
 /// along `toward`, `angle` degrees wide, reaching `range` units with
-/// `lumens`, in `color`.
+/// `lumens` (`brightness` in artistic light units), in `color`; a
+/// PointLight shining all round instead with `point` (a lantern's).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitLight {
     pub at: glam::DVec3,
@@ -151,7 +160,9 @@ pub struct KitLight {
     pub angle: f64,
     pub range: f64,
     pub lumens: f64,
+    pub brightness: f64,
     pub color: Color3,
+    pub point: bool,
 }
 
 /// One row of the kit: a piece's name (the file it's written to and the
@@ -352,6 +363,78 @@ pub const KIT: &[KitPiece] = &[
         group: "Railroad crossing",
         about: "The steel relay house beside the line, 2.44 by 1.83 m and 2.5 m tall on its pad, with its door, air conditioner and conduits",
         build: railroad::relay_bungalow,
+    },
+    KitPiece {
+        name: "BikeRack",
+        group: "Curbside",
+        about: "An inverted-U bike rack of 60 mm galvanized pipe, 0.9 m tall and 0.75 m wide, bolted down on two flanges: a bike leans on each side",
+        build: curbside::bike_rack,
+    },
+    KitPiece {
+        name: "ParkingMeter",
+        group: "Curbside",
+        about: "A single-space parking meter on a 60 mm post: a tall narrow head with its display behind a clear window in its hood, coin plate, instructions card and the coin vault's raised door and lock, 1.5 m tall",
+        build: curbside::parking_meter,
+    },
+    KitPiece {
+        name: "DoubleParkingMeter",
+        group: "Curbside",
+        about: "Two blue parking meters side by side on one post, one for each of two spaces",
+        build: curbside::double_parking_meter,
+    },
+    KitPiece {
+        name: "RemovableBollard",
+        group: "Curbside",
+        about: "A removable 114 mm steel bollard in safety yellow, 0.9 m tall, padlocked in a sleeve set flush in the ground with its lid laid back",
+        build: curbside::removable_bollard,
+    },
+    KitPiece {
+        name: "RuralMailbox",
+        group: "Curbside",
+        about: "A black rural mailbox of the standard size with its red flag, on a board on a weathered 4x4 post, its bottom 1.07 m up",
+        build: curbside::rural_mailbox,
+    },
+    KitPiece {
+        name: "GalvanizedRuralMailbox",
+        group: "Curbside",
+        about: "The same rural mailbox in bare galvanized steel, as many are left",
+        build: curbside::galvanized_rural_mailbox,
+    },
+    KitPiece {
+        name: "NewspaperBox",
+        group: "Curbside",
+        about: "A blue steel newspaper box, 1.2 m tall: the paper behind glass in a hinged door with a pull handle, a painted panel and the coin mechanism on top",
+        build: curbside::newspaper_box,
+    },
+    KitPiece {
+        name: "NewspaperBoxes",
+        group: "Curbside",
+        about: "Three newspaper boxes side by side, red, blue and yellow, as they stand at a corner",
+        build: curbside::newspaper_boxes,
+    },
+    KitPiece {
+        name: "StreetLightCobraHead",
+        group: "Streetlights",
+        about: "A highway's cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a base cover and a round concrete footing, its trussed arm reaching 2.1 m over the road to a light grey lamp head; its light shines down and across",
+        build: road_props::cobra_head_streetlight,
+    },
+    KitPiece {
+        name: "StreetLightCobraHeadPlate",
+        group: "Streetlights",
+        about: "The cobra-head streetlight on its bare base plate, the anchor bolts and nuts showing",
+        build: road_props::cobra_head_streetlight_on_plate,
+    },
+    KitPiece {
+        name: "StreetLightHighMast",
+        group: "Streetlights",
+        about: "A high mast: a 16-sided galvanized mast 30 m tall with a ring of six floodlights at its head, lighting an interchange or a wide road",
+        build: road_props::high_mast_streetlight,
+    },
+    KitPiece {
+        name: "StreetLightLantern",
+        group: "Streetlights",
+        about: "A town street's or a park's lantern: a short black post with a glowing lantern on top, shining all round",
+        build: road_props::lantern_streetlight,
     },
 ];
 

@@ -27,12 +27,14 @@ impl LaidGround {
     }
 }
 
-/// A road point being dragged: the world before the drag and the ground
-/// its road laid, recorded as one step once it's let go.
+/// A road point being dragged: the world before the drag, the ground its
+/// road laid and what its new shape must keep to, recorded as one step
+/// once it's let go (or undone, when it can't be built).
 pub(super) struct RoadDrag {
     point: InstanceId,
     before: World,
     laid: LaidGround,
+    check: Option<super::road_reshape::ReshapeCheck>,
 }
 
 impl EditorApp {
@@ -193,10 +195,14 @@ impl EditorApp {
         true
     }
 
-    /// A press on `point`: when it's a road's on terrain, the drag that may
-    /// follow is held as one step with the road's ground.
+    /// A press on `point`: when it's a road's, the drag that may follow is
+    /// held as one step with the road's ground (on terrain), its shape
+    /// checked as it goes.
     pub(super) fn start_road_drag(&mut self, point: InstanceId) {
+        // A move by the arrow keys under way is its own step first.
+        self.finish_point_nudge();
         self.road_drag = None;
+        self.viewport.road_reshaping = None;
         let paths = self.roads_changed_by(point);
         if paths.is_empty()
             || self.world.get(point).map(|p| p.class()) != Some(ClassName::SplinePoint)
@@ -204,13 +210,12 @@ impl EditorApp {
             return;
         }
         let laid = self.laid_ground(&paths);
-        if laid.is_empty() {
-            return;
-        }
+        let check = super::road_reshape::ReshapeCheck::of(&self.world, paths[0]);
         self.road_drag = Some(RoadDrag {
             point,
             before: self.world.clone(),
             laid,
+            check,
         });
     }
 
@@ -227,6 +232,10 @@ impl EditorApp {
         let _ = self
             .world
             .set_property(point, "Position", Value::Vector3(to));
+        self.viewport.road_reshaping = self
+            .road_drag
+            .as_ref()
+            .and_then(|drag| drag.check.as_ref()?.reshaping(&self.world, point));
         true
     }
 
@@ -237,6 +246,16 @@ impl EditorApp {
             return;
         };
         if drag.point != point {
+            return;
+        }
+        // A shape that can't be built: the point goes back, no step.
+        if self
+            .viewport
+            .road_reshaping
+            .take()
+            .is_some_and(|reshaping| reshaping.blocked.is_some())
+        {
+            self.world = drag.before;
             return;
         }
         self.put_ground_back(&drag.laid);

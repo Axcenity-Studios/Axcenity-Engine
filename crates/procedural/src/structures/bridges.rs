@@ -6,15 +6,22 @@
 //! Every size is in units (0.35 m), across the road from its line (X,
 //! right) and up from it (Y), as the road's own profiles are.
 
+use std::f64::consts::PI;
+
 use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::shapes::{Frame, block, frame_at, loft, member, mirrored, prism, rect, resample};
+use super::shapes::{
+    Frame, add, block, frame_at, hexahedron, loft, member, mirrored, prism, rect, resample,
+};
 use super::{BridgeKind, ground_beside, piece, put, top_of};
 use crate::elevation::SKIRT_RUN;
 use crate::paths::PathSettings;
 use crate::road_props::PropSettings;
 use crate::roads::Piece;
+use crate::structures::RoadBelow;
+use axcenity_core::units::METRES_PER_UNIT;
 
 mod abutments;
 mod deck;
@@ -28,6 +35,11 @@ pub const BRIDGE_CONCRETE_MATERIAL: &str = "assets/materials/BridgeConcrete.mate
 /// The material file of a steel girder bridge's girders: weathering
 /// steel's dark brown patina.
 pub const WEATHERING_STEEL_MATERIAL: &str = "assets/materials/WeatheringSteel.material.json";
+/// The material files of a stone arch bridge's dressed stone: coursed
+/// ashlar blocks of buff limestone for its walls, piers and parapets, and
+/// the same a shade lighter for the ring of voussoirs round each opening.
+pub const BRIDGE_STONE_MATERIAL: &str = "assets/materials/BridgeStone.material.json";
+pub const BRIDGE_RING_STONE_MATERIAL: &str = "assets/materials/BridgeRingStone.material.json";
 
 /// Units thick a deck's concrete slab is (about 30 cm): a little deeper
 /// than the road's own buried surface (`roads::BURY`), so the road's
@@ -85,8 +97,9 @@ pub(crate) fn deck_half(path: &PathSettings, props: Option<&PropSettings>) -> [f
 }
 
 /// Lays the bridge of `kind` over the span `run` (frames along the road,
-/// in order; `road` all of the road's), with abutments at its ends, into
-/// `out`.
+/// in order; `road` all of the road's), with abutments at its ends and
+/// its piers off the roads `below` it, into `out`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn bridge(
     path: &PathSettings,
     kind: BridgeKind,
@@ -94,6 +107,7 @@ pub(super) fn bridge(
     run: &[Frame],
     road: &[Frame],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    below: &[RoadBelow],
     out: &mut Vec<Piece>,
 ) {
     if run.len() < 2 {
@@ -114,6 +128,7 @@ pub(super) fn bridge(
         top,
         start,
         end,
+        below,
     };
     let kind = if kind == BridgeKind::Suspension && end - start < 40.0 {
         BridgeKind::Girder
@@ -176,13 +191,19 @@ pub(super) fn bridge(
 }
 
 /// The photographed look a bridge's piece is drawn with, where it has
-/// one: its cast concrete, and weathering steel girders. The editor
+/// one: its cast concrete, weathering steel girders, and an arch
+/// bridge's dressed stone (the built-in Granite's polished grain read as
+/// noise on a wall). The editor
 /// writes these material files into a project once a road lays a bridge;
 /// until then (or where one is missing) a piece keeps its plain
 /// material.
 fn photographed(piece: &Piece) -> Option<&'static str> {
     if piece.name == "SteelGirders" {
         Some(WEATHERING_STEEL_MATERIAL)
+    } else if piece.name == "ArchRings" {
+        Some(BRIDGE_RING_STONE_MATERIAL)
+    } else if matches!(piece.name, "BridgeArches" | "StoneParapets") {
+        Some(BRIDGE_STONE_MATERIAL)
     } else if piece.material == Material::Concrete && piece.name.starts_with("Bridge") {
         Some(BRIDGE_CONCRETE_MATERIAL)
     } else {
@@ -204,6 +225,8 @@ struct Span<'a> {
     /// Units along the road the span starts and ends.
     start: f64,
     end: f64,
+    /// The other roads under it, which its piers keep off.
+    below: &'a [RoadBelow],
 }
 
 impl Span<'_> {
@@ -223,6 +246,63 @@ fn supports(start: f64, end: f64, most: f64) -> Vec<f64> {
     (1..count)
         .map(|k| start + (end - start) * k as f64 / count as f64)
         .collect()
+}
+
+/// How far a pier's footing reaches along the road from where it stands
+/// (a hammerhead's: half its column, its pedestal and its footing).
+const PIER_REACH: f64 = 2.5 / METRES_PER_UNIT;
+
+/// How far a blocked pier is tried along the road at a time.
+const PIER_STEP: f64 = 1.0;
+
+/// `at` (where `span`'s piers would stand) moved off the roads under it:
+/// a pier on one (its footing across the deck, and [`PIER_REACH`] past
+/// it, within one's [`keep`](RoadBelow::keep)) moves to the nearest
+/// clear place under half the way to the piers either side, and one
+/// with none is left out, so the span over that road is longer.
+fn clear_of_roads(span: &Span, at: Vec<f64>) -> Vec<f64> {
+    if span.below.is_empty() {
+        return at;
+    }
+    let between = span.length() / (at.len() + 1) as f64;
+    let steps = (between * 0.45 / PIER_STEP) as usize;
+    at.into_iter()
+        .filter_map(|a| {
+            (0..=steps)
+                .flat_map(|k| [a - k as f64 * PIER_STEP, a + k as f64 * PIER_STEP])
+                .find(|&b| {
+                    b > span.start + PIER_REACH
+                        && b < span.end - PIER_REACH
+                        && !on_road_below(span, b)
+                })
+        })
+        .collect()
+}
+
+/// Whether a pier `along` the span would stand on a road under it.
+fn on_road_below(span: &Span, along: f64) -> bool {
+    let f = span.frame(along);
+    let (r, l) = (span.half[0] + PIER_REACH, span.half[1] + PIER_REACH);
+    let across = ((r + l) / 2.0).ceil().max(1.0) as usize;
+    (0..=across).any(|i| {
+        let x = -l + (r + l) * i as f64 / across as f64;
+        [-PIER_REACH, 0.0, PIER_REACH].iter().any(|&y| {
+            let p = f.point(x, 0.0) + f.way * y;
+            let p = DVec2::new(p.x, p.z);
+            span.below.iter().any(|road| road.reaches(p))
+        })
+    })
+}
+
+/// The longest stretch between `span`'s ends and its supports `at`.
+fn longest(span: &Span, at: &[f64]) -> f64 {
+    std::iter::once(span.start)
+        .chain(at.iter().copied())
+        .chain(std::iter::once(span.end))
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .fold(0.0, f64::max)
 }
 
 /// The same section at every one of `frames`.
@@ -307,8 +387,8 @@ fn plan_rect(center: DVec3, right: DVec3, way: DVec3, half_x: f64, half_z: f64) 
 
 /// A concrete box deck on single tall columns with flared heads.
 fn viaduct(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
-    let at = supports(span.start, span.end, 110.0);
-    let between = span.length() / (at.len() + 1) as f64;
+    let at = clear_of_roads(span, supports(span.start, span.end, 110.0));
+    let between = longest(span, &at);
     let depth = (between / 18.0).clamp(4.0, 9.0);
     let bottom = span.top - SLAB;
     let (r, l) = (span.half[0], span.half[1]);
@@ -363,16 +443,21 @@ fn viaduct(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Pi
 fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
     const PITCH: f64 = 40.0;
     const CROWN_COVER: f64 = 2.5;
-    const RING: f64 = 1.6;
     let count = (span.length() / PITCH).ceil().max(1.0) as usize;
     let pitch = span.length() / count as f64;
     let pier = (pitch * 0.16).clamp(3.0, 8.0);
+    // Its piers, off any road under it, between its ends.
+    let piers = clear_of_roads(span, supports(span.start, span.end, pitch * 1.001));
+    let ends: Vec<f64> = std::iter::once(span.start)
+        .chain(piers)
+        .chain(std::iter::once(span.end))
+        .collect();
     // Each opening: its ends along the road, springing height and rise
     // (world), if it's tall enough to open.
     let mut openings: Vec<(f64, f64, f64, f64)> = Vec::new();
-    for k in 0..count {
-        let a = span.start + pitch * k as f64 + if k > 0 { pier / 2.0 } else { 0.0 };
-        let b = span.start + pitch * (k + 1) as f64 - if k + 1 < count { pier / 2.0 } else { 0.0 };
+    for (k, pair) in ends.windows(2).enumerate() {
+        let a = pair[0] + if k > 0 { pier / 2.0 } else { 0.0 };
+        let b = pair[1] - if k + 2 < ends.len() { pier / 2.0 } else { 0.0 };
         let lowest = (0..=8)
             .filter_map(|s| {
                 let f = span.frame(a + (b - a) * s as f64 / 8.0);
@@ -432,45 +517,132 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
             STONE,
         ),
     );
-    // A ring of lighter stone round each opening, a little proud of the
-    // walls.
-    for &(a, b, _, _) in &openings {
-        let inside: Vec<Frame> = frames
-            .iter()
-            .copied()
-            .filter(|f| f.along >= a && f.along <= b)
-            .collect();
-        for side in 0..2 {
-            let sections: Vec<Vec<DVec2>> = inside
-                .iter()
-                .map(|f| {
-                    let y = soffit(f.along).unwrap_or(f.at.y) - f.at.y;
-                    let ring = rect(r - 0.2, r + 0.25, y, y + RING);
-                    if side == 0 {
-                        ring
-                    } else {
-                        mirrored(&rect(l - 0.2, l + 0.25, y, y + RING))
-                    }
-                })
-                .collect();
-            put(
-                out,
-                piece(
-                    "ArchRings",
-                    loft(&inside, &sections, 0.0),
-                    Material::Granite,
-                    RING_STONE,
-                ),
-            );
+    // A ring of wedge stones (voussoirs) round each opening, a little
+    // proud of the walls, their joints pointing at the arch's middle, a
+    // larger keystone at its crown; mortar behind their joints. Where
+    // two arches spring from a pier, a projecting course (the impost).
+    for &(a, b, spring, rise) in &openings {
+        for side in [0.0, 1.0] {
+            arch_ring(span, (a, b, spring, rise), side, out);
         }
     }
+    for pair in openings.windows(2) {
+        let (from, to) = (pair[0].1, pair[1].0);
+        let spring = pair[0].2.max(pair[1].2);
+        let middle = span.frame((from + to) / 2.0);
+        let length = to - from + 2.0 * IMPOST_OVER;
+        let center = middle.point((r - l) / 2.0, spring - IMPOST_DEEP / 2.0 - middle.at.y);
+        let body = block(
+            center,
+            middle.right,
+            [(r + l) / 2.0 + IMPOST_OUT, IMPOST_DEEP / 2.0, length / 2.0],
+        );
+        put(out, piece("ArchRings", body, Material::Granite, RING_STONE));
+    }
+}
+
+/// Units an arch's voussoir is across, at its inner face (about 0.55 m).
+const VOUSSOIR: f64 = 0.55 / 0.35;
+/// Units deep (out from the opening) its voussoirs are.
+const RING_DEEP: f64 = 1.6;
+/// Units of mortar between two voussoirs (about 15 mm).
+const VOUSSOIR_JOINT: f64 = 0.015 / 0.35;
+/// Units the mortar behind the voussoirs stands back from their faces.
+const MORTAR_BACK: f64 = 0.03;
+/// Units the impost course is deep, and stands out past the wall and
+/// past each arch's springing.
+const IMPOST_DEEP: f64 = 0.9;
+const IMPOST_OUT: f64 = 0.18;
+const IMPOST_OVER: f64 = 0.3;
+/// A light grey-beige lime mortar.
+const MORTAR: Color3 = Color3::new(0.68, 0.65, 0.58);
+
+/// The ring of voussoirs round one opening (`a` to `b` along the span,
+/// springing at `spring`, `rise` high) on its right side (`side` 0) or
+/// left (1), and the mortar behind its joints.
+fn arch_ring(span: &Span, opening: (f64, f64, f64, f64), side: f64, out: &mut Vec<Piece>) {
+    let (a, b, spring, rise) = opening;
+    let (r, l) = (span.half[0], span.half[1]);
+    let half = (b - a) / 2.0;
+    let middle = (a + b) / 2.0;
+    // Across the road: from inside the wall to a little proud of it.
+    let (inner, outer) = if side == 0.0 {
+        (r - 0.2, r + 0.25)
+    } else {
+        (-(l - 0.2), -(l + 0.25))
+    };
+    // The arch's inner curve, and the way out from its middle, at angle
+    // `t` (0 at the far springing, PI at the near one).
+    let curve = |t: f64| (middle + half * t.cos(), spring + rise * t.sin());
+    let way = |t: f64| {
+        let (x, y) = curve(t);
+        DVec2::new(x - middle, y - spring).normalize_or(DVec2::Y)
+    };
+    let at = |along: f64, across: f64, y: f64| {
+        let f = span.frame(along);
+        f.point(across, y - f.at.y)
+    };
+    // How many voussoirs, an odd number so one is the keystone, by the
+    // inner curve's length.
+    let length = (0..32)
+        .map(|k| {
+            let (p, q) = (
+                curve(PI * k as f64 / 32.0),
+                curve(PI * (k + 1) as f64 / 32.0),
+            );
+            DVec2::new(q.0 - p.0, q.1 - p.1).length()
+        })
+        .sum::<f64>();
+    let count = ((length / VOUSSOIR).round() as usize).max(5) | 1;
+    // The keystone takes a third more of the curve than the others.
+    let key = count / 2;
+    let shares: Vec<f64> = (0..count)
+        .map(|k| if k == key { 1.35 } else { 1.0 })
+        .collect();
+    let whole: f64 = shares.iter().sum();
+    let mut stones = Body::default();
+    let mut mortar = Body::default();
+    let mut from = 0.0;
+    for (k, share) in shares.iter().enumerate() {
+        let to = from + PI * share / whole;
+        // The joint's half width as an angle at the inner curve.
+        let gap = VOUSSOIR_JOINT / 2.0 / length * PI;
+        let deep = if k == key { RING_DEEP * 1.2 } else { RING_DEEP };
+        let proud = if k == key { 0.05 } else { 0.0 };
+        let stone = |t0: f64, t1: f64, deep: f64, inner: f64, outer: f64| {
+            let end = |t: f64| {
+                let (x, y) = curve(t);
+                let out = way(t) * deep;
+                [
+                    at(x, inner, y),
+                    at(x, outer, y),
+                    at(x + out.x, outer, y + out.y),
+                    at(x + out.x, inner, y + out.y),
+                ]
+            };
+            hexahedron([end(t0), end(t1)])
+        };
+        let (near, far) = if side == 0.0 {
+            (outer + proud, outer - MORTAR_BACK)
+        } else {
+            (outer - proud, outer + MORTAR_BACK)
+        };
+        add(&mut stones, stone(from + gap, to - gap, deep, inner, near));
+        add(&mut mortar, stone(from, to, RING_DEEP - 0.05, inner, far));
+        from = to;
+    }
+    put(
+        out,
+        piece("ArchRings", stones, Material::Granite, RING_STONE),
+    );
+    put(out, piece("ArchMortar", mortar, Material::Concrete, MORTAR));
 }
 
 /// A steel truss each side of the deck over each stretch between
 /// concrete wall piers.
 fn truss(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
     girders(span, 1.6, out);
-    let at = supports(span.start, span.end, 160.0);
+    let at = clear_of_roads(span, supports(span.start, span.end, 160.0));
     let bottom = span.top - SLAB * 0.5;
     for &a in &at {
         let f = span.frame(a);
