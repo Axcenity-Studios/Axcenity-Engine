@@ -199,6 +199,7 @@ impl EditorApp {
         let mut studio = false;
         let mut debris = None;
         let mut ivy = None;
+        let mut weeds = None;
         let can_grow_ivy = !self.ivy_hosts().is_empty();
         let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
@@ -223,6 +224,7 @@ impl EditorApp {
             ui.separator();
             debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
             ivy = crate::app::ivy::ivy_menu(ui, can_grow_ivy);
+            weeds = crate::app::edge_weeds::edge_weeds_menu(ui, can_grow_ivy);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -252,6 +254,9 @@ impl EditorApp {
         }
         if let Some(style) = ivy {
             self.grow_ivy(style);
+        }
+        if let Some(amount) = weeds {
+            self.grow_edge_weeds(amount);
         }
     }
 

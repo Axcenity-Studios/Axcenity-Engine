@@ -22,7 +22,7 @@ use axcenity_assets::{AlphaMode, ModelMaterial, Primitive};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
-pub use grow::{Plant, STEP};
+pub use grow::{Plant, STEP, roots};
 pub use mesh::LEAF;
 pub use surface::{Hit, Surface};
 

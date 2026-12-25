@@ -34,6 +34,7 @@ mod building_tests;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
+pub mod edge_weeds;
 pub mod elevation;
 #[cfg(test)]
 mod elevation_tests;
