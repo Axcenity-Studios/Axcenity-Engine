@@ -4630,6 +4630,14 @@ impl ClassName {
                 // each gable's foot, where the gable's siding meets the
                 // wall's (only over a wall with an outside finish).
                 ("BellyBand", Value::Bool(true)),
+                // Trim and flashing: the materials and colours chosen for
+                // its parts, as `Part: Material r g b` with a material
+                // file's path after it where one is drawn, split by
+                // semicolons (`Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2
+                // 0.2`). Trim is the whole roof's (all but the ridge caps);
+                // Fascia, Rakes, Soffit, Gutters, Flashing and RidgeCaps
+                // set a part apart. "" for the plan's TrimColor paint.
+                ("Trim", Value::String(String::new())),
                 // Gutter layout: Automatic puts a gutter only on eaves long
                 // enough to need one and a downspout for every 34 units of
                 // it; AtEveryEnd (houses saved before this) one on every
