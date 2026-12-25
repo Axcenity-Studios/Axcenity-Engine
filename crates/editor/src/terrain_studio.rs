@@ -11,7 +11,7 @@
 //! terrain, on every tab.
 //!
 //! With a brush picked, the viewport's left button sculpts or paints (see
-//! `viewport.rs`), Shift does the opposite (lowers, erases), and Ctrl+click
+//! `viewport.rs`), Shift does the opposite (lowers, erases), and Alt+click
 //! samples (Flatten's height, Paint's layer). `[` and `]` change the size.
 //! Escape puts the brush down.
 //!

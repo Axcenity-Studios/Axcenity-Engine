@@ -2,6 +2,8 @@
 
 The photographed asphalt and cobblestones a TerrainPath's road surface is drawn with (`crates/procedural/src/roads.rs`). The editor embeds the maps (`crates/editor/src/app/roads.rs`) and writes them, with a material file `assets/materials/Asphalt.material.json` (or `Cobblestone.material.json`), into a project the first time a road with that surface is drawn or inserted; the road's `SurfaceMaterialVariant` names that file. Sidewalk slabs and curb ramps are drawn in broom-finished concrete, written the same way as `assets/materials/SidewalkConcrete.material.json` the first time a road lays a sidewalk, and curbs in formed concrete, `assets/materials/CurbConcrete.material.json`, the first time a road has curbs; a boardwalk's boards use the built-in Wood.
 
+A bridge's cast concrete (piers, caps, girders, deck edges, parapets, abutments) and a steel girder bridge's weathering steel girders are drawn with `bridge_concrete_*` and `weathering_steel_*` (`crates/procedural/src/structures/bridges.rs`): the editor writes them, with `assets/materials/BridgeConcrete.material.json` and `WeatheringSteel.material.json`, into a project once a road lays such a bridge. The concrete is a photo of plywood form panels with their joints and tie holes, greyed, with rain stains run down it by `bake.py` (thin streaks over a few broad faint ones, wrapping round); it covers 4.9 m a copy, so the panels come out the size of plywood sheets. The steel is a dark brown rust patina, 2.2 m a copy.
+
 The sets are from ambientCG and Poly Haven, CC0 1.0 Universal (see `LICENSE.txt`; credit isn't required, but appreciated). `bake.py` makes the files from their 1K JPEG maps:
 
 ```
@@ -18,6 +20,8 @@ The asphalt photograph covers about 1.2 m (3.4 units: its stones are a few milli
 |---|---|---|
 | `asphalt_*` | Asphalt 015 (https://ambientcg.com/view?id=Asphalt015), ambientCG | Lennart Demes |
 | `cobblestone_*` | Cobblestone Floor 03 (https://polyhaven.com/a/cobblestone_floor_03) | Rob Tuytel |
+| `bridge_concrete_*` | Concrete Wall 008 (https://polyhaven.com/a/concrete_wall_008) | Dario Barresi, Charlotte Baglioni |
+| `weathering_steel_*` | Rust Coarse 01 (https://polyhaven.com/a/rust_coarse_01) | Dimitrios Savva, Rico Cilliers |
 
 The sidewalk concrete (`sidewalk_*`) is the engine's own, made from random numbers by `sidewalk.py` (`python3 -I assets/roads/textures/sidewalk.py`), CC0 like the rest. Its maps cover 1.5 m, one slab: sand grains a millimetre or two across, the broom's fine ridges and grooves running down the picture (the texture's V: across the sidewalk, and along the curb on a curb ramp, as a broom is drawn over wet concrete for grip), each sweep a little stronger or weaker, pores the broom opened, and a faint trowel wave. Its grey averages 0.62 in linear light, like the built-in materials, so a sidewalk's colour is the colour it shows.
 

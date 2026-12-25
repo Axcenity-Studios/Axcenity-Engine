@@ -18,6 +18,7 @@ fn ground(_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]) -> Vec<Option
                 position: Vector3::new(from.x, 0.0, from.z),
                 normal: Vector3::new(0.0, 1.0, 0.0),
                 plant: None,
+                crown: false,
                 part: None,
             })
         })
@@ -746,6 +747,7 @@ fn what_stands_in_the_snow_is_no_roof_to_the_ground_under_it() {
                         position: Vector3::new(from.x, top, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     })
                 })
