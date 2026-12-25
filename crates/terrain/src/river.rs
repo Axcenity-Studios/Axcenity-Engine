@@ -206,7 +206,7 @@ struct Across {
     inside: bool,
 }
 
-fn across(offset: f32, station: &Station, base: &Sides) -> Across {
+fn across(offset: f32, past: f32, station: &Station, base: &Sides, berm: f32) -> Across {
     let bend = station.bend;
     // The deepest point leans to the outside of a bend.
     let deepest = -bend * 0.35 * station.half;
@@ -216,7 +216,8 @@ fn across(offset: f32, station: &Station, base: &Sides) -> Across {
         station.half + deepest
     }
     .max(0.5);
-    let from = (offset - deepest).abs();
+    // Past an end it closes round, as a hollow does.
+    let from = (offset - deepest).hypot(past);
     let outside = (offset - deepest) * bend < 0.0;
     let strength = bend.abs();
     // Steep walls outside a bend, a gentle shelf inside it.
@@ -233,7 +234,7 @@ fn across(offset: f32, station: &Station, base: &Sides) -> Across {
     let top = station.water + BANK;
     let u = (from / side_half).min(1.0);
     Across {
-        away: (from - side_half).max(0.0),
+        away: (from - side_half - berm).max(0.0),
         y: top - (station.depth + BANK) * (1.0 - u.powf(power)),
         sides: Sides {
             side_slope: run,
@@ -243,9 +244,10 @@ fn across(offset: f32, station: &Station, base: &Sides) -> Across {
     }
 }
 
-/// Where the river's middle is nearest `at`: that point's station and how
-/// far `at` is to its left (negative to the right).
-fn nearest(stations: &[Station], at: Vec2) -> Option<(f32, Station)> {
+/// Where the river's middle is nearest `at`: how far `at` is to its left
+/// (negative to the right), how far past either end, and that point's
+/// station.
+fn nearest(stations: &[Station], at: Vec2) -> Option<(f32, f32, Station)> {
     let mut best: Option<(f32, f32, Station)> = None;
     for pair in stations.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
@@ -262,7 +264,18 @@ fn nearest(stations: &[Station], at: Vec2) -> Option<(f32, Station)> {
             best = Some((distance, (at - point).dot(station.along.perp()), station));
         }
     }
-    best.map(|(_, offset, station)| (offset, station))
+    let (first, last) = (stations.first()?, stations.last()?);
+    best.map(|(_, offset, station)| {
+        let past = (-(at - first.at).dot(first.along))
+            .max((at - last.at).dot(last.along))
+            .max(0.0);
+        let past = if station.at == first.at || station.at == last.at {
+            past
+        } else {
+            0.0
+        };
+        (offset, past, station)
+    })
 }
 
 fn smoothstep(t: f32) -> f32 {
@@ -274,8 +287,10 @@ fn smoothstep(t: f32) -> f32 {
 /// come from `seed`.
 fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
     let x = along / scale.max(1.0);
-    (0.55 * (x + seed).sin() + 0.3 * (x * 2.3 + seed * 1.7).sin() + 0.15 * (x * 5.1 + seed * 2.9).sin())
-        .clamp(-1.0, 1.0)
+    (0.55 * (x + seed).sin()
+        + 0.3 * (x * 2.3 + seed * 1.7).sin()
+        + 0.15 * (x * 5.1 + seed * 2.9).sin())
+    .clamp(-1.0, 1.0)
 }
 
 /// Value noise from 0 to 1 at a world point, 3 units across, the same
@@ -366,6 +381,9 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     out.reversed = reversed;
     out.mouth = mouth;
     let base = river.sides;
+    // A flat top a cell or so wide along each bank, so blending it in
+    // (`soften`) rounds it without sinking it under the water.
+    let berm = placement.cell_size(data).max_element() * 1.5;
     let widest = stations.iter().map(|s| s.half).fold(0.0, f32::max);
     let (min, max) = stations.iter().fold(
         (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
@@ -373,10 +391,24 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     );
     let (min, max) = (min - widest * 1.4, max + widest * 1.4);
     out.ground = grade::plan_with(data, placement, base.reach(placement), (min, max), |at| {
-        let (offset, station) = nearest(&stations, at)?;
-        let here = across(offset, &station, &base);
-        Some((here.away, here.y, here.sides))
+        let (offset, past, station) = nearest(&stations, at)?;
+        let here = across(offset, past, &station, &base, berm);
+        // Where it reaches the lake or sea, it only digs: no banks built
+        // up out of the water.
+        let ground = placement.ground_y(data, at.x, at.y)?;
+        match mouth {
+            Some(level) if ground < level + BANK => Some((
+                here.away,
+                here.y.min(ground),
+                Sides {
+                    earthwork: Earthwork::CutOnly,
+                    ..here.sides
+                },
+            )),
+            _ => Some((here.away, here.y, here.sides)),
+        }
     });
+    soften(data, placement, &mut out.ground);
     // The new heights, to find where the water and the edge go.
     let changed: HashMap<usize, f32> = out.ground.changes.iter().copied().collect();
     let after = |index: usize| {
@@ -400,10 +432,10 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     for z in z0..z1.min(size_z.saturating_sub(1)) {
         for x in x0..x1.min(size_x.saturating_sub(1)) {
             let middle = placement.to_world_xz(data, Vec2::new(x as f32 + 0.5, z as f32 + 0.5));
-            let Some((offset, station)) = nearest(&stations, middle) else {
+            let Some((offset, past, station)) = nearest(&stations, middle) else {
                 continue;
             };
-            if across(offset, &station, &base).away > 0.0 {
+            if across(offset, past, &station, &base, 0.0).away > 0.0 {
                 continue;
             }
             let lowest = [0, 1, size_x, size_x + 1]
@@ -436,18 +468,29 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
         for z in z0..z1 {
             for x in x0..x1 {
                 let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
-                let Some((offset, station)) = nearest(&stations, at) else {
+                let Some((offset, past, station)) = nearest(&stations, at) else {
                     continue;
                 };
-                let here = across(offset, &station, &base);
-                if here.away > station.half * 0.5 + 2.0 {
+                let here = across(offset, past, &station, &base, berm);
+                // Along the water, not over every low field beside it.
+                // Widest on the inside of a bend, where a river drops its
+                // sand and gravel.
+                let spread = berm
+                    + station.half
+                        * if here.inside {
+                            0.3 + 0.6 * station.bend.abs()
+                        } else {
+                            0.2
+                        };
+                if here.away > spread {
                     continue;
                 }
                 let index = z * size_x + x;
                 let above = after(index) - station.water;
                 let top = EDGE_ABOVE * if here.inside { 1.5 } else { 0.7 };
                 let band = smoothstep((above + EDGE_BELOW) / 0.4) * smoothstep((top - above) / 0.6);
-                let amount = band * smoothstep((speckle(at) - 0.2) / 0.5);
+                let near = 1.0 - smoothstep(here.away / spread);
+                let amount = band * near * (0.4 + 0.6 * speckle(at));
                 if amount < 0.02 {
                     continue;
                 }
@@ -470,6 +513,88 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
         .collect();
     out.halves = stations.iter().map(|s| s.half).collect();
     out
+}
+
+/// Blends `planned`'s new ground into itself and the land round it, two
+/// passes of a 3 by 3 blur over the samples it changes and two round them, so the banks' tops and toes have no crease a sample wide that
+/// shows the grid (a bank running across the grid would draw as a
+/// sawtooth otherwise). Its earth is counted again after.
+fn soften(data: &TerrainData, placement: &Placement, planned: &mut GradePlan) {
+    if planned.changes.is_empty() {
+        return;
+    }
+    let (size_x, size_z) = data.size();
+    let rect = planned.rect.grown(3, size_x, size_z);
+    let (w, d) = (rect.width(), rect.depth());
+    let heights = data.heights();
+    let mut now = vec![0.0f32; w * d];
+    let mut touched = vec![false; w * d];
+    for z in 0..d {
+        for x in 0..w {
+            now[z * w + x] = heights[(rect.z0 + z) * size_x + rect.x0 + x];
+        }
+    }
+    for &(index, height) in &planned.changes {
+        let (x, z) = (index % size_x - rect.x0, index / size_x - rect.z0);
+        now[z * w + x] = height;
+        for dz in z.saturating_sub(2)..(z + 3).min(d) {
+            for dx in x.saturating_sub(2)..(x + 3).min(w) {
+                touched[dz * w + dx] = true;
+            }
+        }
+    }
+    for _ in 0..2 {
+        let was = now.clone();
+        for z in 0..d {
+            for x in 0..w {
+                if !touched[z * w + x] {
+                    continue;
+                }
+                let mut sum = 0.0;
+                let mut weight = 0.0;
+                for (dz, wz) in [(-1i32, 1.0f32), (0, 2.0), (1, 1.0)] {
+                    for (dx, wx) in [(-1i32, 1.0f32), (0, 2.0), (1, 1.0)] {
+                        let (sx, sz) = (x as i32 + dx, z as i32 + dz);
+                        if sx < 0 || sz < 0 || sx >= w as i32 || sz >= d as i32 {
+                            continue;
+                        }
+                        sum += was[sz as usize * w + sx as usize] * wx * wz;
+                        weight += wx * wz;
+                    }
+                }
+                now[z * w + x] = sum / weight;
+            }
+        }
+    }
+    let cell = placement.cell_size(data);
+    let area = cell.x * cell.y;
+    let tall = placement.size.y;
+    let (mut cut, mut fill, mut deepest, mut highest) = (0.0, 0.0, 0.0f32, 0.0f32);
+    let mut bounds = Bounds::default();
+    planned.changes.clear();
+    for z in 0..d {
+        for x in 0..w {
+            let index = (rect.z0 + z) * size_x + rect.x0 + x;
+            let moved = (now[z * w + x] - heights[index]) * tall;
+            if moved.abs() < grade::UNCHANGED {
+                continue;
+            }
+            if moved > 0.0 {
+                fill += moved * area;
+                highest = highest.max(moved);
+            } else {
+                cut -= moved * area;
+                deepest = deepest.max(-moved);
+            }
+            planned.changes.push((index, now[z * w + x]));
+            bounds.add(rect.x0 + x, rect.z0 + z);
+        }
+    }
+    planned.cut = cut;
+    planned.fill = fill;
+    planned.deepest_cut = deepest;
+    planned.highest_fill = highest;
+    planned.rect = bounds.rect();
 }
 
 /// Carves `river` into `data` and returns what it did ([`plan`]'s answer).
@@ -498,7 +623,12 @@ pub fn write(data: &mut TerrainData, planned: &RiverPlan) {
 
 /// The level (world Y) of the water over world `at`, painted or the
 /// flood, if the ground there is under it.
-fn water_over(data: &TerrainData, placement: &Placement, flood: Option<f32>, at: Vec2) -> Option<f32> {
+fn water_over(
+    data: &TerrainData,
+    placement: &Placement,
+    flood: Option<f32>,
+    at: Vec2,
+) -> Option<f32> {
     let ground = placement.ground_y(data, at.x, at.y)?;
     let grid = placement.to_grid(data, at.x, at.y);
     let painted = data
@@ -589,8 +719,10 @@ fn stations(
                 smoothstep(1.0 - (length - s) / (MOUTH_WIDTHS * width))
             });
             let wander = 1.0 + river.wander.clamp(0.0, 0.5) * wobble(s, width * 2.5, seed);
-            let half =
-                width / 2.0 * wander * (0.35 + 0.65 * source) * (1.0 + (MOUTH_SPREAD - 1.0) * spread);
+            let half = width / 2.0
+                * wander
+                * (0.35 + 0.65 * source)
+                * (1.0 + (MOUTH_SPREAD - 1.0) * spread);
             Station {
                 at: line[i],
                 along: (line[(i + 1).min(n - 1)] - line[i.saturating_sub(1)]).normalize_or(Vec2::X),

@@ -16,8 +16,50 @@ pub struct RiverTool {
     pub depth: f32,
     /// Units across for each unit up its banks slope.
     pub bank_slope: f32,
+    /// What its water's edge is painted with.
+    pub edge: RiverEdge,
     /// Its middle so far (world, on the ground), in the order clicked.
     pub points: Vec<Vec3>,
+    /// The earth the river so far would dig and build up, for the panel.
+    pub earth: Option<(f32, f32)>,
+}
+
+/// What a river's edge is painted with.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum RiverEdge {
+    /// The terrain's first layer named for sand, gravel, mud or shingle.
+    #[default]
+    Automatic,
+    /// Nothing: the ground stays as it is painted.
+    Nothing,
+    /// The layer of this name.
+    Layer(String),
+}
+
+/// Words in a layer's name that make it a river's edge by default.
+const EDGE_WORDS: [&str; 6] = ["sand", "gravel", "mud", "pebble", "shingle", "silt"];
+
+impl RiverEdge {
+    /// The slot of the layer it paints on `terrain`, and that layer's name.
+    pub fn layer(&self, world: &World, terrain: InstanceId) -> Option<(usize, String)> {
+        let names = axcenity_terrain::materials::layers(world, terrain)
+            .into_iter()
+            .map(|layer| {
+                world
+                    .get(layer)
+                    .map(|i| i.name().to_owned())
+                    .unwrap_or_default()
+            });
+        let mut names = names.enumerate();
+        match self {
+            RiverEdge::Nothing => None,
+            RiverEdge::Layer(wanted) => names.find(|(_, name)| name == wanted),
+            RiverEdge::Automatic => names.find(|(_, name)| {
+                let name = name.to_lowercase();
+                EDGE_WORDS.iter().any(|word| name.contains(word))
+            }),
+        }
+    }
 }
 
 impl Default for RiverTool {
@@ -26,14 +68,17 @@ impl Default for RiverTool {
             width: RIVER_WIDTH,
             depth: RIVER_DEPTH,
             bank_slope: BANK_SLOPE,
+            edge: RiverEdge::Automatic,
             points: Vec::new(),
+            earth: None,
         }
     }
 }
 
 impl TerrainStudio {
-    /// The River tool's panel: the next river's width, depth and banks.
-    pub(super) fn river_settings(&mut self, ui: &mut egui::Ui) {
+    /// The River tool's panel: the next river's width, depth, banks and
+    /// edge.
+    pub(super) fn river_settings(&mut self, ui: &mut egui::Ui, world: &World, terrain: InstanceId) {
         let start = RiverTool::default();
         let river = &mut self.river;
         section(ui, tr("River"), |ui| {
@@ -82,6 +127,33 @@ impl TerrainStudio {
                     },
                 );
                 ui.end_row();
+                field_reset(ui, tr("Edge"), &mut river.edge, start.edge.clone()).on_hover_text(tr(
+                    "What the water's edge is painted with: sand, gravel or mud.",
+                ));
+                let automatic = match RiverEdge::Automatic.layer(world, terrain) {
+                    Some((_, name)) => tr_args("Automatic: {layer}", &[("layer", &name)]),
+                    None => tr("Automatic: no sand, gravel or mud layer").to_owned(),
+                };
+                let names: Vec<String> = axcenity_terrain::materials::layers(world, terrain)
+                    .into_iter()
+                    .filter_map(|layer| world.get(layer).map(|i| i.name().to_owned()))
+                    .collect();
+                let shown = match &river.edge {
+                    RiverEdge::Automatic => automatic.clone(),
+                    RiverEdge::Nothing => tr("Nothing").to_owned(),
+                    RiverEdge::Layer(name) => name.clone(),
+                };
+                egui::ComboBox::from_id_salt("river edge")
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut river.edge, RiverEdge::Automatic, automatic);
+                        ui.selectable_value(&mut river.edge, RiverEdge::Nothing, tr("Nothing"));
+                        for name in names {
+                            let option = RiverEdge::Layer(name.clone());
+                            ui.selectable_value(&mut river.edge, option, name);
+                        }
+                    });
+                ui.end_row();
             });
             let next = match river.points.len() {
                 0 => tr("Click where the river starts."),
@@ -92,6 +164,17 @@ impl TerrainStudio {
             };
             ui.add_space(4.0);
             ui.label(egui::RichText::new(next).weak());
+            if let (false, Some((dug, built))) = (river.points.is_empty(), river.earth) {
+                let volume =
+                    |v: f32| axcenity_editor_kit::lengths::volume_text(f64::from(v).round());
+                ui.label(
+                    egui::RichText::new(tr_args(
+                        "This one digs {dug} and builds up {built}.",
+                        &[("dug", &volume(dug)), ("built", &volume(built))],
+                    ))
+                    .weak(),
+                );
+            }
         });
     }
 }

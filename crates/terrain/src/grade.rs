@@ -253,7 +253,7 @@ impl GradePlan {
 }
 
 /// Height change, in units, under which a sample counts as unchanged.
-const UNCHANGED: f32 = 1e-3;
+pub(crate) const UNCHANGED: f32 = 1e-3;
 
 /// What `grade` would do to `data` (placed by `placement`), without
 /// changing it.

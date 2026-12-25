@@ -21,8 +21,8 @@
 //! is previewed in the viewport (without touching the world) until Apply.
 
 mod grade;
-mod river;
 mod presets;
+mod river;
 mod tabs;
 
 pub(crate) mod biomes;
@@ -59,12 +59,12 @@ use crate::widgets::{self, Role};
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
 pub use grade::{GradeShape, GradeTool, side_text};
-pub use river::RiverTool;
 pub use grass::GrassPreset;
 #[cfg(test)]
 pub use presets::DUNE_WIND;
 pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
+pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;
 pub use world_presets::built_in_world_presets;
@@ -604,7 +604,7 @@ impl TerrainStudio {
             TerrainTool::Smooth => self.brush_settings(ui, None),
             TerrainTool::Flatten => self.flatten_settings(ui),
             TerrainTool::Grade => self.grade_settings(ui),
-            TerrainTool::River => self.river_settings(ui),
+            TerrainTool::River => self.river_settings(ui, cx.world, terrain),
             TerrainTool::Sculpt => self.sculpt_settings(ui),
             TerrainTool::Stamp => self.stamp_settings(ui, actions),
             TerrainTool::Noise => self.noise_settings(ui),

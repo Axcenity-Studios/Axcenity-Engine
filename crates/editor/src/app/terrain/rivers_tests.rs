@@ -76,7 +76,15 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
         .expect("a preview before it's dug")
         .clone();
     assert!(ghost.fits, "{}", ghost.label);
-    assert!(ghost.label.contains("falls"), "{}", ghost.label);
+    assert!(
+        ghost.label.contains("falls") && ghost.label.contains("wide"),
+        "{}",
+        ghost.label
+    );
+    assert!(!ghost.label.contains("units³"), "the earth is in the panel");
+    assert!(app.terrain.river.earth.is_some_and(|(dug, _)| dug > 0.0));
+    // The dashed line, where the banks meet the land, is outside them.
+    assert!(!ghost.reach.is_empty());
     assert!(!ghost.outline.is_empty() && !ghost.convex);
     assert_eq!(water_cells(&app, terrain), 0, "nothing dug yet");
     // A third point, then the double-click's second click on it.
@@ -94,6 +102,36 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     app.undo();
     assert_eq!(water_cells(&app, terrain), 0);
     assert!((ground_point(&app, terrain, 30.0, -5.0).y - before).abs() < 1e-3);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn into_the_terrains_flood_it_spreads_and_its_edge_takes_a_sand_layer() {
+    let (mut app, terrain, folder) = app_with_slope("mouth");
+    // Water on, standing over the low end (ground falls past 30 - 0.05x).
+    let level = Placement::of(app.world.get(terrain).unwrap())
+        .unwrap()
+        .position
+        .y
+        + 27.0;
+    app.world
+        .set_property(terrain, "Water", Value::Bool(true))
+        .unwrap();
+    app.world
+        .set_property(terrain, "WaterLevel", Value::Number(f64::from(level)))
+        .unwrap();
+    let start = ground_point(&app, terrain, -100.0, 0.0);
+    let end = ground_point(&app, terrain, 110.0, 0.0);
+    app.terrain.river.points.push(start);
+    let made = app.river_on(terrain, Some(end));
+    assert_eq!(made.flood, Some(level));
+    // No layer is named for sand yet, so Automatic paints nothing.
+    assert_eq!(made.edge, None);
+    let layers = axcenity_terrain::materials::layers(&app.world, terrain);
+    let last = *layers.last().expect("a new terrain has layers");
+    app.world.set_name(last, "River Sand").unwrap();
+    let made = app.river_on(terrain, Some(end));
+    assert_eq!(made.edge, Some(layers.len() - 1));
     std::fs::remove_dir_all(folder).unwrap();
 }
 
