@@ -9283,7 +9283,7 @@ declare extern type PlanRoof extends Instance with
 	DownspoutHead: any
 	--- A head model for every downspout in place of DownspoutHead (a project or asset library file); "" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size, the pipe going into its top and on down from the middle of its bottom.
 	DownspoutHeadModel: string
-	--- A model drawn for each strap holding its downspouts to the wall, in place of a plain band; "" (the default) for none. Set up as a wall piece round the pipe, scaled to the pipe's width keeping its proportions.
+	--- A model drawn for each strap holding its downspouts to the wall, in place of a plain band; "" (the default) for none. Set up as a wall piece round the pipe (Y up, front -Z, back on +Z against the wall), drawn at its own size.
 	DownspoutStrapModel: string
 	[string]: any
 end

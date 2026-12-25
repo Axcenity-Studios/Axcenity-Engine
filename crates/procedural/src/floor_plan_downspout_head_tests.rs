@@ -166,11 +166,19 @@ fn head_and_strap_models_stand_in_at_their_own_size() {
     }
     let straps = named(&world, roof, "DownspoutStrap");
     assert!(!straps.is_empty());
-    for (_, size) in &straps {
-        // As wide as the plain band (the pipe's 0.22 and a little), its
-        // proportions kept.
-        assert!((size.x - 0.28).abs() < 1e-3, "{size}");
-        assert!((size.y / size.x - 0.4).abs() < 1e-3, "{size}");
+    for (at, size) in &straps {
+        // At its own size (made real size round a downspout), its back on
+        // the wall's face (z -0.5 or 20.5 on this house).
+        assert!((*size - Vec3::new(0.5, 0.2, 0.3)).length() < 1e-3, "{size}");
+        let back = if at.z < 10.0 {
+            at.z + size.z / 2.0
+        } else {
+            at.z - size.z / 2.0
+        };
+        assert!(
+            (back + 0.5).abs() < 0.03 || (back - 20.5).abs() < 0.03,
+            "{at} {size}"
+        );
     }
 }
 

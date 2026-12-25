@@ -185,15 +185,18 @@ pub(super) fn head_blocks(
     }
 }
 
-/// A strap `block` (a plain band round the pipe) as the strap model, its
-/// middle where the band's is and as wide across the wall as the model
-/// is for its height, the band's height times as tall as wide.
+/// A strap `block` (a plain band round the pipe, its back on the wall's
+/// face) as the strap model: at the model's own size (a strap is made at
+/// its real size round a downspout), its back on the wall where the band's
+/// is and its middle as high.
 pub(super) fn strap_model(block: Block, strap: &Piece) -> Block {
     let own = strap.size_or(block.size);
-    // As wide across the wall as the band, keeping the model's proportions.
-    let scale = block.size.x / own.x.max(1e-4);
+    // The band's local -Z is out of the wall.
+    let out = block.rotation * Vec3::NEG_Z;
+    let face = block.center - out * (block.size.z / 2.0);
     Block {
-        size: own * scale,
+        center: face + out * (own.z / 2.0),
+        size: own,
         look: Look::Model(strap.model.clone()),
         ..block
     }

@@ -244,5 +244,5 @@ A head model for every downspout in place of DownspoutHead (a project or asset l
 PlanRoof.DownspoutStrapModel: string
 ```
 
-A model drawn for each strap holding its downspouts to the wall, in place of a plain band; "" (the default) for none. Set up as a wall piece round the pipe, scaled to the pipe's width keeping its proportions.
+A model drawn for each strap holding its downspouts to the wall, in place of a plain band; "" (the default) for none. Set up as a wall piece round the pipe (Y up, front -Z, back on +Z against the wall), drawn at its own size.
 

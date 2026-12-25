@@ -6281,7 +6281,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoof,
         "DownspoutStrapModel",
-        "A model drawn for each strap holding its downspouts to the wall, in place of a plain band; \"\" (the default) for none. Set up as a wall piece round the pipe, scaled to the pipe's width keeping its proportions.",
+        "A model drawn for each strap holding its downspouts to the wall, in place of a plain band; \"\" (the default) for none. Set up as a wall piece round the pipe (Y up, front -Z, back on +Z against the wall), drawn at its own size.",
     ),
     (
         ClassName::Sketch,
