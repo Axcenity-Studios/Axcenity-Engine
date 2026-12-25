@@ -363,7 +363,7 @@ pub const KIT: &[KitPiece] = &[
     KitPiece {
         name: "ParkingMeter",
         group: "Curbside",
-        about: "A single-space parking meter on a 60 mm post: a tall narrow head with its display under a clear dome, coin plate, instructions card and the coin vault's raised door and lock, 1.5 m tall",
+        about: "A single-space parking meter on a 60 mm post: a tall narrow head with its display behind a clear window in its hood, coin plate, instructions card and the coin vault's raised door and lock, 1.5 m tall",
         build: curbside::parking_meter,
     },
     KitPiece {
