@@ -882,7 +882,11 @@ pub fn paint(
         [.., a, b] => Some(flat(*a) - flat(*b)),
         _ => None,
     };
-    if input.bend.is_none() && input.mode != DrawMode::Free {
+    // (None where the road runs straight on: 180° tells nobody anything.)
+    if input.bend.is_none()
+        && input.mode != DrawMode::Free
+        && !straight_on(before, flat(hover) - flat(last))
+    {
         let corner = super::angle_arc::Corner {
             corner: flat(last),
             before,
@@ -912,6 +916,16 @@ pub fn paint(
         text.push_str(&raise_text(f64::from(raise)));
     }
     paint_card(painter, at, text, input.blocked.is_some());
+}
+
+/// Whether the leg `way` from the last point runs straight on from the
+/// one `before` it (pointing back along that one), as its angle label
+/// would read: 180°.
+fn straight_on(before: Option<Vec2>, way: Vec2) -> bool {
+    before.is_some_and(|before| {
+        let degrees = before.angle_to(way).abs().to_degrees();
+        (degrees * 10.0).round() >= 1800.0
+    })
 }
 
 /// How high the next point is over the ground, in the user's unit: "+4
@@ -1389,5 +1403,17 @@ mod tests {
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }
         assert_eq!(slope_text(0.0), axcenity_locale::tr("Level"));
+    }
+
+    #[test]
+    fn a_leg_running_straight_on_shows_no_angle_but_a_turn_does() {
+        let back = Some(Vec2::new(-10.0, 0.0));
+        assert!(straight_on(back, Vec2::new(25.0, 0.0)));
+        // Off by less than the label's tenth of a degree.
+        assert!(straight_on(back, Vec2::new(25.0, 0.01)));
+        assert!(!straight_on(back, Vec2::new(25.0, 1.0)));
+        assert!(!straight_on(back, Vec2::new(0.0, 25.0)));
+        // A first leg has no leg before it to run on from.
+        assert!(!straight_on(None, Vec2::new(25.0, 0.0)));
     }
 }
