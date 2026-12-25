@@ -68,15 +68,21 @@ Whether characters and parts bump into its solid pieces (a pole's shaft). Its li
 StreetFixture.JoinsRun: boolean
 ```
 
+If false, the road it stands in strings no lines to or from it, so it is left out of the road's run of poles. true by default.
+
 #### RoadSpot
 
 ```luau
 StreetFixture.RoadSpot: string
 ```
 
+Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.
+
 #### LightColor
 
 ```luau
 StreetFixture.LightColor: Color
 ```
+
+The color its lights shine and its lamps glow, for a piece that shines one (a streetlight, a parking lot light). Black, the default, keeps the piece's own color; a road sets its separate streetlights' to its StreetLightColor.
 

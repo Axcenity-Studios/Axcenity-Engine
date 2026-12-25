@@ -4765,6 +4765,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "StreetLightsSeparate",
+        "If true, its streetlights stand as StreetFixtures inside it, each one to select, move or delete and shining its own light, instead of being drawn as part of the road. False in a road saved before there were separate streetlights, so it looks as it did; the Roads panel turns it on.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlacedLights",
+        "The spots it has stood a separate streetlight on, so one deleted from it stays gone. The road keeps it; it isn't set by hand. \"\" by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Delineators",
         "The posts marking the road's edges where no barrier stands, just past the shoulder or behind the curb: `Enum.TerrainPathDelineators.None` (the default), `WhitePosts` or `YellowPosts` (flexible posts 1.2 m tall on a black rubber base, with three bands of reflective sheeting near the top; they bend when hit, so they don't stop a car) or `SnowPoles` (orange fibreglass poles 1.8 m tall with a reflective band near the top, that show where the road is under snow). Pieces DelineatorPosts, DelineatorBands and DelineatorBases.",
     ),
@@ -4822,6 +4832,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "UtilityPoleSpacing",
         "Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "UtilityPolesSeparate",
+        "If true, its utility poles stand as StreetFixtures inside it, each one to select, move or delete, instead of being drawn as part of the road. False in a road saved before there were separate poles, so it looks as it did; the Roads panel turns it on.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "UtilityPolesOtherSide",
+        "If true, separate poles on one edge stand on the other edge from the one UtilityPoleSides picks. The side is picked the same way whichever way the road was drawn. False by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlacedPoles",
+        "The spots it has stood a separate pole on, so a pole deleted from it stays gone. The road keeps it; it isn't set by hand. \"\" by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -5032,6 +5057,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::StreetFixture,
         "CanCollide",
         "Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "JoinsRun",
+        "If false, the road it stands in strings no lines to or from it, so it is left out of the road's run of poles. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "RoadSpot",
+        "Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "LightColor",
+        "The color its lights shine and its lamps glow, for a piece that shines one (a streetlight, a parking lot light). Black, the default, keeps the piece's own color; a road sets its separate streetlights' to its StreetLightColor.",
     ),
     (
         ClassName::BuildingGenerator,
