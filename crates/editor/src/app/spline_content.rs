@@ -46,8 +46,11 @@ impl EditorApp {
         for problem in problems {
             self.output.warning(problem);
         }
+        self.install_used_bridge_looks();
         self.install_used_road_wear();
+        self.install_used_riprap();
         self.install_used_street_trees();
+        self.install_used_culvert_soil();
     }
 
     /// Insert > Spline Mesh or Spline Scatter: into the Spline `near` is

@@ -24,6 +24,9 @@
 //! [`Generators::update`] each frame: the editor while editing, and the
 //! script runtime's step in the game, the server and editor Play.
 
+pub mod bare_paths;
+#[cfg(test)]
+mod bare_paths_tests;
 mod bend;
 mod breakable;
 #[cfg(test)]
@@ -86,6 +89,8 @@ mod floor_plan_shaped_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
+mod floor_plan_stair_style_tests;
+#[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_structure_tests;
@@ -102,6 +107,7 @@ mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
+pub mod crossings;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
@@ -316,12 +322,14 @@ impl Generators {
                 let (roads, roads_follow_ground) =
                     *roads.get_or_insert_with(|| roads_signature(world, assets));
                 roads.hash(&mut hasher);
-                // Retaining walls read the ground too (`road_props`).
+                // Retaining walls read the ground too (`road_props`), and a
+                // painted path, for where there's no terrain to paint.
                 if roads_follow_ground
                     || world.get(id).is_some_and(|i| {
                         i.property("FollowGround") == Some(&Value::Bool(true))
                             || road_props::reads_ground(i)
                             || structures::reads_ground(world, id)
+                            || bare_paths::reads_ground(i)
                     })
                 {
                     terrains.hash(&mut hasher);
