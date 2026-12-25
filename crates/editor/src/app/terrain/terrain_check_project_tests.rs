@@ -68,11 +68,6 @@ fn make_terrain_check_project() {
     app.world
         .set_property(sand, "RuleNoise", Value::Number(0.7))
         .unwrap();
-    // Up to 5 units over the lake (the flood, 4 over the bottom), not the
-    // preset's 17, so grass comes down to the lake's shore.
-    app.world
-        .set_property(sand, "MaxHeight", Value::Number(9.0))
-        .unwrap();
     // Mud and gravel in patches over the low ground, so the lake's floor
     // is sand, mud and gravel by turns.
     let sand_top = app
