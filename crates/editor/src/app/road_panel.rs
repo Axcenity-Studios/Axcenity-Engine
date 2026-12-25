@@ -862,6 +862,17 @@ impl EditorApp {
                     &[("kind", &self.road_kind_label())],
                 ),
             );
+            // The picture of it (the renderer the Assets panel's pictures
+            // use, which the frame hands on).
+            let project = self.project.as_ref().map(|p| p.folder.clone());
+            let render_state = self.asset_browser.render_state.clone();
+            self.road_preview.show(
+                ui,
+                render_state.as_ref(),
+                &self.road_options,
+                project.as_deref(),
+            );
+            ui.add_space(6.0);
             let mut options = self.road_options.clone();
             road_options(ui, &mut options);
             ui.add_space(6.0);

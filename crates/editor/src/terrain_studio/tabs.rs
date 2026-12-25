@@ -100,6 +100,7 @@ impl TerrainStudio {
         }
         if self.tool != tool {
             self.grade.start = None;
+            self.river.points.clear();
         }
         self.tool = tool;
     }

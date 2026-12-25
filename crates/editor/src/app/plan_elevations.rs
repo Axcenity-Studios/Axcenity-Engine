@@ -12,6 +12,10 @@ use axcenity_mesh_edit::Surface;
 use axcenity_procedural::floor_plan::Plan;
 use axcenity_render::glam::{Vec2, Vec3};
 
+/// How far under the building's highest point a roof's slopes can stop
+/// and it's still their ridge: under the ridge and hip caps.
+const CAP_HEIGHT: f32 = 1.0;
+
 /// Which kind of view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -435,18 +439,27 @@ fn project(
             }
         }
     }
-    // The highest point of what shows: a ridge when a sloped face
-    // reaches it, otherwise the top of a flat roof (or of the walls).
+    // The highest point of what shows: a ridge when a slope of the roof
+    // comes up to it, otherwise the top of a flat roof (or of the walls).
+    // Any slope, shown or not, within a cap's height under the top: seen
+    // along a ridge or a hip, the slopes are edge on and the highest
+    // thing shown is a cap, its plumb-cut end upright. A slope rises a
+    // unit at least, so a coping's or a cap's narrow sloped faces don't
+    // count.
     let top = shown
         .iter()
         .flat_map(|(_, corners, _)| corners.iter().map(move |p| (p.y, corners)))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(height, _)| {
-            let sloped = shown.iter().any(|(_, corners, _)| {
+            let sloped = faces.iter().any(|(corners, _)| {
                 let normal = (corners[1] - corners[0])
                     .cross(corners[2] - corners[0])
                     .normalize_or_zero();
-                corners.iter().any(|p| (p.y - height).abs() < 0.05)
+                let (low, high) = corners
+                    .iter()
+                    .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+                height - high < CAP_HEIGHT
+                    && high - low > 1.0
                     && normal.y.abs() > 0.1
                     && normal.y.abs() < 0.98
             });

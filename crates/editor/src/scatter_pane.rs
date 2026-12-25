@@ -478,7 +478,7 @@ impl ScatterPane {
         if self.painting && !self.decals {
             let text = match &cx.terrain {
                 Some(name) if placing => format!(
-                    "Drag on {name} to scatter. Shift+drag erases. [ and ] change the size."
+                    "Drag on {name} to scatter. Shift+drag erases. Alt+click picks up a painted item. [ and ] change the size."
                 ),
                 Some(_) => tr("Add an item, or turn one on, to scatter. Shift+drag still erases.")
                     .to_owned(),

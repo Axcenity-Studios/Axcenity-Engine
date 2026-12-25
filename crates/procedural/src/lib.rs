@@ -79,6 +79,8 @@ mod floor_plan_railing_style_tests;
 #[cfg(test)]
 mod floor_plan_ramp_tests;
 #[cfg(test)]
+mod floor_plan_roof_join_tests;
+#[cfg(test)]
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
@@ -1045,6 +1047,31 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         },
         ..ModelMaterial::default()
     };
+    // Wire: kept a pixel wide far away and faded there, dull as weathered
+    // galvanizing is. (Its own name: a built-in material's name would draw
+    // that material's look over it.)
+    let material = match &swept.wire {
+        Some(wire) => ModelMaterial {
+            name: "Wire".to_owned(),
+            wire_radius: wire.radius,
+            metalness: material.metalness.min(0.45),
+            roughness: material.roughness.max(0.55),
+            ..material
+        },
+        None => material,
+    };
+    // Dull metal: weathered galvanizing, not the built-in Metal's polish,
+    // which mirrors the sky. (Its own name, as above.)
+    let material = if swept.dull && swept.wire.is_none() {
+        ModelMaterial {
+            name: "Galvanized".to_owned(),
+            metalness: material.metalness.min(0.6),
+            roughness: material.roughness.max(0.55),
+            ..material
+        }
+    } else {
+        material
+    };
     let body = &swept.body;
     let primitive = axcenity_assets::Primitive::new(
         body.positions.clone(),
@@ -1054,12 +1081,98 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         material,
     );
     let pieces = body.pieces.clone();
-    if copies {
+    // Wire gives its own simpler copies (the simplifier would merge its
+    // wires' corners into blobs).
+    let mut model = if copies && swept.wire.is_none() {
         axcenity_assets::Model::from_primitives_with_copies(vec![primitive], pieces)
     } else {
         axcenity_assets::Model::from_primitives_with_collision(vec![primitive], pieces)
     }
-    .map_err(|err| format!("can't be made: {err:?}"))
+    .map_err(|err| format!("can't be made: {err:?}"))?;
+    if let Some(wire) = &swept.wire {
+        let (center, size) = (model.center, model.size);
+        let full = &mut model.primitives[0];
+        full.lods = wire
+            .simpler
+            .iter()
+            .map(|simpler| fitted_copy(simpler, &center, &size, &full.material))
+            .collect();
+        // Farthest off, the haze in its place: a second primitive drawn
+        // only at the level past the wire's last.
+        if let Some(haze) = &wire.haze {
+            full.lods.push(nothing(full));
+            let material = axcenity_assets::ModelMaterial {
+                name: "WireHaze".to_owned(),
+                base_color: {
+                    let [r, g, b, _] = full.material.base_color;
+                    [r, g, b, haze.opacity.clamp(0.0, 0.999)]
+                },
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                wire_radius: 0.0,
+                ..full.material.clone()
+            };
+            let sheet = fitted_copy(&haze.sheet, &center, &size, &material);
+            let mut far = nothing(&sheet);
+            far.lods = (0..wire.simpler.len()).map(|_| nothing(&sheet)).collect();
+            far.lods.push(sheet);
+            model.primitives.push(far);
+        }
+    }
+    Ok(model)
+}
+
+/// One triangle with no area in `primitive`'s material: nothing drawn,
+/// though every mesh path still has a mesh. A small primitive (a haze's
+/// sheet) keeps its corners, so it's sized as the sheet is.
+fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
+    let (positions, normals, uvs) = if (3..=8).contains(&primitive.positions.len()) {
+        (
+            primitive.positions.clone(),
+            primitive.normals.clone(),
+            primitive.uvs.clone(),
+        )
+    } else {
+        let corner = primitive.positions.first().copied().unwrap_or_default();
+        (vec![corner; 3], vec![[0.0, 0.0, 1.0]; 3], vec![[0.0, 0.0]; 3])
+    };
+    let corners = positions.len();
+    let mut nothing =
+        axcenity_assets::Primitive::new(positions, normals, uvs, vec![0, 0, 0], primitive.material.clone());
+    nothing.tangents = vec![[1.0, 0.0, 0.0, 1.0]; corners];
+    nothing
+}
+
+/// `body` as a simpler copy of a model fitted into the unit cube from
+/// `center` and `size` (as `Model` keeps them), in `material`.
+fn fitted_copy(
+    body: &axcenity_mesh_edit::profile::Body,
+    center: &[f32; 3],
+    size: &[f32; 3],
+    material: &axcenity_assets::ModelMaterial,
+) -> axcenity_assets::Primitive {
+    let (center, size) = (glam::Vec3::from(*center), glam::Vec3::from(*size));
+    // A flat axis was left as it was (`Model::size` 0 there).
+    let flat = size.cmple(glam::Vec3::splat(1e-6));
+    let scale = glam::Vec3::select(flat, glam::Vec3::ONE, size.recip());
+    let normal_scale = glam::Vec3::select(flat, glam::Vec3::ONE, size);
+    axcenity_assets::Primitive::new(
+        body.positions
+            .iter()
+            .map(|&p| ((glam::Vec3::from(p) - center) * scale).to_array())
+            .collect(),
+        body.normals
+            .iter()
+            .map(|&n| {
+                (glam::Vec3::from(n) * normal_scale)
+                    .normalize_or_zero()
+                    .to_array()
+            })
+            .collect(),
+        body.uvs.clone(),
+        body.indices.clone(),
+        material.clone(),
+    )
 }
 
 /// Gives `model` (a finish's relief: siding courses, bricks, stones) an

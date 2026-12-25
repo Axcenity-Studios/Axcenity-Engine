@@ -877,3 +877,32 @@ fn cloth_is_tied_to_the_skin_its_body_hides_under_it() {
         "the drawn body alone ties less: {untied} m against {taut} m"
     );
 }
+
+/// Where the body squeezes cloth, the garment's skinning and its folds
+/// turn some of it inside out: in the landing, the default shirt's side
+/// under the arm stood off in a jagged flap, and the jeans' fly in a
+/// flap at the crotch (Paul, 2026-12-25). Those corners are smoothed
+/// toward their neighbours until they face out again: 86 of the shirt's
+/// sides folded over 15 hundredths of a second into the landing, 25
+/// after; the jeans', 118 and 30.
+#[test]
+fn cloth_turned_inside_out_is_smoothed_flat() {
+    let assets = assets();
+    for path in [SHIRT, JEANS] {
+        for (take, time) in [("Land", 0.15), ("Land", 0.35), ("Run", 1.0 / 6.0)] {
+            let worn = worn_on_body(&assets, path, &|rig| take_pose(take, time, rig));
+            let mut sim = crate::garment_cloth::Sim::new(&worn).expect("simulated");
+            sim.tie(&worn);
+            let mut targets = sim.targets(&worn);
+            sim.fold(&mut targets, &worn, 1.0 / 60.0);
+            let tangled = folded_over(&sim, &worn, &targets);
+            sim.untangle(&mut targets, &worn);
+            let smoothed = folded_over(&sim, &worn, &targets);
+            assert!(targets.iter().all(|p| p.is_finite()));
+            assert!(
+                smoothed * 2 < tangled,
+                "{take} at {time} s: {smoothed} sides folded over, {tangled} before"
+            );
+        }
+    }
+}

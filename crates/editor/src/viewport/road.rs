@@ -268,6 +268,9 @@ pub enum RoadAction {
     Roundabout(Vec<Vec3>),
     /// Escape with nothing drawn: put the tool away.
     Stop,
+    /// Alt+click with nothing drawn: draw like the road here (shared
+    /// rule 17).
+    Pick(Vec3),
 }
 
 /// How the road is being drawn this frame: what its kind allows, the
@@ -464,6 +467,8 @@ impl RoadToolInput {
         // from a digit, so the camera's keys still fly.
         if !self.points.is_empty() && self.mode == DrawMode::Line {
             typed_line::take_typing(ui, &mut self.typed);
+            // Tab from the length on to the angle (shared tool rule 8).
+            typed_line::take_tab(ui, &mut self.typed);
         }
         let mut typed = None;
         let mut finish = false;
@@ -525,6 +530,13 @@ impl RoadToolInput {
             }
         }
         let alt = ui.input(|input| input.modifiers.alt);
+        if alt
+            && self.points.is_empty()
+            && response.clicked()
+            && let Some(at) = raw
+        {
+            return Some(RoadAction::Pick(at));
+        }
         match self.mode {
             DrawMode::Free => {
                 if !alt && let Some(at) = self.hover {
