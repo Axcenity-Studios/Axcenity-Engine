@@ -5709,7 +5709,8 @@ impl ClassName {
                 ("LookAtTarget", Value::Instance(None)),
                 // Shaking the picture, never the Camera: a handheld camera,
                 // a dolly or a drone, by ShakeAmount, varied by ShakeSeed.
-                ("Shake", enum_item("CameraShake", "None")),
+                // Not `Shake`: that is the method that shakes the view.
+                ("ShakeStyle", enum_item("CameraShake", "None")),
                 ("ShakeAmount", Value::Number(1.0)),
                 ("ShakeSeed", Value::Number(0.0)),
             ],

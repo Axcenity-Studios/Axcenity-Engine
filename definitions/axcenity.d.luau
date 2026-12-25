@@ -7057,8 +7057,8 @@ declare extern type Camera extends Instance with
 	--- An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
 	LookAtTarget: Instance?
 	--- How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
-	Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
-	--- How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+	ShakeStyle: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+	--- How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.
 	ShakeAmount: number
 	--- Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.
 	ShakeSeed: number
@@ -8762,10 +8762,11 @@ declare extern type TerrainPath extends Instance with
 	BikeLaneGreen: boolean
 	--- Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 	BikeLaneJunctions: boolean
-	--- What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with white reflective strips on their ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
+	--- What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall with three reflective bands and a domed cap on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with yellow reflective inserts on both sloped ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high with a yellow reflector on the end traffic reaches first, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
 	BikeLaneSeparator: any
 	--- How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
 	Wear: number
+	--- How much of its Wear on asphalt is from tyres, 0 to 1: worn wheel paths down its lanes and skid marks, at Wear times this. 1 for a busy road, 0 for none; 0.5 by default.
 	TireWear: number
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number

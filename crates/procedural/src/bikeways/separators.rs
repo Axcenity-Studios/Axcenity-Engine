@@ -12,7 +12,7 @@ use axcenity_mesh_edit::profile::{self, Body, Sweep};
 
 use super::{APPROACH, Lane, Layout};
 use crate::paths::PathSettings;
-use crate::road_props::flexible_post;
+use crate::road_props::{PRECAST_CONCRETE_MATERIAL, cuboid, flexible_post, flexible_post_cap};
 use crate::roads::Piece;
 use crate::streetscape::{Seat, add};
 
@@ -22,14 +22,15 @@ pub enum Separator {
     /// Paint only.
     #[default]
     None,
-    /// White flexible posts on rubber bases (the roadside's edge post),
-    /// every 6 m.
+    /// White flexible posts on rubber bases (the roadside's edge post)
+    /// with three bands of reflective sheeting and a domed cap, every 6 m.
     FlexPosts,
     /// Black rubber humps 600 mm long, 250 mm wide and 100 mm high with
-    /// white reflective strips on their ends, every 2.4 m.
+    /// yellow reflective inserts on both sloped ends, every 2.4 m.
     Armadillos,
     /// Precast concrete blocks 1.8 m long, 300 mm wide and 150 mm high,
-    /// 900 mm apart so water and riders can get through.
+    /// 900 mm apart so water and riders can get through, each with a
+    /// yellow reflector on the end cars come to first.
     CurbBlocks,
 }
 
@@ -74,14 +75,25 @@ const BLOCK_GAP: f64 = 0.9 / 0.35;
 const BLOCK_FOOT: f64 = 0.3 / 0.35;
 const BLOCK_TOP: f64 = 0.24 / 0.35;
 const BLOCK_HIGH: f64 = 0.15 / 0.35;
-const BLOCK_CHAMFER: f64 = 0.02 / 0.35;
+const BLOCK_CHAMFER: f64 = 0.03 / 0.35;
+/// A curb block's reflector: its width, height, how far it stands off
+/// the block's end and how high its middle is (units).
+const REFLECTOR: (f64, f64, f64, f64) = (0.16 / 0.35, 0.07 / 0.35, 0.004 / 0.35, 0.08 / 0.35);
+/// How far up the precast concrete's picture a block's foot sits: its
+/// road grime is darkest at the picture's foot, so this leaves a block
+/// a lighter band of it (units).
+const GRIME_START: f64 = 0.03 / 0.35;
+/// Units one copy of the precast concrete's maps covers.
+const CONCRETE_TILE: f64 = 8.0;
 /// Where riders come in: how far they ride before the first separator.
 const START_CLEAR: f64 = 3.0 / 0.35;
 
 const POST_WHITE: Color3 = Color3::new(0.9, 0.9, 0.88);
-const SHEETING: Color3 = Color3::new(0.66, 0.69, 0.72);
+const SHEETING: Color3 = Color3::new(0.62, 0.66, 0.72);
+const CAP_GREY: Color3 = Color3::new(0.74, 0.74, 0.72);
 const RUBBER: Color3 = Color3::new(0.05, 0.05, 0.05);
-const STRIPE_WHITE: Color3 = Color3::new(0.9, 0.9, 0.88);
+/// Yellow reflective sheeting (the roadside kit's yellow lens).
+const REFLECTOR_YELLOW: Color3 = Color3::new(0.98, 0.76, 0.1);
 const BLOCK_CONCRETE: Color3 = Color3::new(0.62, 0.61, 0.58);
 
 /// The separators down one side's buffer along `run` (as
@@ -120,24 +132,32 @@ pub(crate) fn separators(
     let spare = (to - from - long) - (count - 1) as f64 * pitch;
     let start = from + spare / 2.0;
     let middle = (lay.travel + lay.inner) / 2.0;
-    let (mut a, mut b, mut c) = (Body::default(), Body::default(), Body::default());
+    let (mut a, mut b, mut c, mut d) = (
+        Body::default(),
+        Body::default(),
+        Body::default(),
+        Body::default(),
+    );
     for k in 0..count {
         let r = start + k as f64 * pitch;
         match kind {
             Separator::FlexPosts => {
-                let [post, bands, base] = flexible_post(lane.seat(r + long / 2.0, middle).top);
+                let foot = lane.seat(r + long / 2.0, middle).top;
+                let [post, bands, base] = flexible_post(foot);
                 add(&mut a, post);
                 add(&mut b, bands);
                 add(&mut c, base);
+                add(&mut d, flexible_post_cap(foot));
             }
             Separator::Armadillos => {
                 let seat = lane.seat(r + long / 2.0, middle);
                 add(&mut a, hump(&seat, (0.0, 1.0), None, 0.0));
-                // Reflective strips across the slope at each end.
+                // A reflective insert over each sloped end, from near the
+                // top most of the way to the foot.
                 for end in [0.0, std::f64::consts::PI] {
                     add(
                         &mut b,
-                        hump(&seat, (0.5, 0.82), Some((end - 0.45, end + 0.45)), 0.004),
+                        hump(&seat, (0.3, 0.9), Some((end - 0.75, end + 0.75)), 0.004),
                     );
                 }
             }
@@ -159,9 +179,23 @@ pub(crate) fn separators(
                     tile: 8.0,
                     ..Sweep::default()
                 };
-                if let Ok(block) = profile::sweep(&outline, &path, &how) {
+                if let Ok(mut block) = profile::sweep(&outline, &path, &how) {
+                    concrete_uvs(&mut block, &path);
                     add(&mut a, block);
                 }
+                // The reflector on the end cars come to first (riders and
+                // the cars beside them go the same way).
+                let start = lane.seat(r, middle);
+                let (w, h, stand, up) = REFLECTOR;
+                let back = -start.way;
+                add(
+                    &mut b,
+                    cuboid(
+                        start.top + back * (stand / 2.0) + DVec3::Y * up,
+                        [start.right, DVec3::Y, back],
+                        [w / 2.0, h / 2.0, stand / 2.0],
+                    ),
+                );
             }
             Separator::None => {}
         }
@@ -186,26 +220,40 @@ pub(crate) fn separators(
                 POST_WHITE,
                 false,
             ),
-            piece("BikeSeparatorBands", b, Material::Plastic, SHEETING, false),
+            reflective(piece(
+                "BikeSeparatorBands",
+                b,
+                Material::Plastic,
+                SHEETING,
+                false,
+            )),
             piece("BikeSeparatorBases", c, Material::Rubber, RUBBER, false),
+            piece("BikeSeparatorCaps", d, Material::Plastic, CAP_GREY, false),
         ],
         Separator::Armadillos => vec![
             piece("Armadillos", a, Material::Rubber, RUBBER, true),
-            piece(
+            reflective(piece(
                 "ArmadilloStripes",
                 b,
                 Material::Plastic,
-                STRIPE_WHITE,
+                REFLECTOR_YELLOW,
                 false,
-            ),
+            )),
         ],
-        Separator::CurbBlocks => vec![piece(
-            "CurbBlocks",
-            a,
-            Material::Concrete,
-            BLOCK_CONCRETE,
-            true,
-        )],
+        Separator::CurbBlocks => vec![
+            Piece {
+                // Cast in steel forms, with road grime along its foot.
+                variant: PRECAST_CONCRETE_MATERIAL.to_owned(),
+                ..piece("CurbBlocks", a, Material::Concrete, BLOCK_CONCRETE, true)
+            },
+            reflective(piece(
+                "CurbBlockReflectors",
+                b,
+                Material::Plastic,
+                REFLECTOR_YELLOW,
+                false,
+            )),
+        ],
         Separator::None => Vec::new(),
     };
     for p in &mut pieces {
@@ -213,6 +261,45 @@ pub(crate) fn separators(
     }
     pieces.retain(|p| !p.body.indices.is_empty());
     pieces
+}
+
+/// `piece` in reflective sheeting, which shines back at headlights.
+fn reflective(piece: Piece) -> Piece {
+    Piece {
+        retroreflection: 1.0,
+        ..piece
+    }
+}
+
+/// Gives a swept curb block along `path` its precast concrete's
+/// coordinates: along it (or across it on its ends) and up from its foot,
+/// a copy every [`CONCRETE_TILE`] units, so the maps' road grime lies
+/// along its foot.
+fn concrete_uvs(block: &mut Body, path: &[DVec3]) {
+    let (first, last) = (path[0], path[path.len() - 1]);
+    let way = (last - first).normalize_or_zero();
+    let right = way.cross(DVec3::Y).normalize_or_zero();
+    let foot = block
+        .positions
+        .iter()
+        .map(|p| f64::from(p[1]))
+        .fold(f64::MAX, f64::min);
+    for ((uv, p), n) in block
+        .uvs
+        .iter_mut()
+        .zip(&block.positions)
+        .zip(&block.normals)
+    {
+        let p = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+        let n = DVec3::new(f64::from(n[0]), f64::from(n[1]), f64::from(n[2]));
+        let along = if n.dot(way).abs() > 0.7 {
+            (p - first).dot(right)
+        } else {
+            (p - first).dot(way)
+        };
+        let up = p.y - foot + GRIME_START;
+        *uv = [(along / CONCRETE_TILE) as f32, (-up / CONCRETE_TILE) as f32];
+    }
 }
 
 /// An armadillo's dome at `seat` (its middle on the ground, Z along the
