@@ -1241,6 +1241,7 @@ pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLeve
     };
     let line = upper.from.clamp(0.0, 1.0) * height;
     let wander = upper.ragged.clamp(0.0, 1.0) * 0.15 * height;
+    let blend = upper.blend.clamp(0.0, 0.5) * height;
     // The noise changes over about a trunk's width, so the line wanders
     // in tongues and flakes rather than a zigzag a triangle wide.
     let scale = (recipe.trunk.radius * 1.5).max(0.1);
@@ -1254,7 +1255,10 @@ pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLeve
                     .sum::<Vec3>()
                     / 3.0;
                 let noise = super::leaves::value_noise(middle / scale, recipe.seed ^ 0xBA4C);
-                middle.y > line + wander * (noise * 2.0 - 1.0)
+                // Flakes about a triangle wide, either side of the line.
+                let flake =
+                    super::leaves::value_noise(middle / (scale * 0.12), recipe.seed ^ 0xF1A4);
+                middle.y > line + wander * (noise * 2.0 - 1.0) + blend * (flake * 2.0 - 1.0)
             })
             .collect()
     };

@@ -850,6 +850,10 @@ pub struct UpperBark {
     /// the tree's height round the trunk.
     pub from: f32,
     pub ragged: f32,
+    /// How far either side of that line, a share of the tree's height,
+    /// the two barks mix in small flakes (a Scots pine's orange showing
+    /// through patches of grey plates): 0 a clean line.
+    pub blend: f32,
 }
 
 impl Default for UpperBark {
@@ -862,6 +866,7 @@ impl Default for UpperBark {
             orm_map: String::new(),
             from: 0.5,
             ragged: 0.5,
+            blend: 0.0,
         }
     }
 }
@@ -1286,49 +1291,52 @@ impl TreeRecipe {
                     length: 38.0,
                     radius: 0.72,
                     tip_radius: 0.05,
-                    flare: 0.35,
+                    // Flared into its roots, not a cut pipe.
+                    flare: 0.8,
                     lean: 4.0,
                     wobble: 0.5,
-                    buttress: 0.15,
+                    buttress: 0.3,
                     relief: 0.05,
                     relief_ridges: 18,
                     ..Trunk::default()
                 },
                 levels: vec![
-                    // Boughs in eight loose whorls up the top two thirds,
-                    // the lowest dead stubs: out level, then rising, the
-                    // lower ones longest, the top ones still long enough
-                    // for a full crown.
+                    // Boughs in eight loose whorls up the top three quarters,
+                    // the lowest two dead stubs; thick at the trunk, they dip
+                    // and curve up at their tips, the lower ones longest, the
+                    // top whorl at the tip so the crown is full to its top.
                     BranchLevel {
                         count: 30,
                         whorls: 8,
-                        bare_below: 0.36,
-                        start: 0.3,
-                        end: 0.96,
+                        bare_below: 0.4,
+                        start: 0.22,
+                        end: 1.06,
                         angle: 80.0,
                         angle_spread: 6.0,
-                        length: 0.36,
+                        length: 0.44,
                         length_along: Curve::new(&[
                             [0.0, 1.0],
                             [0.5, 0.8],
-                            [0.85, 0.5],
-                            [1.0, 0.4],
+                            [0.85, 0.6],
+                            [1.0, 0.55],
                         ]),
-                        radius: 0.4,
+                        radius: 0.55,
                         gravity: 0.4,
-                        upward: 0.45,
+                        upward: 0.7,
                         randomness: 0.35,
                         ..level.clone()
                     },
-                    // Many twigs out level on each bough's outer half, so its
-                    // needles are a pad at its end.
+                    // Twigs out level to each side of a bough's outer half
+                    // (turned half round each time, so in one plane): its
+                    // needles are a flat, wide pad with sky above and below.
                     BranchLevel {
-                        count: 36,
-                        start: 0.5,
-                        angle: 70.0,
+                        count: 30,
+                        start: 0.55,
+                        angle: 75.0,
+                        roll: 180.0,
                         length: 0.26,
-                        gravity: 0.1,
-                        upward: 0.3,
+                        gravity: 0.0,
+                        upward: 0.0,
                         terminal: true,
                         ..twigs.clone()
                     },
@@ -1350,6 +1358,8 @@ impl TreeRecipe {
                         orm_map: textures::SMOOTH_BARK_ORM.to_owned(),
                         from: 0.3,
                         ragged: 0.8,
+                        // Mixed in tongues and flakes over about two metres.
+                        blend: 0.07,
                     }),
                     ..BarkLook::named("Plated (pine)").bark()
                 },
@@ -1359,24 +1369,24 @@ impl TreeRecipe {
                 // (wide cards of needles melted into leaf-shaped blobs, 2026-12-25);
                 // a blue-green, pads with sky between, full to the top.
                 leaves: Leaves {
-                    clusters: 5.5,
+                    clusters: 6.0,
                     per_cluster: 6,
                     size: 1.7,
                     size_jitter: 0.2,
-                    spread: 55.0,
+                    spread: 45.0,
                     droop: 0.0,
                     fold: 0.0,
                     face_out: 0.1,
-                    twig_start: 0.2,
-                    limb_start: 0.4,
-                    top_scale: 1.4,
-                    top_lift: 0.6,
+                    twig_start: 0.3,
+                    limb_start: 0.55,
+                    top_scale: 1.8,
+                    top_lift: 0.3,
                     crossed: 0.0,
                     pockets: 0.4,
                     pocket_size: 6.0,
                     shade_thinning: 0.6,
                     translucency: 0.55,
-                    color: [0.19, 0.27, 0.17],
+                    color: [0.2, 0.27, 0.12],
                     ..LeafLook::named("Pine needles (any color)").leaves()
                 },
                 // Grown, its limbs looped and its crown came out a round
@@ -1482,6 +1492,7 @@ impl TreeRecipe {
                         // Tongues of dark bark reaching up into the white
                         // (the PC picture showed 0.4 as a near-straight line).
                         ragged: 0.9,
+                        blend: 0.0,
                     }),
                     ..BarkLook::named("Rough (oak)").bark()
                 },

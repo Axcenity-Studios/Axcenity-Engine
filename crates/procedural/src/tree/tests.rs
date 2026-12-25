@@ -1171,16 +1171,28 @@ fn leaf_cards_face_out_of_the_crown_in_crossed_pairs_with_bent_light() {
         let tree = generate(&recipe, 0);
         let leaves = &tree.full().leaves;
         let crown = tree.crown;
-        let corners = 6;
+        // Six corners a card that bends, four a stiff one; the last is
+        // the foot's other corner either way.
+        let corners = if super::leaves::bends(&recipe.leaves) {
+            6
+        } else {
+            4
+        };
+        let last = corners - 1;
         let cards = leaves.positions.len() / corners;
         let (mut outward, mut crossed, mut bent) = (0, 0, 0.0);
         let face = |card: usize| {
             let p = |k: usize| Vec3::from(leaves.positions[card * corners + k]);
-            (p(1) - p(0)).cross(p(5) - p(0)).normalize_or_zero()
+            (p(1) - p(0)).cross(p(last) - p(0)).normalize_or_zero()
         };
         for card in 0..cards {
             let p = |k: usize| Vec3::from(leaves.positions[card * corners + k]);
-            let middle = (p(0) + p(2) + p(3) + p(5)) / 4.0;
+            // Its four outer corners.
+            let middle = if corners == 6 {
+                (p(0) + p(2) + p(3) + p(5)) / 4.0
+            } else {
+                (p(0) + p(1) + p(2) + p(3)) / 4.0
+            };
             let f = face(card);
             if f.dot(crown.normal(middle)) > 0.0 {
                 outward += 1;
@@ -1190,7 +1202,7 @@ fn leaf_cards_face_out_of_the_crown_in_crossed_pairs_with_bent_light() {
                 let q = |k: usize| Vec3::from(leaves.positions[(card - 1) * corners + k]);
                 // (Give or take the fold, which lifts a card off its foot.)
                 let foot = |a: Vec3, b: Vec3| (a + b) / 2.0;
-                let same_foot = foot(p(0), p(5)).distance(foot(q(0), q(5)))
+                let same_foot = foot(p(0), p(last)).distance(foot(q(0), q(last)))
                     < recipe.leaves.fold * recipe.leaves.size * 2.0 + 1e-4;
                 if same_foot && f.dot(face(card - 1)).abs() < 0.3 {
                     crossed += 1;
@@ -1876,7 +1888,8 @@ fn bark_of_another_look_starts_part_way_up_along_a_ragged_line() {
         .flat_map(|stem| stem.points.iter().map(|p| p.y))
         .fold(0.0, f32::max);
     let line = upper.from * height;
-    let wander = upper.ragged * 0.15 * height;
+    // Its tongues, and the flakes either side of them.
+    let wander = upper.ragged * 0.15 * height + upper.blend * height;
     let middles = |mesh: &mesher::TreeMesh| -> Vec<f32> {
         mesh.indices
             .chunks_exact(3)
