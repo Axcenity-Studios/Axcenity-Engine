@@ -1,6 +1,6 @@
 # Architectural materials
 
-Materials for the insides and outsides of buildings, built into the editor (`crates/editor/src/app/architectural_materials.rs`): the material picker shows them in groups of their own (Floors, Trim & doors, and Counters & wet areas so far), and picking one writes its maps (`assets/textures/architecture/`) and a material file (`assets/materials/architecture/<Name>.material.json`) into the project, so projects stay self-contained.
+Materials for the insides and outsides of buildings, built into the editor (`crates/editor/src/app/architectural_materials.rs`): the material picker shows them in groups of their own (Floors, Trim & doors, Counters & wet areas, and Porch & site), and picking one writes its maps (`assets/textures/architecture/`) and a material file (`assets/materials/architecture/<Name>.material.json`) into the project, so projects stay self-contained.
 
 The conventions, so the set stays small and alike:
 
@@ -36,6 +36,12 @@ The conventions, so the set stays small and alike:
 | Terrazzo | `terrazzo` | ambientCG Terrazzo005 | 0.6 m (estimated) |
 | Butcher block | `butcher_block` | Poly Haven white_maple_veneer, cut by `bake.py` into oiled maple strips 35 to 45 mm wide, each its own tone, with glue lines and staggered end joints | 0.6 m |
 | Subway tile | `subway_tile` | drawn by `bake.py` (glossy 75 × 150 mm tiles in running bond, 2 mm joints) | 0.6 m |
+| Deck boards | `deck_boards` | Poly Haven wood_floor_deck, brought to a mid brown, turned to run up | 1.8 m |
+| Stamped concrete | `stamped_concrete` | Poly Haven stone_pathway's pattern, in one warm grey, pressed shallower | 1.95 m |
+| Bluestone flagstone | `bluestone_flagstone` | Poly Haven slate_driveway, its mortar brought to grey | 2.09 m |
+| Brick pavers | `brick_pavers` | Poly Haven brick_floor_02, brought to clay red | 1.87 m |
+| Pea gravel | `pea_gravel` | Poly Haven gravel_floor_02 | 2 m |
+| Poured concrete | `poured_concrete` | Poly Haven concrete_wall_006, evened and lightened | 2 m |
 
 Licence of every set: CC0 1.0 Universal (see `LICENSE.txt`). Remake them all with
 

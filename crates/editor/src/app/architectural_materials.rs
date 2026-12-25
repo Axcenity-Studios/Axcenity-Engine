@@ -32,6 +32,7 @@ pub(crate) enum Shelf {
     Floors,
     Trim,
     Counters,
+    Site,
 }
 
 impl Shelf {
@@ -40,6 +41,7 @@ impl Shelf {
             Shelf::Floors => axcenity_locale::tr("Floors"),
             Shelf::Trim => axcenity_locale::tr("Trim & doors"),
             Shelf::Counters => axcenity_locale::tr("Counters & wet areas"),
+            Shelf::Site => axcenity_locale::tr("Porch & site"),
         }
     }
 }
@@ -84,7 +86,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 26] = library![
+pub(crate) static LIBRARY: [Entry; 32] = library![
     (
         Floors,
         "light_oak_planks",
@@ -269,6 +271,48 @@ pub(crate) static LIBRARY: [Entry; 26] = library![
         0.6,
         "Glossy white 75 by 150 mm wall tiles in running bond, for backsplashes and showers."
     ),
+    (
+        Site,
+        "deck_boards",
+        "Deck boards",
+        1.8,
+        "Weathered wood decking with gaps between the boards, for porches and decks."
+    ),
+    (
+        Site,
+        "stamped_concrete",
+        "Stamped concrete",
+        1.95,
+        "Concrete pressed with a stone pattern, in one warm grey. Tint it with the part's color."
+    ),
+    (
+        Site,
+        "bluestone_flagstone",
+        "Bluestone flagstone",
+        2.09,
+        "Blue-grey stones of every shape set in grey mortar, for patios and paths."
+    ),
+    (
+        Site,
+        "brick_pavers",
+        "Brick pavers",
+        1.87,
+        "Clay pavers in running bond, for walks, patios and drives."
+    ),
+    (
+        Site,
+        "pea_gravel",
+        "Pea gravel",
+        2.0,
+        "Small rounded stones, loose, for paths and beds."
+    ),
+    (
+        Site,
+        "poured_concrete",
+        "Poured concrete",
+        2.0,
+        "Concrete cast against forms, with tie holes, for foundations and walls."
+    ),
 ];
 
 /// The material whose maps are `stem`.
@@ -299,6 +343,7 @@ impl Entry {
                 | "brushed_brass"
                 | "brushed_stainless"
                 | "butcher_block"
+                | "deck_boards"
         )
     }
 
@@ -485,6 +530,7 @@ mod tests {
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
         assert_eq!(on(Shelf::Counters).count(), 5);
+        assert_eq!(on(Shelf::Site).count(), 6);
     }
 
     #[test]
