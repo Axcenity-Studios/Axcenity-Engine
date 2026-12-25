@@ -295,7 +295,7 @@ fn a_thin_flap_close_in_front_of_a_wall_still_shades_it_in_grazing_sun() {
 /// low sun from the side, seen close up: how wide the bar's shadow's edge
 /// is on it, in millimetres (from a fifth to four fifths of the light, in
 /// green, along the rows across it).
-fn nose_edge_mm(device: &wgpu::Device, queue: &wgpu::Queue, skin: bool) -> f32 {
+fn nose_edge_mm(device: &wgpu::Device, queue: &wgpu::Queue, skin: bool, rays: bool) -> f32 {
     const MM_PER_UNIT: f32 = 350.0;
     let stand_off = 15.0 / MM_PER_UNIT;
     let mut cheek = matte(
@@ -309,6 +309,9 @@ fn nose_edge_mm(device: &wgpu::Device, queue: &wgpu::Queue, skin: bool) -> f32 {
     if skin {
         cheek.material.shading = crate::Shading::Skin(crate::SkinShading::default());
         cheek.material.base_color = [0.8, 0.6, 0.5];
+        // A character's skin: the prepass marks its pixels, which is what
+        // ray traced shadows' blur goes by.
+        cheek.decal_role = crate::DecalRole::Character;
     }
     let bar = matte(
         Shape::Block,
@@ -332,9 +335,29 @@ fn nose_edge_mm(device: &wgpu::Device, queue: &wgpu::Queue, skin: bool) -> f32 {
         fov_y_degrees: 30.0,
     };
     let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
-    renderer.set_graphics(&msaa_default());
+    if rays {
+        renderer.set_graphics(&GraphicsSettings {
+            shadow_quality: Some(crate::ShadowQuality::Off),
+            ray_traced_shadows: Some(crate::RayTracedShadows::High),
+            ..msaa_default()
+        });
+        // Ray traced shadows settle over a few frames.
+        for _ in 0..7 {
+            renderer.render(&list).unwrap();
+        }
+    } else {
+        renderer.set_graphics(&msaa_default());
+    }
     let pixels = frame(&mut renderer, &list);
-    keep(if skin { "nose-skin" } else { "nose-matte" }, &pixels);
+    keep(
+        match (skin, rays) {
+            (true, false) => "nose-skin",
+            (false, false) => "nose-matte",
+            (true, true) => "nose-skin-rays",
+            (false, true) => "nose-matte-rays",
+        },
+        &pixels,
+    );
     // Each pixel's width on the cheek.
     let view_width = 2.0 * 0.25 * (15.0f32).to_radians().tan();
     let pixel_mm = view_width / SIZE as f32 * MM_PER_UNIT;
@@ -372,9 +395,30 @@ fn a_noses_shadow_on_skin_is_as_soft_as_skin_scatters_light() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    let matte = nose_edge_mm(&device, &queue, false);
-    let skin = nose_edge_mm(&device, &queue, true);
+    let matte = nose_edge_mm(&device, &queue, false, false);
+    let skin = nose_edge_mm(&device, &queue, true, false);
     eprintln!("the nose's shadow edge: {skin:.2} mm on skin, {matte:.2} mm on a matte surface");
+    assert!(skin >= 1.5, "the edge on skin is {skin:.2} mm");
+    assert!(
+        skin >= matte * 1.5,
+        "skin {skin:.2} mm against matte {matte:.2} mm"
+    );
+}
+
+/// The same with ray traced shadows: their blur (`smoothed_along` in
+/// ray_shadows.wgsl) is as wide on a character's skin as skin scatters
+/// light, so the nose's shadow on the cheek is as soft as with shadow maps.
+#[test]
+fn a_noses_ray_traced_shadow_on_skin_is_as_soft_as_skin_scatters_light() {
+    let Some((device, queue)) = ray_test_device() else {
+        eprintln!("skipped: no GPU with hardware ray tracing on this machine");
+        return;
+    };
+    let matte = nose_edge_mm(&device, &queue, false, true);
+    let skin = nose_edge_mm(&device, &queue, true, true);
+    eprintln!(
+        "the nose's ray traced shadow edge: {skin:.2} mm on skin, {matte:.2} mm on a matte surface"
+    );
     assert!(skin >= 1.5, "the edge on skin is {skin:.2} mm");
     assert!(
         skin >= matte * 1.5,

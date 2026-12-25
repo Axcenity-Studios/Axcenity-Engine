@@ -120,6 +120,8 @@ const PREPASS_CHARACTER_CUT_OUT: f32 = 0.625;
 // scatter 1, and its millimetres to a unit.
 const SKIN_SHADOW_SOFT_MM: f32 = 2.5;
 const SKIN_MM_PER_UNIT: f32 = 350.0;
+// The share of `SKIN_SHADOW_SOFT_MM` the blur reaches either way on skin.
+const SKIN_RAY_BLUR_REACH: f32 = 0.7;
 // The pixel being traced's `cut_out_near`, set by `cs_trace` and `cs_air`.
 var<private> cut_out_near_here: f32 = CUT_OUT_NEAR;
 // The ray being traced's place in the pattern a thinning shadow is left
@@ -490,8 +492,13 @@ fn smoothed_along(pixel: vec2<i32>, step: vec2<i32>) -> vec2<f32> {
     // A character's pixel (the prepass marks them for decals): skin's
     // light scatters under a shadow's edge, so it's at least that soft
     // (`shadow_soft_least` in lighting.wgsl, for the shadow maps).
+    // The blur's weights fall as a Gaussian a half of its radius wide, so
+    // its edge is narrower than the shadow maps' even disc of the same
+    // radius: `SKIN_RAY_BLUR_REACH` of the millimetres gives an edge as
+    // wide as theirs (the nose test: 1.71 mm with both; 1.47 at a half).
     if abs(marked.w - PREPASS_CHARACTER) < 0.05 || abs(marked.w - PREPASS_CHARACTER_CUT_OUT) < 0.05 {
-        let least = SKIN_SHADOW_SOFT_MM * 0.5 / SKIN_MM_PER_UNIT / max(distance * rays.settings.z, 1e-5);
+        let least = SKIN_SHADOW_SOFT_MM * SKIN_RAY_BLUR_REACH / SKIN_MM_PER_UNIT
+            / max(distance * rays.settings.z, 1e-5);
         radius = clamp(max(radius, least), MIN_BLUR, f32(MAX_BLUR));
     }
     let reach = i32(ceil(radius));
