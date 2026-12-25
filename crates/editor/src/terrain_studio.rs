@@ -21,8 +21,8 @@
 //! is previewed in the viewport (without touching the world) until Apply.
 
 mod grade;
-mod presets;
 mod mouth;
+mod presets;
 mod river;
 mod tabs;
 
@@ -61,11 +61,11 @@ pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
 pub use grade::{GradeShape, GradeTool, side_text};
 pub use grass::GrassPreset;
+pub use mouth::MouthTool;
 #[cfg(test)]
 pub use presets::DUNE_WIND;
 pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
-pub use mouth::MouthTool;
 pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;
