@@ -6,8 +6,11 @@
 //! shader.wgsl): the same card drawn small must cover about the share of its
 //! square it covers drawn large. Without TAA the cutoff stays as it was:
 //! MSAA's alpha to coverage and a still hash dithered every far canopy.
-//! Leaves (translucent cut-outs) keep the plain cutoff even under TAA: on a
-//! swaying crown the hash's grain never settled.
+//! Leaves (translucent cut-outs) aren't hashed even under TAA: on a swaying
+//! crown the hash's grain never settled. They keep their coverage with a
+//! fixed threshold for each mip level instead (`leaf_cutoff`,
+//! renderer/cut_out_levels.rs), with or without TAA: a pine's needles,
+//! averaged away by its mips, had turned into sprays 10 m off.
 
 use std::sync::Arc;
 
@@ -258,4 +261,123 @@ fn a_far_leaf_cut_out_holds_still_under_taa() {
         leaf < hashed * 0.5,
         "a far leaf changes {leaf:.4} a frame, a hashed cut-out {hashed:.4}"
     );
+}
+
+/// A needle atlas's alpha: 128² texels of `count` straight needles, 20 to
+/// 40 texels long and a texel and a bit wide (a soft texel's edge), at any
+/// angle. Its mips grey them out under the cutoff from 2 levels down.
+fn needles(key: u64, count: usize) -> Arc<dyn TextureSource> {
+    let size = 128.0f32;
+    let mut state = 0x9e37_79b9_u32;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state as f32 / u32::MAX as f32
+    };
+    let strokes: Vec<(f32, f32, f32, f32, f32)> = (0..count)
+        .map(|_| {
+            let angle = next() * std::f32::consts::TAU;
+            (
+                next() * size,
+                next() * size,
+                angle.cos(),
+                angle.sin(),
+                20.0 + 20.0 * next(),
+            )
+        })
+        .collect();
+    Made::shared(key, size as u32, move |x, y| {
+        let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+        let inside = strokes
+            .iter()
+            .map(|&(sx, sy, dx, dy, length)| {
+                // Wrapped, so the atlas tiles like the sampler repeats it.
+                let wrap = |d: f32| (d + size * 1.5).rem_euclid(size) - size * 0.5;
+                let (ox, oy) = (wrap(px - sx), wrap(py - sy));
+                let along = (ox * dx + oy * dy).clamp(0.0, length);
+                let (cx, cy) = (ox - along * dx, oy - along * dy);
+                (0.6 - (cx * cx + cy * cy).sqrt() + 0.5).clamp(0.0, 1.0)
+            })
+            .fold(0.0, f32::max);
+        [255, 255, 255, (inside * 255.0).round() as u8]
+    })
+}
+
+/// How many needles the atlas has: about a third of it covered.
+const NEEDLES: usize = 140;
+
+/// The needle card (a leaf, translucency 0.4) seen from `distance`, cut
+/// out at glTF's default cutoff, or whole without `cut`.
+fn needle_scene(distance: f32, cut: bool) -> DrawList {
+    let mut material = Material {
+        translucency: 0.4,
+        base_color: [0.6; 3],
+        roughness: 0.8,
+        ..Material::default()
+    };
+    if cut {
+        material.base_color_texture = Some(needles(0x9eed1e5, NEEDLES));
+        material.alpha_cutoff = 0.5;
+    }
+    dark_scene(
+        vec![card(Vec3::ZERO, [1.0, 1.0], material)],
+        distance,
+        FOV,
+        Vec3::new(0.1, 0.2, 1.0),
+    )
+}
+
+fn needle_coverage(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    anti_aliasing: AntiAliasing,
+    distance: f32,
+) -> f32 {
+    let name = format!("cut-out-needles-{anti_aliasing:?}-{distance}");
+    let cut = brightness(
+        device,
+        queue,
+        anti_aliasing,
+        &needle_scene(distance, true),
+        &name,
+    );
+    let whole = brightness(
+        device,
+        queue,
+        anti_aliasing,
+        &needle_scene(distance, false),
+        &format!("{name}-whole"),
+    );
+    cut / whole.max(1.0)
+}
+
+fn assert_needles_kept(anti_aliasing: AntiAliasing) {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let near = needle_coverage(&device, &queue, anti_aliasing, NEAR);
+    let far = needle_coverage(&device, &queue, anti_aliasing, FAR);
+    eprintln!("{anti_aliasing:?}, needles: near {near:.3}, far {far:.3}");
+    assert!(
+        near > 0.15 && near < 0.65,
+        "the needles cover a share of the card near: {near:.3}"
+    );
+    assert!(
+        (far / near - 1.0).abs() < 0.35,
+        "{anti_aliasing:?}: far off the needles cover {far:.3} of the square, near {near:.3}"
+    );
+}
+
+/// A pine's needles, drawn as a leaf, cover as much of their card far off
+/// as near, with TAA and without it.
+#[test]
+fn a_far_needle_leaf_keeps_its_coverage_under_taa() {
+    assert_needles_kept(AntiAliasing::Taa);
+}
+
+#[test]
+fn a_far_needle_leaf_keeps_its_coverage_without_taa() {
+    assert_needles_kept(AntiAliasing::Fxaa);
 }

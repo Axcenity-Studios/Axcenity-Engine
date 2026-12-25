@@ -125,6 +125,21 @@ impl Blocked {
     }
 }
 
+impl Blocked {
+    /// What the shared shape check (`procedural::road_shape`) found, as
+    /// the card says it.
+    pub fn of_shape(reason: axcenity_procedural::road_shape::ShapeReason) -> Self {
+        use axcenity_procedural::road_shape::ShapeReason;
+        match reason {
+            ShapeReason::Steep { slope, most } => Blocked::Steep { slope, most },
+            ShapeReason::Tight { radius, least } => Blocked::Tight { radius, least },
+            ShapeReason::CrossesItself => Blocked::CrossesItself,
+            ShapeReason::RunsAlong => Blocked::RunsAlong,
+            ShapeReason::SharpMeeting { angle, least } => Blocked::SharpMeeting { angle, least },
+        }
+    }
+}
+
 /// A slope (rise over run) as a whole percent: `8%`.
 fn percent(slope: f32) -> String {
     format!("{:.0}%", slope.abs() * 100.0)
@@ -234,12 +249,7 @@ pub fn shape_blocked(
         .filter(|problem| problem.to > from)
         .find_map(|problem| match problem.reason {
             ShapeReason::Steep { .. } => None,
-            ShapeReason::Tight { radius, least } => Some(Blocked::Tight { radius, least }),
-            ShapeReason::CrossesItself => Some(Blocked::CrossesItself),
-            ShapeReason::RunsAlong => Some(Blocked::RunsAlong),
-            ShapeReason::SharpMeeting { angle, least } => {
-                Some(Blocked::SharpMeeting { angle, least })
-            }
+            reason => Some(Blocked::of_shape(reason)),
         })
 }
 
@@ -457,6 +467,8 @@ impl RoadToolInput {
         // from a digit, so the camera's keys still fly.
         if !self.points.is_empty() && self.mode == DrawMode::Line {
             typed_line::take_typing(ui, &mut self.typed);
+            // Tab from the length on to the angle (shared tool rule 8).
+            typed_line::take_tab(ui, &mut self.typed);
         }
         let mut typed = None;
         let mut finish = false;
@@ -838,6 +850,48 @@ pub fn paint(
     };
     let text = card_text(input, last, hover);
     paint_card(painter, at, text, input.blocked.is_some());
+}
+
+/// A road being reshaped by dragging one of its points (`app/road_reshape.rs`):
+/// its line as it will be built, half its width, where the point is and
+/// why the road can't be built so, if it can't. Drawn as a blue strip, or
+/// red with the reason on a card; let go while red, the point goes back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reshaping {
+    pub line: Vec<Vec3>,
+    pub half: f32,
+    pub point: Vec3,
+    pub blocked: Option<Blocked>,
+}
+
+/// The road being reshaped fits.
+const RESHAPE_FITS: Color32 = Color32::from_rgb(90, 170, 255);
+const RESHAPE_FITS_EDGE: Color32 = Color32::from_rgba_premultiplied(50, 100, 160, 170);
+
+/// Draws `reshaping`: the strip its road will have, and why not.
+pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
+    let red = reshaping.blocked.is_some();
+    let (line_color, edge_color) = if red {
+        (BLOCKED_COLOR, BLOCKED_EDGE)
+    } else {
+        (RESHAPE_FITS, RESHAPE_FITS_EDGE)
+    };
+    for pair in reshaping.line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let along = Vec2::new(b.x - a.x, b.z - a.z).normalize_or_zero();
+        let side = Vec3::new(-along.y, 0.0, along.x) * reshaping.half;
+        for offset in [side, -side] {
+            if let (Some(p), Some(q)) = (screen.point(a + offset), screen.point(b + offset)) {
+                painter.line_segment([p, q], Stroke::new(1.5, edge_color));
+            }
+        }
+        if let (Some(p), Some(q)) = (screen.point(a), screen.point(b)) {
+            painter.line_segment([p, q], Stroke::new(2.0, line_color));
+        }
+    }
+    if let (Some(blocked), Some(at)) = (reshaping.blocked, screen.point(reshaping.point)) {
+        paint_card(painter, at, blocked.text(), true);
+    }
 }
 
 /// A roundabout's ring from its middle out to the mouse: its line and its
