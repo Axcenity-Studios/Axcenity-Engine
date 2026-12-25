@@ -138,6 +138,14 @@ Each editor download bundles the game player for Windows, macOS, and Linux so yo
 
 > Alpha builds are not code-signed. See [docs/project/install.md](docs/project/install.md) for platform-specific installation notes, checksum verification, and updating instructions.
 
+**On a Mac**, install or update from the Terminal so it opens without a warning:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Axcenity-Studios/Axcenity-Engine/main/packaging/macos/install.sh | bash
+```
+
+> **Apple note:** the Mac app isn't signed by Apple, so a `.dmg` from a browser has to be allowed by hand the first time; the command above avoids that. Anyone who publishes their own game for Mac, iPhone or iPad needs their own [Apple Developer](https://developer.apple.com/programs/) membership to sign it.
+
 ## Building from source
 
 You only need to build from source if you want to modify or contribute to the engine itself. Plan for **16 GB RAM** (8 GB works with `cargo build -j 4`) and roughly **30 GB of free disk space** for build artifacts.
