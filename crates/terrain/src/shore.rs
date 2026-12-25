@@ -4,9 +4,12 @@
 //! Each sample gets its ground's height above the surface of the nearest
 //! water (below 0 under it) and how far that water is across the ground.
 //! Water is the terrain's flood (`Water` on, up to `WaterLevel`) and its
-//! painted water, each cell at its own level. A sample is in water when
-//! its ground is under the flood, or when one of the four cells round it
-//! holds painted water; every other sample takes the level of the water
+//! painted water, each cell at its own level, and the WaterVolumes laid
+//! over it (a sea or a lake as a box, [`shore_samples_beside`]). A sample
+//! is in water when its ground is under the flood, when one of the four
+//! cells round it holds painted water, or when its ground is inside a
+//! volume's box under its top (a box's sides standing on dry land wet
+//! nothing); every other sample takes the level of the water
 //! nearest it across the ground, out to `reach` units, found by sweeping
 //! the grid twice (a chamfer distance transform, which carries each
 //! sample's nearest water along with its distance). Samples with no water
@@ -15,7 +18,8 @@
 //! It all comes from the samples, never from the camera or the level of
 //! detail drawn, so a wet band stays where it is however it's seen.
 
-use axcenity_core::TerrainData;
+use axcenity_core::water::StillVolume;
+use axcenity_core::{TerrainData, Vector3};
 
 use crate::Placement;
 
@@ -31,13 +35,56 @@ pub fn shore_samples(
     flood: Option<f32>,
     reach: f32,
 ) -> Option<Vec<[f32; 2]>> {
+    shore_samples_beside(data, placement, flood, &[], reach)
+}
+
+/// [`shore_samples`] with the water of `volumes` too: WaterVolumes over
+/// the terrain, such as a sea laid as one big box against its coast.
+pub fn shore_samples_beside(
+    data: &TerrainData,
+    placement: &Placement,
+    flood: Option<f32>,
+    volumes: &[StillVolume],
+    reach: f32,
+) -> Option<Vec<[f32; 2]>> {
     let (size_x, size_z) = data.size();
-    if size_x == 0 || size_z == 0 || (flood.is_none() && !data.has_water()) {
+    if size_x == 0 || size_z == 0 || (flood.is_none() && !data.has_water() && volumes.is_empty()) {
         return None;
     }
     let bottom = placement.position.y;
     let tall = placement.size.y;
     let ground = |x: usize, z: usize| bottom + data.height(x as isize, z as isize) * tall;
+    let cell = placement.cell_size(data);
+    let corner = placement.position - placement.size / 2.0;
+    let boxes: Vec<(StillVolume, Vector3, Vector3)> = volumes
+        .iter()
+        .map(|volume| {
+            let (min, max) = volume.bounds();
+            (*volume, min, max)
+        })
+        .collect();
+    // The highest volume water over sample (x, z)'s ground, world Y, if
+    // its ground is in a volume's box under its top.
+    let in_volume = |x: usize, z: usize, height: f32| -> Option<f32> {
+        let point = Vector3::new(
+            corner.x + x as f32 * cell.x,
+            height,
+            corner.z + z as f32 * cell.y,
+        );
+        boxes
+            .iter()
+            .filter(|(_, min, max)| {
+                point.x >= min.x
+                    && point.x <= max.x
+                    && point.z >= min.z
+                    && point.z <= max.z
+                    && point.y >= min.y
+                    && point.y <= max.y
+            })
+            .filter_map(|(volume, _, _)| volume.surface_over(point))
+            .filter(|&top| top > height)
+            .reduce(f32::max)
+    };
     // The highest painted water in the cells round sample (x, z), world Y.
     let painted = |x: usize, z: usize| -> Option<f32> {
         let mut level: Option<f32> = None;
@@ -63,10 +110,10 @@ pub fn shore_samples(
             let at = z * size_x + x;
             let height = ground(x, z);
             let flooded = flood.filter(|&flood| height < flood);
-            let found = match (flooded, painted(x, z)) {
-                (Some(a), Some(b)) => Some(a.max(b)),
-                (a, b) => a.or(b),
-            };
+            let found = [flooded, painted(x, z), in_volume(x, z, height)]
+                .into_iter()
+                .flatten()
+                .reduce(f32::max);
             if let Some(found) = found {
                 distance[at] = 0.0;
                 level[at] = found;
@@ -77,7 +124,6 @@ pub fn shore_samples(
     if !any {
         return None;
     }
-    let cell = placement.cell_size(data);
     let diagonal = cell.length();
     // Forward over the neighbours already passed, then back over the rest.
     let forward = [
@@ -200,6 +246,92 @@ mod tests {
         assert!((up[0] - (24.0 / 32.0 * 8.0 - 6.0)).abs() < 1e-4, "{up:?}");
         // Twenty samples off, past the reach.
         assert_eq!(samples[10 * 33][0], DRY);
+    }
+
+    /// A WaterVolume `size` units round `at`, turned `orientation`.
+    fn sea(at: Vec3, size: Vec3, orientation: Vec3) -> StillVolume {
+        use axcenity_core::{ClassName, Value, World};
+        let mut world = World::new();
+        let id = world.create(ClassName::WaterVolume).unwrap();
+        let v = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+        world.set_property(id, "Position", v(at)).unwrap();
+        world.set_property(id, "Size", v(size)).unwrap();
+        world
+            .set_property(id, "Orientation", v(orientation))
+            .unwrap();
+        StillVolume::of(world.get(id).unwrap()).expect("a usable box")
+    }
+
+    #[test]
+    fn a_water_volume_laid_against_the_ground_wets_its_coast() {
+        let (data, placement) = ramp();
+        // A sea as a box from x -20 to 12 with its top at 3. The ramp rises
+        // 0.25 a unit, so its waterline is at x = 12, the box's own side.
+        let water = sea(
+            Vec3::new(-4.0, 0.0, 16.0),
+            Vec3::new(32.0, 6.0, 40.0),
+            Vec3::ZERO,
+        );
+        assert!(shore_samples(&data, &placement, None, 20.0).is_none());
+        let samples =
+            shore_samples_beside(&data, &placement, None, &[water], 20.0).expect("its water");
+        let at = |x: usize| samples[16 * 33 + x];
+        // Ground at x = 4 is 1 high: 2 under the sea's top.
+        assert!((at(4)[0] + 2.0).abs() < 1e-4, "{:?}", at(4));
+        assert_eq!(at(4)[1], 0.0);
+        // Inside the box's footprint but over its top (x = 12 is at its
+        // top, x = 13 above it): the bank, by its height over the sea,
+        // its distance from the last sample under it.
+        assert!((at(16)[0] - 1.0).abs() < 1e-4, "{:?}", at(16));
+        assert!((at(16)[1] - 5.0).abs() < 1e-4, "{:?}", at(16));
+        // The same as a flood to 3 would give.
+        let flooded = shore_samples(&data, &placement, Some(3.0), 20.0).unwrap();
+        assert_eq!(samples, flooded);
+    }
+
+    #[test]
+    fn a_volumes_sides_on_dry_land_and_ground_under_its_floor_wet_nothing() {
+        let (data, placement) = ramp();
+        // Its top at 1.5 (x = 6 on the ramp), but it only reaches x = 2:
+        // the ground beyond is dry however low.
+        let short = sea(
+            Vec3::new(-9.0, 0.0, 16.0),
+            Vec3::new(22.0, 3.0, 40.0),
+            Vec3::ZERO,
+        );
+        let samples = shore_samples_beside(&data, &placement, None, &[short], 30.0).unwrap();
+        assert_eq!(samples[16 * 33][1], 0.0, "x = 0 is in it");
+        assert!(samples[16 * 33 + 4][1] > 0.0, "x = 4 is past its side");
+        // A box floating over the ground, its floor above it: no water
+        // touches the terrain at all.
+        let floating = sea(
+            Vec3::new(16.0, 20.0, 16.0),
+            Vec3::new(40.0, 4.0, 40.0),
+            Vec3::ZERO,
+        );
+        assert!(shore_samples_beside(&data, &placement, None, &[floating], 20.0).is_none());
+    }
+
+    #[test]
+    fn a_turned_volume_wets_only_what_its_turned_footprint_covers() {
+        let (data, placement) = ramp();
+        // Turned 45° about Y: a diamond round (0, 16) reaching 8 * √2 along
+        // X, with its top at 3 over everything.
+        let turned = sea(
+            Vec3::new(0.0, 0.0, 16.0),
+            Vec3::new(16.0, 6.0, 16.0),
+            Vec3::new(0.0, 45.0, 0.0),
+        );
+        let samples = shore_samples_beside(&data, &placement, None, &[turned], 40.0).unwrap();
+        assert_eq!(
+            samples[16 * 33 + 11][1],
+            0.0,
+            "x = 11 at the diamond's middle row is in it"
+        );
+        assert!(
+            samples[(16 + 8) * 33 + 4][1] > 0.0,
+            "z = 24 at x = 4 is past its side"
+        );
     }
 
     #[test]
