@@ -695,7 +695,7 @@ impl super::PlanInput {
 }
 
 /// What a number typed into `field` changes, or nothing if it isn't one.
-fn typed_change(
+pub(super) fn typed_change(
     plan: &Plan,
     layout: &Layout,
     edit: &CornerEdit,

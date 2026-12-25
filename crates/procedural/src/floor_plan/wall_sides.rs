@@ -1,6 +1,7 @@
 //! A wall's two sides, each with its own finish (Paul's "inside and
-//! outside walls"): brick, siding, stone, stucco, shingles, concrete or
-//! metal on the outside; drywall, wallpaper, wainscoting, brick, paneling,
+//! outside walls"): brick, siding, stone, stucco, shingles, concrete,
+//! metal, cut stone, ledgestone, block, painted or limewashed brick or
+//! adobe on the outside; drywall, wallpaper, wainscoting, brick, paneling,
 //! tile or plaster on the inside.
 //!
 //! A finish is set for the whole plan (FloorPlan `OutsideFinish` and
@@ -24,7 +25,9 @@ mod relief;
 pub use relief::Relief;
 pub(in crate::floor_plan) use relief::{face_finish, relief_block, sloped_top};
 
-use super::cladding::{Layer, TOP_LIP, end_cap, open_ends, skin, skin_ends, wall_faces};
+use super::cladding::{
+    Layer, TOP_LIP, end_cap, foot_strip, open_ends, skin, skin_ends, wall_faces,
+};
 use super::finish::{Face, faces};
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
@@ -56,6 +59,19 @@ pub enum Finish {
     WoodShingles,
     Concrete,
     MetalCladding,
+    // More outside finishes (the building gap list, 2026-12-25).
+    Ashlar,
+    Ledgestone,
+    ConcreteBlock,
+    PaintedBrick,
+    LimewashedBrick,
+    Adobe,
+    // The gap list's wooden outside walls.
+    HalfTimber,
+    Shiplap,
+    TongueAndGroove,
+    FishScaleShingles,
+    Logs,
     // Inside finishes (Paul's inside sheet).
     Drywall,
     FloralWallpaper,
@@ -68,7 +84,7 @@ pub enum Finish {
 }
 
 impl Finish {
-    pub const ALL: [Finish; 18] = [
+    pub const ALL: [Finish; 29] = [
         Finish::Default,
         Finish::Plain,
         Finish::Brick,
@@ -79,6 +95,17 @@ impl Finish {
         Finish::WoodShingles,
         Finish::Concrete,
         Finish::MetalCladding,
+        Finish::Ashlar,
+        Finish::Ledgestone,
+        Finish::ConcreteBlock,
+        Finish::PaintedBrick,
+        Finish::LimewashedBrick,
+        Finish::Adobe,
+        Finish::HalfTimber,
+        Finish::Shiplap,
+        Finish::TongueAndGroove,
+        Finish::FishScaleShingles,
+        Finish::Logs,
         Finish::Drywall,
         Finish::FloralWallpaper,
         Finish::GeometricWallpaper,
@@ -107,6 +134,17 @@ impl Finish {
             Finish::WoodShingles => "WoodShingles",
             Finish::Concrete => "Concrete",
             Finish::MetalCladding => "MetalCladding",
+            Finish::Ashlar => "Ashlar",
+            Finish::Ledgestone => "Ledgestone",
+            Finish::ConcreteBlock => "ConcreteBlock",
+            Finish::PaintedBrick => "PaintedBrick",
+            Finish::LimewashedBrick => "LimewashedBrick",
+            Finish::Adobe => "Adobe",
+            Finish::HalfTimber => "HalfTimber",
+            Finish::Shiplap => "Shiplap",
+            Finish::TongueAndGroove => "TongueAndGroove",
+            Finish::FishScaleShingles => "FishScaleShingles",
+            Finish::Logs => "Logs",
             Finish::Drywall => "Drywall",
             Finish::FloralWallpaper => "FloralWallpaper",
             Finish::GeometricWallpaper => "GeometricWallpaper",
@@ -131,6 +169,17 @@ impl Finish {
             Finish::WoodShingles => "Wood shingles",
             Finish::Concrete => "Architectural concrete",
             Finish::MetalCladding => "Ribbed metal",
+            Finish::Ashlar => "Cut stone",
+            Finish::Ledgestone => "Stacked ledgestone",
+            Finish::ConcreteBlock => "Concrete block",
+            Finish::PaintedBrick => "Painted brick",
+            Finish::LimewashedBrick => "Limewashed brick",
+            Finish::Adobe => "Adobe",
+            Finish::HalfTimber => "Half-timber",
+            Finish::Shiplap => "Shiplap",
+            Finish::TongueAndGroove => "Tongue and groove",
+            Finish::FishScaleShingles => "Fish-scale shingles",
+            Finish::Logs => "Log wall",
             Finish::Drywall => "Painted drywall",
             Finish::FloralWallpaper => "Floral wallpaper",
             Finish::GeometricWallpaper => "Geometric wallpaper",
@@ -155,6 +204,21 @@ impl Finish {
             Finish::WoodShingles => "Weathered cedar shingles in staggered courses.",
             Finish::Concrete => "Smooth form panels with tie holes.",
             Finish::MetalCladding => "Dark ribbed metal panels.",
+            Finish::Ashlar => "Squared limestone blocks in level courses.",
+            Finish::Ledgestone => "Thin split stones dry-stacked in rough courses.",
+            Finish::ConcreteBlock => "Gray 16 by 8 inch blocks in running bond.",
+            Finish::PaintedBrick => "Brick painted white: tint it any color.",
+            Finish::LimewashedBrick => "Red brick under a worn chalky limewash.",
+            Finish::Adobe => "Hand-smoothed earth plaster in warm earth orange.",
+            Finish::HalfTimber => "Dark oak posts, rails and braces framing cream lime plaster.",
+            Finish::Shiplap => {
+                "Wide flat boards with a narrow shadow gap, painted white: tint it any color."
+            }
+            Finish::TongueAndGroove => "Upright cedar boards with V-grooves, clear-finished.",
+            Finish::FishScaleShingles => {
+                "Round-butt shingles in staggered courses, painted white: tint it any color."
+            }
+            Finish::Logs => "Round peeled logs of a few thicknesses, tightly joined.",
             Finish::Drywall => "Smooth painted wall, warm white: tint it any color.",
             Finish::FloralWallpaper => "Vintage roses and leaves on cream.",
             Finish::GeometricWallpaper => "Gold octagons on navy.",
@@ -178,6 +242,17 @@ impl Finish {
                 | Finish::WoodShingles
                 | Finish::Concrete
                 | Finish::MetalCladding
+                | Finish::Ashlar
+                | Finish::Ledgestone
+                | Finish::ConcreteBlock
+                | Finish::PaintedBrick
+                | Finish::LimewashedBrick
+                | Finish::Adobe
+                | Finish::HalfTimber
+                | Finish::Shiplap
+                | Finish::TongueAndGroove
+                | Finish::FishScaleShingles
+                | Finish::Logs
         )
     }
 
@@ -193,6 +268,17 @@ impl Finish {
             Finish::WoodShingles => "wood_shingles",
             Finish::Concrete => "concrete",
             Finish::MetalCladding => "metal_cladding",
+            Finish::Ashlar => "ashlar",
+            Finish::Ledgestone => "ledgestone",
+            Finish::ConcreteBlock => "concrete_block",
+            Finish::PaintedBrick => "painted_brick",
+            Finish::LimewashedBrick => "limewashed_brick",
+            Finish::Adobe => "adobe",
+            Finish::HalfTimber => "half_timber",
+            Finish::Shiplap => "shiplap",
+            Finish::TongueAndGroove => "tongue_and_groove",
+            Finish::FishScaleShingles => "fish_scale_shingles",
+            Finish::Logs => "logs",
             Finish::Drywall => "drywall",
             Finish::FloralWallpaper => "floral_wallpaper",
             Finish::GeometricWallpaper => "geometric_wallpaper",
@@ -232,6 +318,15 @@ impl Finish {
             Finish::FloralWallpaper | Finish::GeometricWallpaper => Material::Fabric,
             Finish::Concrete => Material::Concrete,
             Finish::MetalCladding => Material::Metal,
+            Finish::Ashlar => Material::Granite,
+            Finish::Ledgestone => Material::Slate,
+            Finish::ConcreteBlock => Material::Concrete,
+            Finish::PaintedBrick | Finish::LimewashedBrick => Material::Brick,
+            Finish::Adobe => Material::Sand,
+            Finish::HalfTimber | Finish::Logs => Material::Wood,
+            Finish::Shiplap | Finish::TongueAndGroove | Finish::FishScaleShingles => {
+                Material::WoodPlanks
+            }
             Finish::SubwayTile => Material::Marble,
         }
     }
@@ -247,6 +342,12 @@ impl Finish {
             Finish::Wainscoting | Finish::SubwayTile => 0.06,
             Finish::Drywall | Finish::FloralWallpaper | Finish::GeometricWallpaper => 0.04,
             Finish::VenetianPlaster => 0.05,
+            Finish::Ashlar | Finish::PaintedBrick | Finish::LimewashedBrick => 0.3,
+            Finish::Ledgestone | Finish::ConcreteBlock => 0.25,
+            Finish::Adobe => 0.15,
+            Finish::HalfTimber => 0.2,
+            Finish::Shiplap | Finish::TongueAndGroove | Finish::FishScaleShingles => 0.12,
+            Finish::Logs => 0.3,
         }
     }
 
@@ -478,6 +579,20 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                     .and_then(|r| relief_block(r, &caps, &top_look)),
             );
             out.extend(caps);
+            for corner in [face.a, face.b] {
+                out.extend(
+                    foot_strip(
+                        plan,
+                        layout,
+                        index,
+                        corner,
+                        ("Finish", &finish_top),
+                        &top_look,
+                    )
+                    .into_iter()
+                    .map(|(block, along)| lined_up_on_face(block, along)),
+                );
+            }
             for (i, (band, low, high)) in bands.into_iter().enumerate() {
                 let layer = band.layer();
                 let look =
@@ -544,7 +659,7 @@ mod tests {
                 finish
             );
         }
-        assert_eq!(Finish::looks().filter(|f| f.is_outside()).count(), 8);
+        assert_eq!(Finish::looks().filter(|f| f.is_outside()).count(), 19);
         assert_eq!(Finish::looks().filter(|f| !f.is_outside()).count(), 8);
     }
 
