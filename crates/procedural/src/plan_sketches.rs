@@ -175,6 +175,7 @@ impl Follow {
             let orientation = Value::Vector3(orientation_from_rotation(turned));
             let _ = world.set_property(sketch, "Position", position.clone());
             let _ = world.set_property(sketch, "Orientation", orientation.clone());
+            carry_paths(world, sketch, was.frame, frame);
             self.seen.insert(
                 sketch,
                 Seen {
@@ -184,6 +185,44 @@ impl Follow {
                     orientation: Some(orientation),
                 },
             );
+        }
+    }
+}
+
+/// Carries the points of every Spline in `sketch` (a Sweep's path round a
+/// face, Sweep Around) from the frame `from` to `to`, keeping their place
+/// in it.
+fn carry_paths(world: &mut World, sketch: InstanceId, from: (Vec3, Quat), to: (Vec3, Quat)) {
+    let points: Vec<InstanceId> = world
+        .all_below(sketch, |class| class == ClassName::Spline)
+        .into_iter()
+        .flat_map(|spline| world.get(spline).map(|s| s.children().to_vec()))
+        .flatten()
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|p| p.class() == ClassName::SplinePoint)
+        })
+        .collect();
+    let turn = to.1 * from.1.inverse();
+    for point in points {
+        let Some(instance) = world.get(point) else {
+            continue;
+        };
+        let at = instance
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .map(crate::v3);
+        let handles: Vec<(&str, Vec3)> = ["InTangent", "OutTangent"]
+            .into_iter()
+            .filter_map(|name| Some((name, crate::v3(instance.property(name)?.as_vector3()?))))
+            .collect();
+        if let Some(at) = at {
+            let moved = to.0 + turn * (at - from.0);
+            let _ = world.set_property(point, "Position", Value::Vector3(vector3(moved)));
+        }
+        for (name, handle) in handles {
+            let _ = world.set_property(point, name, Value::Vector3(vector3(turn * handle)));
         }
     }
 }
@@ -281,6 +320,12 @@ pub(crate) fn cut(
         let Some((cut, middle, size)) = centred(cut) else {
             continue;
         };
+        // A cut pane of glass stays as see-through as it was.
+        let transparency = match &block.look {
+            Look::Part { transparency, .. } => *transparency,
+            Look::Swept(swept) => swept.transparency,
+            _ => 0.0,
+        };
         let swept = Swept {
             body: cut,
             path: Vec::new(),
@@ -288,7 +333,7 @@ pub(crate) fn cut(
             material,
             color,
             variant: variant.clone(),
-            transparency: 0.0,
+            transparency,
         };
         match crate::swept_model(&swept, true) {
             Ok(model) => {

@@ -134,29 +134,26 @@ const fn preset(
     }
 }
 
+/// A new door's hole, in units (0.35 m): 2.95 wide (1.03 m) hangs a
+/// leaf of about 36 in (0.93 m) between its jambs, which leaves about
+/// 32 in clear when it's open; 6.0 tall (2.1 m) hangs an 80 in (2.03 m)
+/// leaf. US
+/// residential sizes: IRC R318.2 asks one door out of 32 in by 78 in clear
+/// at least, the ADA 32 in by 80 in (`docs/editor/floor-plans.md`).
+const DOOR: (f32, f32, f32) = (2.95, 6.0, 0.0);
+/// A pair of 36 in leaves (72 in), the same height.
+const DOOR_PAIR: (f32, f32, f32) = (5.6, 6.0, 0.0);
+
 /// Every preset, a kind's in the order the editor lists them; the first
-/// of a kind is what its tool makes unless another is picked.
+/// of a kind is what its tool makes unless another is picked. Doors are
+/// real-world sizes (see [`DOOR`]); saved openings keep their own.
 pub const PRESETS: &[Preset] = &[
-    preset(
-        "Panel Door",
-        OpeningKind::Door,
-        (4.0, 7.5, 0.0),
-        1,
-        false,
-        (1, 1),
-    ),
-    preset(
-        "Glazed Door",
-        OpeningKind::Door,
-        (4.0, 7.5, 0.0),
-        1,
-        true,
-        (1, 3),
-    ),
+    preset("Panel Door", OpeningKind::Door, DOOR, 1, false, (1, 1)),
+    preset("Glazed Door", OpeningKind::Door, DOOR, 1, true, (1, 3)),
     preset(
         "Double Doors",
         OpeningKind::Door,
-        (6.0, 7.5, 0.0),
+        DOOR_PAIR,
         2,
         false,
         (1, 1),
@@ -164,7 +161,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "French Doors",
         OpeningKind::Door,
-        (6.0, 7.5, 0.0),
+        DOOR_PAIR,
         2,
         true,
         (1, 4),
@@ -174,7 +171,8 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Sliding Patio Door",
             OpeningKind::Door,
-            (8.0, 7.5, 0.0),
+            // An 8 ft (96 in) slider, 80 in tall.
+            (6.9, 6.0, 0.0),
             2,
             true,
             (1, 1),
@@ -185,20 +183,14 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Garage Door",
             OpeningKind::Door,
-            (9.0, 7.5, 0.0),
+            // A single 9 ft by 7 ft garage door.
+            (7.8, 6.1, 0.0),
             1,
             false,
             (1, 1),
         )
     },
-    preset(
-        "Doorway",
-        OpeningKind::Door,
-        (4.0, 7.5, 0.0),
-        0,
-        false,
-        (1, 1),
-    ),
+    preset("Doorway", OpeningKind::Door, DOOR, 0, false, (1, 1)),
     preset(
         "Single",
         OpeningKind::Window,
@@ -303,9 +295,10 @@ impl Preset {
             .filter(move |(_, preset)| preset.kind == kind)
     }
 
-    /// The PlanOpening properties it sets.
+    /// The PlanOpening properties it sets (sizes to a thousandth, so 2.95
+    /// is saved as 2.95, not as its nearest `f32`).
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
-        let number = |n: f32| Value::Number(f64::from(n));
+        let number = |n: f32| Value::Number((f64::from(n) * 1000.0).round() / 1000.0);
         vec![
             (
                 "Kind",
@@ -486,7 +479,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         x: d,
         z: n,
     };
-    let trim = part(Material::Wood, plan.settings.trim_color, 0.0);
+    let trim = super::trim_look(&plan.settings, Material::Wood);
     let (glass_material, tint, see_through) = opening.glass.look();
     let glass = part(glass_material, tint, see_through);
     let door = opening.kind == OpeningKind::Door;
@@ -640,7 +633,12 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             shutters::shutter_blocks(&mut out, opening, &hole, wall, side);
         }
         OpeningKind::Door => {
-            let look = part(Material::Wood, opening.leaf_color, 0.0);
+            let look = match &opening.leaf_variant {
+                Some(path) => {
+                    part(Material::Wood, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path))
+                }
+                None => part(Material::Wood, opening.leaf_color, 0.0),
+            };
             let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
             let leaves = opening.leaves.min(2);
             if leaves > 0 || opening.operation == DoorOperation::RollUp {
@@ -1307,7 +1305,7 @@ fn boxed_casing(
 
 /// `look` with its texture turned a quarter, so wood's grain runs along a
 /// piece lying across (a rail, a head, a sill) instead of up.
-fn across_grain(look: &Look) -> Look {
+pub(super) fn across_grain(look: &Look) -> Look {
     let mut look = look.clone();
     if let Look::Part { place, .. } = &mut look {
         *place = Some(crate::building::TexturePlace {

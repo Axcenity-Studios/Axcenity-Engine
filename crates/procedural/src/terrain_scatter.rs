@@ -18,8 +18,8 @@
 //! again when a strip that reaches it moves.
 //!
 //! To answer that near a chunk's edge, the earlier rules are worked out a
-//! little past it: rule *k* over the chunk grown by the `AvoidRadius` of
-//! every rule after it ([`margin`]).
+//! little past it: rule *k* over the chunk grown by how far the rules after
+//! it that look at it (`AvoidRule`, `GatherRule`) reach ([`margin`]).
 
 use std::collections::HashMap;
 
@@ -60,6 +60,8 @@ pub const JITTER: f32 = 0.8;
 /// One ScatterRule's settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
+    /// Its name, which a later rule's `AvoidRule` or `GatherRule` names.
+    pub name: String,
     pub sources: Vec<FoliageSource>,
     pub seed: u64,
     pub spacing: f32,
@@ -80,6 +82,13 @@ pub struct Rule {
     /// Units round what the rules before it placed that it keeps within
     /// (`GatherRadius`): pebbles at the foot of a tuft. 0 for anywhere.
     pub gather_radius: f32,
+    /// The earlier rule (by name) `avoid_radius` keeps clear of
+    /// (`AvoidRule`), or `None` for every rule before it.
+    pub avoid_rule: Option<String>,
+    /// The earlier rule (by name) `gather_radius` keeps round
+    /// (`GatherRule`), or `None` for every rule before it: moss and
+    /// needles round the trunks of one rule's trees, not round the cones.
+    pub gather_rule: Option<String>,
     pub underwater: bool,
     /// Whether it floats (`Floats`): it places only on water, the
     /// terrain's or painted, lying on the surface (duckweed, lily pads).
@@ -150,7 +159,9 @@ impl Rule {
             Some(layers.iter().position(|name| *name == layer_name)?)
         };
         let seed = number("Seed", 1.0) as i64 as u64;
+        let named = |name| Some(text(name)).filter(|rule: &String| !rule.is_empty());
         Some(Rule {
+            name: instance.name().to_owned(),
             // Two rules with the same seed but different models don't
             // share their spots.
             seed: seed ^ fnv(models.as_bytes()),
@@ -175,6 +186,8 @@ impl Rule {
             jitter: number("Randomness", JITTER).clamp(0.0, 1.0),
             avoid_radius: number("AvoidRadius", 0.0).clamp(0.0, MAX_AVOID_RADIUS),
             gather_radius: number("GatherRadius", 0.0).clamp(0.0, MAX_AVOID_RADIUS),
+            avoid_rule: named("AvoidRule"),
+            gather_rule: named("GatherRule"),
             underwater: instance.property("Underwater") == Some(&Value::Bool(true)),
             floats: instance.property("Floats") == Some(&Value::Bool(true)),
             shore: number("ShoreWidth", 0.0).clamp(0.0, MAX_SHORE_WIDTH),
@@ -297,16 +310,39 @@ fn part_reach(rules: &[Rule]) -> Option<f32> {
         .reduce(f32::max)
 }
 
+/// Units past a chunk's edge each of `rules` has to be worked out to, so
+/// the rules after it that keep clear of it (or gather round it) can tell
+/// near the edge: the most, over the later rules that look at it (every
+/// later rule with no `AvoidRule` or `GatherRule`, or the ones naming
+/// it), of how far that rule looks plus how far that rule itself is
+/// worked out. The last rule's is 0.
+fn grows(rules: &[Rule]) -> Vec<f32> {
+    let mut grows = vec![0.0f32; rules.len()];
+    for k in (0..rules.len()).rev() {
+        for j in k + 1..rules.len() {
+            let later = &rules[j];
+            let looks =
+                |only: &Option<String>| only.as_ref().is_none_or(|name| *name == rules[k].name);
+            let mut radius = 0.0f32;
+            if looks(&later.avoid_rule) {
+                radius = radius.max(later.avoid_radius);
+            }
+            if looks(&later.gather_rule) {
+                radius = radius.max(later.gather_radius);
+            }
+            if radius > 0.0 {
+                grows[k] = grows[k].max(radius + grows[j]);
+            }
+        }
+    }
+    grows
+}
+
 /// Units past a chunk's edge that rules have to be worked out to, so the
 /// rules after them can keep clear (or gather round them) near the edge:
-/// every rule's `AvoidRadius` or `GatherRadius`, the larger, but the
-/// first's added up.
+/// the most any of them needs ([`grows`]).
 pub fn margin(rules: &[Rule]) -> f32 {
-    rules
-        .iter()
-        .skip(1)
-        .map(|rule| rule.avoid_radius.max(rule.gather_radius))
-        .sum()
+    grows(rules).into_iter().fold(0.0, f32::max)
 }
 
 /// Units past a chunk's edge whose ground and water its rules read: the
@@ -344,13 +380,25 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
     let parts = part_reach(rules).map_or_else(Vec::new, |reach| {
         ground.parts_in(own_min - all, own_max + all, reach)
     });
+    let grows = grows(rules);
     for (index, rule) in rules.iter().enumerate() {
-        let grow = Vec2::splat(margin(&rules[index..]));
+        let grow = Vec2::splat(grows[index]);
+        // The earlier rules it keeps clear of and gathers round: all of
+        // them, or the ones of the name it gives (none if no earlier rule
+        // has it, so it gathers round nothing).
+        let of = |only: &Option<String>| -> Vec<&Spots> {
+            placed
+                .iter()
+                .zip(rules)
+                .filter(|(_, earlier)| only.as_ref().is_none_or(|name| *name == earlier.name))
+                .map(|(spots, _)| spots)
+                .collect()
+        };
         let spots = Spots::of(
             rule,
             ground,
             (own_min - grow, own_max + grow),
-            &placed,
+            (&of(&rule.avoid_rule), &of(&rule.gather_rule)),
             (&strips, &parts),
         );
         for spot in &spots.spots {
@@ -408,13 +456,13 @@ struct Spots {
 impl Spots {
     /// The spots `rule` uses with candidates between `min` and `max`
     /// (units from the terrain's corner), keeping `AvoidRadius` from the
-    /// spots in `earlier`, out of `strips` and, with `AvoidParts`, away
-    /// from `parts`.
+    /// spots in `avoid` and within `GatherRadius` of those in `gather`,
+    /// out of `strips` and, with `AvoidParts`, away from `parts`.
     fn of(
         rule: &Rule,
         ground: &Ground,
         (min, max): (Vec2, Vec2),
-        earlier: &[Spots],
+        (avoid, gather): (&[&Spots], &[&Spots]),
         (strips, parts): (&[&KeepOff], &[&Obstacle]),
     ) -> Spots {
         let corner = ground.corner();
@@ -464,14 +512,14 @@ impl Spots {
                     continue;
                 }
                 if rule.avoid_radius > 0.0
-                    && earlier
+                    && avoid
                         .iter()
                         .any(|other| other.any_within(at, rule.avoid_radius))
                 {
                     continue;
                 }
                 if rule.gather_radius > 0.0
-                    && !earlier
+                    && !gather
                         .iter()
                         .any(|other| other.any_within(at, rule.gather_radius))
                 {

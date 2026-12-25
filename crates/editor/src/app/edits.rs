@@ -652,13 +652,6 @@ impl EditorApp {
         let parts = self.tool_parts();
         match action {
             ToolAction::Set { property, value } => self.set_on_parts(&parts, property, value),
-            ToolAction::UseBuiltIn(material) => self.use_built_in_material(&parts, material),
-            ToolAction::UsePrototype { palette, number } => {
-                self.use_prototype(parts, palette, number);
-            }
-            ToolAction::UseMaterial { path, name } => self.use_material(&path, &name, parts),
-            ToolAction::NewCustomMaterial => self.custom_material = Some(Default::default()),
-            ToolAction::LoadMaterial => self.load_material_dialog(parts),
             ToolAction::AddLight(class) => self.add_lights(&parts, class),
             ToolAction::RemoveLights(class) => {
                 let lights = build_tools::lights_in(&self.world, &parts, class);
@@ -993,28 +986,46 @@ impl EditorApp {
         if (self.tool == Tool::Select && !self.edit_pivot) || self.playing() {
             return;
         }
+        let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
+        if self.tool == Tool::Material && !self.edit_pivot {
+            // The dropper's panel draws the app's picker (`material_dropper.rs`).
+            let actions = egui::Area::new(egui::Id::new(super::material_dropper::TOOL_PANEL))
+                .fixed_pos(below_bar.min + egui::vec2(10.0, 10.0))
+                .constrain_to(below_bar)
+                .order(egui::Order::Background)
+                .show(ctx, |ui| {
+                    egui::Frame::popup(ui.style())
+                        .corner_radius(0)
+                        .inner_margin(egui::Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_max_width(260.0);
+                            // In a short Scene View the whole panel scrolls,
+                            // so nothing at its bottom is cut off.
+                            egui::ScrollArea::vertical()
+                                .id_salt("material tool panel")
+                                .max_height((below_bar.height() - 40.0).max(120.0))
+                                .show(ui, |ui| self.material_tool_panel(ui))
+                                .inner
+                        })
+                        .inner
+                })
+                .inner;
+            for action in actions {
+                self.apply_tool_action(action);
+                ctx.request_repaint();
+            }
+            return;
+        }
         let parts = self.tool_parts();
         let pivot_target =
             crate::viewport::pivot_target(&self.world, &self.selection, self.selected)
                 .map(|(id, _, _, _)| id);
-        let materials: Vec<String> = if self.tool == Tool::Material && !self.edit_pivot {
-            self.asset_browser
-                .entries()
-                .into_iter()
-                .filter(|entry| entry.kind == crate::asset_browser::AssetKind::Material)
-                .map(|entry| entry.path)
-                .collect()
-        } else {
-            Vec::new()
-        };
         let scene = PanelScene {
             world: &self.world,
             parts: &parts,
-            materials: &materials,
             pivot_target,
             edit_pivot: self.edit_pivot,
         };
-        let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
         let (tool, settings, modes, snap) =
             (self.tool, &mut self.build, &mut self.modes, &mut self.snap);
         let actions = egui::Area::new(egui::Id::new("building tool panel"))

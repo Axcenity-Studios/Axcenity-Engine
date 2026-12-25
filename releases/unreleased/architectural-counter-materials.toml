@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Five counter and wet area materials"
+details = "The material picker has a Counters & wet areas group: honed quartz, soapstone, terrazzo, butcher block and glossy white subway tile, each at its real size."
+features = ["editor.building-tools"]
+prs = []

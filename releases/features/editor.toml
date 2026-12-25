@@ -215,3 +215,15 @@ docs = "docs/editor/physics-drop.md"
 version = "unreleased"
 evidence = "verified"
 source = "PR #997"
+
+[[feature]]
+id = "editor.voices"
+name = "Voices (optional add-on)"
+subsystem = "editor"
+description = "Install Qwen3 or ZONOS3 voices from Hugging Face in Settings ▸ Voices, give a character a voice in Character Studio, hear its lines in the mood of its expression and save them as a sound with its lip sync."
+status = "experimental"
+docs = "docs/editor/voices.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "Settings ▸ Voices and Character Studio's Speak a line (crates/voice, crates/editor/src/app/voice_settings.rs)"
