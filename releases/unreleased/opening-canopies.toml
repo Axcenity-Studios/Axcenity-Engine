@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Awnings and canopies over doors and windows"
+details = "A floor plan's doors and windows can now have an awning or canopy outside: a fabric awning, plain or striped, with open or closed sides; a standing-seam metal canopy on tie rods; a painted wooden door hood on two curved brackets; or a flat canopy hung on chains. Pick one under Awning or canopy in the opening's properties, with its depth, colour and stripe colour. It sits just over the frame or casing and stands off the wall over any cladding."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

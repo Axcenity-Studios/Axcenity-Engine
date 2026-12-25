@@ -4384,6 +4384,20 @@ impl ClassName {
                 // are drawn with, as pictured, its grain up the leaf. ""
                 // for LeafColor's paint.
                 ("LeafMaterialVariant", Value::String(String::new())),
+                // What hangs over it outside: None, a Fabric or Striped
+                // awning, a Metal canopy on tie rods, a bracketed door Hood
+                // or a flat canopy on Chains. CanopyDepth is how far it
+                // reaches out (0 for the style's own), CanopySides closes
+                // an awning's ends, CanopyColor colours its cloth or metal
+                // and CanopyStripeColor a striped awning's other stripes.
+                ("Canopy", enum_item("PlanCanopy", "None")),
+                ("CanopyDepth", Value::Number(0.0)),
+                ("CanopySides", Value::Bool(false)),
+                ("CanopyColor", Value::Color3(Color3::new(0.12, 0.3, 0.22))),
+                (
+                    "CanopyStripeColor",
+                    Value::Color3(Color3::new(0.93, 0.9, 0.82)),
+                ),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space

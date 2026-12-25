@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Awning or canopy": "Markise oder Vordach",
+    "Closed sides": "Geschlossene Seiten",
+    "Stripe color": "Streifenfarbe"
+  },
+  "es": {
+    "Awning or canopy": "Toldo o marquesina",
+    "Closed sides": "Laterales cerrados",
+    "Stripe color": "Color de las rayas"
+  },
+  "fr": {
+    "Awning or canopy": "Store ou auvent",
+    "Closed sides": "Côtés fermés",
+    "Stripe color": "Couleur des rayures"
+  },
+  "it": {
+    "Awning or canopy": "Tenda o pensilina",
+    "Closed sides": "Lati chiusi",
+    "Stripe color": "Colore delle strisce"
+  },
+  "ja": {
+    "Awning or canopy": "オーニング・庇",
+    "Closed sides": "側面を閉じる",
+    "Stripe color": "ストライプの色"
+  },
+  "ko": {
+    "Awning or canopy": "차양 또는 캐노피",
+    "Closed sides": "옆면 닫기",
+    "Stripe color": "줄무늬 색"
+  },
+  "pl": {
+    "Awning or canopy": "Markiza lub daszek",
+    "Closed sides": "Zamknięte boki",
+    "Stripe color": "Kolor pasów"
+  },
+  "pt-BR": {
+    "Awning or canopy": "Toldo ou marquise",
+    "Closed sides": "Laterais fechadas",
+    "Stripe color": "Cor das listras"
+  },
+  "ru": {
+    "Awning or canopy": "Маркиза или козырёк",
+    "Closed sides": "Закрытые бока",
+    "Stripe color": "Цвет полос"
+  },
+  "tr": {
+    "Awning or canopy": "Tente veya saçak",
+    "Closed sides": "Kapalı yanlar",
+    "Stripe color": "Şerit rengi"
+  },
+  "zh-Hans": {
+    "Awning or canopy": "遮阳篷或雨棚",
+    "Closed sides": "封闭侧面",
+    "Stripe color": "条纹颜色"
+  }
+}

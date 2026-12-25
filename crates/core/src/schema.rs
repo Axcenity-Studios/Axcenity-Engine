@@ -299,6 +299,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
     },
+    // What hangs over a PlanOpening outside (world building).
+    PropertyEnum {
+        name: "PlanCanopy",
+        items: &["None", "Fabric", "Striped", "Metal", "Hood", "Chains"],
+    },
     // The shape of a PlanOpening's top (world building).
     PropertyEnum {
         name: "PlanOpeningTop",

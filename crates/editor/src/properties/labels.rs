@@ -316,6 +316,16 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (
+                tr_key("Awning or canopy"),
+                &[
+                    ("Canopy", tr_key("Style")),
+                    ("CanopyDepth", tr_key("Depth")),
+                    ("CanopySides", tr_key("Closed sides")),
+                    ("CanopyColor", tr_key("Color")),
+                    ("CanopyStripeColor", tr_key("Stripe color")),
+                ],
+            ),
+            (
                 tr_key("Play"),
                 &[
                     // Doors and windows that open both swing by these.

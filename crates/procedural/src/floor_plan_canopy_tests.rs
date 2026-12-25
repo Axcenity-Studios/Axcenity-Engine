@@ -1,0 +1,240 @@
+//! Awnings and canopies over openings (`Canopy`, `CanopyDepth`,
+//! `CanopySides`, `CanopyColor`, `CanopyStripeColor`;
+//! `floor_plan/canopies.rs`).
+
+use axcenity_core::{Color3, EnumItem, Value};
+use glam::Vec3;
+
+use crate::building::{Block, Look};
+use crate::floor_plan::opening_blocks;
+use crate::floor_plan_shaped_tests::{house, read};
+
+fn style(name: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "PlanCanopy".to_owned(),
+        item: name.to_owned(),
+    })
+}
+
+/// The canopy blocks over an opening of `kind` in the test house's first
+/// wall (z 0, 1 thick, 10 tall, the opening's middle 10 along; outside
+/// is towards -Z), set as
+/// `properties` say.
+fn canopy(kind: &str, properties: &[(&str, Value)]) -> Vec<Block> {
+    canopy_under(kind, 10.0, properties)
+}
+
+/// The same with the plan's walls `height` tall.
+fn canopy_under(kind: &str, height: f64, properties: &[(&str, Value)]) -> Vec<Block> {
+    // A window 4 by 4 from 3 up (the defaults); a door 2.95 by 6.
+    let mut all = Vec::new();
+    if kind == "Door" {
+        all.extend([
+            ("Width", Value::Number(2.95)),
+            ("Height", Value::Number(6.0)),
+            ("Sill", Value::Number(0.0)),
+        ]);
+    }
+    all.extend(properties.iter().cloned());
+    let (mut world, plan, id) = house(kind, &all);
+    world
+        .set_property(plan, "WallHeight", Value::Number(height))
+        .unwrap();
+    let (p, layout) = read(&world, plan);
+    let opening = p.openings.iter().find(|o| o.id == id).unwrap();
+    opening_blocks(&p, &layout, opening)
+        .into_iter()
+        .filter(|block| block.name.starts_with("Canopy"))
+        .collect()
+}
+
+/// Every corner of a swept block, where it is.
+fn points(block: &Block) -> Vec<Vec3> {
+    let Look::Swept(swept) = &block.look else {
+        panic!("{} isn't swept", block.name);
+    };
+    swept
+        .body
+        .positions
+        .iter()
+        .map(|&p| block.center + block.rotation * Vec3::from(p))
+        .collect()
+}
+
+fn named<'a>(blocks: &'a [Block], name: &str) -> Vec<&'a Block> {
+    blocks.iter().filter(|block| block.name == name).collect()
+}
+
+fn color_of(block: &Block) -> Color3 {
+    match &block.look {
+        Look::Swept(swept) => swept.color,
+        Look::Part { color, .. } => *color,
+        Look::Model(_) => panic!("a model"),
+    }
+}
+
+#[test]
+fn every_style_hangs_outside_over_the_opening_and_under_the_walls_top() {
+    assert!(canopy("Window", &[]).is_empty(), "none by default");
+    // Walls 8 tall leave a window's rods and chains under 1 of room.
+    for (kind, height) in [("Window", 10.0), ("Door", 10.0), ("Window", 8.0)] {
+        for name in ["Fabric", "Striped", "Metal", "Hood", "Chains"] {
+            let blocks = canopy_under(kind, height, &[("Canopy", style(name))]);
+            assert!(!blocks.is_empty(), "{name} over a {kind}");
+            let all: Vec<Vec3> = blocks.iter().flat_map(points).collect();
+            // Its back is against the wall's outside face, never in it.
+            let back = all.iter().map(|p| p.z).fold(f32::MIN, f32::max);
+            assert!(
+                back <= -0.5 + 1e-3,
+                "{name} over a {kind} reaches into the wall: {back}"
+            );
+            assert!(
+                back >= -0.6,
+                "{name} over a {kind} stands off the wall: {back}"
+            );
+            let top = all.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+            assert!(
+                top <= height as f32,
+                "{name} over a {kind} runs over the wall's top: {top}"
+            );
+            // Over the opening's top (a window from 3 to 7, a door to 6).
+            let lowest_top = if kind == "Door" { 6.0 } else { 7.0 };
+            let sheet = blocks
+                .iter()
+                .filter(|b| {
+                    matches!(
+                        b.name,
+                        "CanopyCloth" | "CanopySheet" | "CanopyHood" | "CanopySlab"
+                    )
+                })
+                .flat_map(points)
+                .map(|p| p.y)
+                .fold(f32::MIN, f32::max);
+            assert!(sheet > lowest_top, "{name} over a {kind}: its top {sheet}");
+            // As wide as the opening and a little more each side.
+            let (from, to) = if kind == "Door" {
+                (8.525, 11.475)
+            } else {
+                (8.0, 12.0)
+            };
+            let (left, right) = all
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(l, r), p| (l.min(p.x), r.max(p.x)));
+            assert!(
+                left < from - 0.3 && left > from - 0.8,
+                "{name} over a {kind}: from {left}"
+            );
+            assert!(
+                right > to + 0.3 && right < to + 0.8,
+                "{name} over a {kind}: to {right}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_awning_reaches_its_depth_and_its_ends_are_open_or_closed() {
+    let open = canopy("Window", &[("Canopy", style("Fabric"))]);
+    // Its own depth over a window: the valance's front 2.2 out.
+    let front = open
+        .iter()
+        .flat_map(points)
+        .map(|p| p.z)
+        .fold(f32::MAX, f32::min);
+    assert!((front - (-0.505 - 2.2 - 0.025)).abs() < 0.01, "{front}");
+    assert_eq!(
+        named(&open, "CanopyArm").len(),
+        2,
+        "open ends show the arms"
+    );
+    assert!(named(&open, "CanopySide").is_empty());
+    let closed = canopy(
+        "Window",
+        &[
+            ("Canopy", style("Fabric")),
+            ("CanopySides", Value::Bool(true)),
+            ("CanopyDepth", Value::Number(3.0)),
+        ],
+    );
+    assert_eq!(named(&closed, "CanopySide").len(), 2);
+    assert!(named(&closed, "CanopyArm").is_empty());
+    let front = closed
+        .iter()
+        .flat_map(points)
+        .map(|p| p.z)
+        .fold(f32::MAX, f32::min);
+    assert!((front - (-0.505 - 3.0 - 0.025)).abs() < 0.01, "{front}");
+}
+
+#[test]
+fn a_striped_awning_alternates_its_two_colors() {
+    let red = Color3::new(0.6, 0.1, 0.1);
+    let cream = Color3::new(0.95, 0.92, 0.85);
+    let blocks = canopy(
+        "Door",
+        &[
+            ("Canopy", style("Striped")),
+            ("CanopyColor", Value::Color3(red)),
+            ("CanopyStripeColor", Value::Color3(cream)),
+        ],
+    );
+    let cloth = named(&blocks, "CanopyCloth");
+    // A door 2.95 wide and 0.35 each side: about 0.6 a stripe.
+    assert!(cloth.len() >= 5, "{}", cloth.len());
+    let mut sorted = cloth.clone();
+    sorted.sort_by(|a, b| a.center.x.total_cmp(&b.center.x));
+    for pair in sorted.windows(2) {
+        assert_ne!(color_of(pair[0]), color_of(pair[1]), "neighbours differ");
+    }
+    assert!(sorted.iter().all(|b| [red, cream].contains(&color_of(b))));
+}
+
+#[test]
+fn a_metal_canopy_has_standing_seams_and_rods_and_a_flat_one_hangs_on_chains() {
+    let metal = canopy("Door", &[("Canopy", style("Metal"))]);
+    assert!(named(&metal, "CanopySeam").len() >= 2);
+    let rods = named(&metal, "CanopyRod");
+    assert_eq!(rods.len(), 2);
+    assert_eq!(named(&metal, "CanopyPlate").len(), 2);
+    // Each rod runs from high on the wall down to the front.
+    for rod in rods {
+        let pts = points(rod);
+        let high = pts.iter().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+        let far = pts.iter().min_by(|a, b| a.z.total_cmp(&b.z)).unwrap();
+        assert!(high.z > -0.7 && far.z < -2.5, "{high} {far}");
+    }
+    let chains = canopy("Door", &[("Canopy", style("Chains"))]);
+    assert_eq!(named(&chains, "CanopySlab").len(), 1);
+    let links = named(&chains, "CanopyChain");
+    assert!(links.len() >= 20, "{} links", links.len());
+    // The links run from the plates down to near the slab's front.
+    let ends: Vec<Vec3> = links.iter().flat_map(|l| points(l)).collect();
+    let lowest = ends.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    let furthest = ends.iter().map(|p| p.z).fold(f32::MAX, f32::min);
+    assert!(lowest < 6.6 + 0.1, "{lowest}");
+    assert!(furthest < -3.0, "{furthest}");
+}
+
+#[test]
+fn a_door_hood_stands_on_two_brackets_in_the_trim() {
+    let blocks = canopy("Door", &[("Canopy", style("Hood"))]);
+    let brackets = named(&blocks, "CanopyBracket");
+    assert_eq!(brackets.len(), 2);
+    assert_eq!(named(&blocks, "CanopyHood").len(), 1);
+    assert_eq!(named(&blocks, "CanopyCap").len(), 1);
+    // Each bracket's top is under the hood's soffit, its foot down the
+    // wall beside the door (6 tall), clear of its casing.
+    for bracket in brackets {
+        let pts = points(bracket);
+        let low = pts.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        assert!(low > 3.0 && low < 6.0, "{low}");
+        let (left, right) = pts
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(l, r), p| (l.min(p.x), r.max(p.x)));
+        // The door is from 8.525 to 11.475, its casing 0.26 past that.
+        assert!(
+            right < 8.525 - 0.26 || left > 11.475 + 0.26,
+            "{left} to {right}"
+        );
+    }
+}

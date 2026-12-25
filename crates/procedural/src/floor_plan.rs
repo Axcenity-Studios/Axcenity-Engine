@@ -31,6 +31,7 @@ use crate::rotation_from_orientation;
 use crate::v3;
 
 mod brackets;
+mod canopies;
 mod cladding;
 mod drawn_roofs;
 mod fences;
@@ -64,6 +65,7 @@ mod trims;
 mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
+pub use canopies::{Canopy, CanopyStyle};
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
@@ -423,6 +425,8 @@ pub struct Opening {
     pub top_rise: f32,
     /// A free shape's points (`ShapePoints`), as written.
     pub shape_points: String,
+    /// What hangs over it outside: an awning or a canopy (`Canopy`).
+    pub canopy: Canopy,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -729,6 +733,7 @@ impl Plan {
                         Some(Value::String(text)) => text.clone(),
                         _ => String::new(),
                     },
+                    canopy: Canopy::of(item),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,

@@ -9236,6 +9236,16 @@ declare extern type PlanOpening extends Instance with
 	ShapePoints: string
 	--- A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
 	LeafMaterialVariant: string
+	--- What hangs over it outside (`PlanCanopy`): None (the default), Fabric (sloping cloth on a pipe frame with a valance along its front), Striped (the same in stripes of CanopyColor and CanopyStripeColor), Metal (a standing-seam sheet held up by two tie rods from the wall), Hood (a painted wooden door hood on two curved brackets, its metal cap in CanopyColor) or Chains (a flat metal canopy hung from the wall on two chains). It is as wide as the opening with a little more each side, its top just over the frame or casing (under the wall's top), its back against the wall's outside face over any cladding.
+	Canopy: any
+	--- How far its Canopy reaches out from the wall, in units. 0 (the default) takes the style's own: a fabric awning 2.2 over a window and 2.8 over a door, Metal 2.6, Hood 2.0, Chains 3.0.
+	CanopyDepth: number
+	--- If true, a Fabric or Striped awning's ends are closed with cloth down to its valance's foot; false (the default) leaves them open, showing the frame's arms.
+	CanopySides: boolean
+	--- The Canopy's cloth, sheet or slab colour (a hood's metal cap).
+	CanopyColor: Color
+	--- A Striped awning's other stripes.
+	CanopyStripeColor: Color
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
 	Opened: Signal
 	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
