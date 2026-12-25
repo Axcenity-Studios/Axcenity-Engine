@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "player"
+title = "iOS games start and run properly on a real iPhone"
+details = "Tried on an iPhone 15 Pro Max (iOS 26.6) and the iOS 27 Simulator. Apps use UIKit's scene life cycle, which the iOS 27 SDK requires, so they no longer stop at launch. The picture fills the screen at the right size instead of zoomed in, game screens with DeviceSafeInsets (the game menu among them) keep clear of the Dynamic Island, and a game comes back from the background at full speed. The Simulator's GPU can't draw the engine's scenes."
+features = ["player.ios"]
+fixes = []
+introduces_issues = []
+prs = [1599]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
