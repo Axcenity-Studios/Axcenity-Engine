@@ -1,0 +1,8 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Reflectors and weathering on bike lane separators"
+details = "Bike lane separators read better at a distance and at night. Flex posts have reflective bands that shine back at headlights and a domed cap, armadillos have large yellow reflective inserts on both sloped ends, and curb blocks have a yellow reflector on the end that traffic reaches first, a wider bevel, and precast concrete with road grime along the foot."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
