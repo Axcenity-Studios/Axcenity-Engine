@@ -29,8 +29,9 @@ const SEATED: f32 = 90.0 * MM;
 const CHAMFER: f32 = 25.0 * MM;
 /// The form liner's ribs: apart, wide at the panel and at their face,
 /// proud of the panel, and how far in from its ends (clear of the posts'
-/// flanges). They run the panel's height, stopping square where its
-/// joint's chamfer starts, as a form liner's flutes are cut off.
+/// flanges). They run the panel's height, their ends sloped at 45° down
+/// into its joints, so a joint stays one chamfered line (square ends cast
+/// a notch of shadow each into it).
 const RIB_PITCH: f32 = 305.0 * MM;
 const RIB_BASE: f32 = 130.0 * MM;
 const RIB_FACE: f32 = 70.0 * MM;
@@ -249,12 +250,12 @@ fn panel(long: f32, tall: f32, thick: f32, chamfer: f32, shift: f32) -> Body {
 
 /// The form liner's ribs on a panel's face at `z = side * face` (`side`
 /// 1 or -1), `long` along X round 0 and `tall` up from 0: each a
-/// tapering bar up the face, cut off square at the joints' chamfers.
+/// tapering bar up the face, its ends sloped into the joints.
 /// Five faces a rib (its back is on the panel), ten triangles.
 fn ribs(body: &mut Body, long: f32, tall: f32, face: f32, side: f32, shift: f32) {
     let room = long - 2.0 * RIB_END - RIB_BASE;
-    let (low, high) = (CHAMFER, tall - CHAMFER);
-    if room < 0.0 || high - low < 0.05 {
+    let (low, high) = (0.0, tall);
+    if room < 0.0 || high - low < 2.0 * RIB_DEEP + 0.05 {
         return;
     }
     let count = (room / RIB_PITCH).floor() as usize + 1;
@@ -269,7 +270,7 @@ fn ribs(body: &mut Body, long: f32, tall: f32, face: f32, side: f32, shift: f32)
         let z0 = face * side;
         let z1 = (face + RIB_DEEP) * side;
         // At the panel: the rib's foot; at its face: inset by the taper
-        // across, its ends square.
+        // across and by its depth at each end (the 45° slopes).
         let foot = [
             Vec3::new(x - b, low, z0),
             Vec3::new(x + b, low, z0),
@@ -277,10 +278,10 @@ fn ribs(body: &mut Body, long: f32, tall: f32, face: f32, side: f32, shift: f32)
             Vec3::new(x - b, high, z0),
         ];
         let top = [
-            Vec3::new(x - f, low, z1),
-            Vec3::new(x + f, low, z1),
-            Vec3::new(x + f, high, z1),
-            Vec3::new(x - f, high, z1),
+            Vec3::new(x - f, low + RIB_DEEP, z1),
+            Vec3::new(x + f, low + RIB_DEEP, z1),
+            Vec3::new(x + f, high - RIB_DEEP, z1),
+            Vec3::new(x - f, high - RIB_DEEP, z1),
         ];
         let middle = Vec3::new(x, (low + high) / 2.0, z0);
         // Its face, then each side (bottom, right, top, left).

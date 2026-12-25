@@ -1091,8 +1091,16 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         if let Some(haze) = &wire.haze {
             full.lods.push(nothing(full));
             // With a picture of the wire, its alpha gives the share
-            // covered; without, the colour's.
-            let opacity = if haze.pattern.is_some() { 0.999 } else { haze.opacity };
+            // covered and the sheet is matte (the wire's glints average
+            // away: a flat shiny sheet reads as frosted glass); without,
+            // the colour's.
+            let pictured = haze.pattern.is_some();
+            let opacity = if pictured { 0.999 } else { haze.opacity };
+            let (metalness, roughness) = if pictured {
+                (0.0, 1.0)
+            } else {
+                (full.material.metalness, full.material.roughness)
+            };
             let material = axcenity_assets::ModelMaterial {
                 name: "WireHaze".to_owned(),
                 base_color: {
@@ -1103,6 +1111,8 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
                 double_sided: true,
                 wire_radius: 0.0,
                 base_color_texture: haze.pattern.as_ref().map(|picture| picture.0.clone()),
+                metalness,
+                roughness,
                 ..full.material.clone()
             };
             let sheet = fitted_copy(&haze.sheet, &center, &size, &material);

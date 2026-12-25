@@ -1211,7 +1211,7 @@ impl<'a> Builder<'a> {
                         // The straight copy at the renderer's middle two
                         // levels (past ~10 m for a bay), the haze past
                         // ~57 m; along a road, the haze with its picture
-                        // of the diamonds straight past the wire (~10 m).
+                        // of the diamonds straight past the wire (~5 m).
                         simpler: if self.light {
                             Vec::new()
                         } else {

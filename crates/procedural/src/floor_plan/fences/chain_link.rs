@@ -116,6 +116,12 @@ pub(super) fn fabric(
     (near, far, (sheet, covered))
 }
 
+/// How light a far run of wire looks beside a flat sheet of its colour,
+/// lit the same: a round wire's matte light falls off across it (π/4 lit
+/// head on, less from the side), and its metal's share of diffuse light
+/// is gone once its glints average away. Its picture is drawn matte.
+pub(super) const TUBE_SHADE: f32 = 0.45;
+
 /// `sheet` (a [`fabric`]'s haze from `from` to `to`, `bottom` to `top`
 /// over a line rising `slope`) with texture coordinates of one diamond a
 /// unit, as its pickets are woven, for [`diamonds`].
@@ -147,8 +153,10 @@ fn weave(from: f32, to: f32, bottom: f32, top: f32) -> (f32, f32) {
     (2.0 * length / count as f32, tall * 2.0 / halves as f32)
 }
 
-/// One diamond of chain link seen straight on, in white with the wire in
-/// its alpha (a picket across each diagonal, anti-aliased): what a road's
+/// One diamond of chain link seen straight on, the wire in its alpha (a
+/// picket across each diagonal, anti-aliased, about 13% of it) and grey:
+/// [`TUBE_SHADE`] of the wire's colour, as a round wire's matte shading
+/// averages out across it. What a road's
 /// chain link shows past its wire ([`crate::building::Haze::pattern`]). Made once.
 pub(super) fn diamonds() -> std::sync::Arc<axcenity_assets::Image> {
     static PICTURE: std::sync::OnceLock<std::sync::Arc<axcenity_assets::Image>> =
@@ -156,6 +164,9 @@ pub(super) fn diamonds() -> std::sync::Arc<axcenity_assets::Image> {
     PICTURE
         .get_or_init(|| {
             const SIZE: u32 = 128;
+            // TUBE_SHADE in sRGB, as a colour picture is read.
+            let grey = (1.055 * TUBE_SHADE.powf(1.0 / 2.4) - 0.055) * 255.0;
+            let grey = grey.round() as u8;
             // The wire's width in pixels: 3.4 mm of a 72 mm diamond.
             let wire = WIRE_RADIUS * 2.0 / DIAMOND * SIZE as f32;
             let mut rgba = Vec::with_capacity((SIZE * SIZE * 4) as usize);
@@ -171,7 +182,7 @@ pub(super) fn diamonds() -> std::sync::Arc<axcenity_assets::Image> {
                         |d: f32| (d - d.round()).abs() * SIZE as f32 / std::f32::consts::SQRT_2;
                     let near = across(u + v).min(across(u - v));
                     let alpha = (wire / 2.0 + 0.5 - near).clamp(0.0, 1.0);
-                    rgba.extend([255, 255, 255, (alpha * 255.0).round() as u8]);
+                    rgba.extend([grey, grey, grey, (alpha * 255.0).round() as u8]);
                 }
             }
             std::sync::Arc::new(axcenity_assets::Image::new(SIZE, SIZE, rgba))
