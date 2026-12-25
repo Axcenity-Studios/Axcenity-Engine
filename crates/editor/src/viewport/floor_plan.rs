@@ -54,6 +54,9 @@ mod room_arrows;
 mod roof_draw;
 // Roof handles: a selected roof's height, eaves and outline.
 mod roof_handles;
+// Stair handles and railings at creation: a selected flight's or ramp's
+// width, bend, landing height and swing.
+mod stair_handles;
 // Tab between typed boxes.
 mod tab_values;
 
@@ -159,7 +162,7 @@ impl PlanTool {
     pub fn hint(self) -> &'static str {
         match self {
             PlanTool::Select => {
-                "Point: drag a corner or an end to move it, or click it to change the angles and lengths meeting there (drag an arc, or click a number and type). Edge: drag a wall's line to move it, or click it, then its length. Face: pull a wall's side or top. Openings and stairs drag in every mode (a selected flight's top square sets how high it climbs)."
+                "Point: drag a corner or an end to move it, or click it to change the angles and lengths meeting there (drag an arc, or click a number and type). Edge: drag a wall's line to move it, or click it, then its length. Face: pull a wall's side or top. Openings and stairs drag in every mode: a selected flight's top arrow sets how high it climbs, its side arrows its width, its dot drags out a bend and the ring at its foot swings it; click one and type a value."
             }
             PlanTool::Wall => {
                 "Click to place corners. Corners snap to other corners, the middles of walls and lines in line with them (dashed); a label says what. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Type a length (12, 3.5m, 12ft 6in) and press Enter to place the next corner that far towards the mouse. Shift: free."
@@ -176,7 +179,7 @@ impl PlanTool {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
             PlanTool::Ramp => {
-                "Click the foot of a ramp, then a point at each turn: it climbs on from piece to piece, no steeper than 1 in 12, with a level landing at every turn and a rest landing every 2.2 up, and stops level with the floor. Click a ramp's top to go on from it. Backspace takes back the last piece; Enter, Escape or double-click stops. Type a length and press Enter to place the next point that far towards the mouse."
+                "Click the foot, then each turn. Press Enter to finish."
             }
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
@@ -395,6 +398,14 @@ pub enum PlanAction {
         label: &'static str,
         values: Vec<(InstanceId, &'static str, f32)>,
     },
+    // Stair handles and railings at creation:
+    /// Bend a straight flight of stairs or a ramp piece at `at`: it ends
+    /// there and a new piece like it carries on to where it ended, its
+    /// climb shared (one step).
+    BendRun { piece: InstanceId, at: Vec2 },
+    /// Swing the foot of a run's bottom flight or ramp piece round to
+    /// `start` (a drag of its ring: one step).
+    SwingFoot { piece: InstanceId, start: Vec2 },
 }
 
 /// What a point snapped to.
@@ -621,6 +632,24 @@ pub struct PlanInput {
     /// them.
     pub stair_style: axcenity_procedural::floor_plan::StairStyle,
     pub stair_underside: axcenity_procedural::floor_plan::Underside,
+    // Stair handles and railings at creation:
+    /// How the railings of the stairs the Stairs tool makes are built
+    /// (when `stair_railings`), and the Ramp tool's ramps' railings: on
+    /// both sides or none, and how they're built.
+    pub stair_railing_style: axcenity_procedural::floor_plan::RailingStyle,
+    pub ramp_railings: bool,
+    pub ramp_railing_style: axcenity_procedural::floor_plan::RailingStyle,
+    /// The Porch tool's porches' railing round a raised floor, once one
+    /// is picked: none, or built this way. Unpicked (`None`), the kind's
+    /// own; picking a porch kind goes back to that.
+    pub porch_railing: Option<Option<axcenity_procedural::floor_plan::RailingStyle>>,
+    /// The selected stairs' or ramp's handle being dragged, and the one
+    /// under the mouse.
+    stair_drag: Option<stair_handles::HandleDrag>,
+    stair_hot: Option<stair_handles::Handle>,
+    /// The selected stairs' or ramp's handle clicked, which takes a typed
+    /// value.
+    stair_picked: Option<stair_handles::Handle>,
 }
 
 impl Default for PlanInput {
@@ -673,6 +702,15 @@ impl Default for PlanInput {
             porch_kind: 0,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
+            // Residential stairs, the Stairs tool's first style, come
+            // with turned balusters (`StairStyle::railing`).
+            stair_railing_style: axcenity_procedural::floor_plan::RailingStyle::Turned,
+            ramp_railings: true,
+            ramp_railing_style: axcenity_procedural::floor_plan::RailingStyle::Porch,
+            porch_railing: None,
+            stair_drag: None,
+            stair_hot: None,
+            stair_picked: None,
         }
     }
 }
@@ -843,6 +881,8 @@ impl PlanInput {
         self.roof_drag = None;
         self.roof_picked = None;
         self.corner.stop();
+        self.stair_drag = None;
+        self.stair_picked = None;
         self.distances = distances::DistanceEdit::default();
     }
 
@@ -857,6 +897,8 @@ impl PlanInput {
             || self.typing_room_wall()
             // A roof handle picked takes a typed value, Delete and Esc.
             || (self.roof_picked.is_some() && self.tool == PlanTool::Select)
+            // So does a picked stairs or ramp handle.
+            || (self.stair_picked.is_some() && self.tool == PlanTool::Select)
             || self.distances.typing.is_some()
     }
 
@@ -1349,6 +1391,10 @@ impl PlanInput {
         if let Some(done) = roof_handles::keys(self, ui, &plan) {
             return done;
         }
+        // So does a picked stairs or ramp handle.
+        if let Some(done) = stair_handles::keys(self, ui, &plan) {
+            return done;
+        }
         // While a run is drawn, typing is a length; Enter places the next
         // corner that far towards the mouse, Escape forgets it.
         // Only what a length takes: the camera keys stay the camera's.
@@ -1390,8 +1436,10 @@ impl PlanInput {
             }
         } else if self.room_drag.is_none()
             && self.room_last.is_none()
-            // (A picked roof handle keeps what's typed for it.)
+            // (A picked roof, stairs or ramp handle keeps what's typed for
+            // it.)
             && self.roof_picked.is_none()
+            && self.stair_picked.is_none()
         {
             self.typed.clear();
         }
@@ -1893,6 +1941,18 @@ impl PlanInput {
     ) -> (Option<PlanAction>, bool) {
         // A selected roof's handles come first.
         if let Some(done) = roof_handles::input(
+            self,
+            screen,
+            plan,
+            selection,
+            over,
+            (pressed, down),
+            modifiers,
+        ) {
+            return done;
+        }
+        // Then the selected stairs' and ramps'.
+        if let Some(done) = stair_handles::input(
             self,
             screen,
             plan,
@@ -2853,6 +2913,7 @@ pub fn paint(
         gutters::paint(painter, screen, world, id, input);
         roof_draw::paint(painter, screen, &plan, id, input);
         roof_handles::paint(painter, screen, &plan, selection, input);
+        stair_handles::paint(painter, screen, &plan, selection, input);
     }
     let lift = 0.05;
     let line = |a: Vec2, b: Vec2| screen.line(plan.to_world(a, lift), plan.to_world(b, lift));
@@ -3002,8 +3063,12 @@ pub fn paint(
                 }
             }
         }
+        // Its own label beside it, clear of its handles, unless one of
+        // them shows its value.
         if selection.contains(&ramp.id)
-            && let Some(at) = screen.point(plan.to_world((ramp.start + ramp.end) / 2.0, lift))
+            && stair_handles::lit_piece(input) != Some(ramp.id)
+            && let Some(at) =
+                stair_handles::summary_spot(&plan, ramp.id, lift).and_then(|at| screen.point(at))
         {
             let sloped: f32 = piece
                 .stretches
@@ -3054,20 +3119,23 @@ pub fn paint(
             stair_top(&plan, stair).and_then(|at| screen.point(at - Vec3::Y * climb)),
         ) {
             painter.line_segment([foot, top], egui::Stroke::new(1.5, SELECTED_COLOR));
-            let square = egui::Rect::from_center_size(top, egui::vec2(9.0, 9.0));
-            painter.rect_filled(square, 1.0, egui::Color32::WHITE);
-            painter.rect_stroke(
-                square,
-                1.0,
-                egui::Stroke::new(1.5, SELECTED_COLOR),
-                egui::StrokeKind::Middle,
-            );
+            // An up and down arrow, the shared handle for a height
+            // (stair handles and railings at creation: it was a square).
+            let way = (top - foot).normalized();
+            let ink = egui::Stroke::new(1.5, SELECTED_COLOR);
+            stair_handles::arrow_head(painter, top, way, egui::Color32::WHITE, ink);
+            stair_handles::arrow_head(painter, top, -way, egui::Color32::WHITE, ink);
         }
-        if let Some(segment) = line(stair.start, stair.end) {
+        // Its own label beside it, clear of its handles, unless one of
+        // them shows its value.
+        if stair_handles::lit_piece(input) != Some(stair.id)
+            && let Some(at) =
+                stair_handles::summary_spot(&plan, stair.id, lift).and_then(|at| screen.point(at))
+        {
             let grade = climb.atan2(run.max(1e-3)).to_degrees();
             label(
                 painter,
-                segment[0].lerp(segment[1], 0.5),
+                at,
                 if f.risers == 0 {
                     // Nothing left to climb: its run reached the floor
                     // above before it.
@@ -3580,7 +3648,7 @@ mod tests {
     // Roof handles:
     mod roof_handles;
 
-    const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
+    pub(super) const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
 
     pub(super) fn screen() -> Screen {
         // Straight down at the plan, so the plan's X is across the screen.

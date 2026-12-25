@@ -95,6 +95,11 @@ pub struct Ghost {
     /// Where the reason goes when there's no label: by the mouse, if
     /// `None`.
     pub anchor: Option<Vec3>,
+    // Stair handles and railings at creation:
+    /// Something it can go with but shouldn't ("Too steep: treads 8″, at
+    /// least 10″"), shown in red under its label; the click still adds it,
+    /// as the Code Checks would flag it.
+    pub warning: Option<String>,
 }
 
 impl Ghost {
@@ -140,7 +145,7 @@ impl Ghost {
         if let Some((at, text)) = label_at {
             plate(painter, at, text, egui::Color32::from_black_alpha(180));
         }
-        if let Some(reason) = self.verdict.reason() {
+        if let Some(reason) = self.verdict.reason().or(self.warning.as_deref()) {
             let at = match label_at {
                 // Under the label.
                 Some((at, _)) => Some(at + egui::vec2(0.0, 22.0)),

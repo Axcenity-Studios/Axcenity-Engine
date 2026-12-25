@@ -870,6 +870,8 @@ impl Plan {
                     roof_shape: PorchRoof::of(item.property("RoofShape")),
                     covering: (!flag(item, "MatchHouseRoof", true))
                         .then(|| roofing::Covering::of(item.property("RoofCovering"))),
+                    // Stair handles and railings at creation:
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                 }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,

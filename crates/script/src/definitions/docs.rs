@@ -6345,6 +6345,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanPorch,
+        "RailingStyle",
+        "How its railing is built (`PlanRailingStyle`, Porch by default), as a PlanStair's `RailingStyle`. Its posts, when it has them, stay its own.",
+    ),
+    (
+        ClassName::PlanPorch,
         "RoofShape",
         "Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).",
     ),

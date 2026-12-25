@@ -623,18 +623,32 @@ impl EditorApp {
                                     input.stair_turn_left = left;
                                 }
                             }
-                            ui.separator();
-                            ui.checkbox(&mut input.stair_railings, "Railings")
-                                .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a stair's railing in Properties.");
                         });
                         // Stair styles and undersides.
                         super::stair_styles::new_stair_rows(ui, input);
+                        // Stair handles and railings at creation: after the
+                        // style, which picks its own railing here.
+                        super::new_railings::railing_switch_row(
+                            ui,
+                            (&mut input.stair_railings, &mut input.stair_railing_style),
+                            "New stairs get no railing. Change a stair's railing in Properties.",
+                        );
                         let row = Row {
                             presets: &self.plan_presets,
                             world: &self.world,
                             has_project,
                         };
                         saved_presets_row(ui, row, SavedKind::Stairs, &[], None, &mut asks.saved);
+                    });
+                } else if input.tool == PlanTool::Ramp {
+                    // Stair handles and railings at creation. A ramp drawn
+                    // on from another keeps that one's railing.
+                    options(ui, "New ramp", |ui| {
+                        super::new_railings::railing_switch_row(
+                            ui,
+                            (&mut input.ramp_railings, &mut input.ramp_railing_style),
+                            "New ramps get no railing. Change a ramp's railing in Properties.",
+                        );
                     });
                 } else if input.tool == PlanTool::Select {
                     // Selected stairs: your presets build them, and Save
