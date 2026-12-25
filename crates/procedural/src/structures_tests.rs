@@ -1614,6 +1614,22 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
         .filter(|p| p.x.abs() < 3.0)
         .fold(f64::MIN, |a, p| a.max(p.z));
     assert!((after - before).abs() < 2.0, "{after} {before}");
+    // The soil strip's top lies over the filled ground all across, so the
+    // ground doesn't show through it in teeth.
+    let ground = ground_of(&world);
+    let pieces = structure(&world, path);
+    let mut tops = 0;
+    for p in points(named(&pieces, "GabionSoil")).filter(|p| p.x.abs() < 40.0) {
+        let Some(y) = ground(DVec2::new(p.x, p.z)) else {
+            continue;
+        };
+        // (its underside is half a unit down, under the ground)
+        if p.y > y - 0.3 {
+            tops += 1;
+            assert!(p.y > y, "ground over the soil at {p}: {y}");
+        }
+    }
+    assert!(tops > 100, "{tops}");
     // Riprap too lies from the shelf's end down to the foot.
     set(
         &mut world,

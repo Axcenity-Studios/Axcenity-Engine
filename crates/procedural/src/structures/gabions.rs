@@ -50,6 +50,12 @@ const COURSE: f64 = 0.5 * M;
 const LONG: f64 = 2.0 * M;
 /// Units of soil out from the road's edge before the top course's back.
 const SOIL: f64 = 2.0;
+/// Points across the soil's top; how far over the ground it lies (more
+/// than a loft's roughness, 0.08), and the most it rises over the slope
+/// to do so.
+const SOIL_POINTS: usize = 4;
+const SOIL_OVER: f64 = 0.12;
+const SOIL_LIFT: f64 = 0.8;
 /// Units the baskets sit into the slope under their front corners.
 const SINK: f64 = 0.1;
 /// The least slope (units out) worth stepping in baskets.
@@ -163,29 +169,33 @@ pub(super) fn gabions(
                 ((reach - SOIL) / setback).ceil().max(1.0) as usize
             };
             // The soil strip at the top, from the road's edge to the top
-            // course's back.
+            // course's back, leaning with the slope; its top read over the
+            // ground every half unit across, so the ground's triangles
+            // don't show through it in teeth.
             let soil: Vec<Vec<DVec2>> = frames
                 .iter()
-                .map(|_| {
-                    let (x0, x1) = (sign * (span + 0.2), sign * (span + SOIL + 0.3));
-                    let (l, r) = (x0.min(x1), x0.max(x1));
-                    let (y0, y1) = (slope(0.2), slope(SOIL + 0.3));
-                    // Leaning with the slope, a little under it.
-                    if sign > 0.0 {
-                        vec![
-                            DVec2::new(l, y0 - 0.5),
-                            DVec2::new(r, y1 - 0.5),
-                            DVec2::new(r, y1 - 0.05),
-                            DVec2::new(l, y0 + 0.05),
-                        ]
-                    } else {
-                        vec![
-                            DVec2::new(l, y1 - 0.5),
-                            DVec2::new(r, y0 - 0.5),
-                            DVec2::new(r, y0 + 0.05),
-                            DVec2::new(l, y1 + 0.05),
-                        ]
-                    }
+                .map(|frame| {
+                    let mut top: Vec<DVec2> = (0..=SOIL_POINTS)
+                        .map(|i| {
+                            let out_by = 0.2 + (SOIL + 0.1) * i as f64 / SOIL_POINTS as f64;
+                            let x = sign * (span + out_by);
+                            let at = frame.point(x, 0.0);
+                            let laid = slope(out_by) + 0.05;
+                            let over = ground(DVec2::new(at.x, at.z))
+                                .map_or(laid, |y| y - frame.at.y + SOIL_OVER);
+                            DVec2::new(x, laid.max(over.min(laid + SOIL_LIFT)))
+                        })
+                        .collect();
+                    // Round the outline: under, left to right, then the
+                    // top back from right to left.
+                    top.sort_by(|a, b| b.x.total_cmp(&a.x));
+                    let (r, l) = (top[0], top[top.len() - 1]);
+                    let mut outline = vec![
+                        DVec2::new(l.x, (slope(sign * l.x - span) - 0.5).min(l.y - 0.6)),
+                        DVec2::new(r.x, (slope(sign * r.x - span) - 0.5).min(r.y - 0.6)),
+                    ];
+                    outline.extend(top);
+                    outline
                 })
                 .collect();
             put(
