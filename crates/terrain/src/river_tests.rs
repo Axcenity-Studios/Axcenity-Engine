@@ -35,6 +35,47 @@ fn water(data: &TerrainData, placement: &Placement, x: f32, z: f32) -> Option<f3
 }
 
 /// A river straight along X, its width even.
+/// Every edge between a cell with water and one without is where the
+/// water meets the ground: both its corners are at least as high as the
+/// water (to 0.05 units, under 2 cm), so no edge of the water's mesh
+/// shows as a step.
+fn assert_waterline_on_the_ground(data: &TerrainData, placement: &Placement, flood: Option<f32>) {
+    let (size_x, size_z) = data.size();
+    let level = |x: usize, z: usize| {
+        data.water_at(x, z)
+            .map(|level| placement.world_y(level))
+            .or(flood)
+    };
+    let ground = |x: usize, z: usize| placement.world_y(data.heights()[z * size_x + x]);
+    for z in 0..size_z - 1 {
+        for x in 0..size_x - 1 {
+            let Some(wet) = data.water_at(x, z).map(|l| placement.world_y(l)) else {
+                continue;
+            };
+            // Each neighbour, and the two corners it shares with this cell.
+            let sides = [
+                (x.wrapping_sub(1), z, (x, z), (x, z + 1)),
+                (x + 1, z, (x + 1, z), (x + 1, z + 1)),
+                (x, z.wrapping_sub(1), (x, z), (x + 1, z)),
+                (x, z + 1, (x, z + 1), (x + 1, z + 1)),
+            ];
+            for (nx, nz, a, b) in sides {
+                if nx >= size_x - 1 || nz >= size_z - 1 {
+                    continue;
+                }
+                if level(nx, nz).is_some() {
+                    continue;
+                }
+                let low = ground(a.0, a.1).min(ground(b.0, b.1));
+                assert!(
+                    low >= wet - 0.05,
+                    "the water at cell ({x}, {z}), {wet}, ends over ground {low} beside ({nx}, {nz}): a step shows"
+                );
+            }
+        }
+    }
+}
+
 fn straight(from: f32, to: f32) -> River {
     River {
         wander: 0.0,
@@ -157,6 +198,7 @@ fn round_a_bend_the_outside_is_deep_and_steep_the_inside_shelves() {
             "a sawtooth {rough} at {radius} from the bend's middle"
         );
     }
+    assert_waterline_on_the_ground(&data, &placement, None);
     let bed = |z: f32| ground(&data, &placement, 0.0, z);
     // At the top of the bend +Z is the outside.
     for offset in [2.0, 4.0] {
@@ -218,6 +260,7 @@ fn reaching_a_lake_it_spreads_into_it_and_stops_at_its_level() {
     assert!(planned.surface.iter().all(|p| p.y >= 45.0 - 1e-4));
     let n = planned.halves.len();
     assert!(planned.halves[n - 1] > planned.halves[n / 2] * 1.5);
+    assert_waterline_on_the_ground(&data, &placement, Some(45.0));
     // It paints no water of its own under the lake.
     assert!(water(&data, &placement, 140.0, 0.0).is_none());
     assert!(water(&data, &placement, 0.0, 0.0).is_some());

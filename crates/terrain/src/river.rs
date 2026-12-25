@@ -293,10 +293,10 @@ fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
     .clamp(-1.0, 1.0)
 }
 
-/// Value noise from 0 to 1 at a world point, 3 units across, the same
-/// every run.
-fn speckle(at: Vec2) -> f32 {
-    let scaled = at / 3.0;
+/// Value noise from 0 to 1 at a world point, `size` units across, the
+/// same every run.
+fn speckle(at: Vec2, size: f32) -> f32 {
+    let scaled = at / size;
     let cell = scaled.floor();
     let f = scaled - cell;
     let hash = |c: Vec2| {
@@ -425,36 +425,81 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     let clamp = |v: f32, cap: usize| (v.max(0.0) as usize).min(cap);
     let (x0, z0) = (clamp(low.x, size_x), clamp(low.y, size_z));
     let (x1, z1) = (clamp(high.x + 1.0, size_x), clamp(high.y + 1.0, size_z));
-    // Water in each cell whose middle is inside the channel and whose
-    // lowest corner is under the water; never over water already as high,
-    // nor under the flood.
-    let mut bounds = Bounds::default();
-    for z in z0..z1.min(size_z.saturating_sub(1)) {
-        for x in x0..x1.min(size_x.saturating_sub(1)) {
-            let middle = placement.to_world_xz(data, Vec2::new(x as f32 + 0.5, z as f32 + 0.5));
-            let Some((offset, past, station)) = nearest(&stations, middle) else {
-                continue;
-            };
-            if across(offset, past, &station, &base, 0.0).away > 0.0 {
-                continue;
+    // Water spreads out from the channel's middle to every cell next to
+    // one with water whose lowest corner is under it, so the water's edge
+    // is always where it meets the ground (a cell left out beside one
+    // with water would show its mesh's edge as a step). It goes no
+    // farther than the banks' flat tops, never over water already as
+    // high, nor under the flood.
+    let cells_x = size_x.saturating_sub(1);
+    let cell_size = placement.cell_size(data).max_element();
+    let (cx1, cz1) = (x1.min(cells_x), z1.min(size_z.saturating_sub(1)));
+    let lowest_corner = |x: usize, z: usize| {
+        [0, 1, size_x, size_x + 1]
+            .iter()
+            .map(|&corner| after(z * size_x + x + corner))
+            .fold(f32::INFINITY, f32::min)
+    };
+    // Each cell's level (world Y) if water can stand in it.
+    let level_of = |x: usize, z: usize, middle_only: bool| -> Option<f32> {
+        let middle = placement.to_world_xz(data, Vec2::new(x as f32 + 0.5, z as f32 + 0.5));
+        let (offset, past, station) = nearest(&stations, middle)?;
+        // Past the flat tops too, as far as blending them in can have
+        // lowered them.
+        let reach = if middle_only {
+            0.0
+        } else {
+            berm + 2.0 * cell_size
+        };
+        if across(offset, past, &station, &base, 0.0).away > reach {
+            return None;
+        }
+        if lowest_corner(x, z) >= station.water
+            || river.flood.is_some_and(|flood| flood >= station.water)
+        {
+            return None;
+        }
+        let there = data
+            .water()
+            .get(z * size_x + x)
+            .copied()
+            .unwrap_or(NO_WATER);
+        (there == NO_WATER || placement.world_y(there) < station.water - 1e-4)
+            .then_some(station.water)
+    };
+    let (w, d) = (cx1.saturating_sub(x0), cz1.saturating_sub(z0));
+    let mut seen = vec![false; w * d];
+    let mut queue = std::collections::VecDeque::new();
+    for z in z0..cz1 {
+        for x in x0..cx1 {
+            if let Some(level) = level_of(x, z, true) {
+                seen[(z - z0) * w + x - x0] = true;
+                queue.push_back((x, z, level));
             }
-            let lowest = [0, 1, size_x, size_x + 1]
-                .iter()
-                .map(|&corner| after(z * size_x + x + corner))
-                .fold(f32::INFINITY, f32::min);
-            if lowest >= station.water || river.flood.is_some_and(|flood| flood >= station.water) {
-                continue;
-            }
-            let level = placement.height_of(station.water).clamp(0.0, 1.0);
-            let index = z * size_x + x;
-            let there = data.water().get(index).copied().unwrap_or(NO_WATER);
-            if there != NO_WATER && there >= level - 1e-6 {
-                continue;
-            }
-            out.water.push((index, level));
-            bounds.add(x, z);
         }
     }
+    let mut bounds = Bounds::default();
+    while let Some((x, z, level)) = queue.pop_front() {
+        out.water
+            .push((z * size_x + x, placement.height_of(level).clamp(0.0, 1.0)));
+        bounds.add(x, z);
+        let near = [
+            (x.wrapping_sub(1), z),
+            (x + 1, z),
+            (x, z.wrapping_sub(1)),
+            (x, z + 1),
+        ];
+        for (nx, nz) in near {
+            if nx < x0 || nx >= cx1 || nz < z0 || nz >= cz1 || seen[(nz - z0) * w + nx - x0] {
+                continue;
+            }
+            seen[(nz - z0) * w + nx - x0] = true;
+            if let Some(level) = level_of(nx, nz, false) {
+                queue.push_back((nx, nz, level));
+            }
+        }
+    }
+    out.water.sort_by_key(|&(index, _)| index);
     out.water_rect = bounds.rect();
     // The edge layer: a band round the waterline, wider on the inside of
     // bends, broken up.
@@ -490,7 +535,17 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
                 let top = EDGE_ABOVE * if here.inside { 1.5 } else { 0.7 };
                 let band = smoothstep((above + EDGE_BELOW) / 0.4) * smoothstep((top - above) / 0.6);
                 let near = 1.0 - smoothstep(here.away / spread);
-                let amount = band * near * (0.4 + 0.6 * speckle(at));
+                // In patches: stretches of grass or bare soil meet the
+                // water between them, more of them on the outside of a
+                // bend, few on its inside where the bars are.
+                let patches = speckle(at, 11.0) * 0.7 + speckle(at + Vec2::splat(57.0), 4.0) * 0.3;
+                let bar = if here.inside {
+                    station.bend.abs() * 1.6
+                } else {
+                    0.0
+                };
+                let patch = smoothstep((patches - 0.42) / 0.16).max(bar.min(1.0));
+                let amount = band * near * patch * (0.6 + 0.4 * speckle(at, 3.0));
                 if amount < 0.02 {
                     continue;
                 }
