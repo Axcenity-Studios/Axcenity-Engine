@@ -10,8 +10,10 @@
 //!
 //! Like the Angular tool, each turn snaps to whole steps of the Rotate
 //! snap (15° unless it's set otherwise; the first leg's heading snaps
-//! too), and Shift draws freely. While drawing, the leg's length and its
-//! angle to the leg before show at the mouse, and a typed length places
+//! too), and Shift draws freely. While drawing, the leg's length shows at
+//! the mouse and its angle to the leg before is drawn at the last point
+//! as an arc on the ground (`angle_arc.rs`, as floor plan walls draw
+//! theirs), and a typed length places
 //! the next point that far along the snapped heading on Enter (`12<90`
 //! at an angle to the leg before), as a floor plan wall's does
 //! (`typed_line.rs`: it starts only with a digit, so the camera's W, A, S
@@ -20,7 +22,7 @@
 //! none. Alt-drag still orbits.
 //!
 //! The card at the mouse shows the next leg's length (in the unit chosen
-//! in Settings), its slope and its turn. A leg steeper than the kind of
+//! in Settings) and its slope. A leg steeper than the kind of
 //! road allows, or turning more sharply than [`SHARPEST_TURN`], is drawn
 //! red with the reason on the card, and a click there puts no point.
 //!
@@ -664,6 +666,33 @@ pub fn paint(
         }
         return;
     };
+    // The angle at the last point, drawn as a floor plan wall's is: an
+    // arc on the ground between the leg before and the next one.
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let before = match input.points.as_slice() {
+        [.., a, b] => Some(flat(*a) - flat(*b)),
+        _ => None,
+    };
+    if input.bend.is_none() && input.mode != DrawMode::Free {
+        let corner = super::angle_arc::Corner {
+            corner: flat(last),
+            before,
+            way: flat(hover) - flat(last),
+        };
+        let color = if input.blocked.is_some() {
+            BLOCKED_COLOR
+        } else {
+            LINE_COLOR
+        };
+        super::angle_arc::paint(
+            painter,
+            screen,
+            |p, lift| Vec3::new(p.x, last.y + lift, p.y),
+            &corner,
+            0.1,
+            color,
+        );
+    }
     let Some(at) = screen.point(last.lerp(hover, 0.5)) else {
         return;
     };
@@ -830,14 +859,15 @@ fn paint_card(painter: &egui::Painter, at: egui::Pos2, text: String, red: bool) 
 }
 
 /// The card's lines for the leg from `last` to `hover`: what's typed, or
-/// the leg's length and its angle to the leg before (as a floor plan
-/// wall's label), then its slope, then why it can't go there.
+/// the leg's length (its angle is drawn at the point, as a floor plan
+/// wall's is), then its slope, then why it can't go there.
 pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
-    let mut text = typed_line::label(
-        &input.typed,
-        (Vec2::new(last.x, last.z), Vec2::new(hover.x, hover.z)),
-        reference(&input.points),
-    );
+    let leg = (Vec2::new(last.x, last.z), Vec2::new(hover.x, hover.z));
+    let mut text = if input.typed.is_empty() {
+        axcenity_editor_kit::lengths::text(f64::from(leg.0.distance(leg.1)))
+    } else {
+        typed_line::label(&input.typed, leg, reference(&input.points))
+    };
     if input.typed.is_empty() {
         text.push('\n');
         text.push_str(&slope_text(slope(last, hover)));
@@ -908,7 +938,7 @@ mod tests {
             assert_eq!(blocked(&points, Vec3::new(20.0, 0.0, 20.0), limits), None);
             let sharp = blocked(&points, Vec3::new(10.0, 0.0, 10.0), limits).unwrap();
             assert_eq!(sharp.text(), "Too sharp: a 135° turn, the most is 90°");
-            // The card: length and turn, slope, and the reason.
+            // The card: length, slope, and the reason.
             let input = RoadToolInput {
                 points: points.to_vec(),
                 hover: Some(Vec3::new(40.0, 3.0, 0.0)),
@@ -922,7 +952,7 @@ mod tests {
             );
             let lines: Vec<&str> = card.lines().collect();
             assert_eq!(lines.len(), 3, "{card}");
-            assert!(lines[0].starts_with("20"), "{card}");
+            assert_eq!(lines[0], "20", "{card}");
             assert_eq!(lines[1], "Slope 15% up (1:7)");
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }

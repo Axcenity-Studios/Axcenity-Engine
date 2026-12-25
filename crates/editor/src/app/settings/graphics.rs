@@ -107,7 +107,15 @@ pub(super) fn graphics_page(
         &mut settings.quality,
         &Quality::ALL.map(|quality| (quality, None, quality.label())),
     );
-    let preset = GraphicsSettings::preset(settings.quality);
+    hand_set_notice(ui, settings);
+    // The scene is drawn on this screen: a dense one lowers the preset's
+    // render scale on built-in graphics (`render_scale_on`).
+    settings.pixels_per_point = Some(ui.ctx().pixels_per_point());
+    let preset = GraphicsSettings {
+        pixels_per_point: settings.pixels_per_point,
+        ..GraphicsSettings::preset(settings.quality)
+    };
+    let preset_scale = preset.render_scale_on(capabilities);
     let effective = settings.effective(capabilities);
     // What the world in the viewport needs past the memory budgets.
     let memory = drawn
@@ -160,7 +168,7 @@ pub(super) fn graphics_page(
              Performance 25% and Ultra Performance 11%. Desert Homestead's GPU frame was 3.75 \
              ms plus 1.09 ms for each million pixels drawn.",
             ),
-            |ui| upscaling_mode(ui, settings),
+            |ui| upscaling_mode(ui, settings, capabilities),
         );
         row(
             ui,
@@ -174,12 +182,12 @@ pub(super) fn graphics_page(
                 custom_value(
                     ui,
                     &mut settings.render_scale,
-                    preset.render_scale(),
+                    preset_scale,
                     tr("Off, the preset's scale is used."),
                     (
                         tr_args(
                             "Preset ({value}%)",
-                            &[("value", &(preset.render_scale() * 100.0).round())],
+                            &[("value", &(preset_scale * 100.0).round())],
                         ),
                         None,
                     ),
@@ -788,11 +796,83 @@ fn note(ui: &mut egui::Ui, text: &str) {
     );
 }
 
+/// The saved settings set by hand on top of the preset, which picking
+/// another preset leaves as they are: those whose saved value isn't the
+/// preset's. Hardware ray tracing isn't counted: it's a switch of its own
+/// that takes a restart.
+pub(super) fn hand_set(settings: &GraphicsSettings) -> Vec<String> {
+    let saved = |settings: &GraphicsSettings| match serde_json::to_value(settings) {
+        Ok(serde_json::Value::Object(fields)) => fields,
+        _ => serde_json::Map::new(),
+    };
+    let preset = saved(&GraphicsSettings::preset(settings.quality));
+    saved(settings)
+        .into_iter()
+        .filter(|(key, value)| {
+            !matches!(key.as_str(), "quality" | "automatic" | "ray_tracing")
+                && preset.get(key) != Some(value)
+        })
+        .map(|(key, _)| key)
+        .collect()
+}
+
+/// Under the presets: how many settings are set by hand, so a preset
+/// doesn't change them, with a button that sets them all back to the
+/// preset's. Picking Medium left Reflections on Ultra and three ray traced
+/// effects on High, and nothing on the page said so (Paul's MacBook,
+/// 2026-12-25).
+fn hand_set_notice(ui: &mut egui::Ui, settings: &mut GraphicsSettings) {
+    let count = hand_set(settings).len();
+    if count == 0 {
+        return;
+    }
+    let palette = theme::palette(ui.ctx());
+    ui.add_space(space::XS);
+    responsive::toolbar(ui, |ui| {
+        let text = if count == 1 {
+            tr("1 setting below is set by hand, so the preset doesn't change it.").to_owned()
+        } else {
+            tr_args(
+                "{count} settings below are set by hand, so the preset doesn't change them.",
+                &[("count", &count)],
+            )
+        };
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(text)
+                    .size(type_scale::SMALL)
+                    .color(palette.text_secondary),
+            )
+            .wrap(),
+        );
+        if ui
+            .add(widgets::button(
+                widgets::Role::Secondary,
+                Some(icons::ARROW_COUNTER_CLOCKWISE),
+                tr("Use the preset for all"),
+                &palette,
+            ))
+            .tip(tr(
+                "Sets every setting below back to this preset's value. Hardware ray tracing \
+                 stays as it is.",
+            ))
+            .clicked()
+        {
+            *settings = GraphicsSettings {
+                automatic: settings.automatic,
+                ray_tracing: settings.ray_tracing,
+                pixels_per_point: settings.pixels_per_point,
+                ..GraphicsSettings::preset(settings.quality)
+            };
+        }
+    });
+}
+
 /// The upscaling modes, each a render scale (Quality 67%, Balanced 59%...):
 /// picking one sets the render scale, and a scale that is none of them
 /// shows as Custom.
-fn upscaling_mode(ui: &mut egui::Ui, settings: &mut GraphicsSettings) {
-    let current = UpscalingMode::of_scale(settings.render_scale());
+fn upscaling_mode(ui: &mut egui::Ui, settings: &mut GraphicsSettings, capabilities: &Capabilities) {
+    let current = UpscalingMode::of_scale(settings.render_scale_on(capabilities));
     let label = |mode: UpscalingMode| match mode.scale() {
         Some(scale) => format!("{} ({}%)", tr(mode.label()), (scale * 100.0).round()),
         None => tr(mode.label()).to_owned(),

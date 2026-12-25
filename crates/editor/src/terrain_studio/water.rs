@@ -86,8 +86,25 @@ impl TerrainStudio {
                         set("WaterColor", Value::Color3(Color3::new(r, g, b)));
                     }
                     ui.end_row();
+                    field(ui, tr("Silt color"));
+                    let held = instance
+                        .property("TurbidityColor")
+                        .and_then(Value::as_color3)
+                        .unwrap_or(Color3::new(0.42, 0.36, 0.26));
+                    let mut rgb = [byte(held.r), byte(held.g), byte(held.b)];
+                    if crate::color_palette::edit_srgb(ui, &mut rgb)
+                        .on_hover_text(tr("The color of what the water holds (silt, clay or algae), which Turbidity shows."))
+                        .changed()
+                    {
+                        let [r, g, b] = rgb.map(|c| c as f32 / 255.0);
+                        set("TurbidityColor", Value::Color3(Color3::new(r, g, b)));
+                    }
+                    ui.end_row();
                     for (name, label, otherwise, range, suffix, tip) in [
                         ("WaterClarity", "Clarity", 4.0, 0.1..=64.0, " units", tr("How far light crosses the water before what's under it fades. Bigger is clearer.")),
+                        ("WaterTurbidity", "Turbidity", 0.0, 0.0..=1.0, "", tr("How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.")),
+                        ("DepthTint", "Depth tint", 0.0, 0.0..=1.0, "", tr("How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.")),
+                        ("Disturbance", "Disturbance", 0.0, 0.0..=1.0, "", tr("Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.")),
                         ("WaveHeight", "Wave height", 0.25, 0.0..=4.0, " units", tr("How high the biggest wave rises above the surface at rest. With more variety the waves share it more evenly, and they calm where the water is shallow.")),
                         ("WaveLength", "Wave length", 12.0, 1.0..=128.0, " units", tr("From one crest of the biggest wave to the next.")),
                         ("WaveSpeed", "Wave speed", 1.0, 0.0..=3.0, "×", tr("1 rolls like real waves of that length; 0 stills them.")),

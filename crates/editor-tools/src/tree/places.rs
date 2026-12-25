@@ -118,6 +118,8 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::WorkZoneDevice,
     Insertable::FloorPlan,
     Insertable::Sketch,
+    // How every prompt looks: the game's first one.
+    Insertable::PromptStyle,
     // A new character's controller or agent: each makes its own Model.
     Insertable::ThirdPersonController,
     Insertable::FirstPersonController,
@@ -220,6 +222,7 @@ const SHARED: &[Insertable] = &[
     Insertable::Model,
     Insertable::Folder,
     Insertable::RemoteEvent,
+    Insertable::PromptStyle,
     Insertable::Messenger(ClassName::RemoteFunction),
     Insertable::Messenger(ClassName::BindableEvent),
     Insertable::Messenger(ClassName::BindableFunction),
