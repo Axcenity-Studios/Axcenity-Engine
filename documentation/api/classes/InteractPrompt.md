@@ -95,6 +95,14 @@ InteractPrompt.Dialogue: string
 
 A dialogue file (`assets/dialogue/Farmer.dialogue.json`) it starts when triggered, with no script, said by the Model it's in. Empty starts none.
 
+#### PromptStyle
+
+```luau
+InteractPrompt.PromptStyle: Instance?
+```
+
+The PromptStyle it's drawn with. None (the default) uses the first PromptStyle in the game, or the standard look when there's none.
+
 ### Events
 
 #### Triggered

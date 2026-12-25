@@ -171,12 +171,14 @@ pub fn show(
 ) -> Option<Edit> {
     let palette = theme::palette(ui.ctx());
     if playing {
-        notice(
+        play_notice(
             ui,
-            icons::INFO,
-            "Changes made during Play are undone at Stop, unless you keep them: click the pin \
-             beside a value you changed, or right-click the object in the Explorer and pick \
-             Keep changes.",
+            tr(
+                "Changes here are undone at Stop unless you keep them: click the pin beside a \
+                value you changed. Presets and the Day and Night, Climate, Weather, Water and \
+                Camera tools change the project, so they're greyed out or hidden until you \
+                stop.",
+            ),
         );
     }
     let pin = |field: Field| {
@@ -557,23 +559,37 @@ pub fn show(
                 let defaults: HashMap<&str, Value> = if playing {
                     HashMap::new()
                 } else {
-                    instance.class().default_properties().into_iter().collect()
+                    normal_values(world, instance)
+                };
+                // What ↺ on `name`'s row sets back: it, and the other end
+                // of a range or start-and-end row it draws, each that
+                // differs from what it starts with.
+                let resets_for = |name: &'static str| -> Vec<(&'static str, Value)> {
+                    if locked && name != "Locked" {
+                        return Vec::new();
+                    }
+                    std::iter::once(name)
+                        .chain(row_partner(instance.class(), name))
+                        .filter_map(|name| {
+                            let default = defaults.get(name)?;
+                            (resettable(default) && instance.property(name) != Some(default))
+                                .then(|| (name, default.clone()))
+                        })
+                        .collect()
                 };
                 // One property's row: its name (with ↺, the prefab's ↺ or
                 // Play's pin) and its control.
                 let mut row = |ui: &mut egui::Ui, section: &str, name: &'static str, value: Value| {
                     let field = Field::Property(name);
-                    let reset = defaults
-                        .get(name)
-                        .filter(|default| resettable(default) && **default != value)
-                        .filter(|_| !locked || name == "Locked");
+                    let resets = resets_for(name);
                     if overridden.contains(name) {
                         if let Some(made) = override_name(ui, name) {
                             edit = Some(made);
                         }
-                    } else if let Some(default) = reset {
+                    } else if let Some(default) = defaults.get(name).filter(|_| !resets.is_empty())
+                    {
                         if field_name_with_reset(ui, class, section, name, default) {
-                            edit = Some(Edit::Property(name, default.clone()));
+                            edit = Some(reset_edit(resets));
                         }
                     } else if let Some(keep) =
                         field_name_with_pin(ui, class, section, name, pin(field))
@@ -759,13 +775,27 @@ pub fn show(
                     }
                     shown_any = true;
                     let title = group.title;
+                    // Every setting in it that isn't as it starts, for the
+                    // header's ↺ (not during Play or on a prefab copy's
+                    // overrides, which have their own ↺).
+                    let mut section_resets: Vec<(&'static str, Value)> = Vec::new();
+                    for (name, _) in common.iter().chain(&rare) {
+                        if overridden.contains(*name) {
+                            continue;
+                        }
+                        for reset in resets_for(name) {
+                            if !section_resets.iter().any(|(had, _)| *had == reset.0) {
+                                section_resets.push(reset);
+                            }
+                        }
+                    }
                     let changed = rare
                         .iter()
                         .filter(|(name, value)| {
                             defaults.get(name).is_some_and(|default| default != value)
                         })
                         .count();
-                    section_with_header(ui, title, open, preset_header(instance), |ui| {
+                    section_with_header(ui, title, open, preset_header(instance), section_resets, |ui| {
                         // A section of only rare settings is just its fold.
                         if !common.is_empty() {
                             crate::responsive::form(ui, title, |ui| {
@@ -1126,6 +1156,7 @@ fn section_with_header(
     title: &str,
     open: Option<bool>,
     header: impl Fn(&str) -> Option<PresetHeader>,
+    resets: Vec<(&'static str, Value)>,
     rows: impl FnOnce(&mut egui::Ui),
 ) {
     let picked = std::cell::RefCell::new(None);
@@ -1133,35 +1164,85 @@ fn section_with_header(
         .id_salt(title)
         .default_open(true)
         .forced(open);
-    if let Some(preset) = header(title) {
+    let preset = header(title);
+    let width = preset.as_ref().map_or(0.0, |_| 120.0) + if resets.is_empty() { 0.0 } else { 26.0 };
+    if width > 0.0 {
         let picked = &picked;
-        built = built.header_extra(120.0, move |ui| {
-            let id = ui.id().with(("preset", preset.current));
-            egui::ComboBox::from_id_salt(id)
-                .selected_text(egui::RichText::new(tr(preset.current)).small())
-                .width(110.0)
-                .show_ui(ui, |ui| {
-                    for (choice, about) in &preset.choices {
-                        if ui
-                            .selectable_label(preset.current == *choice, tr(choice))
-                            .on_hover_text(tr(about))
-                            .clicked()
-                            && preset.current != *choice
-                        {
-                            *picked.borrow_mut() = (preset.pick)(choice);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(tr(
-                    "A preset sets this section's settings together. Change any of them and it says Custom.",
-                ));
+        built = built.header_extra(width, move |ui| {
+            // Drawn right to left: the preset's dropdown, then ↺ before it.
+            if let Some(preset) = preset {
+                preset_dropdown(ui, preset, picked);
+            }
+            if !resets.is_empty() {
+                let tooltip = tr_args(
+                    "Reset this section: sets its {count} changed settings back to how they start",
+                    &[("count", &resets.len())],
+                );
+                if crate::widgets::reset_button(ui, &tooltip) {
+                    *picked.borrow_mut() = Some(Edit::Properties {
+                        label: "Reset Section",
+                        values: resets,
+                        whole: true,
+                    });
+                }
+            }
         });
     }
     built.show(ui, rows);
     if let Some(made) = picked.into_inner() {
         ui.ctx()
-            .data_mut(|data| data.insert_temp(preset_pick_id(), made));
+            .data_mut(|data| data.insert_temp(preset_pick_id(), Some(made)));
+    }
+}
+
+/// A section header's preset dropdown; a pick goes in `picked`.
+fn preset_dropdown(
+    ui: &mut egui::Ui,
+    preset: PresetHeader,
+    picked: &std::cell::RefCell<Option<Edit>>,
+) {
+    let id = ui.id().with(("preset", preset.current));
+    egui::ComboBox::from_id_salt(id)
+            .selected_text(egui::RichText::new(tr(preset.current)).small())
+            .width(110.0)
+            .show_ui(ui, |ui| {
+                for (choice, about) in &preset.choices {
+                    if ui
+                        .selectable_label(preset.current == *choice, tr(choice))
+                        .on_hover_text(tr(about))
+                        .clicked()
+                        && preset.current != *choice
+                    {
+                        *picked.borrow_mut() = (preset.pick)(choice);
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tr(
+                "A preset sets this section's settings together. Change any of them and it says Custom.",
+            ));
+}
+
+/// The property drawn on the same row as `name`, if any: a range's high
+/// end or a particle's end-of-life value, which has no row of its own.
+fn row_partner(class: ClassName, name: &str) -> Option<&'static str> {
+    values::range_pair(class, name)
+        .map(|pair| pair.high)
+        .or_else(|| values::life_end(class, name))
+}
+
+/// The edit ↺ makes for `resets`: one property set back, or several (a
+/// range's two ends) as one step.
+fn reset_edit(mut resets: Vec<(&'static str, Value)>) -> Edit {
+    if resets.len() == 1 {
+        let (name, value) = resets.remove(0);
+        Edit::Property(name, value)
+    } else {
+        Edit::Properties {
+            label: "Reset",
+            values: resets,
+            whole: true,
+        }
     }
 }
 
@@ -1422,6 +1503,31 @@ fn field_name_with_pin(
     clicked
 }
 
+/// What `instance` starts with, what ↺ sets each property back to: its
+/// class's defaults, with what a new project sets where `instance` is one
+/// of the project's own (a service such as Lighting, or the sky's Clouds
+/// and Atmosphere in Lighting), so a new project's Lighting reads as
+/// unchanged and ↺ puts Auto Exposure back on, not off (Paul 2026-12-25:
+/// "go back to normal").
+pub(crate) fn normal_values(world: &World, instance: &Instance) -> HashMap<&'static str, Value> {
+    let mut values: HashMap<&'static str, Value> =
+        instance.class().default_properties().into_iter().collect();
+    let parent = instance.parent();
+    let service = parent == Some(world.root());
+    let in_lighting = parent == Some(world.lighting());
+    if service || in_lighting {
+        for (name, value) in axcenity_project::new_project_values(instance.class(), in_lighting) {
+            values.insert(name, value.clone());
+        }
+    }
+    values
+}
+
+/// [`normal_values`]' value for one property, if it has one.
+pub(crate) fn normal_value(world: &World, instance: &Instance, name: &str) -> Option<Value> {
+    normal_values(world, instance).remove(name)
+}
+
 /// Whether a property holding `default` gets ↺ when it's changed: not one
 /// that points at another Instance, which the game or a picker sets.
 fn resettable(default: &Value) -> bool {
@@ -1453,7 +1559,7 @@ pub(crate) fn field_name_with_reset(
 }
 
 /// A default short enough to say in a tooltip.
-fn default_text(value: &Value) -> Option<String> {
+pub(crate) fn default_text(value: &Value) -> Option<String> {
     let number = |n: f64| {
         let text = format!("{n:.3}");
         text.trim_end_matches('0').trim_end_matches('.').to_owned()
@@ -1630,6 +1736,59 @@ fn notice(ui: &mut egui::Ui, icon: &str, text: &str) {
             });
         });
     ui.add_space(4.0);
+}
+
+/// The line at the top of Properties during Play: it says that the game
+/// is running (so what the panel shows is the game, and what can't change
+/// until Stop), with a Stop button beside it. A click is picked up by
+/// [`take_stop`].
+pub(crate) fn play_notice(ui: &mut egui::Ui, text: &str) {
+    let palette = theme::palette(ui.ctx());
+    let mut stop = false;
+    egui::Frame::new()
+        .fill(palette.surface)
+        .stroke(egui::Stroke::new(1.0_f32, palette.warning))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(8, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(icons::PLAY).color(palette.warning));
+                ui.label(
+                    egui::RichText::new(tr("You're playing"))
+                        .strong()
+                        .color(palette.text_strong),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    stop = ui
+                        .button(theme::with_icon(icons::STOP, tr("Stop")))
+                        .on_hover_text(tr("Stop the game and go back to editing."))
+                        .clicked();
+                });
+            });
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(text)
+                        .size(theme::type_scale::SMALL)
+                        .color(palette.text_secondary),
+                )
+                .wrap(),
+            );
+        });
+    ui.add_space(4.0);
+    if stop {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(egui::Id::new(STOP_ASKED), true));
+    }
+}
+
+/// Where [`play_notice`] keeps a click on Stop until [`take_stop`].
+const STOP_ASKED: &str = "properties play notice stop";
+
+/// Whether Stop was clicked on [`play_notice`] since the last call.
+pub fn take_stop(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|data| data.remove_temp::<bool>(egui::Id::new(STOP_ASKED)))
+        .unwrap_or(false)
 }
 
 /// Rows for the properties of `instance` named in `names` (those it has),

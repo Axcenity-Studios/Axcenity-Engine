@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Color picker stays put while dragging"
+details = "Dragging across a color button's picker near the edge of the screen, such as a wall finish's tint in the Floor Plan panel, no longer makes the color jump about: the popup keeps one width as its numbers change."
+features = []
+prs = []

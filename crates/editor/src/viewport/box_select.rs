@@ -40,7 +40,7 @@ impl Viewport {
         response: &egui::Response,
         screen: &Screen,
         world: &World,
-        lights: &[(LightMarker, egui::Pos2)],
+        overlays: OverlayToggles,
     ) -> (bool, Option<BoxSelected>) {
         let (pressed, down, pointer, origin, modifiers, escape) = ui.input(|input| {
             (
@@ -80,7 +80,7 @@ impl Viewport {
         if area.width() < MIN_BOX_POINTS && area.height() < MIN_BOX_POINTS {
             return (true, None);
         }
-        let ids = self.boxed(world, screen, area, lights);
+        let ids = self.boxed(world, screen, area, overlays);
         (
             true,
             Some(BoxSelected {
@@ -97,17 +97,34 @@ impl Viewport {
         Some(egui::Rect::from_two_pos(drag.from, to))
     }
 
+    /// What a box over the Scene View's `rect` from `from` to `to` (both
+    /// in points) selects, with `overlays` shown, as letting go of a drag
+    /// would.
+    #[cfg(test)]
+    pub fn box_pick(
+        &self,
+        world: &World,
+        rect: egui::Rect,
+        from: egui::Pos2,
+        to: egui::Pos2,
+        overlays: OverlayToggles,
+    ) -> Vec<InstanceId> {
+        let screen = self.editing_screen(rect);
+        self.boxed(world, &screen, egui::Rect::from_two_pos(from, to), overlays)
+    }
+
     /// Everything a click could pick that the screen box `area` reaches:
-    /// parts partly inside it (by their drawn box), and free lights whose
-    /// icon is inside it. As with a click, a road's piece or a scattered
-    /// tree stands for what made it and a character's part for the
-    /// character, and what's locked or in a hidden layer is left out.
+    /// parts partly inside it (by their drawn box), and what has no body of
+    /// its own whose marker is inside it ([`Self::markers`]). As with a
+    /// click, a road's piece or a scattered tree stands for what made it and
+    /// a character's part for the character, and what's locked or in a
+    /// hidden layer is left out.
     pub(super) fn boxed(
         &self,
         world: &World,
         screen: &Screen,
         area: egui::Rect,
-        lights: &[(LightMarker, egui::Pos2)],
+        overlays: OverlayToggles,
     ) -> Vec<InstanceId> {
         let corners = [
             area.left_top(),
@@ -118,21 +135,142 @@ impl Viewport {
         .map(|corner| screen.ray(corner));
         let parts =
             axcenity_scene::parts_in_screen_box(world, corners, |id| self.unpickable(world, id));
-        let icons = lights
-            .iter()
-            .filter(|(_, at)| area.contains(*at))
-            .map(|(marker, _)| marker.id)
+        let markers = self
+            .markers(world, overlays)
+            .into_iter()
+            .filter(|&(_, at)| screen.point(at).is_some_and(|at| area.contains(at)))
+            .map(|(id, _)| id)
             .filter(|&id| !self.unpickable(world, id));
-        let mut picked = Vec::new();
-        for id in parts.into_iter().chain(icons) {
+        let mut picked: Vec<InstanceId> = Vec::new();
+        for id in parts.into_iter().chain(markers) {
             let id = axcenity_core::spline::generator_of(world, id).unwrap_or(id);
             let id = input::character_model_of(world, id).unwrap_or(id);
             if !picked.contains(&id) {
                 picked.push(id);
             }
         }
+        // A road or a spline's mesh stands for the Spline it's laid along,
+        // as a click on the road selects the road, not its Spline.
+        let stands_in = |spline: InstanceId| {
+            picked
+                .iter()
+                .any(|&other| other != spline && world.is_descendant_of(other, spline))
+        };
+        let lone_splines: Vec<bool> = picked
+            .iter()
+            .map(|&id| {
+                world.get(id).map(Instance::class) != Some(ClassName::Spline) || !stands_in(id)
+            })
+            .collect();
+        let mut keep = lone_splines.into_iter();
+        picked.retain(|_| keep.next().unwrap_or(true));
         picked
     }
+
+    /// Where each thing in the Workspace without a body of its own stands,
+    /// for a box to pick it by: the icons of free lights, emitters, Cameras
+    /// (but the one looked through) and pins; joints, gears and movers (see
+    /// [`crate::constraints::marker_point`]); and while their overlay shows
+    /// them, Attachments and spatial Sounds.
+    fn markers(&self, world: &World, overlays: OverlayToggles) -> Vec<(InstanceId, Vec3)> {
+        let mut markers: Vec<(InstanceId, Vec3)> = axcenity_scene::light_markers(world)
+            .into_iter()
+            .filter(|marker| marker.part.is_none() && Some(marker.id) != self.looking_through())
+            .map(|marker| (marker.id, marker.position))
+            .collect();
+        for id in world.descendants_iter(world.workspace()) {
+            if axcenity_core::csg::out_of_world(world, id) {
+                continue;
+            }
+            let Some(class) = world.get(id).map(Instance::class) else {
+                continue;
+            };
+            let at = match class {
+                ClassName::Attachment => overlays
+                    .constraints
+                    .then(|| crate::constraints::world_pose(world, id).map(|(at, _)| at))
+                    .flatten(),
+                ClassName::Sound => (overlays.emitters && is_spatial(world, id)).then(|| {
+                    let at = axcenity_audio::source_position(world, id);
+                    Vec3::new(at.x, at.y, at.z)
+                }),
+                // Each is drawn as its curve: anywhere along it counts.
+                ClassName::Spline => {
+                    if let Some(curve) = axcenity_core::spline::SplineCurve::of(world, id) {
+                        markers.extend(
+                            curve
+                                .polyline(SPLINE_SPACING)
+                                .into_iter()
+                                .map(|at| (id, Vec3::new(at.x, at.y, at.z))),
+                        );
+                    }
+                    None
+                }
+                _ => {
+                    crate::constraints::marker_point(world, id).or_else(|| free_position(world, id))
+                }
+            };
+            if let Some(at) = at {
+                markers.push((id, at));
+            }
+        }
+        markers
+    }
+}
+
+/// How far apart a Spline's curve is sampled for a box to reach it, in
+/// units.
+const SPLINE_SPACING: f32 = 2.0;
+
+/// Where something standing free in the Workspace with nothing drawn of
+/// its own is, by its own `Position`: a Checkpoint, a ProjectedDecal's
+/// box, a Floor Plan with no walls yet. Not what's on a part (its Position
+/// is an offset), what holds parts (those are picked), screen UI, or a
+/// SplinePoint (its Spline's curve is picked).
+fn free_position(world: &World, id: InstanceId) -> Option<Vec3> {
+    let instance = world.get(id)?;
+    let class = instance.class();
+    // Lights, emitters, Cameras and pins have their icons.
+    let iconed = matches!(
+        class,
+        ClassName::PointLight
+            | ClassName::SpotLight
+            | ClassName::RectLight
+            | ClassName::ParticleEmitter
+            | ClassName::Camera
+            | ClassName::Annotation
+    );
+    // The ground is never picked, as by a click.
+    let ground = class == ClassName::Terrain;
+    if iconed
+        || ground
+        || class.is_base_part()
+        || class.is_screen_element()
+        || class == ClassName::SplinePoint
+        || world.descendants_iter(id).any(|inside| {
+            world
+                .get(inside)
+                .is_some_and(|inside| inside.class().is_base_part())
+        })
+        || instance
+            .parent()
+            .and_then(|parent| world.get(parent))
+            .is_some_and(|parent| parent.class().is_base_part())
+    {
+        return None;
+    }
+    let at = instance.property("Position")?.as_vector3()?;
+    Some(Vec3::new(at.x, at.y, at.z))
+}
+
+/// True when the Sound `id` plays from where it is (its icon shows with
+/// View > Overlays > Emitters).
+fn is_spatial(world: &World, id: InstanceId) -> bool {
+    world
+        .get(id)
+        .and_then(|sound| sound.property("Spatial"))
+        .and_then(Value::as_bool)
+        == Some(true)
 }
 
 /// Draws the selection box: a light fill and an outline in the selection

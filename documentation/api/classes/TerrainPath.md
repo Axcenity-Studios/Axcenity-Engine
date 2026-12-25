@@ -358,6 +358,14 @@ TerrainPath.Dip: number
 
 Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 
+#### Camber
+
+```luau
+TerrainPath.Camber: number
+```
+
+Percent the road's surface falls from its crown (its middle, or each side of a median) down to each edge, so rain runs off, 0 to 8. Its edges stay where they are, so curbs, sidewalks and the ground beside it don't move. Where it comes into a bigger road it flattens over its last 10 units to meet that road's edge. A boardwalk has none. 2 by default.
+
 #### FollowGround
 
 ```luau

@@ -44,6 +44,7 @@ fn block_in_ground(renderer: &mut TextureRenderer, size: u32, blend: f32) -> Vec
         grid_cell: [40.0, 40.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let texel = crate::terrain_ground_texel(0.0);
     let mut heights = [0; 16];

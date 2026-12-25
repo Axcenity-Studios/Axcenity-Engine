@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "Änderungen hier werden bei Stopp rückgängig gemacht, außer du behältst sie: Klicke auf die Nadel neben einem geänderten Wert. Voreinstellungen und die Werkzeuge für Tag und Nacht, Klima, Wetter, Wasser und Kamera ändern das Projekt, darum sind sie ausgegraut oder ausgeblendet, bis du stoppst.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "Änderungen hier werden bei Stopp rückgängig gemacht, außer du behältst sie: Klicke im Explorer mit der rechten Maustaste auf die Objekte und wähle Änderungen behalten.",
+    "Drag the dial to set the time. Off, it stays there during Play": "Zieh am Zifferblatt, um die Zeit einzustellen. Aus bleibt sie im Spiel dort",
+    "Off: Lighting stays at this time": "Aus: Lighting bleibt bei dieser Zeit",
+    "Stop the game to change this.": "Stoppe das Spiel, um das zu ändern.",
+    "Time of day {time}": "Tageszeit {time}",
+    "You're playing": "Du spielst gerade",
+    "You're playing: stop the game to turn this on or change it.": "Du spielst gerade: Stoppe das Spiel, um das einzuschalten oder zu ändern."
+  },
+  "es": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "Los cambios de aquí se deshacen al detener, a menos que los conserves: haz clic en la chincheta junto a un valor que cambiaste. Los ajustes predefinidos y las herramientas de Día y noche, Clima, Tiempo, Agua y Cámara cambian el proyecto, así que aparecen en gris u ocultos hasta que detengas.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "Los cambios de aquí se deshacen al detener, a menos que los conserves: haz clic derecho en los objetos del Explorador y elige Conservar cambios.",
+    "Drag the dial to set the time. Off, it stays there during Play": "Arrastra el dial para fijar la hora. Apagado, se queda ahí durante el juego",
+    "Off: Lighting stays at this time": "Apagado: Lighting se queda a esta hora",
+    "Stop the game to change this.": "Detén el juego para cambiar esto.",
+    "Time of day {time}": "Hora del día {time}",
+    "You're playing": "Estás jugando",
+    "You're playing: stop the game to turn this on or change it.": "Estás jugando: detén el juego para activarlo o cambiarlo."
+  },
+  "fr": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "Les changements faits ici sont annulés à l'arrêt, sauf si vous les gardez : cliquez sur l'épingle à côté d'une valeur modifiée. Les préréglages et les outils Jour et nuit, Climat, Météo, Eau et Caméra modifient le projet ; ils sont donc grisés ou masqués jusqu'à l'arrêt.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "Les changements faits ici sont annulés à l'arrêt, sauf si vous les gardez : faites un clic droit sur les objets dans l'Explorateur et choisissez Garder les changements.",
+    "Drag the dial to set the time. Off, it stays there during Play": "Fais glisser le cadran pour régler l'heure. Désactivé, elle reste là pendant le jeu",
+    "Off: Lighting stays at this time": "Désactivé : Lighting reste à cette heure",
+    "Stop the game to change this.": "Arrêtez le jeu pour modifier ceci.",
+    "Time of day {time}": "Heure de la journée {time}",
+    "You're playing": "Vous jouez",
+    "You're playing: stop the game to turn this on or change it.": "Vous jouez : arrêtez le jeu pour l'activer ou le modifier."
+  },
+  "it": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "Le modifiche fatte qui vengono annullate allo Stop, a meno che tu non le tenga: fai clic sulla puntina accanto a un valore modificato. I preset e gli strumenti Giorno e notte, Clima, Meteo, Acqua e Camera modificano il progetto, quindi restano in grigio o nascosti finché non fermi il gioco.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "Le modifiche fatte qui vengono annullate allo Stop, a meno che tu non le tenga: fai clic destro sugli oggetti nell'Explorer e scegli Mantieni modifiche.",
+    "Drag the dial to set the time. Off, it stays there during Play": "Trascina il quadrante per impostare l'ora. Spento, resta lì durante il gioco",
+    "Off: Lighting stays at this time": "Spento: Lighting resta a quest'ora",
+    "Stop the game to change this.": "Ferma il gioco per modificarlo.",
+    "Time of day {time}": "Ora del giorno {time}",
+    "You're playing": "Stai giocando",
+    "You're playing: stop the game to turn this on or change it.": "Stai giocando: ferma il gioco per attivarlo o modificarlo."
+  },
+  "ja": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "ここでの変更は、残さない限り停止で元に戻ります。変更した値の横のピンをクリックすると残せます。プリセットと、昼と夜・気候・天気・水・カメラのツールはプロジェクトを変更するため、停止するまでグレー表示または非表示になります。",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "ここでの変更は、残さない限り停止で元に戻ります。エクスプローラーでオブジェクトを右クリックし、「変更を残す」を選んでください。",
+    "Drag the dial to set the time. Off, it stays there during Play": "ダイヤルをドラッグして時刻を設定します。オフのときはプレイ中もその時刻のままです",
+    "Off: Lighting stays at this time": "オフ: Lighting はこの時刻のままです",
+    "Stop the game to change this.": "変更するにはゲームを停止してください。",
+    "Time of day {time}": "時刻 {time}",
+    "You're playing": "プレイ中です",
+    "You're playing: stop the game to turn this on or change it.": "プレイ中です。オンにしたり変更したりするにはゲームを停止してください。"
+  },
+  "ko": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "여기서 바꾼 내용은 유지하지 않으면 정지할 때 되돌려집니다. 바꾼 값 옆의 핀을 클릭하면 유지됩니다. 프리셋과 낮과 밤, 기후, 날씨, 물, 카메라 도구는 프로젝트를 바꾸므로 정지할 때까지 회색으로 표시되거나 숨겨집니다.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "여기서 바꾼 내용은 유지하지 않으면 정지할 때 되돌려집니다. 탐색기에서 개체를 오른쪽 클릭하고 변경 사항 유지를 고르세요.",
+    "Drag the dial to set the time. Off, it stays there during Play": "다이얼을 끌어 시간을 정합니다. 꺼져 있으면 플레이 중에도 그대로입니다",
+    "Off: Lighting stays at this time": "꺼짐: Lighting이 이 시간에 머뭅니다",
+    "Stop the game to change this.": "바꾸려면 게임을 정지하세요.",
+    "Time of day {time}": "시간 {time}",
+    "You're playing": "플레이 중입니다",
+    "You're playing: stop the game to turn this on or change it.": "플레이 중입니다. 켜거나 바꾸려면 게임을 정지하세요."
+  },
+  "pl": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "Zmiany wprowadzone tutaj są cofane po zatrzymaniu, chyba że je zachowasz: kliknij pinezkę obok zmienionej wartości. Ustawienia gotowe oraz narzędzia Dzień i noc, Klimat, Pogoda, Woda i Kamera zmieniają projekt, więc są wyszarzone lub ukryte, dopóki nie zatrzymasz gry.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "Zmiany wprowadzone tutaj są cofane po zatrzymaniu, chyba że je zachowasz: kliknij obiekty prawym przyciskiem w Eksploratorze i wybierz Zachowaj zmiany.",
+    "Drag the dial to set the time. Off, it stays there during Play": "Przeciągnij tarczę, aby ustawić godzinę. Wyłączona zostaje tak podczas gry",
+    "Off: Lighting stays at this time": "Wyłączone: Lighting zostaje o tej godzinie",
+    "Stop the game to change this.": "Zatrzymaj grę, aby to zmienić.",
+    "Time of day {time}": "Pora dnia {time}",
+    "You're playing": "Grasz",
+    "You're playing: stop the game to turn this on or change it.": "Grasz: zatrzymaj grę, aby to włączyć lub zmienić."
+  },
+  "pt-BR": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "As mudanças feitas aqui são desfeitas ao parar, a menos que você as mantenha: clique no alfinete ao lado de um valor que você mudou. As predefinições e as ferramentas de Dia e noite, Clima, Tempo, Água e Câmera mudam o projeto, então ficam em cinza ou ocultas até você parar.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "As mudanças feitas aqui são desfeitas ao parar, a menos que você as mantenha: clique com o botão direito nos objetos no Explorer e escolha Manter mudanças.",
+    "Drag the dial to set the time. Off, it stays there during Play": "Arraste o mostrador para definir a hora. Desligado, ela fica assim durante o jogo",
+    "Off: Lighting stays at this time": "Desligado: Lighting fica nesta hora",
+    "Stop the game to change this.": "Pare o jogo para mudar isto.",
+    "Time of day {time}": "Hora do dia {time}",
+    "You're playing": "Você está jogando",
+    "You're playing: stop the game to turn this on or change it.": "Você está jogando: pare o jogo para ativar ou mudar isto."
+  },
+  "ru": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "Изменения здесь отменяются при остановке, если их не сохранить: нажмите на булавку рядом с изменённым значением. Пресеты и инструменты «День и ночь», «Климат», «Погода», «Вода» и «Камера» меняют проект, поэтому они серые или скрыты до остановки.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "Изменения здесь отменяются при остановке, если их не сохранить: щёлкните объекты правой кнопкой в Проводнике и выберите «Сохранить изменения».",
+    "Drag the dial to set the time. Off, it stays there during Play": "Перетащите циферблат, чтобы задать время. Если выключено, оно не меняется во время игры",
+    "Off: Lighting stays at this time": "Выключено: Lighting остаётся в это время",
+    "Stop the game to change this.": "Остановите игру, чтобы изменить это.",
+    "Time of day {time}": "Время суток {time}",
+    "You're playing": "Идёт игра",
+    "You're playing: stop the game to turn this on or change it.": "Идёт игра: остановите её, чтобы включить или изменить это."
+  },
+  "tr": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "Buradaki değişiklikler, saklamazsan Durdur'da geri alınır: değiştirdiğin bir değerin yanındaki iğneye tıkla. Hazır ayarlar ile Gece ve gündüz, İklim, Hava, Su ve Kamera araçları projeyi değiştirir, bu yüzden sen durdurana kadar gri veya gizli kalırlar.",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "Buradaki değişiklikler, saklamazsan Durdur'da geri alınır: Gezgin'de nesnelere sağ tıklayıp Değişiklikleri sakla'yı seç.",
+    "Drag the dial to set the time. Off, it stays there during Play": "Saati ayarlamak için kadranı sürükleyin. Kapalıyken oyun sırasında orada kalır",
+    "Off: Lighting stays at this time": "Kapalı: Lighting bu saatte kalır",
+    "Stop the game to change this.": "Bunu değiştirmek için oyunu durdur.",
+    "Time of day {time}": "Günün saati {time}",
+    "You're playing": "Oynuyorsun",
+    "You're playing: stop the game to turn this on or change it.": "Oynuyorsun: bunu açmak veya değiştirmek için oyunu durdur."
+  },
+  "zh-Hans": {
+    "Changes here are undone at Stop unless you keep them: click the pin beside a value you changed. Presets and the Day and Night, Climate, Weather, Water and Camera tools change the project, so they're greyed out or hidden until you stop.": "除非你保留，这里的更改会在停止时撤销：点击已更改值旁边的图钉即可保留。预设以及昼夜、气候、天气、水和相机工具会更改项目，因此在你停止之前它们会变灰或隐藏。",
+    "Changes here are undone at Stop unless you keep them: right-click the objects in the Explorer and pick Keep changes.": "除非你保留，这里的更改会在停止时撤销：在资源管理器中右键点击这些对象并选择“保留更改”。",
+    "Drag the dial to set the time. Off, it stays there during Play": "拖动表盘设置时间。关闭时，游玩期间保持不变",
+    "Off: Lighting stays at this time": "关闭：Lighting 停在这个时间",
+    "Stop the game to change this.": "停止游戏后才能更改。",
+    "Time of day {time}": "时间 {time}",
+    "You're playing": "正在游玩",
+    "You're playing: stop the game to turn this on or change it.": "正在游玩：停止游戏后才能开启或更改。"
+  }
+}
