@@ -406,6 +406,47 @@ fn a_baseboard_round_a_room_is_a_ring_and_flips_to_the_other_side() {
 }
 
 #[test]
+fn a_profile_set_off_the_path_keeps_its_texture_unstretched_round_a_bend() {
+    use crate::profile::{Sweep, sweep};
+    use glam::DVec3;
+    // A sidewalk 2 wide, 6 to 8 off a road's centre, round a quarter
+    // circle of radius 20 bending either way: its middle line has a
+    // radius of 27 or 13.
+    let walk = [
+        DVec2::new(6.0, 0.0),
+        DVec2::new(8.0, 0.0),
+        DVec2::new(8.0, 0.5),
+        DVec2::new(6.0, 0.5),
+    ];
+    for bend in [1.0, -1.0] {
+        let road: Vec<DVec3> = (0..=32)
+            .map(|k| {
+                let a = std::f64::consts::FRAC_PI_2 * k as f64 / 32.0;
+                DVec3::new(20.0 * a.sin(), 0.0, bend * 20.0 * (1.0 - a.cos()))
+            })
+            .collect();
+        let body = sweep(&walk, &road, &Sweep::default()).unwrap();
+        let tile = Sweep::default().tile;
+        for t in body.indices.chunks_exact(3) {
+            let p =
+                [t[0], t[1], t[2]].map(|k| DVec3::from(body.positions[k as usize].map(f64::from)));
+            let uv = [t[0], t[1], t[2]].map(|k| DVec2::from(body.uvs[k as usize].map(f64::from)));
+            if body.normals[t[0] as usize][1] < 0.99 {
+                continue;
+            }
+            // Units the picture's U covers here, from the triangle's
+            // corners: dP/dU.
+            let (e1, e2) = (p[1] - p[0], p[2] - p[0]);
+            let (d1, d2) = (uv[1] - uv[0], uv[2] - uv[0]);
+            let per_u = (e1 * d2.y - e2 * d1.y) / (d1.x * d2.y - d2.x * d1.y);
+            // At most a half width over the middle's radius off: 1 / 13.
+            let stretch = per_u.length() / tile;
+            assert!((stretch - 1.0).abs() < 0.08, "bending {bend}: {stretch}");
+        }
+    }
+}
+
+#[test]
 fn every_built_in_moulding_is_a_closed_profile_that_sweeps() {
     use crate::profile::{Moulding, Sweep, outline, signed_area, sweep};
     use glam::DVec3;

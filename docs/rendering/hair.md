@@ -43,6 +43,7 @@ What the shading assumes, and what the reviews look for (asset-quality.md §4):
 - Strands run root to tip along V (or as the flow map says), tapering to the tip in the colour map's alpha.
 - Alpha is whole (1) on the strands and clear (0) between them, with a soft fringe one or two texels wide. Under TAA only opacities between 0.2 and 0.8 are hashed (`HAIR_HASH_BAND`, round the cutoff of 0.5); fainter is cut, denser whole. A wide soft gradient flickers more than a narrow one (see Alpha cards).
 - No lighting baked into the colour: the model adds both highlights.
+- No straight edge anywhere on a card: thin the strands toward a strip's sides and stagger their roots, and narrow the card toward its root. A lit card whose strip is dense to its edges reads as a pale rectangle (the built-in card hairstyles did until 2026-12-24; `hair_cards.py` `EDGE_SPREAD`, `LATE_ROOTS`, `ROOT_WIDTH`).
 
 ## The values (ADR-0036's Hair model)
 

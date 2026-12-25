@@ -336,6 +336,10 @@ pub enum SnapKind {
     PartCorner,
     /// On a part's outline edge, seen from above, on the plan.
     PartEdge([Vec2; 2]),
+    /// An end of a line of the drawing laid under the plan (its underlay).
+    DrawingCorner,
+    /// On a line of the drawing laid under the plan.
+    DrawingEdge([Vec2; 2]),
     Grid,
     Free,
 }
@@ -358,6 +362,8 @@ impl Snapped {
             SnapKind::Wall(_) => Some("On wall"),
             SnapKind::PartCorner => Some("Part corner"),
             SnapKind::PartEdge(_) => Some("Part edge"),
+            SnapKind::DrawingCorner => Some("Drawing corner"),
+            SnapKind::DrawingEdge(_) => Some("Drawing line"),
             SnapKind::Lined | SnapKind::Grid | SnapKind::Free => None,
         };
         let lined = self
@@ -467,6 +473,9 @@ pub struct PlanInput {
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
     part_lines: Vec<[Vec2; 2]>,
+    /// How many of `part_lines` are parts'; the rest are the drawing's
+    /// laid under the plan (`underlay_lines`).
+    parts_end: usize,
     /// The lines of the drawings laid under the plan being edited
     /// (PlanUnderlay, `app/floor_plan_underlay.rs`), on the plan, which
     /// corners snap to as to parts' outlines.
@@ -514,6 +523,7 @@ impl Default for PlanInput {
             stair_turn_left: true,
             stair_railings: true,
             part_lines: Vec::new(),
+            parts_end: 0,
             underlay_lines: Vec::new(),
             point: None,
             arrows: Vec::new(),
@@ -773,17 +783,30 @@ impl PlanInput {
     }
 
     /// The corner of a part's outline (seen from above, on the plan's
-    /// ground) under `pointer`.
-    fn part_corner_under(&self, screen: &Screen, plan: &Plan, pointer: egui::Pos2) -> Option<Vec2> {
+    /// ground) or the end of a drawing's line under `pointer`, and which.
+    fn part_corner_under(
+        &self,
+        screen: &Screen,
+        plan: &Plan,
+        pointer: egui::Pos2,
+    ) -> Option<(Vec2, SnapKind)> {
         self.part_lines
             .iter()
-            .flatten()
-            .filter_map(|&at| {
+            .enumerate()
+            .flat_map(|(index, line)| line.iter().map(move |&at| (index, at)))
+            .filter_map(|(index, at)| {
                 let away = screen.point(plan.to_world(at, 0.0))?.distance(pointer);
-                (away <= CORNER_POINTS).then_some((away, at))
+                (away <= CORNER_POINTS).then_some((away, index, at))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, at)| at)
+            .map(|(_, index, at)| {
+                let kind = if index < self.parts_end {
+                    SnapKind::PartCorner
+                } else {
+                    SnapKind::DrawingCorner
+                };
+                (at, kind)
+            })
     }
 
     /// The point on a part's outline edge nearest `ground` (the plan point
@@ -808,6 +831,13 @@ impl PlanInput {
         let length = a.distance(b);
         let along = round_to(Vec2::new(at.x, at.z).distance(a), self.grid).clamp(0.0, length);
         Some((a + (b - a) / length.max(1e-6) * along, [a, b]))
+    }
+
+    /// Whether `edge` is one of the drawing's lines rather than a part's.
+    fn on_drawing(&self, edge: [Vec2; 2]) -> bool {
+        self.part_lines[self.parts_end.min(self.part_lines.len())..]
+            .iter()
+            .any(|line| line.iter().zip(edge).all(|(p, q)| p.distance(q) < 1e-4))
     }
 
     /// The wall of `plan` whose line is under `pointer`, and the point on
@@ -901,8 +931,8 @@ impl PlanInput {
         if let Some((wall, at)) = self.middle_under(screen, plan, pointer, &walls) {
             return snapped(at, SnapKind::Middle(wall), NO_GUIDES);
         }
-        if let Some(at) = self.part_corner_under(screen, plan, pointer) {
-            return snapped(at, SnapKind::PartCorner, NO_GUIDES);
+        if let Some((at, kind)) = self.part_corner_under(screen, plan, pointer) {
+            return snapped(at, kind, NO_GUIDES);
         }
         // What a point lines up with, and how near it must be.
         let reach = Self::reach(screen, plan, ground, WALL_POINTS).unwrap_or(0.0);
@@ -926,7 +956,12 @@ impl PlanInput {
             };
         }
         if let Some((at, edge)) = self.part_edge_under(screen, plan, ground) {
-            return snapped(at, SnapKind::PartEdge(edge), NO_GUIDES);
+            let kind = if self.on_drawing(edge) {
+                SnapKind::DrawingEdge(edge)
+            } else {
+                SnapKind::PartEdge(edge)
+            };
+            return snapped(at, kind, NO_GUIDES);
         }
         if let Some(from) = from {
             let run = ground - from;
@@ -1058,9 +1093,11 @@ impl PlanInput {
         // The parts round the plan, for corners to snap to.
         self.part_lines = if response.contains_pointer() && self.tool.opening().is_none() {
             let mut lines = part_lines(world, plan_id, &plan);
+            self.parts_end = lines.len();
             lines.extend_from_slice(&self.underlay_lines);
             lines
         } else {
+            self.parts_end = 0;
             Vec::new()
         };
         let (pressed, down, pointer, origin, modifiers) = ui.input(|input| {
@@ -2055,7 +2092,7 @@ fn arrow(
 fn marker(painter: &egui::Painter, at: egui::Pos2, kind: SnapKind, color: egui::Color32) {
     let stroke = egui::Stroke::new(2.0, color);
     match kind {
-        SnapKind::Corner | SnapKind::PartCorner => {
+        SnapKind::Corner | SnapKind::PartCorner | SnapKind::DrawingCorner => {
             let square = egui::Rect::from_center_size(at, egui::vec2(13.0, 13.0));
             painter.rect_stroke(square, 1.0, stroke, egui::StrokeKind::Middle);
         }
@@ -2710,14 +2747,17 @@ pub fn paint(
         }
         if let Some(at) = screen.point(plan.to_world(hover.at, lift)) {
             let color = match hover.kind {
-                SnapKind::Corner | SnapKind::PartCorner | SnapKind::Middle(_) => SELECTED_COLOR,
+                SnapKind::Corner
+                | SnapKind::PartCorner
+                | SnapKind::DrawingCorner
+                | SnapKind::Middle(_) => SELECTED_COLOR,
                 SnapKind::Wall(_) => LINE_COLOR,
-                SnapKind::PartEdge(_) => PART_EDGE_COLOR,
+                SnapKind::PartEdge(_) | SnapKind::DrawingEdge(_) => PART_EDGE_COLOR,
                 SnapKind::Lined => GUIDE_COLOR,
                 _ => GHOST_COLOR,
             };
             // The part's edge it's on, drawn along its length.
-            if let SnapKind::PartEdge([a, b]) = hover.kind
+            if let SnapKind::PartEdge([a, b]) | SnapKind::DrawingEdge([a, b]) = hover.kind
                 && let (Some(a), Some(b)) = (
                     screen.point(plan.to_world(a, lift)),
                     screen.point(plan.to_world(b, lift)),
@@ -3048,6 +3088,42 @@ mod tests {
         );
         assert!((corners[1].x - 15.3).abs() < 1e-3, "{corners:?}");
         assert!((corners[1].y - 11.4).abs() < 1e-3, "{corners:?}");
+    }
+
+    #[test]
+    fn a_snap_to_the_drawing_under_the_plan_is_called_the_drawings() {
+        let (ctx, mut world, plan) = setup();
+        // A part's outline from (3.3, 5.4) to (15.3, 17.4), as above, and
+        // one line of a drawing from (-12.3, -7.7) to (-2.3, -7.7).
+        let part = world.create(ClassName::Part).unwrap();
+        for (name, value) in [
+            ("Position", axcenity_core::Vector3::new(9.3, 1.0, 11.4)),
+            ("Size", axcenity_core::Vector3::new(12.0, 2.0, 12.0)),
+        ] {
+            world
+                .set_property(part, name, Value::Vector3(value))
+                .unwrap();
+        }
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            underlay_lines: vec![[Vec2::new(-12.3, -7.7), Vec2::new(-2.3, -7.7)]],
+            ..PlanInput::default()
+        };
+        let on_end = hover_at(&ctx, &mut input, &world, plan, (-12.25, -7.65));
+        assert_eq!(on_end.kind, SnapKind::DrawingCorner);
+        assert!(on_end.at.distance(Vec2::new(-12.3, -7.7)) < 1e-3);
+        assert_eq!(on_end.tag().as_deref(), Some("Drawing corner"));
+        let on_line = hover_at(&ctx, &mut input, &world, plan, (-6.0, -7.6));
+        assert!(
+            matches!(on_line.kind, SnapKind::DrawingEdge(_)),
+            "{on_line:?}"
+        );
+        assert_eq!(on_line.tag().as_deref(), Some("Drawing line"));
+        // A part's corner is still a part's.
+        let on_part = hover_at(&ctx, &mut input, &world, plan, (3.35, 5.45));
+        assert_eq!(on_part.kind, SnapKind::PartCorner);
+        assert_eq!(on_part.tag().as_deref(), Some("Part corner"));
     }
 
     #[test]

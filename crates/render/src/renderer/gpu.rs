@@ -123,6 +123,7 @@ pub(super) const TERRAIN_SHADER: &str = concat!(
     include_str!("../lighting.wgsl"),
     include_str!("../aging.wgsl"),
     include_str!("../terrain.wgsl"),
+    include_str!("../terrain_ripples.wgsl"),
     include_str!("../terrain_blend.wgsl")
 );
 /// Projected decals' shader: the sky's colors, the fog and the shared
@@ -1873,7 +1874,7 @@ mod phone_tests {
             (GRASS_SHADER, 9),
             (WATER_SHADER, 9),
             (TRACED_WATER_SHADER, 9),
-            (TERRAIN_SHADER, 3),
+            (TERRAIN_SHADER, 4),
         ] {
             assert_eq!(source.matches(PHONE_INSTEAD).count(), cuts);
             assert_eq!(source.matches(PHONE_END).count(), cuts);

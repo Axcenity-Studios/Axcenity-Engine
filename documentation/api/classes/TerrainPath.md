@@ -278,6 +278,30 @@ TerrainPath.CurbRamps: boolean
 
 Whether curb ramps are laid where two roads with curbs and sidewalks meet: at the middle of each corner the curb drops flush with the gutter and the sidewalk slopes down to it at about 1:12, its sides flared, with a yellow truncated dome pad at the bottom. A corner too short for one keeps its curb. On by default; both roads must have it on.
 
+#### BoardwalkRailing
+
+```luau
+TerrainPath.BoardwalkRailing: any
+```
+
+What stands along each edge of a boardwalk (a `Surface` of `Planks`): `Enum.TerrainPathBoardwalkRailing.None` (the default: bare edges), `Posts` (140 mm timber posts 600 mm high over a board on edge that stops wheels) or `Railing` (a guard 1.07 m high: the posts, a flat cap rail on them, two rails between and the edge board). The posts stand every `RailingPostSpacing` units and it all collides. The Roads panel's Boardwalk starts with `Railing`.
+
+#### RailingPostSpacing
+
+```luau
+TerrainPath.RailingPostSpacing: number
+```
+
+Units between the posts of a boardwalk's `BoardwalkRailing` (5 by default, 1.75 m; 2 to 60). Each stretch of boardwalk is shared out evenly, so it starts and ends on a post.
+
+#### PlankGap
+
+```luau
+TerrainPath.PlankGap: number
+```
+
+Units between a boardwalk's boards (0.05 by default, about 18 mm; 0 to 0.3). Each board is 0.4 units (14 cm) along the walk.
+
 #### BikeLanes
 
 ```luau
@@ -302,6 +326,14 @@ TerrainPath.BikeLaneJunctions: boolean
 
 Whether the bike lanes carry on through junctions as dotted lines (600 mm of paint, 1.8 m gaps), with dashes of green between them when `BikeLaneGreen` is on, where cars cross them. On by default.
 
+#### BikeLaneSeparator
+
+```luau
+TerrainPath.BikeLaneSeparator: any
+```
+
+What stands down the middle of a `Buffered` bike lane's buffer to keep cars out of the lane: `Enum.TerrainPathBikeSeparator.None` (the default: paint only), `FlexPosts` (white flexible posts 1.2 m tall on rubber bases, every 6 m; they bend when hit), `Armadillos` (black rubber humps 600 mm long and 100 mm high with white reflective strips on their ends, every 2.4 m) or `CurbBlocks` (precast concrete blocks 1.8 m long and 150 mm high, 900 mm apart). They stop 15 m short of a junction, where the lane's lines turn dotted, so turning cars can cross. Armadillos and curb blocks collide.
+
 #### Wear
 
 ```luau
@@ -309,6 +341,12 @@ TerrainPath.Wear: number
 ```
 
 How worn it is, 0 to 1: the share of places along it that get a wear decal. On asphalt, cracks, patched potholes, tyre marks and oil stains; against curbs, gravel and leaves; down an unpaved path (not a gravel one), a worn dirt trail. 0, none, by default.
+
+#### TireWear
+
+```luau
+TerrainPath.TireWear: number
+```
 
 #### Dip
 

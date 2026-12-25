@@ -140,37 +140,40 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
 /// The flowering meadow, for the Meadow biome.
 pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
 
-/// A swamp's reeds (the Swamp biome): the Reeds' stems, but in tight beds
-/// with open mud between (Paul's notes, 2026-12-24: reeds over every bit
-/// of mud hid it), as reeds grow in a marsh.
-pub const MARSH_REEDS: GrassPreset = GrassPreset {
-    name: "Marsh Reeds",
-    hint: tr_key("Tall, dark reed beds with open mud between, for a swamp"),
+/// A swamp's banks (the Swamp biome): low, dense marsh grass between the
+/// water's channels, olive with dry, browning tips, the reeds and cattails
+/// left to clumps at the water's edge (the engine shots against Paul's
+/// target, 2026-12-24: tall reeds over everything hid the banks). It
+/// doesn't grow in the water.
+pub const MARSH_GRASS: GrassPreset = GrassPreset {
+    name: "Marsh Grass",
+    hint: tr_key("Low, dense marsh grass for a swamp's banks"),
     numbers: &[
-        // Knee to waist high, in beds with open water and mud between:
-        // the engine shots of 2026-12-24 showed taller, thicker reeds
-        // hiding the swamp's water where Paul's target has grassy banks.
-        ("BladeHeight", 2.4),
-        ("BladeWidth", 0.06),
-        ("Density", 3.0),
-        ("Clumping", 0.92),
-        ("ClumpSize", 7.0),
-        ("Lean", 0.15),
-        ("Curvature", 0.2),
-        ("WindResponse", 0.7),
-        ("SeedHeads", 0.22),
-        ("Weeds", 0.0),
+        // Knee high (about 60 cm), thick on the banks, in tussocks with
+        // mud between, half of them tan with dead blades (the round 7
+        // shots: an even olive lawn beside Paul's tan and olive clumps;
+        // round 8: still dark and low).
+        ("BladeHeight", 1.7),
+        ("BladeWidth", 0.045),
+        ("Density", 22.0),
+        ("Clumping", 0.72),
+        ("ClumpSize", 9.0),
+        ("Lean", 0.3),
+        ("Curvature", 0.45),
+        ("WindResponse", 0.8),
+        ("SeedHeads", 0.08),
+        ("Weeds", 0.03),
         ("Flowers", 0.0),
-        ("Dryness", 0.2),
+        ("Dryness", 0.55),
+        ("ColorVariation", 0.6),
+        ("Brightness", 1.15),
     ],
     colors: &[
-        ("RootColor", [0.14, 0.18, 0.08]),
-        ("TipColor", [0.36, 0.42, 0.18]),
-        // Dark, wet dead reed: the thatch at each tuft's foot is coloured
-        // from this, and the default's pale straw made it a cream mat on
-        // the dark mud, a metre across among the sparse beds (the engine
-        // shots of 2026-12-24).
-        ("DryColor", [0.3, 0.24, 0.15]),
+        ("RootColor", [0.15, 0.16, 0.07]),
+        ("TipColor", [0.46, 0.45, 0.22]),
+        // Wet dead grass, as the reeds': its thatch lies on the mud, so
+        // not pale (cream thatch read as blocks under the reeds).
+        ("DryColor", [0.38, 0.31, 0.18]),
     ],
 };
 

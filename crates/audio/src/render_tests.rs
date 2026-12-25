@@ -987,17 +987,22 @@ fn weather_is_dulled_indoors_like_an_outdoor_bed() {
         rms(&open),
         rms(&shut)
     );
-    assert!(rms(&shut) < rms(&open) / 2.0, "quieter shut in");
-    assert!(shut_bright < open_bright / 3.0, "duller shut in");
-    // But still heard: indoors a downpour is the roof drumming, a low
-    // rumble (2026-12-24: with the hiss alone the walls let almost
-    // nothing through, 0.0015).
+    assert!(rms(&shut) < rms(&open) / 1.6, "quieter shut in");
+    assert!(shut_bright < open_bright / 4.0, "duller shut in");
+    // But clearly heard: indoors a downpour is the roof and walls drumming
+    // (2026-12-24: with the hiss alone the walls let almost nothing
+    // through, 0.0015; 2026-12-25, Paul: through two walls it was still
+    // "not really" heard, a rumble of 0.008 with almost no mids, 0.0003).
     assert!(
-        rms(&shut) > rms(&open) / 6.0,
+        rms(&shut) > rms(&open) / 3.0,
         "the roof drums: {}",
         rms(&shut)
     );
-    assert!(lows(&shut) > 0.7, "as a rumble: {}", lows(&shut));
+    assert!(
+        shut_bright > open_bright / 20.0,
+        "not only a rumble: {shut_bright}"
+    );
+    assert!(lows(&shut) > 0.5, "muffled: {}", lows(&shut));
 }
 
 /// How much of `samples` is low rumble, under about 250 Hz: the share of

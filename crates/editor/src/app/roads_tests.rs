@@ -581,6 +581,24 @@ fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
     for texture in &textures {
         assert!(folder.join(texture).is_file(), "{texture}");
     }
+    // Its raised patches and silt banks stand on their looks' own meshes,
+    // written with the pictures.
+    let meshes: Vec<String> = app
+        .world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let part = app.world.get(id)?;
+            matches!(part.name(), "RaisedPatch" | "DirtBank")
+                .then(|| part.property("MeshId")?.as_str().map(str::to_owned))?
+        })
+        .collect();
+    assert!(!meshes.is_empty());
+    for mesh in &meshes {
+        assert!(folder.join(mesh).is_file(), "{mesh}");
+    }
     // A road uses a few looks of each kind, not one a decal.
     let mut looks = textures.clone();
     looks.sort();

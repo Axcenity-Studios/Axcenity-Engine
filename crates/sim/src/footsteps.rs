@@ -10,6 +10,13 @@
 //! posed feet, or whose feet don't lift as it walks, steps every stride
 //! instead. Landing from a jump or fall is a step of both feet.
 //!
+//! Only a character that is really going somewhere steps: its pace is how
+//! far it is from where it was a moment ago ([`PACE_TIME`]), so a body
+//! that shakes on the spot isn't walking, and a stride is counted only
+//! while it keeps moving. Standing, turning on the spot and short nudges
+//! that don't lift a foot are silent (Paul, 2026-12-25: footsteps heard at
+//! random, not when he moved).
+//!
 //! Each step casts one ray down for the ground (and one up for a roof when
 //! it's wet or snowy), so a character standing still costs a look at its
 //! sockets. Steps out of earshot of the camera aren't played.
@@ -39,6 +46,11 @@ const LOWEST_RISE: f32 = 0.08;
 /// Slower than this (units a second across the ground) a landing foot is
 /// shuffling, not stepping.
 const MOVING: f32 = 1.5;
+/// Pace is measured over about this many seconds: the body's place is
+/// eased toward where it is over this time, and how far behind the eased
+/// place is, over this time, is the pace. A steady walk's pace is its
+/// speed; a body jittering on the spot has almost none.
+const PACE_TIME: f32 = 0.1;
 /// The least time between two steps of one foot, in seconds.
 const FOOT_GAP: f32 = 0.18;
 /// A stride, as a share of the body's height: how far a character without
@@ -46,11 +58,13 @@ const FOOT_GAP: f32 = 0.18;
 /// one with them walks without a step before one is made up.
 const STRIDE: f32 = 0.4;
 const STRIDES_UNHEARD: f32 = 2.0;
-/// Posed feet that haven't lifted for this many seconds aren't walking (a
-/// pose with no walk in it), so its steps are made up by stride. Feet that
-/// lift are heard only as they land: a run's stride is longer than
-/// [`STRIDES_UNHEARD`], and a made-up step between two landings sounded
-/// like galloping (2026-12-24).
+/// Posed feet that haven't lifted for this many seconds of moving aren't
+/// walking (a pose with no walk in it), so its steps are made up by
+/// stride. Feet that lift are heard only as they land: a run's stride is
+/// longer than [`STRIDES_UNHEARD`], and a made-up step between two
+/// landings sounded like galloping (2026-12-24). Time standing doesn't
+/// count: it made a step up the moment a character set off again, before
+/// its feet had moved (2026-12-25).
 const FEET_STILL: f32 = 1.0;
 /// Moving further than this in a frame is being put somewhere: no steps.
 const TELEPORT: f32 = 20.0;
@@ -89,12 +103,14 @@ struct Walker {
     lowest: [Option<f32>; 2],
     lifted: [bool; 2],
     since: [f32; 2],
-    /// Seconds since either posed foot last lifted.
+    /// Seconds of moving since either posed foot last lifted.
     still: f32,
-    /// Where the body's middle was last frame.
+    /// Where the body's middle was last frame, level.
     root: Option<Vec3>,
-    /// How far it has walked since its last step, and which foot is next
-    /// when steps are by stride.
+    /// That place eased over [`PACE_TIME`], for the pace.
+    trail: Vec3,
+    /// How far it has walked since its last step, while it kept moving,
+    /// and which foot is next when steps are by stride.
     walked: f32,
     left_next: bool,
     airborne: bool,
@@ -111,6 +127,7 @@ impl Default for Walker {
             since: [f32::MAX; 2],
             still: 0.0,
             root: None,
+            trail: Vec3::ZERO,
             walked: 0.0,
             left_next: true,
             airborne: false,
@@ -431,19 +448,31 @@ impl Walker {
         };
         let height = root.size.y.max(0.5);
         let bottom = root.centre.y - 0.5 * root.size.y;
-        let moved = self
-            .root
-            .map_or(0.0, |was| level(root.centre).distance(level(was)));
-        self.root = Some(root.centre);
-        if moved > TELEPORT {
+        let here = level(root.centre);
+        let moved = self.root.map_or(0.0, |was| here.distance(was));
+        let first = self.root.is_none();
+        self.root = Some(here);
+        if first || moved > TELEPORT {
+            self.trail = here;
             self.walked = 0.0;
+            self.still = 0.0;
             return;
         }
-        let speed = if seconds > 0.0 { moved / seconds } else { 0.0 };
+        let speed = self.pace(here, seconds);
+        // Going somewhere, and still going this frame: a character stops
+        // at once, and its feet settling into a stand aren't steps.
+        let moving = speed >= MOVING && moved >= MOVING * seconds;
         for since in &mut self.since {
             *since += seconds;
         }
-        self.still += seconds;
+        if !moving {
+            // Standing or shuffling on the spot: what it walked before it
+            // stopped isn't a stride toward the next step.
+            self.walked = 0.0;
+            self.still = 0.0;
+        } else {
+            self.still += seconds;
+        }
         let in_air = characters.in_air(controller).is_some();
         if in_air || characters.swimming(controller) || characters.climbing(controller) {
             self.airborne = in_air;
@@ -466,7 +495,9 @@ impl Walker {
             self.walked = 0.0;
             return;
         }
-        self.walked += moved;
+        if moving {
+            self.walked += moved;
+        }
 
         let posed = feet.sockets.and_then(|(body, sockets)| {
             let body = world.get(body).and_then(Placed::of)?;
@@ -490,7 +521,7 @@ impl Walker {
                     self.still = 0.0;
                 } else if up <= LANDED * height && self.lifted[side] {
                     self.lifted[side] = false;
-                    if speed >= MOVING && self.since[side] >= FOOT_GAP {
+                    if moving && self.since[side] >= FOOT_GAP {
                         steps.push(step(foot, false));
                         self.since[side] = 0.0;
                         self.walked = 0.0;
@@ -509,7 +540,7 @@ impl Walker {
             } else {
                 1.0
             };
-        if self.walked >= stride && speed >= MOVING && !feet_walk {
+        if self.walked >= stride && !feet_walk {
             let side = if self.left_next { -1.0 } else { 1.0 };
             let foot = Vec3::new(root.centre.x, bottom, root.centre.z)
                 + root.turn * Vec3::X * (side * 0.12 * height);
@@ -517,6 +548,22 @@ impl Walker {
             self.walked = 0.0;
             self.left_next = !self.left_next;
         }
+    }
+
+    /// How fast the body at `here` is going across the ground, over about
+    /// [`PACE_TIME`]: how far it is ahead of its eased place. Frame rate
+    /// doesn't change it, and moving back and forth on the spot nets out.
+    fn pace(&mut self, here: Vec3, seconds: f32) -> f32 {
+        if seconds <= 0.0 {
+            return 0.0;
+        }
+        let ease = 1.0 - (-seconds / PACE_TIME).exp();
+        self.trail += (here - self.trail) * ease;
+        // A steady speed v leaves the eased place v·T·(1 - ease)/ease
+        // behind after each frame's easing (T a frame): dividing by that
+        // gives v back at any frame rate.
+        let lag = seconds * (1.0 - ease) / ease;
+        here.distance(self.trail) / lag.max(1e-6)
     }
 }
 

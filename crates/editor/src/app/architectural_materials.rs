@@ -31,6 +31,8 @@ const TILE_METRES: f32 = (8.0 * METRES_PER_UNIT) as f32;
 pub(crate) enum Shelf {
     Floors,
     Trim,
+    Counters,
+    Site,
 }
 
 impl Shelf {
@@ -38,6 +40,8 @@ impl Shelf {
         match self {
             Shelf::Floors => axcenity_locale::tr("Floors"),
             Shelf::Trim => axcenity_locale::tr("Trim & doors"),
+            Shelf::Counters => axcenity_locale::tr("Counters & wet areas"),
+            Shelf::Site => axcenity_locale::tr("Porch & site"),
         }
     }
 }
@@ -82,7 +86,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 21] = library![
+pub(crate) static LIBRARY: [Entry; 32] = library![
     (
         Floors,
         "light_oak_planks",
@@ -232,6 +236,83 @@ pub(crate) static LIBRARY: [Entry; 21] = library![
         "Acid-etched glass: light comes through, but what's behind only shows as a faint shadow.",
         opacity 0.85
     ),
+    (
+        Counters,
+        "honed_quartz",
+        "Honed quartz",
+        1.2,
+        "White engineered quartz with faint grey veins, honed to a soft sheen."
+    ),
+    (
+        Counters,
+        "soapstone",
+        "Soapstone",
+        1.2,
+        "Dark grey-green soapstone with pale veins, smooth and matte, as on counters and sinks."
+    ),
+    (
+        Counters,
+        "terrazzo",
+        "Terrazzo",
+        0.6,
+        "Chips of marble set in pale cement and ground smooth. Tint it with the part's color."
+    ),
+    (
+        Counters,
+        "butcher_block",
+        "Butcher block",
+        0.6,
+        "Oiled maple strips glued edge to edge, for counters and islands."
+    ),
+    (
+        Counters,
+        "subway_tile",
+        "Subway tile",
+        0.6,
+        "Glossy white 75 by 150 mm wall tiles in running bond, for backsplashes and showers."
+    ),
+    (
+        Site,
+        "deck_boards",
+        "Deck boards",
+        1.8,
+        "Weathered wood decking with gaps between the boards, for porches and decks."
+    ),
+    (
+        Site,
+        "stamped_concrete",
+        "Stamped concrete",
+        1.95,
+        "Concrete pressed with a stone pattern, in one warm grey. Tint it with the part's color."
+    ),
+    (
+        Site,
+        "bluestone_flagstone",
+        "Bluestone flagstone",
+        2.09,
+        "Blue-grey stones of every shape set in grey mortar, for patios and paths."
+    ),
+    (
+        Site,
+        "brick_pavers",
+        "Brick pavers",
+        1.87,
+        "Clay pavers in running bond, for walks, patios and drives."
+    ),
+    (
+        Site,
+        "pea_gravel",
+        "Pea gravel",
+        2.0,
+        "Small rounded stones, loose, for paths and beds."
+    ),
+    (
+        Site,
+        "poured_concrete",
+        "Poured concrete",
+        2.0,
+        "Concrete cast against forms, with tie holes, for foundations and walls."
+    ),
 ];
 
 /// The material whose maps are `stem`.
@@ -250,19 +331,20 @@ impl Entry {
         format!("{MATERIAL_FOLDER}/{}.material.json", self.name)
     }
 
-    /// Whether its grain or brushing runs one way, across its maps, so a
+    /// Whether its grain or brushing runs one way, up its maps, so a
     /// part it's put on is turned to run it along its length
     /// ([`turn_grain`]).
     pub(crate) fn runs_along(&self) -> bool {
-        self.shelf == Shelf::Trim
-            && matches!(
-                self.stem,
-                "painted_satin_wood"
-                    | "stained_oak"
-                    | "dark_walnut"
-                    | "brushed_brass"
-                    | "brushed_stainless"
-            )
+        matches!(
+            self.stem,
+            "painted_satin_wood"
+                | "stained_oak"
+                | "dark_walnut"
+                | "brushed_brass"
+                | "brushed_stainless"
+                | "butcher_block"
+                | "deck_boards"
+        )
     }
 
     /// How often its maps repeat over a part's `TileSize`.
@@ -291,12 +373,13 @@ impl Entry {
     }
 }
 
-/// Turns `id`'s textures so a material whose grain or brushing runs across
-/// its maps (wood, brushed metal) runs along the part: upright (90°) on a
-/// part taller than it is wide and deep, such as a door, a casing's leg or
-/// a post, and across (0°) on one lying down, such as a baseboard or a
-/// rail. A part's faces take their coordinates from its own sides, so this
-/// is the one turn that puts the grain along the length of each long face.
+/// Turns `id`'s textures so a material whose grain or brushing runs up
+/// its maps (wood, brushed metal, as the built-in Wood's grain does) runs
+/// along the part: across (90°) on a part lying down, such as a baseboard
+/// or a rail, and left upright on one taller than it is wide and deep,
+/// such as a door, a casing's leg or a post. A part's faces take their
+/// coordinates from its own sides, so this is the one turn that puts the
+/// grain along the length of each long face.
 /// A part already turned (by hand, or by an earlier wood) keeps its turn,
 /// and every other material leaves it alone.
 pub(crate) fn turn_grain(
@@ -327,11 +410,9 @@ pub(crate) fn turn_grain(
         return;
     }
     let upright = size.y > size.x && size.y > size.z;
-    let _ = world.set_property(
-        id,
-        "TextureRotation",
-        Value::Number(if upright { 90.0 } else { 0.0 }),
-    );
+    if !upright {
+        let _ = world.set_property(id, "TextureRotation", Value::Number(90.0));
+    }
 }
 
 /// Whether `path` is one of these materials' files (the picker shows them
@@ -448,6 +529,8 @@ mod tests {
             assert!(metal || blue < 20, "{}: {blue}", entry.stem);
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
+        assert_eq!(on(Shelf::Counters).count(), 5);
+        assert_eq!(on(Shelf::Site).count(), 6);
     }
 
     #[test]
@@ -476,6 +559,13 @@ mod tests {
         turn_grain(&mut world, door, &oak);
         turn_grain(&mut world, baseboard, &oak);
         turn_grain(&mut world, turned, &oak);
+        // A butcher block top runs its strips along the counter.
+        let counter = part(&mut world, Vector3::new(8.0, 0.12, 1.8));
+        turn_grain(
+            &mut world,
+            counter,
+            &entry("butcher_block").unwrap().material_file(),
+        );
         // Not a material with a grain: its turn is the user's.
         turn_grain(
             &mut world,
@@ -489,9 +579,10 @@ mod tests {
                 .property("TextureRotation")
                 .and_then(Value::as_number)
         };
-        assert_eq!(turn(door), Some(90.0));
-        assert_eq!(turn(baseboard), Some(0.0));
+        assert_eq!(turn(door), Some(0.0));
+        assert_eq!(turn(baseboard), Some(90.0));
         assert_eq!(turn(turned), Some(30.0));
+        assert_eq!(turn(counter), Some(90.0));
         assert_eq!(turn(tile), Some(45.0));
     }
 
