@@ -126,6 +126,25 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
     if plan.rooms.iter().all(|room| room.paint.is_none()) {
         return Vec::new();
     }
+    fills_on(world, &plan, wall)
+}
+
+/// Where each room's side of `wall` (a PlanWall) lies on it, painted or
+/// not, in the room's WallPaint or else the plan's WallColor: what one face
+/// of a room covers when a material is dropped on it.
+pub fn room_sides(world: &World, wall: InstanceId) -> Vec<RoomFill> {
+    let Some(mut plan) = plan_of(world, wall).and_then(|plan| Plan::of(world, plan)) else {
+        return Vec::new();
+    };
+    let color = plan.settings.wall_color;
+    for room in &mut plan.rooms {
+        room.paint = Some(room.paint.unwrap_or(color));
+    }
+    fills_on(world, &plan, wall)
+}
+
+/// The paint of `plan`'s rooms (those with paint) on `wall`, in its frame.
+fn fills_on(world: &World, plan: &Plan, wall: InstanceId) -> Vec<RoomFill> {
     let (Some(index), Some(frame)) = (plan.wall_index(wall), wall_frame(world, wall)) else {
         return Vec::new();
     };
@@ -136,9 +155,9 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
     let on_plan = |point: Vec2, up: f32| {
         frame.to_local(plan.settings.origin + turn * Vec3::new(point.x, up, point.y))
     };
-    let layout = Layout::of(&plan);
+    let layout = Layout::of(plan);
     let mut out = Vec::new();
-    for painted in room_paint(&plan, &layout) {
+    for painted in room_paint(plan, &layout) {
         let span = painted.b - painted.a;
         if span.length() < 0.01 {
             continue;
