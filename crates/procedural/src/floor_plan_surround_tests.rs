@@ -298,4 +298,12 @@ fn stone_lintels_and_sills_have_worn_edges() {
             "{name}"
         );
     }
+    // And the sill has its drip: a groove under its nose, out past the
+    // wall, so some of its underside stands higher than the rest.
+    let sill = corners(blocks.iter().find(|b| b.name == "StoneSill").unwrap());
+    let low = sill.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    assert!(
+        sill.iter().any(|p| (p.y - low - 0.03).abs() < 1e-3),
+        "no drip under the sill"
+    );
 }

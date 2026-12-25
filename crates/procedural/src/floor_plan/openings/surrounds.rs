@@ -447,6 +447,10 @@ const STONE_SILL: f32 = 0.32;
 const SILL_PAST: f32 = 0.35;
 const SILL_OUT: f32 = 0.17;
 const SILL_FALL: f32 = 0.18;
+/// Its drip (throat): a groove under the nose, how far behind the front
+/// it starts, how wide and how deep (25, 10 and 10 mm), so rain drops off
+/// there rather than running back to the wall.
+const DRIP: (f32, f32, f32) = (0.07, 0.03, 0.03);
 /// A brick sill: how far it reaches out past the wall's bricks, and how
 /// deep each brick on edge is (a brick's width, 102 mm).
 const BRICK_SILL_OUT: f32 = 0.15;
@@ -977,9 +981,15 @@ fn inset(outline: &[Vec2], by: f32) -> Vec<Vec2> {
 }
 
 /// A section (out and up) run along the wall from `x.0` to `x.1`, its ends
-/// worn: over `worn` at each end its front comes back by `worn`.
-fn worn_along(mesh: &mut Mesh, on: &OnWall, x: (f32, f32), section: &[(f32, f32)], worn: f32) {
-    let front = section.iter().map(|s| s.0).fold(f32::MIN, f32::max);
+/// worn: over `worn` at each end its corners out at `front` come back by
+/// `worn` (none do where `front` is past the section).
+fn worn_along(
+    mesh: &mut Mesh,
+    on: &OnWall,
+    x: (f32, f32),
+    section: &[(f32, f32)],
+    (front, worn): (f32, f32),
+) {
     let ring = |along: f32, back_by: f32| -> Vec<Vec3> {
         section
             .iter()
@@ -1151,23 +1161,51 @@ pub(super) fn surround_blocks(
             if let Some(b) = band(2) {
                 let front = outside.front + SILL_OUT;
                 let drop = (front - outside.front.min(0.0)) * SILL_FALL;
+                let face = outside.front.min(0.0);
+                let top = |z: f32| b.high - (z - face).max(0.0) * SILL_FALL;
+                let (throat, wide, deep) = (front - DRIP.0, front - DRIP.0 - DRIP.1, DRIP.2);
                 let mut stone = Mesh::default();
-                // Sloping out from under the frame, its nose's edges worn
-                // and its underside out past the wall the drip.
+                // Sloping out from under the frame, its nose's edges worn,
+                // and under the nose the drip. Each loft is convex, so it's
+                // three: the nose, the stone over the drip, and the rest.
+                worn_along(
+                    &mut stone,
+                    &on,
+                    (b.from, b.to),
+                    &[
+                        (throat, b.low),
+                        (front - WORN, b.low),
+                        (front, b.low + WORN),
+                        (front, b.high - drop - WORN),
+                        (front - WORN, b.high - drop + WORN * SILL_FALL),
+                        (throat, top(throat)),
+                    ],
+                    (front, WORN),
+                );
+                worn_along(
+                    &mut stone,
+                    &on,
+                    (b.from, b.to),
+                    &[
+                        (wide, b.low + deep),
+                        (throat, b.low + deep),
+                        (throat, top(throat)),
+                        (wide, top(wide)),
+                    ],
+                    (f32::MAX, WORN),
+                );
                 worn_along(
                     &mut stone,
                     &on,
                     (b.from, b.to),
                     &[
                         (outside.back, b.low),
-                        (front - WORN, b.low),
-                        (front, b.low + WORN),
-                        (front, b.high - drop - WORN),
-                        (front - WORN, b.high - drop + WORN * SILL_FALL),
-                        (outside.front.min(0.0), b.high),
+                        (wide, b.low),
+                        (wide, top(wide)),
+                        (face, b.high),
                         (outside.back, b.high),
                     ],
-                    WORN,
+                    (f32::MAX, WORN),
                 );
                 out.extend(stone.block("StoneSill", stone_look.clone()));
                 out.extend(bed(&on, &outside, b, "SillMortar"));
