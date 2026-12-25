@@ -198,7 +198,7 @@ pub(super) fn layer_editor(
         slider(ui, "ShoreWetness", "Wet shore", 0.0..=4.0, " units").on_hover_text(tr(
             "How far above the terrain's water this ground stays wet: darker toward the water, \
              then shiny wet mud at the waterline, with an uneven edge. Needs water on the \
-             terrain; 0 keeps it dry.",
+             terrain; at 0 it's as wet as the terrain's wettest layer.",
         ));
         // Pushed below, once the sliders are done with the actions.
         field(ui, tr("Under water"));

@@ -17,11 +17,11 @@ use crate::{ShoreField, Water, water_surface};
 const SIZE: u32 = 96;
 
 /// A field 400 units across seen from straight above, 250 up, at 60°:
-/// about 290 units of it across the frame. One grey layer, fully rough,
-/// in a high sun. Its shore field (with `shore`) has the ground `x / 50`
-/// units above the water: under it on the left, at the waterline down the
-/// middle, two units above it at x = 100.
-fn shore_ground(layer: crate::TerrainLayer, shore: bool, key: u64) -> DrawList {
+/// about 290 units of it across the frame. The first of `layers` (grey,
+/// fully rough) covers it, in a high sun. Its shore field (with `shore`)
+/// has the ground `x / 50` units above the water: under it on the left, at
+/// the waterline down the middle, two units above it at x = 100.
+fn shore_ground(layers: Vec<crate::TerrainLayer>, shore: bool, key: u64) -> DrawList {
     let field = shore.then(|| {
         Arc::new(ShoreField {
             key: key + 7,
@@ -41,7 +41,7 @@ fn shore_ground(layer: crate::TerrainLayer, shore: bool, key: u64) -> DrawList {
     let layers = Arc::new(crate::TerrainLayers {
         id: key,
         key,
-        layers: vec![layer],
+        layers,
         view: crate::TerrainView::Shaded,
         height_range: [0.0, 1.0],
         grid_origin: [-200.0, -200.0],
@@ -155,14 +155,14 @@ fn a_wet_shore_darkens_the_ground_by_its_water_and_tints_it_under() {
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
 
     // Off, a shore field changes nothing: no band, and no colour under water.
-    let plain = shore_ground(grey_layer(0.0, [1.0; 3]), false, 7100);
-    let fielded = shore_ground(grey_layer(0.0, [1.0; 3]), true, 7110);
+    let plain = shore_ground(vec![grey_layer(0.0, [1.0; 3])], false, 7100);
+    let fielded = shore_ground(vec![grey_layer(0.0, [1.0; 3])], true, 7110);
     assert!(
         render(&mut renderer, &plain) == render(&mut renderer, &fielded),
         "a layer with no wet shore looks as it did"
     );
 
-    let wet = shore_ground(grey_layer(1.0, [0.6, 0.75, 0.4]), true, 7120);
+    let wet = shore_ground(vec![grey_layer(1.0, [0.6, 0.75, 0.4])], true, 7120);
     let pixels = render(&mut renderer, &wet);
     let dry = column(&pixels, &wet, 110.0);
     let damp = column(&pixels, &wet, 35.0);
@@ -184,6 +184,27 @@ fn a_wet_shore_darkens_the_ground_by_its_water_and_tints_it_under() {
         under[1] / under[0].max(1.0) > shore[1] / shore[0].max(1.0) + 0.1,
         "{under:?} vs {shore:?}"
     );
+
+    // Ground with no shore of its own on a terrain with one is as wet as
+    // the terrain's wettest layer: a bank's face or a patch of other ground
+    // doesn't stay dry and pale beside the wet mud.
+    let follows = shore_ground(
+        vec![grey_layer(0.0, [1.0; 3]), grey_layer(1.0, [0.6, 0.75, 0.4])],
+        true,
+        7125,
+    );
+    let pixels = render(&mut renderer, &follows);
+    let followed = column(&pixels, &follows, 5.0);
+    let followed_under = column(&pixels, &follows, -100.0);
+    eprintln!("follows: shore {followed:?} under {followed_under:?}");
+    assert!(
+        (sum(followed) - sum(shore)).abs() < 6.0,
+        "{followed:?} vs {shore:?}"
+    );
+    assert!(
+        (sum(followed_under) - sum(under)).abs() < 6.0,
+        "{followed_under:?} vs {under:?}"
+    );
 }
 
 #[test]
@@ -203,8 +224,8 @@ fn ground_under_the_water_does_not_shine_like_a_wet_shore() {
         };
         list
     };
-    let plain = mirrored(shore_ground(grey_layer(0.0, [1.0; 3]), true, 7130));
-    let wet = mirrored(shore_ground(grey_layer(1.0, [1.0; 3]), true, 7140));
+    let plain = mirrored(shore_ground(vec![grey_layer(0.0, [1.0; 3])], true, 7130));
+    let wet = mirrored(shore_ground(vec![grey_layer(1.0, [1.0; 3])], true, 7140));
     let plain_under = brightest_near(&render(&mut renderer, &plain), &plain, -100.0);
     let wet_pixels = render(&mut renderer, &wet);
     let under = brightest_near(&wet_pixels, &wet, -100.0);
