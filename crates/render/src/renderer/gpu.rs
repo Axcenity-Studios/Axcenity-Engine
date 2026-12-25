@@ -352,8 +352,12 @@ pub const BUILDS_ENV: &str = "AXCENITY_PIPELINE_BUILDS";
 /// program ([`with_build_slot`]): the editor's first open with nothing
 /// cached went past 10 GB in 25 s on the same PC (2026-12-25), since its
 /// Scene view and its pictures (thumbnails, the Assets panel, previews)
-/// each start a renderer, and each built up to eight at once.
-const BUILD_MEMORY: u64 = 1 << 30;
+/// each start a renderer, and each built up to eight at once. With the
+/// limit shared, the editor's cold first open of the one-part sample still
+/// peaked at 12.0 to 12.5 GB building eight at once (44 s to its first
+/// frame), 3.3 GB two at a time and 1.0 GB one at a time (both still
+/// loading after 90 s): about 1.5 GB a build, so that's what each counts.
+const BUILD_MEMORY: u64 = 3 << 29;
 const MEMORY_KEPT: u64 = 4 << 30;
 
 /// A software GPU (lavapipe, a cloud box's or test machine's) compiles
@@ -367,7 +371,7 @@ pub(super) fn is_software(device: &wgpu::Device) -> bool {
 
 /// How many of `jobs` pipelines to build at once: [`BUILDS_ENV`] if set,
 /// else one for each [`BUILD_MEMORY`] of free memory past [`MEMORY_KEPT`]
-/// (all eight from 12 GB free; 4 at 8 GB), 2 when the memory can't be
+/// (all eight from 16 GB free; 2 at 8 GB), 2 when the memory can't be
 /// read, 1 on a `software` GPU ([`is_software`]), and always 1 on a phone.
 /// It's read when each renderer starts, so one that starts while another
 /// is building sees what that one has taken.
@@ -503,11 +507,12 @@ mod builds_at_once_tests {
     const GIB: u64 = 1 << 30;
 
     #[test]
-    fn pipelines_build_one_a_gigabyte_past_four_and_as_asked() {
-        // All eight from 12 GB; fewer on a smaller computer, never none.
+    fn pipelines_build_one_for_each_one_and_a_half_gigabytes_past_four_and_as_asked() {
+        // All eight from 16 GB; fewer on a smaller computer, never none.
         assert_eq!(at_once(None, Some(Some(32 * GIB)), 8), 8);
-        assert_eq!(at_once(None, Some(Some(12 * GIB)), 8), 8);
-        assert_eq!(at_once(None, Some(Some(8 * GIB)), 8), 4);
+        assert_eq!(at_once(None, Some(Some(16 * GIB)), 8), 8);
+        assert_eq!(at_once(None, Some(Some(12 * GIB)), 8), 5);
+        assert_eq!(at_once(None, Some(Some(8 * GIB)), 8), 2);
         assert_eq!(at_once(None, Some(Some(4 * GIB)), 8), 1);
         assert_eq!(at_once(None, Some(None), 8), 2);
         // A software GPU: one at a time, however much memory.
@@ -516,7 +521,7 @@ mod builds_at_once_tests {
         assert_eq!(at_once(Some(3), Some(Some(32 * GIB)), 8), 3);
         assert_eq!(at_once(Some(20), Some(None), 8), 8);
         assert_eq!(at_once(Some(4), None, 8), 4);
-        assert_eq!(at_once(Some(0), Some(Some(8 * GIB)), 8), 4);
+        assert_eq!(at_once(Some(0), Some(Some(8 * GIB)), 8), 2);
     }
 
     /// Two renderers building at once share one limit: with room for two,
