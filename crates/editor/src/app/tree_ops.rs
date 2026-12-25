@@ -77,6 +77,17 @@ impl EditorApp {
             Action::KeepPlayChanges(_) => {}
             Action::SetLocked(id, on) => self.set_locked(id, on),
             Action::SetFeatureOn(id, on) => self.set_feature_on(id, on),
+            Action::AttachLight(id) => match self.nearest_part(id) {
+                Some(part) => {
+                    self.attach_light(id, part);
+                }
+                None => self
+                    .output
+                    .info("No part is within 20 units of the light to attach it to."),
+            },
+            Action::DetachLight(id) => {
+                self.detach_light(id);
+            }
             Action::ReportBug(id) => self.report_bug_about(id),
             Action::GroupAsMesh(_) => self.solid_action(super::solid::SolidAction::GroupAsMesh),
             Action::UngroupMesh(_) => self.solid_action(super::solid::SolidAction::UngroupMesh),
@@ -1173,51 +1184,65 @@ impl EditorApp {
         }
         moved
     }
-    /// For a light or ParticleEmitter in a part about to go into `parent`,
-    /// which isn't a part: its Position and Orientation set to where it
-    /// works from now, so it stands free right there.
+    /// The values that keep a light or ParticleEmitter where it is as it
+    /// goes into `parent`, so it doesn't jump. Out of a part into anything
+    /// that isn't one: its Position and Orientation set to where it works
+    /// from now, so it stands free right there. A light into a part (from
+    /// standing free or from another part): `SitsOnPart` off and its offset
+    /// on the new part, so it keeps its place there and moves with it, as
+    /// an Attachment does. `None` when nothing needs to change.
     fn free_placement_after_move(
         &self,
         id: InstanceId,
         parent: InstanceId,
     ) -> Option<Vec<(&'static str, Value)>> {
         let instance = self.world.get(id)?;
-        if !instance.class().can_stand_free()
-            || self
-                .world
-                .get(parent)
-                .is_some_and(|parent| parent.class().is_base_part())
-        {
+        if !instance.class().can_stand_free() {
+            return None;
+        }
+        let into_part = self
+            .world
+            .get(parent)
+            .is_some_and(|parent| parent.class().is_base_part());
+        // A Camera's Position is in the world wherever it is, and an
+        // emitter fills the part it's in.
+        if into_part && !instance.class().is_light() {
             return None;
         }
         let marker = axcenity_scene::light_markers(&self.world)
             .into_iter()
-            .find(|marker| marker.id == id && marker.part.is_some())?;
-        let rotation = match axcenity_scene::mount_of(&self.world, instance)? {
-            axcenity_scene::Mount::Part { transform, .. } => {
-                transform.to_scale_rotation_translation().1
-            }
-            axcenity_scene::Mount::Free { .. } => return None,
-        };
+            .find(|marker| marker.id == id)?;
+        let mount = axcenity_scene::mount_of(&self.world, instance)?;
+        if !into_part && marker.part.is_none() {
+            return None;
+        }
         let tidy = |value: f32| (value * 1000.0).round() / 1000.0 + 0.0;
-        let at = marker.position;
-        let (y, x, z) = rotation.to_euler(axcenity_render::glam::EulerRot::YXZ);
+        let vector = |v: axcenity_render::glam::Vec3| {
+            Value::Vector3(Vector3::new(tidy(v.x), tidy(v.y), tidy(v.z)))
+        };
+        let turn = |rotation: axcenity_render::glam::Quat| {
+            let (y, x, z) = rotation.to_euler(axcenity_render::glam::EulerRot::YXZ);
+            vector(axcenity_render::glam::Vec3::new(
+                x.to_degrees(),
+                y.to_degrees(),
+                z.to_degrees(),
+            ))
+        };
+        let (at, rotation) = (marker.position, mount.rotation());
+        if into_part {
+            let part = self.world.get(parent).and_then(crate::gizmo::Pose::of)?;
+            let inverse = part.rotation.inverse();
+            return Some(vec![
+                ("SitsOnPart", Value::Bool(false)),
+                ("Position", vector(inverse * (at - part.position))),
+                ("Orientation", turn(inverse * rotation)),
+            ]);
+        }
         Some(vec![
-            (
-                "Position",
-                Value::Vector3(Vector3::new(tidy(at.x), tidy(at.y), tidy(at.z))),
-            ),
-            (
-                "Orientation",
-                Value::Vector3(Vector3::new(
-                    tidy(x.to_degrees()),
-                    tidy(y.to_degrees()),
-                    tidy(z.to_degrees()),
-                )),
-            ),
+            ("Position", vector(at)),
+            ("Orientation", turn(rotation)),
         ])
     }
-    /// [`Self::place`] that also sets `values` on `id`, in the same step.
     fn place_keeping(
         &mut self,
         id: InstanceId,

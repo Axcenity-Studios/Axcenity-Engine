@@ -669,6 +669,7 @@ impl EditorApp {
                     ui.label(tr("Pick a kind of road to start drawing it."));
                 }
             }
+            self.utility_line_row(ui, playing);
             ui.add_space(6.0);
             let mut draw = self.road_draw;
             draw_settings(ui, &mut draw);

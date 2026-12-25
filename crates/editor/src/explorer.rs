@@ -273,6 +273,10 @@ pub enum Action {
     /// Turn the sketch feature or hole `id` on or off (and the rest of the
     /// selection's, if it's in one; tool comparison stage 9).
     SetFeatureOn(InstanceId, bool),
+    /// Put the light `id` on the part it's nearest, where it is.
+    AttachLight(InstanceId),
+    /// Take the light `id` off its part, where it is.
+    DetachLight(InstanceId),
     /// `id` was dropped onto `parent`'s row, so it becomes `parent`'s last child.
     MoveInto {
         id: InstanceId,
@@ -1329,6 +1333,9 @@ enum RowCommand {
     SetLocked(bool),
     /// Turn a sketch feature on or off.
     SetFeatureOn(bool),
+    /// Put a light on the part it's nearest, or take it off its part.
+    AttachLight,
+    DetachLight,
     /// A plugin's item: its plugin's place in the list and its number.
     Plugin(usize, u64),
 }
@@ -1361,6 +1368,8 @@ impl RowCommand {
             RowCommand::Delete => Some(Action::Delete(id)),
             RowCommand::SetLocked(on) => Some(Action::SetLocked(id, on)),
             RowCommand::SetFeatureOn(on) => Some(Action::SetFeatureOn(id, on)),
+            RowCommand::AttachLight => Some(Action::AttachLight(id)),
+            RowCommand::DetachLight => Some(Action::DetachLight(id)),
             RowCommand::Plugin(plugin, action) => Some(Action::Plugin { plugin, action }),
         }
     }
@@ -1785,6 +1794,38 @@ fn row_menu(
             .clicked()
         {
             chosen = Some(RowCommand::SetFeatureOn(!on));
+        }
+    }
+    // A light: onto the part it's nearest, or off its part, staying put.
+    if let Some(light) = world.get(id).filter(|i| i.class().is_light()) {
+        let on_part = light
+            .parent()
+            .and_then(|parent| world.get(parent))
+            .is_some_and(|parent| parent.class().is_base_part());
+        let (icon, label, hint, command) = if on_part {
+            (
+                icons::LINK_BREAK,
+                tr("Detach from Part"),
+                tr("Take the light off its part; it stays where it is, standing on its own."),
+                RowCommand::DetachLight,
+            )
+        } else {
+            (
+                icons::LINK,
+                tr("Attach to Nearest Part"),
+                tr(
+                    "Put the light on the part it's nearest: it stays where it is and moves \
+                     with the part. Or drag it onto a part's row.",
+                ),
+                RowCommand::AttachLight,
+            )
+        };
+        if ui
+            .button(theme::menu_item(ui.ctx(), icon, label))
+            .on_hover_text(hint)
+            .clicked()
+        {
+            chosen = Some(command);
         }
     }
     let editable = tree::check_editable(world, id);
