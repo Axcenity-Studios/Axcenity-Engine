@@ -278,7 +278,7 @@ fn nearest(stations: &[Station], at: Vec2) -> Option<(f32, f32, Station)> {
     })
 }
 
-fn smoothstep(t: f32) -> f32 {
+pub(crate) fn smoothstep(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -295,7 +295,7 @@ fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
 
 /// Value noise from 0 to 1 at a world point, `size` units across, the
 /// same every run.
-fn speckle(at: Vec2, size: f32) -> f32 {
+pub(crate) fn speckle(at: Vec2, size: f32) -> f32 {
     let scaled = at / size;
     let cell = scaled.floor();
     let f = scaled - cell;
@@ -353,17 +353,17 @@ pub fn curve(points: &[Vec2], step: f32) -> Vec<Vec2> {
 
 /// The smallest rectangle round some samples.
 #[derive(Default)]
-struct Bounds(Option<(usize, usize, usize, usize)>);
+pub(crate) struct Bounds(Option<(usize, usize, usize, usize)>);
 
 impl Bounds {
-    fn add(&mut self, x: usize, z: usize) {
+    pub(crate) fn add(&mut self, x: usize, z: usize) {
         self.0 = Some(match self.0 {
             None => (x, z, x + 1, z + 1),
             Some((x0, z0, x1, z1)) => (x0.min(x), z0.min(z), x1.max(x + 1), z1.max(z + 1)),
         });
     }
 
-    fn rect(&self) -> SampleRect {
+    pub(crate) fn rect(&self) -> SampleRect {
         self.0
             .map(|(x0, z0, x1, z1)| SampleRect::new(x0, z0, x1, z1))
             .unwrap_or_default()

@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Coast tool: beaches, cliffs and quays along the water"
+details = "The Terrain Studio's Sculpt tab has a Coast tool: click along the water's edge, then double-click or press Enter. A beach slopes evenly from under the water up to its top and is painted with the terrain's sand layer in patches; a cliff stands steeply from the water to the height you set, its face painted with a rock layer; a quay is a level edge over deep water for a quay wall. Before you finish, the shore shows in blue with its size; with no sea or along high ground it shows red and says why."
+features = ["terrain.studio"]
+prs = []
