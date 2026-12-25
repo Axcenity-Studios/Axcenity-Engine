@@ -363,6 +363,7 @@ fn scatter(items: Vec<ScatterItem>, density: f32, spacing: f32) -> Operation {
         spacing,
         erase: None,
         seed: 7,
+        keep_out: None,
     })
 }
 
@@ -772,4 +773,101 @@ fn a_light_grass_brush_blends_and_keeps_the_total_within_the_ground() {
         weights = grass_sample(weights, 2, true, false, 0.001);
     }
     assert_eq!(weights[2], 0);
+}
+
+#[test]
+fn scatter_keeps_plants_and_tree_crowns_out_of_a_house_but_paints_anywhere_without() {
+    // A house 12 by 16 units and 8 high on the ground in the middle,
+    // turned a little, and a fern and a tree 6 units across beside it
+    // (Paul's Overgrown Street room, 2026-12-25: a painted oak inside it
+    // and branches in through its walls).
+    let (mut data, placement) = flat(0.2);
+    let ground = placement.ground_y(&data, 0.0, 0.0).unwrap();
+    let house = crate::keep_out::PartBox::new(
+        Vec3::new(0.0, ground + 4.0, 0.0),
+        glam::Quat::from_rotation_y(0.3),
+        Vec3::new(6.0, 4.0, 8.0),
+    );
+    let fern = FoliageSource::Model("assets/models/Fern.glb".to_owned());
+    let tree = FoliageSource::Model("assets/models/Oak.glb".to_owned());
+    let keep_out = crate::keep_out::KeepOut {
+        boxes: vec![house],
+        sizes: vec![
+            (fern.clone(), Vec3::new(1.0, 0.6, 1.0)),
+            (tree.clone(), Vec3::new(6.0, 10.0, 6.0)),
+        ],
+    };
+    let items = vec![
+        ScatterItem {
+            min_scale: 1.0,
+            max_scale: 1.0,
+            ..item(fern.clone(), 3.0)
+        },
+        ScatterItem {
+            min_scale: 1.0,
+            max_scale: 1.0,
+            ..item(tree.clone(), 1.0)
+        },
+    ];
+    let paint = |data: &mut TerrainData, keep_out: Option<crate::keep_out::KeepOut>| {
+        let operation = Operation::Scatter(Scatter {
+            keep_out,
+            ..match scatter(items.clone(), 0.5, 0.0) {
+                Operation::Scatter(scatter) => scatter,
+                _ => unreachable!(),
+            }
+        });
+        for x in [-16.0, 0.0, 16.0] {
+            for z in [-16.0, 0.0, 16.0] {
+                apply(
+                    data,
+                    &placement,
+                    &hard_brush(12.0),
+                    &operation,
+                    Vec3::new(x, 0.0, z),
+                );
+            }
+        }
+    };
+    // How far a spot is outside the house seen from above (0 inside).
+    let outside = |at: Vec2| {
+        let local = house.rotation.inverse() * Vec3::new(at.x, 0.0, at.y);
+        Vec2::new(
+            (local.x.abs() - house.half.x).max(0.0),
+            (local.z.abs() - house.half.z).max(0.0),
+        )
+        .length()
+    };
+    paint(&mut data, Some(keep_out));
+    let spots: Vec<(FoliageSource, f32)> = data
+        .foliage()
+        .iter()
+        .map(|instance| {
+            let at = placement.to_world_xz(&data, Vec2::new(instance.x, instance.z));
+            (instance.source.clone(), outside(at))
+        })
+        .collect();
+    let near = |source: &FoliageSource, within: f32| {
+        spots
+            .iter()
+            .filter(|(s, away)| s == source && *away < within)
+            .count()
+    };
+    assert!(spots.len() > 300, "placed {}", spots.len());
+    assert_eq!(near(&fern, 0.0) + near(&tree, 0.0), 0, "nothing inside");
+    assert_eq!(near(&tree, 3.0), 0, "no crown reaches the walls");
+    assert!(near(&fern, 1.2) > 5, "ferns grow at the walls' foot");
+    assert!(near(&tree, 5.0) > 0, "trees stand a crown's width off");
+
+    // Without it the same stroke paints overgrowth inside too.
+    let (mut open, _) = flat(0.2);
+    paint(&mut open, None);
+    let inside = open
+        .foliage()
+        .iter()
+        .filter(|instance| {
+            outside(placement.to_world_xz(&open, Vec2::new(instance.x, instance.z))) == 0.0
+        })
+        .count();
+    assert!(inside > 20, "{inside} inside");
 }

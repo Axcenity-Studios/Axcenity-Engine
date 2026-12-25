@@ -15,11 +15,13 @@
 
 use axcenity_core::FoliageSource;
 use axcenity_locale::tr_args;
+use axcenity_procedural::obstacles::{Obstacle, Obstacles};
 use axcenity_project::{
     ScatterPalette, WORLD_PRESETS_FOLDER, list_scatter_palettes, save_scatter_palette,
 };
 use axcenity_render::glam::Vec3;
 use axcenity_terrain::brush::{Brush, EditRecorder, Operation, Scatter, ScatterErase, Stroke};
+use axcenity_terrain::keep_out::{KeepOut, PartBox};
 
 use super::*;
 use crate::scatter_pane::{
@@ -132,6 +134,7 @@ impl EditorApp {
             ScatterAction::Delete => self.delete_scatter_palette(),
             ScatterAction::NewDebris(environment) => self.new_debris_palette(environment),
             ScatterAction::OpenTerrain => self.layout.open(Pane::Terrain),
+            ScatterAction::ClearFromSelection => self.clear_plants_from_selection(),
         }
     }
 
@@ -341,6 +344,135 @@ impl EditorApp {
         }
     }
 
+    /// The boxes of the Workspace's anchored, colliding parts (not a
+    /// character's), as scatter rules with `AvoidParts` keep off them.
+    fn world_parts(&self) -> Vec<PartBox> {
+        Obstacles::default()
+            .update(&self.world)
+            .iter()
+            .map(Obstacle::as_box)
+            .collect()
+    }
+
+    /// What plants of `sources` keep out of among `boxes`, with each
+    /// model's size read from its file.
+    fn plants_keep_out<'a>(
+        &self,
+        boxes: &[PartBox],
+        sources: impl IntoIterator<Item = &'a FoliageSource>,
+    ) -> KeepOut {
+        let mut sizes: Vec<(FoliageSource, Vec3)> = Vec::new();
+        for source in sources {
+            if let FoliageSource::Model(path) = source
+                && !sizes.iter().any(|(known, _)| known == source)
+                && let Some(model) = self.assets.model_blocking(path)
+            {
+                sizes.push((source.clone(), Vec3::from(model.size)));
+            }
+        }
+        KeepOut {
+            boxes: boxes.to_vec(),
+            sizes,
+        }
+    }
+
+    /// Takes away the painted plants on every terrain that stand in or
+    /// grow into the selected parts (and the parts inside selected models),
+    /// such as a tree painted inside a house or through its walls, as one
+    /// undo step. Plants placed by scatter rules keep out by themselves
+    /// (`AvoidParts`), and plants placed as parts or models are left alone.
+    pub(in crate::app) fn clear_plants_from_selection(&mut self) {
+        let mut boxes = Vec::new();
+        for &id in self.selection.iter() {
+            let mut parts = self.world.all_below(id, |class| class.is_base_part());
+            parts.push(id);
+            boxes.extend(
+                parts
+                    .into_iter()
+                    .filter_map(|part| self.world.get(part))
+                    .filter_map(Obstacle::part_box)
+                    .map(|part| part.as_box()),
+            );
+        }
+        if boxes.is_empty() {
+            self.output.info(axcenity_locale::tr(
+                "Select the buildings (or other parts) to clear painted plants from first.",
+            ));
+            return;
+        }
+        let terrains = crate::terrain_studio::terrains(&self.world);
+        let mut gone: Vec<(InstanceId, Vec<bool>)> = Vec::new();
+        for &terrain in &terrains {
+            let (Some(data), Some(placement)) = (
+                self.world.terrain(terrain),
+                self.world
+                    .get(terrain)
+                    .and_then(axcenity_terrain::Placement::of),
+            ) else {
+                continue;
+            };
+            let keep_out = self.plants_keep_out(
+                &boxes,
+                data.foliage().iter().map(|instance| &instance.source),
+            );
+            let all: Vec<&PartBox> = keep_out.boxes.iter().collect();
+            let drop: Vec<bool> = data
+                .foliage()
+                .iter()
+                .map(|instance| {
+                    let at = placement.to_world_xz(
+                        data,
+                        axcenity_render::glam::Vec2::new(instance.x, instance.z),
+                    );
+                    placement.ground_y(data, at.x, at.y).is_some_and(|ground| {
+                        keep_out.blocks(
+                            &all,
+                            (&instance.source, instance.scale),
+                            at,
+                            ground - instance.sink,
+                        )
+                    })
+                })
+                .collect();
+            if drop.contains(&true) {
+                gone.push((terrain, drop));
+            }
+        }
+        let count: usize = gone
+            .iter()
+            .map(|(_, drop)| drop.iter().filter(|&&d| d).count())
+            .sum();
+        if count == 0 {
+            self.output.info(axcenity_locale::tr(
+                "No painted plants stand in or grow into the selection.",
+            ));
+            return;
+        }
+        let before = self.world.clone();
+        for (terrain, drop) in gone {
+            if let Some(data) = self.world.terrain_mut(terrain) {
+                let mut index = 0;
+                data.foliage_mut().retain(|_| {
+                    let keep = !drop[index];
+                    index += 1;
+                    keep
+                });
+            }
+        }
+        self.history.record_world(
+            &mut self.world,
+            match count {
+                1 => "Clear 1 Plant from Buildings".to_owned(),
+                n => format!("Clear {n} Plants from Buildings"),
+            },
+            before,
+        );
+        self.output.info(tr_args(
+            "Took away {count} painted plants that stood in or grew into the selection.",
+            &[("count", &count)],
+        ));
+    }
+
     /// The brush the strokes use: the pane's size, full strength, a soft rim.
     fn scatter_brush(&self) -> Brush {
         Brush {
@@ -377,6 +509,11 @@ impl EditorApp {
                 } else {
                     ScatterErase::Palette
                 });
+            let keep_out = (erase.is_none() && self.scatter.keep_off_parts).then(|| {
+                let sources: Vec<&FoliageSource> =
+                    palette.items.iter().map(|item| &item.source).collect();
+                self.plants_keep_out(&self.world_parts(), sources)
+            });
             let operation = Operation::Scatter(Scatter {
                 items: palette.items.clone(),
                 // The pane's density is per 100 square units.
@@ -384,6 +521,7 @@ impl EditorApp {
                 spacing: palette.spacing,
                 erase,
                 seed: self.scatter.seed,
+                keep_out,
             });
             self.scatter.seed = self.scatter.seed.wrapping_add(1);
             self.scatter.stroke_start = self
