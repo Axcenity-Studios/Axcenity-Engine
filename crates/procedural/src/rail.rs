@@ -24,6 +24,15 @@ use glam::{DVec2, DVec3};
 use crate::paths::PathSettings;
 use crate::roads::{Piece, cut, flat, kept};
 
+mod buffers;
+pub mod cant;
+pub mod platforms;
+pub mod stock;
+pub(crate) mod train;
+
+pub use cant::{LINE_SPEED, tightest_bend, tightest_radius};
+pub use platforms::{Canopy, PLATFORM_LENGTH, Platforms, SHORTEST_PLATFORM};
+
 /// A length in metres, in units.
 const fn u(metres: f64) -> f64 {
     metres / 0.35
@@ -83,6 +92,10 @@ const CLIP: Color3 = Color3::new(0.5, 0.49, 0.47);
 /// The cast iron shoulders cast into a concrete tie that hold the clips.
 const SHOULDER_IRON: Color3 = Color3::new(0.24, 0.23, 0.22);
 const PLATE: Color3 = Color3::new(0.3, 0.25, 0.2);
+/// Loose ballast stones, as the photographed bed reads overall; browner
+/// on an old line.
+const LOOSE_STONE: Color3 = Color3::new(0.55, 0.54, 0.51);
+const OLD_LOOSE_STONE: Color3 = Color3::new(0.55, 0.5, 0.44);
 
 /// What a railway's ties are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -246,28 +259,112 @@ fn rail_outline() -> Vec<DVec2> {
     outline
 }
 
-/// One frame along `line` (open): the point `along` units along it (seen
-/// from above), the way it runs there (unit, climbing with it), its
-/// right (level) and the up square to both.
-fn frame_at(line: &[DVec3], along: f64) -> Option<(DVec3, DVec3, DVec3, DVec3)> {
-    let mut walked = 0.0;
-    for pair in line.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let length = flat(a, b);
-        if length <= 1e-9 {
-            continue;
-        }
-        if walked + length >= along {
-            let t = ((along - walked) / length).clamp(0.0, 1.0);
-            let at = a.lerp(b, t);
-            let way = (b - a).normalize();
-            let right = way.cross(DVec3::Y).try_normalize()?;
-            let up = right.cross(way).normalize();
-            return Some((at, way, right, up));
-        }
-        walked += length;
+/// One frame along `line` (open, its points `alongs` along it): the
+/// point `along` units along it (seen from above), the way it runs there
+/// (unit, climbing with it), its right (level) and the up square to both.
+fn frame_at(line: &[DVec3], alongs: &[f64], along: f64) -> Option<(DVec3, DVec3, DVec3, DVec3)> {
+    let total = *alongs.last()?;
+    if line.len() < 2 || along < -1e-6 || along > total + 1e-6 {
+        return None;
     }
-    None
+    let mut i = alongs
+        .partition_point(|&a| a < along)
+        .clamp(1, line.len() - 1);
+    // Past any point that stands on the one before it.
+    while i + 1 < line.len() && alongs[i] - alongs[i - 1] <= 1e-9 {
+        i += 1;
+    }
+    while i > 1 && alongs[i] - alongs[i - 1] <= 1e-9 {
+        i -= 1;
+    }
+    let (a, b) = (line[i - 1], line[i]);
+    let length = alongs[i] - alongs[i - 1];
+    if length <= 1e-9 {
+        return None;
+    }
+    let t = ((along - alongs[i - 1]) / length).clamp(0.0, 1.0);
+    let at = a.lerp(b, t);
+    let way = (b - a).normalize();
+    let right = way.cross(DVec3::Y).try_normalize()?;
+    let up = right.cross(way).normalize();
+    Some((at, way, right, up))
+}
+
+/// How the track tilts along its line ([`cant`]): each point's distance
+/// along it and its tilt there.
+pub(crate) struct Cant {
+    alongs: Vec<f64>,
+    tilts: Vec<f64>,
+}
+
+impl Cant {
+    fn new(path: &PathSettings, line: &[DVec3]) -> Self {
+        Self {
+            alongs: cant::alongs(line),
+            tilts: cant::tilts(path, line),
+        }
+    }
+
+    fn tilt(&self, along: f64) -> f64 {
+        cant::tilt_at(&self.alongs, &self.tilts, along)
+    }
+
+    /// How far the point `x` units right of the line rises, `along`
+    /// units along it, on the track whose middle is `middle`.
+    fn lift(&self, along: f64, middle: f64, x: f64) -> f64 {
+        cant::lift(self.tilt(along), middle, x)
+    }
+}
+
+/// The frame of the track `middle` units right of `line`, `along` units
+/// along it, as [`frame_at`] gives the line's, tilted by its cant: the
+/// track's middle (risen with it), the way it runs, and its right and up
+/// turned with the tilt.
+fn tilted_frame(
+    line: &[DVec3],
+    cant: &Cant,
+    along: f64,
+    middle: f64,
+) -> Option<(DVec3, DVec3, DVec3, DVec3)> {
+    let (at, way, right, up) = frame_at(line, &cant.alongs, along)?;
+    let tilt = cant.tilt(along);
+    let (sin, cos) = tilt.atan().sin_cos();
+    Some((
+        at + right * middle + up * cant.lift(along, middle, middle),
+        way,
+        right * cos + up * sin,
+        up * cos - right * sin,
+    ))
+}
+
+/// The line `x` units right of `run` (whose first point is `start` units
+/// along the path; a ring when `closed`), risen as the track whose middle
+/// is `middle` tilts there: what a rail is swept along.
+fn rail_line(
+    run: &[DVec3],
+    start: f64,
+    closed: bool,
+    cant: &Cant,
+    middle: f64,
+    x: f64,
+) -> Vec<DVec3> {
+    let n = run.len();
+    let mut along = start;
+    (0..n)
+        .map(|i| {
+            if i > 0 {
+                along += flat(run[i - 1], run[i]);
+            }
+            let (a, b) = if closed {
+                (run[(i + n - 1) % n], run[(i + 1) % n])
+            } else {
+                (run[i.saturating_sub(1)], run[(i + 1).min(n - 1)])
+            };
+            let way = DVec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or_zero();
+            let right = way.cross(DVec3::Y).normalize_or_zero();
+            run[i] + right * x + DVec3::Y * cant.lift(along, middle, x)
+        })
+        .collect()
 }
 
 /// The path of a spring clip's rod (metres: along the rail, out from its
@@ -327,11 +424,18 @@ fn clip(
 /// Ballast spilled past the bed's foot, so it doesn't end in a ruled line
 /// on the ground: a thin sheet out from under its side, its outer edge
 /// wandering 0.15 to 0.75 m out along it, and loose stones scattered
-/// further, fewer the further out. Along `open` where `stretches` keep
-/// the bed; drawn in the bed's look and never colliding.
-fn spill(path: &PathSettings, open: &[DVec3], stretches: &[(f64, f64)]) -> Body {
+/// further, fewer the further out. Along `open` (its points `alongs`
+/// along it) where `stretches` keep the bed: the sheet, drawn in the
+/// bed's look, and the stones; neither collides.
+fn spill(
+    path: &PathSettings,
+    open: &[DVec3],
+    alongs: &[f64],
+    stretches: &[(f64, f64)],
+) -> (Body, Body) {
     let toe = bed_toe(path);
     let mut body = Body::default();
+    let mut stones_body = Body::default();
     let step = u(0.5);
     // A smooth wander along the line from two waves with their own
     // phases each side.
@@ -356,7 +460,7 @@ fn spill(path: &PathSettings, open: &[DVec3], stretches: &[(f64, f64)]) -> Body 
             let mut rows = Vec::new();
             for i in 0..=count {
                 let along = (a + (b - a) * i as f64 / count as f64).min(b);
-                let Some((at, _, right, _)) = frame_at(open, along) else {
+                let Some((at, _, right, _)) = frame_at(open, alongs, along) else {
                     continue;
                 };
                 // Ragged from one step to the next, too.
@@ -406,7 +510,7 @@ fn spill(path: &PathSettings, open: &[DVec3], stretches: &[(f64, f64)]) -> Body 
                 stone += 1;
                 let r = |salt| noise(side + 2, stone, salt);
                 let along = a + (b - a) * r(1);
-                let Some((at, way, right, _)) = frame_at(open, along) else {
+                let Some((at, way, right, _)) = frame_at(open, alongs, along) else {
                     continue;
                 };
                 let reach = u(0.15 + 0.6 * wander(along, side));
@@ -418,46 +522,70 @@ fn spill(path: &PathSettings, open: &[DVec3], stretches: &[(f64, f64)]) -> Body 
                     way * turn.cos() + right * turn.sin(),
                     right * turn.cos() - way * turn.sin(),
                 );
-                // A rough octahedron, each point pulled in or out.
-                let point = |dir: DVec3, salt: u64| middle + dir * size * (0.7 + 0.6 * r(salt));
-                let tips = [
-                    point(x, 5),
-                    point(-x, 6),
-                    point(DVec3::Y * 0.8, 7),
-                    point(-DVec3::Y * 0.6, 8),
-                    point(z, 9),
-                    point(-z, 10),
-                ];
+                // A crushed stone: a rough six-sided waist, three
+                // corners round a flattish top and one under it, each
+                // pulled in or out a little.
+                let ring = |angle: f64, radius: f64, height: f64, salt: u64| {
+                    let (sin, cos) = angle.sin_cos();
+                    middle
+                        + (x * cos + z * sin) * (size * radius * (0.8 + 0.4 * r(salt)))
+                        + DVec3::Y * (size * height)
+                };
+                let mut tips: Vec<DVec3> = (0..6)
+                    .map(|k| {
+                        let angle =
+                            f64::from(k) * std::f64::consts::FRAC_PI_3 + 0.3 * r(20 + k as u64);
+                        ring(angle, 1.0, 0.15 * (r(30 + k as u64) - 0.5), 40 + k as u64)
+                    })
+                    .collect();
+                for k in 0..3 {
+                    let angle = (30.0 + 120.0 * f64::from(k)).to_radians();
+                    tips.push(ring(
+                        angle,
+                        0.55,
+                        0.42 + 0.1 * r(50 + k as u64),
+                        60 + k as u64,
+                    ));
+                }
+                tips.push(middle - DVec3::Y * (size * 0.35));
                 for (i, j, k) in [
-                    (0, 2, 4),
-                    (4, 2, 1),
-                    (1, 2, 5),
-                    (5, 2, 0),
-                    (0, 4, 3),
-                    (4, 1, 3),
-                    (1, 5, 3),
-                    (5, 0, 3),
+                    (6, 7, 8),
+                    (0, 1, 6),
+                    (1, 2, 7),
+                    (1, 7, 6),
+                    (2, 3, 7),
+                    (3, 4, 8),
+                    (3, 8, 7),
+                    (4, 5, 8),
+                    (5, 0, 6),
+                    (5, 6, 8),
+                    (0, 1, 9),
+                    (1, 2, 9),
+                    (2, 3, 9),
+                    (3, 4, 9),
+                    (4, 5, 9),
+                    (5, 0, 9),
                 ] {
                     let (p, q, w) = (tips[i], tips[j], tips[k]);
                     let mut n = (q - p).cross(w - p);
                     let outwards = (p + q + w) / 3.0 - middle;
-                    let start = body.positions.len() as u32;
+                    let start = stones_body.positions.len() as u32;
                     if n.dot(outwards) < 0.0 {
                         n = -n;
                         for c in [p, w, q] {
-                            push(&mut body, c, n.normalize_or_zero());
+                            push(&mut stones_body, c, n.normalize_or_zero());
                         }
                     } else {
                         for c in [p, q, w] {
-                            push(&mut body, c, n.normalize_or_zero());
+                            push(&mut stones_body, c, n.normalize_or_zero());
                         }
                     }
-                    body.indices.extend([start, start + 1, start + 2]);
+                    stones_body.indices.extend([start, start + 1, start + 2]);
                 }
             }
         }
     }
-    body
+    (body, stones_body)
 }
 
 /// A box in `frame`'s axes (along, up, right), its middle `at`, half its
@@ -524,7 +652,11 @@ fn noise(track: usize, k: usize, salt: u64) -> f64 {
 /// every piece): rust is matte and not metallic, so a rail's sides, its
 /// tie plates and spikes are; the band wheels run on is polished bright
 /// steel, rusting over as `rust` (0 to 1) grows.
-pub(crate) fn dress(name: &str, rust: f32, look: &mut axcenity_assets::ModelMaterial) {
+pub(crate) fn dress(name: &str, path: &PathSettings, look: &mut axcenity_assets::ModelMaterial) {
+    if platforms::dress(name, path, look) {
+        return;
+    }
+    let rust = path.rail_rust;
     match name {
         "Rails" | "TiePlates" => {
             look.metalness = 0.15;
@@ -543,6 +675,22 @@ pub(crate) fn dress(name: &str, rust: f32, look: &mut axcenity_assets::ModelMate
         "RailShoulders" => {
             look.metalness = 0.2;
             look.roughness = 0.8;
+        }
+        // Dusty stone: no sheen to catch the sky.
+        "BallastStones" => {
+            look.metalness = 0.0;
+            look.roughness = 0.95;
+        }
+        "BufferFrames" => {
+            look.metalness = 0.15;
+            look.roughness = 0.85;
+        }
+        "Buffers" => {
+            look.metalness = 0.45;
+            look.roughness = 0.5;
+        }
+        "BufferBeams" => {
+            look.roughness = 0.7;
         }
         _ => {}
     }
@@ -590,12 +738,28 @@ pub(crate) fn lay(
     } else {
         kept(length, &[keep])
     };
-    // Its spilled stones join the bed's surface, in its look.
+    // On a curve the bed's top tilts with the track on it.
+    let cant = Cant::new(path, open);
+    if let Some(bed) = pieces.iter_mut().find(|p| p.name == "Surface") {
+        let shape = cant::BedShape {
+            middles: track_middles(path),
+            tie_half: u(tie_long / 2.0),
+            top: u(tie_top(path) - CRIB_DROP),
+            edge: bed_crest(path),
+            side_slope: SIDE_SLOPE,
+            tile: crate::roads::TILE,
+        };
+        cant::bank(&mut bed.body, open, &cant.tilts, &shape);
+    }
+    // What spilled past its foot: a sheet in the bed's look, and loose
+    // stones of the bed's colour.
+    let (sheet, stones) = spill(path, open, &cant.alongs, &stretches);
+    put(pieces, "Surface", sheet, bed_look_pair(path));
     put(
         pieces,
-        "Surface",
-        spill(path, open, &stretches),
-        bed_look_pair(path),
+        "BallastStones",
+        stones,
+        (Material::Granite, mix(LOOSE_STONE, OLD_LOOSE_STONE, rust)),
     );
     let rail_shape = rail_outline();
     for (track, middle) in track_middles(path).into_iter().enumerate() {
@@ -613,17 +777,20 @@ pub(crate) fn lay(
             if run.len() < 2 {
                 continue;
             }
+            let start = if closed { 0.0 } else { a };
             let how = Sweep {
                 closed,
                 tile: TILE,
                 ..Sweep::default()
             };
             for x in rails {
+                // Each rail along its own line, risen where it's canted.
+                let line = rail_line(&run, start, closed, &cant, middle, x);
                 let outline: Vec<DVec2> = rail_shape
                     .iter()
-                    .map(|p| DVec2::new(x + u(p.x), u(seat + p.y)))
+                    .map(|p| DVec2::new(u(p.x), u(seat + p.y)))
                     .collect();
-                let mut steel = profile::sweep(&outline, &run, &how)?;
+                let mut steel = profile::sweep(&outline, &line, &how)?;
                 steel.pieces.clear();
                 put(
                     pieces,
@@ -633,12 +800,12 @@ pub(crate) fn lay(
                 );
                 // The bright band wheels run on, a hair over the head.
                 let band = [
-                    DVec2::new(x - u(0.019), u(seat + RAIL_TALL - 0.004)),
-                    DVec2::new(x + u(0.019), u(seat + RAIL_TALL - 0.004)),
-                    DVec2::new(x + u(0.017), u(seat + RAIL_TALL + 0.0012)),
-                    DVec2::new(x - u(0.017), u(seat + RAIL_TALL + 0.0012)),
+                    DVec2::new(-u(0.019), u(seat + RAIL_TALL - 0.004)),
+                    DVec2::new(u(0.019), u(seat + RAIL_TALL - 0.004)),
+                    DVec2::new(u(0.017), u(seat + RAIL_TALL + 0.0012)),
+                    DVec2::new(-u(0.017), u(seat + RAIL_TALL + 0.0012)),
                 ];
-                let mut head = profile::sweep(&band, &run, &how)?;
+                let mut head = profile::sweep(&band, &line, &how)?;
                 head.pieces.clear();
                 put(
                     pieces,
@@ -679,10 +846,10 @@ pub(crate) fn lay(
                     // Hand-laid: a few centimetres off their spacing.
                     along += u(0.03) * (noise(track, k, 1) * 2.0 - 1.0);
                 }
-                let Some((at, way, right, up)) = frame_at(open, along) else {
+                // Square to the line, tilted with its cant.
+                let Some((base, way, right, up)) = tilted_frame(open, &cant, along, middle) else {
                     continue;
                 };
-                let base = at + right * middle;
                 match path.ties {
                     Ties::Concrete => {
                         // Deep under each rail seat, thinner and a little
@@ -811,5 +978,9 @@ pub(crate) fn lay(
             (Material::Metal, mix(PLATE, RUSTY_SIDE, rust)),
         );
     }
+    if path.buffer_stops && !closed {
+        buffers::lay(path, open, length, &stretches, &cant, pieces)?;
+    }
+    platforms::lay(path, open, length, &cant, pieces);
     Ok(())
 }

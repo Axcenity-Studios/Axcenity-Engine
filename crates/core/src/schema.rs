@@ -155,6 +155,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathTies",
         items: &["Concrete", "Wood"],
     },
+    // Which sides of a railway TerrainPath a station's platforms stand on.
+    PropertyEnum {
+        name: "TerrainPathPlatforms",
+        items: &["None", "Right", "Left", "Both"],
+    },
+    // Which way a Train sets off along its railway.
+    PropertyEnum {
+        name: "TrainDirection",
+        items: &["Forward", "Backward"],
+    },
+    // The canopy over a railway station's platforms.
+    PropertyEnum {
+        name: "TerrainPathPlatformCanopy",
+        items: &["None", "Modern", "Traditional"],
+    },
     PropertyEnum {
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],

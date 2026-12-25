@@ -1,0 +1,386 @@
+//! A player riding a Train (trains stage R8): standing in a car's saloon
+//! as it speeds up, stops at the station and goes on, the character is
+//! carried with it, on its floor, without sliding along it or falling
+//! through, in the player's frame order (characters, then the trains on
+//! the shared clock).
+
+use axcenity_core::{EnumItem, InstanceId, Value, Vector3};
+use axcenity_procedural::{Generators, PathPreset};
+
+use super::*;
+
+const FRAME: f32 = 1.0 / 60.0;
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+fn position(world: &World, id: InstanceId) -> Vector3 {
+    world
+        .get(id)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap()
+}
+
+/// A straight railway along X from -1500 to 1500 with a station in its
+/// middle, on a wide floor.
+fn railway(world: &mut World) -> InstanceId {
+    let floor = world.create(ClassName::Part).unwrap();
+    world.set_parent(floor, Some(world.workspace())).unwrap();
+    set(world, floor, "Anchored", Value::Bool(true));
+    set(
+        world,
+        floor,
+        "Size",
+        Value::Vector3(Vector3::new(3200.0, 1.0, 200.0)),
+    );
+    set(
+        world,
+        floor,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, -0.5, 0.0)),
+    );
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(world.workspace())).unwrap();
+    for x in [-1500.0, 1500.0] {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, 0.0, 0.0)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    for (name, value) in PathPreset::Railway.properties() {
+        set(world, path, name, value);
+    }
+    set(world, path, "FollowGround", Value::Bool(false));
+    let both = EnumItem {
+        enum_name: "TerrainPathPlatforms".into(),
+        item: "Both".into(),
+    };
+    set(world, path, "Platforms", Value::EnumItem(both));
+    path
+}
+
+/// A character standing where it's put: a Model with a 2×2×2 body and a
+/// third-person controller.
+fn character(world: &mut World, at: Vector3) -> InstanceId {
+    character_of(world, at, Vector3::new(2.0, 2.0, 2.0))
+}
+
+/// [`character`] with a body of `size`.
+fn character_of(world: &mut World, at: Vector3, size: Vector3) -> InstanceId {
+    let model = world.create(ClassName::Model).unwrap();
+    world.set_name(model, "Character").unwrap();
+    world.set_parent(model, Some(world.workspace())).unwrap();
+    let body = world.create(ClassName::Part).unwrap();
+    world.set_name(body, "Body").unwrap();
+    world.set_parent(body, Some(model)).unwrap();
+    set(world, body, "Size", Value::Vector3(size));
+    set(world, body, "Position", Value::Vector3(at));
+    let controller = world.create(ClassName::ThirdPersonController).unwrap();
+    world.set_parent(controller, Some(model)).unwrap();
+    body
+}
+
+#[test]
+fn a_player_standing_in_a_moving_train_rides_along_on_its_floor() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world);
+    let train = world.create(ClassName::Train).unwrap();
+    world.set_parent(train, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        train,
+        "Position",
+        Value::Vector3(Vector3::new(-1200.0, 0.0, 0.0)),
+    );
+    set(&mut world, train, "Speed", Value::Number(100.0));
+    set(&mut world, train, "StopTime", Value::Number(10.0));
+    set(&mut world, train, "StartDelay", Value::Number(2.0));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let start = 5000.0;
+    generators.run_trains(&mut world, start, true, true);
+    let car = world.find_first_child(train, "Car1").unwrap();
+    // Its saloon's floor is 1.15 m over the rails, between the doorways.
+    let settings = axcenity_procedural::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    let floor = (axcenity_procedural::rail::rail_top(&settings) + 1.15 / 0.35) as f32;
+    let middle = position(&world, car);
+    let body = character(
+        &mut world,
+        Vector3::new(middle.x + 3.0, floor + 1.5, middle.z + 1.0),
+    );
+    let mut characters = Controllers::default();
+    let mut t = 0.0f64;
+    let mut frame = |world: &mut World, t: &mut f64| {
+        characters.step(world, &assets, MoveInput::default(), FRAME);
+        *t += f64::from(FRAME);
+        generators.run_trains(world, start + *t, true, true);
+    };
+    // Settled on the floor before it sets off.
+    while t < 1.5 {
+        frame(&mut world, &mut t);
+    }
+    let feet = |world: &World| position(world, body).y - 1.0;
+    assert!(
+        (feet(&world) - floor).abs() < 0.1,
+        "{} {floor}",
+        feet(&world)
+    );
+    let offset = |world: &World| {
+        let (b, c) = (position(world, body), position(world, car));
+        (b.x - c.x, b.z - c.z)
+    };
+    let standing = offset(&world);
+    // Through the run to the station (speeding up to 100 km/h and
+    // braking), the wait and away again: it keeps its place in the car to
+    // within a frame of the train's travel, and stays on its floor.
+    let mut furthest: f32 = 0.0;
+    let mut car_went: f32 = 0.0;
+    let car_from = position(&world, car).x;
+    while t < 90.0 {
+        frame(&mut world, &mut t);
+        let (x, z) = offset(&world);
+        furthest = furthest.max((x - standing.0).abs().max((z - standing.1).abs()));
+        assert!(
+            (feet(&world) - floor).abs() < 0.3,
+            "{t:.2}: feet at {} over a floor at {floor}",
+            feet(&world)
+        );
+        car_went = car_went.max(position(&world, car).x - car_from);
+    }
+    // 100 km/h is 79 units a second: about 1.3 a frame.
+    assert!(furthest < 1.5, "slid {furthest} along the car");
+    assert!(car_went > 1000.0, "the train went only {car_went}");
+}
+
+/// A train on [`railway`] from -1200, its doors open 20 s at the station,
+/// with what's needed to run it: the railway, the train and its first car,
+/// the rails' top, and the generators.
+struct Line {
+    world: World,
+    assets: Assets,
+    generators: Generators,
+    car: InstanceId,
+    rail_top: f32,
+}
+
+const START: f64 = 5000.0;
+
+impl Line {
+    fn new() -> Line {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        let path = railway(&mut world);
+        let train = world.create(ClassName::Train).unwrap();
+        world.set_parent(train, Some(world.workspace())).unwrap();
+        set(
+            &mut world,
+            train,
+            "Position",
+            Value::Vector3(Vector3::new(-1200.0, 0.0, 0.0)),
+        );
+        set(&mut world, train, "StopTime", Value::Number(20.0));
+        let mut generators = Generators::default();
+        assert!(generators.update(&mut world, &assets).is_empty());
+        generators.run_trains(&mut world, START, true, true);
+        let car = world.find_first_child(train, "Car1").unwrap();
+        let settings =
+            axcenity_procedural::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+        let rail_top = axcenity_procedural::rail::rail_top(&settings) as f32;
+        Line {
+            world,
+            assets,
+            generators,
+            car,
+            rail_top,
+        }
+    }
+
+    /// The seconds after `after` at which it next stands at the station
+    /// with its doors wide open, and where its first car is then.
+    fn next_open_stop(&mut self, after: f64) -> (f64, Vector3) {
+        let mut t = after;
+        let mut last = f32::NAN;
+        let mut still = 0.0;
+        while t < after + 600.0 {
+            t += 0.25;
+            self.generators
+                .run_trains(&mut self.world, START + t, true, true);
+            let x = position(&self.world, self.car).x;
+            still = if (x - last).abs() < 1e-4 {
+                still + 0.25
+            } else {
+                0.0
+            };
+            last = x;
+            // Stopped near the line's middle, and 3.5 s on, wide open.
+            if still >= 3.5 && x.abs() < 100.0 {
+                return (t, position(&self.world, self.car));
+            }
+        }
+        panic!("it never stood at the station after {after}");
+    }
+
+    fn floor(&self) -> f32 {
+        self.rail_top + 1.15 / 0.35
+    }
+
+    fn platform(&self) -> f32 {
+        self.rail_top + 0.76 / 0.35
+    }
+}
+
+/// A person's height (1.75 m) and a little under a shoulder's width.
+fn person() -> Vector3 {
+    Vector3::new(2.0, 5.0, 2.0)
+}
+
+fn walking(toward_z: f32) -> MoveInput {
+    MoveInput {
+        forward: toward_z < 0.0,
+        back: toward_z > 0.0,
+        ..MoveInput::default()
+    }
+}
+
+#[test]
+fn a_person_walks_in_through_an_open_door_rides_back_to_the_station_and_walks_out() {
+    let mut line = Line::new();
+    let (open, car) = line.next_open_stop(0.0);
+    // The second time it stands there: on to the end, back, and in again.
+    let (again, _) = line.next_open_stop(open + 30.0);
+    // Waiting under the canopy on the platform (+Z, the line's right),
+    // about a metre back from its edge, in front of the first car's
+    // middle doorway, 8 m behind its middle.
+    let door_x = car.x - 8.0 / 0.35;
+    let edge = 1.65 / 0.35;
+    let waiting = Vector3::new(door_x, line.platform() + 2.6, edge + 3.0);
+    let body = character_of(&mut line.world, waiting, person());
+    let mut characters = Controllers::default();
+    let mut t = 0.0f64;
+    let mut frame = |line: &mut Line, t: &mut f64, input: MoveInput| {
+        characters.step(&mut line.world, &line.assets, input, FRAME);
+        *t += f64::from(FRAME);
+        line.generators
+            .run_trains(&mut line.world, START + *t, true, true);
+    };
+    let feet = |line: &Line| position(&line.world, body).y - 2.5;
+    while t < open {
+        frame(&mut line, &mut t, MoveInput::default());
+    }
+    assert!(
+        (feet(&line) - line.platform()).abs() < 0.2,
+        "waiting on the platform: {} {}",
+        feet(&line),
+        line.platform()
+    );
+    // In through the door, up its step, into the car.
+    let until = t + 4.0;
+    while t < until && position(&line.world, body).z > 0.5 {
+        frame(&mut line, &mut t, walking(-1.0));
+    }
+    let inside = position(&line.world, body);
+    assert!(inside.z < 1.0, "didn't get in: {inside:?}");
+    assert!(
+        (feet(&line) - line.floor()).abs() < 0.2,
+        "{} {}",
+        feet(&line),
+        line.floor()
+    );
+    // Rides to the end of the line and back, the doors shut, on the floor.
+    let mut rode: f32 = 0.0;
+    while t < again {
+        frame(&mut line, &mut t, MoveInput::default());
+        let (b, c) = (position(&line.world, body), position(&line.world, line.car));
+        assert!(
+            (feet(&line) - line.floor()).abs() < 0.3 && (b.z - c.z).abs() < 3.5,
+            "{t:.1}: {b:?} in a car at {c:?}"
+        );
+        rode = rode.max((c.x - car.x).abs());
+    }
+    assert!(rode > 1000.0, "rode only {rode}");
+    // Out the same doorway onto the platform.
+    let until = t + 4.0;
+    while t < until && position(&line.world, body).z < edge + 2.0 {
+        frame(&mut line, &mut t, walking(1.0));
+    }
+    for _ in 0..30 {
+        frame(&mut line, &mut t, MoveInput::default());
+    }
+    let out = position(&line.world, body);
+    assert!(out.z > edge + 1.0, "didn't get out: {out:?}");
+    assert!(
+        (feet(&line) - line.platform()).abs() < 0.2,
+        "{}",
+        feet(&line)
+    );
+    // And stays there as the train leaves.
+    while t < again + 40.0 {
+        frame(&mut line, &mut t, MoveInput::default());
+    }
+    let after = position(&line.world, body);
+    assert!(
+        (after.x - out.x).abs() < 0.5 && (feet(&line) - line.platform()).abs() < 0.2,
+        "{after:?} from {out:?}"
+    );
+}
+
+#[test]
+fn closing_doors_put_anyone_standing_in_the_doorway_clear_never_shut_in() {
+    // Standing in the doorway as the doors close: more out than in, and
+    // more in than out (metres out from the car's middle; its side is at
+    // 1.35 m, its step reaches 1.52 m).
+    for (out, ends_inside) in [(1.45, false), (1.25, true)] {
+        let mut line = Line::new();
+        let (open, car) = line.next_open_stop(0.0);
+        let door_x = car.x - 8.0 / 0.35;
+        let mut characters = Controllers::default();
+        let mut t = 0.0f64;
+        while t < open {
+            t += f64::from(FRAME);
+        }
+        line.generators
+            .run_trains(&mut line.world, START + t, true, true);
+        let standing = if ends_inside {
+            line.floor()
+        } else {
+            line.rail_top + 0.95 / 0.35
+        };
+        let at = Vector3::new(door_x, standing + 2.55, out / 0.35);
+        let body = character_of(&mut line.world, at, person());
+        while t < open + 40.0 {
+            characters.step(&mut line.world, &line.assets, MoveInput::default(), FRAME);
+            t += f64::from(FRAME);
+            line.generators
+                .run_trains(&mut line.world, START + t, true, true);
+        }
+        let at = position(&line.world, body);
+        let feet = at.y - 2.5;
+        let car_now = position(&line.world, line.car);
+        if ends_inside {
+            // Inside, riding with the train on its floor.
+            assert!(at.z < 1.0 / 0.35, "{out}: {at:?}");
+            assert!((feet - line.floor()).abs() < 0.3, "{out}: feet {feet}");
+            assert!(
+                (at.x - car_now.x).abs() < 40.0,
+                "{out}: left behind at {at:?}"
+            );
+        } else {
+            // Out on the platform, left there as the train went.
+            assert!(at.z > 1.65 / 0.35, "{out}: {at:?}");
+            assert!((feet - line.platform()).abs() < 0.2, "{out}: feet {feet}");
+            assert!((at.x - door_x).abs() < 1.0, "{out}: carried to {at:?}");
+            assert!((car_now.x - car.x).abs() > 100.0, "the train hasn't left");
+        }
+    }
+}
