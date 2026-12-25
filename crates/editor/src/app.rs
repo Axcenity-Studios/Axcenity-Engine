@@ -114,6 +114,7 @@ mod prefabs;
 mod probe_bake;
 mod probe_fill;
 mod probes;
+mod project_materials;
 mod project_upgrade;
 mod pull;
 mod quantities;
@@ -3074,6 +3075,8 @@ mod block_undo_tests;
 #[cfg(test)]
 mod bookmark_tests;
 #[cfg(test)]
+mod box_select_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3225,6 +3228,8 @@ mod template_tests;
 mod terrain_object_tests;
 #[cfg(test)]
 mod terrain_path_tests;
+#[cfg(test)]
+mod hover_steady_tests;
 #[cfg(test)]
 mod tool_window_tests;
 #[cfg(test)]
