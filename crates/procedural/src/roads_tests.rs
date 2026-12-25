@@ -747,7 +747,9 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
     let trail_decals = decals(&world, trail);
     assert!(!trail_decals.is_empty());
     assert!(trail_decals.iter().all(|(d, _)| *d == WearDecal::DirtTrail));
-    assert!(made(&world, gravel).is_empty());
+    // With no terrain here, it lays only its strip of gravel
+    // (`bare_paths`), no wear.
+    assert!(decals(&world, gravel).is_empty());
 }
 
 /// A TerrainPath set up as `preset`.
