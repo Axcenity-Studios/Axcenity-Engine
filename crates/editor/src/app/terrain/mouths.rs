@@ -8,6 +8,7 @@
 //! when there's no hill to go into. One undo step each; the tool stays
 //! armed.
 
+use axcenity_core::{ClassName, Color3, Material, Value, Vector3};
 use axcenity_render::glam::{DVec2, DVec3};
 use axcenity_terrain::grade;
 use axcenity_terrain::mouth::{self, LEAST_COVER, Mouth, MouthCut, OPENING_CLEAR};
@@ -16,6 +17,21 @@ use super::grading::{length_label, reach_line, volume_label};
 use super::*;
 use crate::terrain_studio::{MouthTool, TerrainStudio};
 use crate::viewport::TerrainGhost;
+
+/// How far the lined bore runs into the hill behind the face, in units.
+pub(super) const BORE_DEPTH: f64 = 16.0;
+/// A tunnel lining's and its roof's thickness, as a road tunnel's
+/// (`procedural` `structures/tunnels.rs`).
+const LINING: f64 = 1.4;
+const ROOF: f64 = 2.0;
+/// How far the floor slab and the walls go down under the opening's floor.
+const FLOOR_BURY: f64 = 1.4;
+/// How far the portal stands out of the face.
+const PORTAL_OUT: f64 = 0.6;
+/// A road tunnel's lining and portal concrete, and the dark far end.
+const LINING_CONCRETE: [f32; 3] = [0.72, 0.71, 0.68];
+const PORTAL_CONCRETE: [f32; 3] = [0.64, 0.63, 0.6];
+const BORE_DARK: [f32; 3] = [0.05, 0.05, 0.05];
 
 /// How far uphill from the click the face is looked for, in units.
 const FARTHEST_FACE: f32 = 120.0;
@@ -151,28 +167,24 @@ impl EditorApp {
         if !planned.any() {
             return;
         }
-        let mut recorder = EditRecorder::new();
-        recorder.before_change(data, planned.opening_rect);
+        // The hole and the bore lining it, one undo step.
+        let pieces = bore_pieces(&face, &planned, data, &placement);
+        let before = self.world.clone();
         let Some(data) = self.world.terrain_mut(terrain) else {
             return;
         };
         mouth::write(data, &planned);
-        let Some(edit) = self
-            .world
-            .terrain(terrain)
-            .and_then(|data| recorder.finish(data))
-        else {
+        let workspace = self.world.workspace();
+        let Ok(model) = self.world.create(ClassName::Model) else {
             return;
         };
-        let fields = history::snapshot(&self.world, terrain);
-        self.history.record_terrain(
-            &mut self.world,
-            terrain,
-            "Cut Tunnel Mouth".to_owned(),
-            TerrainChange::Stroke(edit),
-            fields.clone(),
-            fields,
-        );
+        let _ = self.world.set_name(model, mouth::MOUTH_MODEL);
+        let _ = self.world.set_parent(model, Some(workspace));
+        for piece in pieces {
+            piece.insert(&mut self.world, model);
+        }
+        self.history
+            .record_world(&mut self.world, "Cut Tunnel Mouth".to_owned(), before);
         self.output.info(format!(
             "Tunnel mouth: {} wide × {} high, its face {} into the hill, {} dug.",
             length_label(face.width as f32),
@@ -256,6 +268,133 @@ pub(super) fn mouth_ghost(
         earth: Some((planned.ground.cut, 0.0)),
         convex: false,
     }
+}
+
+/// A box of the bore's lining: its middle and size (world, in the
+/// bore's own turn), what it's made of.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct BorePiece {
+    pub name: &'static str,
+    pub middle: DVec3,
+    pub size: DVec3,
+    /// Degrees about Y: the box's Z runs along the bore.
+    pub turn: f64,
+    pub material: Material,
+    pub color: [f32; 3],
+}
+
+impl BorePiece {
+    fn insert(&self, world: &mut World, model: InstanceId) {
+        let Ok(part) = world.create(ClassName::Part) else {
+            return;
+        };
+        let v = |v: DVec3| Value::Vector3(Vector3::new(v.x as f32, v.y as f32, v.z as f32));
+        let _ = world.set_name(part, self.name);
+        for (name, value) in [
+            ("Size", v(self.size)),
+            ("Position", v(self.middle)),
+            ("Orientation", v(DVec3::new(0.0, self.turn, 0.0))),
+            ("Anchored", Value::Bool(true)),
+            ("Material", Value::Material(self.material)),
+            (
+                "Color",
+                Value::Color3(Color3::new(self.color[0], self.color[1], self.color[2])),
+            ),
+        ] {
+            let _ = world.set_property(part, name, value);
+        }
+        let _ = world.set_parent(part, Some(model));
+    }
+}
+
+/// The lined bore behind `face`'s opening: its walls, roof and floor
+/// running [`BORE_DEPTH`] into the hill, a dark end where it goes on, and
+/// a portal round the opening that fills the cells holed at the face up to
+/// the ground over them (a heightfield can't stand over an opening, so the
+/// hole runs up through the hill there). A road or railway tunnel that
+/// meets this mouth later brings its own lining and portal in place of
+/// these.
+pub(super) fn bore_pieces(
+    face: &Mouth,
+    cut: &MouthCut,
+    data: &TerrainData,
+    placement: &Placement,
+) -> Vec<BorePiece> {
+    let out = face.facing.normalize_or_zero();
+    if out == DVec2::ZERO || cut.holed.is_empty() {
+        return Vec::new();
+    }
+    let side = out.perp();
+    let (half, high) = (face.width / 2.0, face.height);
+    let floor = face.at.y;
+    let base = DVec2::new(face.at.x, face.at.z);
+    // How far the holed cells reach across and out from the face, and the
+    // highest ground over them.
+    let cell = placement.cell_size(data).max_element() as f64;
+    let (mut across, mut outward, mut top) = (half, cell, floor + high + ROOF);
+    for &(cx, cz) in &cut.holed {
+        for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let (x, z) = (cx + dx, cz + dz);
+            let corner = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            let from = DVec2::new(corner.x as f64, corner.y as f64) - base;
+            across = across.max(from.dot(side).abs());
+            outward = outward.max(from.dot(out));
+            let y = placement.world_y(data.height(x as isize, z as isize)) as f64;
+            top = top.max(y);
+        }
+    }
+    let turn = out.x.atan2(out.y).to_degrees();
+    // A box `a0`..`a1` along `out` (negative into the hill), `s0`..`s1`
+    // across and `y0`..`y1` up.
+    let piece = |name,
+                 (a0, a1): (f64, f64),
+                 (s0, s1): (f64, f64),
+                 (y0, y1): (f64, f64),
+                 material,
+                 color| {
+        let middle = base + out * ((a0 + a1) / 2.0) + side * ((s0 + s1) / 2.0);
+        BorePiece {
+            name,
+            middle: DVec3::new(middle.x, (y0 + y1) / 2.0, middle.y),
+            size: DVec3::new(s1 - s0, y1 - y0, a1 - a0),
+            turn,
+            material,
+            color,
+        }
+    };
+    let run = (-BORE_DEPTH, outward);
+    let wall = half + LINING;
+    let bottom = floor - FLOOR_BURY;
+    let roof = floor + high;
+    let lining = |name, s, y| piece(name, run, s, y, Material::Concrete, LINING_CONCRETE);
+    let portal_out = (-outward.max(cell), outward + PORTAL_OUT);
+    let portal = |name, s, y| piece(name, portal_out, s, y, Material::Concrete, PORTAL_CONCRETE);
+    let mut pieces = vec![
+        lining("TunnelLining", (-wall, -half), (bottom, roof + ROOF)),
+        lining("TunnelLining", (half, wall), (bottom, roof + ROOF)),
+        lining("TunnelLining", (-wall, wall), (roof, roof + ROOF)),
+        // Its top a little over the cutting's floor, so the two don't
+        // flicker where they meet.
+        lining(mouth::MOUTH_FLOOR, (-half, half), (bottom, floor + 0.03)),
+        piece(
+            mouth::MOUTH_END,
+            (-BORE_DEPTH - 0.5, -BORE_DEPTH),
+            (-wall, wall),
+            (bottom, roof + ROOF),
+            Material::SmoothPlastic,
+            BORE_DARK,
+        ),
+    ];
+    // The portal: over the opening up to the ground, and beside it as far
+    // as the hole goes.
+    let reach = across + 0.3;
+    let crown = top + 0.3;
+    pieces.push(portal("TunnelPortal", (-reach, reach), (roof, crown)));
+    if reach > half {
+        pieces.push(portal("TunnelPortal", (-reach, -half), (bottom, roof)));
+        pieces.push(portal("TunnelPortal", (half, reach), (bottom, roof)));
+    }
+    pieces
 }
 
 #[cfg(test)]

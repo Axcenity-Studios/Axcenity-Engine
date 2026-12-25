@@ -156,3 +156,50 @@ fn a_mouth_with_no_size_or_way_out_does_nothing() {
         assert!(!plan(&data, &placement, &face, OPENING_CLEAR).any());
     }
 }
+
+#[test]
+fn a_line_through_a_lined_mouth_finds_it_and_one_beside_it_does_not() {
+    use axcenity_core::{ClassName, Value, Vector3, World};
+    let mut world = World::new();
+    let model = world.create(ClassName::Model).unwrap();
+    world.set_name(model, MOUTH_MODEL).unwrap();
+    world.set_parent(model, Some(world.workspace())).unwrap();
+    // A bore running along X (turned 90°): its floor 8 wide, 20 long round
+    // x = -10, its top at y = 10; its far end from 8.6 to 18.
+    let part = |world: &mut World, name: &str, at: Vector3, size: Vector3| {
+        let id = world.create(ClassName::Part).unwrap();
+        world.set_name(id, name).unwrap();
+        world
+            .set_property(id, "Position", Value::Vector3(at))
+            .unwrap();
+        world
+            .set_property(id, "Size", Value::Vector3(size))
+            .unwrap();
+        world
+            .set_property(
+                id,
+                "Orientation",
+                Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+            )
+            .unwrap();
+        world.set_parent(id, Some(model)).unwrap();
+    };
+    part(
+        &mut world,
+        MOUTH_FLOOR,
+        Vector3::new(-10.0, 9.3, 0.0),
+        Vector3::new(8.0, 1.4, 20.0),
+    );
+    part(
+        &mut world,
+        MOUTH_END,
+        Vector3::new(-20.0, 13.3, 0.0),
+        Vector3::new(10.8, 9.4, 0.5),
+    );
+    let road = [DVec3::new(20.0, 10.0, 0.0), DVec3::new(-60.0, 10.0, 0.0)];
+    assert_eq!(mouths_on(&world, &road, 4.0), vec![model]);
+    let beside = [DVec3::new(20.0, 10.0, 20.0), DVec3::new(-60.0, 10.0, 20.0)];
+    assert!(mouths_on(&world, &beside, 4.0).is_empty());
+    let over = [DVec3::new(20.0, 40.0, 0.0), DVec3::new(-60.0, 40.0, 0.0)];
+    assert!(mouths_on(&world, &over, 4.0).is_empty());
+}

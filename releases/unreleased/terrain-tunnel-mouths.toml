@@ -1,6 +1,6 @@
 category = "feature"
 subsystem = "terrain"
 title = "Tunnel Mouth tool: cut a tunnel's mouth into a hillside"
-details = "The Terrain Studio's Sculpt tab has a Tunnel Mouth tool: click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face, with sides sloping back to the land, and opens the tunnel's mouth in the face. Before you click, the cutting and the opening show in blue with their size; on flat ground or with no hill high enough it shows red and says why."
+details = "The Terrain Studio's Sculpt tab has a Tunnel Mouth tool: click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face, with sides sloping back to the land, and opens the tunnel's mouth in the face, lined with a short concrete bore and a portal so you never see the sky through it. Before you click, the cutting and the opening show in blue with their size; on flat ground or with no hill high enough it shows red and says why."
 features = ["terrain.studio"]
 prs = [1717]
