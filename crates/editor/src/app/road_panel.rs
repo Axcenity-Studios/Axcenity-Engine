@@ -289,6 +289,31 @@ impl RoadOptions {
         }
     }
 
+    /// These options carried over to `kind` (the Roads panel's Keep my
+    /// options, Paul 2026-12-25): each one changed from this kind's own
+    /// stays as it was set, the rest are `kind`'s own. What makes a kind
+    /// what it is (its surface and its ground layer) is always `kind`'s.
+    pub fn carried_to(&self, kind: PathPreset) -> Self {
+        const ITS_OWN: [&str; 2] = ["Surface", "Layer"];
+        let was = Self::of(self.kind).properties();
+        let changed: Vec<(&str, Value)> = self
+            .properties()
+            .into_iter()
+            .filter(|(name, value)| {
+                !ITS_OWN.contains(name)
+                    && was.iter().find(|(n, _)| n == name).map(|(_, v)| v) != Some(value)
+            })
+            .collect();
+        let theirs = Self::of(kind).properties();
+        Self::from_values(kind, |name| {
+            changed
+                .iter()
+                .chain(&theirs)
+                .find(|(n, _)| *n == name)
+                .map(|(_, value)| value.clone())
+        })
+    }
+
     /// The TerrainPath settings these set, over the kind's own.
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
         // Two or more lanes each way are kept apart by a solid double
@@ -467,6 +492,9 @@ pub(crate) struct RoadDrawSettings {
     /// Lay each leg as soon as its end is clicked, carrying on from it,
     /// rather than the whole road on Enter.
     pub lay_as_you_go: bool,
+    /// Picking another kind keeps the options changed in the panel
+    /// ([`RoadOptions::carried_to`]) rather than starting from its own.
+    pub keep_options: bool,
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
@@ -488,6 +516,7 @@ impl Default for RoadDrawSettings {
         Self {
             mode: DrawMode::Line,
             lay_as_you_go: true,
+            keep_options: true,
             snaps: RoadSnaps::default(),
             block: 120.0,
             elevation: Elevation::Ground,
@@ -748,6 +777,15 @@ impl EditorApp {
                         picked = Some(kind);
                     }
                 }
+            });
+            let tip = tr(
+                "Picking another kind keeps the options you changed below, such as lanes, \
+                 lights or barriers, and takes the rest from the new kind. Off: each kind \
+                 starts with its own options.",
+            );
+            ui.horizontal(|ui| {
+                ui.label(tr("Keep my options")).on_hover_text(tip);
+                crate::widgets::toggle(ui, &mut self.road_draw.keep_options).on_hover_text(tip);
             });
             if let Some(kind) = picked {
                 self.pick_built_in_kind(kind);

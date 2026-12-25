@@ -837,9 +837,15 @@ impl EditorApp {
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
-        // Another kind than one of the user's own (`app/road_kinds.rs`).
-        if self.road_kind.take().is_some() || self.road_options.kind != preset {
-            self.road_options = super::road_panel::RoadOptions::of(preset);
+        // Another kind than one of the user's own (`app/road_kinds.rs`),
+        // keeping the options changed for the last one when asked.
+        let was_own = self.road_kind.take().is_some();
+        if was_own || self.road_options.kind != preset {
+            self.road_options = if self.road_draw.keep_options && !was_own {
+                self.road_options.carried_to(preset)
+            } else {
+                super::road_panel::RoadOptions::of(preset)
+            };
         }
         if !self.layout.is_open(Pane::Roads) {
             self.layout.open(Pane::Roads);
