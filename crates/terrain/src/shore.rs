@@ -12,8 +12,10 @@
 //! nothing); every other sample takes the level of the water
 //! nearest it across the ground, out to `reach` units, found by sweeping
 //! the grid twice (a chamfer distance transform, which carries each
-//! sample's nearest water along with its distance). Samples with no water
-//! that near are left [`DRY`].
+//! sample's nearest water along with its distance); one lower than that
+//! water but not in it is as far over it as it is under (dry ground past a
+//! river's bank, not ground under water). Samples with no water that near
+//! are left [`DRY`].
 //!
 //! It all comes from the samples, never from the camera or the level of
 //! detail drawn, so a wet band stays where it is however it's seen.
@@ -169,7 +171,17 @@ pub fn shore_samples_beside(
             if distance[at] > reach || !level[at].is_finite() {
                 samples.push([DRY, reach]);
             } else {
-                samples.push([ground(x, z) - level[at], distance[at]]);
+                // Ground lower than the water beside it but not in it (past
+                // a river's bank where it runs along a slope, or below a
+                // pond held up by its rim) is dry land, as dry as ground
+                // that far over the water, not under the water.
+                let above = ground(x, z) - level[at];
+                let above = if distance[at] > 0.0 {
+                    above.abs()
+                } else {
+                    above
+                };
+                samples.push([above, distance[at]]);
             }
         }
     }
@@ -246,6 +258,28 @@ mod tests {
         assert!((up[0] - (24.0 / 32.0 * 8.0 - 6.0)).abs() < 1e-4, "{up:?}");
         // Twenty samples off, past the reach.
         assert_eq!(samples[10 * 33][0], DRY);
+    }
+
+    #[test]
+    fn ground_lower_than_the_water_beside_it_is_dry_not_under_it() {
+        let (mut data, placement) = ramp();
+        let all = data.bounds();
+        let water = data.water_mut_in(all);
+        water.fill(NO_WATER);
+        // A pond held up at 6 units in cell (20, 10), over ground at 5 to
+        // 5.25: the ground down the slope from it is lower than it.
+        water[10 * 33 + 20] = 0.6;
+        let samples = shore_samples(&data, &placement, None, 10.0).expect("water");
+        // Its corners are under it.
+        assert!(samples[10 * 33 + 20][0] < 0.0);
+        // Three samples down the slope, 1.75 under its level and 3 off:
+        // 1.75 over it, as dry as the bank 1.75 up.
+        let down = samples[10 * 33 + 17];
+        assert!((down[1] - 3.0).abs() < 1e-4, "{down:?}");
+        assert!(
+            (down[0] - (6.0 - 17.0 / 32.0 * 8.0)).abs() < 1e-4,
+            "{down:?}"
+        );
     }
 
     /// A WaterVolume `size` units round `at`, turned `orientation`.
