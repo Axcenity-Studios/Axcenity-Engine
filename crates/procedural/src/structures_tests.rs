@@ -523,18 +523,36 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
         assert!(cap > top, "{kind} {cap} {top}");
 
         update(&mut world);
-        let lights: Vec<Vector3> = world
+        let lights: Vec<&axcenity_core::Instance> = world
             .get(path)
             .unwrap()
             .children()
             .iter()
             .map(|&id| world.get(id).unwrap())
             .filter(|i| i.name() == "TunnelLight")
+            .collect();
+        // Brighter than a street's lights, as a road tunnel is lit.
+        for light in &lights {
+            assert!(
+                matches!(light.property("Brightness"), Some(Value::Number(b)) if *b >= 3.0),
+                "{kind} {:?}",
+                light.property("Brightness")
+            );
+        }
+        let lights: Vec<Vector3> = lights
+            .iter()
             .map(|i| i.property("Position").and_then(Value::as_vector3).unwrap())
             .collect();
         assert!(lights.len() >= 3, "{kind} {}", lights.len());
         for at in &lights {
             assert!(at.y > 10.0 && at.y < hill(at.x) - 3.0, "{kind} {at:?}");
+        }
+        // Evenly lit: one at every lamp, close enough that each reaches
+        // well past the next, with no dark stretch between.
+        let mut along: Vec<f32> = lights.iter().map(|at| at.x).collect();
+        along.sort_by(f32::total_cmp);
+        for pair in along.windows(2) {
+            assert!(pair[1] - pair[0] < 10.0, "{kind} lights {pair:?} apart");
         }
         // Off: neither lamps nor lights.
         set(&mut world, path, "TunnelLights", Value::Bool(false));
@@ -1407,6 +1425,62 @@ fn a_road_on_the_ground_lays_no_structure() {
     let mut names = made(&world, path);
     names.dedup();
     assert_eq!(names, ["Surface"]);
+}
+
+#[test]
+fn nothing_of_the_hill_stands_in_a_tunnels_portals_after_apply() {
+    // A ridge whose foot Apply cuts to a cliff at the bore's start, at
+    // offsets through a cell so the cliff falls anywhere in its cell.
+    for offset in [0.0, 0.5, 1.0, 1.5] {
+        let ridge = move |x: f32| {
+            let s = |t: f32| t * t * (3.0 - 2.0 * t);
+            let t = (((x - offset).abs() - 30.0) / 60.0).clamp(0.0, 1.0);
+            20.0 + 45.0 * (1.0 - s(t))
+        };
+        let mut world = World::new();
+        let land = terrain(&mut world, ridge);
+        let path = road(
+            &mut world,
+            &[(-120.0, 20.0, "Tunnel"), (120.0, 20.0, "Tunnel")],
+        );
+        set(&mut world, path, "EdgeNoise", Value::Number(0.5));
+        set(&mut world, path, "Falloff", Value::Number(6.0));
+        assert!(apply(&mut world, path) > 0);
+        let pieces = structure(&world, path);
+        let portal: Vec<DVec3> = points(named(&pieces, "TunnelPortals")).collect();
+        let (left, right) = portal
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
+        let floor = portal.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        let road_y = 20.0;
+        assert!(floor < road_y + 1.0, "{floor}");
+        let data = world.terrain(land).unwrap();
+        let placement = axcenity_terrain::Placement::of(world.get(land).unwrap()).unwrap();
+        // Along the road's middle, from a little before each portal's face
+        // to 3 in: wherever the ground is drawn there, it's under the road
+        // or over the opening, never across it.
+        let mut across = Vec::new();
+        for (face, inward) in [(left, 1.0), (right, -1.0)] {
+            for k in 0..=40 {
+                let x = face + inward * (f64::from(k) * 0.125 - 2.0);
+                for z in [-6.0, 0.0, 6.0] {
+                    let (cx, cz) = ((x + 128.0) / 2.0, (z + 128.0) / 2.0);
+                    if data.is_hole(cx as usize, cz as usize) {
+                        continue;
+                    }
+                    let y = crate::paths::solid_ground_y(&placement, data, x as f32, z as f32);
+                    let y = f64::from(y.unwrap());
+                    if y > road_y + 1.0 && y < road_y + 6.0 {
+                        across.push((x, z, y));
+                    }
+                }
+            }
+        }
+        assert!(
+            across.is_empty(),
+            "offset {offset}: ground in the opening {across:?}"
+        );
+    }
 }
 
 #[test]
