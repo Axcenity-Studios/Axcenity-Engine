@@ -54,6 +54,7 @@ mod commands;
 mod constraint_tool;
 mod controls_ui;
 mod copy_array;
+mod copy_drag;
 mod culvert_soil;
 mod custom_materials;
 mod data_tables;
@@ -126,6 +127,7 @@ mod quantities;
 mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
+mod roof_trim_rows;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -169,6 +171,7 @@ mod stair_pictures;
 mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_gutter_pieces;
 mod plan_materials;
 mod quick_tiles;
 mod plan_presets;
@@ -453,6 +456,9 @@ pub struct EditorApp {
     wake_log: Option<wake_log::WakeLog>,
     /// The parts the viewport drag under way has moved, for Join Surfaces.
     dragged_parts: Vec<InstanceId>,
+    /// The drag under way's last values, for a Ctrl+drag copy
+    /// (`copy_drag.rs`).
+    last_drag: Option<crate::viewport::DragEdit>,
     /// The game, while Play is on. `world` stays as it was before Play.
     play: Option<Play>,
     /// Play's clients and emulated network (Phase 64 and 67), kept until
@@ -1504,6 +1510,7 @@ impl EditorApp {
             display_pace: DisplayPace::default(),
             wake_log: wake_log::WakeLog::from_env(),
             dragged_parts: Vec::new(),
+            last_drag: None,
             play: None,
             play_settings: PlaySettings::default(),
             play_window: PlayWindow::default(),
@@ -2984,6 +2991,7 @@ impl EditorApp {
         }
         if let Some(edit) = output.drag {
             self.dragged_parts = edit.parts.iter().map(|(id, _)| *id).collect();
+            self.last_drag = Some(edit.clone());
             if self.sequence_previewing() {
                 // Tried on the Sequencer's preview: temporary, or keyed
                 // with Record on.
@@ -3012,6 +3020,14 @@ impl EditorApp {
             self.copy_array_label(ctx, rect);
         }
 
+        // A move let go with Ctrl held leaves the original and puts a copy
+        // there, in the move's undo step's place (before it's sealed).
+        if output.drag_copy {
+            self.copy_dragged();
+        }
+        if output.drag_released || output.drag_cancelled {
+            self.last_drag = None;
+        }
         // A drag or a typed value is one undo step: it ends when the mouse
         // is let go and no text box is being typed in.
         let busy = ctx.egui_is_using_pointer() || ctx.egui_wants_keyboard_input();
@@ -3176,6 +3192,8 @@ mod constraint_tests;
 #[cfg(test)]
 mod copy_array_tests;
 #[cfg(test)]
+mod copy_drag_tests;
+#[cfg(test)]
 mod data_table_tests;
 #[cfg(test)]
 mod dev_console_tests;
@@ -3271,6 +3289,8 @@ mod plan_drawing_tests;
 mod plan_drawn_roof_tests;
 #[cfg(test)]
 mod plan_materials_tests;
+#[cfg(test)]
+mod roof_trim_rows_tests;
 #[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]

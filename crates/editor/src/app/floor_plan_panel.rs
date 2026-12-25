@@ -255,6 +255,8 @@ struct Asks {
     gutters: Option<super::plan_gutters::GutterChoice>,
     // Simple porches:
     porch: Option<super::porch_options::PorchAsk>,
+    // Downspout pieces:
+    gutter_pieces: Option<super::plan_gutter_pieces::PieceAsk>,
 }
 
 impl EditorApp {
@@ -719,16 +721,23 @@ impl EditorApp {
                         }
                         asks.roof_covering =
                             super::roof_coverings::covering_menu(ui, roof.covering);
+                        self.roof_trim_rows(ui, roof);
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
                         }
+                        asks.gutter_pieces = super::plan_gutter_pieces::Pieces {
+                            browser: &mut self.asset_browser,
+                            world: &self.world,
+                            selection: &self.selection,
+                        }
+                        .rows(ui, roof);
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
                     });
                 }
-                if input.tool == PlanTool::Select && !rooms.is_empty() {
+                if tool == PlanTool::Select && !rooms.is_empty() {
                     let ids: Vec<InstanceId> = rooms.iter().map(|r| r.id).collect();
                     options(ui, &selection_title("Room", &ids, &self.world), |ui| {
                         ui.horizontal_wrapped(|ui| {
@@ -943,6 +952,9 @@ impl EditorApp {
         }
         if let Some(ask) = asks.porch {
             self.do_porch_ask(plan, ask);
+        }
+        if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
+            self.do_piece_ask(roof.id, ask);
         }
     }
 }

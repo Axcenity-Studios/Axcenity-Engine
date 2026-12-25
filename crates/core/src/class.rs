@@ -4571,9 +4571,15 @@ impl ClassName {
                 ("Color", Value::Color3(Color3::new(0.5, 0.36, 0.24))),
             ],
             // On the plan, by the eave (or gutter) it's on.
-            ClassName::PlanGutter | ClassName::PlanDownspout => {
-                vec![("Point", Value::Vector2(Vector2::new(0.0, 0.0)))]
-            }
+            ClassName::PlanGutter => vec![("Point", Value::Vector2(Vector2::new(0.0, 0.0)))],
+            ClassName::PlanDownspout => vec![
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Downspout heads: its own head at the top of its run down
+                // the wall, where AsRoof takes its roof's DownspoutHead.
+                ("Head", enum_item("PlanDownspoutHead", "AsRoof")),
+                // A head model of its own, over Head; "" for none.
+                ("HeadModel", Value::String(String::new())),
+            ],
             ClassName::PlanSkylight => vec![
                 // Its middle, seen from above, on the plan.
                 ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -4743,6 +4749,17 @@ impl ClassName {
                 // where it stands on walls; its eaves reach past it by the
                 // Overhang). "" covers the walls' outline, or its rooms'.
                 ("Outline", Value::String(String::new())),
+                // Downspout heads and straps: a hopper head where each
+                // downspout's run down the wall starts (None, or the
+                // built-in Plain one; a parapet's scupper always spills
+                // into one).
+                ("DownspoutHead", enum_item("PlanRoofDownspoutHead", "None")),
+                // A head model in place of DownspoutHead, its back on the
+                // wall's face; "" for none.
+                ("DownspoutHeadModel", Value::String(String::new())),
+                // A model for the straps holding the downspouts to the
+                // wall, in place of plain bands; "" for none.
+                ("DownspoutStrapModel", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
