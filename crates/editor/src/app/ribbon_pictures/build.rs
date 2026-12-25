@@ -91,22 +91,22 @@ impl BuildPicture {
     ];
 }
 
-fn p(x: f32, y: f32, z: f32) -> Vec3 {
+pub(super) fn p(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
 /// The accent's line, `width` wide.
-fn mark(look: &Look, width: f32) -> Stroke {
+pub(super) fn mark(look: &Look, width: f32) -> Stroke {
     Stroke::new(width, look.accent)
 }
 
 /// A darker metal, for planes and the ground under a part.
-fn plane_color(look: &Look) -> Color32 {
+pub(super) fn plane_color(look: &Look) -> Color32 {
     crate::theme::mix(look.body, Color32::BLACK, 0.35)
 }
 
 /// A sketch plane: a thin dark slab, its top at height 0.
-fn plane(scene: &mut Scene, look: &Look) {
+pub(super) fn plane(scene: &mut Scene, look: &Look) {
     tinted(
         scene,
         look,
@@ -117,12 +117,12 @@ fn plane(scene: &mut Scene, look: &Look) {
 }
 
 /// A point on the plane's top, a hair above it.
-fn on(x: f32, z: f32) -> Vec3 {
+pub(super) fn on(x: f32, z: f32) -> Vec3 {
     p(x, 0.02, z)
 }
 
 /// Accent lines through `points` on the plane, over it.
-fn drawn(scene: &mut Scene, look: &Look, points: Vec<Vec3>) {
+pub(super) fn drawn(scene: &mut Scene, look: &Look, points: Vec<Vec3>) {
     let layer = scene.layer;
     scene.layer = layer + 1.0;
     scene.line(points, mark(look, 1.6));
@@ -130,14 +130,18 @@ fn drawn(scene: &mut Scene, look: &Look, points: Vec<Vec3>) {
 }
 
 /// Small accent dots at `points`, drawn in 2D over the painted scene.
-fn dots(painter: &Painter, at: &impl Fn(Vec3) -> Pos2, look: &Look, points: &[Vec3]) {
+pub(super) fn dots(painter: &Painter, at: &impl Fn(Vec3) -> Pos2, look: &Look, points: &[Vec3]) {
     for &point in points {
         painter.circle(at(point), 1.7, look.accent, look.edge);
     }
 }
 
 /// Paints `scene` into `rect` and gives back where its points landed.
-fn painted(scene: Scene, painter: &Painter, rect: Rect) -> impl Fn(Vec3) -> Pos2 + use<> {
+pub(super) fn painted(
+    scene: Scene,
+    painter: &Painter,
+    rect: Rect,
+) -> impl Fn(Vec3) -> Pos2 + use<> {
     let at = scene.projector(rect);
     scene.paint(painter, rect);
     at
