@@ -570,7 +570,8 @@ fn same_plane(built: &Built) -> Vec<String> {
     for (k, block) in built.roof.iter().chain(&built.walls).enumerate() {
         for t in triangles(block) {
             let n = (t[1] - t[0]).cross(t[2] - t[0]);
-            if n.length() < 1e-4 {
+            // Under the ground (the plan's ground is at 0), unseen.
+            if n.length() < 1e-4 || t.iter().all(|p| p.y <= 1e-3) {
                 continue;
             }
             let n = n.normalize();

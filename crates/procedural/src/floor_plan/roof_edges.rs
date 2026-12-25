@@ -220,7 +220,9 @@ impl Eaves<'_> {
         }
         let trim = super::roof_trim::fascia_look(plan, roof);
         match roof.under_eaves {
-            UnderEaves::Boxed => self.soffits(out, &super::roof_trim::soffit_look(plan, roof)),
+            UnderEaves::Boxed => {
+                self.soffits(out, plan, &super::roof_trim::soffit_look(plan, roof))
+            }
             UnderEaves::Open => self.rafters(
                 out,
                 &super::roof_trim::dressed(
@@ -384,7 +386,7 @@ impl Eaves<'_> {
 impl Eaves<'_> {
     /// Level boards under the eaves, from their edge (the fascia's back)
     /// in to the walls' faces, swept along each run of eaves.
-    fn soffits(&self, out: &mut Vec<Block>, look: &Look) {
+    fn soffits(&self, out: &mut Vec<Block>, plan: &Plan, look: &Look) {
         // In the fascia's groove, but under the slope's underside at the
         // eaves' edge however steep it is.
         let underside = self.base - self.overhang * self.pitch.tan();
@@ -431,13 +433,18 @@ impl Eaves<'_> {
                 // its face isn't in one plane with theirs (flicker).
                 let edge = edge - along * RETURN_PROUD;
                 let wall = wall - along * RETURN_PROUD;
-                if self.overhang > RETURN {
-                    let middle = wall + along * (self.overhang / 2.0) + inward * (RETURN / 2.0);
+                // It butts the gable wall's siding or bricks (which run on
+                // up under it), not into them.
+                let thick = plan.settings.wall_thickness;
+                let gable_middle = wall + along * (self.overhang + thick / 2.0) + inward * thick;
+                let long = self.overhang - super::gables::reach_under(plan, gable_middle);
+                if long > RETURN {
+                    let middle = wall + along * (long / 2.0) + inward * (RETURN / 2.0);
                     out.push(Block {
                         name: "EaveReturn",
                         center: Vec3::new(middle.x, (low + self.base) / 2.0, middle.y),
                         rotation: turn(along),
-                        size: Vec3::new(self.overhang, self.base - low, RETURN),
+                        size: Vec3::new(long, self.base - low, RETURN),
                         look: look.clone(),
                     });
                 }

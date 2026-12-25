@@ -822,6 +822,14 @@ fn gable_triangles(
     let thick = plan.settings.wall_thickness;
     let shift = Vec3::new(inward.x, 0.0, inward.y) * (thick / 4.0);
     let inside = super::gables::gable_inside_look(plan, ends, inward);
+    // A sliver with no area (a shed's wall where the roof meets its top)
+    // makes nothing.
+    let triangles: Vec<[Vec3; 3]> = triangles
+        .iter()
+        .copied()
+        .filter(|[a, b, c]| (*b - *a).cross(*c - *a).length() > 1e-5)
+        .collect();
+    let triangles = &triangles[..];
     // Over a finished wall the gable is finished as it is: its skin as
     // far out of the wall's face, its texture lined up with the wall's,
     // and its bricks or siding courses carried on up to the roof.
@@ -1013,17 +1021,25 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 for i in 0..n {
                     let (middle_a, middle_b) = (outline[i], outline[(i + 1) % n]);
                     let along = (middle_b - middle_a).normalize_or_zero();
+                    // With no overhang, a hair out past the roof's and its
+                    // lining's ends over it (at its outside corner too), so
+                    // their faces aren't in one plane.
+                    let hair = if roof.overhang <= 0.01 { 0.006 } else { 0.0 };
                     let start = corner_reach(&outline, i, half);
                     let a = middle_a - along * if start > 0.0 { -start } else { start };
-                    let b = middle_b + along * corner_reach(&outline, (i + 1) % n, half);
+                    let end = corner_reach(&outline, (i + 1) % n, half);
+                    let b = middle_b + along * (end + if end > 0.0 { hair } else { 0.0 });
+                    let outward = -along.perp() * area.signum();
+                    let (a, b) = (a + outward * hair, b + outward * hair);
                     let up = |p: Vec2| height(inwards(p)) - lift_off;
-                    let (ta, tb) = (up(a), up(b));
+                    // (Never under the walls' top, where a hair out past a
+                    // low corner the roof's underside is lower.)
+                    let (ta, tb) = (up(a).max(top), up(b).max(top));
                     if ta.max(tb) - top < 0.01 {
                         continue;
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
                     let wall = super::gables::gable_look(plan, (middle_a, middle_b));
-                    let outward = -along.perp() * area.signum();
                     // Where the roof climbs on out over the wall (the high
                     // side), a wedge on the outer half of its top meets
                     // the roof's underside at its outside face.
@@ -1093,7 +1109,12 @@ fn pitched_blocks(
     // (`roof_slabs.rs`).
     let mut tops = Vec::new();
     pitched_parts(out, &mut tops, plan, outline, roof, top, look);
-    super::roof_slabs::mitred_slabs(out, &tops, roof.thickness.max(0.05), look);
+    let thickness = roof.thickness.max(0.05);
+    if roof.overhang <= 0.01 {
+        super::roof_slabs::plumb_eaved_slabs(out, &tops, thickness, look);
+    } else {
+        super::roof_slabs::mitred_slabs(out, &tops, thickness, look);
+    }
 }
 
 /// Everything [`pitched_blocks`] makes but its slabs, whose tops go in
@@ -1147,8 +1168,10 @@ fn pitched_parts(
             // Dutch gable's hips, standing on them).
             // (A Dutch gable's a hair out past its slopes' ends, so its
             // face and theirs, and their lining's, aren't in one plane.)
+            // With no overhang, a hair out past the slabs' and linings'
+            // ends over it too.
             let back = if ends[edge] {
-                half + rake
+                half + rake - if rake <= 0.01 { 0.006 } else { 0.0 }
             } else {
                 half - 0.006
             };

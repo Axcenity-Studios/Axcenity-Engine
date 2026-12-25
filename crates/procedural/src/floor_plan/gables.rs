@@ -85,6 +85,13 @@ pub(super) fn gable_inside_look(plan: &Plan, (a, b): (Vec2, Vec2), inward: Vec2)
 }
 
 /// The wall whose middle line passes through `middle`.
+/// How far the outside of the wall whose middle line passes `middle`
+/// stands out of its outer face (`cladding::outside_reach`), 0 where no
+/// wall does.
+pub(super) fn reach_under(plan: &Plan, middle: Vec2) -> f32 {
+    wall_under(plan, middle).map_or(0.0, |index| outside_reach(plan, index))
+}
+
 fn wall_under(plan: &Plan, middle: Vec2) -> Option<usize> {
     plan.walls.iter().position(|wall| {
         let d = wall.direction();
