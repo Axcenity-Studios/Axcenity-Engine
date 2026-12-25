@@ -467,6 +467,8 @@ impl RoadOptions {
             // A road drawn now stands its poles as poles of their own.
             ("UtilityPolesSeparate", Value::Bool(true)),
             ("UtilityPolesOtherSide", Value::Bool(self.poles_other_side)),
+            // And its streetlights as streetlights of their own.
+            ("StreetLightsSeparate", Value::Bool(true)),
             ("Tracks", Value::Number(f64::from(self.tracks))),
             ("TrackSpacing", Value::Number(self.track_spacing)),
             ("Ties", enum_value("TerrainPathTies", self.ties.name())),
@@ -892,6 +894,17 @@ impl EditorApp {
                     &[("kind", &self.road_kind_label())],
                 ),
             );
+            // The picture of it (the renderer the Assets panel's pictures
+            // use, which the frame hands on).
+            let project = self.project.as_ref().map(|p| p.folder.clone());
+            let render_state = self.asset_browser.render_state.clone();
+            self.road_preview.show(
+                ui,
+                render_state.as_ref(),
+                &self.road_options,
+                project.as_deref(),
+            );
+            ui.add_space(6.0);
             let mut options = self.road_options.clone();
             road_options(ui, &mut options);
             ui.add_space(6.0);

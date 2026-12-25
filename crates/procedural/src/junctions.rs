@@ -1221,7 +1221,9 @@ fn lay_crossing(
         });
     }
     if is_biggest {
-        cuts.laid.problems.extend(crossing.problems.iter().cloned());
+        cuts.laid
+            .problems
+            .extend(crossing.problems.iter().map(|p| p.to_string()));
     }
 }
 

@@ -319,6 +319,17 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "WoodShingles",
             "Concrete",
             "MetalCladding",
+            "Ashlar",
+            "Ledgestone",
+            "ConcreteBlock",
+            "PaintedBrick",
+            "LimewashedBrick",
+            "Adobe",
+            "HalfTimber",
+            "Shiplap",
+            "TongueAndGroove",
+            "FishScaleShingles",
+            "Logs",
             "Drywall",
             "FloralWallpaper",
             "GeometricWallpaper",
@@ -434,7 +445,14 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a floor plan fence is built (building gap list item 9).
     PropertyEnum {
         name: "PlanFenceStyle",
-        items: &["Picket", "Privacy", "Ranch", "SplitRail", "Metal"],
+        items: &[
+            "Picket",
+            "Privacy",
+            "Ranch",
+            "SplitRail",
+            "Metal",
+            "ChainLink",
+        ],
     },
     // How a floor plan fence meets a slope.
     PropertyEnum {
