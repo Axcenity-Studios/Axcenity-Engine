@@ -4151,6 +4151,13 @@ impl ClassName {
                     "GantryMessage",
                     Value::String("ROAD WORK AHEAD/EXPECT DELAYS".into()),
                 ),
+                // The lanes whose signals show a red X (closed), such as
+                // "R2, L1": R1 is the lane next to the middle on the
+                // line's right, L1 on its left. The rest show green arrows.
+                ("GantryClosedLanes", Value::String(String::new())),
+                // What the boards over the traffic coming back show
+                // (left of the line); empty shows GantryMessage there too.
+                ("GantryMessageBack", Value::String(String::new())),
                 // Mileposts (None, Miles or Tenths) along its right edge,
                 // counting from MilepostStart miles at its line's start.
                 ("Mileposts", enum_item("TerrainPathMileposts", "None")),
