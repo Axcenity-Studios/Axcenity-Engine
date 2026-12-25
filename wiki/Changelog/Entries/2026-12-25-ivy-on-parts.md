@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Ivy grown over parts** (`procedural` `ivy/`, `editor` `app/ivy.rs`): Insert ▸ Nature ▸ Ivy on the selection grows young, grown, overgrown or dead ivy over the selected walls, fences, posts or trunks: stems climb from the foot along the faces, into corners and round edges, branch, hang where the surface ends and thicken toward the roots (pipe model); leaves from CC0 ambientCG LeafSet017/029 in a baked atlas. Shingled leaves, a Depth for bulging mats, stems that drift sideways; one `.axivy` recipe per plant and a `.glb` with three copies per 10-unit piece (a Model of IvyPiece MeshParts). `docs/editor/ivy.md`. A model's only untextured material no longer takes the maps beside it when another material is named for them (`assets` `model/beside.rs`): the ivy's stems had drawn white. Measured on the PC: a whole overgrown house adds 2.1 to 3.0 ms of GPU frame close by at 1080p High.

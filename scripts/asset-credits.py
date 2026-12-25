@@ -58,6 +58,7 @@ GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
 PLANTS = ASSETS / "plants"
+IVY = ASSETS / "ivy" / "textures"
 FINISHES = ASSETS / "finishes"
 ARCHITECTURE = ASSETS / "architecture"
 ROADS = ASSETS / "roads" / "textures"
@@ -602,6 +603,27 @@ def plants(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def ivy(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Ivy leaves")
+    out.append(
+        fill(
+            "assets/ivy/textures/ (built into the editor and written into projects "
+            "with the ivy it grows on parts) are laid out by bake.py into one leaf "
+            f"atlas from ambientCG's 2K leaf scans by Lennart Demes "
+            f"(https://ambientcg.com): mature ivy from {ambientcg('LeafSet017')} and "
+            f"young ivy from {ambientcg('LeafSet029')}; the dead ivy's leaves are the "
+            f"same scans dried brown. Licence of every source: {CC0}."
+        )
+    )
+    files = [path for path in tracked(IVY) if not path.endswith((".py", ".md", ".txt"))]
+    problems.need(not files or len(files) >= 4, "assets/ivy/textures/ is missing some of its maps")
+    for path in files:
+        credited.add(path)
+    if files:
+        out.append(item(", ".join(Path(path).name for path in files) + "."))
+    return out
+
+
 # The floor plan's wall finishes (assets/finishes/bake.py): each one's
 # ambientCG set, or None for the ones the script draws itself.
 FINISH_MAPS = {
@@ -1034,6 +1056,7 @@ def generate() -> tuple[str, Problems]:
         surfaces(credited, problems),
         debris(credited, problems),
         plants(credited, problems),
+        ivy(credited, problems),
         finishes(credited, problems),
         architecture(credited, problems),
         wear_decals(credited, problems),
