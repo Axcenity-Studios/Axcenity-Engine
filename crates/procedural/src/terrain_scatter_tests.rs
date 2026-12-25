@@ -613,6 +613,86 @@ fn a_rule_with_a_gather_radius_places_only_round_what_came_before() {
     }
 }
 
+#[test]
+fn a_gather_rule_gathers_round_that_rule_only_and_an_avoid_rule_avoids_only_it() {
+    let mut world = World::new();
+    let land = terrain(&mut world, |_, _| 0.2);
+    let trees = rule(&mut world, land, "plant:Tree", 12.0);
+    world.set_name(trees, "Trees").unwrap();
+    set(&mut world, trees, "Density", Value::Number(0.5));
+    // A dense ground cover between: gathering round everything above,
+    // the cones would stand everywhere.
+    let moss = rule(&mut world, land, "plant:Flower", 2.0);
+    world.set_name(moss, "Moss").unwrap();
+    set(&mut world, moss, "Density", Value::Number(25.0));
+    let cones = rule(&mut world, land, "plant:Bush", 1.5);
+    set(&mut world, cones, "Density", Value::Number(40.0));
+    set(&mut world, cones, "GatherRadius", Value::Number(3.0));
+    set(
+        &mut world,
+        cones,
+        "GatherRule",
+        Value::String("Trees".into()),
+    );
+    let saplings = rule(&mut world, land, "plant:Grass", 3.0);
+    set(&mut world, saplings, "Density", Value::Number(10.0));
+    set(&mut world, saplings, "AvoidRadius", Value::Number(4.0));
+    set(
+        &mut world,
+        saplings,
+        "AvoidRule",
+        Value::String("Trees".into()),
+    );
+    let mut scatter = TerrainScatter::default();
+    scatter.update(&mut world);
+    let placed = generated(&world, land);
+    let of = |plant| -> Vec<glam::Vec2> {
+        placed
+            .iter()
+            .filter(|i| i.source == FoliageSource::Plant(plant))
+            .map(|i| xz(&world, land, i))
+            .collect()
+    };
+    let (trees, placed_cones, placed_saplings) = (
+        of(FoliagePlant::Tree),
+        of(FoliagePlant::Bush),
+        of(FoliagePlant::Grass),
+    );
+    let nearest = |at: glam::Vec2| {
+        trees
+            .iter()
+            .map(|t| t.distance(at))
+            .fold(f32::MAX, f32::min)
+    };
+    assert!(trees.len() > 50 && placed_cones.len() > trees.len() && placed_saplings.len() > 50);
+    for cone in &placed_cones {
+        assert!(
+            nearest(*cone) < 3.0,
+            "a cone {} units from any tree",
+            nearest(*cone)
+        );
+    }
+    // Saplings keep clear of the trees but not of the moss, which covers
+    // most of the ground (avoiding every rule above, few would place).
+    for sapling in &placed_saplings {
+        assert!(
+            nearest(*sapling) >= 4.0,
+            "a sapling {} units from a tree",
+            nearest(*sapling)
+        );
+    }
+    // A name no rule above has gathers round nothing.
+    set(
+        &mut world,
+        cones,
+        "GatherRule",
+        Value::String("Nothing".into()),
+    );
+    scatter.update(&mut world);
+    let bushes = FoliageSource::Plant(FoliagePlant::Bush);
+    assert!(!generated(&world, land).iter().any(|i| i.source == bushes));
+}
+
 /// The shortest distance from `at` to the edge of the square from `low`
 /// to `high`, and whether it's inside.
 fn to_square_edge(at: glam::Vec2, low: f32, high: f32) -> (f32, bool) {

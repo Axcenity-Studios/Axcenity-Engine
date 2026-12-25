@@ -76,6 +76,56 @@ pub struct LipSync {
     /// In time order.
     #[serde(default)]
     pub visemes: Vec<VisemeKey>,
+    /// The words said (typed, or a recording's transcript), for the editor
+    /// and for making the line again.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// The mood the line is said in: an expression (`Happy`, `Angry`...)
+    /// the face wears under the mouth while it plays, and how the face
+    /// reacts to stress. Empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mood: String,
+    /// How much the mood shows, 0 to 1.
+    #[serde(default = "half", skip_serializing_if = "is_half")]
+    pub mood_weight: f32,
+    /// The moments the face reacts to (stressed words, the starts and
+    /// ends of phrases), in time order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<SpeechCue>,
+}
+
+fn half() -> f32 {
+    0.5
+}
+
+fn is_half(value: &f32) -> bool {
+    *value == 0.5
+}
+
+/// What happens at a [`SpeechCue`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CueKind {
+    /// A stressed word said with weight: the brows and head mark it.
+    Emphasis,
+    /// A phrase begins (after a pause, or the line's start).
+    PhraseStart,
+    /// A phrase ends (a pause or the line's end follows).
+    PhraseEnd,
+    /// A phrase ends as a question.
+    Question,
+}
+
+/// A moment in a line the face reacts to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpeechCue {
+    /// Seconds from the start.
+    pub time: f64,
+    pub kind: CueKind,
+    /// How strong, 0 to 1.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub strength: f32,
 }
 
 impl Default for LipSync {
@@ -85,6 +135,10 @@ impl Default for LipSync {
             sound: String::new(),
             duration: 0.0,
             visemes: Vec::new(),
+            text: String::new(),
+            mood: String::new(),
+            mood_weight: 0.5,
+            cues: Vec::new(),
         }
     }
 }
@@ -113,7 +167,18 @@ impl LipSync {
                 key.viseme, key.time
             ));
         }
+        if read
+            .cues
+            .iter()
+            .any(|cue| !cue.time.is_finite() || !cue.strength.is_finite())
+        {
+            return Err("a cue has a time or strength that isn't a number".to_owned());
+        }
+        if !read.mood_weight.is_finite() {
+            return Err("its mood weight isn't a number".to_owned());
+        }
         read.visemes.sort_by(|a, b| a.time.total_cmp(&b.time));
+        read.cues.sort_by(|a, b| a.time.total_cmp(&b.time));
         Ok(read)
     }
 

@@ -476,14 +476,14 @@ fn dial(ui: &mut egui::Ui, hour: f64, sun: &SunDay, editing: bool) -> Option<f64
         center,
         egui::Align2::CENTER_CENTER,
         clock_text(shown),
-        egui::FontId::monospace(15.0),
+        egui::FontId::monospace(theme::type_scale::HEADING),
         palette.text_strong,
     );
     painter.text(
         center + egui::vec2(0.0, 15.0),
         egui::Align2::CENTER_CENTER,
         if up { icons::SUN } else { icons::MOON },
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(theme::size::ICON_SMALL),
         palette.text_weak,
     );
     if editing {

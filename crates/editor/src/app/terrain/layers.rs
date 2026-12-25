@@ -14,7 +14,7 @@ macro_rules! ground_textures {
         )*]
     };
 }
-const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 33] = ground_textures!(
+const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 36] = ground_textures!(
     "grass",
     "dirt",
     "rock",
@@ -25,22 +25,30 @@ const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 33] = ground_textures!(
     "leaf_litter",
     "needle_litter",
     "swamp_mud",
-    "dune_sand"
+    "dune_sand",
+    "forest_moss"
 );
 
-/// The built-in colour maps an older engine wrote into projects, by name,
-/// byte length and FNV-1a hash: before 2026-12-23 their broad light and
-/// dark patches lined up in stripes across a field. A project's copy that
-/// is still byte for byte one of these was never repainted, so
-/// [`refresh_old_ground_textures`] puts today's in its place.
-const OLD_GROUND_COLORS: [(&str, usize, u64); 7] = [
-    ("grass", 491_745, 0x6071_49e6_a12b_a75f),
-    ("dirt", 485_191, 0x4518_9ed1_9fc0_7292),
-    ("rock", 345_588, 0xcd1b_2b58_ad4e_bf37),
-    ("sand", 402_799, 0x89fe_6999_ef53_9eb9),
-    ("snow", 241_088, 0x269b_7472_ba0e_9be0),
-    ("mud", 356_594, 0x2ba7_c004_9c60_59df),
-    ("gravel", 542_404, 0xb67a_19b8_422f_fc46),
+/// The built-in maps an older engine wrote into projects, by file name
+/// (without `.jpg`), byte length and FNV-1a hash. Before 2026-12-23 the
+/// colour maps' broad light and dark patches lined up in stripes across a
+/// field. Before 2026-12-24 Gravel's normal map leaned 0.44 to one corner
+/// (its source is sRGB-encoded) and Snow's and Needle Litter's about 0.15
+/// and 0.1, so the anti-tiling's quarter-turned hexagons were lit light
+/// and dark in turn. A project's copy that is still byte for byte one of
+/// these was never repainted, so [`refresh_old_ground_textures`] puts
+/// today's in its place.
+const OLD_GROUND_MAPS: [(&str, usize, u64); 10] = [
+    ("grass_color", 491_745, 0x6071_49e6_a12b_a75f),
+    ("dirt_color", 485_191, 0x4518_9ed1_9fc0_7292),
+    ("rock_color", 345_588, 0xcd1b_2b58_ad4e_bf37),
+    ("sand_color", 402_799, 0x89fe_6999_ef53_9eb9),
+    ("snow_color", 241_088, 0x269b_7472_ba0e_9be0),
+    ("mud_color", 356_594, 0x2ba7_c004_9c60_59df),
+    ("gravel_color", 542_404, 0xb67a_19b8_422f_fc46),
+    ("gravel_normal", 602_161, 0x954d_d6a4_c718_554d),
+    ("snow_normal", 524_513, 0xd0c4_049e_2fbf_6c31),
+    ("needle_litter_normal", 735_023, 0x8179_d119_3f88_0c15),
 ];
 
 fn fnv1a(bytes: &[u8]) -> u64 {
@@ -49,13 +57,13 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Replaces each built-in ground colour map in the project in `folder`
+/// Replaces each built-in ground map in the project in `folder`
 /// that is an older engine's, unchanged, with today's. Returns the project
 /// paths it replaced (their pictures need reading again).
 pub(in crate::app) fn refresh_old_ground_textures(folder: &Path) -> Vec<String> {
     let mut replaced = Vec::new();
-    for (name, length, hash) in OLD_GROUND_COLORS {
-        let file = format!("assets/terrain/textures/{name}_color.jpg");
+    for (name, length, hash) in OLD_GROUND_MAPS {
+        let file = format!("assets/terrain/textures/{name}.jpg");
         let path = folder.join(&file);
         let old = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == length as u64)
             && std::fs::read(&path).is_ok_and(|bytes| fnv1a(&bytes) == hash);
@@ -432,17 +440,42 @@ mod refresh_tests {
     use super::*;
 
     #[test]
+    fn every_built_in_ground_normal_map_lies_flat_on_average() {
+        // The anti-tiling turns each hexagon of a layer a quarter turn its
+        // own way, so a map that leans as a whole lights one hexagon and
+        // shades the next (the honeycomb on Gravel, 2026-12-24).
+        for (file, bytes) in GROUND_TEXTURE_BYTES {
+            if !file.ends_with("_normal.jpg") {
+                continue;
+            }
+            let map = image::load_from_memory(bytes).unwrap().to_rgb8();
+            let mut lean = [0.0f64; 2];
+            for pixel in map.pixels() {
+                for (sum, value) in lean.iter_mut().zip(pixel.0) {
+                    *sum += f64::from(value) / 127.5 - 1.0;
+                }
+            }
+            let count = f64::from(map.width() * map.height());
+            let lean = lean.map(|sum| sum / count);
+            assert!(
+                lean[0].abs() < 0.03 && lean[1].abs() < 0.03,
+                "{file} leans {lean:?}"
+            );
+        }
+    }
+
+    #[test]
     fn todays_ground_colours_and_a_repainted_one_are_left_alone() {
         // None of today's maps passes for an old one, or every open would
         // write it again.
-        for (name, ..) in OLD_GROUND_COLORS {
-            let file = format!("assets/terrain/textures/{name}_color.jpg");
+        for (name, ..) in OLD_GROUND_MAPS {
+            let file = format!("assets/terrain/textures/{name}.jpg");
             let (_, bytes) = GROUND_TEXTURE_BYTES
                 .iter()
                 .find(|(known, _)| *known == file)
                 .unwrap();
             assert!(
-                OLD_GROUND_COLORS
+                OLD_GROUND_MAPS
                     .iter()
                     .all(|(_, _, hash)| fnv1a(bytes) != *hash),
                 "{name}"
