@@ -679,6 +679,11 @@ const SHORE_FAR: f32 = 0.6;
 // The least band a layer with only a colour under water gets, so its edge
 // at the waterline is soft.
 const SHORE_LEAST: f32 = 0.08;
+// How far under the water the wet gloss fades out, in units. Under the
+// surface there's no film to catch the light (mud under water is as rough
+// as it was): left glossy, it shone through the water with the sun's
+// glints and the sky's reflection, edged as sharply as what it reflected.
+const SHORE_GLOSS_DEPTH: f32 = 0.15;
 
 struct ShoreLook {
     base_color: vec3<f32>,
@@ -746,9 +751,11 @@ fn terrain_shore(
     // A film over the damp grains, then water standing between them: in
     // patches at the waterline (the noise again, finer), so wet mud shines
     // in places and not in a band.
-    let film = mix(roughness, ground_film(roughness, 0.0), damp);
+    // Only above the water: under it the mud keeps its own roughness.
+    let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
+    let film = mix(roughness, ground_film(roughness, 0.0), damp * aired);
     let patches = mix(0.55, 1.0, smoothstep(0.3, 0.7, value_noise(p * 1.7 + vec2<f32>(29.0, 7.0))));
-    out.roughness = gathered_roughness(roughness, film, wet * patches);
+    out.roughness = gathered_roughness(roughness, film, wet * patches * aired);
     // Standing water levels the grains' bumps.
     out.normal = normalize(mix(shading, n, 0.7 * wet * patches));
     shore_soaked = soaked;
