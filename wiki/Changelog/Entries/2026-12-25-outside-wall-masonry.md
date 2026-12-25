@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Six more outside wall finishes** (`procedural` `floor_plan/wall_sides.rs` `Finish`, `wall_sides/relief/units.rs` `Units`; `assets/finishes/bake.py`): Ashlar (cut stone, ambientCG Bricks038), Ledgestone and ConcreteBlock (drawn by `bake.py`, faces from Rock030 and Concrete017), PaintedBrick (Bricks060), LimewashedBrick (the red brick under a drawn wash, so it reuses the brick's units) and Adobe (Plaster006), from the building gap list (Paul 2026-12-25). Every masonry one stands its units out as brick and fieldstone do. Cut stone's units are found course by course (`coursed_units`) because tracing the whole map ran blocks together at shallow head joints. The drawn ones write their outlines as they draw. `bake.py` now takes names to bake only those, which leaves the other maps byte for byte. `docs/editor/floor-plans.md`.

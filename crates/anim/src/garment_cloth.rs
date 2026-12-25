@@ -164,6 +164,9 @@ const MOST_SQUEEZE: f32 = 0.35;
 const MOST_FOLD: f32 = 0.005;
 /// How far from an open edge (a collar, a cuff, a hem) folds fade in.
 const FOLD_EDGE: f32 = 0.04;
+/// How many times a triangle turned inside out is smoothed
+/// ([`Sim::untangle`]): most are set right in two or three.
+const UNTANGLE_ROUNDS: usize = 4;
 /// Seconds between remeasuring the rest shape while the garment's own
 /// shapes change.
 const REMEASURE: f32 = 0.5;
@@ -941,6 +944,9 @@ impl Garments {
             if folding {
                 sim.fold(&mut targets, &worn, dt.min(LONGEST_STEP));
             }
+            // Last, so neither the skinning nor a fold leaves the cloth
+            // turned inside out.
+            sim.untangle(&mut targets, &worn);
             let wind = if worn.settings.wind_affected {
                 wind
             } else {
@@ -990,6 +996,11 @@ pub(crate) struct Sim {
     edges: Vec<[u32; 2]>,
     /// Every pair of particles joined by a triangle's side.
     sides: Vec<[u32; 2]>,
+    /// The garment's triangles that face with their normals at rest, by
+    /// particle.
+    triangles: Vec<[u32; 3]>,
+    /// Each particle's neighbours along [`sides`](Self::sides).
+    around: Vec<Vec<u32>>,
     /// How it folds, once worked out (`None` without a skeleton).
     pub(crate) folds: Option<Folds>,
     /// Seconds since the folds' rest shape was measured.
@@ -1022,6 +1033,7 @@ impl Sim {
         let mut particle_of = Vec::new();
         let mut corner_of = Vec::new();
         let mut edges = HashSet::new();
+        let mut triangles = Vec::new();
         let mut first_corner = 0;
         for (index, primitive) in worn.model.primitives.iter().enumerate() {
             for (corner, position) in primitive.positions.iter().enumerate() {
@@ -1033,12 +1045,25 @@ impl Sim {
                 particle_of.push(particle);
             }
             for triangle in primitive.indices.chunks_exact(3) {
+                let ends = [0, 1, 2].map(|k| particle_of[first_corner + triangle[k] as usize]);
                 for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                    let pa = particle_of[first_corner + triangle[a] as usize];
-                    let pb = particle_of[first_corner + triangle[b] as usize];
+                    let (pa, pb) = (ends[a], ends[b]);
                     if pa != pb {
                         edges.insert([pa.min(pb), pa.max(pb)]);
                     }
+                }
+                // Only those facing with their normals at rest: a few
+                // turn against them by design (a hem or collar folded
+                // back), and are left as they are.
+                let [a, b, c] = [0, 1, 2].map(|k| {
+                    let corner = triangle[k] as usize;
+                    let at = primitive.positions.get(corner).copied().unwrap_or_default();
+                    let normal = primitive.normals.get(corner).copied().unwrap_or_default();
+                    (Vec3::from_array(at), Vec3::from_array(normal))
+                });
+                let facing = (b.0 - a.0).cross(c.0 - a.0);
+                if facing.dot(a.1 + b.1 + c.1) > 0.0 {
+                    triangles.push(ends);
                 }
             }
             first_corner = particle_of.len();
@@ -1048,12 +1073,19 @@ impl Sim {
         }
         let mut edges: Vec<[u32; 2]> = edges.into_iter().collect();
         edges.sort_unstable();
+        let mut around = vec![Vec::new(); corner_of.len()];
+        for &[a, b] in &edges {
+            around[a as usize].push(b);
+            around[b as usize].push(a);
+        }
         let mut sim = Self {
             model_key: worn.model.key(),
             looseness: worn.settings.looseness,
             particle_of,
             corner_of,
             sides: edges.clone(),
+            triangles,
+            around,
             folds: None,
             measured: 0.0,
             edges,
@@ -1166,6 +1198,65 @@ impl Sim {
                 .transform_vector3(Vec3::from_array(*normal))
                 .normalize_or_zero();
             *target += out * (depth * (1.0 + folds.phase[particle].sin()));
+        }
+    }
+
+    /// Smooths the corners of each triangle of `targets` turned inside
+    /// out (facing against its corners' normals as skinned) toward their
+    /// neighbours, a few times. Where the body squeezes cloth, under a
+    /// lowered arm or between the legs, the garment's skinning and its
+    /// folds crossed triangles over each other: drawn, they made a
+    /// sawtooth edge (Paul, 2026-12-25, on the shirt under the arm in a
+    /// landing).
+    pub(crate) fn untangle(&self, targets: &mut [Vec3], worn: &Worn) {
+        let count = targets.len().min(self.around.len());
+        let posed: Vec<_> = (0..worn.model.primitives.len())
+            .map(|index| worn.posed.primitive(&worn.model, index, 0))
+            .collect();
+        let outs: Vec<Vec3> = self
+            .corner_of
+            .iter()
+            .map(|&(index, corner)| {
+                posed[index]
+                    .normals
+                    .get(corner)
+                    .map_or(Vec3::ZERO, |normal| {
+                        worn.place.transform_vector3(Vec3::from_array(*normal))
+                    })
+            })
+            .collect();
+        let mut crossed = vec![false; count];
+        let mut list = Vec::new();
+        let mut moved = Vec::new();
+        for _ in 0..UNTANGLE_ROUNDS {
+            crossed.fill(false);
+            for triangle in &self.triangles {
+                let [a, b, c] = triangle.map(|end| end as usize);
+                if a >= count || b >= count || c >= count {
+                    continue;
+                }
+                let facing = (targets[b] - targets[a]).cross(targets[c] - targets[a]);
+                if facing.dot(outs[a] + outs[b] + outs[c]) < 0.0 {
+                    crossed[a] = true;
+                    crossed[b] = true;
+                    crossed[c] = true;
+                }
+            }
+            list.clear();
+            list.extend((0..count).filter(|&i| crossed[i] && !self.around[i].is_empty()));
+            if list.is_empty() {
+                break;
+            }
+            moved.clear();
+            moved.extend(list.iter().map(|&i| {
+                let around = &self.around[i];
+                let mean =
+                    around.iter().map(|&n| targets[n as usize]).sum::<Vec3>() / around.len() as f32;
+                targets[i].lerp(mean, 0.5)
+            }));
+            for (&i, &to) in list.iter().zip(&moved) {
+                targets[i] = to;
+            }
         }
     }
 

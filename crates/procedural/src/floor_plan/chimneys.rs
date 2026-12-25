@@ -954,6 +954,8 @@ impl Mesh {
                 color,
                 variant: None,
                 transparency,
+                wire: None,
+                dull: false,
             })),
         }
     }

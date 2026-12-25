@@ -18,6 +18,7 @@ use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::paths::{Line, Railing, Surface};
+use axcenity_procedural::rail::{self, Ties};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
@@ -85,6 +86,8 @@ pub(crate) struct RoadOptions {
     /// What stands in a buffered lane's buffer.
     pub bike_separator: Separator,
     pub crosswalks: bool,
+    /// Stop lines where it stops at a junction.
+    pub stop_lines: bool,
     /// What it puts up where it meets a bigger road
     /// (`procedural::junction_control`).
     pub junctions: JunctionControl,
@@ -125,6 +128,13 @@ pub(crate) struct RoadOptions {
     /// pick (`procedural::road_poles`): a new road's poles stand on their
     /// own, each one movable.
     pub poles_other_side: bool,
+    /// A railway's tracks side by side, units between their middles,
+    /// what its ties are and how rusty its rails are, 0 to 1
+    /// (`procedural::rail`).
+    pub tracks: u32,
+    pub track_spacing: f64,
+    pub ties: Ties,
+    pub rail_rust: f64,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
@@ -176,6 +186,7 @@ impl RoadOptions {
                 "Concrete" => Surface::Concrete,
                 "Cobblestone" => Surface::Cobblestone,
                 "Planks" => Surface::Planks,
+                "Track" => Surface::Track,
                 _ => Surface::None,
             },
             layer: text("Layer"),
@@ -215,6 +226,7 @@ impl RoadOptions {
             bike_lane_junctions: get("BikeLaneJunctions") != Some(Value::Bool(false)),
             bike_separator: Separator::from_name(&item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
+            stop_lines: get("StopLines") != Some(Value::Bool(false)),
             junctions: JunctionControl::from_name(&item("JunctionControl")),
             follow_ground: on("FollowGround"),
             barrier: BARRIERS
@@ -283,6 +295,16 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
             poles_other_side: on("UtilityPolesOtherSide"),
+            tracks: get("Tracks")
+                .and_then(|v| v.as_number())
+                .unwrap_or(1.0)
+                .clamp(1.0, 4.0) as u32,
+            track_spacing: get("TrackSpacing")
+                .and_then(|v| v.as_number())
+                .unwrap_or(rail::TRACK_SPACING)
+                .clamp(rail::TIGHTEST_SPACING, 100.0),
+            ties: Ties::from_name(&item("Ties")),
+            rail_rust: number("RailRust").clamp(0.0, 1.0),
             wear: number("Wear").clamp(0.0, 1.0),
             tire_wear: get("TireWear")
                 .and_then(|v| v.as_number())
@@ -374,6 +396,7 @@ impl RoadOptions {
                 enum_value("TerrainPathBikeSeparator", self.bike_separator.name()),
             ),
             ("Crosswalks", Value::Bool(self.crosswalks)),
+            ("StopLines", Value::Bool(self.stop_lines)),
             (
                 "JunctionControl",
                 enum_value("TerrainPathJunctionControl", self.junctions.name()),
@@ -448,6 +471,12 @@ impl RoadOptions {
             // A road drawn now stands its poles as poles of their own.
             ("UtilityPolesSeparate", Value::Bool(true)),
             ("UtilityPolesOtherSide", Value::Bool(self.poles_other_side)),
+            // And its streetlights as streetlights of their own.
+            ("StreetLightsSeparate", Value::Bool(true)),
+            ("Tracks", Value::Number(f64::from(self.tracks))),
+            ("TrackSpacing", Value::Number(self.track_spacing)),
+            ("Ties", enum_value("TerrainPathTies", self.ties.name())),
+            ("RailRust", Value::Number(self.rail_rust)),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
         ]
@@ -465,9 +494,15 @@ impl RoadOptions {
         self.width as f32 + 2.0 * ((self.sidewalk + verge) as f32 + curb)
     }
 
-    /// Whether the road is paved (so it has lanes, curbs and crossings).
+    /// Whether the road is paved (so it has lanes, curbs and crossings):
+    /// a railway's ballast bed isn't.
     pub(super) fn paved(&self) -> bool {
-        self.surface != Surface::None
+        !matches!(self.surface, Surface::None | Surface::Track)
+    }
+
+    /// Whether it's a railway (so it has tracks, not lanes).
+    pub(super) fn rail(&self) -> bool {
+        self.surface == Surface::Track
     }
 
     /// Whether cars drive on it, so it's offered lanes, curbs, crossings,
@@ -694,7 +729,14 @@ impl RoadDrawSettings {
 pub(crate) fn carries_traffic(kind: PathPreset) -> bool {
     !matches!(
         kind,
-        PathPreset::ConcretePath | PathPreset::Boardwalk | PathPreset::Footpath | PathPreset::Trail
+        PathPreset::ConcretePath
+            | PathPreset::Boardwalk
+            | PathPreset::Footpath
+            | PathPreset::Trail
+            | PathPreset::Railway
+            | PathPreset::BranchLine
+            | PathPreset::Siding
+            | PathPreset::DoubleTrack
     )
 }
 
@@ -711,6 +753,11 @@ pub(crate) fn steepest(kind: PathPreset) -> f32 {
         PathPreset::DirtRoad => 0.18,
         PathPreset::Footpath => 0.3,
         PathPreset::Trail => 0.5,
+        // Steel wheels on steel rails grip little: a main line climbs
+        // 1 in 40 at most, a branch line or a siding a little more.
+        PathPreset::Railway | PathPreset::DoubleTrack => 0.025,
+        PathPreset::BranchLine => 0.03,
+        PathPreset::Siding => 0.035,
     }
 }
 
@@ -721,6 +768,11 @@ impl EditorApp {
             let right = ui.max_rect().right();
             ui.data_mut(|data| data.insert_temp(egui::Id::new(PANEL_RIGHT), right));
             let playing = self.playing();
+            // The junction clicked in the Scene view, first.
+            if !playing && let Some(junction) = self.shown_junction() {
+                self.intersection_section(ui, &junction, true);
+                ui.add_space(8.0);
+            }
             crate::widgets::section_label(ui, tr("Draw"));
             match self.road_tool {
                 Some(kind) => {
@@ -811,6 +863,17 @@ impl EditorApp {
                     &[("kind", &self.road_kind_label())],
                 ),
             );
+            // The picture of it (the renderer the Assets panel's pictures
+            // use, which the frame hands on).
+            let project = self.project.as_ref().map(|p| p.folder.clone());
+            let render_state = self.asset_browser.render_state.clone();
+            self.road_preview.show(
+                ui,
+                render_state.as_ref(),
+                &self.road_options,
+                project.as_deref(),
+            );
+            ui.add_space(6.0);
             let mut options = self.road_options.clone();
             road_options(ui, &mut options);
             ui.add_space(6.0);
@@ -1201,6 +1264,14 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 );
                 crate::widgets::toggle(ui, &mut options.crosswalks);
                 ui.end_row();
+                row(
+                    ui,
+                    tr("Stop lines"),
+                    "StopLines",
+                    tr("Paint a stop line across its lanes where it stops at a junction."),
+                );
+                crate::widgets::toggle(ui, &mut options.stop_lines);
+                ui.end_row();
                 junction_options(ui, options, row);
                 bike_options(ui, options, row);
             }
@@ -1215,6 +1286,10 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             );
             crate::widgets::toggle(ui, &mut options.follow_ground);
             ui.end_row();
+            // A railway's age is its rails' rust, a row of its own.
+            if options.rail() {
+                return;
+            }
             row(
                 ui,
                 tr("Condition"),
@@ -1300,6 +1375,10 @@ fn look_options(
     options: &mut RoadOptions,
     row: impl Fn(&mut egui::Ui, &str, &str, &str),
 ) {
+    if options.rail() {
+        track_options(ui, options, row);
+        return;
+    }
     if options.paved() {
         row(
             ui,
@@ -1435,6 +1514,109 @@ fn look_options(
 
 /// The rows for a boardwalk: its railing, its posts' spacing and the gap
 /// between its boards.
+/// The rows for a railway's track: how many tracks, how far apart, what
+/// the ties are and how rusty the rails are.
+fn track_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Tracks"),
+        "Tracks",
+        tr("How many tracks lie side by side in the one ballast bed."),
+    );
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(options.tracks > 1, egui::Button::new("−"))
+            .on_hover_text(tr("One track fewer."))
+            .clicked()
+        {
+            options.tracks -= 1;
+        }
+        ui.label(options.tracks.to_string());
+        if ui
+            .add_enabled(options.tracks < 4, egui::Button::new("+"))
+            .on_hover_text(tr("One track more."))
+            .clicked()
+        {
+            options.tracks += 1;
+        }
+    });
+    ui.end_row();
+    if options.tracks > 1 {
+        row(
+            ui,
+            tr("Track spacing"),
+            "TrackSpacing",
+            tr("How far apart the middles of two tracks side by side are: 4.1 m on a main line."),
+        );
+        ui.horizontal(|ui| {
+            length_box(
+                ui,
+                &mut options.track_spacing,
+                rail::TIGHTEST_SPACING,
+                100.0,
+            );
+            real_size(ui, options.track_spacing);
+        });
+        ui.end_row();
+    }
+    row(
+        ui,
+        tr("Ties"),
+        "Ties",
+        tr("What the rails are laid on, across the track."),
+    );
+    wrapped_in_cell(ui, |ui| {
+        balanced_choices(
+            ui,
+            &mut options.ties,
+            &[
+                (
+                    Ties::Concrete,
+                    tr("Concrete"),
+                    tr("Precast concrete ties with the rails clipped down: a main line's."),
+                ),
+                (
+                    Ties::Wood,
+                    tr("Wood"),
+                    tr("Dark wooden ties with the rails spiked down: a branch line's or a yard's."),
+                ),
+            ],
+        );
+    });
+    ui.end_row();
+    row(
+        ui,
+        tr("Rust"),
+        "RailRust",
+        tr("How rusty the rails are: 0% for a busy line, 100% for one no train has used in years."),
+    );
+    let mut percent = (options.rail_rust * 100.0).round() as i32;
+    let own = (RoadOptions::of(options.kind).rail_rust * 100.0).round() as i32;
+    let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(
+                ui,
+                "rail rust",
+                &mut percent,
+                0..=100,
+                "%",
+                Some(own),
+            )
+            .changed()
+        })
+        .inner;
+    if changed {
+        options.rail_rust = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+    }
+    ui.end_row();
+}
+
 fn boardwalk_options(
     ui: &mut egui::Ui,
     options: &mut RoadOptions,
@@ -1992,6 +2174,7 @@ pub(crate) fn surface_name(surface: Surface) -> &'static str {
         Surface::Concrete => "Concrete",
         Surface::Cobblestone => "Cobblestone",
         Surface::Planks => "Planks",
+        Surface::Track => "Track",
     }
 }
 
@@ -2644,7 +2827,7 @@ fn choice_widths<T>(ui: &egui::Ui, choices: &[(T, &str, &str)]) -> Vec<f32> {
 /// A row of choice buttons, split into rows of about equal length when
 /// they don't fit across (3 and 2, 2 and 2), so none is left alone on a
 /// row of its own.
-fn balanced_choices<T: PartialEq + Copy>(
+pub(super) fn balanced_choices<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     value: &mut T,
     choices: &[(T, &str, &str)],

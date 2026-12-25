@@ -33,17 +33,20 @@ use glam::{DVec2, DVec3, Vec2, Vec3};
 
 use crate::bikeways;
 use crate::junctions::{self, Cuts, Meeting, Paved, StopLine, corner_gutter, right};
+use crate::lane_lines;
 use crate::paths::{
     CURB_WIDTH, GUTTER, GUTTER_FALL, Line, PathSettings, Railing, SURFACE_RISE, Surface, road_line,
     road_line_held,
 };
+use crate::rail;
 use crate::road_props;
 use crate::sketch::material_look;
+use crate::storm_drains;
 use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans, paint_wear,
+    PlacedWear, Wear, WearDecal, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans,
     stop_drips, wear_along, wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
@@ -56,8 +59,6 @@ pub(crate) const SPACING: f32 = 1.0;
 /// above the surface.
 pub(crate) const LINE_WIDTH: f64 = 0.35;
 pub(crate) const LINE_RISE: f64 = 0.02;
-/// Units between the middles of a double line's two lines.
-const DOUBLE_GAP: f64 = 0.7;
 /// A dashed line's dash and the gap after it (3 m and 9 m).
 const DASH: f64 = 8.6;
 const DASH_GAP: f64 = 25.7;
@@ -108,7 +109,7 @@ const BOARDS: Color3 = Color3::new(0.62, 0.52, 0.4);
 const UNDER_BOARDS: Color3 = Color3::new(0.16, 0.13, 0.1);
 const CURB: Color3 = Color3::new(0.66, 0.65, 0.62);
 const SIDEWALK: Color3 = Color3::new(0.68, 0.68, 0.67);
-const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
+pub const WHITE_PAINT: Color3 = Color3::new(0.9, 0.9, 0.88);
 
 /// One piece a road is made of, before it's a MeshPart.
 pub(crate) struct Piece {
@@ -147,6 +148,12 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
         0.0
     };
     let mut out = Vec::new();
+    if path.surface == Surface::Track {
+        // A railway's ballast bed; its ties and rails are laid on it
+        // ([`rail::lay`]).
+        out.push(("Surface", rail::bed(path), false));
+        return out;
+    }
     if path.surface != Surface::None && half - gutter > 0.0 {
         let edge = half - gutter;
         // Boards stand on it, so it shows only between them.
@@ -210,63 +217,19 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
     out
 }
 
-/// The painted lines on `path`'s surface: each line's middle (units right
-/// of the road's line), whether it's dashed, its colour and whether it's
-/// an edge line.
+/// The painted lines on `path`'s surface as its kind paints them (not
+/// its `LineMarkings`): each line's middle (units right of the road's
+/// line), whether it's dashed, its colour and whether it's an edge line.
+/// A double line is two ([`lane_lines`] has each line as one).
 pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool)> {
-    if path.surface == Surface::None {
-        return Vec::new();
-    }
-    let half = f64::from(path.width) / 2.0;
-    let usable = half - if path.curbs { f64::from(GUTTER) } else { 0.0 };
-    if usable <= LINE_WIDTH {
-        return Vec::new();
-    }
-    let bike = bike_layout(path);
-    let mut lines = Vec::new();
-    let center = path.center_color;
-    // With a median barrier the centre line is painted each side of it,
-    // where the lanes start.
-    let inner = if path.median { MEDIAN_LINE } else { 0.0 };
-    let mut middle = |at: f64, dashed: bool| {
-        if inner > 0.0 {
-            lines.push((at - inner, dashed, center, false));
-            lines.push((at + inner, dashed, center, false));
-        } else {
-            lines.push((at, dashed, center, false));
-        }
-    };
-    match path.center_line {
-        Line::None => {}
-        Line::Dashed => middle(0.0, true),
-        Line::Solid => middle(0.0, false),
-        Line::DoubleSolid if inner > 0.0 => middle(0.0, false),
-        Line::DoubleSolid => {
-            middle(-DOUBLE_GAP / 2.0, false);
-            middle(DOUBLE_GAP / 2.0, false);
-        }
-    }
-    // Between lanes going the same way, each side of the middle.
-    let lanes = path.lanes_each_way.max(1);
-    let edge = if path.edge_lines {
-        usable - EDGE_LINE_IN
-    } else {
-        usable
-    };
-    // With bike lanes, the travel lanes share what's left inside them
-    // (`bikeways` paints the bike lanes' own lines).
-    let travel = bike.map_or(edge, |b| b.travel);
-    for k in 1..lanes {
-        let at = inner + (travel - inner) * f64::from(k) / f64::from(lanes);
-        lines.push((at, true, WHITE_PAINT, false));
-        lines.push((-at, true, WHITE_PAINT, false));
-    }
-
-    if path.edge_lines && edge > LINE_WIDTH {
-        lines.push((edge, false, WHITE_PAINT, true));
-        lines.push((-edge, false, WHITE_PAINT, true));
-    }
-    lines
+    lane_lines::lines(path)
+        .into_iter()
+        .flat_map(|line| {
+            line.strokes(line.look.style)
+                .into_iter()
+                .map(move |(at, dashed)| (at, dashed, line.look.color, line.edge))
+        })
+        .collect()
 }
 
 /// Units from the line to the middle of each lane going one way, from
@@ -320,7 +283,7 @@ fn verge_box(outline: &[DVec2]) -> (f64, f64, f64) {
 /// gutter), `lanes_each_way` a side; and how wide each lane is. None for a
 /// path with no surface.
 pub(crate) fn lane_middles(path: &PathSettings) -> (Vec<f32>, f32) {
-    if path.surface == Surface::None {
+    if matches!(path.surface, Surface::None | Surface::Track) {
         return (Vec::new(), 0.0);
     }
     let half = f64::from(path.width) / 2.0;
@@ -505,6 +468,7 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         ("Surface" | "Corners" | "CrossingFill", Surface::Planks) => {
             (Material::Wood, UNDER_BOARDS, String::new())
         }
+        ("Surface" | "Corners" | "CrossingFill", Surface::Track) => rail::bed_look(path),
         ("Surface" | "Corners" | "CrossingFill", _) => (Material::Concrete, CONCRETE, variant),
         ("Curbs", _) => (
             Material::Concrete,
@@ -720,6 +684,9 @@ pub(crate) fn plank_noise(seed: u64) -> f64 {
 ///
 /// The street trees its planting strips hold go into `trees`, kept clear
 /// of the street lights at `lights` (along the line, right side first).
+/// Its curbs (right, then left) are left out over `drains`, where storm
+/// drains take their place ([`storm_drains::spans`]).
+#[allow(clippy::too_many_arguments)]
 fn pieces(
     path: &PathSettings,
     line: &[DVec3],
@@ -727,6 +694,7 @@ fn pieces(
     cuts: &Cuts,
     meetings: &[Meeting],
     lights: &[Vec<f64>; 2],
+    drains: &[Vec<(f64, f64)>; 2],
     trees: &mut Vec<TreeSpot>,
 ) -> Result<Vec<Piece>, String> {
     // Cut anywhere, a ring is laid as a line from its first point round
@@ -843,7 +811,13 @@ fn pieces(
             }
             continue;
         }
-        for run in runs(&[&cuts.kerb[side]]) {
+        let curb = name == "Curbs" && !closed;
+        let out: Vec<&[(f64, f64)]> = if curb {
+            vec![&cuts.kerb[side], &drains[side]]
+        } else {
+            vec![&cuts.kerb[side]]
+        };
+        for run in runs(&out) {
             if name == "Sidewalks" {
                 let tones = streetscape::slabs(&outline, &run, closed, &how(flip), None)?;
                 put_slabs(&mut pieces, path, tones);
@@ -857,58 +831,93 @@ fn pieces(
         boards(path, &open, length, &cuts.surface, &mut pieces)?;
         railings(path, &open, length, &cuts.surface, &mut pieces)?;
     }
-    // Paint: one piece per colour, each line (or dash) its own sweep.
+    if path.surface == Surface::Track {
+        rail::lay(path, &open, length, closed, &cuts.surface, &mut pieces)?;
+    }
+    // Paint: one piece per colour (and wear), each line (or dash) its own
+    // sweep, each line painted stretch by stretch as its kind and its
+    // `LineMarkings` say (`lane_lines`).
     let top = f64::from(SURFACE_RISE);
-    for (middle, dashed, color, edge) in painted_lines(path) {
-        let outline = rectangle(
-            middle - LINE_WIDTH / 2.0,
-            middle + LINE_WIDTH / 2.0,
-            top - 0.05,
-            top + LINE_RISE,
-        );
-        let side = usize::from(middle < 0.0);
+    let along = lane_lines::Along::new(&open);
+    let mut other_paint: Vec<(Color3, f32)> = Vec::new();
+    for road_line in lane_lines::lines(path) {
+        let side = usize::from(road_line.middle < 0.0);
         let mut out: Vec<&[(f64, f64)]> = vec![&cuts.paint];
-        if edge {
+        if road_line.edge {
             out.push(&cuts.edge[side]);
         }
-        let mut stretches = Vec::new();
-        if dashed {
-            let keep = kept(length, &out);
-            let mut at = 0.0;
-            while at < length {
-                let dash = (at, (at + DASH).min(length));
-                for &(a, b) in &keep {
-                    let (from, to) = (dash.0.max(a), dash.1.min(b));
-                    if to - from > 0.05 {
-                        stretches.push(cut(&open, from, to));
+        let keep = kept(length, &out);
+        let painted = lane_lines::stretches(&road_line, &path.line_marks, &path.points);
+        // Each stretch's lines, placed so one carrying on from the stretch
+        // before keeps its place.
+        let placed = lane_lines::placed_strokes(&road_line, &painted);
+        // A line painted one way all along a ring is one closed sweep.
+        let whole = painted.len() == 1;
+        let beat = DASH + DASH_GAP;
+        for ((from, to, look), strokes) in painted.into_iter().zip(placed) {
+            let (from, to) = (along.at(from), along.at(to));
+            let name = lane_lines::paint_name(path, look, &mut other_paint);
+            let color = lane_lines::worn_color(look.color, look.wear);
+            for (middle, dashed) in strokes {
+                let outline = rectangle(
+                    middle - LINE_WIDTH / 2.0,
+                    middle + LINE_WIDTH / 2.0,
+                    top - 0.05,
+                    top + LINE_RISE,
+                );
+                let mut bits = Vec::new();
+                if dashed {
+                    // Whole dashes on the road's own beat: each one that
+                    // starts in the stretch, so none is cut to a stub where
+                    // the line changes (only where a junction cuts it).
+                    let mut at = (from / beat).ceil() * beat;
+                    while at < to {
+                        let dash = (at, (at + DASH).min(length));
+                        for &(a, b) in &keep {
+                            let (a, b) = (dash.0.max(a), dash.1.min(b));
+                            if b - a > 0.05 {
+                                bits.push((a, b));
+                            }
+                        }
+                        at += beat;
+                    }
+                } else {
+                    for &(a, b) in &keep {
+                        let (a, b) = (from.max(a), to.min(b));
+                        // A solid line left only a stub between two
+                        // junctions' stop lines isn't painted (unless it's
+                        // a short stretch of its own).
+                        let shortest = if whole {
+                            SHORTEST_LINE
+                        } else {
+                            SHORTEST_LINE.min(to - from)
+                        };
+                        if b - a > 0.05 && (closed || b - a >= shortest) {
+                            bits.push((a, b));
+                        }
                     }
                 }
-                at += DASH + DASH_GAP;
+                let ring = closed && whole && !dashed;
+                for (a, b) in bits {
+                    let run = if ring {
+                        line.to_vec()
+                    } else {
+                        cut(&open, a, b)
+                    };
+                    if run.len() < 2 || run.windows(2).all(|p| p[0].distance(p[1]) < 1e-3) {
+                        continue;
+                    }
+                    let how = Sweep {
+                        closed: ring,
+                        ..how(false)
+                    };
+                    let part = profile::sweep(&outline, &run, &how)?;
+                    put(&mut pieces, name, part, || paint_piece(name, color));
+                    if ring {
+                        break;
+                    }
+                }
             }
-        } else {
-            stretches = runs(&out);
-        }
-        let name = if color == WHITE_PAINT {
-            "WhiteLines"
-        } else {
-            "CenterLine"
-        };
-        for run in stretches {
-            if run.len() < 2 || run.windows(2).all(|p| p[0].distance(p[1]) < 1e-3) {
-                continue;
-            }
-            // A solid line left only a stub between two junctions' stop
-            // lines isn't painted.
-            let long: f64 = run.windows(2).map(|p| flat(p[0], p[1])).sum();
-            if !dashed && !closed && long < SHORTEST_LINE {
-                continue;
-            }
-            let how = Sweep {
-                closed: closed && !dashed,
-                ..how(false)
-            };
-            let part = profile::sweep(&outline, &run, &how)?;
-            put(&mut pieces, name, part, || paint_piece(name, color));
         }
     }
     // Bike lanes: the green, and over it their lines, the buffer's
@@ -1147,10 +1156,12 @@ fn arm_stop_pieces(
     if path.surface == Surface::None {
         return Ok(());
     }
+    let path = &stop.settings(path);
     let sign = if stop.forward { 1.0 } else { -1.0 };
     let own = |reach: f64| height_along(line, stop.along + sign * reach);
     let paint = match stop.paint {
         junctions::StopKind::GiveWay => StopPaint::GiveWay,
+        junctions::StopKind::Yield => StopPaint::Yield,
         junctions::StopKind::Stop => StopPaint::Stop,
         junctions::StopKind::None => {
             if !path.crosswalks {
@@ -1315,6 +1326,9 @@ enum StopPaint {
     /// Coming into a roundabout: two rows of dashes, painted on any road
     /// wide enough.
     GiveWay,
+    /// At a junction controlled by YIELD signs: the same dashes, where
+    /// the stop line would stand.
+    Yield,
 }
 
 /// Where `path` comes up to a junction at `point`, leaving it the way
@@ -1336,15 +1350,16 @@ fn give_way(
     let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
     let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
     let across = right(out);
-    let painted = match line {
-        StopPaint::Stop => path.center_line != Line::None,
-        StopPaint::GiveWay => true,
-    };
+    let painted = path.stop_lines
+        && match line {
+            StopPaint::Stop => path.center_line != Line::None,
+            StopPaint::GiveWay | StopPaint::Yield => true,
+        };
     let roundabout = line == StopPaint::GiveWay;
     if painted && let Some((reach, ends)) = stop_ends(path, point, out, clear, roundabout) {
         let strokes = match line {
             StopPaint::Stop => vec![(reach, ends, STOP_WIDTH)],
-            StopPaint::GiveWay => give_way_dashes(ends, out, reach),
+            StopPaint::GiveWay | StopPaint::Yield => give_way_dashes(ends, out, reach),
         };
         for (reach, ends, depth) in strokes {
             let part = profile::sweep(
@@ -1421,12 +1436,12 @@ pub(crate) fn stop_points(path: &PathSettings, line: &[DVec3], cuts: &Cuts) -> V
     if path.surface == Surface::None || path.center_line == Line::None || usable <= 1.0 {
         return Vec::new();
     }
-    let reach = junctions::stop_distance(path);
     cuts.laid
         .stops
         .iter()
-        .filter(|stop| stop.paint != junctions::StopKind::None || path.crosswalks)
+        .filter(|stop| stop.paint != junctions::StopKind::None || stop.crosswalks)
         .map(|stop| {
+            let reach = junctions::stop_distance(&stop.settings(path));
             let sign = if stop.forward { 1.0 } else { -1.0 };
             let height = |reach: f64| height_along(line, stop.along + sign * reach);
             let at = stop.point + stop.out * reach;
@@ -1607,7 +1622,7 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
     let Some(path) = world.get(id).and_then(PathSettings::of) else {
         return Vec::new();
     };
-    if path.surface == Surface::None {
+    if matches!(path.surface, Surface::None | Surface::Track) {
         return Vec::new();
     }
     let Some((line, _)) = road_line_held(world, id, SPACING) else {
@@ -1628,10 +1643,12 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
     let (cuts, _) = layout_of(world, id);
     let mut stops = Vec::new();
     for stop in &cuts.laid.stops {
+        let path = stop.settings(&path);
         let sign = if stop.forward { 1.0 } else { -1.0 };
         let height = |reach: f64| height_along(&open, stop.along + sign * reach);
         let paint = match stop.paint {
             junctions::StopKind::GiveWay => Some(StopPaint::GiveWay),
+            junctions::StopKind::Yield => Some(StopPaint::Yield),
             junctions::StopKind::Stop if stop.gives_way => Some(StopPaint::Stop),
             _ if path.crosswalks || stop.paint == junctions::StopKind::Stop => None,
             _ => continue,
@@ -1694,9 +1711,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         return nothing;
     };
     let name = instance.name().to_owned();
-    let Some(path) = PathSettings::of(instance) else {
+    let Some(mut path) = PathSettings::of(instance) else {
         return nothing;
     };
+    if !path.line_marks.is_empty() {
+        path.points = lane_lines::point_fractions(world, id);
+    }
     let mut props = road_props::PropSettings::of(instance).filter(|props| props.any());
     let structure = StructureSettings::of(instance).unwrap_or_default();
     let closed = crate::paths::spline_of(world, id)
@@ -1758,6 +1778,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         .copied()
         .collect();
     wear.extend(stop_wear(&path, &open, &cuts, seed));
+    wear.extend(turn_arrows(&path, &open, &cuts, seed.rotate_left(29)));
     let lights = props.as_ref().map_or_else(Default::default, |props| {
         light_alongs(
             &line,
@@ -1766,7 +1787,21 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         )
     });
     let mut trees = Vec::new();
-    let made = pieces(&path, &line, closed, &cuts, &meetings, &lights, &mut trees).and_then(
+    // Storm drains, where the curbs make way for them. A ring cut by no
+    // road is laid closed and has none.
+    let drains = storm_drains::places(&path, &open, closed && cuts.is_empty(), &cuts, &held);
+    let drain_spans = storm_drains::spans(&drains);
+    let made = pieces(
+        &path,
+        &line,
+        closed,
+        &cuts,
+        &meetings,
+        &lights,
+        &drain_spans,
+        &mut trees,
+    )
+    .and_then(
         |mut pieces| {
             pieces.extend(strip);
             if let Some(props) = &props {
@@ -1781,6 +1816,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 round.push(first);
             }
             pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
+            pieces.extend(storm_drains::pieces(&path, &open, &drains));
             if path.surface != Surface::None {
                 for core in &cuts.laid.cores {
                     let roads: Vec<CoreRoad> = core
@@ -1818,7 +1854,9 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         }
     };
     let (mut results, mut models) = (Vec::new(), Vec::new());
-    let marks = (path.surface != Surface::Planks).then(|| LineIndex::new(&line));
+    // Water runs off boards and drains through ballast.
+    let marks = !matches!(path.surface, Surface::Planks | Surface::Track);
+    let marks = marks.then(|| LineIndex::new(&line));
     let bigger = (!meetings.is_empty()).then(|| Bend::new(world, id, &line, &meetings));
     let crown = Crown::of(&path, &line, &cuts.under);
     let all = pieces
@@ -1833,6 +1871,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         look.wire_radius = crate::street_kit::wires::radius_of(piece.name);
         // A milepost's faces show their plates' picture.
         road_props::dress(piece.name, &mut look);
+        // Rust is matte; a wheel-polished rail top isn't.
+        rail::dress(piece.name, path.rail_rust, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;
@@ -1900,6 +1940,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         ));
     }
     crate::road_poles::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
+    crate::road_lights::stand(world, id, &path, props.as_ref(), &line, closed, &cuts);
     results.extend(
         trees
             .iter()
@@ -2174,13 +2215,19 @@ impl<'a> Crown<'a> {
     ];
 
     /// The rest that lies on the surface and rises with it: manhole
-    /// covers, and a median barrier on the flat top (the same pieces at
+    /// covers, storm drain grates (where they reach into the lane), and a
+    /// median barrier on the flat top (the same pieces at
     /// the road's edges stand past it, where nothing rises).
-    const ON_SURFACE: [&'static str; 10] = [
+    const ON_SURFACE: [&'static str; 15] = [
         "Surface",
         "Manholes",
         "ManholeTops",
         "ManholeSeams",
+        "StormDrains",
+        "StormDrainTops",
+        "StormDrainThroats",
+        "StormDrainJoints",
+        "StormDrainDirt",
         "MedianBarrier",
         "ConcreteBarrierHoles",
         "ConcreteBarrierJoints",
@@ -2191,7 +2238,11 @@ impl<'a> Crown<'a> {
 
     /// The crown of `path` laid along `line`, or `None` without one.
     fn of(path: &PathSettings, line: &'a [DVec3], under: &'a [Paved]) -> Option<Self> {
-        if path.surface == Surface::None || path.surface == Surface::Planks || path.camber <= 0.0 {
+        if matches!(
+            path.surface,
+            Surface::None | Surface::Planks | Surface::Track
+        ) || path.camber <= 0.0
+        {
             return None;
         }
         let half = f64::from(path.width) / 2.0;
@@ -2281,7 +2332,7 @@ impl<'a> Crown<'a> {
     /// surface bends ([`Self::creases`]), so it bends there too and stays
     /// on it.
     fn lay(&self, name: &str, body: &mut Body) {
-        if Self::PAINT.contains(&name) {
+        if Self::PAINT.contains(&name) || lane_lines::OTHER_PAINT.contains(&name) {
             for x in self.creases() {
                 self.cut_across(body, x);
             }
@@ -2977,12 +3028,23 @@ pub(crate) fn chunks(piece: Piece, line: &[DVec3]) -> Vec<Piece> {
 /// wears a dirt trail. The seed is the line's first point and length, so
 /// the same road always wears the same way.
 pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear> {
-    if path.wear <= 0.0 || line.len() < 2 {
+    if line.len() < 2 {
         return Vec::new();
     }
     let seed = wear_seed(line);
-    let curbs = if path.curbs { GUTTER } else { 0.0 };
+    // How worn the road's own paint is: its Wear, on asphalt.
+    let mut road_paint = 0.0;
     let mut placed = Vec::new();
+    if path.wear <= 0.0 {
+        placed.extend(lane_lines::paint_wear_decals(
+            path,
+            line,
+            0.0,
+            seed.rotate_left(59),
+        ));
+        return placed;
+    }
+    let curbs = if path.curbs { GUTTER } else { 0.0 };
     match path.surface {
         Surface::Asphalt => {
             // Tyres leave their share of its wear.
@@ -3038,21 +3100,13 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
                 (path.wear, tires),
                 seed.rotate_left(53),
             ));
-            // Its paint fades and chips with it.
-            let every_line: Vec<f32> = painted_lines(path)
-                .into_iter()
-                .map(|(middle, ..)| middle as f32)
-                .collect();
-            placed.extend(paint_wear(
-                line,
-                &every_line,
-                path.wear,
-                seed.rotate_left(59),
-            ));
+            // Its paint fades and chips with it (and with each line's own
+            // Wear, below).
+            road_paint = path.wear;
         }
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
-        Surface::Concrete | Surface::Cobblestone | Surface::Planks => {}
+        Surface::Concrete | Surface::Cobblestone | Surface::Planks | Surface::Track => {}
         Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
             placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
         }
@@ -3067,6 +3121,12 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
             seed.rotate_left(17),
         ));
     }
+    placed.extend(lane_lines::paint_wear_decals(
+        path,
+        line,
+        road_paint,
+        seed.rotate_left(59),
+    ));
     placed
 }
 
@@ -3131,6 +3191,132 @@ fn stop_wear(path: &PathSettings, line: &[DVec3], cuts: &Cuts, seed: u64) -> Vec
     }
     let (lanes, _) = lane_middles(path);
     stop_drips(&stop_points(path, line, cuts), &lanes, path.wear, seed)
+}
+
+/// Units from a stop line (or the crossing, where a way in doesn't stop)
+/// back to the near end of the turn arrows in its lanes: 6 m.
+const ARROW_BACK: f64 = 6.0 / 0.35;
+
+/// The arrow a lane coming into a crossing is painted with: lane `lane` of
+/// `lanes` coming in, counted from the middle of the road out (the
+/// driver's leftmost first), traffic able to go as `turns` says. The
+/// leftmost lane turns left, the rightmost right, and the ones between go
+/// straight on; with two lanes each outer one may also go straight on,
+/// and a lone lane shows every way it can go (none where it can go all
+/// three, which no single arrow says).
+fn lane_arrow_kind(lane: usize, lanes: usize, turns: junctions::Turns) -> Option<WearDecal> {
+    let junctions::Turns {
+        left,
+        through,
+        right,
+    } = turns;
+    let with_through = |plain: WearDecal, both: WearDecal| if through { both } else { plain };
+    if lanes <= 1 {
+        return match (left, through, right) {
+            (true, true, true) | (false, false, false) => None,
+            (true, false, true) => Some(WearDecal::LeftRightArrow),
+            (true, true, false) => Some(WearDecal::ThroughLeftArrow),
+            (false, true, true) => Some(WearDecal::ThroughRightArrow),
+            (true, false, false) => Some(WearDecal::LeftArrow),
+            (false, false, true) => Some(WearDecal::RightArrow),
+            (false, true, false) => Some(WearDecal::ThroughArrow),
+        };
+    }
+    let first = lane == 0;
+    let last = lane + 1 == lanes;
+    if first && left {
+        if lanes == 2 {
+            Some(with_through(
+                WearDecal::LeftArrow,
+                WearDecal::ThroughLeftArrow,
+            ))
+        } else {
+            Some(WearDecal::LeftArrow)
+        }
+    } else if last && right {
+        if lanes == 2 {
+            Some(with_through(
+                WearDecal::RightArrow,
+                WearDecal::ThroughRightArrow,
+            ))
+        } else {
+            Some(WearDecal::RightArrow)
+        }
+    } else if through {
+        Some(WearDecal::ThroughArrow)
+    } else if left && !right {
+        Some(WearDecal::LeftArrow)
+    } else if right && !left {
+        Some(WearDecal::RightArrow)
+    } else {
+        // A middle lane where the road can't go on: left or right, as
+        // the nearer side does.
+        Some(if lane < lanes / 2 {
+            WearDecal::LeftArrow
+        } else {
+            WearDecal::RightArrow
+        })
+    }
+}
+
+/// The turn arrows in `path`'s lanes coming into its crossings (its line
+/// `line`, open, laid out by `cuts`): an arrow in each lane saying where
+/// it can go, its near end `ARROW_BACK` behind the stop line.
+/// Painted where two or more lanes come in, or as an Intersection there
+/// says (`ArmStop::arrows`); only on a paved road with room for them.
+fn turn_arrows(path: &PathSettings, line: &[DVec3], cuts: &Cuts, seed: u64) -> Vec<PlacedWear> {
+    if path.surface == Surface::None || line.len() < 2 {
+        return Vec::new();
+    }
+    let (middles, wide) = lane_middles(path);
+    let mut lanes: Vec<f32> = middles.into_iter().filter(|&m| m > 0.0).collect();
+    lanes.sort_by(f32::total_cmp);
+    if lanes.is_empty() || wide < 1.0 {
+        return Vec::new();
+    }
+    let length: f64 = line.windows(2).map(|pair| flat(pair[0], pair[1])).sum();
+    let mut placed = Vec::new();
+    for (k, stop) in cuts.laid.stops.iter().enumerate() {
+        let wanted = stop.arrows.unwrap_or(lanes.len() >= 2);
+        if !wanted {
+            continue;
+        }
+        let here = stop.settings(path);
+        let stops = stop.paint != junctions::StopKind::None || stop.crosswalks;
+        let reach = if stops {
+            junctions::stop_distance(&here)
+        } else {
+            0.0
+        };
+        let sign = if stop.forward { 1.0 } else { -1.0 };
+        for (lane, &middle) in lanes.iter().enumerate() {
+            let Some(kind) = lane_arrow_kind(lane, lanes.len(), stop.turns) else {
+                continue;
+            };
+            let long = f64::from(kind.size()[0]);
+            let back = reach + ARROW_BACK + long / 2.0;
+            let along = stop.along + sign * back;
+            // Not off its end, nor where its arrow wouldn't fit.
+            if along - long / 2.0 < 0.0 || along + long / 2.0 > length {
+                continue;
+            }
+            let Some((point, way)) = plan_along(line, along) else {
+                continue;
+            };
+            let out = way * sign;
+            let y = height_along(line, along);
+            let rise = height_along(line, along + sign) - y;
+            let out3 = Vec3::new(out.x as f32, rise as f32, out.y as f32).normalize_or(Vec3::Z);
+            let across = out3.cross(Vec3::Y).normalize_or(Vec3::X);
+            let up = across.cross(out3).normalize_or(Vec3::Y);
+            let at = Vec3::new(point.x as f32, y as f32, point.y as f32) - across * middle;
+            let look = (seed ^ ((k * 16 + lane) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)) as u32;
+            placed.push(crate::wear_decals::lane_arrow(
+                kind, at, -out3, up, look, path.wear,
+            ));
+        }
+    }
+    placed
 }
 
 /// A wear decal and what comes with it: its look's own mesh standing up

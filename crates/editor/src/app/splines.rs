@@ -75,15 +75,25 @@ impl EditorApp {
             return;
         }
         match action {
-            SplineAction::Edit(spline) | SplineAction::Pick(spline) => {
+            SplineAction::Edit(spline) => {
+                self.spline_segments.clear();
                 self.select_from_viewport(Some(spline));
+            }
+            SplineAction::Pick(point) => {
+                self.spline_segments.clear();
+                self.select_from_viewport(Some(point));
+                self.start_road_drag(point);
             }
             SplineAction::Move { point, to } => self.move_spline_point(point, to),
             SplineAction::Add { after, at } => self.add_spline_point(after, at),
             // A road's point that was dragged gives the road back the
             // selection, so Delete then deletes the road and not the point.
             // A point that's only clicked stays selected.
+            SplineAction::Segment { start, add } => self.pick_segment(start, add),
+            SplineAction::Straighten(straight) => self.straighten_segments(straight),
+            SplineAction::Break => self.break_segments(),
             SplineAction::Moved(point) => {
+                self.end_road_drag(point);
                 if let Some(spline) = crate::splines::spline_of(&self.world, point)
                     && crate::splines::is_road(&self.world, spline)
                 {
@@ -98,6 +108,11 @@ impl EditorApp {
         let Some(name) = self.world.get(point).map(|i| i.name().to_owned()) else {
             return;
         };
+        let at = Vector3::new(tidy(to.x), tidy(to.y), tidy(to.z));
+        // A road's point on terrain: one step with its ground, at let go.
+        if self.drag_road_point(point, at) {
+            return;
+        }
         self.change(
             point,
             Field::Property("Position"),

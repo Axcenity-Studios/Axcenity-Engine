@@ -592,6 +592,27 @@ pub(crate) fn draw_terrain(
     draw_generated(foliage, terrain, placement, data, assets, chunks);
 }
 
+/// What `instances` look like standing on the terrain `data` where
+/// `placement` puts it, before they're painted onto it: the Scatter
+/// pane's ghost of the item a click would place. A model still loading
+/// gives nothing yet.
+pub fn foliage_items(
+    placement: &Placement,
+    data: &TerrainData,
+    assets: &Assets,
+    instances: &[FoliageInstance],
+) -> Vec<DrawItem> {
+    built_groups(
+        placement,
+        data,
+        assets,
+        instances.iter().map(|instance| (0, instance)),
+    )
+    .into_iter()
+    .flat_map(|chunk| chunk.items.iter().cloned().collect::<Vec<_>>())
+    .collect()
+}
+
 /// The models in `foliage`, each once, sorted.
 fn model_paths<'a>(foliage: impl Iterator<Item = &'a FoliageInstance>) -> Vec<String> {
     let mut paths: Vec<String> = foliage
