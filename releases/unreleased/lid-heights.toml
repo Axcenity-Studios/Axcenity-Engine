@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Upper and lower lid height sliders for characters"
+details = "Character Studio's Eyes page has Upper lid height, from heavy to wide open, and Lower lid height, from as built to raised. They set where a character's lids rest, and blinks and closed-eye expressions still close all the way."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

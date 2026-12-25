@@ -16394,6 +16394,50 @@
       "advanced": true
     },
     {
+      "id": "upper_lid_height",
+      "label": "Upper lid height",
+      "group": "eyes",
+      "range": [
+        -1,
+        1
+      ],
+      "default": 0,
+      "level": "quick",
+      "about": "Where the upper lids rest, from heavy to wide open. Blinks still close all the way.",
+      "attributes": [
+        {
+          "attribute": "UpperLidHeight",
+          "from": [
+            -1,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "lower_lid_height",
+      "label": "Lower lid height",
+      "group": "eyes",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "level": "detailed",
+      "about": "How high the lower lids rest, from as built to raised. Blinks still close all the way.",
+      "attributes": [
+        {
+          "attribute": "LowerLidHeight",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
       "id": "skin",
       "label": "Skin",
       "group": "skin",

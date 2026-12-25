@@ -87,6 +87,15 @@ PROPORTIONS = [
     ("hand_size", "Hand size", "HandSize", (0.85, 1.15), "advanced", "How large the hands are for the body."),
     ("foot_size", "Foot size", "FootSize", (0.9, 1.15), "advanced", "How large the feet are for the body."),
 ]
+# The lids' placement, which `anim` adds to the eye controls by how open
+# each eye is, so blinks still shut (`face_play::LidPlacement`): sliders
+# on the Eyes page, as (id, label, attribute, range, level, tooltip).
+LIDS = [
+    ("upper_lid_height", "Upper lid height", "UpperLidHeight", (-1, 1), "quick",
+     "Where the upper lids rest, from heavy to wide open. Blinks still close all the way."),
+    ("lower_lid_height", "Lower lid height", "LowerLidHeight", (0, 1), "detailed",
+     "How high the lower lids rest, from as built to raised. Blinks still close all the way."),
+]
 # What a new character starts with away from a slider's own default. The
 # hands as MakeHuman models them are large for the body (201 mm from the
 # wrist to the middle fingertip at 1.75 m, where an adult's are about
@@ -217,6 +226,10 @@ def base_manifest(data):
         if bones:
             p["bones"] = bones
         parameters.append(p)
+    for pid, label, attribute, span, level, about in LIDS:
+        parameters.append({"id": pid, "label": label, "group": "eyes", "range": list(span),
+                           "default": 0, "level": level, "about": about,
+                           "attributes": [{"attribute": attribute, "from": list(span)}]})
     # The skin (ADR-0048): one choice a person makes. Which of its skins
     # is drawn follows the body type and the age (`material_maps`).
     skins = data.get("skins", {})
