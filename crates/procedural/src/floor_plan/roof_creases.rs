@@ -28,8 +28,16 @@ const CAP_SEAT: f32 = 0.01;
 /// plane.
 const CAP_STEPS: usize = 3;
 const CAP_STEP: f32 = 0.015;
-/// Units a valley's flashing reaches up each side, and how thick it is.
-const FLASHING: (f32, f32) = (0.7, 0.03);
+/// Units a valley's metal reaches under the covering each side, and how
+/// thick it is.
+const FLASHING: (f32, f32) = (0.45, 0.02);
+/// An open valley: how far each side of the valley line its metal shows
+/// before the covering laps over it, and how far over the roof's top it
+/// stands on the line.
+const VALLEY_SHOWS: (f32, f32) = (0.2, 0.012);
+/// How far short of the ridge a valley's metal stops, so it ends under
+/// the caps there (and not in one plane with them).
+const VALLEY_TOP: f32 = 0.4;
 /// Units the flashing along a break in a roof's pitch (a mansard's top
 /// edge, a gambrel's knee) reaches along each slope, and how thick it is.
 const CURB: (f32, f32) = (0.35, 0.03);
@@ -92,6 +100,36 @@ impl Creases<'_> {
         let u = (p - a).perp_dot(c - a) / det;
         let v = (b - a).perp_dot(p - a) / det;
         ta + (tb - ta) * u + (tc - ta) * v
+    }
+
+    /// Where a valley whose foot is `foot` (on the roof's top, over the
+    /// walls' outer faces at an inside corner of them) meets the eaves'
+    /// edge: the corner where the two eaves round that inside corner
+    /// meet, out past it, if the valley's foot is there and both slope.
+    fn eave_valley(&self, foot: Vec3) -> Option<Vec3> {
+        let n = self.outer.len();
+        if self.overhang <= 0.01 || (foot.y - self.top).abs() > 0.01 {
+            return None;
+        }
+        let at = Vec2::new(foot.x, foot.z);
+        let k = (0..n).find(|&k| self.outer[k].distance(at) < SAME)?;
+        let prev = (k + n - 1) % n;
+        if self.ends[prev] || self.ends[k] {
+            return None;
+        }
+        let (a, b) = (self.normal(prev), self.normal(k));
+        // An inside corner turns right (the outline runs anticlockwise).
+        if a.perp_dot(b) >= -1e-4 {
+            return None;
+        }
+        let out =
+            super::roofs::velocity((a, self.speeds[prev]), (b, self.speeds[k])) * self.overhang;
+        let corner = at - out;
+        Some(Vec3::new(
+            corner.x,
+            self.top + self.profile.height(-self.overhang),
+            corner.y,
+        ))
     }
 
     /// The point on the roof's top `p` (on the plan) `t` in.
@@ -397,24 +435,33 @@ impl Creases<'_> {
         if roof.flashing {
             let metal = flashing_look(roof);
             for (points, closed, falls) in runs(Kind::Valley) {
-                // A V lying in the valley, each wing up the slope on its
-                // side, as steep as the least steep of them along the run,
-                // so it never stands off a slope.
+                // An open valley: a shallow V of metal under the
+                // covering, its top a little over the roof's on the
+                // valley line and its wings less steep than the slopes
+                // (the least steep of each side along the run), so they
+                // pass under the roof's top `VALLEY_SHOWS` out each side:
+                // the covering of both slopes laps its edges, and only a
+                // narrow strip of metal shows down the valley. (Over a
+                // gambrel's or mansard's knee curb, 0.002 up, too.)
                 let (w, t) = (FLASHING.0 as f64, FLASHING.1 as f64);
+                let (shows, lift) = (VALLEY_SHOWS.0 as f64, VALLEY_SHOWS.1 as f64);
                 let [right, left] = most(&falls, f64::min, level);
-                let sheet = [
-                    (0.0, 0.0),
-                    (w, w * right),
-                    (w, w * right + t),
-                    (0.0, t),
-                    (-w, w * left + t),
-                    (-w, w * left),
-                ]
-                .map(|(x, y)| DVec2::new(x, y));
-                // A little over the knee's curb (0.002 up) where it
-                // crosses a gambrel's or mansard's break, so their faces
-                // aren't in one plane.
-                let mut path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.01).collect();
+                let (right, left) = (right - lift / shows, left - lift / shows);
+                // Each wing its own piece, a hair past the middle under
+                // the other, so the crease between them stays sharp (one
+                // profile turning there that gently is shaded round, as a
+                // pipe).
+                let wing = |fall: f64, side: f64| {
+                    [
+                        (-0.002, lift - t - 0.002 * fall),
+                        (w, lift - t + w * fall),
+                        (w, lift + w * fall),
+                        (-0.002, lift - 0.002 * fall),
+                    ]
+                    .map(|(x, y)| DVec2::new(x * side, y))
+                };
+                let wings = [wing(right, 1.0), wing(left, -1.0)];
+                let mut path: Vec<Vec3> = points.to_vec();
                 // Its top end stopped a wing's reach short of where the
                 // valley ends under a ridge, so its wings don't stand off
                 // into the air past the ridge, where the slopes fall away.
@@ -425,9 +472,15 @@ impl Creases<'_> {
                     if path[0].y < path[path.len() - 1].y {
                         path.reverse();
                     }
+                    // Its foot on down over the eaves to their corner,
+                    // where the two eaves meet out past an inside corner
+                    // of the walls, so it runs the valley's whole length.
+                    if let Some(corner) = self.eave_valley(path[path.len() - 1]) {
+                        path.push(corner);
+                    }
                     let level = |a: Vec3, b: Vec3| (b.x - a.x).hypot(b.z - a.z);
                     let whole: f32 = path.windows(2).map(|w| level(w[0], w[1])).sum();
-                    let mut cut = FLASHING.0.min(whole / 2.0);
+                    let mut cut = VALLEY_TOP.min(whole / 2.0);
                     while cut > 1e-4 && path.len() >= 2 {
                         let stretch = level(path[0], path[1]);
                         if stretch > cut {
@@ -438,16 +491,21 @@ impl Creases<'_> {
                         path.remove(0);
                     }
                 }
-                out.extend(sweeps::swept(
-                    "Flashing",
-                    &sheet,
-                    &path,
-                    &how(closed),
-                    &metal,
-                ));
+                for sheet in &wings {
+                    out.extend(sweeps::swept(
+                        "Flashing",
+                        sheet,
+                        &path,
+                        &how(closed),
+                        &metal,
+                    ));
+                }
             }
-            // A curb along each break in its pitch.
-            self.break_flashing(out, &metal);
+            // A curb along each break in its pitch, unless the covering
+            // caps it as it does its ridges (`roofing::blocks`).
+            if !(roof.ridge_caps && roof.covering.caps_ridges()) {
+                self.break_flashing(out, &metal);
+            }
         }
         if roof.fascia {
             self.rake_boards(out, plan, roof, &creases);
@@ -583,7 +641,19 @@ impl Creases<'_> {
                     end_cut = Some(self.normal(after));
                 }
             }
-            let path: Vec<Vec3> = points.into_iter().map(|p| self.on_top(p)).collect();
+            let mut path: Vec<Vec3> = points.into_iter().map(|p| self.on_top(p)).collect();
+            // Where it's cut against an eave's fascia, a hair of it runs on
+            // level first, so its foot is cut level at the fascia's foot
+            // as well as upright against its back, as a carpenter cuts it,
+            // instead of hanging below the fascia in a point (as far as
+            // its depth over the cosine of a steep foot, a gambrel's).
+            if start_cut.is_some() {
+                path.insert(0, level_foot(path[0], path[1]));
+            }
+            if end_cut.is_some() {
+                let last = path.len() - 1;
+                path.push(level_foot(path[last], path[last - 1]));
+            }
             let last = path.len() - 1;
             let flat = |cut: Option<Vec2>, square: Vec3| {
                 cut.map_or(square, |c| Vec3::new(c.x, 0.0, c.y)).as_dvec3()
@@ -602,6 +672,19 @@ impl Creases<'_> {
         }
     }
 }
+
+/// A point a hair on from `foot` (a sloping board's foot) away from
+/// `from` (up the slope from it), level: a sweep's last stretch to it is
+/// level, so the board's foot is cut level at its full depth under
+/// `foot` where it bends from the slope (`roof_creases.rs` rake boards,
+/// `roofs.rs` a shed's).
+pub(super) fn level_foot(foot: Vec3, from: Vec3) -> Vec3 {
+    let away = Vec3::new(foot.x - from.x, 0.0, foot.z - from.z).normalize_or_zero();
+    foot + away * LEVEL_FOOT
+}
+
+/// How far a board's level foot runs on past its cut.
+const LEVEL_FOOT: f32 = 0.002;
 
 impl Creases<'_> {
     /// Every crease on the roof's top: its ends and what it is (for

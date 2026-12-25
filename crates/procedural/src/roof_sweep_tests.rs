@@ -451,6 +451,8 @@ fn allowed(name: &str, covering: RoofCovering) -> f32 {
         "Covering" => cap.max(0.15) + 0.25,
         "Rake" => 0.3,
         "Flashing" | "ValleyFlashing" => 0.1,
+        // Over the ends of a standing seam's seams.
+        "HighSideCap" => 0.2,
         _ => 0.05,
     }
 }
@@ -461,6 +463,7 @@ fn allowed(name: &str, covering: RoofCovering) -> f32 {
 /// edge and over it.
 fn proud(built: &Built) -> Vec<String> {
     let mut out = Vec::new();
+    let flat = built.faces.iter().all(|f| f.normal.y > 0.999);
     for block in &built.roof {
         let allow = allowed(block.name, built.covering);
         // Things hung under the eaves are under them anyway.
@@ -468,6 +471,17 @@ fn proud(built: &Built) -> Vec<String> {
             block.name,
             "Downspout" | "DownspoutStrap" | "SplashBlock" | "SplashBlockEnd"
         ) {
+            continue;
+        }
+        // A flat roof's parapet is its walls carried on up round the deck
+        // (with their finish, corner boards, coping and scupper), meant to
+        // stand over it.
+        if flat
+            && matches!(
+                block.name,
+                "Parapet" | "Relief" | "CornerBoard" | "Coping" | "Scupper"
+            )
+        {
             continue;
         }
         let mut worst: Option<(f32, Vec3)> = None;
@@ -835,22 +849,30 @@ fn covering_runs(built: &Built) -> Vec<String> {
             if n.y < 0.05 {
                 continue;
             }
-            // Its top only: on one of the roof's faces' planes.
-            let on_face = built.faces.iter().any(|f| {
+            // Its top only: on one of the roof's faces' planes, over that
+            // face (a corrugation's or tile's side can be parallel to
+            // another face of an L further off).
+            let middle = (p + q + r) / 3.0;
+            let on_face = built.faces.iter().find_map(|f| {
                 let m = (f.corners[1] - f.corners[0])
                     .cross(f.corners[2] - f.corners[0])
                     .normalize_or_zero();
                 let m = if m.y < 0.0 { -m } else { m };
-                m.dot(n) > 0.999 && (p - f.corners[0]).dot(m).abs() < reach
+                (m.dot(n) > 0.999
+                    && (p - f.corners[0]).dot(m).abs() < reach
+                    && distance_to(middle, f.corners) < reach + 0.3)
+                    .then_some(m)
             });
-            if !on_face {
+            // Measured on the face's own plane: a facet tipped a little
+            // across it (a corrugation's wave) carries the face's map
+            // projected onto it, which is right.
+            let Some(n) = on_face else {
                 continue;
-            }
-            // A cap lays its maps along its ridge or hip.
-            let middle = (p + q + r) / 3.0;
+            };
+            // A cap lays its maps along its ridge, hip or break.
             let by_cap = block.name == "Covering"
                 && built.lines.iter().any(|l| {
-                    matches!(l.kind, LineKind::Ridge | LineKind::Hip) && {
+                    matches!(l.kind, LineKind::Ridge | LineKind::Hip | LineKind::Break) && {
                         let (a, b) = (l.a.xz(), l.b.xz());
                         let d = b - a;
                         let t = ((middle.xz() - a).dot(d) / d.length_squared().max(1e-9))
@@ -1203,9 +1225,7 @@ fn every_gable_is_finished_as_the_wall_under_it() {
 
 #[test]
 fn every_roof_shape_on_a_rectangle_is_built_whole() {
-    let cases = shapes_sweep("Plain")
-        .into_iter()
-        .filter(|c| !c.l_shaped && c.overhang > 0.0);
+    let cases = shapes_sweep("Plain").into_iter().filter(|c| !c.l_shaped);
     let found = report(cases, true);
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
@@ -1223,7 +1243,7 @@ fn every_covering_on_a_rectangle_lies_right() {
 /// (`cargo nextest run -p axcenity-procedural --run-ignored only
 /// whole_sweep --no-capture` prints what's still wrong with them).
 #[test]
-#[ignore = "known faults left: L-shaped valleys, pyramids on an L, no overhang"]
+#[ignore = "slow: about a minute in release"]
 fn whole_sweep() {
     let mut found = report(shapes_sweep("Plain"), true);
     found.extend(report(coverings_sweep(), false));
@@ -1239,12 +1259,13 @@ fn whole_sweep() {
 /// apart its own, and each trim still alike where its pieces meet.
 #[test]
 fn a_roof_s_trim_is_drawn_as_chosen() {
+    // On an L, for its valleys' flashing (the slate caps the knee).
     let case = Case {
         shape: "Gambrel",
         covering: "Slate",
         pitch: 30.0,
         overhang: 1.5,
-        l_shaped: false,
+        l_shaped: true,
         finish: "Brick",
     };
     let (mut world, plan, roof) = house(case);
@@ -1294,4 +1315,284 @@ fn a_roof_s_trim_is_drawn_as_chosen() {
         "{covering:?}"
     );
     assert!(covering.iter().all(|look| !look.starts_with("Slate")) || covering.len() == 2);
+}
+
+#[test]
+fn runs_of_two_speeds_meet_on_a_mitre_at_their_corner() {
+    // On an L, a saltbox's long back (x = 20, twice as fast, so its eave
+    // reaches twice as far) meets the front's eave at its corner by
+    // (20, 0).
+    let built = build(Case {
+        shape: "Saltbox",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 1.5,
+        l_shaped: true,
+        finish: "",
+    });
+    // Each piece's least and most corner.
+    let pieces = |name: &str| -> Vec<(Vec3, Vec3)> {
+        built
+            .roof
+            .iter()
+            .filter(|b| b.name == name)
+            .map(|b| {
+                let ts = triangles(b);
+                let lo = ts.iter().flatten().fold(Vec3::MAX, |a, p| a.min(*p));
+                let hi = ts.iter().flatten().fold(Vec3::MIN, |a, p| a.max(*p));
+                (lo, hi)
+            })
+            .collect()
+    };
+    for name in ["Fascia", "Gutter"] {
+        let all = pieces(name);
+        // The front's run (along z < 0 from x < 0) and the back's (along
+        // x > 20 up past z = 24).
+        let front = all.iter().find(|(lo, hi)| lo.x < 0.0 && hi.z < 0.0);
+        let back = all.iter().find(|(lo, hi)| lo.x > 20.0 && hi.z > 24.0);
+        let (Some(front), Some(back)) = (front, back) else {
+            panic!("{name}: no front or back run in {all:.2?}");
+        };
+        // Neither runs on out past the other's face, and both reach the
+        // corner between them.
+        assert!(
+            (front.1.x - back.1.x).abs() < 0.05 && (back.0.z - front.0.z).abs() < 0.05,
+            "{name}s don't meet at the corner: front {front:.2?}, back {back:.2?}"
+        );
+    }
+    // No gutter cap or eave return there, and one downspout.
+    let corner = Vec2::new(23.0, -1.5);
+    let near = |name: &str, reach: f32| {
+        built
+            .roof
+            .iter()
+            .filter(|b| b.name == name)
+            .filter(|b| {
+                let ts = triangles(b);
+                let mean = ts.iter().flatten().sum::<Vec3>() / (ts.len() * 3).max(1) as f32;
+                let at = if ts.is_empty() { b.center } else { mean };
+                at.xz().distance(corner) < reach
+            })
+            .count()
+    };
+    assert_eq!(near("GutterCap", 4.0), 0);
+    assert_eq!(near("EaveReturn", 4.0), 0);
+    assert_eq!(near("SplashBlock", 6.0), 1);
+}
+
+/// A pyramid can't meet in one point round an inside corner: on an L
+/// it's built as a hip roof.
+#[test]
+fn a_pyramid_on_an_l_is_a_hip_roof() {
+    let roof = |shape: &'static str| {
+        let built = build(Case {
+            shape,
+            covering: "Plain",
+            pitch: 30.0,
+            overhang: 1.5,
+            l_shaped: true,
+            finish: "",
+        });
+        let mut tops: Vec<[i32; 3]> = built
+            .faces
+            .iter()
+            .flat_map(|face| face.corners.iter())
+            .map(|p| (*p * 100.0).round().as_ivec3().to_array())
+            .collect();
+        tops.sort();
+        tops
+    };
+    assert_eq!(roof("Pyramid"), roof("Hip"));
+    let (world, plan, made) = house(Case {
+        shape: "Pyramid",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 1.5,
+        l_shaped: true,
+        finish: "",
+    });
+    let read = Plan::of(&world, plan).unwrap();
+    let pyramid = read.roofs.iter().find(|r| r.id == made).unwrap();
+    assert!(!crate::floor_plan::pyramid_fits(&read, pyramid));
+    let (world, plan, made) = house(Case {
+        shape: "Pyramid",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 1.5,
+        l_shaped: false,
+        finish: "",
+    });
+    let read = Plan::of(&world, plan).unwrap();
+    let pyramid = read.roofs.iter().find(|r| r.id == made).unwrap();
+    assert!(crate::floor_plan::pyramid_fits(&read, pyramid));
+}
+
+/// The highest and lowest points of every piece named `name`.
+fn reach_of(built: &Built, name: &str) -> Vec<(Vec3, Vec3)> {
+    built
+        .roof
+        .iter()
+        .filter(|b| b.name == name)
+        .filter_map(|b| bounds(b, 0.0))
+        .collect()
+}
+
+/// A shed roof with no overhang ends its standing seams under a metal cap
+/// along the high side, not as a row of stubs against the sky.
+#[test]
+fn a_shed_s_seams_end_under_a_cap_on_its_high_side() {
+    let case = Case {
+        shape: "Shed",
+        covering: "StandingSeam",
+        pitch: 30.0,
+        overhang: 0.0,
+        l_shaped: false,
+        finish: "",
+    };
+    let built = build(case);
+    let caps = reach_of(&built, "HighSideCap");
+    assert_eq!(caps.len(), 1, "one cap along the high side");
+    let (low, high) = caps[0];
+    // Every seam's top end is under the cap where it reaches the edge.
+    let seams_top = built
+        .roof
+        .iter()
+        .filter(|b| b.name == "Covering")
+        .flat_map(triangles)
+        .flatten()
+        .fold(f32::MIN, |a, p| a.max(p.y));
+    assert!(seams_top < high.y, "seams {seams_top} over the cap {high}");
+    assert!(
+        high.y - low.y < 0.6,
+        "a thin cap, not a wall: {low}..{high}"
+    );
+    assert_eq!(faults(case, false), Vec::<String>::new());
+}
+
+/// A flat roof's parapet carries the walls' corner boards on up to its
+/// coping.
+#[test]
+fn a_parapet_s_corner_boards_run_up_to_its_coping() {
+    let built = build(Case {
+        shape: "Flat",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 0.0,
+        l_shaped: false,
+        finish: "LapSiding",
+    });
+    let coping = reach_of(&built, "Coping")
+        .iter()
+        .fold(f32::MAX, |a, (low, _)| a.min(low.y));
+    let boards = reach_of(&built, "CornerBoard");
+    // As on the walls under them: a board on each face at each outside
+    // corner.
+    assert_eq!(boards.len(), 8, "two at each outside corner");
+    let under: Vec<(Vec3, Vec3)> = built
+        .walls
+        .iter()
+        .filter(|b| b.name == "CornerBoard")
+        .filter_map(|b| bounds(b, 0.0))
+        .collect();
+    for (low, high) in boards {
+        assert!(low.y < built.base + 0.05, "starts down at the walls' top");
+        // In line with the wall's own board under it.
+        assert!(
+            under.iter().any(|(l, h)| {
+                (l.xz() - low.xz()).length() < 0.005 && (h.xz() - high.xz()).length() < 0.005
+            }),
+            "no wall board under the one at {low}..{high}"
+        );
+        assert!(
+            (high.y - coping).abs() < 0.1,
+            "ends under the coping ({coping}), not at {high}"
+        );
+    }
+}
+
+/// A gable's inner half, in the room's look, never makes part of the
+/// walls' outside faces: at a shed's high corner it ran out to the corner
+/// and showed there as a pale strip.
+#[test]
+fn a_gable_s_inside_never_shows_outside() {
+    for shape in ["Gable", "Gambrel", "Saltbox", "Shed"] {
+        for (l_shaped, overhang) in [(false, 0.0), (false, 1.5), (true, 0.0)] {
+            let built = build(Case {
+                shape,
+                covering: "Plain",
+                pitch: 30.0,
+                overhang,
+                l_shaped,
+                finish: "LapSiding",
+            });
+            let middles: Vec<Vec2> = outline(l_shaped)
+                .into_iter()
+                .map(|(x, z)| Vec2::new(x, z))
+                .collect();
+            let n = middles.len();
+            let turn: f32 = (0..n)
+                .map(|k| middles[k].perp_dot(middles[(k + 1) % n]))
+                .sum::<f32>()
+                .signum();
+            // Each wall's outer face: a point on it, its way out, and its
+            // ends along it.
+            let faces: Vec<(Vec2, Vec2, Vec2, Vec2)> = (0..n)
+                .map(|k| {
+                    let (a, b) = (middles[k], middles[(k + 1) % n]);
+                    let out = -(b - a).normalize().perp() * turn;
+                    (a + out * 0.5, out, a, b)
+                })
+                .collect();
+            for block in built.roof.iter().filter(|b| b.name == "GableInside") {
+                for t in triangles(block) {
+                    let area = (t[1] - t[0]).cross(t[2] - t[0]).length() / 2.0;
+                    if area < 1e-3 {
+                        continue;
+                    }
+                    for &(on, out, a, b) in &faces {
+                        let d = (b - a).normalize();
+                        let lying = t.iter().all(|p| {
+                            let along = (p.xz() - a).dot(d);
+                            (p.xz() - on).dot(out).abs() < 0.02
+                                && along > -0.6
+                                && along < a.distance(b) + 0.6
+                        });
+                        assert!(
+                            !lying,
+                            "{shape} L {l_shaped} overhang {overhang}: GableInside on an \
+                             outside face at {:?}",
+                            t
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Over a sided wall, a shed's walls carry their corner boards on up
+/// their filled corners to the cap on its high side.
+#[test]
+fn a_shed_s_corner_boards_run_up_to_its_cap() {
+    let built = build(Case {
+        shape: "Shed",
+        covering: "StandingSeam",
+        pitch: 30.0,
+        overhang: 0.0,
+        l_shaped: false,
+        finish: "LapSiding",
+    });
+    let (cap_low, _) = reach_of(&built, "HighSideCap")[0];
+    let boards = reach_of(&built, "CornerBoard");
+    // Two at each high corner; the low ones have no wall over the walls'
+    // top to finish.
+    assert_eq!(boards.len(), 4, "{boards:?}");
+    for (low, high) in boards {
+        assert!(low.y < built.base + 0.4, "starts at the walls' top or band");
+        assert!(
+            high.y < cap_low.y && high.y > cap_low.y - 0.05,
+            "ends under the cap's lip ({}), not at {high}",
+            cap_low.y
+        );
+    }
 }

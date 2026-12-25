@@ -32,26 +32,47 @@ const PLUMB_LEAN: f32 = 0.006;
 /// thick square to their slopes and drawn with `look`, named "Roof", in
 /// `out`.
 pub(super) fn mitred_slabs(out: &mut Vec<Block>, tops: &[[Vec3; 3]], thickness: f32, look: &Look) {
+    let thickness = Thickness {
+        all: thickness,
+        thicker: &[],
+    };
     slabs(out, tops, thickness, look, false);
 }
 
-/// [`mitred_slabs`], but each slab's level open edges (eaves with no
-/// overhang) cut plumb, flush with the wall's face under them, so the
-/// slab's underside comes down onto the wall's top outer edge rather
-/// than its square end leaving a slot over the wall's top (Paul's
-/// "underside hole where the top trim is").
-pub(super) fn plumb_eaved_slabs(
-    out: &mut Vec<Block>,
-    tops: &[[Vec3; 3]],
-    thickness: f32,
-    look: &Look,
-) {
-    slabs(out, tops, thickness, look, true);
+/// How thick slabs are: `all` of them, but the slopes in `thicker` (each
+/// its upward normal, offset and thickness).
+#[derive(Clone, Copy)]
+pub(super) struct Thickness<'a> {
+    pub all: f32,
+    pub thicker: &'a [(Vec3, f32, f32)],
 }
 
-fn slabs(out: &mut Vec<Block>, tops: &[[Vec3; 3]], thickness: f32, look: &Look, plumb: bool) {
+impl Thickness<'_> {
+    /// The thickness of a slope on the plane `(normal, offset)`.
+    fn of(&self, (normal, offset): (Vec3, f32)) -> f32 {
+        self.thicker
+            .iter()
+            .find(|&&(m, d, _)| m.dot(normal) > 0.9999 && (d - offset).abs() < 0.01)
+            .map_or(self.all, |&(_, _, t)| t.max(self.all))
+    }
+}
+
+/// [`mitred_slabs`], each slope as thick as `thickness` says; with
+/// `plumb`, each slab's level open edges (eaves with no overhang) cut
+/// plumb, flush with the wall's face under them, so the slab's underside
+/// comes down onto the wall's top outer edge rather than its square end
+/// leaving a slot over the wall's top (Paul's "underside hole where the
+/// top trim is").
+pub(super) fn slabs(
+    out: &mut Vec<Block>,
+    tops: &[[Vec3; 3]],
+    thickness: Thickness,
+    look: &Look,
+    plumb: bool,
+) {
     let tops = &split_at_corners(tops);
     let planes: Vec<(Vec3, f32)> = tops.iter().map(|&t| plane_of(t)).collect();
+    let thick: Vec<f32> = planes.iter().map(|&plane| thickness.of(plane)).collect();
     let same_plane = |i: usize, j: usize| {
         let ((n, d), (m, e)) = (planes[i], planes[j]);
         n.dot(m) > 0.9999 && (d - e).abs() < 0.01
@@ -104,12 +125,13 @@ fn slabs(out: &mut Vec<Block>, tops: &[[Vec3; 3]], thickness: f32, look: &Look, 
                     }
                 }
             }
-            corner_under(corner, planes[i].0, thickness, &sides, plumb)
+            corner_under(corner, planes[i].0, thick[slope], &sides, plumb)
         })
     };
     let wedge = look.as_wedge();
     for (i, &top) in tops.iter().enumerate() {
         let n = planes[i].0;
+        let thickness = thick[i];
         let bottom = [0, 1, 2].map(|k| under(i, k));
         let square = (0..3).all(|k| bottom[k].distance(top[k] - n * thickness) < 1e-4);
         if square {

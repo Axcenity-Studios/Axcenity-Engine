@@ -1,6 +1,6 @@
 category = "fix"
 subsystem = "editor"
 title = "Roofs are built whole at every pitch and overhang"
-details = "Rake boards reach the eaves' edge, hip caps run down to the corner, caps stop where they meet, a roof with no overhang closes over the walls, gables carry their wall's bricks and siding up, and flashing is as dark as the covering. A roof's Trim property sets the material and colour of its fascia, rakes, soffit, gutters, flashing and ridge caps."
+details = "Rake boards reach the eaves' edge, hip caps run down to the corner, caps stop where they meet, a roof with no overhang closes over the walls, gables carry their wall's bricks and siding up, flashing is as dark as the covering, valleys are open valleys under the covering down to the eaves' corner, a gambrel's knee is capped like its ridge, rake boards are cut level at the eave, corner boards run up a parapet and a shed's walls, and a shed with no overhang has a cap over its high edge. A roof's Trim property sets the material and colour of its fascia, rakes, soffit, gutters, flashing and ridge caps."
 features = ["editor.building-tools"]
 prs = []

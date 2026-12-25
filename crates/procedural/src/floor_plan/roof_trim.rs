@@ -229,11 +229,30 @@ pub(super) fn soffit_look(plan: &Plan, roof: &Roof) -> Look {
 /// the covering looks in that colour: its maps (and Plain's built-in
 /// material) average about 0.6 of white, and shade it a little more, so
 /// paint in the bare colour read as a pale band along a gambrel's knee.
+///
+/// Under a covering that isn't metal (clay or concrete tiles, slate,
+/// shakes, shingles) it's grey as light as that, so it reads as metal on
+/// a coloured covering, not as a strip of terracotta; on a metal covering
+/// it's the same metal.
 pub(super) fn flashing_look(roof: &Roof) -> Look {
+    let shade = shaded(roof.color, COVERING_SHADE);
+    let color = if roof.covering.acts_like() == Material::Metal {
+        shade
+    } else {
+        let linear = |c: f32| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let light = 0.2126 * linear(shade.r) + 0.7152 * linear(shade.g) + 0.0722 * linear(shade.b);
+        shaded(Color3::new(1.0, 1.0, 1.0), light)
+    };
     dressed(
         roof,
         TrimPart::Flashing,
-        part(Material::Plastic, shaded(roof.color, COVERING_SHADE), 0.0),
+        part(Material::Plastic, color, 0.0),
     )
 }
 

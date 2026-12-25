@@ -277,6 +277,12 @@ impl Covering {
         }
     }
 
+    /// How high (units) its raised seams stand over the roof's top: 0 for
+    /// a covering without any.
+    pub(super) fn seam_height(self) -> f32 {
+        self.seams().map_or(0.0, |(_, height)| height * UNITS)
+    }
+
     /// Whether it has ridge and hip caps of its own, in place of the
     /// roof's plain `RidgeCap`.
     pub fn caps_ridges(self) -> bool {
@@ -618,13 +624,15 @@ pub fn blocks(plan: &Plan, roof: &Roof, faces: &[RoofFace], lines: &[RoofLine]) 
     out
 }
 
-/// The ridges and hips of `lines`, each joined to any that carries it on
+/// The ridges, hips and breaks in pitch (a gambrel's knee, a mansard's
+/// top edge, capped as a ridge is rather than with a bare metal curb) of
+/// `lines`, each joined to any that carries it on
 /// in a straight line (a hip on down over the eaves to their corner), so
 /// one cap runs the whole way without a joint.
 fn straight_runs(lines: &[RoofLine]) -> Vec<RoofLine> {
     let mut out: Vec<RoofLine> = lines
         .iter()
-        .filter(|l| matches!(l.kind, LineKind::Ridge | LineKind::Hip))
+        .filter(|l| matches!(l.kind, LineKind::Ridge | LineKind::Hip | LineKind::Break))
         .copied()
         .collect();
     let straight = |a: &RoofLine, b: &RoofLine| -> Option<RoofLine> {
