@@ -355,7 +355,6 @@ fn an_interrupt_drops_a_hang_ignores_input_pushes_back_and_ends() {
     assert_eq!(kind(&controllers, controller), Some(MoveKind::Stagger));
 }
 
-<<<<<<< HEAD
 #[test]
 fn holding_run_builds_into_a_sprint_only_with_a_sprint_speed() {
     let speed_after = |sprint: f64, frames: usize| {
@@ -416,7 +415,8 @@ fn the_natural_preset_walks_jogs_and_sprints_at_a_persons_pace() {
     let sprint = (start - pos(&world, body).z) * 10.0;
     assert!((sprint - 17.0).abs() < 0.2, "{sprint}");
     assert_eq!(kind(&controllers, controller), Some(MoveKind::Run));
-=======
+}
+
 /// Found by the combat thread with two fighters: a controller no input
 /// drives and that hasn't moved yet (an idle NPC) is stepped once combat
 /// asks it to move, so a hit staggers and pushes it and a lunge moves it.
@@ -464,5 +464,4 @@ fn an_idle_character_nothing_moves_is_knocked_back_and_lunges() {
     run(&mut world, &mut controllers, MoveInput::default(), 30);
     let at = pos(&world, body);
     assert!((at.x - 3.0).abs() < 0.1, "{at:?}");
->>>>>>> claude/movement-seam
 }
