@@ -34,8 +34,12 @@ fn water(data: &TerrainData, placement: &Placement, x: f32, z: f32) -> Option<f3
         .map(|level| placement.world_y(level))
 }
 
+/// A river straight along X, its width even.
 fn straight(from: f32, to: f32) -> River {
-    River::new(vec![Vec2::new(from, 0.0), Vec2::new(to, 0.0)])
+    River {
+        wander: 0.0,
+        ..River::new(vec![Vec2::new(from, 0.0), Vec2::new(to, 0.0)])
+    }
 }
 
 #[test]
@@ -59,9 +63,12 @@ fn a_river_down_a_slope_is_dug_in_with_water_that_falls_smoothly() {
             level < old && level > old - 1.5,
             "water at {x}: {level}, ground {old}"
         );
-        // The bed is under it, deepest in the middle.
+        // The bed is under it, deepest in the middle, once past where it
+        // fades in at its source.
         let bed = ground(&data, &placement, x, 0.0);
-        assert!((level - bed - river.depth).abs() < 0.3, "bed at {x}: {bed}");
+        if x > -150.0 + SOURCE_WIDTHS * river.width {
+            assert!((level - bed - river.depth).abs() < 0.3, "bed at {x}: {bed}");
+        }
         // It never rises downstream, and falls a cell's worth at most from
         // cell to cell (no steps).
         assert!(level <= last + 1e-4, "water rises at {x}");
@@ -77,6 +84,120 @@ fn a_river_down_a_slope_is_dug_in_with_water_that_falls_smoothly() {
         ground(&before, &placement, 0.0, 60.0),
         ground(&data, &placement, 0.0, 60.0)
     );
+}
+
+#[test]
+fn the_curve_runs_smoothly_through_every_clicked_point() {
+    let points = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(40.0, 0.0),
+        Vec2::new(40.0, 40.0),
+        Vec2::new(90.0, 50.0),
+    ];
+    let line = curve(&points, 0.5);
+    for point in points {
+        let nearest = line.iter().map(|p| p.distance(point)).fold(f32::INFINITY, f32::min);
+        assert!(nearest < 1e-3, "{point} is on the curve");
+    }
+    // No corners: it turns a little from step to step, even at the
+    // square corner between the second and third points.
+    for three in line.windows(3) {
+        let (a, b) = (three[1] - three[0], three[2] - three[1]);
+        let turn = a.perp_dot(b).atan2(a.dot(b)).abs();
+        assert!(turn < 0.2, "turns {turn} at {}", three[1]);
+    }
+    // And it stays near the points rather than looping out.
+    assert!(line.iter().all(|p| p.x > -5.0 && p.x < 95.0 && p.y > -10.0 && p.y < 55.0));
+}
+
+#[test]
+fn round_a_bend_the_outside_is_deep_and_steep_the_inside_shelves() {
+    let (mut data, placement) = valley(0.02, 0.0);
+    // Half a circle 40 units across round (0, 0), bulging to +Z.
+    let line: Vec<Vec2> = (0..=8)
+        .map(|i| {
+            let angle = std::f32::consts::PI * i as f32 / 8.0;
+            Vec2::new(-40.0 * angle.cos(), 40.0 * angle.sin())
+        })
+        .collect();
+    let river = River {
+        wander: 0.0,
+        ..River::new(line)
+    };
+    apply(&mut data, &placement, &river);
+    let bed = |z: f32| ground(&data, &placement, 0.0, z);
+    // At the top of the bend +Z is the outside.
+    for offset in [2.0, 4.0] {
+        assert!(
+            bed(40.0 + offset) < bed(40.0 - offset) - 0.1,
+            "outside {} inside {} at {offset}",
+            bed(40.0 + offset),
+            bed(40.0 - offset)
+        );
+    }
+}
+
+#[test]
+fn it_fades_in_at_its_source_and_its_width_wanders() {
+    let (data, placement) = valley(0.05, 0.0);
+    let even = plan(&data, &placement, &straight(-150.0, 150.0));
+    let n = even.halves.len();
+    let source = even.halves[0];
+    let middle = even.halves[n / 2];
+    assert!(source < middle * 0.5, "source {source}, middle {middle}");
+    let beyond = (n * 3 / 10)..(n * 7 / 10);
+    let spread = |halves: &[f32]| {
+        let part = &halves[beyond.clone()];
+        part.iter().fold(0.0f32, |a, &b| a.max(b)) - part.iter().fold(f32::INFINITY, |a, &b| a.min(b))
+    };
+    assert!(spread(&even.halves) < 1e-3);
+    let wandering = plan(
+        &data,
+        &placement,
+        &River::new(vec![Vec2::new(-150.0, 0.0), Vec2::new(150.0, 0.0)]),
+    );
+    let by = spread(&wandering.halves);
+    assert!(by > 0.3 && by < RIVER_WIDTH * WANDER * 1.01, "{by}");
+}
+
+#[test]
+fn reaching_a_lake_it_spreads_into_it_and_stops_at_its_level() {
+    let (mut data, placement) = valley(0.05, 0.0);
+    // The terrain's flood stands at 45: over the land past x = 100.
+    let river = River {
+        flood: Some(45.0),
+        ..straight(-150.0, 150.0)
+    };
+    let planned = apply(&mut data, &placement, &river);
+    assert_eq!(planned.mouth, Some(45.0));
+    assert!(planned.surface.iter().all(|p| p.y >= 45.0 - 1e-4));
+    let n = planned.halves.len();
+    assert!(planned.halves[n - 1] > planned.halves[n / 2] * 1.5);
+    // It paints no water of its own under the lake.
+    assert!(water(&data, &placement, 140.0, 0.0).is_none());
+    assert!(water(&data, &placement, 0.0, 0.0).is_some());
+}
+
+#[test]
+fn its_edge_is_painted_round_the_waterline_but_not_in_the_deep() {
+    let (mut data, placement) = valley(0.05, 0.0);
+    let river = River {
+        edge: Some(1),
+        ..straight(-150.0, 150.0)
+    };
+    let planned = apply(&mut data, &placement, &river);
+    assert!(planned.paint.len() > 100, "{}", planned.paint.len());
+    let layer_at = |x: f32, z: f32| {
+        let grid = placement.to_grid(&data, x, z).round();
+        let (size_x, _) = data.size();
+        data.paint()[grid.y as usize * size_x + grid.x as usize][1]
+    };
+    // Nothing down the deep middle, nor far off on the land.
+    assert_eq!(layer_at(0.0, 0.0), 0);
+    assert_eq!(layer_at(0.0, 40.0), 0);
+    // Somewhere along the edge, both sides.
+    let edge = |side: f32| (-100..100).step_by(2).any(|x| layer_at(x as f32, side * 7.0) > 0);
+    assert!(edge(1.0) && edge(-1.0));
 }
 
 #[test]
