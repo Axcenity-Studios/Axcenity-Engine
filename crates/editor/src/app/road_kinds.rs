@@ -25,6 +25,7 @@ use std::time::SystemTime;
 use axcenity_core::{Color3, EnumItem};
 use axcenity_editor_kit::lengths;
 use axcenity_procedural::PathPreset;
+use axcenity_procedural::lane_lines;
 use eframe::egui::{self, Color32, Rect, vec2};
 use serde::{Deserialize, Serialize};
 
@@ -744,8 +745,29 @@ impl EditorApp {
     /// it.
     fn set_up_as_own_kind(&mut self, path: InstanceId, kind: &RoadKind) {
         let base = kind.base();
+        // Its lines changed along a stretch are its own (tied to its
+        // Spline points): they stay, over the kind's whole-line changes.
+        let stretches: Vec<_> = match self
+            .world
+            .get(path)
+            .and_then(|p| p.property("LineMarkings"))
+        {
+            Some(Value::String(text)) => lane_lines::parse(text)
+                .into_iter()
+                .filter(|mark| !mark.is_whole())
+                .collect(),
+            _ => Vec::new(),
+        };
         self.set_up_path(path, base);
         for (name, value) in kind.properties() {
+            let value = match (name.as_str(), value) {
+                ("LineMarkings", Value::String(whole)) if !stretches.is_empty() => {
+                    let mut marks = lane_lines::parse(&whole);
+                    marks.extend(stretches.iter().cloned());
+                    Value::String(lane_lines::write(&marks))
+                }
+                (_, value) => value,
+            };
             let _ = self.world.set_property(path, &name, value);
         }
         let saved = std::mem::replace(&mut self.road_options, kind.options());

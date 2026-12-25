@@ -17,6 +17,7 @@ use axcenity_editor_kit::lengths;
 use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
+use axcenity_procedural::lane_lines;
 use axcenity_procedural::paths::{Line, Railing, Surface};
 use axcenity_procedural::rail::{self, Canopy, Platforms, Ties};
 use axcenity_procedural::road_props::{
@@ -59,6 +60,11 @@ pub(crate) struct RoadOptions {
     pub center_line: Line,
     pub line_color: Color3,
     pub edge_lines: bool,
+    /// Changes to whole lines one by one (`LineMarkings`, as the lane
+    /// line tool writes them), from a road the options were copied from
+    /// or a kind saved from one. Changes along a stretch of a road stay
+    /// with that road: they're tied to its Spline points.
+    pub line_markings: String,
     pub width: f64,
     pub lanes: u32,
     pub curbs: bool,
@@ -120,6 +126,11 @@ pub(crate) struct RoadOptions {
     pub gantry_lane_signals: bool,
     pub gantry_message_board: bool,
     pub gantry_message: String,
+    /// The other way's boards' message; empty shows `gantry_message`.
+    pub gantry_message_back: String,
+    /// The lanes whose signals show a red X, as (way, index): see
+    /// `procedural::road_props::closed_lanes`.
+    pub gantry_closed_lanes: Vec<(usize, usize)>,
     /// The mileposts along its right edge, and the mile it starts at.
     pub mileposts: Mileposts,
     pub milepost_start: f64,
@@ -218,6 +229,7 @@ impl RoadOptions {
                 .and_then(|v| v.as_color3())
                 .unwrap_or(YELLOW_LINE),
             edge_lines: on("EdgeLines"),
+            line_markings: whole_lines(&text("LineMarkings")),
             width: number("Width"),
             lanes: number("LanesEachWay").max(1.0) as u32,
             curbs: on("Curbs"),
@@ -297,6 +309,14 @@ impl RoadOptions {
             gantry_message: match get("GantryMessage") {
                 Some(Value::String(text)) => text,
                 _ => axcenity_procedural::road_props::DEFAULT_GANTRY_MESSAGE.to_owned(),
+            },
+            gantry_message_back: match get("GantryMessageBack") {
+                Some(Value::String(text)) => text,
+                _ => String::new(),
+            },
+            gantry_closed_lanes: match get("GantryClosedLanes") {
+                Some(Value::String(text)) => axcenity_procedural::road_props::closed_lanes(&text),
+                _ => Vec::new(),
             },
             mileposts: match item("Mileposts").as_str() {
                 "Miles" => Mileposts::Miles,
@@ -399,6 +419,7 @@ impl RoadOptions {
             ),
             ("CenterLineColor", Value::Color3(self.line_color)),
             ("EdgeLines", Value::Bool(self.edge_lines)),
+            ("LineMarkings", Value::String(self.line_markings.clone())),
             ("Width", Value::Number(self.width)),
             ("LanesEachWay", Value::Number(f64::from(self.lanes))),
             ("Curbs", Value::Bool(self.curbs)),
@@ -496,6 +517,16 @@ impl RoadOptions {
             ("GantryLaneSignals", Value::Bool(self.gantry_lane_signals)),
             ("GantryMessageBoard", Value::Bool(self.gantry_message_board)),
             ("GantryMessage", Value::String(self.gantry_message.clone())),
+            (
+                "GantryMessageBack",
+                Value::String(self.gantry_message_back.clone()),
+            ),
+            (
+                "GantryClosedLanes",
+                Value::String(axcenity_procedural::road_props::closed_lanes_text(
+                    &self.gantry_closed_lanes,
+                )),
+            ),
             (
                 "Mileposts",
                 enum_value("TerrainPathMileposts", mileposts_name(self.mileposts)),
@@ -1642,6 +1673,54 @@ fn look_options(
     );
     crate::widgets::toggle(ui, &mut options.edge_lines);
     ui.end_row();
+    changed_lines(ui, options, row);
+}
+
+/// The whole-line changes (`LineMarkings`) the options carry, when they
+/// carry any: how many, with a button to draw with the kind's own lines.
+fn changed_lines(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    let marks = lane_lines::parse(&options.line_markings);
+    if marks.is_empty() {
+        return;
+    }
+    row(
+        ui,
+        tr("Changed lines"),
+        "LineMarkings",
+        tr(
+            "Lines changed one by one with the lane line tool, on the road these options came \
+            from. Roads drawn with these options get the same lines.",
+        ),
+    );
+    ui.horizontal(|ui| {
+        let count = marks.len();
+        ui.label(match count {
+            1 => tr("1 line").to_owned(),
+            _ => tr_args("{count} lines", &[("count", &count)]),
+        })
+        .on_hover_text(&options.line_markings);
+        if ui
+            .button(tr("Clear"))
+            .tip(tr("Paint every line as the kind does."))
+            .clicked()
+        {
+            options.line_markings.clear();
+        }
+    });
+    ui.end_row();
+}
+
+/// Only the changes to whole lines in the `LineMarkings` text `text`.
+pub(super) fn whole_lines(text: &str) -> String {
+    let marks: Vec<_> = lane_lines::parse(text)
+        .into_iter()
+        .filter(|mark| mark.is_whole())
+        .collect();
+    lane_lines::write(&marks)
 }
 
 /// The rows for a boardwalk: its railing, its posts' spacing and the gap
@@ -2990,6 +3069,9 @@ fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             ));
             crate::widgets::toggle(ui, &mut options.gantry_lane_signals);
         });
+        if options.gantry_lane_signals {
+            closed_lanes_row(ui, options);
+        }
         ui.horizontal(|ui| {
             ui.label(tr("Message board")).on_hover_text(scripted(
                 tr("An LED message board on every gantry over each direction's lanes."),
@@ -3007,8 +3089,46 @@ fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                     egui::TextEdit::singleline(&mut options.gantry_message).desired_width(240.0),
                 );
             });
+            ui.horizontal(|ui| {
+                ui.label(tr("Other way")).on_hover_text(scripted(
+                    tr("What the boards over the traffic coming the other way show. Empty shows the same message."),
+                    "GantryMessageBack",
+                ));
+                ui.add(
+                    egui::TextEdit::singleline(&mut options.gantry_message_back)
+                        .desired_width(240.0),
+                );
+            });
         }
     }
+}
+
+/// A button for each lane each way: pressed, that lane's signals show a
+/// red X (closed) instead of a green arrow.
+fn closed_lanes_row(ui: &mut egui::Ui, options: &mut RoadOptions) {
+    ui.horizontal(|ui| {
+        ui.label(tr("Closed lanes")).on_hover_text(scripted(
+            tr("Lanes whose signals show a red X. Lane 1 is next to the middle of the road."),
+            "GantryClosedLanes",
+        ));
+        for (way, side) in [(0, tr("Right")), (1, tr("Left"))] {
+            ui.label(side);
+            for index in 0..options.lanes as usize {
+                let lane = (way, index);
+                let closed = options.gantry_closed_lanes.contains(&lane);
+                if ui
+                    .selectable_label(closed, (index + 1).to_string())
+                    .clicked()
+                {
+                    if closed {
+                        options.gantry_closed_lanes.retain(|&l| l != lane);
+                    } else {
+                        options.gantry_closed_lanes.push(lane);
+                    }
+                }
+            }
+        }
+    });
 }
 
 fn mileposts_name(mileposts: Mileposts) -> &'static str {
