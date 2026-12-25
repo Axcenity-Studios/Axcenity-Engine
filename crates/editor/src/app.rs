@@ -54,11 +54,13 @@ mod commands;
 mod constraint_tool;
 mod controls_ui;
 mod copy_array;
+mod culvert_soil;
 mod custom_materials;
 mod data_tables;
 mod dev_console;
 mod dialogues;
 mod documents;
+mod drop_to_surface;
 mod edit_characters;
 mod edits;
 mod effect_tab;
@@ -803,6 +805,8 @@ pub struct EditorApp {
     ui_designer: Box<UiDesigner>,
     /// The Terrain panel's tools, settings, previews and work under way.
     terrain: TerrainStudio,
+    /// The Grade tool's hover and preview (`app/terrain/grading.rs`).
+    grade_view: terrain::GradeView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1355,6 +1359,8 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
+    /// Escape with nothing left to put down: the selection clears.
+    clear: bool,
     /// M: anchor the selected parts, or let them go.
     anchor: bool,
     /// Enter, which extends with the Angular tool.
@@ -1362,6 +1368,8 @@ struct Keys {
     rename: bool,
     duplicate: bool,
     delete: bool,
+    /// End: drop the selection onto the surface below.
+    drop_to_surface: bool,
 }
 
 /// What the editor remembers about the open project.
@@ -1640,6 +1648,7 @@ impl EditorApp {
             scene_drawn_pass: None,
             ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
+            grade_view: terrain::GradeView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
@@ -3175,6 +3184,8 @@ mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
 #[cfg(test)]
+mod drop_to_surface_tests;
+#[cfg(test)]
 mod exact_tests;
 #[cfg(test)]
 mod explorer_keys_tests;
@@ -3286,6 +3297,8 @@ mod pull_tests;
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
+#[cfg(test)]
+mod road_structures_project_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

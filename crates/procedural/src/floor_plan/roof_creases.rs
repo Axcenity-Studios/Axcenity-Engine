@@ -23,8 +23,21 @@ pub(super) const CAP: (f32, f32) = (0.4, 0.08);
 /// Units a ridge or hip cap is sunk into the roof, so its wings' edges
 /// are under the slopes' tops.
 const CAP_SEAT: f32 = 0.01;
-/// Units a valley's flashing reaches up each side, and how thick it is.
-const FLASHING: (f32, f32) = (0.7, 0.03);
+/// How many depths caps meeting at a ridge's end are sunk to, each this
+/// much (upright) deeper than the last, so their tops are never in one
+/// plane.
+const CAP_STEPS: usize = 3;
+const CAP_STEP: f32 = 0.015;
+/// Units a valley's metal reaches under the covering each side, and how
+/// thick it is.
+const FLASHING: (f32, f32) = (0.45, 0.02);
+/// An open valley: how far each side of the valley line its metal shows
+/// before the covering laps over it, and how far over the roof's top it
+/// stands on the line.
+const VALLEY_SHOWS: (f32, f32) = (0.2, 0.012);
+/// How far short of the ridge a valley's metal stops, so it ends under
+/// the caps there (and not in one plane with them).
+const VALLEY_TOP: f32 = 0.4;
 /// Units the flashing along a break in a roof's pitch (a mansard's top
 /// edge, a gambrel's knee) reaches along each slope, and how thick it is.
 const CURB: (f32, f32) = (0.35, 0.03);
@@ -53,7 +66,8 @@ struct Crease {
 /// A pitched roof's faces over `outer` (its slopes' foot at the walls'
 /// outer faces, gable ends grown out by the rake), which edges are gable
 /// `ends` at the foot, how high it is how far in (`profile`), the height
-/// of its top over `outer` (`top`) and how far its eaves reach.
+/// of its top over `outer` (`top`) and how far its eaves reach (in time,
+/// `overhang`, so out by that times each edge's `speeds`).
 pub(super) struct Creases<'a> {
     pub outer: &'a [Vec2],
     pub ends: &'a [bool],
@@ -61,6 +75,9 @@ pub(super) struct Creases<'a> {
     pub profile: &'a Profile,
     pub top: f32,
     pub overhang: f32,
+    /// How fast each edge moves in at the foot: an eave reaches out
+    /// `overhang` times its speed (`roof_edges::EaveFrame::reach`).
+    pub speeds: &'a [f32],
 }
 
 impl Creases<'_> {
@@ -83,6 +100,36 @@ impl Creases<'_> {
         let u = (p - a).perp_dot(c - a) / det;
         let v = (b - a).perp_dot(p - a) / det;
         ta + (tb - ta) * u + (tc - ta) * v
+    }
+
+    /// Where a valley whose foot is `foot` (on the roof's top, over the
+    /// walls' outer faces at an inside corner of them) meets the eaves'
+    /// edge: the corner where the two eaves round that inside corner
+    /// meet, out past it, if the valley's foot is there and both slope.
+    fn eave_valley(&self, foot: Vec3) -> Option<Vec3> {
+        let n = self.outer.len();
+        if self.overhang <= 0.01 || (foot.y - self.top).abs() > 0.01 {
+            return None;
+        }
+        let at = Vec2::new(foot.x, foot.z);
+        let k = (0..n).find(|&k| self.outer[k].distance(at) < SAME)?;
+        let prev = (k + n - 1) % n;
+        if self.ends[prev] || self.ends[k] {
+            return None;
+        }
+        let (a, b) = (self.normal(prev), self.normal(k));
+        // An inside corner turns right (the outline runs anticlockwise).
+        if a.perp_dot(b) >= -1e-4 {
+            return None;
+        }
+        let out =
+            super::roofs::velocity((a, self.speeds[prev]), (b, self.speeds[k])) * self.overhang;
+        let corner = at - out;
+        Some(Vec3::new(
+            corner.x,
+            self.top + self.profile.height(-self.overhang),
+            corner.y,
+        ))
     }
 
     /// The point on the roof's top `p` (on the plan) `t` in.
@@ -146,7 +193,54 @@ impl Creases<'_> {
                 });
             }
         }
+        self.eave_hips(&mut out);
         out
+    }
+
+    /// Each hip run on down over the eaves to their outer corner, along
+    /// the mitre where two eaves meet (as the slabs are mitred there,
+    /// `roofs::pitched_parts`), so its cap reaches the eaves' edge.
+    fn eave_hips(&self, out: &mut Vec<Crease>) {
+        let o = self.overhang;
+        if o <= 0.01 {
+            return;
+        }
+        let n = self.outer.len();
+        // A sloping triangle of edge `edge`'s slope with a corner at `p`
+        // at the foot.
+        let slope_at = |edge: usize, p: Vec2| {
+            self.faces.iter().position(|(corners, e)| {
+                *e == edge
+                    && !is_upright(corners)
+                    && corners
+                        .iter()
+                        .any(|c| c.0.distance(p) < SAME && c.1.abs() < SAME)
+            })
+        };
+        for k in 0..n {
+            let before = (k + n - 1) % n;
+            if self.ends[before] || self.ends[k] {
+                continue;
+            }
+            let (one, two) = (self.normal(before), self.normal(k));
+            // Outside corners only: an inside one's eaves cross under a
+            // valley.
+            if one.perp_dot(two) <= 1e-4 {
+                continue;
+            }
+            let corner = self.outer[k];
+            let (Some(face), Some(other)) = (slope_at(before, corner), slope_at(k, corner)) else {
+                continue;
+            };
+            let speeds = (self.speeds[before], self.speeds[k]);
+            let mitre = corner - super::roofs::velocity((one, speeds.0), (two, speeds.1)) * o;
+            out.push(Crease {
+                ends: [(mitre, -o), (corner, 0.0)],
+                kind: Kind::Ridge,
+                face,
+                other,
+            });
+        }
     }
 
     /// How steeply the roof falls away from `crease` (on the roof's top
@@ -244,9 +338,64 @@ impl Creases<'_> {
             closed,
             ..sweeps::open()
         };
+        // A cut plumb across a line going `d`: the way it faces, level.
+        let plumb = |d: Vec3| {
+            let level = Vec3::new(d.x, 0.0, d.z);
+            if level.length() > 1e-3 { level } else { d }.as_dvec3()
+        };
         // Roofing materials: a covering has ridge and hip caps of its own.
         if roof.ridge_caps && !roof.covering.caps_ridges() {
-            for (points, closed, falls) in runs(Kind::Ridge) {
+            let capped = super::roof_trim::dressed(
+                roof,
+                super::roof_trim::TrimPart::RidgeCaps,
+                look.clone(),
+            );
+            // A run whose slopes change pitch along it (a mansard's hip
+            // bending at its top edge) is capped in pieces, each with
+            // wings as steep as its own slopes, butting plumb at the bend.
+            let pieces: Vec<(Vec<Vec3>, bool, Vec<[f64; 2]>)> = runs(Kind::Ridge)
+                .into_iter()
+                .flat_map(|(points, closed, falls)| {
+                    if closed || falls.len() != points.len() - 1 {
+                        return vec![(points, closed, falls)];
+                    }
+                    let alike = |a: [f64; 2], b: [f64; 2]| {
+                        (0..2).all(|s| {
+                            (a[s] - b[s]).abs() <= 0.1 * a[s].abs().max(b[s].abs()).max(0.05)
+                        })
+                    };
+                    let mut out: Vec<(Vec<Vec3>, bool, Vec<[f64; 2]>)> = Vec::new();
+                    let mut start = 0;
+                    for k in 1..=falls.len() {
+                        if k == falls.len() || !alike(falls[k - 1], falls[k]) {
+                            out.push((points[start..=k].to_vec(), false, falls[start..k].to_vec()));
+                            start = k;
+                        }
+                    }
+                    out
+                })
+                .collect();
+            // Ridges first (the caps over the rest), and each cap sunk a
+            // little deeper than any before it that it meets, so no two
+            // caps meeting have their tops in one plane (which flickers).
+            let has_level =
+                |points: &[Vec3]| points.windows(2).any(|w| (w[0].y - w[1].y).abs() < 1e-3);
+            let mut pieces = pieces;
+            pieces.sort_by_key(|(points, _, _)| !has_level(points));
+            let mut steps: Vec<usize> = Vec::new();
+            for (k, (points, _, _)) in pieces.iter().enumerate() {
+                let meets = |other: &[Vec3]| {
+                    points
+                        .iter()
+                        .any(|p| other.iter().any(|q| p.distance(*q) < 0.05))
+                };
+                let taken: Vec<usize> = (0..k)
+                    .filter(|&i| meets(&pieces[i].0))
+                    .map(|i| steps[i])
+                    .collect();
+                steps.push((0..CAP_STEPS).find(|s| !taken.contains(s)).unwrap_or(0));
+            }
+            for (k, (points, closed, falls)) in pieces.into_iter().enumerate() {
                 // A shallow upside-down V over the crease, each wing as
                 // steep as the steepest slope under it along the run, so
                 // it lies on both slopes or is seated a little into them
@@ -254,7 +403,12 @@ impl Creases<'_> {
                 // under its edges; the whole cap sunk `CAP_SEAT` into the
                 // roof besides, so its wings' undersides are under the
                 // slopes' tops, not on them (no flicker, no daylight).
-                let (w, t) = (CAP.0 as f64, CAP.1 as f64);
+                // As thick upright on a hip as on a ridge (its section is
+                // square to the hip, so tipped), so the depths it's sunk
+                // to keep their tops apart.
+                let run = points[1] - points[0];
+                let upright = (run.x.hypot(run.z) / run.length().max(1e-6)) as f64;
+                let (w, t) = (CAP.0 as f64, CAP.1 as f64 * upright);
                 let [right, left] = most(&falls, f64::max, level);
                 let cap = [
                     (0.0, 0.0),
@@ -265,41 +419,96 @@ impl Creases<'_> {
                     (-w, -w * left),
                 ]
                 .map(|(x, y)| DVec2::new(x, y));
-                let path: Vec<Vec3> = points.iter().map(|p| *p - Vec3::Y * CAP_SEAT).collect();
-                out.extend(sweeps::swept("RidgeCap", &cap, &path, &how(closed), look));
+                let sunk = CAP_SEAT + CAP_STEP * steps[k] as f32;
+                let path: Vec<Vec3> = points.iter().map(|p| *p - Vec3::Y * sunk).collect();
+                // Its ends cut plumb, so a hip's foot ends over the eaves'
+                // corner rather than lifting off the slopes there.
+                let last = path.len() - 1;
+                let how = Sweep {
+                    ends: (!closed)
+                        .then(|| [plumb(path[1] - path[0]), plumb(path[last] - path[last - 1])]),
+                    ..how(closed)
+                };
+                out.extend(sweeps::swept("RidgeCap", &cap, &path, &how, &capped));
             }
         }
         if roof.flashing {
             let metal = flashing_look(roof);
             for (points, closed, falls) in runs(Kind::Valley) {
-                // A V lying in the valley, each wing up the slope on its
-                // side, as steep as the least steep of them along the run,
-                // so it never stands off a slope.
+                // An open valley: a shallow V of metal under the
+                // covering, its top a little over the roof's on the
+                // valley line and its wings less steep than the slopes
+                // (the least steep of each side along the run), so they
+                // pass under the roof's top `VALLEY_SHOWS` out each side:
+                // the covering of both slopes laps its edges, and only a
+                // narrow strip of metal shows down the valley. (Over a
+                // gambrel's or mansard's knee curb, 0.002 up, too.)
                 let (w, t) = (FLASHING.0 as f64, FLASHING.1 as f64);
+                let (shows, lift) = (VALLEY_SHOWS.0 as f64, VALLEY_SHOWS.1 as f64);
                 let [right, left] = most(&falls, f64::min, level);
-                let sheet = [
-                    (0.0, 0.0),
-                    (w, w * right),
-                    (w, w * right + t),
-                    (0.0, t),
-                    (-w, w * left + t),
-                    (-w, w * left),
-                ]
-                .map(|(x, y)| DVec2::new(x, y));
-                let path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.005).collect();
-                out.extend(sweeps::swept(
-                    "Flashing",
-                    &sheet,
-                    &path,
-                    &how(closed),
-                    &metal,
-                ));
+                let (right, left) = (right - lift / shows, left - lift / shows);
+                // Each wing its own piece, a hair past the middle under
+                // the other, so the crease between them stays sharp (one
+                // profile turning there that gently is shaded round, as a
+                // pipe).
+                let wing = |fall: f64, side: f64| {
+                    [
+                        (-0.002, lift - t - 0.002 * fall),
+                        (w, lift - t + w * fall),
+                        (w, lift + w * fall),
+                        (-0.002, lift - 0.002 * fall),
+                    ]
+                    .map(|(x, y)| DVec2::new(x * side, y))
+                };
+                let wings = [wing(right, 1.0), wing(left, -1.0)];
+                let mut path: Vec<Vec3> = points.to_vec();
+                // Its top end stopped a wing's reach short of where the
+                // valley ends under a ridge, so its wings don't stand off
+                // into the air past the ridge, where the slopes fall away.
+                // Walked back along the run, past a short last stretch
+                // (an L's valley ending at a clipped gable's hip) too, but
+                // never more than half the run.
+                if !closed && path.len() >= 2 {
+                    if path[0].y < path[path.len() - 1].y {
+                        path.reverse();
+                    }
+                    // Its foot on down over the eaves to their corner,
+                    // where the two eaves meet out past an inside corner
+                    // of the walls, so it runs the valley's whole length.
+                    if let Some(corner) = self.eave_valley(path[path.len() - 1]) {
+                        path.push(corner);
+                    }
+                    let level = |a: Vec3, b: Vec3| (b.x - a.x).hypot(b.z - a.z);
+                    let whole: f32 = path.windows(2).map(|w| level(w[0], w[1])).sum();
+                    let mut cut = VALLEY_TOP.min(whole / 2.0);
+                    while cut > 1e-4 && path.len() >= 2 {
+                        let stretch = level(path[0], path[1]);
+                        if stretch > cut {
+                            path[0] = path[0] + (path[1] - path[0]) * (cut / stretch);
+                            break;
+                        }
+                        cut -= stretch;
+                        path.remove(0);
+                    }
+                }
+                for sheet in &wings {
+                    out.extend(sweeps::swept(
+                        "Flashing",
+                        sheet,
+                        &path,
+                        &how(closed),
+                        &metal,
+                    ));
+                }
             }
-            // A curb along each break in its pitch.
-            self.break_flashing(out, &metal);
+            // A curb along each break in its pitch, unless the covering
+            // caps it as it does its ridges (`roofing::blocks`).
+            if !(roof.ridge_caps && roof.covering.caps_ridges()) {
+                self.break_flashing(out, &metal);
+            }
         }
         if roof.fascia {
-            self.rake_boards(out, plan, &creases);
+            self.rake_boards(out, plan, roof, &creases);
         }
         let peaks = self.gable_peaks(roof.fascia, roof.thickness);
         gable_accents::gable_accent_blocks(out, plan, roof, &peaks);
@@ -376,7 +585,9 @@ impl Creases<'_> {
             if area < 0.0 {
                 sheet.reverse();
             }
-            let path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.005).collect();
+            // A hair over the roof's top, its own top clear of the hip
+            // caps' it meets at the corners (`CAP_STEP`).
+            let path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.002).collect();
             let how = Sweep {
                 closed,
                 ..sweeps::open()
@@ -388,9 +599,9 @@ impl Creases<'_> {
     /// A board up each gable's edge and down the other side, in from the
     /// eaves' edge at each foot: the fascia's profile hung from the
     /// roof's top, out over the gable.
-    fn rake_boards(&self, out: &mut Vec<Block>, plan: &Plan, creases: &[Crease]) {
+    fn rake_boards(&self, out: &mut Vec<Block>, plan: &Plan, roof: &Roof, creases: &[Crease]) {
         let n = self.outer.len();
-        let trim = part(Material::Plastic, plan.settings.trim_color, 0.0);
+        let trim = super::roof_trim::rake_look(plan, roof);
         let fascia = sweeps::profile_of(Moulding::Fascia);
         let raked = |edge: usize| creases.iter().any(|c| c.kind == Kind::Rake(edge));
         for edge in (0..n).filter(|&i| raked(i)) {
@@ -407,7 +618,9 @@ impl Creases<'_> {
             if points.len() < 2 {
                 continue;
             }
-            // On down the eaves' end to their edge, where an eave meets it
+            // On down the eaves' end to their edge (as far out as the eave
+            // reaches, at its speed, so a saltbox's long back slope is
+            // followed to its gutter), where an eave meets it
             // (a gable standing on the walls, not one on a Dutch gable's
             // hips), cut there upright to butt against the back of the
             // eave's fascia (which runs on past it, `roof_edges`).
@@ -416,17 +629,31 @@ impl Creases<'_> {
             if o > 0.01 && self.ends[edge] {
                 let before = (edge + n - 1) % n;
                 if !self.ends[before] {
-                    points.insert(0, (points[0].0 - self.normal(before) * o, -o));
+                    let reach = o * self.speeds[before];
+                    points.insert(0, (points[0].0 - self.normal(before) * reach, -o));
                     start_cut = Some(self.normal(before));
                 }
                 let after = (edge + 1) % n;
                 if !self.ends[after] {
                     let last = points[points.len() - 1].0;
-                    points.push((last - self.normal(after) * o, -o));
+                    let reach = o * self.speeds[after];
+                    points.push((last - self.normal(after) * reach, -o));
                     end_cut = Some(self.normal(after));
                 }
             }
-            let path: Vec<Vec3> = points.into_iter().map(|p| self.on_top(p)).collect();
+            let mut path: Vec<Vec3> = points.into_iter().map(|p| self.on_top(p)).collect();
+            // Where it's cut against an eave's fascia, a hair of it runs on
+            // level first, so its foot is cut level at the fascia's foot
+            // as well as upright against its back, as a carpenter cuts it,
+            // instead of hanging below the fascia in a point (as far as
+            // its depth over the cosine of a steep foot, a gambrel's).
+            if start_cut.is_some() {
+                path.insert(0, level_foot(path[0], path[1]));
+            }
+            if end_cut.is_some() {
+                let last = path.len() - 1;
+                path.push(level_foot(path[last], path[last - 1]));
+            }
             let last = path.len() - 1;
             let flat = |cut: Option<Vec2>, square: Vec3| {
                 cut.map_or(square, |c| Vec3::new(c.x, 0.0, c.y)).as_dvec3()
@@ -445,6 +672,19 @@ impl Creases<'_> {
         }
     }
 }
+
+/// A point a hair on from `foot` (a sloping board's foot) away from
+/// `from` (up the slope from it), level: a sweep's last stretch to it is
+/// level, so the board's foot is cut level at its full depth under
+/// `foot` where it bends from the slope (`roof_creases.rs` rake boards,
+/// `roofs.rs` a shed's).
+pub(super) fn level_foot(foot: Vec3, from: Vec3) -> Vec3 {
+    let away = Vec3::new(foot.x - from.x, 0.0, foot.z - from.z).normalize_or_zero();
+    foot + away * LEVEL_FOOT
+}
+
+/// How far a board's level foot runs on past its cut.
+const LEVEL_FOOT: f32 = 0.002;
 
 impl Creases<'_> {
     /// Every crease on the roof's top: its ends and what it is (for
@@ -509,10 +749,7 @@ impl Creases<'_> {
     }
 }
 
-/// How flashing looks (valleys, breaks, round skylights): sheet metal
-/// painted the roof's colour, so a satin painted finish (Plastic, as the
-/// gutters) rather than bare shiny Metal, which mirrors the sky and reads
-/// as a bright blue strip on a dark roof.
+/// How flashing looks (`roof_trim::flashing_look`).
 pub(super) fn flashing_look(roof: &Roof) -> Look {
-    part(Material::Plastic, roof.color, 0.0)
+    super::roof_trim::flashing_look(roof)
 }

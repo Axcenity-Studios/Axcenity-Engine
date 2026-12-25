@@ -1,6 +1,8 @@
 //! What's drawn over the viewport while parts are moved, resized or turned:
 //! a white guide along the change, the snap points near it, pink lines
-//! along the edges it has lined up with, and one number
+//! along the edges it has lined up with (with a label saying how: Edge to
+//! edge, In line, Middle, as the floor plan's guides say what they
+//! follow), and one number
 //! saying how far: units moved, units a face has been pulled, or degrees
 //! turned. None of it shows until something has changed.
 //!
@@ -19,8 +21,9 @@ const TARGET_COLOR: Color32 = Color32::from_rgb(235, 235, 240);
 const ATTACHMENT_COLOR: Color32 = Color32::from_rgb(110, 240, 140);
 const RING_COLOR: Color32 = Color32::from_rgb(255, 214, 40);
 const MIDDLE_COLOR: Color32 = Color32::from_rgb(90, 190, 255);
-/// The lines Edges lined a move up along.
-const ALIGN_COLOR: Color32 = Color32::from_rgb(255, 84, 196);
+/// The lines Edges lined a move up along: the one snap colour every tool
+/// draws its guides in.
+const ALIGN_COLOR: Color32 = crate::theme::overlay::SNAP;
 const NUMBER_BACK: Color32 = crate::theme::overlay::LABEL_BACK;
 
 /// How far the guide line reaches each way, in units.
@@ -136,7 +139,7 @@ pub(super) fn paint(
     }
     match report.kind {
         DragKind::Move => {
-            paint_guides(painter, screen, &report.guides);
+            paint_guides(painter, screen, &report.guides, &report.lined);
             let way = report.moved.normalize_or_zero();
             paint_line(
                 painter,
@@ -160,8 +163,14 @@ pub(super) fn paint(
 }
 
 /// The lines a move lined up along: a dashed pink line from the moved
-/// part to each part it lined up with, a tick across each end.
-fn paint_guides(painter: &egui::Painter, screen: &Screen, guides: &[[Vec3; 2]]) {
+/// part to each part it lined up with, a tick across each end, and beside
+/// the first one a label saying how (`lined`).
+fn paint_guides(
+    painter: &egui::Painter,
+    screen: &Screen,
+    guides: &[[Vec3; 2]],
+    lined: &[crate::snapping::edges::Lined],
+) {
     let stroke = Stroke::new(1.5_f32, ALIGN_COLOR);
     for &[from, to] in guides {
         let Some([a, b]) = screen.line(from, to) else {
@@ -175,6 +184,38 @@ fn paint_guides(painter: &egui::Painter, screen: &Screen, guides: &[[Vec3; 2]]) 
             }
         }
     }
+    // Beside the first guide's middle: clear of the number and markers
+    // round the moved part.
+    if let Some(at) = guides
+        .first()
+        .and_then(|&[from, to]| screen.point(from.lerp(to, 0.5)))
+        && let Some(text) = lined_text(lined)
+    {
+        let font = egui::FontId::proportional(crate::theme::type_scale::BODY * 0.9);
+        let galley = painter.layout_no_wrap(text, font, Color32::WHITE);
+        let back = egui::Rect::from_min_size(at + vec2(12.0, 10.0), galley.size() + vec2(8.0, 4.0));
+        painter.rect_filled(back, 3.0, ALIGN_COLOR.gamma_multiply(0.85));
+        painter.galley(back.min + vec2(4.0, 2.0), galley, Color32::WHITE);
+    }
+}
+
+/// What a label by the guides says: each way it lined up, translated,
+/// once each ("Edge to edge · In line").
+fn lined_text(lined: &[crate::snapping::edges::Lined]) -> Option<String> {
+    use crate::snapping::edges::Lined;
+    use axcenity_locale::tr;
+    let mut names: Vec<&str> = Vec::new();
+    for way in lined {
+        let name = match way {
+            Lined::EdgeToEdge => tr("Edge to edge"),
+            Lined::InLine => tr("In line"),
+            Lined::Middle => tr("Middle"),
+        };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    (!names.is_empty()).then(|| names.join(" · "))
 }
 
 fn start_dot(painter: &egui::Painter, at: egui::Pos2) {
@@ -327,6 +368,44 @@ mod tests {
             targets,
             Some(Vec3::new(6.0, 2.0, 1.0)),
         )
+    }
+
+    #[test]
+    fn the_guides_label_says_each_way_it_lined_up_once() {
+        use crate::snapping::edges::Lined;
+        assert_eq!(lined_text(&[]), None);
+        assert_eq!(
+            lined_text(&[Lined::InLine, Lined::EdgeToEdge, Lined::InLine]).as_deref(),
+            Some("In line · Edge to edge")
+        );
+    }
+
+    #[test]
+    fn lined_up_guides_draw_with_their_label() {
+        use crate::snapping::edges::Lined;
+        let lined = DragReport {
+            guides: vec![[Vec3::new(4.0, 2.0, 0.0), Vec3::new(4.0, 2.0, -4.0)]],
+            lined: vec![Lined::InLine],
+            ..report()
+        };
+        let ctx = crate::theme::test_context();
+        let count = |report: &DragReport| {
+            let output = crate::theme::run(&ctx, Default::default(), |ui| draw(ui, report));
+            output.shapes.len()
+        };
+        count(&lined);
+        let named = count(&lined);
+        let unnamed = count(&DragReport {
+            lined: Vec::new(),
+            ..lined.clone()
+        });
+        assert!(named > unnamed, "{named} shapes against {unnamed}");
+        if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            let path = std::path::PathBuf::from(snapshots).join("move-overlay-lined.png");
+            crate::snapshot::snapshot(&path, egui::vec2(640.0, 400.0), vec![Vec::new(); 2], |ui| {
+                draw(ui, &lined)
+            });
+        }
     }
 
     fn camera() -> Camera {

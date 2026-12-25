@@ -18,7 +18,7 @@ use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
 
 /// Where the materials' files go in a project.
-const MATERIAL_FOLDER: &str = "assets/materials/architecture";
+const MATERIAL_FOLDER: &str = axcenity_procedural::floor_plan::LIBRARY_FOLDER;
 const TEXTURE_FOLDER: &str = "assets/textures/architecture";
 
 /// Metres a part's default `TileSize` (8 units) covers.
@@ -84,7 +84,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 32] = library![
+pub(crate) static LIBRARY: [Entry; 34] = library![
     (
         Floors,
         "light_oak_planks",
@@ -311,6 +311,20 @@ pub(crate) static LIBRARY: [Entry; 32] = library![
         2.0,
         "Concrete cast against forms, with tie holes, for foundations and walls."
     ),
+    (
+        Site,
+        "painted_lap_siding",
+        "Painted lap siding",
+        1.2,
+        "White painted boards lapped one over the next, 15 cm showing, as on clapboard houses. Tint it with the part's color."
+    ),
+    (
+        Site,
+        "painted_board_and_batten",
+        "Painted board and batten",
+        1.2,
+        "White painted boards up the wall with narrow battens over their joints, as farmhouse siding. Tint it with the part's color."
+    ),
 ];
 
 /// The material whose maps are `stem`.
@@ -534,7 +548,7 @@ mod tests {
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
         assert_eq!(on(Shelf::Counters).count(), 5);
-        assert_eq!(on(Shelf::Site).count(), 6);
+        assert_eq!(on(Shelf::Site).count(), 8);
     }
 
     #[test]
