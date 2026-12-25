@@ -260,7 +260,7 @@ pub(crate) static LIBRARY: [Entry; 26] = library![
         "butcher_block",
         "Butcher block",
         0.6,
-        "Oiled wood strips glued edge to edge, for counters and islands."
+        "Oiled maple strips glued edge to edge, for counters and islands."
     ),
     (
         Counters,

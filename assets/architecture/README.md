@@ -34,7 +34,7 @@ The conventions, so the set stays small and alike:
 | Honed quartz | `honed_quartz` | ambientCG Marble021 | 1.2 m (estimated) |
 | Soapstone | `soapstone` | ambientCG Marble016, brought to soapstone's grey-green | 1.2 m (estimated) |
 | Terrazzo | `terrazzo` | ambientCG Terrazzo005 | 0.6 m (estimated) |
-| Butcher block | `butcher_block` | Poly Haven kitchen_wood | 0.6 m |
+| Butcher block | `butcher_block` | Poly Haven white_maple_veneer, cut by `bake.py` into oiled maple strips 35 to 45 mm wide, each its own tone, with glue lines and staggered end joints | 0.6 m |
 | Subway tile | `subway_tile` | drawn by `bake.py` (glossy 75 × 150 mm tiles in running bond, 2 mm joints) | 0.6 m |
 
 Licence of every set: CC0 1.0 Universal (see `LICENSE.txt`). Remake them all with

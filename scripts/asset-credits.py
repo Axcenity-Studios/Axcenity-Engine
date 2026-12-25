@@ -684,7 +684,7 @@ ARCHITECTURE_MAPS = {
     "honed_quartz": ("ambientcg", "Marble021", "Lennart Demes"),
     "soapstone": ("ambientcg", "Marble016", "Lennart Demes"),
     "terrazzo": ("ambientcg", "Terrazzo005", "Lennart Demes"),
-    "butcher_block": ("polyhaven", "kitchen_wood", "Rob Tuytel"),
+    "butcher_block": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
     "subway_tile": None,
 }
 
