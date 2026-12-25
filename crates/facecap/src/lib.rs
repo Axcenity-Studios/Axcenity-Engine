@@ -7,7 +7,8 @@
 //! place, and Google's 52 face weights. The [`Calibrator`] takes a
 //! performer through a minute of prompted faces, and the [`Solver`] turns
 //! each tracked face into the engine's own face controls, the eyes' turn
-//! and the head's turn, calibrated to that performer.
+//! and the head's turn, calibrated to that performer. A [`FaceTake`] keeps
+//! a recording (C3): what the tracker saw and the face solved from it.
 //!
 //! It runs Google's MediaPipe Face Landmarker models (Apache-2.0), which
 //! [`models::install`] downloads on first use; they are never shipped with
@@ -21,6 +22,7 @@ pub mod measure;
 pub mod models;
 pub mod picture;
 pub mod solve;
+pub mod take;
 pub mod tracker;
 
 #[cfg(test)]
@@ -30,6 +32,7 @@ pub use calibrate::{Calibration, Calibrator, Prompt};
 pub use geometry::{CanonicalFace, HeadPose};
 pub use picture::{Picture, Region};
 pub use solve::{Solved, Solver, SolverOptions};
+pub use take::{FaceRecorded, FaceTake, SolvedFrame, TakeFrame};
 pub use tracker::{Face, POINTS, Tracker, TrackerOptions};
 
 /// Something went wrong reading or running the face models.

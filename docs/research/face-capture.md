@@ -32,7 +32,8 @@ https://claude.ai/artifact/FwArKJiATDotGDAjAfhrmt (stages C1 to C5 below).
 | --- | --- | --- |
 | C1 | `facecap` crate: model download, face finder, 478 points, head pose, Google's weights; checked against Google's own runner | Built |
 | C2 | Per-performer calibration, solver onto `FACE_CONTROLS`, blinks, gaze, lip seal, filters, lost face | Built |
-| C3 | Editor: Face source in the Mocap view, camera, live preview, calibration prompts, record `.facetake`, bake to clips | Next |
+| C3 | Editor: Face source in the Mocap view, camera, live preview, calibration prompts, record `.facetake`, bake to clips | Built (camera untested on hardware until C5) |
+| C3b | Face takes played through `FaceState` over the life and speech layers (`captured` mask per group), and a scripting API | Next, after PRs 1530 and 1549 |
 | C4 | iPhone depth camera through Live Link Face's network stream, same calibration, side-by-side compare tool | |
 | C5 | Paul's check on the Fedora PC: webcam, Pixel as USB webcam, iPhone; webcam against depth on the same Live Link Face video | |
 
@@ -161,3 +162,56 @@ head turns read as eye turns against the head, as they are.
 Not yet: eyes up and down read short (the tracker's iris barely moves up
 and down under the lids); the head-turn step is fitted on yaw and pitch,
 not roll; tongue isn't tracked.
+
+## C3: the editor's Face camera
+
+**Camera** (`crates/camera`, `axcenity-camera`): lists cameras and gives
+each new picture as RGB, keeping only the newest when the tracker is
+slower than the camera. Linux talks to the kernel's video devices (V4L2)
+itself: memory-mapped capture, Motion JPEG first (most webcams' only way
+to send 720p at 30 a second; the standard Huffman tables are put back when
+a camera leaves them out) and YUYV after it. That needs no C headers to
+build: `nokhwa`'s Linux binding runs bindgen at build time, which needs
+libclang and kernel headers. Windows (Media Foundation) and macOS
+(AVFoundation) go through `nokhwa` 0.10 (Apache-2.0) with its own picture
+decoding off; NV12, YUYV, Motion JPEG and raw RGB are turned into RGB by
+`camera::convert`. macOS asks the person once for the camera. The Windows
+and macOS code is checked by cross-compiling (clippy, no warnings); none
+of the three has been run against a real camera yet (C5).
+
+**Face camera in the Mocap view** (`editor/src/animation/mocap/face.rs`):
+Headset or Face camera at the top of the panel. The face models download
+once on a button press (3.8 MB from Google) into the editor's data folder
+(`FaceCapture`), with the performer's calibration (`calibration.json`).
+The camera and the tracker run on their own thread; the panel shows the
+camera, how fast faces are tracked, and whether a face is found or small.
+Calibrate walks through the prompts over the preview (each face held for
+a couple of seconds, then a slow head turn), with Again for a face that
+went wrong; Neutral face only is the quick way. The character copies the
+face live in the preview: its face controls through a FaceControls of the
+preview's own (so the face profile, eye bones, jaw and lids are as in
+Play), and its neck and head through `anim::HeadTurn` (the neck takes 0.4
+of the turn). Copy chooses eyes, gaze, brows, mouth and head; Mirror
+swaps sides. The camera picture shows in a corner as a mirror, with the
+face's points on it.
+
+**Recording**: Record counts down three seconds; Stop solves the take
+from its first frame with the calibration and options in use, and it
+plays on the character until saved. Save writes
+`assets/mocap/<name>.facetake` and `assets/animations/Mocap/<name>.anim.json`,
+one undo step:
+
+- the `.facetake` (`facecap::take`) holds what the tracker saw in each
+  picture (478 points, Google's weights, head pose, crop) and the face
+  solved from it, never a picture, so a take can be solved again when the
+  solver improves;
+- the clip keys each face control that moves on the FaceControls named
+  `FaceControls` inside the character's body, and the neck and head bones,
+  with keys the keys around them already make left out (0.01 for a
+  control, 0.004 radians for a bone). It plays like any property clip
+  today; C3b plays takes through `FaceState` instead, over blinks, glances
+  and lip sync.
+
+Not yet: a face take can't be solved again from the editor (the file can);
+calibrations are one per editor, not per performer; no timecode or sound
+is recorded with a take.
