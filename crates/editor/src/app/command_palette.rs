@@ -217,6 +217,7 @@ pub(super) enum Command {
     Redo,
     Rename,
     Duplicate,
+    DropToSurface,
     Delete,
     Theme(ThemeChoice),
     Appearance,
@@ -949,6 +950,14 @@ impl EditorApp {
             &[],
             None,
             when(editable, tr_key("Select something to duplicate.")),
+        );
+        add(
+            Command::DropToSurface,
+            tr_key("Drop to Surface"),
+            tr_key("Edit"),
+            &["Snap to floor", "Drop to ground", "End"],
+            None,
+            when(editable, tr_key("Select something to drop.")),
         );
         add(
             Command::Delete,
@@ -2113,6 +2122,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
+            crate::viewport::floor_plan::PlanTool::Fence,
             crate::viewport::floor_plan::PlanTool::Column,
             crate::viewport::floor_plan::PlanTool::Beam,
             crate::viewport::floor_plan::PlanTool::Porch,
@@ -2334,6 +2344,7 @@ impl EditorApp {
                     self.duplicate_selected();
                 }
             }
+            Command::DropToSurface => self.drop_selection_to_surface(),
             Command::Delete => {
                 if self.selected.is_some() {
                     self.delete_selected();
@@ -2350,6 +2361,7 @@ impl EditorApp {
                 self.settings.open = true;
                 self.settings.page = settings::SettingsPage::Appearance;
             }
+            Command::TogglePane(pane) if pane.is_tool_menu() => self.layout.toggle_menu(pane),
             Command::TogglePane(pane) => self.layout.toggle(pane),
             Command::ShowScene => self.layout.open(Pane::Scene),
             Command::ResetLayout => self.layout.reset(),

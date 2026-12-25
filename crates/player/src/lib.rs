@@ -2613,6 +2613,8 @@ mod clouds_tests;
 mod console_tests;
 
 #[cfg(test)]
+mod lighting_walk_tests;
+#[cfg(test)]
 mod volume_tests;
 #[cfg(test)]
 mod wall_marks_tests;

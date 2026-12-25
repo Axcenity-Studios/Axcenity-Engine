@@ -5,6 +5,8 @@
 //! corner's or wall's drag, an opening added or slid, a preset, Flip or
 //! Swap Hinge on the selected openings.
 
+use axcenity_locale::tr;
+
 use super::*;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
@@ -234,6 +236,12 @@ impl EditorApp {
                 self.change_many(Field::Property("Start"), label.to_owned(), edits);
                 self.generate_frame();
             }
+            PlanAction::MoveRoomWall(moves) => {
+                let mut edits = Vec::new();
+                wall_end_edits(&mut edits, moves);
+                self.change_many(Field::Property("Start"), "Move Room Wall".to_owned(), edits);
+                self.generate_frame();
+            }
             PlanAction::AddOpening {
                 plan,
                 wall,
@@ -316,6 +324,7 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![railing], format!("Add {name}"));
                 self.select_from_viewport(Some(railing));
             }
+            PlanAction::AddFence { plan, start, end } => self.add_plan_fence(plan, start, end),
             PlanAction::SetPoints {
                 walls,
                 others,
@@ -337,6 +346,8 @@ impl EditorApp {
                 };
                 let label = if all(ClassName::PlanRailing) {
                     "Move Railing Point"
+                } else if all(ClassName::PlanFence) {
+                    "Move Fence Point"
                 } else if all(ClassName::PlanRamp) {
                     "Move Ramp Point"
                 } else if all(ClassName::PlanColumn) {
@@ -449,6 +460,45 @@ impl EditorApp {
         }
     }
 
+    /// A fence from `start` to `end` on `plan`, as one step: built as the
+    /// fence ending at `start` is (its style, height, slope and look, but
+    /// not its gate), so a run of fences drawn click to click is one kind.
+    fn add_plan_fence(&mut self, plan: InstanceId, start: Vec2, end: Vec2) {
+        let Some(drawn) = Plan::of(&self.world, plan) else {
+            return;
+        };
+        let name = tree::unique_name(&self.world, plan, "Fence");
+        let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+        let mut properties = vec![("Start", point(start)), ("End", point(end))];
+        let before = drawn
+            .fences
+            .iter()
+            .find(|f| f.end.distance(start) <= axcenity_procedural::floor_plan::JOIN)
+            .map(|f| f.id);
+        if let Some(before) = before {
+            for property in [
+                "Style",
+                "Height",
+                "Slope",
+                "Material",
+                "MaterialVariant",
+                "Color",
+            ] {
+                if let Some(value) = self
+                    .world
+                    .get(before)
+                    .and_then(|i| i.property(property))
+                    .cloned()
+                {
+                    properties.push((property, value));
+                }
+            }
+        }
+        let fence = self.new_plan_item(ClassName::PlanFence, &name, properties);
+        self.place_in_plan(plan, vec![fence], format!("Add {name}"));
+        self.select_from_viewport(Some(fence));
+    }
+
     /// A ramp from `start` up to `end` on `plan`, as one step: carrying
     /// on from a ramp ending at `start` (shaped as that one is), else on
     /// the ground there; climbing what fits, but stopping level with the
@@ -476,9 +526,12 @@ impl EditorApp {
                     "LandingLength",
                     "Railing",
                     "RailingHeight",
+                    "RailingStyle",
                     "Material",
                     "MaterialVariant",
                     "Color",
+                    // Stair styles and undersides.
+                    "Underside",
                 ] {
                     if let Some(value) = self
                         .world
@@ -706,6 +759,10 @@ impl EditorApp {
             ),
         ];
         stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
+        // Stair styles and undersides: the style picked, and what's under.
+        let (style, underside) = (input.stair_style, input.stair_underside);
+        stair_properties.extend(self.stair_style_settings(style));
+        stair_properties.push(("Underside", enum_value("PlanUnderside", underside.name())));
         stair_properties.extend(base);
         stair_properties.extend(
             self.plan_presets
@@ -1070,31 +1127,27 @@ impl EditorApp {
         model
     }
 
-    /// The Floor Plan panel: the tools, the grid and a view from above,
+    /// The Floor Plan menu: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
-    /// the windows' layer, so a window opened from it (Export as Model,
-    /// Print Floor Plan) comes in front of it.
+    /// tab ([`Pane::FloorPlan`]); the shared tool menu (`app/tool_panel.rs`).
+    /// It's in the windows' layer, so a window opened from it (Export as
+    /// Model, Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
-        if self.layout.is_open(Pane::FloorPlan) {
-            return;
-        }
         let Some(plan) = self.floor_plan_editing() else {
             return;
         };
-        let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
-        egui::Area::new(egui::Id::new("floor plan panel"))
-            .pivot(egui::Align2::CENTER_TOP)
-            .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
-            .constrain_to(below_bar)
-            .movable(true)
-            .order(egui::Order::Middle)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::same(8))
-                    .show(ui, |ui| self.floor_plan_controls(ui, plan, false));
-            });
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::FloorPlan,
+            width: 560.0,
+            start: super::tool_panel::Start::TopCenter,
+        };
+        self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |_, ui| super::tool_panel::heading(ui, icons::BLUEPRINT, tr("Floor Plan")),
+            |app, ui| app.floor_plan_controls(ui, plan, false),
+        );
     }
 
     /// The Floor Plan tab: the panel's tools for the plan being edited.
@@ -1179,6 +1232,13 @@ impl EditorApp {
         }
         if edits.is_empty() {
             return;
+        }
+        // The architectural materials it's drawn with, written into the
+        // project first so the new parts find them.
+        for file in style.material_files() {
+            if let Some(entry) = architectural_materials::of_file(&file) {
+                self.install_architectural_material(entry);
+            }
         }
         let name = self
             .world
@@ -1356,7 +1416,7 @@ enum ArchitectureButton {
 }
 
 impl ArchitectureButton {
-    const ALL: [ArchitectureButton; 12] = [
+    const ALL: [ArchitectureButton; 13] = [
         ArchitectureButton::Tool(PlanTool::Wall),
         ArchitectureButton::Tool(PlanTool::Room),
         ArchitectureButton::Tool(PlanTool::Door),
@@ -1365,6 +1425,7 @@ impl ArchitectureButton {
         ArchitectureButton::Roof,
         ArchitectureButton::Tool(PlanTool::Ramp),
         ArchitectureButton::Tool(PlanTool::Railing),
+        ArchitectureButton::Tool(PlanTool::Fence),
         ArchitectureButton::Tool(PlanTool::Column),
         ArchitectureButton::Tool(PlanTool::Beam),
         ArchitectureButton::Tool(PlanTool::Porch),

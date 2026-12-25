@@ -217,7 +217,7 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
 fn dragging(dragged: Dragged) -> &'static str {
     match dragged {
         Dragged::Handle(Handle::Move(_)) => tr(
-            "Drag along the arrow, or type a distance and press Enter. Ctrl: no snapping. Escape puts it back.",
+            "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.",
         ),
         Dragged::Handle(Handle::Scale(..)) => tr(
             "Drag to move that face, or type the new size and press Enter. Shift: no steps. Escape puts it back.",
@@ -229,7 +229,7 @@ fn dragging(dragged: Dragged) -> &'static str {
             "Drag round the ring, or type an angle and press Enter. Shift: finer. Escape puts it back.",
         ),
         Dragged::Body => tr(
-            "Drag it onto a surface, or type a distance and press Enter. Ctrl: no snapping. Escape puts it back.",
+            "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.",
         ),
         Dragged::Pivot => tr("Drag to move the pivot point. Escape puts it back."),
         Dragged::Ui => tr("Drag to move or resize it. Escape puts it back."),
@@ -238,11 +238,12 @@ fn dragging(dragged: Dragged) -> &'static str {
 
 fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
     match tool {
-        PlanTool::Wall | PlanTool::Railing if drawing => tr(
+        PlanTool::Wall | PlanTool::Railing | PlanTool::Fence if drawing => tr(
             "Click the next corner, or type a length and press Enter. Enter, Escape or a double-click stops. Shift: free angles.",
         ),
         PlanTool::Wall => tr("Click where the first wall starts."),
         PlanTool::Railing => tr("Click where the railing starts."),
+        PlanTool::Fence => tr("Click where the fence starts."),
         PlanTool::Select => tr(
             "Drag a corner, a wall or an opening to move it, or click one to change it in Properties.",
         ),
@@ -307,9 +308,8 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
         Tool::Material => {
             tr("Pick a material, then click a surface to apply it. Alt+click picks one up.")
         }
-        Tool::Lighting if none => tr("Click a part to give it a light."),
         Tool::Lighting => {
-            tr("Add a PointLight, SpotLight or RectLight to the selected parts in the panel.")
+            tr("Click where the light should go, then drag its handles. Escape puts the tool down.")
         }
         Tool::Angular if none => tr("Click a part to place copies of it round a bend."),
         Tool::Angular => {

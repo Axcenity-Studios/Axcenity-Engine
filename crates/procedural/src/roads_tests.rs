@@ -134,7 +134,14 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
             "Sidewalks",
             "SidewalksPale",
             "SidewalksDeep",
-            "CenterLine"
+            "CenterLine",
+            "StormDrainCurbBoxes",
+            "StormDrainBoxTops",
+            "StormDrains",
+            "StormDrainTops",
+            "StormDrainThroats",
+            "StormDrainJoints",
+            "StormDrainDirt"
         ]
     );
     let pieces = made(&world, path);
@@ -177,7 +184,11 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
     set(&mut world, path, "SidewalkWidth", Value::Number(0.0));
     generators.update(&mut world, &assets);
     let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["Surface", "Curbs", "CenterLine"]);
+    assert_eq!(names[..3], ["Surface", "Curbs", "CenterLine"]);
+    assert!(
+        names[3..].iter().all(|n| n.starts_with("StormDrain")),
+        "{names:?}"
+    );
 }
 
 #[test]
@@ -544,6 +555,70 @@ fn applying_a_side_road_leaves_the_height_of_the_road_it_joins_alone() {
 }
 
 #[test]
+fn a_straight_street_is_paved_on_past_a_street_crossing_it() {
+    // The road assets work's 2026-12-25 picture: a straight street's
+    // asphalt stopped where a street crossed it and was gone on the far
+    // side. Swept from two points, its surface is a few long triangles, and
+    // the cut round the crossing street dropped all of one past it.
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let across = road(&mut world, &[(-200.0, 0.5, 0.0), (200.0, 0.5, 0.0)]);
+    street(&mut world, across);
+    let crossing = road(&mut world, &[(60.0, 0.5, -200.0), (60.0, 0.5, 200.0)]);
+    street(&mut world, crossing);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // Each road's upward-facing surface between two x, seen from above.
+    let paved = |path: InstanceId, from: f32, to: f32| -> f32 {
+        let mut area = 0.0;
+        for (piece, id) in made(&world, path) {
+            if piece != "Surface" {
+                continue;
+            }
+            let mesh = world
+                .get(id)
+                .unwrap()
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned();
+            let model = assets.model_blocking(&mesh).unwrap();
+            let (center, size) = (vector(&world, id, "Position"), vector(&world, id, "Size"));
+            for primitive in &model.primitives {
+                let at = |i: u32| center + Vec3::from(primitive.positions[i as usize]) * size;
+                for triangle in primitive.indices.chunks(3) {
+                    let [a, b, c] = [0, 1, 2].map(|k| at(triangle[k]));
+                    let middle = (a.x + b.x + c.x) / 3.0;
+                    let up = (b - a).cross(c - a).y / 2.0;
+                    if (from..to).contains(&middle) && up > 1e-4 {
+                        area += up;
+                    }
+                }
+            }
+        }
+        area
+    };
+    // Its asphalt runs to the crossing street's gutters (at 60 ± its 10
+    // half, less the gutter), each side of it, gutter to gutter across.
+    let gutter = crate::paths::GUTTER;
+    let across_width = 20.0 - 2.0 * gutter;
+    let mouth = 10.0 - gutter;
+    let near = paved(across, -200.0, 60.0);
+    let far = paved(across, 60.0, 200.0);
+    for (side, area, length) in [
+        ("before", near, 200.0 + 60.0 - mouth),
+        ("past", far, 200.0 - 60.0 - mouth),
+    ] {
+        let paved_length = area / across_width;
+        assert!(
+            (paved_length - length).abs() < 0.5,
+            "{side} the crossing street: {paved_length} paved of {length}"
+        );
+    }
+}
+
+#[test]
 fn a_trails_dip_sinks_its_middle_and_applying_again_sinks_it_no_further() {
     let mut world = World::new();
     let land = terrain(&mut world, |_, _| 10.0);
@@ -748,7 +823,9 @@ fn a_worn_road_lays_wear_decals_on_its_surface_against_its_curbs_and_down_a_trai
     let trail_decals = decals(&world, trail);
     assert!(!trail_decals.is_empty());
     assert!(trail_decals.iter().all(|(d, _)| *d == WearDecal::DirtTrail));
-    assert!(made(&world, gravel).is_empty());
+    // With no terrain here, it lays only its strip of gravel
+    // (`bare_paths`), no wear.
+    assert!(decals(&world, gravel).is_empty());
 }
 
 /// A TerrainPath set up as `preset`.
@@ -1032,7 +1109,7 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
         model.primitives[0].material.name.clone()
     };
     let names: Vec<String> = made(&world, cobbles).into_iter().map(|(n, _)| n).collect();
-    // Unpainted, with curbs and sidewalks.
+    // Unpainted, with curbs, sidewalks and storm drains.
     assert_eq!(
         names,
         [
@@ -1040,7 +1117,14 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
             "Curbs",
             "Sidewalks",
             "SidewalksPale",
-            "SidewalksDeep"
+            "SidewalksDeep",
+            "StormDrainCurbBoxes",
+            "StormDrainBoxTops",
+            "StormDrains",
+            "StormDrainTops",
+            "StormDrainThroats",
+            "StormDrainJoints",
+            "StormDrainDirt"
         ]
     );
     assert_eq!(

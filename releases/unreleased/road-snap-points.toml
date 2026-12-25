@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "The road tool snaps to every point of a road, steadily"
+details = "Drawing a road now snaps to an existing road's own points, the middle between two of them and where roads cross, not only its ends, with a word at the mouse saying which (End, Point, Middle, Junction, On road). How near the mouse must come is measured on screen, so it feels the same at any zoom, and a spot stays caught until the mouse moves well away, so it no longer slides to the one beside it. Shift turns snapping off. A new Road points switch sits beside Road ends in the Roads panel."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
