@@ -40,7 +40,7 @@ fn ground(data: &TerrainData, placement: &Placement, x: f32, z: f32) -> f32 {
 }
 
 #[test]
-fn a_beach_is_one_even_slope_from_under_the_water_up_its_width() {
+fn a_beach_slopes_evenly_up_from_under_the_water_to_a_low_dune_at_its_width() {
     let (mut data, placement) = shore_ground();
     let coast = Coast::new(line(), Shore::Beach, WATER);
     let planned = apply(&mut data, &placement, &coast);
@@ -48,22 +48,33 @@ fn a_beach_is_one_even_slope_from_under_the_water_up_its_width() {
     assert_eq!(planned.backwards, 0);
     assert!((planned.length - 120.0).abs() < 1.0, "{}", planned.length);
     let y = |x: f32| ground(&data, &placement, x, 0.0);
-    // At the line the water's level; up 2.5 over 30 units inland; down 2
-    // over 24 out.
+    // At the line (x = -4) the water's level; up 2.5 over the first 70%
+    // of its 30 units inland; down 2 over 24 out.
     assert!((y(-4.0) - WATER).abs() < 0.05, "{}", y(-4.0));
-    assert!((y(11.0) - (WATER + 1.25)).abs() < 0.05, "{}", y(11.0));
-    assert!((y(26.0) - (WATER + 2.5)).abs() < 0.1, "{}", y(26.0));
+    assert!((y(6.5) - (WATER + 1.25)).abs() < 0.05, "{}", y(6.5));
+    assert!((y(17.0) - (WATER + 2.5)).abs() < 0.1, "{}", y(17.0));
     assert!((y(-16.0) - (WATER - 1.0)).abs() < 0.05, "{}", y(-16.0));
+    // Then a low dune along its top, higher in some places than others.
+    let crests: Vec<f32> = (-50..=50)
+        .step_by(5)
+        .map(|z| ground(&data, &placement, 26.0, z as f32))
+        .collect();
+    for &crest in &crests {
+        assert!(crest > WATER + 3.2 && crest < WATER + 4.5, "{crests:?}");
+    }
+    let spread = crests.iter().fold(f32::MIN, |a, &b| a.max(b))
+        - crests.iter().fold(f32::MAX, |a, &b| a.min(b));
+    assert!(spread > 0.3, "{crests:?}");
     // Beyond its ends, the old ground again.
     let before = shore_ground().0;
     assert_eq!(
         ground(&data, &placement, 26.0, 110.0),
         ground(&before, &placement, 26.0, 110.0)
     );
-    // Even: no step bigger than its slope between neighbours.
+    // Even: no step steeper than a dune's front between neighbours.
     for x in -30..40 {
         let rise = y(x as f32 + 1.0) - y(x as f32);
-        assert!(rise.abs() < 0.3, "x {x}: {rise}");
+        assert!(rise.abs() < 0.6, "x {x}: {rise}");
     }
 }
 
@@ -113,7 +124,7 @@ fn a_cliff_stands_steeply_over_its_scree_from_its_foot_in_the_water_to_about_its
             .map(|x| x as f32)
             .find(|&x| y(x) > WATER - 1.0)
             .unwrap();
-        assert!(y(edge + 1.0) - y(edge) < 1.5, "z {z}: scree at {edge}");
+        assert!(y(edge + 1.0) - y(edge) < 2.0, "z {z}: scree at {edge}");
         // Its foot is under the water and the sea in front is dug to it.
         assert!(y(-30.0) <= WATER - CLIFF_FOOT + 0.05, "z {z}: {}", y(-30.0));
         tops.push(top);
@@ -133,6 +144,31 @@ fn a_cliff_stands_steeply_over_its_scree_from_its_foot_in_the_water_to_about_its
     };
     assert!(spread(&tops) > 1.5, "its top rises and falls: {tops:?}");
     assert!(spread(&edges) > 1.5, "its edge wanders: {edges:?}");
+}
+
+#[test]
+fn blocks_fallen_from_a_cliff_lie_off_its_foot_some_out_of_the_water() {
+    let (mut data, placement) = shore_ground();
+    let mut coast = Coast::new(line(), Shore::Cliff, WATER);
+    coast.height = 12.0;
+    apply(&mut data, &placement, &coast);
+    let (mut out, mut under, mut all) = (0, 0, 0);
+    for z in -50..=50 {
+        for x in -24..=-12 {
+            let y = ground(&data, &placement, x as f32, z as f32);
+            all += 1;
+            if y > WATER + 0.2 {
+                out += 1;
+            } else if y < WATER - CLIFF_FOOT + 0.3 {
+                under += 1;
+            }
+        }
+    }
+    assert!(out > 10, "some stand out of the water: {out} of {all}");
+    assert!(
+        under > all / 2,
+        "most of the sea in front is clear: {under} of {all}"
+    );
 }
 
 #[test]
@@ -176,7 +212,7 @@ fn a_quay_is_level_over_the_water_and_deep_at_its_face() {
 }
 
 #[test]
-fn a_beach_paints_sand_down_into_the_water_and_in_patches_at_its_top() {
+fn a_beach_paints_sand_down_into_the_water_thinning_out_gradually_up_its_dune() {
     let (mut data, placement) = shore_ground();
     let mut coast = Coast::new(line(), Shore::Beach, WATER);
     coast.paint = Some(1);
@@ -188,13 +224,17 @@ fn a_beach_paints_sand_down_into_the_water_and_in_patches_at_its_top() {
     };
     assert!(sand(-4.0, 0.0) > 200, "{}", sand(-4.0, 0.0));
     assert!(sand(-20.0, 0.0) > 200);
-    assert_eq!(sand(40.0, 0.0), 0, "none past its top");
-    // Its top third in patches: some sand, some not.
-    let top: Vec<u8> = (-50..50).map(|z| sand(20.0, z as f32)).collect();
-    assert!(
-        top.iter().any(|&s| s > 100) && top.iter().any(|&s| s < 30),
-        "{top:?}"
-    );
+    assert!(sand(10.0, 0.0) > 240, "all sand up the slope");
+    assert_eq!(sand(36.0, 0.0), 0, "none well past its dune");
+    // Up its dune it thins out gradually: mostly part sand, not all or
+    // nothing in patches.
+    let dune: Vec<u8> = (-50..50).map(|z| sand(26.0, z as f32)).collect();
+    let part = dune.iter().filter(|&&s| s > 30 && s < 225).count();
+    assert!(part > dune.len() / 2, "{dune:?}");
+    for pair in dune.windows(2) {
+        let step = (i32::from(pair[0]) - i32::from(pair[1])).abs();
+        assert!(step < 90, "no hard edges: {dune:?}");
+    }
     // A quay paints nothing.
     let (mut data, placement) = shore_ground();
     let mut quay = Coast::new(line(), Shore::Quay, WATER);
@@ -218,7 +258,10 @@ fn shaping_the_same_coast_again_only_softens_its_rounded_edges_a_little() {
         apply(&mut data, &placement, &coast);
         let again = plan(&data, &placement, &coast);
         let most = again.ground.deepest_cut.max(again.ground.highest_fill);
-        assert!(most < 0.3, "{shore:?}: {most}");
+        // A cliff's creases are blended into the ground round them, which
+        // the first shaping changed: a little more again.
+        let least = if shore == Shore::Cliff { 0.5 } else { 0.3 };
+        assert!(most < least, "{shore:?}: {most}");
     }
 }
 

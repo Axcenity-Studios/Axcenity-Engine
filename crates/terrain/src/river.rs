@@ -424,7 +424,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
             _ => Some((here.away, here.y, here.sides)),
         }
     });
-    soften(data, placement, &mut out.ground);
+    soften(data, placement, &mut out.ground, 2);
     // The new heights, to find where the water and the edge go.
     let changed: HashMap<usize, f32> = out.ground.changes.iter().copied().collect();
     let after = |index: usize| {
@@ -618,11 +618,17 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     out
 }
 
-/// Blends `planned`'s new ground into itself and the land round it, two
-/// passes of a 3 by 3 blur over the samples it changes and two round them, so the banks' tops and toes have no crease a sample wide that
+/// Blends `planned`'s new ground into itself and the land round it,
+/// `passes` passes (a river's 2) of a 3 by 3 blur over the samples it
+/// changes and two round them, so the banks' tops and toes have no crease a sample wide that
 /// shows the grid (a bank running across the grid would draw as a
 /// sawtooth otherwise). Its earth is counted again after.
-fn soften(data: &TerrainData, placement: &Placement, planned: &mut GradePlan) {
+pub(crate) fn soften(
+    data: &TerrainData,
+    placement: &Placement,
+    planned: &mut GradePlan,
+    passes: usize,
+) {
     if planned.changes.is_empty() {
         return;
     }
@@ -646,7 +652,7 @@ fn soften(data: &TerrainData, placement: &Placement, planned: &mut GradePlan) {
             }
         }
     }
-    for _ in 0..2 {
+    for _ in 0..passes {
         let was = now.clone();
         for z in 0..d {
             for x in 0..w {

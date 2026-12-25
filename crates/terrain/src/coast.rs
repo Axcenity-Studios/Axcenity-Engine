@@ -8,18 +8,26 @@
 //! it. Across the line every point gets a profile by how far inland it is
 //! (negative out in the water):
 //!
-//! - **Beach**: one even slope from [`BEACH_DROP`] under the water up to
-//!   [`BEACH_RISE`] over it, [`Coast::width`] units inland, sand painted
-//!   over it in patches where the terrain has a sand layer.
+//! - **Beach**: an even slope from [`BEACH_DROP`] under the water up to
+//!   [`BEACH_RISE`] over it most of the way inland, a flatter strip above
+//!   the tide, then a low dune ([`DUNE_HIGH`]) along its top
+//!   [`Coast::width`] units inland, rising and falling along it; sand
+//!   painted over it where the terrain has a sand layer, thinning out
+//!   gradually up the dune so the grass comes in a little at a time.
 //! - **Cliff**: a steep face (about [`CLIFF_RUN`] across for each unit of
 //!   height) over a slope of fallen rock ([`SCREE_RUN`], up the lowest
 //!   [`SCREE_SHARE`] of it) from [`CLIFF_FOOT`] under the water up to
 //!   about [`Coast::height`] over it. Along the line its top rises and
 //!   falls by up to [`CLIFF_TOP_VARIES`] of its height, its edge wanders
-//!   in and out by up to [`CLIFF_WANDER`] (headlands and gullies), and
-//!   its face is steeper in places than others, so no stretch is a wall;
-//!   over its last [`CLIFF_TAPER`] at either end it comes down to meet the
-//!   land beside it.
+//!   in and out by up to [`CLIFF_WANDER`] (headlands and bays), its face
+//!   is pushed in and out by up to [`CLIFF_GULLIES`] more by noise across
+//!   it as well as along (buttresses, gullies and cracks running down it,
+//!   a broken top edge), it rises in beds of [`CLIFF_BED`] with ledges in
+//!   some stretches, and it's steeper in places than others, so no
+//!   stretch is a wall; blocks fallen from it lie off its foot out to
+//!   [`BLOCK_REACH`], some standing out of the water. Over its last
+//!   [`CLIFF_TAPER`] at either end it comes down to meet the land beside
+//!   it. A heightfield has one height a point, so it can't overhang.
 //!   Where the land behind is already higher than that, its top is the
 //!   land's. Land lower than its top is built up to it and slopes gently
 //!   back down behind; the sea in front is dug to its foot; the face and
@@ -48,6 +56,15 @@ pub const BEACH_WIDTH: f32 = 30.0;
 pub const BEACH_RISE: f32 = 2.5;
 /// How deep under the water a beach's slope runs out to.
 pub const BEACH_DROP: f32 = 2.0;
+/// How far up a beach its even slope runs, as a share of its width; then
+/// a flatter strip rising [`BERM_RISE`], then the dune's front from
+/// [`DUNE_FROM`] to its crest at its width.
+const SHORE_SHARE: f32 = 0.7;
+const BERM_RISE: f32 = 0.25;
+const DUNE_FROM: f32 = 0.85;
+/// How high a beach's dune stands over its strip above the tide, for a
+/// beach 40 wide (narrower, lower).
+pub const DUNE_HIGH: f32 = 2.0;
 /// How high over the water a cliff's top is by default.
 pub const CLIFF_HEIGHT: f32 = 12.0;
 /// Units across for each unit of height a cliff's face slopes.
@@ -59,6 +76,23 @@ pub const CLIFF_TOP: f32 = 4.0;
 /// How much a cliff's top rises and falls along it, as a share of its
 /// height.
 pub const CLIFF_TOP_VARIES: f32 = 0.22;
+/// How far a cliff's face is pushed in and out from place to place, in
+/// units, by noise across it as well as along: buttresses, gullies and
+/// cracks that run down it, and a broken top edge.
+pub const CLIFF_GULLIES: f32 = 2.5;
+/// How tall a cliff's beds of rock are, in units: where a cliff is bedded
+/// its face rises in steps, a steep riser and a ledge each.
+pub const CLIFF_BED: f32 = 5.0;
+/// How much of each bed's width across its riser takes; the rest is its
+/// ledge.
+const BED_RISER: f32 = 0.35;
+/// How much gentler a bedded face is on average (units across for each up),
+/// so its ledges are wide enough to see.
+const BED_RUN: f32 = 0.3;
+/// How far out from a cliff's scree fallen blocks lie, in units, and how
+/// high over the water the biggest stand.
+pub const BLOCK_REACH: f32 = 7.0;
+pub const BLOCK_TOP: f32 = 2.4;
 /// How far from its ends a cliff comes down to the land beside it.
 pub const CLIFF_TAPER: f32 = 14.0;
 /// How far a cliff's edge wanders in and out of its line, in units.
@@ -137,7 +171,11 @@ impl Coast {
                 // Its tallest, gentlest face and scree, wandered out.
                 let tall = self.height.max(0.5) * CLIFF_LAND_MOST + CLIFF_FOOT;
                 let face = tall * CLIFF_RUN * 1.6 + tall * SCREE_SHARE * 1.3 * SCREE_RUN;
-                (CLIFF_TOP + CLIFF_WANDER, face + CLIFF_WANDER + SEA_OUT)
+                let shift = CLIFF_WANDER + CLIFF_GULLIES;
+                (
+                    CLIFF_TOP + shift,
+                    face + tall * BED_RUN + shift + SEA_OUT.max(BLOCK_REACH),
+                )
             }
             Shore::Quay => (QUAY_APRON, SEA_OUT),
         }
@@ -165,7 +203,9 @@ impl Coast {
         let foot = self.water - CLIFF_FOOT;
         let scree_share = SCREE_SHARE * (1.0 + 0.5 * river::wobble(along, 26.0, 9.1));
         let scree = self.water + (top - self.water) * scree_share;
-        let run = CLIFF_RUN * (1.0 + 0.6 * river::wobble(along, 33.0, 5.3));
+        // About half of a cliff is bedded, in stretches.
+        let bedded = smoothstep((river::wobble(along, 45.0, 3.3) + 0.2) / 0.6);
+        let run = CLIFF_RUN * (1.0 + 0.6 * river::wobble(along, 33.0, 5.3)) + BED_RUN * bedded;
         // Small cliffs wander less.
         let wander = CLIFF_WANDER
             * (height / 12.0).min(1.0)
@@ -177,21 +217,29 @@ impl Coast {
             face: (top - scree) * run,
             scree_run: (scree - foot) * SCREE_RUN,
             wander,
+            bedded,
+            // The beds dip gently along it.
+            phase: (along * 0.012 + 0.3).rem_euclid(1.0),
+            small: (height / 12.0).min(1.0),
         }
     }
 
     /// The design at `inland` units from the line (negative in the water)
     /// and `past` units beyond either end: how far outside its band, its
     /// height (world Y) at the nearest point of the band, and its sides.
-    fn design(&self, inland: f32, past: f32, cliff: &CliffAt) -> (f32, f32, Sides) {
+    fn design(&self, inland: f32, past: f32, at: Vec2, cliff: &CliffAt) -> (f32, f32, Sides) {
         let (inward, out) = self.band();
-        // A cliff's edge wanders: measured from where its edge is here.
-        let inland = match self.shore {
-            Shore::Cliff => inland - cliff.wander,
-            _ => inland,
+        // A cliff's edge wanders, in and out of its buttresses and gullies:
+        // measured from where its edge is here.
+        let (inland, block) = match self.shore {
+            Shore::Cliff => cliff.shape(inland, at),
+            _ => (inland, 0.0),
         };
         let (inward, out) = match self.shore {
-            Shore::Cliff => (CLIFF_TOP, cliff.face + cliff.scree_run + SEA_OUT),
+            Shore::Cliff => (
+                CLIFF_TOP,
+                cliff.face + cliff.scree_run + SEA_OUT.max(BLOCK_REACH),
+            ),
             _ => (inward, out),
         };
         let clamped = inland.clamp(-out, inward);
@@ -199,7 +247,22 @@ impl Coast {
         let water = self.water;
         match self.shore {
             Shore::Beach => {
-                let y = water + clamped * BEACH_RISE / inward;
+                let t = clamped / inward;
+                let y = if t < 0.0 {
+                    water + clamped * BEACH_RISE / inward
+                } else if t < SHORE_SHARE {
+                    water + BEACH_RISE * t / SHORE_SHARE
+                } else if t < DUNE_FROM {
+                    water + BEACH_RISE + BERM_RISE * (t - SHORE_SHARE) / (DUNE_FROM - SHORE_SHARE)
+                } else {
+                    // The dune, higher in places than others.
+                    let high =
+                        DUNE_HIGH * (inward / 40.0).min(1.0) * (0.55 + 0.6 * speckle(at, 17.0));
+                    water
+                        + BEACH_RISE
+                        + BERM_RISE
+                        + high * smoothstep((t - DUNE_FROM) / (1.0 - DUNE_FROM))
+                };
                 let sides = Sides {
                     side_slope: 4.0,
                     earthwork: Earthwork::CutAndFill,
@@ -228,7 +291,7 @@ impl Coast {
                     };
                     (away, top, sides)
                 } else if clamped >= -face {
-                    let y = scree + (top - scree) * (1.0 + clamped / face);
+                    let y = scree + (top - scree) * cliff.rise(1.0 + clamped / face);
                     let sides = Sides {
                         side_slope: 0.5,
                         earthwork: Earthwork::CutAndFill,
@@ -238,13 +301,24 @@ impl Coast {
                 } else if clamped >= -face - scree_run {
                     // Fallen rock: steep under the face, spreading out.
                     let t = 1.0 + (clamped + face) / scree_run.max(1e-3);
-                    let y = foot + (scree - foot) * t.powf(1.6);
+                    let y = foot + (scree - foot) * t.powf(1.6) + BLOCK_TOP * 0.6 * block;
                     let sides = Sides {
                         side_slope: 0.5,
                         earthwork: Earthwork::CutAndFill,
                         rounding: 0.0,
                     };
                     (away, y, sides)
+                } else if block > 0.02 && away <= 0.0 {
+                    // A block fallen from the face, some standing out of
+                    // the water.
+                    let high =
+                        self.water + BLOCK_TOP * (0.4 + 0.6 * speckle(at + Vec2::splat(7.0), 5.0));
+                    let sides = Sides {
+                        side_slope: 0.5,
+                        earthwork: Earthwork::CutAndFill,
+                        rounding: 0.0,
+                    };
+                    (away, foot + (high - foot) * block, sides)
                 } else {
                     let sides = Sides {
                         side_slope: 3.0,
@@ -292,6 +366,39 @@ struct CliffAt {
     scree_run: f32,
     /// How far inland of its line its edge is here.
     wander: f32,
+    /// How much it rises in beds here (0 to 1), where its beds start, and
+    /// how much of its full roughness a cliff its height takes.
+    bedded: f32,
+    phase: f32,
+    small: f32,
+}
+
+impl CliffAt {
+    /// How far inland of its edge `inland` (from its line) is at `at`,
+    /// with its buttresses and gullies, and how much of a fallen block
+    /// lies there (0 to 1).
+    fn shape(&self, inland: f32, at: Vec2) -> (f32, f32) {
+        let push = |at: Vec2| {
+            0.65 * (2.0 * speckle(at, 11.0) - 1.0)
+                + 0.35 * (2.0 * speckle(at + Vec2::new(31.0, 17.0), 4.5) - 1.0)
+        };
+        let inland = inland - self.wander - CLIFF_GULLIES * self.small * push(at);
+        let blocks = 0.6 * speckle(at, 2.3) + 0.4 * speckle(at + Vec2::new(53.0, 11.0), 3.9);
+        let out = -(inland + self.face + self.scree_run);
+        let near = 1.0 - smoothstep(out / BLOCK_REACH);
+        // Square-shouldered rather than domed.
+        (inland, smoothstep((blocks - 0.55) / 0.08).sqrt() * near)
+    }
+
+    /// How far up its face (0 to 1) a point `up` of the way across it is,
+    /// in beds where it's bedded.
+    fn rise(&self, up: f32) -> f32 {
+        let beds = ((self.top - self.scree) / CLIFF_BED).round().max(1.0);
+        let steps = |t: f32| t.floor() + (t.fract() / BED_RISER).min(1.0);
+        let (from, to) = (steps(self.phase), steps(beds + self.phase));
+        let stepped = (steps(up * beds + self.phase) - from) / (to - from).max(1e-3);
+        up + (stepped - up) * self.bedded
+    }
 }
 
 /// What shaping a coast would do.
@@ -440,7 +547,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
     out.backwards = (0..curve.len() - 1)
         .filter(|&i| {
             let cliff = coast.cliff_at(alongs[i], f32::INFINITY, None);
-            let top = coast.design(inward, 0.0, &cliff).1;
+            let top = coast.design(inward, 0.0, curve[i], &cliff).1;
             ground(curve[i] - inward_at(i) * outward.min(PROBE)).is_some_and(|y| y > top)
         })
         .count();
@@ -455,13 +562,23 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
         .into_iter()
         .map(|inland| {
             let cliff = cliff_at(0.0);
-            coast.design(inland, 0.0, &cliff).2.reach(placement)
+            coast
+                .design(inland, 0.0, Vec2::ZERO, &cliff)
+                .2
+                .reach(placement)
         })
         .fold(0.0, f32::max);
     out.ground = grade::plan_with(data, placement, reach, (min, max), |at| {
         let (left, past, along) = nearest(&curve, &alongs, at)?;
-        Some(coast.design(left * to_land, past, &cliff_at(along)))
+        Some(coast.design(left * to_land, past, at, &cliff_at(along)))
     });
+    // A cliff's creases (its edge, its beds, its blocks) blended once into
+    // themselves and the land round them: a crease a sample wide running
+    // across the grid draws as a row of teeth (the coast sheet's cove,
+    // 2026-12-25), as a river's banks did.
+    if coast.shore == Shore::Cliff {
+        river::soften(data, placement, &mut out.ground, 1);
+    }
     // Paint: sand over a beach in patches, rock over a cliff's face.
     let layer = coast
         .paint
@@ -489,23 +606,23 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                 let amount = match coast.shore {
                     Shore::Beach => {
                         // All the way down into the water, thinning out
-                        // over its top third, and in patches up there.
-                        let top = 1.0 - smoothstep((inland / inward - 0.65) / 0.35);
-                        let patches =
-                            speckle(at, 9.0) * 0.7 + speckle(at + Vec2::splat(31.0), 3.0) * 0.3;
-                        let patchy = if inland > inward * 0.4 {
-                            smoothstep((patches - 0.35) / 0.2)
-                        } else {
-                            1.0
-                        };
+                        // gradually up its dune and a little past it: where
+                        // it thins is moved about by noise at a few sizes,
+                        // so the grass comes in a tuft and a patch at a
+                        // time, never along a line or in squares.
+                        let noise = 0.5 * speckle(at, 7.0)
+                            + 0.3 * speckle(at + Vec2::new(31.0, 11.0), 2.6)
+                            + 0.2 * speckle(at + Vec2::new(5.0, 47.0), 1.3);
+                        let up = inland / inward + 0.35 * (noise - 0.5);
+                        let top = 1.0 - smoothstep((up - DUNE_FROM + 0.1) / 0.35);
                         let inside = (inland >= -outward) as u8 as f32;
-                        top * patchy * inside
+                        top * inside
                     }
                     Shore::Cliff => {
                         let cliff = cliff_at(along);
-                        let inland = inland - cliff.wander;
+                        let (inland, block) = cliff.shape(inland, at);
                         let face = cliff.face + cliff.scree_run;
-                        let on = inland < 0.5 && inland > -face - 0.5;
+                        let on = (inland < 0.5 && inland > -face - 0.5) || block > 0.02;
                         on as u8 as f32 * (0.75 + 0.25 * speckle(at, 2.0))
                     }
                     Shore::Quay => 0.0,

@@ -76,6 +76,14 @@ fn click_along(app: &mut EditorApp, terrain: InstanceId) -> Vec3 {
 fn clicks_then_a_double_click_shape_a_beach_shown_first_and_undone_as_one_step() {
     let (mut app, terrain, folder) = app_with_shore("beach", true);
     let before = app.world.terrain(terrain).unwrap().clone();
+    let layer_names = |app: &EditorApp| -> Vec<String> {
+        materials::layers(&app.world, terrain)
+            .into_iter()
+            .map(|layer| app.world.get(layer).unwrap().name().to_owned())
+            .collect()
+    };
+    let layers_before = layer_names(&app);
+    assert!(!layers_before.iter().any(|name| name == "Beach Sand"));
     let end = click_along(&mut app, terrain);
     let ghost = app
         .coast_view
@@ -95,21 +103,55 @@ fn clicks_then_a_double_click_shape_a_beach_shown_first_and_undone_as_one_step()
     assert_eq!(app.history.undo_label(), Some("Shape Beach"));
     assert_eq!(app.terrain.tool, Some(TerrainTool::Coast), "still armed");
     assert!(app.terrain.coast.points.is_empty());
-    // The land side (-X) rises evenly from the water to the beach's top.
+    // The land side (-X) rises evenly from the water most of the way up,
+    // then to a low dune at its width.
     let water = Placement::of(app.world.get(terrain).unwrap())
         .unwrap()
         .position
         .y
         + 30.0;
+    let slope = ground_point(&app, terrain, -14.0, 0.0).y;
+    let even = water + 2.5 * (14.0 / 30.0) / 0.7;
+    assert!((slope - even).abs() < 0.2, "{slope}, not {even}");
     let top = ground_point(&app, terrain, -30.0, 0.0).y;
-    assert!((top - (water + 2.5)).abs() < 0.2, "{top} over {water}");
+    assert!(top > water + 2.9, "a dune: {top} over {water}");
     let edge = ground_point(&app, terrain, 0.0, 0.0).y;
     assert!((edge - water).abs() < 0.2, "{edge} at {water}");
+    // With no beach sand of its own, the terrain got a pale Beach Sand
+    // layer, painted along the beach, in the same step.
+    let names = layer_names(&app);
+    let slot = names.iter().position(|name| name == "Beach Sand");
+    let slot = slot.unwrap_or_else(|| panic!("a Beach Sand layer in {names:?}"));
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain(terrain).unwrap();
+    let grid = placement.to_grid(data, placement.position.x - 6.0, placement.position.z);
+    let sand = data.paint()[grid.y as usize * data.size().0 + grid.x as usize][slot];
+    assert!(sand > 200, "sand on the beach: {sand}");
     app.undo();
     assert_eq!(
         app.world.terrain(terrain).unwrap().heights(),
         before.heights()
     );
+    assert_eq!(layer_names(&app), layers_before, "the layer goes with it");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_shingle_beach_paints_with_the_terrains_gravel() {
+    let (mut app, terrain, folder) = app_with_shore("shingle", true);
+    app.terrain.coast.beach = crate::terrain_studio::BeachGround::Shingle;
+    let before = materials::layers(&app.world, terrain).len();
+    let end = click_along(&mut app, terrain);
+    app.terrain_pointer(pointer(end, true));
+    app.terrain_pointer(pointer(end, true));
+    let layers = materials::layers(&app.world, terrain);
+    assert_eq!(layers.len(), before + 1);
+    assert_eq!(app.world.get(layers[before]).unwrap().name(), "Shingle");
+    // Shaped again, it paints the same layer instead of adding another.
+    click_along(&mut app, terrain);
+    app.terrain_pointer(pointer(end, true));
+    app.terrain_pointer(pointer(end, true));
+    assert_eq!(materials::layers(&app.world, terrain).len(), before + 1);
     std::fs::remove_dir_all(folder).unwrap();
 }
 

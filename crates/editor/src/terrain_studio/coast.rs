@@ -14,9 +14,11 @@ pub struct CoastTool {
     pub width: f32,
     /// How high over the water a cliff stands.
     pub height: f32,
-    /// Paint a beach with the terrain's sand layer, a cliff's face with
-    /// its rock layer.
+    /// Paint a beach with sand or shingle, a cliff's face with the
+    /// terrain's rock layer.
     pub paint: bool,
+    /// What a painted beach is made of.
+    pub beach: BeachGround,
     /// Along the waterline so far (world, on the ground), in the order
     /// clicked.
     pub points: Vec<Vec3>,
@@ -31,23 +33,52 @@ impl Default for CoastTool {
             width: BEACH_WIDTH,
             height: CLIFF_HEIGHT,
             paint: true,
+            beach: BeachGround::Sand,
             points: Vec::new(),
             earth: None,
         }
     }
 }
 
-/// Words in a layer's name that make it a beach's or a cliff's paint.
-const SAND_WORDS: [&str; 3] = ["sand", "shingle", "pebble"];
+/// What a beach is painted with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BeachGround {
+    /// Pale sand ([`presets::BEACH_SAND`]).
+    Sand,
+    /// Pebbles ([`presets::SHINGLE`]).
+    Shingle,
+}
+
+impl BeachGround {
+    /// Words in a layer's name that make it this ground: a plain "Sand"
+    /// layer is the landscape's sand, browner than a sea beach's, so it
+    /// doesn't count.
+    fn words(self) -> &'static [&'static str] {
+        match self {
+            BeachGround::Sand => &["beach", "dune", "white sand"],
+            BeachGround::Shingle => &["shingle", "pebble", "gravel"],
+        }
+    }
+
+    /// The layer the Coast tool adds when the terrain has none.
+    pub fn preset(self) -> LayerPreset {
+        match self {
+            BeachGround::Sand => presets::BEACH_SAND,
+            BeachGround::Shingle => presets::SHINGLE,
+        }
+    }
+}
+
+/// Words in a layer's name that make it a cliff's paint.
 const ROCK_WORDS: [&str; 5] = ["rock", "cliff", "stone", "granite", "chalk"];
 
 impl CoastTool {
-    /// The slot of the layer it paints on `terrain` (sand for a beach,
-    /// rock for a cliff, none for a quay) and that layer's name.
+    /// The slot of the layer it paints on `terrain` (sand or shingle for
+    /// a beach, rock for a cliff, none for a quay) and that layer's name.
     pub fn paint_layer(&self, world: &World, terrain: InstanceId) -> Option<(usize, String)> {
         let words: &[&str] = match self.shore {
             _ if !self.paint => return None,
-            Shore::Beach => &SAND_WORDS,
+            Shore::Beach => self.beach.words(),
             Shore::Cliff => &ROCK_WORDS,
             Shore::Quay => return None,
         };
@@ -64,6 +95,13 @@ impl CoastTool {
                 let name = name.to_lowercase();
                 words.iter().any(|word| name.contains(word))
             })
+    }
+
+    /// The layer a painted beach adds to `terrain` first, because it has
+    /// none of its ground.
+    pub fn layer_to_add(&self, world: &World, terrain: InstanceId) -> Option<LayerPreset> {
+        (self.paint && self.shore == Shore::Beach && self.paint_layer(world, terrain).is_none())
+            .then(|| self.beach.preset())
     }
 }
 
@@ -82,6 +120,7 @@ impl TerrainStudio {
     pub(super) fn coast_settings(&mut self, ui: &mut egui::Ui, world: &World, terrain: InstanceId) {
         let start = CoastTool::default();
         let painted = self.coast.paint_layer(world, terrain);
+        let adds = self.coast.layer_to_add(world, terrain);
         let coast = &mut self.coast;
         section(ui, tr("Coast"), |ui| {
             responsive::form(ui, "coast", |ui| {
@@ -131,16 +170,32 @@ impl TerrainStudio {
                     }
                     Shore::Quay => {}
                 }
+                if coast.shore == Shore::Beach {
+                    field_reset(ui, tr("Ground"), &mut coast.beach, start.beach)
+                        .on_hover_text(tr("Pale sand, darker where it's wet, or pebbles."));
+                    widgets::segmented(
+                        ui,
+                        &mut coast.beach,
+                        &[
+                            (BeachGround::Sand, None, tr("Sand")),
+                            (BeachGround::Shingle, None, tr("Shingle")),
+                        ],
+                    );
+                    ui.end_row();
+                }
                 if coast.shore != Shore::Quay {
                     field_reset(ui, tr("Paint"), &mut coast.paint, start.paint).on_hover_text(
-                        tr("Paint a beach with the terrain's sand layer, a cliff's face with its rock layer."),
+                        tr("Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer."),
                     );
-                    let text = match &painted {
-                        Some((_, name)) => name.clone(),
-                        None if coast.shore == Shore::Beach => {
+                    let text = match (&painted, adds) {
+                        (Some((_, name)), _) => name.clone(),
+                        (None, Some(preset)) => {
+                            tr_args("{layer} (adds the layer)", &[("layer", &preset.name)])
+                        }
+                        (None, None) if coast.shore == Shore::Beach => {
                             tr("No sand layer on this terrain").to_owned()
                         }
-                        None => tr("No rock layer on this terrain").to_owned(),
+                        (None, None) => tr("No rock layer on this terrain").to_owned(),
                     };
                     ui.checkbox(&mut coast.paint, text);
                     ui.end_row();

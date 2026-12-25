@@ -97,12 +97,26 @@ impl EditorApp {
     }
 
     /// Shapes the coast through the points clicked as one undo step, and
-    /// waits for the next one's first point.
+    /// waits for the next one's first point. A painted beach on a terrain
+    /// with none of its sand or shingle adds that layer in the same step.
     pub(super) fn finish_coast(&mut self, terrain: InstanceId) {
-        let made = self.coast_on(terrain, None);
         if self.terrain.coast.points.len() < 2 {
             return;
         }
+        let adds = self.terrain.coast.layer_to_add(&self.world, terrain);
+        if let Some(preset) = adds
+            && flood_of(&self.world, terrain).is_some()
+        {
+            self.finish_coast_adding(terrain, &preset);
+        } else {
+            self.finish_coast_shaping(terrain);
+        }
+    }
+
+    /// Shapes (and paints) the coast through the points clicked with the
+    /// terrain's layers as they are, as one step.
+    fn finish_coast_shaping(&mut self, terrain: InstanceId) {
+        let made = self.coast_on(terrain, None);
         let Some(placement) = self.world.get(terrain).and_then(Placement::of) else {
             return;
         };
@@ -158,6 +172,53 @@ impl EditorApp {
             volume_label(planned.ground.cut),
             volume_label(planned.ground.fill),
         ));
+    }
+
+    /// [`EditorApp::finish_coast`] on a terrain that needs `preset`'s
+    /// layer first: adds it, shapes and paints the coast with it, and
+    /// records both as one step (or takes the layer away again if nothing
+    /// was shaped).
+    fn finish_coast_adding(&mut self, terrain: InstanceId, preset: &LayerPreset) {
+        let before = self.world.clone();
+        let folder = self.project.as_ref().map(|project| project.folder.clone());
+        let height = self
+            .world
+            .get(terrain)
+            .and_then(|t| t.property("Size"))
+            .and_then(Value::as_vector3)
+            .map_or(128.0, |size| size.y);
+        let room = materials::layers(&self.world, terrain).len() < MAX_TERRAIN_LAYERS;
+        let layer = room
+            .then(|| new_layer(&mut self.world, folder.as_deref(), terrain, preset, height))
+            .flatten();
+        if let Some(layer) = layer {
+            let index = self.world.get(terrain).map_or(0, |t| t.children().len());
+            let place = history::Place {
+                parent: terrain,
+                index,
+            };
+            let _ = history::put(&mut self.world, layer, Some(place));
+        } else {
+            self.output.warning(format!(
+                "A terrain draws up to {MAX_TERRAIN_LAYERS} layers, so no {} layer was added and the beach isn't painted.",
+                preset.name
+            ));
+        }
+        let steps = self.history.top_step();
+        self.finish_coast_shaping(terrain);
+        if self.history.top_step() == steps {
+            // Nothing was shaped, so the layer goes again.
+            self.world = before;
+            return;
+        }
+        // One step that undoes the shaping and the new layer together.
+        let label = self
+            .history
+            .undo_label()
+            .unwrap_or("Shape Beach")
+            .to_owned();
+        self.history.discard_top(&mut self.world);
+        self.history.record_world(&mut self.world, label, before);
     }
 
     /// Lets go of the points clicked. True if there were some (so Esc did

@@ -13,8 +13,11 @@
     "No rock layer on this terrain": "Keine Felsebene auf diesem Gelände",
     "No sand layer on this terrain": "Keine Sandebene auf diesem Gelände",
     "Paint": "Bemalen",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Bemalt einen Strand mit der Sandebene des Geländes und die Wand einer Klippe mit seiner Felsebene.",
-    "Quay": "Kai"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Malt einen Strand mit seinem Sand oder Kies (als Ebene hinzugefügt, wenn das Gelände keine hat), die Wand einer Klippe mit der Felsebene des Geländes.",
+    "Pale sand, darker where it's wet, or pebbles.": "Heller Sand, dunkler, wo er nass ist, oder Kiesel.",
+    "Quay": "Kai",
+    "Shingle": "Kies",
+    "{layer} (adds the layer)": "{layer} (fügt die Ebene hinzu)"
   },
   "es": {
     "Beach": "Playa",
@@ -30,8 +33,11 @@
     "No rock layer on this terrain": "No hay capa de roca en este terreno",
     "No sand layer on this terrain": "No hay capa de arena en este terreno",
     "Paint": "Pintar",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Pinta una playa con la capa de arena del terreno y la pared de un acantilado con su capa de roca.",
-    "Quay": "Muelle"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Pinta una playa con su arena o guijarros (se añade como capa si el terreno no tiene ninguna) y la pared de un acantilado con la capa de roca del terreno.",
+    "Pale sand, darker where it's wet, or pebbles.": "Arena clara, más oscura donde está mojada, o guijarros.",
+    "Quay": "Muelle",
+    "Shingle": "Guijarros",
+    "{layer} (adds the layer)": "{layer} (añade la capa)"
   },
   "fr": {
     "Beach": "Plage",
@@ -47,8 +53,11 @@
     "No rock layer on this terrain": "Aucune couche de roche sur ce terrain",
     "No sand layer on this terrain": "Aucune couche de sable sur ce terrain",
     "Paint": "Peindre",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Peint une plage avec la couche de sable du terrain et la paroi d'une falaise avec sa couche de roche.",
-    "Quay": "Quai"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Peint une plage avec son sable ou ses galets (ajoutés comme couche si le terrain n'en a pas), la paroi d'une falaise avec la couche de roche du terrain.",
+    "Pale sand, darker where it's wet, or pebbles.": "Sable clair, plus sombre là où il est mouillé, ou galets.",
+    "Quay": "Quai",
+    "Shingle": "Galets",
+    "{layer} (adds the layer)": "{layer} (ajoute la couche)"
   },
   "it": {
     "Beach": "Spiaggia",
@@ -64,8 +73,11 @@
     "No rock layer on this terrain": "Nessuno strato di roccia su questo terreno",
     "No sand layer on this terrain": "Nessuno strato di sabbia su questo terreno",
     "Paint": "Dipingi",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Dipinge una spiaggia con lo strato di sabbia del terreno e la parete di una scogliera con il suo strato di roccia.",
-    "Quay": "Banchina"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Dipinge una spiaggia con la sua sabbia o i suoi ciottoli (aggiunti come livello se il terreno non ne ha), la parete di una scogliera con il livello di roccia del terreno.",
+    "Pale sand, darker where it's wet, or pebbles.": "Sabbia chiara, più scura dove è bagnata, o ciottoli.",
+    "Quay": "Banchina",
+    "Shingle": "Ciottoli",
+    "{layer} (adds the layer)": "{layer} (aggiunge il livello)"
   },
   "ja": {
     "Beach": "砂浜",
@@ -81,8 +93,11 @@
     "No rock layer on this terrain": "この地形には岩レイヤーがありません",
     "No sand layer on this terrain": "この地形には砂レイヤーがありません",
     "Paint": "ペイント",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "砂浜を地形の砂レイヤーで、崖の壁面を岩レイヤーで塗ります。",
-    "Quay": "岸壁"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "浜辺をその砂か小石で塗ります（地形になければレイヤーとして追加）。崖の面は地形の岩レイヤーで塗ります。",
+    "Pale sand, darker where it's wet, or pebbles.": "明るい砂（濡れた所は暗く）、または小石。",
+    "Quay": "岸壁",
+    "Shingle": "小石",
+    "{layer} (adds the layer)": "{layer}（レイヤーを追加）"
   },
   "ko": {
     "Beach": "해변",
@@ -98,8 +113,11 @@
     "No rock layer on this terrain": "이 지형에는 바위 레이어가 없습니다",
     "No sand layer on this terrain": "이 지형에는 모래 레이어가 없습니다",
     "Paint": "칠하기",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "해변은 지형의 모래 레이어로, 절벽 면은 바위 레이어로 칠합니다.",
-    "Quay": "부두"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "해변을 모래나 자갈로 칠합니다(지형에 없으면 레이어로 추가). 절벽 면은 지형의 암석 레이어로 칠합니다.",
+    "Pale sand, darker where it's wet, or pebbles.": "밝은 모래(젖은 곳은 더 어둡게) 또는 자갈.",
+    "Quay": "부두",
+    "Shingle": "자갈",
+    "{layer} (adds the layer)": "{layer} (레이어 추가)"
   },
   "pl": {
     "Beach": "Plaża",
@@ -115,8 +133,11 @@
     "No rock layer on this terrain": "Brak warstwy skały na tym terenie",
     "No sand layer on this terrain": "Brak warstwy piasku na tym terenie",
     "Paint": "Maluj",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Maluje plażę warstwą piasku terenu, a ścianę klifu jego warstwą skały.",
-    "Quay": "Nabrzeże"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Maluje plażę jej piaskiem lub otoczakami (dodanymi jako warstwa, jeśli teren żadnej nie ma), a ścianę klifu warstwą skały terenu.",
+    "Pale sand, darker where it's wet, or pebbles.": "Jasny piasek, ciemniejszy tam, gdzie jest mokry, albo otoczaki.",
+    "Quay": "Nabrzeże",
+    "Shingle": "Otoczaki",
+    "{layer} (adds the layer)": "{layer} (dodaje warstwę)"
   },
   "pt-BR": {
     "Beach": "Praia",
@@ -132,8 +153,11 @@
     "No rock layer on this terrain": "Nenhuma camada de rocha neste terreno",
     "No sand layer on this terrain": "Nenhuma camada de areia neste terreno",
     "Paint": "Pintar",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Pinta uma praia com a camada de areia do terreno e a face de uma falésia com a camada de rocha.",
-    "Quay": "Cais"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Pinta uma praia com sua areia ou seixos (adicionados como camada se o terreno não tiver nenhuma) e a face de um penhasco com a camada de rocha do terreno.",
+    "Pale sand, darker where it's wet, or pebbles.": "Areia clara, mais escura onde está molhada, ou seixos.",
+    "Quay": "Cais",
+    "Shingle": "Seixos",
+    "{layer} (adds the layer)": "{layer} (adiciona a camada)"
   },
   "ru": {
     "Beach": "Пляж",
@@ -149,8 +173,11 @@
     "No rock layer on this terrain": "На этом рельефе нет слоя скалы",
     "No sand layer on this terrain": "На этом рельефе нет слоя песка",
     "Paint": "Раскраска",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Раскрашивает пляж слоем песка рельефа, а стену обрыва — слоем скалы.",
-    "Quay": "Причал"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Раскрашивает пляж его песком или галькой (добавляется слоем, если у ландшафта его нет), а стену обрыва — слоем скалы ландшафта.",
+    "Pale sand, darker where it's wet, or pebbles.": "Светлый песок, темнее там, где он мокрый, или галька.",
+    "Quay": "Причал",
+    "Shingle": "Галька",
+    "{layer} (adds the layer)": "{layer} (добавляет слой)"
   },
   "tr": {
     "Beach": "Kumsal",
@@ -166,8 +193,11 @@
     "No rock layer on this terrain": "Bu arazide kaya katmanı yok",
     "No sand layer on this terrain": "Bu arazide kum katmanı yok",
     "Paint": "Boya",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "Kumsalı arazinin kum katmanıyla, falezin yüzünü kaya katmanıyla boyar.",
-    "Quay": "Rıhtım"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "Bir plajı kumu veya çakılıyla (arazide yoksa katman olarak eklenir), bir uçurumun yüzünü arazinin kaya katmanıyla boyar.",
+    "Pale sand, darker where it's wet, or pebbles.": "Açık renkli kum, ıslak yerlerde daha koyu, ya da çakıl.",
+    "Quay": "Rıhtım",
+    "Shingle": "Çakıl",
+    "{layer} (adds the layer)": "{layer} (katmanı ekler)"
   },
   "zh-Hans": {
     "Beach": "沙滩",
@@ -183,7 +213,10 @@
     "No rock layer on this terrain": "此地形没有岩石层",
     "No sand layer on this terrain": "此地形没有沙子层",
     "Paint": "绘制",
-    "Paint a beach with the terrain's sand layer, a cliff's face with its rock layer.": "用地形的沙子层绘制沙滩，用岩石层绘制悬崖的崖面。",
-    "Quay": "码头"
+    "Paint a beach with its sand or shingle (added as a layer if the terrain has none), a cliff's face with the terrain's rock layer.": "用沙子或卵石绘制海滩（地形没有时作为图层添加），用地形的岩石图层绘制悬崖面。",
+    "Pale sand, darker where it's wet, or pebbles.": "浅色沙子（湿处更深）或卵石。",
+    "Quay": "码头",
+    "Shingle": "卵石",
+    "{layer} (adds the layer)": "{layer}（添加图层）"
   }
 }
