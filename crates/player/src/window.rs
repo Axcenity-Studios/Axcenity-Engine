@@ -1063,6 +1063,14 @@ impl App {
         if let Some(insets) = insets {
             self.input.touch.set_safe_area(insets);
         }
+        #[cfg(target_os = "ios")]
+        if let Some(window) = &self.window {
+            log::info!(
+                "window {:?} at scale {}, safe area {insets:?} (left, top, right, bottom)",
+                window.outer_size(),
+                window.scale_factor()
+            );
+        }
     }
 
     /// On a phone or tablet the on-screen keyboard shows while a TextBox
