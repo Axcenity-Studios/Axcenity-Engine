@@ -1,6 +1,6 @@
 //! Sketch modeling in the editor: New Sketch waits for a click, a placed
-//! sketch is edited, a drawn shape comes with its Extrude in one step (a
-//! solid shows at once), a drag moves it, and Bake saves the solid.
+//! sketch is edited, a drawn shape stays flat (only Make adds a solid,
+//! kept as one step), a drag moves it, and Bake saves the solid.
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector2};
 use axcenity_mesh_edit::profile::{PathPoint, Shape};
@@ -31,6 +31,16 @@ fn placed(app: &mut EditorApp) -> InstanceId {
     });
     app.history.seal();
     app.selected.expect("placing selects the sketch")
+}
+
+/// An Extrude made from `sketch` with the Sketch panel's Extrude and
+/// kept at once (Enter), as one step.
+pub(super) fn extruded(app: &mut EditorApp, sketch: InstanceId) -> InstanceId {
+    app.make_from_sketch(sketch, ClassName::Extrude, false);
+    let extrude = app.selected.expect("a new Extrude is selected");
+    assert!(app.confirm_shaping());
+    app.history.seal();
+    extrude
 }
 
 fn plate() -> Shape {
@@ -110,25 +120,22 @@ fn placing_a_sketch_turns_the_camera_to_face_it_and_finish_turns_it_back() {
 }
 
 #[test]
-fn a_drawn_shape_comes_with_an_extrude_in_one_step_and_undoes_whole() {
+fn a_drawn_shape_stays_flat_and_extrude_makes_its_solid_in_one_step() {
     let mut app = EditorApp::new(None);
     let sketch = placed(&mut app);
     app.sketch_action(SketchAction::AddProfile {
         sketch,
         shape: plate(),
     });
+    // Drawing makes only the shape: no Extrude, no solid.
     let profiles = children_of(&app, sketch, ClassName::SketchProfile);
-    let extrudes = children_of(&app, sketch, ClassName::Extrude);
-    assert_eq!((profiles.len(), extrudes.len()), (1, 1));
+    assert_eq!(profiles.len(), 1);
+    assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
     assert_eq!(app.selected, Some(profiles[0]));
     assert_eq!(app.sketch_editing(), Some(sketch));
-    // The solid shows at once: the Extrude's Body, 8 × 4 × 6 by default.
-    let body = app.world.get(extrudes[0]).unwrap().children()[0];
-    let size = app.world.get(body).unwrap().property("Size").cloned();
-    assert_eq!(size, Some(Value::Vector3(Vector3::new(8.0, 4.0, 6.0))));
     assert_eq!(app.history.undo_label(), Some("Draw Rectangle"));
     app.history.seal();
-    // A second shape inside is a hole, and adds no second Extrude.
+    // A second shape inside is a hole, and still nothing is made.
     app.sketch_action(SketchAction::AddProfile {
         sketch,
         shape: Shape::Circle {
@@ -136,12 +143,80 @@ fn a_drawn_shape_comes_with_an_extrude_in_one_step_and_undoes_whole() {
             radius: 1.0,
         },
     });
-    assert_eq!(children_of(&app, sketch, ClassName::Extrude).len(), 1);
-    app.undo();
+    app.history.seal();
+    assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
+    // Finish leaves a flat sketch to come back to.
+    app.finish_sketch(sketch);
+    assert_eq!(app.sketch_editing(), None);
+    assert!(app.world.get(sketch).is_some());
+    assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
+
+    // Extrude from the Sketch panel: the solid shows at once, 8 × 4 × 6 by
+    // default, and stays open to adjust until kept.
+    app.edit_sketch(sketch);
+    app.make_from_sketch(sketch, ClassName::Extrude, false);
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    assert_eq!(app.selected, Some(extrude));
+    assert!(app.shaping(sketch));
+    app.generate_frame();
+    let body = app.world.get(extrude).unwrap().children()[0];
+    let size = app.world.get(body).unwrap().property("Size").cloned();
+    assert_eq!(size, Some(Value::Vector3(Vector3::new(8.0, 4.0, 6.0))));
+    app.set_sketch_property(extrude, "Distance", Value::Number(2.0));
+    app.history.seal();
+    app.set_sketch_property(extrude, "Distance", Value::Number(3.0));
+    app.history.seal();
+    // Kept: one step for adding it and every change since.
+    assert!(app.confirm_shaping());
+    assert!(!app.shaping(sketch));
+    assert_eq!(app.history.undo_label(), Some("Extrude Sketch"));
     app.undo();
     app.generate_frame();
-    assert!(children_of(&app, sketch, ClassName::SketchProfile).is_empty());
     assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
+    assert_eq!(children_of(&app, sketch, ClassName::SketchProfile).len(), 2);
+    app.redo();
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    let distance = app
+        .world
+        .get(extrude)
+        .unwrap()
+        .property("Distance")
+        .cloned();
+    assert_eq!(distance, Some(Value::Number(3.0)));
+}
+
+#[test]
+fn escape_takes_back_an_extrude_being_made_and_a_cut_keeps_its_arrow() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    app.history.seal();
+    app.make_from_sketch(sketch, ClassName::Extrude, false);
+    app.set_sketch_property(app.selected.unwrap(), "Distance", Value::Number(7.0));
+    app.history.seal();
+    // Escape: as if it had never been started, back in the sketch.
+    app.cancel_shaping();
+    assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
+    assert_eq!(app.selected, Some(sketch));
+    assert_eq!(app.history.undo_label(), Some("Draw Rectangle"));
+    assert_eq!(app.history.redo_label(), None);
+    // A Cut starts shallow, pointing into what it's on, and its arrow
+    // stays on it while it's adjusted.
+    app.make_from_sketch(sketch, ClassName::Extrude, true);
+    let cut = children_of(&app, sketch, ClassName::Extrude)[0];
+    assert_eq!(app.world.get(cut).unwrap().name(), "Cut");
+    assert!(axcenity_procedural::sketch::is_cut(
+        app.world.get(cut).unwrap()
+    ));
+    let distance = app.world.get(cut).unwrap().property("Distance").cloned();
+    assert_eq!(distance, Some(Value::Number(-1.0)));
+    app.generate_frame();
+    assert!(crate::viewport::pull::far_cap(&app.world, cut).is_some());
+    assert!(app.confirm_shaping());
+    assert_eq!(app.history.undo_label(), Some("Cut Sketch"));
 }
 
 #[test]
@@ -206,6 +281,8 @@ fn baking_saves_the_solid_and_keeps_it_as_a_mesh_part_in_a_model() {
         sketch,
         shape: plate(),
     });
+    app.history.seal();
+    extruded(&mut app, sketch);
     app.generate_frame();
     let profile = children_of(&app, sketch, ClassName::SketchProfile)[0];
     app.apply(profile, Edit::BakeSpline);
@@ -237,7 +314,8 @@ fn the_hole_tool_drills_into_the_solid_in_one_step_and_moves_with_a_drag() {
         sketch,
         shape: plate(),
     });
-    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.history.seal();
+    let extrude = extruded(&mut app, sketch);
     app.world
         .set_property(extrude, "Distance", Value::Number(-1.0))
         .unwrap();
@@ -431,7 +509,7 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
         },
     });
     app.history.seal();
-    app.add_sketch_feature(sketch, ClassName::Revolve);
+    app.make_from_sketch(sketch, ClassName::Revolve, false);
     let revolve = children_of(&app, sketch, ClassName::Revolve)[0];
     assert_eq!(app.selected, Some(revolve));
     assert_eq!(app.sketch_editing(), Some(sketch));
@@ -459,7 +537,7 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
         },
     });
     app.history.seal();
-    app.add_sketch_feature(sketch, ClassName::Loft);
+    app.make_from_sketch(sketch, ClassName::Loft, false);
     let loft = children_of(&app, sketch, ClassName::Loft)[0];
     app.set_sketch_property(loft, "To", Value::Instance(Some(top)));
     app.generate_frame();
@@ -509,7 +587,7 @@ fn rounding_a_paths_corners_is_one_step_and_a_pattern_widens_the_solid() {
     assert_eq!(radii(&app), vec![0.0; 4], "one drag is one step");
 
     // Three in a row, 10 apart, and a bevel round the top.
-    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    let extrude = extruded(&mut app, sketch);
     app.generate_frame();
     let size_of = |app: &EditorApp| {
         let body = app.world.get(extrude).unwrap().children()[0];
@@ -551,7 +629,7 @@ fn a_parameter_drives_a_formula_and_setting_the_value_by_hand_drops_it() {
         shape: plate(),
     });
     app.history.seal();
-    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    let extrude = extruded(&mut app, sketch);
     app.apply(
         sketch,
         Edit::Attribute("Height".into(), Some(Value::Number(3.0))),
@@ -731,13 +809,23 @@ fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
         shape: plate(),
     });
     let texts = panel_texts(&mut app);
-    assert!(shows(&texts, "Then Finish."), "{texts:?}");
-    // Finish: the Extrude's own settings in plain words, Edit Sketch and
-    // Done, and no drawing tools.
-    app.finish_sketch(sketch);
+    assert!(
+        shows(
+            &texts,
+            "Draw more, or pick what to make from it under Make."
+        ),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "Drawing in Sketch"), "{texts:?}");
+    for words in ["Extrude", "Cut", "Sweep", "Revolve", "Loft", "New Sketch"] {
+        assert!(shows(&texts, words), "{words} in {texts:?}");
+    }
+    // Extrude: its own settings in plain words, Edit Sketch, Done and
+    // Cancel, and no drawing tools.
+    app.make_from_sketch(sketch, ClassName::Extrude, false);
     let texts = panel_texts(&mut app);
     assert!(
-        shows(&texts, "Drag the arrow, or type a distance."),
+        shows(&texts, "Drag the arrow or type a distance. Enter keeps it."),
         "{texts:?}"
     );
     for words in [
@@ -750,7 +838,7 @@ fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
     ] {
         assert!(shows(&texts, words), "{words} in {texts:?}");
     }
-    assert!(shows(&texts, "Edit Sketch") && shows(&texts, "Done"));
+    assert!(shows(&texts, "Edit Sketch") && shows(&texts, "Done") && shows(&texts, "Cancel"));
     assert!(
         !shows(&texts, "Rectangle") && !shows(&texts, "Add Revolve"),
         "{texts:?}"
@@ -789,10 +877,11 @@ fn turning_features_off_from_the_explorer_is_one_step_and_takes_their_solids_awa
         },
     });
     app.history.seal();
-    app.add_sketch_feature(sketch, ClassName::Revolve);
+    let extrude = extruded(&mut app, sketch);
+    app.make_from_sketch(sketch, ClassName::Revolve, false);
+    app.confirm_shaping();
     app.history.seal();
     let revolve = children_of(&app, sketch, ClassName::Revolve)[0];
-    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
     app.generate_frame();
     let made = |app: &EditorApp, id| app.world.get(id).unwrap().children().len();
     assert_eq!((made(&app, extrude), made(&app, revolve)), (1, 1));

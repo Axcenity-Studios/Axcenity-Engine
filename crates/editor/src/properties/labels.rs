@@ -678,6 +678,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             ("StartOffset", tr_key("Start offset")),
             FORMULAS,
             MATERIAL_FILE,
@@ -703,6 +704,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
@@ -725,6 +727,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),

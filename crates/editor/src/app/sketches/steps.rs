@@ -2,10 +2,12 @@
 //!
 //! The panel shows only the step being done, with one sentence that says
 //! what to do next, and a strip naming the steps: **Face** (where to draw,
-//! while New Sketch waits for a click), **Draw** (the drawing tools and the
-//! picked shape's sizes; Finish moves on) and the feature being shaped
-//! (**Extrude**, **Sweep**, **Revolve** or **Loft**: only its settings,
-//! with Edit Sketch to go back and Done). What the step doesn't need sits
+//! while New Sketch waits for a click), **Draw** (the drawing tools, the
+//! picked shape's sizes, and Make: what to make from the sketch, as nothing
+//! is made by drawing) and **Make**, or the feature being shaped
+//! (**Extrude**, **Cut**, **Sweep**, **Revolve** or **Loft**: only its
+//! settings, open to adjust until Enter or Done keeps it, Escape or Cancel
+//! takes it back; Edit Sketch goes back). What the step doesn't need sits
 //! under **More options**, which stays open once opened, so every setting
 //! is still a click away. The step follows the selection: a sketch, shape,
 //! point or hole is Draw; a feature or the solid it made is that feature.
@@ -59,12 +61,12 @@ pub(super) fn step_of(
 pub(super) fn sentence(step: Step, has_shapes: bool) -> &'static str {
     match step {
         Step::Face => "Click a face or the ground to draw on it.",
-        Step::Draw if has_shapes => "Draw more, or click a size to change it. Then Finish.",
+        Step::Draw if has_shapes => "Draw more, or pick what to make from it under Make.",
         Step::Draw => "Pick a tool and draw a shape on the grid.",
         Step::Shape(ClassName::Sweep) => "Pick the Spline the shape runs along.",
         Step::Shape(ClassName::Revolve) => "Pick the axis and how far round it turns.",
         Step::Shape(ClassName::Loft) => "Pick the sketch it blends into.",
-        Step::Shape(_) => "Drag the arrow, or type a distance.",
+        Step::Shape(_) => "Drag the arrow or type a distance. Enter keeps it.",
     }
 }
 
@@ -81,14 +83,14 @@ fn feature_label(class: ClassName) -> &'static str {
 /// Draw was clicked from a later step (go back to drawing).
 fn strip(ui: &mut egui::Ui, step: Step) -> bool {
     let palette = crate::theme::palette(ui.ctx());
-    let shaping = match step {
-        Step::Shape(class) => class,
-        _ => ClassName::Extrude,
+    let made = match step {
+        Step::Shape(class) => feature_label(class),
+        _ => "Make",
     };
     let steps = [
         ("Face", step == Step::Face),
         ("Draw", step == Step::Draw),
-        (feature_label(shaping), matches!(step, Step::Shape(_))),
+        (made, matches!(step, Step::Shape(_))),
     ];
     let reached = match step {
         Step::Face => 0,
@@ -123,14 +125,21 @@ fn strip(ui: &mut egui::Ui, step: Step) -> bool {
 }
 
 /// The step's title, its strip and its sentence.
-pub(super) fn header(ui: &mut egui::Ui, step: Step, has_shapes: bool, ask: &mut PanelAsk) {
+pub(super) fn header(
+    ui: &mut egui::Ui,
+    step: Step,
+    (has_shapes, name): (bool, &str),
+    ask: &mut PanelAsk,
+) {
     let title = match step {
-        Step::Face => "New Sketch",
-        Step::Draw => "Sketch",
-        Step::Shape(class) => feature_label(class),
+        Step::Face => "New Sketch".to_owned(),
+        // Which sketch the shapes go into.
+        Step::Draw if !name.is_empty() => format!("Drawing in {name}"),
+        Step::Draw => "Sketch".to_owned(),
+        Step::Shape(class) => feature_label(class).to_owned(),
     };
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(theme::with_icon(icons::PENCIL_RULER, title)).strong());
+        ui.label(egui::RichText::new(theme::with_icon(icons::PENCIL_RULER, &title)).strong());
         ui.separator();
         if strip(ui, step) {
             ask.edit_sketch = true;
@@ -156,23 +165,42 @@ pub(super) fn body(
         Step::Draw => {
             panel::tools(ui, rows, input, ask);
             panel::sizes(ui, rows, input, ask);
+            ui.separator();
+            panel::make(ui, rows, ask);
         }
         Step::Shape(class) => {
             feature_row(ui, class, rows, input, ask);
+            let feature = match class {
+                ClassName::Sweep => rows.sweep,
+                ClassName::Revolve => rows.revolve,
+                ClassName::Loft => rows.loft,
+                _ => rows.extrude,
+            };
+            if let Some(feature) = feature {
+                panel::shapes(ui, rows, feature, ask);
+            }
             ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button(theme::with_icon(icons::CHECK, "Done"))
+                    .tip("Keep it and leave the sketch (Enter keeps it and stays).")
+                    .clicked()
+                {
+                    ask.done = true;
+                }
+                if input.shaping
+                    && ui
+                        .button(theme::with_icon(icons::X, "Cancel"))
+                        .tip("Take it back, as if it was never made (Esc).")
+                        .clicked()
+                {
+                    ask.cancel = true;
+                }
                 if ui
                     .button(theme::with_icon(icons::PENCIL_SIMPLE, "Edit Sketch"))
                     .tip("Back to drawing: edit the sketch's shapes.")
                     .clicked()
                 {
                     ask.edit_sketch = true;
-                }
-                if ui
-                    .button(theme::with_icon(icons::CHECK, "Done"))
-                    .tip("Leave the sketch: clicks select parts again.")
-                    .clicked()
-                {
-                    ask.done = true;
                 }
             });
         }

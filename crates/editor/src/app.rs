@@ -106,9 +106,9 @@ mod organize;
 mod overlaps;
 mod panorama;
 mod people_history;
+mod phases;
 mod photo_match;
 mod plan_tool_icons;
-mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -127,6 +127,7 @@ mod sections;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
+mod shaping;
 mod status_bar;
 mod studios;
 mod style_pictures;
@@ -157,15 +158,15 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
-mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_materials;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
+mod ribbon_pictures;
 mod road_panel;
 mod road_pictures;
-mod ribbon_pictures;
 mod roads;
 mod sketches;
 mod sky;
@@ -595,6 +596,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
+    /// A solid being made or changed from a sketch, until it's kept or
+    /// taken back (`app/shaping.rs`).
+    shaping: Option<shaping::Shaping>,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -1517,6 +1521,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             pull_tool: None,
+            shaping: None,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
@@ -3139,10 +3144,6 @@ mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
-mod phases_tests;
-#[cfg(test)]
-mod photo_match_tests;
-#[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
 mod mover_tests;
@@ -3168,6 +3169,10 @@ mod organize_tests;
 mod palette_tests;
 #[cfg(test)]
 mod panel_gallery;
+#[cfg(test)]
+mod phases_tests;
+#[cfg(test)]
+mod photo_match_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
@@ -3204,6 +3209,8 @@ mod round_trip_tests;
 mod scene_tools_tests;
 #[cfg(test)]
 mod search_tests;
+#[cfg(test)]
+mod sketch_make_tests;
 #[cfg(test)]
 mod sketch_tests;
 #[cfg(test)]
