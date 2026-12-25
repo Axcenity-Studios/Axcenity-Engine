@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Fits the face it's dropped on": "Passt sich der Fläche an, auf die es fällt",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Für eine Platte, eine Tür oder einen Teppich ankreuzen: Auf eine Wand, einen Boden oder ein Teil fallen gelassen, legt es sich flach an die Fläche und übernimmt ihre Breite und Höhe (über seine Parameter Width, Height oder Depth, wenn es sie hat), mittig darauf."
+  },
+  "es": {
+    "Fits the face it's dropped on": "Se ajusta a la cara sobre la que se suelta",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Márcalo para un panel, una puerta o una alfombra: al soltarlo sobre una pared, un suelo o una pieza, se gira plano contra la cara y toma su ancho y alto (con sus parámetros Width, Height o Depth si los tiene), centrado en ella."
+  },
+  "fr": {
+    "Fits the face it's dropped on": "S'adapte à la face où on le dépose",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Cochez-le pour un panneau, une porte ou un tapis : déposé sur un mur, un sol ou une pièce, il se pose à plat contre la face et prend sa largeur et sa hauteur (par ses paramètres Width, Height ou Depth s'il en a), centré dessus."
+  },
+  "it": {
+    "Fits the face it's dropped on": "Si adatta alla faccia su cui viene rilasciato",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Spuntalo per un pannello, una porta o un tappeto: rilasciato su un muro, un pavimento o una parte, si gira piatto contro la faccia e ne prende larghezza e altezza (con i suoi parametri Width, Height o Depth se li ha), centrato su di essa."
+  },
+  "ja": {
+    "Fits the face it's dropped on": "ドロップした面に合わせる",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "パネル、ドア、ラグなどに使います。壁、床、パーツにドロップすると、面にぴったり沿うように向きを変え、その幅と高さになり（Width、Height、Depth パラメーターがあればそれを使います）、面の中央に置かれます。"
+  },
+  "ko": {
+    "Fits the face it's dropped on": "놓은 면에 맞추기",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "패널, 문, 러그 등에 체크하세요. 벽, 바닥 또는 파트에 놓으면 면에 평평하게 붙도록 돌아가고 그 너비와 높이를 가지며(Width, Height, Depth 매개변수가 있으면 그것으로), 면의 가운데에 놓입니다."
+  },
+  "pl": {
+    "Fits the face it's dropped on": "Dopasowuje się do ściany, na którą go upuścisz",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Zaznacz dla panelu, drzwi lub dywanu: upuszczony na ścianę, podłogę lub część obraca się płasko do powierzchni i przyjmuje jej szerokość i wysokość (przez parametry Width, Height lub Depth, jeśli je ma), wyśrodkowany na niej."
+  },
+  "pt-BR": {
+    "Fits the face it's dropped on": "Ajusta-se à face onde é solto",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Marque para um painel, uma porta ou um tapete: solto sobre uma parede, um piso ou uma peça, ele fica rente à face e assume a largura e a altura dela (pelos parâmetros Width, Height ou Depth, se os tiver), centralizado nela."
+  },
+  "ru": {
+    "Fits the face it's dropped on": "Подгоняется под грань, на которую брошен",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Отметьте для панели, двери или ковра: брошенный на стену, пол или деталь, он ложится плашмя на грань и принимает её ширину и высоту (через параметры Width, Height или Depth, если они есть), по центру грани."
+  },
+  "tr": {
+    "Fits the face it's dropped on": "Bırakıldığı yüzeye uyar",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "Bir panel, kapı ya da halı için işaretleyin: bir duvara, zemine ya da parçaya bırakıldığında yüzeye düz yaslanacak şekilde döner, yüzeyin genişliğini ve yüksekliğini alır (varsa Width, Height ya da Depth parametreleriyle) ve ortasına yerleşir."
+  },
+  "zh-Hans": {
+    "Fits the face it's dropped on": "适应放置的面",
+    "Tick it for a panel, a door or a rug: dropped on a wall, floor or part, it turns flat against the face and takes its width and height (its Width, Height or Depth parameters when it has them), centred on it.": "适用于面板、门或地毯：放到墙、地板或部件上时，它会转向贴平该面，取该面的宽度和高度（有 Width、Height 或 Depth 参数时通过这些参数），并居中放置。"
+  }
+}

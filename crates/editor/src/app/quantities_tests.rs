@@ -76,3 +76,37 @@ fn export_writes_csv_and_json_in_the_shown_unit() {
     assert_eq!(json["plans"][0]["walls"].as_array().unwrap().len(), 4);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn marking_a_phase_splits_the_takeoff_by_phase() {
+    let (mut app, plan) = with_a_room();
+    assert!(!app.current_quantities().has_phases());
+    let wall = app
+        .world
+        .get(plan)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| app.world.get(id).unwrap().class() == ClassName::PlanWall)
+        .unwrap();
+    app.select_many(vec![wall]);
+    app.set_phase(Some(crate::phases::Phase::Demolish));
+    let totals = app.current_quantities().phase_totals();
+    let walls: Vec<_> = totals.iter().map(|t| (t.phase.name(), t.walls)).collect();
+    assert_eq!(walls, [("Existing", 3), ("Demolish", 1)]);
+
+    // The Summary shows them.
+    let quantities = app.current_quantities().clone();
+    let ctx = crate::theme::test_context();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        quantities_tab(ui, &quantities, QuantitiesTab::Summary);
+    });
+    out.textures_delta.clear();
+    let texts: Vec<String> = super::super::tests::drawn_texts(&out)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    assert!(texts.iter().any(|t| t == "BY RENOVATION PHASE"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "Demolish"), "{texts:?}");
+}

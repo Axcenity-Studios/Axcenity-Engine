@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Eight trim and door materials"
+details = "The material picker has a Trim & doors group: painted wood, stained oak and dark walnut, matte black metal, brushed brass and brushed stainless, and clear and frosted glass. Each comes out at its real size, the painted wood and glass take the color you give them, and the glass is see-through."
+features = ["editor.building-tools"]
+prs = []

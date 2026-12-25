@@ -318,6 +318,28 @@ impl CharacterWorkspace {
         }
     }
 
+    /// Pauses the previews' motion where it is (their Animators' `Speed`
+    /// 0), or lets it go on: Hold still. The face isn't paused (it runs on
+    /// the game's time).
+    pub(super) fn pause_previews(&mut self, paused: bool) {
+        let speed = if paused { 0.0 } else { 1.0 };
+        for body in self.preview_bodies() {
+            let Some(animator) = self.world.find_first_child(body, "Animator") else {
+                continue;
+            };
+            let now = self
+                .world
+                .get(animator)
+                .and_then(|animator| animator.property("Speed"))
+                .and_then(Value::as_number);
+            if now != Some(speed) {
+                let _ = self
+                    .world
+                    .set_property(animator, "Speed", Value::Number(speed));
+            }
+        }
+    }
+
     /// Puts a body that isn't playing the motion shown onto it, at once: a
     /// character built since the motion was picked (a new world, a new
     /// one beside it) starts on the default character's own state machine.

@@ -497,7 +497,7 @@ impl EditorApp {
         }
         divider(ui);
 
-        // Shaded or Wireframe; the other modes are in Viewport > View Mode.
+        // Shaded, Wireframe or Sketch; the other modes are in Viewport > View Mode.
         let wireframe = ViewMode::Debug(DebugView::Wireframe);
         let shaded = crate::widgets::icon_button(
             ui,
@@ -520,6 +520,35 @@ impl EditorApp {
             } else {
                 wireframe
             };
+        }
+        // Sketch: the scene as an architect's hand drawing.
+        let sketch = ViewMode::Debug(DebugView::Sketch);
+        let drawn = crate::widgets::icon_button(
+            ui,
+            icons::PENCIL_LINE,
+            tr("Sketch: white clay and pen lines, like an architect's drawing"),
+            self.view_mode == sketch,
+        );
+        if drawn.clicked() {
+            self.view_mode = if self.view_mode == sketch {
+                ViewMode::Lit
+            } else {
+                sketch
+            };
+        }
+        // Straight verticals: two-point perspective, as an architect's
+        // camera shifts its lens rather than tilting.
+        let upright = crate::widgets::icon_button(
+            ui,
+            icons::PERSPECTIVE,
+            tr(
+                "Straight verticals: upright lines stay upright as you look up or down \
+                (two-point perspective). Looking steeply down, the view tilts as usual.",
+            ),
+            self.viewport.straight_verticals,
+        );
+        if upright.clicked() {
+            self.viewport.straight_verticals = !self.viewport.straight_verticals;
         }
         divider(ui);
 

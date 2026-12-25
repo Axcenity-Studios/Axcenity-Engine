@@ -355,6 +355,8 @@ pub enum BrowserAction {
     DuplicatePrefab { path: String },
     /// Make a variant of the prefab at `path` (Phase 49).
     NewVariant { path: String },
+    /// Make the prefab at `path` fit the face it's dropped on, or not.
+    PrefabFits { path: String, fits: bool },
     /// Delete these project files (assets' own files, already confirmed),
     /// as one undo step named after `name`.
     DeleteAssets { name: String, files: Vec<String> },
@@ -840,6 +842,13 @@ impl AssetBrowser {
             .get(ctx, gpu.as_ref(), &root, &entry.path, entry.kind)
     }
 
+    /// Why a 3D asset's tile has no picture, once it was tried and
+    /// couldn't be drawn (a model that doesn't load).
+    fn picture_failed(&self, entry: &AssetEntry) -> Option<String> {
+        let root = self.root_of(entry)?;
+        self.pictures.failed(&root, &entry.path).map(str::to_owned)
+    }
+
     /// `entry` as the live view names it.
     fn look_at(&self, entry: &AssetEntry) -> Option<look::Shown> {
         Some(look::Shown {
@@ -877,6 +886,11 @@ impl AssetBrowser {
             self.look.close_quick();
         }
         let render_state = self.render_state.clone();
+        let fit = self
+            .look
+            .quick_shown()
+            .and_then(|shown| self.pictures.fit(&shown.root, &shown.path));
+        self.look.set_fit(fit);
         self.look.quick_window(ctx, render_state.as_ref());
     }
 
@@ -907,6 +921,29 @@ impl AssetBrowser {
         // A stable sort keeps path order within sets and within textures.
         picks.sort_by_key(|pick| pick.entry.kind != AssetKind::TextureSet);
         picks
+    }
+
+    /// The project's own material files, each with its thumbnail once it
+    /// has been read (asked for here the first time): what the material
+    /// picker (`app/material_picker.rs`) shows as This project.
+    pub fn materials(&mut self, ctx: &egui::Context) -> Vec<TexturePick> {
+        self.rescan_if_due();
+        self.thumbnails.poll(ctx);
+        let entries: Vec<AssetEntry> = self
+            .files
+            .iter()
+            .filter(|entry| entry.kind == AssetKind::Material)
+            .cloned()
+            .collect();
+        entries
+            .into_iter()
+            .map(|entry| TexturePick {
+                thumbnail: self
+                    .thumbnails
+                    .get(ctx, &entry.path, ThumbnailKind::Material),
+                entry,
+            })
+            .collect()
     }
 
     /// The project's own pictures, images then textures, each with its
@@ -1131,6 +1168,11 @@ pub(super) enum ItemMenu {
     NewVariant {
         path: String,
     },
+    /// Tick or untick a prefab's **Fits the face it's dropped on**.
+    FitsFace {
+        path: String,
+        fits: bool,
+    },
     /// Delete the assets at `paths` (called `name`), once confirmed.
     Delete {
         name: String,
@@ -1235,6 +1277,24 @@ pub(super) fn kind_badge(ui: &egui::Ui, picture: egui::Rect, kind: AssetKind) {
         egui::StrokeKind::Inside,
     );
     painter.galley(pill.min + egui::vec2(3.0, 1.0), galley, color);
+}
+
+/// A warning sign at the top left of a 3D asset's picture when it
+/// couldn't be drawn, so a model that doesn't load doesn't look like one
+/// whose picture is still on its way.
+pub(super) fn broken_badge(ui: &egui::Ui, picture: egui::Rect) {
+    let palette = theme::palette(ui.ctx());
+    let radius = (picture.width() * 0.17).max(6.0);
+    let center = picture.left_top() + egui::vec2(radius + 1.0, radius + 1.0);
+    let painter = ui.painter();
+    painter.circle_filled(center, radius, palette.warning);
+    painter.text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        icons::WARNING,
+        egui::FontId::proportional(radius * 1.3),
+        palette.elevated,
+    );
 }
 
 /// A globe at the top right of a global asset's picture.

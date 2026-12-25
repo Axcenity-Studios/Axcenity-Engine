@@ -1,0 +1,46 @@
+{
+  "de": {
+    "As a sketch": "Als Skizze",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Gezeichnet wie die Skizze der Szenenansicht: weißer Ton und Stiftlinien, wie eine Architektenzeichnung. Rendere ein einzelnes Bild für ein Standbild."
+  },
+  "es": {
+    "As a sketch": "Como boceto",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Dibujado como el Boceto de la vista de escena: arcilla blanca y trazos de pluma, como un dibujo de arquitecto. Renderiza un solo fotograma para una imagen fija."
+  },
+  "fr": {
+    "As a sketch": "En croquis",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Dessiné comme le Croquis de la vue de scène : argile blanche et traits de stylo, comme un dessin d'architecte. Rendez une seule image pour une image fixe."
+  },
+  "it": {
+    "As a sketch": "Come schizzo",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Disegnato come lo Schizzo della vista scena: argilla bianca e tratti di penna, come un disegno d'architetto. Esegui il rendering di un solo fotogramma per un'immagine fissa."
+  },
+  "ja": {
+    "As a sketch": "スケッチとして",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "シーンビューのスケッチとして描きます: 白い粘土とペンの線で、建築家の図面のように。静止画には 1 フレームだけレンダリングしてください。"
+  },
+  "ko": {
+    "As a sketch": "스케치로",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "장면 뷰의 스케치처럼 그립니다: 흰 점토와 펜 선, 건축가의 도면처럼. 정지 이미지는 한 프레임만 렌더링하세요."
+  },
+  "pl": {
+    "As a sketch": "Jako szkic",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Rysowane jak Szkic widoku sceny: biała glina i linie pióra, jak rysunek architekta. Wyrenderuj jedną klatkę, aby uzyskać nieruchomy obraz."
+  },
+  "pt-BR": {
+    "As a sketch": "Como esboço",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Desenhado como o Esboço da vista de cena: argila branca e traços de caneta, como um desenho de arquiteto. Renderize um único quadro para uma imagem parada."
+  },
+  "ru": {
+    "As a sketch": "Эскизом",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Рисуется как Эскиз вида сцены: белая глина и линии пера, как чертёж архитектора. Для неподвижного изображения отрисуйте один кадр."
+  },
+  "tr": {
+    "As a sketch": "Eskiz olarak",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "Sahne görünümünün Eskiz'i gibi çizilir: beyaz kil ve kalem çizgileri, bir mimar çizimi gibi. Durağan bir resim için tek bir kare işleyin."
+  },
+  "zh-Hans": {
+    "As a sketch": "作为草图",
+    "Drawn as the Scene view's Sketch: white clay and pen lines, like an architect's drawing. Render one frame for a still picture.": "按场景视图的草图绘制：白色黏土和钢笔线，像建筑师的图纸。渲染一帧即可得到静态图片。"
+  }
+}

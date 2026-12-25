@@ -20,6 +20,9 @@ use axcenity_scene::Ray;
 use super::*;
 use crate::viewport::clearance::{ClearanceMark, ClearanceNote, Clearances};
 
+// Door swings, ceilings, even stairs and ways in and out.
+pub(super) mod code_checks;
+
 /// The limits, from the US residential code (IRC R311.7) and the ADA's
 /// door width, in metres; shown in the unit chosen in Settings.
 /// A stair's tallest riser: 7¾ in.
@@ -49,6 +52,13 @@ pub(super) struct ClearanceCache {
     pub(super) clearances: Clearances,
     revision: u64,
     built: Instant,
+}
+
+impl ClearanceCache {
+    /// How many notes say something doesn't meet its limit.
+    pub(super) fn to_review(&self) -> usize {
+        self.clearances.notes.iter().filter(|note| !note.ok).count()
+    }
 }
 
 /// What a walk up a stair found: each riser's height, each tread's depth
@@ -187,13 +197,19 @@ fn stair_marks(world: &World, plan: &Plan, out: &mut Clearances) {
         let at = |along: f32| -> Vec2 { stair.start + d * along };
         let above = stair.flight.goal.max(stair.flight.top()) + 20.0;
         // The highest of the stair's own parts under each point.
+        // Not the unseen ramp smooth stairs are walked on by.
+        let seen: Vec<InstanceId> = own
+            .iter()
+            .copied()
+            .filter(|&id| code_checks::seen(world, id))
+            .collect();
         let surface = |along: f32| -> Option<f32> {
             let origin = plan.to_world(at(along), above);
             let ray = Ray {
                 origin,
                 direction: down,
             };
-            own.iter()
+            seen.iter()
                 .filter_map(|&part| axcenity_scene::part_hit(world, part, ray))
                 .map(|hit| hit.distance)
                 .min_by(f32::total_cmp)
@@ -232,6 +248,16 @@ fn stair_marks(world: &World, plan: &Plan, out: &mut Clearances) {
                 }
             }
         }
+        let nosings = code_checks::refined_nosings(surface, &found.nosings, SAMPLE_STEP);
+        // Only between edges found on the steps: not from the line's
+        // start (a nosing reaches past it) or to its end (the floor above).
+        let treads: Vec<f32> = nosings
+            .windows(2)
+            .filter(|pair| pair[0] > 1e-3 && pair[1] < length - 1e-3)
+            .map(|pair| pair[1] - pair[0])
+            .filter(|&tread| tread <= LONGEST_TREAD)
+            .collect();
+        let (even_lines, even_ok) = code_checks::evenness(&found.risers, &treads);
         let tallest = found.risers.iter().copied().fold(0.0, f32::max);
         let shallowest = found.treads.iter().copied().reduce(f32::min);
         let riser_ok = tallest <= units(MAX_RISER_M) + 1e-3;
@@ -279,6 +305,7 @@ fn stair_marks(world: &World, plan: &Plan, out: &mut Clearances) {
                 &[("limit", &limit(MIN_HEADROOM_M))],
             ));
         }
+        lines.extend(even_lines);
         if let Some((foot, clear)) = lowest {
             out.marks.push(ClearanceMark {
                 points: vec![foot, foot + Vec3::Y * clear],
@@ -291,7 +318,7 @@ fn stair_marks(world: &World, plan: &Plan, out: &mut Clearances) {
         out.notes.push(ClearanceNote {
             at: Vec3::new(middle.x, middle_height + 2.0, middle.z),
             text: lines.join("\n"),
-            ok: riser_ok && tread_ok && head_ok,
+            ok: riser_ok && tread_ok && head_ok && even_ok,
         });
     }
 }
@@ -306,6 +333,7 @@ pub(super) fn clearances(world: &World) -> Clearances {
         let layout = Layout::of(&plan);
         door_marks(&plan, &layout, &mut out);
         stair_marks(world, &plan, &mut out);
+        code_checks::plan_hints(world, id, &plan, &layout, &mut out);
     }
     out
 }
@@ -424,7 +452,12 @@ mod tests {
         });
         let found = clearances(&app.world);
         // One door: its leaf's swing, and a note on its opening.
-        let swings = found.marks.iter().filter(|mark| mark.closed).count();
+        // (The stairs also stand where it swings: that's the amber one.)
+        let swings = found
+            .marks
+            .iter()
+            .filter(|mark| mark.closed && mark.ok)
+            .count();
         assert_eq!(swings, 1, "{found:?}");
         assert!(
             found
@@ -445,6 +478,9 @@ mod tests {
             "{} (the stair has {risers})",
             stair.text
         );
+        // Its steps are all alike, and the unseen ramp it's walked on by
+        // isn't read as steps.
+        assert!(!stair.text.contains("differ"), "{}", stair.text);
         let riser = built.stairs[0].flight.riser;
         assert!(
             stair.text.contains(&lengths::text(f64::from(riser))),

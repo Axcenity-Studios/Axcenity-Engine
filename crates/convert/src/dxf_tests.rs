@@ -131,7 +131,7 @@ fn a_floor_plan_reads_as_lines_on_its_layers_in_its_units() {
 
     assert_eq!(
         drawing.warnings,
-        ["only lines are traced, so 1 texts were left out"]
+        ["only lines are traced, so 1 text was left out"]
     );
 }
 

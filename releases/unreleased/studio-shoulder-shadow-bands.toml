@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Character Studio's Face view no longer shows stair-step shadow bands on the shoulders"
+details = "Close up, the neck's shadow on a shoulder was drawn as a stair of dark bands. Without TAA (as in Character Studio's preview, and with MSAA, FXAA or anti-aliasing off) contact shadows now reach only as far as the small gaps the sun's shadow maps miss, and the shadow maps shade the rest. With TAA, shadows are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
