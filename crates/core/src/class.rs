@@ -3882,6 +3882,11 @@ impl ClassName {
                 ),
                 ("LanesEachWay", Value::Number(1.0)),
                 ("EdgeLines", Value::Bool(false)),
+                // Changes to those lines one by one and stretch by stretch
+                // (procedural `lane_lines`): `;` between changes, each
+                // `Line [from-to]: [Style] [Colour] [Wear N]`, such as
+                // "Center 1.5-3: DoubleSolid". Empty: as the settings say.
+                ("LineMarkings", Value::String(String::new())),
                 // A concrete curb and gutter along each edge, CurbHeight
                 // units tall, and a sidewalk SidewalkWidth wide behind it
                 // (0 for none).

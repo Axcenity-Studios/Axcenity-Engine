@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Each painted line on a road can be changed on its own, along all of it or a stretch"
+details = "A TerrainPath's new LineMarkings changes its painted lines one by one: the centre line, each line between lanes and each edge line, over the whole road or between two places along its Spline. A line can be None, Dashed (passing allowed), Solid, DoubleSolid (no passing), SolidDashed or DashedSolid (passing from one side only), in yellow, white or any colour, and worn (faded, with scuffs). A stretch stays between the same Spline points when the road is reshaped. Roads without LineMarkings look as they did."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -96,6 +96,9 @@ mod junction_control_tests;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
+pub mod lane_lines;
+#[cfg(test)]
+mod lane_lines_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
