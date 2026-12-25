@@ -2273,6 +2273,525 @@ def spruce_seedling(name, maps, cells, height, seed):
     return objects
 
 
+# The edge weeds' one atlas (2048 px square): where each picture is, in
+# pixels (x0, y0, x1, y1, image top down), its foot at its cell's bottom.
+WEED_CELLS = {
+    "dandelion0": (0, 0, 256, 1024),
+    "dandelion1": (256, 0, 512, 1024),
+    "dandelion2": (512, 0, 768, 1024),
+    "plantain0": (768, 0, 1152, 1024),
+    "plantain1": (1152, 0, 1536, 1024),
+    "spike": (1536, 0, 1664, 1024),
+    "panicle0": (1664, 0, 1856, 1024),
+    "panicle1": (1856, 0, 2048, 1024),
+    "clover": (0, 1024, 256, 1280),
+    "head_top": (256, 1024, 512, 1280),
+    "head_side": (512, 1024, 768, 1280),
+    "puff": (768, 1024, 1024, 1280),
+    "bud": (1024, 1024, 1152, 1280),
+    "clover_flower": (1152, 1024, 1408, 1280),
+    "blades0": (1408, 1024, 1664, 1536),
+    "blades1": (1664, 1024, 1920, 1536),
+}
+WEED_SIZE = 2048
+# The stalks' green, a strip along the bottom: tubes take u across it and
+# a little of v.
+WEED_STALK_UV = (0.05, 0.95)
+WEED_STALK_V = 0.012
+
+
+def weed_rect(key):
+    """A cell of [`WEED_CELLS`] as UVs (u0, u1, v0, v1), v0 its foot."""
+    x0, y0, x1, y1 = WEED_CELLS[key]
+    return (x0 / WEED_SIZE, x1 / WEED_SIZE, 1 - y1 / WEED_SIZE, 1 - y0 / WEED_SIZE)
+
+
+def weed_maps(out: Path):
+    """The edge weeds' pictures, drawn (no scans): dandelion leaves cut
+    into backward-pointing lobes with a pale or reddish midrib; broad
+    plantain leaves on their stalks with five curved veins; white clover's
+    round leaflet with its pale chevron; a dandelion head from above and
+    the side, its seed clock and a closed bud; a plantain's seed spike;
+    a clover head of white florets browning at their foot; meadow grass's
+    branching seed heads and a fan of its blades; the stalks' green."""
+    over = 2
+    big = WEED_SIZE * over
+    colour = Image.new("RGB", (big, big), (84, 118, 46))
+    alpha = Image.new("L", (big, big), 0)
+    paint, cut = ImageDraw.Draw(colour), ImageDraw.Draw(alpha)
+    rng = random.Random(97)
+
+    def box(key):
+        x0, y0, x1, y1 = WEED_CELLS[key]
+        return x0 * over, y0 * over, x1 * over, y1 * over
+
+    def shape(points, fill):
+        paint.polygon(points, fill=fill)
+        cut.polygon(points, fill=255)
+
+    # Dandelion leaves: a narrow stalk, then lobes pointing back toward
+    # the foot, a rounded triangular end lobe.
+    for k, (green, rib) in enumerate([((64, 106, 34), (150, 170, 100)), ((58, 98, 32), (146, 88, 70)), ((72, 116, 40), (156, 174, 106))]):
+        x0, y0, x1, y1 = box(f"dandelion{k}")
+        mid, foot, tip = (x0 + x1) / 2, y1 - 4 * over, y0 + 6 * over
+        half = (x1 - x0) * 0.46
+        at = lambda t: foot + (tip - foot) * t
+
+        def envelope(t):
+            # Widest at three quarters (oblanceolate), narrow to the stalk.
+            if t <= 0.78:
+                return half * (0.1 + 0.9 * math.sin(math.pi / 2 * t / 0.78) ** 1.6)
+            return half * (1 - (t - 0.78) / 0.22 * 0.15)
+
+        for side in (-1, 1):
+            edge = [(mid, foot)]
+            lobes = rng.randint(3, 5)
+            start = rng.uniform(0.14, 0.22)
+            cuts = sorted(rng.uniform(0, 1) for _ in range(lobes - 1))
+            marks = [start] + [start + (0.7 - start) * (0.15 + 0.7 * c) for c in cuts] + [0.7]
+            for ta, tb in zip(marks, marks[1:]):
+                # Deep, uneven sinuses; each lobe's point hooked back
+                # toward the foot, its upper edge running in straight.
+                inner = rng.uniform(0.12, 0.42)
+                edge.append((mid + side * envelope(ta) * inner, at(ta)))
+                hook = (tb - ta) * rng.uniform(0.1, 0.5)
+                reach = rng.uniform(0.75, 1.0)
+                edge.append((mid + side * envelope(ta + 0.3 * (tb - ta)) * reach, at(ta + 0.3 * (tb - ta) - hook)))
+                if rng.random() < 0.5:
+                    edge.append((mid + side * envelope(tb) * rng.uniform(0.5, 0.7), at(ta + 0.65 * (tb - ta))))
+                edge.append((mid + side * envelope(tb) * (inner + rng.uniform(0.05, 0.2)), at(tb)))
+            # The end lobe: broad, a few small teeth, a blunt point.
+            for i in range(11):
+                t = 0.7 + 0.3 * i / 10
+                w = envelope(t) * (1 - ((t - 0.7) / 0.3) ** 1.6) * (0.96 if i % 2 else 1.0)
+                edge.append((mid + side * w, at(t)))
+            edge.append((mid, tip))
+            if side < 0:
+                left = edge
+            else:
+                shape(left + edge[::-1], green)
+        paint.line([(mid, foot), (mid, at(0.95))], fill=rib, width=5 * over)
+        paint.line([(mid, foot), (mid, at(0.15))], fill=rib, width=9 * over)
+        cut.line([(mid, foot), (mid, at(0.15))], fill=255, width=9 * over)
+
+    # Plantain leaves: a broad oval on a long channelled stalk, five veins
+    # running from the stalk to the tip.
+    for k, green in enumerate([(66, 112, 38), (78, 124, 44)]):
+        x0, y0, x1, y1 = box(f"plantain{k}")
+        mid, foot, tip = (x0 + x1) / 2, y1 - 4 * over, y0 + 6 * over
+        half = (x1 - x0) * 0.47
+        at = lambda t: foot + (tip - foot) * t
+        blade0 = rng.uniform(0.2, 0.27)
+
+        def width(t):
+            if t < blade0:
+                return half * 0.07
+            # A broad oval, rounded at its tip, narrowing quickly into
+            # the stalk at its foot.
+            g = (t - blade0) / (1 - blade0)
+            return half * max(0.07, math.sqrt(max(0.0, 1 - ((g - 0.42) / 0.58) ** 2)) * min(1.0, g / 0.12))
+
+        outline = [(mid - width(i / 40), at(i / 40)) for i in range(41)] + [(mid + width(i / 40), at(i / 40)) for i in range(40, -1, -1)]
+        shape(outline, green)
+        vein = tuple(min(255, c + 46) for c in green)
+        for v in (-2, -1, 0, 1, 2):
+            points = []
+            for i in range(21):
+                t = blade0 + (1 - blade0) * i / 20
+                points.append((mid + v / 2.6 * width(t) * 0.9, at(t)))
+            paint.line(points, fill=vein, width=(4 if v == 0 else 2) * over)
+        paint.line([(mid, foot), (mid, at(blade0))], fill=(136, 156, 94), width=int(half * 0.12))
+
+    # A plantain's seed spike: a tight column of tiny brown-green capsules,
+    # pale stamens near its top.
+    x0, y0, x1, y1 = box("spike")
+    mid = (x0 + x1) / 2
+    for i in range(900):
+        t = rng.random()
+        y = y1 - 6 * over - (y1 - y0 - 12 * over) * t
+        r = (x1 - x0) * 0.28 * (1 - 0.6 * t * t)
+        x = mid + rng.uniform(-r, r)
+        s = rng.uniform(2.5, 4.5) * over
+        fill = (200, 190, 150) if t > 0.75 and rng.random() < 0.5 else (int(104 + 30 * rng.random()), int(110 + 26 * rng.random()), 60)
+        shape([(x - s, y), (x, y - s * 1.4), (x + s, y), (x, y + s * 1.4)], fill)
+
+    # Meadow grass seed heads: a thin stem branching into little sprays of
+    # oval spikelets, pale green, some flushed purple.
+    for k in range(2):
+        x0, y0, x1, y1 = box(f"panicle{k}")
+        mid, foot, tip = (x0 + x1) / 2, y1 - 2 * over, y0 + 6 * over
+        paint.line([(mid, foot), (mid, tip)], fill=(120, 150, 74), width=3 * over)
+        cut.line([(mid, foot), (mid, tip)], fill=255, width=3 * over)
+        for j in range(rng.randint(14, 18)):
+            t = 0.05 + 0.92 * j / 17
+            y = foot + (tip - foot) * t
+            side = -1 if j % 2 else 1
+            reach = (x1 - x0) * 0.46 * (1 - 0.7 * t)
+            angle = math.radians(rng.uniform(30, 55))
+            end = (mid + side * reach, y - reach / math.tan(angle))
+            paint.line([(mid, y), end], fill=(120, 150, 74), width=2 * over)
+            cut.line([(mid, y), end], fill=255, width=2 * over)
+            for s in range(rng.randint(4, 7)):
+                f = 0.25 + 0.75 * s / 6
+                cx, cy = mid + (end[0] - mid) * f, y + (end[1] - y) * f
+                tint = (150, 132, 128) if rng.random() < 0.25 else (164, 186, 112)
+                r = 11 * over
+                shape([(cx, cy - r * 1.6), (cx + r * 0.6, cy), (cx, cy + r * 0.8), (cx - r * 0.6, cy)], tint)
+
+    # White clover: a round leaflet, a pale chevron across it.
+    x0, y0, x1, y1 = box("clover")
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2 - 10 * over, (x1 - x0) * 0.4
+    paint.ellipse([cx - r * 0.86, cy - r, cx + r * 0.86, cy + r], fill=(58, 102, 38))
+    cut.ellipse([cx - r * 0.86, cy - r, cx + r * 0.86, cy + r], fill=255)
+    shape([(cx - 6 * over, y1 - 2 * over), (cx + 6 * over, y1 - 2 * over), (cx + 6 * over, cy + r * 0.6), (cx - 6 * over, cy + r * 0.6)], (90, 120, 56))
+    for side in (-1, 1):
+        paint.line([(cx, cy + r * 0.25), (cx + side * r * 0.62, cy - r * 0.2)], fill=(150, 178, 126), width=int(r * 0.12))
+    paint.line([(cx, cy + r * 0.95), (cx, cy - r * 0.9)], fill=(84, 126, 56), width=2 * over)
+
+    # A dandelion head from above: a disc of strap florets, deeper yellow
+    # in the middle, a ragged rim.
+    x0, y0, x1, y1 = box("head_top")
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.47
+    for i in range(260):
+        a = rng.uniform(0, math.tau)
+        reach = r * rng.uniform(0.35, 1.0)
+        w = rng.uniform(0.06, 0.1)
+        fill = (int(250 - 20 * (1 - reach / r)), int(214 - 50 * (1 - reach / r)), 24)
+        shape([(cx, cy), (cx + math.cos(a - w) * reach, cy + math.sin(a - w) * reach), (cx + math.cos(a + w) * reach, cy + math.sin(a + w) * reach)], fill)
+    # From the side: a dome of florets over its green bracts, the outer
+    # ones turned down.
+    x0, y0, x1, y1 = box("head_side")
+    cx, base, r = (x0 + x1) / 2, y1 - (y1 - y0) * 0.38, (x1 - x0) * 0.44
+    for i in range(160):
+        a = math.radians(rng.uniform(8, 172))
+        reach = r * rng.uniform(0.6, 1.0)
+        w = rng.uniform(0.05, 0.09)
+        shape([(cx, base), (cx + math.cos(a - w) * reach, base - math.sin(a - w) * reach * 0.62), (cx + math.cos(a + w) * reach, base - math.sin(a + w) * reach * 0.62)], (248, int(200 + 20 * rng.random()), 26))
+    for i in range(9):
+        a = math.radians(-60 + 120 * i / 8)
+        tipx, tipy = cx + math.sin(a) * r * 0.5, base + abs(math.cos(a)) * r * 0.55
+        shape([(cx - r * 0.12 + math.sin(a) * r * 0.1, base), (cx + r * 0.12 + math.sin(a) * r * 0.1, base), (tipx, tipy)], (92, 122, 50))
+    shape([(cx - r * 0.06, base), (cx + r * 0.06, base), (cx + r * 0.05, y1 - 2 * over), (cx - r * 0.05, y1 - 2 * over)], (128, 150, 80))
+    # Its seed clock: fine white rays round a small brown middle.
+    x0, y0, x1, y1 = box("puff")
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2 - 8 * over, (x1 - x0) * 0.44
+    for i in range(420):
+        a = rng.uniform(0, math.tau)
+        reach = r * rng.uniform(0.75, 1.0)
+        end = (cx + math.cos(a) * reach, cy + math.sin(a) * reach)
+        paint.line([(cx, cy), end], fill=(236, 236, 228), width=over)
+        cut.line([(cx, cy), end], fill=255, width=over)
+        paint.ellipse([end[0] - 3 * over, end[1] - 3 * over, end[0] + 3 * over, end[1] + 3 * over], fill=(244, 244, 238))
+        cut.ellipse([end[0] - 3 * over, end[1] - 3 * over, end[0] + 3 * over, end[1] + 3 * over], fill=255)
+    paint.ellipse([cx - r * 0.12, cy - r * 0.12, cx + r * 0.12, cy + r * 0.12], fill=(120, 96, 60))
+    cut.ellipse([cx - r * 0.12, cy - r * 0.12, cx + r * 0.12, cy + r * 0.12], fill=255)
+    shape([(cx - 4 * over, cy), (cx + 4 * over, cy), (cx + 4 * over, y1 - 2 * over), (cx - 4 * over, y1 - 2 * over)], (128, 150, 80))
+    # A closed bud: green bracts wrapped round it, a hint of yellow at the top.
+    x0, y0, x1, y1 = box("bud")
+    cx = (x0 + x1) / 2
+    w, top, bottom = (x1 - x0) * 0.3, y0 + (y1 - y0) * 0.2, y1 - (y1 - y0) * 0.25
+    shape([(cx, top - 8 * over), (cx + w, top + (bottom - top) * 0.4), (cx + w * 0.7, bottom), (cx - w * 0.7, bottom), (cx - w, top + (bottom - top) * 0.4)], (88, 124, 48))
+    paint.line([(cx, top - 8 * over), (cx, top + 8 * over)], fill=(220, 190, 40), width=5 * over)
+    shape([(cx - 4 * over, bottom), (cx + 4 * over, bottom), (cx + 4 * over, y1 - 2 * over), (cx - 4 * over, y1 - 2 * over)], (128, 150, 80))
+    # A clover head: a ball of white florets, the lowest browning and
+    # turned down.
+    x0, y0, x1, y1 = box("clover_flower")
+    cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2 - 10 * over, (x1 - x0) * 0.4
+    for i in range(140):
+        a = rng.uniform(0, math.tau)
+        reach = r * rng.uniform(0.55, 1.0)
+        low = math.sin(a) > 0.35
+        fill = (196, 168, 150) if low and rng.random() < 0.7 else (int(238 + 10 * rng.random()), 240, int(226 + 10 * rng.random()))
+        end = (cx + math.cos(a) * reach, cy + math.sin(a) * reach)
+        paint.line([(cx, cy), end], fill=fill, width=5 * over)
+        cut.line([(cx, cy), end], fill=255, width=5 * over)
+        paint.ellipse([end[0] - 5 * over, end[1] - 4 * over, end[0] + 5 * over, end[1] + 4 * over], fill=fill)
+        cut.ellipse([end[0] - 5 * over, end[1] - 4 * over, end[0] + 5 * over, end[1] + 4 * over], fill=255)
+    shape([(cx - 4 * over, cy), (cx + 4 * over, cy), (cx + 4 * over, y1 - 2 * over), (cx - 4 * over, y1 - 2 * over)], (128, 150, 80))
+    # Meadow grass: a fan of short, soft, bright blades from one foot.
+    for k in range(2):
+        x0, y0, x1, y1 = box(f"blades{k}")
+        foot = ((x0 + x1) / 2, y1 - 2 * over)
+        for j in range(7):
+            lean = math.radians(-34 + 68 * (j + rng.uniform(0.2, 0.8)) / 7)
+            length = (y1 - y0) * rng.uniform(0.6, 0.95)
+            bend = rng.uniform(-0.25, 0.25)
+            w = (x1 - x0) * 0.035
+            left, right = [], []
+            for i in range(13):
+                f = i / 12
+                a = lean + bend * f * f
+                x = foot[0] + math.sin(a) * length * f
+                y = foot[1] - math.cos(a) * length * f
+                half_w = w * (1 - f) ** 0.7
+                left.append((x - math.cos(a) * half_w, y - math.sin(a) * half_w))
+                right.append((x + math.cos(a) * half_w, y + math.sin(a) * half_w))
+            g = rng.uniform(0, 1)
+            shape(left + right[::-1], (int(88 + 22 * g), int(140 + 24 * g), int(44 + 16 * g)))
+    # The stalks' green strip.
+    paint.rectangle([0, int(big * (1 - WEED_STALK_V * 1.6)), big, big], fill=(124, 148, 76))
+    cut.rectangle([0, int(big * (1 - WEED_STALK_V * 1.6)), big, big], fill=255)
+    c = np.asarray(colour.resize((WEED_SIZE, WEED_SIZE), Image.LANCZOS), np.float32) / 255.0
+    a = np.asarray(alpha.resize((WEED_SIZE, WEED_SIZE), Image.LANCZOS), np.float32) / 255.0
+    # A little darker toward each shape's rim, so the leaves read as
+    # leaves and not flat paper.
+    rim = np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5)), np.float32) / 255.0
+    c = c * (0.86 + 0.14 * rim[..., None])
+    a = np.where(a > 0.5, 1.0, 0.0)
+    save_png(out / "weeds_color.png", bleed(c, a, 8), a)
+    flat = np.zeros((WEED_SIZE, WEED_SIZE, 3), np.float32)
+    flat[..., :] = (0.5, 0.5, 1.0)
+    save_jpg(out / "weeds_normal.jpg", flat)
+    save_jpg(out / "weeds_orm.jpg", orm(np.ones((WEED_SIZE, WEED_SIZE), np.float32), np.full((WEED_SIZE, WEED_SIZE), 0.72, np.float32)))
+
+
+WEED_KEYS = {"axcenity_sway": 0.5, "axcenity_flutter": 0.06, "axcenity_translucency": 0.4}
+
+
+def weed_card(builder, foot, up, across, height, width, rect):
+    """A flat card standing from `foot` along `up`, `width` across."""
+    u0, u1, v0, v1 = rect
+    half = scale(across, width / 2)
+    top = add(foot, scale(up, height))
+    rows = [[add(foot, scale(half, -1)), add(foot, half)], [add(top, scale(half, -1)), add(top, half)]]
+    builder.grid(rows, lambda r, c: (u0 + (u1 - u0) * c, v0 + (v1 - v0) * r))
+
+
+def crossed(builder, foot, up, height, width, rect, turn, cards=2):
+    """`cards` cards crossed round the axis `up` from `foot`."""
+    helper = (1.0, 0.0, 0.0) if abs(up[0]) < 0.9 else (0.0, 1.0, 0.0)
+    side = (up[1] * helper[2] - up[2] * helper[1], up[2] * helper[0] - up[0] * helper[2], up[0] * helper[1] - up[1] * helper[0])
+    side = scale(side, 1 / math.sqrt(sum(c * c for c in side)))
+    other = (up[1] * side[2] - up[2] * side[1], up[2] * side[0] - up[0] * side[2], up[0] * side[1] - up[1] * side[0])
+    for k in range(cards):
+        a = turn + k / cards * math.pi
+        across = add(scale(side, math.cos(a)), scale(other, math.sin(a)))
+        weed_card(builder, foot, up, across, height, width, rect)
+
+
+def flat_card(builder, centre, size, rect, turn, lift=(0.0, 0.0, 1.0)):
+    """A square card lying face up round `centre` (a flower seen from above)."""
+    u0, u1, v0, v1 = rect
+    a = (math.cos(turn) * size / 2, math.sin(turn) * size / 2, 0.0)
+    b = (-math.sin(turn) * size / 2, math.cos(turn) * size / 2, 0.0)
+    rows = [[add(add(centre, scale(a, -1)), scale(b, -1)), add(add(centre, a), scale(b, -1))], [add(add(centre, scale(a, -1)), b), add(add(centre, a), b)]]
+    builder.grid(rows, lambda r, c: (u0 + (u1 - u0) * c, v0 + (v1 - v0) * r))
+
+
+def stalk(builder, foot, height, lean, yaw, radius, rng, rings=5):
+    """A thin flower stalk bowing out as it rises; returns its points."""
+    points = []
+    for i in range(rings):
+        t = i / (rings - 1)
+        reach = math.sin(lean) * height * t * t
+        points.append(add(foot, (reach * math.cos(yaw), reach * math.sin(yaw), math.cos(lean) * height * t)))
+    tube(builder, points, [radius * (1 - 0.3 * i / (rings - 1)) for i in range(rings)], 3, WEED_STALK_UV, WEED_STALK_V / max(height, 1e-6))
+    return points
+
+
+def direction_of(points):
+    a, b = points[-2], points[-1]
+    d = tuple(b[i] - a[i] for i in range(3))
+    n = math.sqrt(sum(c * c for c in d)) or 1.0
+    return tuple(c / n for c in d)
+
+
+def dandelion(name, maps, seed, heads, clocks, buds):
+    """A dandelion as it grows at a wall's foot or in a pavement crack: a
+    flat rosette of 17 to 22 toothed leaves (10 to 22 cm, lobes hooked back
+    toward the middle), the inner ones shorter and more upright, and on
+    hollow stalks above it yellow heads, a seed clock and a closed bud.
+    Far copies keep fewer, wider leaves and no stalk tubes."""
+    mat = material("DandelionLeaves", maps, "weeds", WEED_KEYS)
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (keep, segments) in enumerate([(1.0, 6), (0.6, 3), (0.35, 2)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        count = rng.randint(17, 22)
+        for i in range(count):
+            yaw = i * 2.39996 + rng.uniform(-0.2, 0.2)
+            inner = i / count
+            length = rng.uniform(0.1, 0.22) * metre * (1.0 - 0.45 * inner)
+            rise = math.radians(rng.uniform(4, 16) + 30 * inner)
+            droop = math.radians(rng.uniform(8, 30))
+            rect = weed_rect(f"dandelion{rng.randrange(3)}")
+            roll = rng.uniform(-0.35, 0.35)
+            if rng.random() <= keep:
+                frond(builder, rect, length, yaw, rise, droop, roll, segments, rng, base=(0, 0, -0.004 * metre), widen=1.35 / max(keep, 0.6) ** 0.5, curve=1.2)
+        for kind, n in (("head", heads), ("puff", clocks), ("bud", buds)):
+            for _ in range(n):
+                yaw = rng.uniform(0, math.tau)
+                tall = rng.uniform(0.1, 0.2) * metre * (1.35 if kind == "puff" else 0.6 if kind == "bud" else 1.0)
+                lean = math.radians(rng.uniform(5, 25))
+                foot = (rng.uniform(-0.01, 0.01) * metre, rng.uniform(-0.01, 0.01) * metre, 0.0)
+                if level < 2:
+                    points = stalk(builder, foot, tall, lean, yaw, 0.0024 * metre, rng)
+                    top, up = points[-1], direction_of(points)
+                else:
+                    top = add(foot, (math.sin(lean) * tall * math.cos(yaw), math.sin(lean) * tall * math.sin(yaw), math.cos(lean) * tall))
+                    up = (0.0, 0.0, 1.0)
+                turn = rng.uniform(0, math.pi)
+                if kind == "head":
+                    size = rng.uniform(0.04, 0.05) * metre
+                    flat_card(builder, add(top, scale(up, size * 0.2)), size, weed_rect("head_top"), turn)
+                    crossed(builder, add(top, scale(up, -size * 0.25)), up, size * 0.75, size, weed_rect("head_side"), turn)
+                elif kind == "puff":
+                    size = rng.uniform(0.04, 0.05) * metre
+                    crossed(builder, add(top, scale(up, -size * 0.45)), up, size, size, weed_rect("puff"), turn, 4)
+                    # And one face up, so the ball reads round from above.
+                    flat_card(builder, add(top, scale(up, size * 0.05)), size * 0.95, weed_rect("puff"), turn)
+                else:
+                    size = rng.uniform(0.018, 0.024) * metre
+                    crossed(builder, add(top, scale(up, -size * 0.2)), up, size, size * 0.5, weed_rect("bud"), turn)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def plantain(name, maps, seed, spikes):
+    """Broadleaf plantain, the weed of trodden paths and kerbs: five to
+    nine broad oval ribbed leaves on long stalks spread low from one crown,
+    and a few seed spikes on stalks rising above them."""
+    mat = material("PlantainLeaves", maps, "weeds", WEED_KEYS)
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (keep, segments) in enumerate([(1.0, 6), (0.7, 3), (0.5, 2)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        count = rng.randint(7, 10)
+        for i in range(count):
+            yaw = i * 2.39996 + rng.uniform(-0.3, 0.3)
+            inner = i / count
+            length = rng.uniform(0.12, 0.2) * metre * (1.0 - 0.3 * inner)
+            rise = math.radians(rng.uniform(10, 26) + 22 * inner)
+            droop = math.radians(rng.uniform(15, 35))
+            rect = weed_rect(f"plantain{rng.randrange(2)}")
+            if rng.random() <= keep:
+                # Drawn narrow for its cell, laid out a third wider: a
+                # broad oval, its stalk a quarter of its length.
+                frond(builder, rect, length, yaw, rise, droop, rng.uniform(-0.25, 0.25), segments, rng, base=(0, 0, -0.004 * metre), widen=1.35, curve=1.3)
+        for _ in range(spikes):
+            yaw = rng.uniform(0, math.tau)
+            tall = rng.uniform(0.1, 0.17) * metre
+            lean = math.radians(rng.uniform(5, 30))
+            if level < 2:
+                points = stalk(builder, (0.0, 0.0, 0.0), tall, lean, yaw, 0.0016 * metre, rng)
+                top, up = points[-1], direction_of(points)
+            else:
+                top = (math.sin(lean) * tall * math.cos(yaw), math.sin(lean) * tall * math.sin(yaw), math.cos(lean) * tall)
+                up = (0.0, 0.0, 1.0)
+            length = rng.uniform(0.05, 0.09) * metre
+            crossed(builder, add(top, scale(up, -length * 0.15)), up, length, length * 128 / 1024 * 1.4, weed_rect("spike"), rng.uniform(0, math.pi))
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def clover(name, maps, plants, radius, seed, flowers):
+    """A patch of white clover creeping over the ground: low leaves of
+    three round leaflets with a pale chevron on stalks 2 to 4.5 cm, and white
+    ball heads, browning at their foot, on taller stalks."""
+    mat = material("CloverLeaves", maps, "weeds", {**WEED_KEYS, "axcenity_sway": 0.4})
+    metre = UNITS_PER_METRE
+    leaflet = weed_rect("clover")
+    objects = []
+    for level, (share, grow) in enumerate([(1.0, 1.0), (0.5, 1.35), (0.25, 1.8)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for p in range(plants):
+            distance = radius * math.sqrt(rng.random())
+            angle = rng.uniform(0, math.tau)
+            base = (distance * math.cos(angle), distance * math.sin(angle), -0.002 * metre)
+            leaves = rng.randint(4, 8)
+            keep = p < max(2, round(plants * share))
+            for k in range(leaves):
+                yaw = rng.uniform(0, math.tau)
+                creep = rng.uniform(0.005, 0.04) * metre
+                foot = add(base, (creep * math.cos(yaw), creep * math.sin(yaw), 0.0))
+                tall = rng.uniform(0.02, 0.045) * metre * (1.0 - 0.4 * (distance / radius) ** 2)
+                lean = math.radians(rng.uniform(0, 18))
+                spin = rng.uniform(0, math.tau)
+                size = rng.uniform(0.014, 0.02) * metre * grow
+                if not keep:
+                    continue
+                if level < 2:
+                    points = stalk(builder, foot, tall, lean, yaw, 0.0009 * metre, rng, 4)
+                    top = points[-1]
+                else:
+                    top = add(foot, (0.0, 0.0, tall))
+                for j in range(3):
+                    a = spin + j / 3 * math.tau
+                    out_dir = (math.cos(a), math.sin(a), 0.0)
+                    side = (-math.sin(a), math.cos(a), 0.0)
+                    droop = rng.uniform(0.0, 0.25)
+                    forward = add(scale(out_dir, math.cos(droop)), (0.0, 0.0, -math.sin(droop) * 0.5 + 0.1))
+                    n = math.sqrt(sum(c * c for c in forward))
+                    forward = scale(forward, 1 / n)
+                    up = (forward[1] * side[2] - forward[2] * side[1], forward[2] * side[0] - forward[0] * side[2], forward[0] * side[1] - forward[1] * side[0])
+                    u0, u1, v0, v1 = leaflet
+                    half = scale(side, size * 0.45)
+                    rows = []
+                    for r in range(3):
+                        f = r / 2
+                        centre = add(top, scale(forward, f * size))
+                        cup = scale(up, size * 0.12 * (1 - (2 * f - 1) ** 2))
+                        rows.append([add(add(centre, scale(half, -1)), cup), add(centre, scale(up, size * 0.05)), add(add(centre, half), cup)])
+                    builder.grid(rows, lambda r, c: (u0 + (u1 - u0) * c / 2, v0 + (v1 - v0) * r / 2))
+            if keep and p < flowers:
+                yaw = rng.uniform(0, math.tau)
+                tall = rng.uniform(0.06, 0.1) * metre
+                lean = math.radians(rng.uniform(0, 15))
+                if level < 2:
+                    points = stalk(builder, base, tall, lean, yaw, 0.0011 * metre, rng)
+                    top, up = points[-1], direction_of(points)
+                else:
+                    top, up = add(base, (0.0, 0.0, tall)), (0.0, 0.0, 1.0)
+                size = rng.uniform(0.02, 0.026) * metre * grow ** 0.5
+                crossed(builder, add(top, scale(up, -size * 0.45)), up, size, size, weed_rect("clover_flower"), rng.uniform(0, math.pi), 3)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+def meadow_grass(name, maps, seed, heads):
+    """Annual meadow grass, the soft tuft in every path crack and kerb:
+    fans of short bright blades arching out from one foot and pale,
+    branching seed heads on thin stems above them."""
+    mat = material("MeadowGrassBlades", maps, "weeds", {**WEED_KEYS, "axcenity_sway": 0.7, "axcenity_flutter": 0.1})
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (fans, keep, segments) in enumerate([(7, 1.0, 5), (5, 0.6, 3), (4, 0.4, 2)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for i in range(fans):
+            yaw = i / fans * math.tau + rng.uniform(-0.3, 0.3)
+            length = rng.uniform(0.08, 0.13) * metre
+            rise = math.radians(rng.uniform(45, 75))
+            droop = math.radians(rng.uniform(30, 70))
+            foot = (math.cos(yaw) * 0.012 * metre, math.sin(yaw) * 0.012 * metre, -0.003 * metre)
+            frond(builder, weed_rect(f"blades{rng.randrange(2)}"), length, yaw, rise, droop, rng.uniform(-0.4, 0.4), segments, rng, base=foot, widen=1.0, curve=1.3)
+        for k in range(heads):
+            if rng.random() > keep:
+                continue
+            yaw = rng.uniform(0, math.tau)
+            tall = rng.uniform(0.1, 0.18) * metre
+            lean = math.radians(rng.uniform(5, 35))
+            foot = (rng.uniform(-0.01, 0.01) * metre, rng.uniform(-0.01, 0.01) * metre, 0.0)
+            if level < 2:
+                points = stalk(builder, foot, tall * 0.65, lean, yaw, 0.0008 * metre, rng, 4)
+                top, up = points[-1], direction_of(points)
+            else:
+                top = add(foot, (math.sin(lean) * tall * 0.65 * math.cos(yaw), math.sin(lean) * tall * 0.65 * math.sin(yaw), math.cos(lean) * tall * 0.65))
+                up = (0.0, 0.0, 1.0)
+            length = tall * 0.5
+            crossed(builder, top, up, length, length * 192 / 1024 * 1.6, weed_rect(f"panicle{rng.randrange(2)}"), rng.uniform(0, math.pi))
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+
 def export(path: Path):
     bpy = blender()
     for o in bpy.context.scene.objects:
@@ -2308,6 +2827,7 @@ def build(src: Path, names: list[str]) -> None:
     drift = moss_drift_maps(src, maps)
     needle_maps(src, maps)
     bark_chip_maps(src, maps)
+    weed_maps(maps)
     grass_keys = {"axcenity_sway": 0.6, "axcenity_flutter": 0.12, "axcenity_translucency": 0.4}
     # Sizes in metres, made into units.
     models = [
@@ -2345,6 +2865,11 @@ def build(src: Path, names: list[str]) -> None:
         ("SpruceSeedling", lambda: spruce_seedling("SpruceSeedling", maps, sprays, 0.45 * UNITS_PER_METRE, 61)),
         ("Twigs", lambda: twigs("Twigs", maps, 7, 0.4 * UNITS_PER_METRE, 31)),
         ("WoodSorrel", lambda: wood_sorrel("WoodSorrel", maps, 16, 0.14 * UNITS_PER_METRE, 29, 3)),
+        # The edge weeds, for walls' and paths' feet (drawn, no scans).
+        ("Dandelion", lambda: dandelion("Dandelion", maps, 101, 2, 1, 1)),
+        ("Plantain", lambda: plantain("Plantain", maps, 103, 3)),
+        ("CloverPatch", lambda: clover("CloverPatch", maps, 18, 0.12 * UNITS_PER_METRE, 107, 4)),
+        ("MeadowGrass", lambda: meadow_grass("MeadowGrass", maps, 109, 7)),
     ]
     for name, make in models:
         if names and name not in names:
