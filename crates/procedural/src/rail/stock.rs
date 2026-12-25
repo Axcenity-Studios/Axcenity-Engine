@@ -19,6 +19,7 @@ use glam::{DVec2, DVec3};
 
 use crate::street_kit::{Fixture, Part, m, shapes};
 
+mod interior;
 mod running_gear;
 mod trim;
 
@@ -40,6 +41,9 @@ const TREAD: f64 = 0.75;
 const SOLE: f64 = 1.0;
 const WAIST: f64 = 1.95;
 const CANT_RAIL: f64 = 3.2;
+/// The side windows' openings, bottom and top.
+const WINDOW_BOTTOM: f64 = 2.04;
+const WINDOW_TOP: f64 = 2.8;
 /// How far the cab end leans back above the waist, and how round its
 /// edges are.
 const RAKE: f64 = 10.0;
@@ -54,6 +58,7 @@ const CAP_RINGS: usize = 5;
 /// line low down; the cab's face warning yellow, as every train's must be.
 const BODY: Color3 = Color3::new(0.6, 0.62, 0.64);
 const CAB: Color3 = Color3::new(0.96, 0.76, 0.06);
+const ROOF: Color3 = Color3::new(0.36, 0.37, 0.38);
 
 /// The body's section, metres (across, up), anticlockwise seen from the
 /// front: upright sides with rounded feet, leaning in above the waist, a
@@ -65,7 +70,13 @@ fn section() -> Vec<DVec2> {
         DVec2::new(1.34, SOLE + 0.1),
         DVec2::new(HALF_WIDTH, SOLE + 0.22),
         DVec2::new(HALF_WIDTH, WAIST),
+        // The window openings' bottom and top edges.
+        DVec2::new(
+            HALF_WIDTH - 0.02 * (WINDOW_BOTTOM - WAIST) / 0.65,
+            WINDOW_BOTTOM,
+        ),
         DVec2::new(1.33, 2.6),
+        DVec2::new(1.33 - 0.09 * (WINDOW_TOP - 2.6) / 0.6, WINDOW_TOP),
         DVec2::new(1.24, CANT_RAIL),
     ];
     // The roof: an arc from the cant rail to the middle.
@@ -173,31 +184,57 @@ pub fn regional_car(cab: bool) -> Fixture {
     // its own part for its warning yellow.
     let split: Vec<DVec3> = section.iter().map(|&p| at(half - CAB_WRAP, p)).collect();
     let mut rings: Vec<Vec<DVec3>> = end(-1.0, false).into_iter().rev().collect();
+    // A ring at each side window's ends, and the skin left open between
+    // a window's two over its opening, for the glass and the seats
+    // behind it.
+    let first_window = rings.len();
+    for (x0, x1) in trim::side_windows() {
+        rings.push(section.iter().map(|&p| at(x0, p)).collect());
+        rings.push(section.iter().map(|&p| at(x1, p)).collect());
+    }
+    let windows_end = rings.len();
     rings.push(split.clone());
+    let opening = |i: usize| {
+        let (a, b) = (section[i], section[(i + 1) % n]);
+        a.x.abs() > 1.2
+            && b.x.abs() > 1.2
+            && a.y.min(b.y) >= WINDOW_BOTTOM - 1e-9
+            && a.y.max(b.y) <= WINDOW_TOP + 1e-9
+    };
     let mut shell = Body::default();
-    skin(&mut shell, &rings, |r, _| {
-        (r < CAP_RINGS).then_some(-DVec3::X)
-    });
+    skin(
+        &mut shell,
+        &rings,
+        |r, _| (r < CAP_RINGS).then_some(-DVec3::X),
+        |r, i| r >= first_window && r < windows_end && (r - first_window).is_multiple_of(2) && opening(i),
+    );
     let mut cab_rings = vec![split];
     cab_rings.extend(end(1.0, cab));
     let last = cab_rings.len() - CAP_RINGS;
     let mut front = Body::default();
-    skin(&mut front, &cab_rings, |r, p| {
-        (r >= last).then(|| {
-            if cab {
-                face_normal(p.y * 0.35)
-            } else {
-                DVec3::X
-            }
-        })
-    });
+    skin(
+        &mut front,
+        &cab_rings,
+        |r, p| {
+            (r >= last).then(|| {
+                if cab {
+                    face_normal(p.y * 0.35)
+                } else {
+                    DVec3::X
+                }
+            })
+        },
+        |_, _| false,
+    );
     let mut parts = vec![Part::new("CarBodies", shell, Material::SmoothPlastic, BODY)];
     if cab {
         parts.push(Part::new("CarCabs", front, Material::SmoothPlastic, CAB));
     } else {
         shapes::add(&mut parts[0].body, front);
     }
+    parts.extend(roof(&section, cab));
     parts.extend(trim::dress(cab));
+    parts.extend(interior::fit(cab));
     parts.extend(running_gear::under(cab));
     Fixture {
         parts,
@@ -206,11 +243,61 @@ pub fn regional_car(cab: bool) -> Fixture {
     }
 }
 
+/// The roof: a darker sheet over the shell from one cant rail to the
+/// other, from the gangway end to the cab's yellow, with a rain strip
+/// along each edge.
+fn roof(section: &[DVec2], cab: bool) -> [Part; 2] {
+    let half = BODY_LENGTH / 2.0;
+    let arc: Vec<DVec2> = section
+        .iter()
+        .copied()
+        .filter(|p| p.y >= CANT_RAIL - 1e-9)
+        .collect();
+    let last = arc.len() - 1;
+    // Each point a little out along the arc's outward normal.
+    let out: Vec<DVec2> = (0..=last)
+        .map(|j| {
+            let d = arc[(j + 1).min(last)] - arc[j.saturating_sub(1)];
+            arc[j] + DVec2::new(d.y, -d.x).normalize_or_zero() * 0.008
+        })
+        .collect();
+    let (x0, x1) = (-half + 0.1, if cab { half - CAB_WRAP } else { half - 0.1 });
+    let sheet = shapes::surface(8, last, |u, v| {
+        let t = v * last as f64;
+        let j = (t.floor() as usize).min(last - 1);
+        let p = out[j].lerp(out[j + 1], t - j as f64);
+        DVec3::new(m(x0 + (x1 - x0) * u), m(p.y), m(p.x))
+    });
+    let mut strips = Body::default();
+    for p in [arc[0], arc[last]] {
+        let p = DVec3::new(0.0, m(p.y + 0.012), m(p.x + p.x.signum() * 0.012));
+        shapes::add(
+            &mut strips,
+            shapes::tube(&[p + DVec3::X * m(x0), p + DVec3::X * m(x1)], m(0.022), 8),
+        );
+    }
+    [
+        Part::new("CarRoofs", sheet, Material::SmoothPlastic, ROOF),
+        Part::new(
+            "CarRainStrips",
+            strips,
+            Material::Plastic,
+            Color3::new(0.1, 0.1, 0.11),
+        ),
+    ]
+}
+
 /// A smooth skin through `rings` (each round the car, the same number of
 /// points), wound to face out: each point's normal the average of the
 /// faces round it, or `fixed(ring, point)` where that gives one (a flat
-/// face's own).
-fn skin(body: &mut Body, rings: &[Vec<DVec3>], fixed: impl Fn(usize, DVec3) -> Option<DVec3>) {
+/// face's own); the face from ring `r` and point `i` left out where
+/// `open(r, i)`.
+fn skin(
+    body: &mut Body,
+    rings: &[Vec<DVec3>],
+    fixed: impl Fn(usize, DVec3) -> Option<DVec3>,
+    open: impl Fn(usize, usize) -> bool,
+) {
     let n = rings[0].len();
     let start = body.positions.len() as u32;
     let mut normals = vec![DVec3::ZERO; rings.len() * n];
@@ -259,7 +346,12 @@ fn skin(body: &mut Body, rings: &[Vec<DVec3>], fixed: impl Fn(usize, DVec3) -> O
                 .push([normal.x as f32, normal.y as f32, normal.z as f32]);
         }
     }
-    for c in faces {
+    for (f, c) in faces.into_iter().enumerate() {
+        // Left open (a window's opening): still counted in its corners'
+        // normals, so the skin round it stays smooth.
+        if open(f / n, f % n) {
+            continue;
+        }
         let c = c.map(|k| start + k as u32);
         if flip {
             body.indices.extend([c[0], c[2], c[1], c[0], c[3], c[2]]);
@@ -274,7 +366,7 @@ mod tests {
     use super::*;
 
     /// The signed volume a body's triangles close: positive when they face
-    /// out.
+    /// out (the window openings, small beside it, aside).
     fn volume(body: &Body) -> f64 {
         body.indices
             .chunks(3)

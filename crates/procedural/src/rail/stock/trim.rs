@@ -7,10 +7,13 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
-use super::{BODY_LENGTH, CAB_WRAP, HEIGHT, SOLE, WAIST, face_at};
+use super::{
+    BODY_LENGTH, CAB_WRAP, HEIGHT, SOLE, WAIST, WINDOW_BOTTOM, WINDOW_TOP, face_at, face_normal,
+};
 use crate::street_kit::{Part, m, shapes};
 
-const GLASS: Color3 = Color3::new(0.05, 0.07, 0.08);
+const GLASS: Color3 = Color3::new(0.3, 0.36, 0.38);
+const DARK_GLASS: Color3 = Color3::new(0.05, 0.07, 0.08);
 const TRIM: Color3 = Color3::new(0.08, 0.08, 0.09);
 const DOORS: Color3 = Color3::new(0.84, 0.85, 0.86);
 const LINE: Color3 = Color3::new(0.9, 0.45, 0.08);
@@ -22,7 +25,7 @@ const TAIL_LIGHT: Color3 = Color3::new(0.55, 0.04, 0.03);
 
 /// The middles of the two doors on each side, from the car's middle.
 pub const DOOR_AT: f64 = BODY_LENGTH / 2.0 - 3.1;
-const DOOR_HALF: f64 = 0.65;
+pub const DOOR_HALF: f64 = 0.65;
 
 /// The side's distance out from the middle at height `y`, metres: the
 /// section's sides between its rounded foot and its cant rail.
@@ -109,6 +112,77 @@ fn face_panel(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64) {
     }
 }
 
+/// The side windows over openings in the shell, each from `x0` to `x1`
+/// along the car: seven between the doors and one beyond each door.
+pub fn side_windows() -> Vec<(f64, f64)> {
+    let half = BODY_LENGTH / 2.0;
+    let pitch = (2.0 * (DOOR_AT - DOOR_HALF) - 0.6) / 7.0;
+    let mut windows = vec![(-(half - 1.6) - 0.4, -(half - 1.6) + 0.4)];
+    windows.extend((0..7).map(|k| {
+        let x = -3.0 * pitch + k as f64 * pitch;
+        (x - 0.81, x + 0.81)
+    }));
+    windows.push((half - 1.67 - 0.4, half - 1.67 + 0.4));
+    windows
+}
+
+/// A closed outline round the gangway door on the cab's face, metres
+/// (across, up): `w` out either side, from `bottom` to `top`, its top
+/// corners rounded over `top_round` and its bottom ones `bottom_round`.
+/// Its straight runs are stepped so it follows the face's bend.
+fn surround(w: f64, bottom: f64, top: f64, top_round: f64, bottom_round: f64) -> Vec<(f64, f64)> {
+    let mut points = Vec::new();
+    let corner = |points: &mut Vec<(f64, f64)>, centre: (f64, f64), r: f64, from: f64| {
+        for k in 0..=6 {
+            let a = (from + 90.0 * k as f64 / 6.0).to_radians();
+            points.push((centre.0 + r * a.cos(), centre.1 + r * a.sin()));
+        }
+    };
+    let run = |points: &mut Vec<(f64, f64)>, a: (f64, f64), b: (f64, f64)| {
+        let steps = ((b.1 - a.1).abs() / 0.1).ceil().max(1.0) as usize;
+        for k in 1..steps {
+            let t = k as f64 / steps as f64;
+            points.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
+        }
+    };
+    corner(
+        &mut points,
+        (w - bottom_round, bottom + bottom_round),
+        bottom_round,
+        -90.0,
+    );
+    run(
+        &mut points,
+        (w, bottom + bottom_round),
+        (w, top - top_round),
+    );
+    corner(
+        &mut points,
+        (w - top_round, top - top_round),
+        top_round,
+        0.0,
+    );
+    corner(
+        &mut points,
+        (-w + top_round, top - top_round),
+        top_round,
+        90.0,
+    );
+    run(
+        &mut points,
+        (-w, top - top_round),
+        (-w, bottom + bottom_round),
+    );
+    corner(
+        &mut points,
+        (-w + bottom_round, bottom + bottom_round),
+        bottom_round,
+        180.0,
+    );
+    points.push(points[0]);
+    points
+}
+
 /// The stretches along a side clear of the doors (and of the cab's
 /// yellow), from the gangway end to the front.
 fn clear_runs(cab: bool, gangway_margin: f64) -> [(f64, f64); 3] {
@@ -134,41 +208,42 @@ pub fn dress(cab: bool) -> Vec<Part> {
         Body::default(),
         Body::default(),
     );
-    // A side window: its pane in a black rubber frame a little bigger.
-    let window = |glass: &mut Body, trim: &mut Body, x: (f64, f64), y: (f64, f64), proud: f64| {
+    let mut dark = Body::default();
+    // A side window: see-through glass over the shell's opening in a
+    // black rubber frame round its edge.
+    for (x0, x1) in side_windows() {
+        let (y0, y1) = (WINDOW_BOTTOM, WINDOW_TOP);
+        side_panel(&mut glass, (x0, x1), (y0, y1), 0.004);
+        side_panel(
+            &mut trim,
+            (x0 - 0.04, x1 + 0.04),
+            (y0 - 0.04, y0 + 0.012),
+            0.01,
+        );
+        side_panel(
+            &mut trim,
+            (x0 - 0.04, x1 + 0.04),
+            (y1 - 0.012, y1 + 0.04),
+            0.01,
+        );
+        for x in [(x0 - 0.04, x0 + 0.012), (x1 - 0.012, x1 + 0.04)] {
+            side_panel(&mut trim, x, (y0, y1), 0.01);
+        }
+    }
+    // Dark glass where there's nothing behind to see: the cab's small
+    // side window and the doors' windows, each in its frame.
+    let framed = |dark: &mut Body, trim: &mut Body, x: (f64, f64), y: (f64, f64), proud: f64| {
         side_panel(
             trim,
             (x.0 - 0.04, x.1 + 0.04),
             (y.0 - 0.04, y.1 + 0.04),
             proud - 0.006,
         );
-        side_panel(glass, x, y, proud);
+        side_panel(dark, x, y, proud);
     };
-    // The windows: seven between the doors, one beyond each door, and the
-    // cab's small side window.
-    let pitch = (2.0 * (DOOR_AT - DOOR_HALF) - 0.6) / 7.0;
-    for k in 0..7 {
-        let x = -3.0 * pitch + k as f64 * pitch;
-        window(
-            &mut glass,
-            &mut trim,
-            (x - 0.81, x + 0.81),
-            (2.04, 2.8),
-            0.014,
-        );
-    }
-    for x in [-(half - 1.6), half - 1.67] {
-        window(
-            &mut glass,
-            &mut trim,
-            (x - 0.4, x + 0.4),
-            (2.04, 2.8),
-            0.014,
-        );
-    }
     if cab {
-        window(
-            &mut glass,
+        framed(
+            &mut dark,
             &mut trim,
             (half - 0.75, half - 0.36),
             (2.1, 2.8),
@@ -191,31 +266,53 @@ pub fn dress(cab: bool) -> Vec<Part> {
         side_panel(&mut trim, (c - 0.012, c + 0.012), (1.12, 3.0), 0.02);
         for leaf in [-1.0, 1.0] {
             let x = c + leaf * 0.33;
-            window(
-                &mut glass,
-                &mut trim,
-                (x - 0.2, x + 0.2),
-                (2.05, 2.8),
-                0.028,
-            );
+            framed(&mut dark, &mut trim, (x - 0.2, x + 0.2), (2.05, 2.8), 0.028);
         }
     }
     let mut parts = Vec::new();
     if cab {
-        // The raised surround of the gangway door in the middle of the
-        // cab's face, real depth standing 0.12 m off it.
-        for z in [(-0.62, -0.42), (0.42, 0.62)] {
-            face_panel(&mut trim, z, (1.08, 3.3), 0.12);
+        // The gangway door's surround: thick ribbed rubber standing
+        // off the face round the door, its top corners rounded.
+        let mut rubber = Body::default();
+        for rib in 0..4 {
+            let o = 0.045 + 0.07 * rib as f64;
+            let outline = surround(0.38 + o, 1.12 - o, 3.1 + o, 0.16 + o, 0.05 + o);
+            let points: Vec<DVec3> = outline
+                .iter()
+                .map(|&(z, y)| (DVec3::new(face_at(y), y, z) + face_normal(y) * 0.05) / 0.35)
+                .collect();
+            shapes::add(&mut rubber, shapes::tube(&points, m(0.045), 8));
         }
-        face_panel(&mut trim, (-0.62, 0.62), (3.12, 3.3), 0.12);
-        face_panel(&mut trim, (-0.62, 0.62), (1.08, 1.22), 0.12);
-        // The windscreens either side, set in black.
+        parts.push(Part::new(
+            "CarGangwayRubber",
+            rubber,
+            Material::Rubber,
+            RUBBER,
+        ));
+        // The windscreens either side, tall, set in black, each with its
+        // wiper; a destination panel over one.
+        let mut wipers = Body::default();
         for s in [-1.0, 1.0f64] {
             let z = |a: f64, b: f64| if s > 0.0 { (a, b) } else { (-b, -a) };
-            face_panel(&mut trim, z(0.64, 1.14), (2.08, 2.99), 0.006);
-            face_panel(&mut glass, z(0.68, 1.1), (2.12, 2.95), 0.012);
+            face_panel(&mut trim, z(0.71, 1.16), (1.7, 2.9), 0.006);
+            face_panel(&mut dark, z(0.74, 1.12), (1.74, 2.86), 0.012);
             face_panel(&mut trim, z(0.72, 1.12), (1.38, 1.62), 0.01);
+            let on_face =
+                |z: f64, y: f64| (DVec3::new(face_at(y), y, s * z) + face_normal(y) * 0.03) / 0.35;
+            shapes::add(
+                &mut wipers,
+                shapes::bar(
+                    on_face(0.8, 1.8),
+                    on_face(1.0, 2.55),
+                    m(0.025),
+                    m(0.02),
+                    face_normal(2.0),
+                    m(0.005),
+                ),
+            );
         }
+        face_panel(&mut trim, (-1.08, -0.76), (2.93, 3.07), 0.014);
+        parts.push(Part::new("CarWipers", wipers, Material::Plastic, TRIM));
         let (mut white, mut red) = (Body::default(), Body::default());
         for s in [-1.0, 1.0] {
             for (z, lens) in [(0.83, &mut white), (1.02, &mut red)] {
@@ -294,7 +391,8 @@ pub fn dress(cab: bool) -> Vec<Part> {
         );
     }
     parts.extend([
-        Part::new("CarWindows", glass, Material::SmoothPlastic, GLASS),
+        Part::new("CarWindows", glass, Material::Glass, GLASS),
+        Part::new("CarDarkGlass", dark, Material::SmoothPlastic, DARK_GLASS),
         Part::new("CarDoors", doors, Material::SmoothPlastic, DOORS),
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarTrim", trim, Material::Plastic, TRIM),

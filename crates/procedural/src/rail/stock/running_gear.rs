@@ -16,6 +16,7 @@ const UNDER: Color3 = Color3::new(0.12, 0.12, 0.12);
 const EQUIPMENT: Color3 = Color3::new(0.2, 0.2, 0.21);
 const SPRINGS: Color3 = Color3::new(0.3, 0.28, 0.26);
 const RUBBER: Color3 = Color3::new(0.05, 0.05, 0.05);
+const COUPLERS: Color3 = Color3::new(0.5, 0.5, 0.5);
 const WHEELS: Color3 = Color3::new(0.25, 0.22, 0.2);
 
 /// How far out the bogies' side frames are, outside the wheels.
@@ -51,7 +52,7 @@ fn drum(body: &mut Body, middle: [f64; 3], radius: f64, length: f64) {
 /// The parts under a car whose cab (if `cab`) is at +X.
 pub fn under(cab: bool) -> Vec<Part> {
     let half = BODY_LENGTH / 2.0;
-    let mut frame = Body::default();
+    let (mut frame, mut couplers) = (Body::default(), Body::default());
     // Solebars along the body's foot, and at each end the headstock (set
     // back under the cab's skirt) and coupler.
     for z in [-1.0, 1.0] {
@@ -77,10 +78,18 @@ pub fn under(cab: bool) -> Vec<Part> {
             [tip.max(x), 0.98, 0.18],
             0.02,
         );
+        // The automatic coupler's head, bright steel, its face square
+        // across the track.
         add_box(
-            &mut frame,
-            [tip - 0.04, 0.72, -0.22],
-            [tip + 0.04, 1.04, 0.22],
+            &mut couplers,
+            [tip - 0.1, 0.7, -0.22],
+            [tip + 0.1, 1.04, 0.22],
+            0.04,
+        );
+        add_box(
+            &mut couplers,
+            [tip.min(tip + sign * 0.06), 0.74, -0.12],
+            [tip.max(tip + sign * 0.06), 1.0, 0.12],
             0.02,
         );
     }
@@ -261,6 +270,7 @@ pub fn under(cab: bool) -> Vec<Part> {
     }
     vec![
         Part::new("CarFrames", frame, Material::Plastic, UNDER),
+        Part::new("CarCouplers", couplers, Material::Metal, COUPLERS),
         Part::new("CarEquipment", kit, Material::Plastic, EQUIPMENT),
         Part::new("CarBogies", bogies, Material::Plastic, UNDER),
         Part::new("CarSprings", springs, Material::Metal, SPRINGS),
