@@ -398,3 +398,73 @@ fn turning_stairs_and_landings_take_their_style_too() {
         }
     }
 }
+
+/// The blocks a lone ramp 30 long climbing 2 makes with `underside`.
+fn ramp_with(underside: &str) -> Vec<Block> {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let ramp = world.create(ClassName::PlanRamp).unwrap();
+    world.set_parent(ramp, Some(plan)).unwrap();
+    for (name, value) in [
+        ("Start", point(0.0, 0.0)),
+        ("End", point(0.0, 30.0)),
+        ("Rise", Value::Number(2.0)),
+        // No railings: their bottom rails stand on blocks named Support too.
+        ("Railing", item("PlanStairRailing", "None")),
+        ("Underside", item("PlanUnderside", underside)),
+    ] {
+        world.set_property(ramp, name, value).unwrap();
+    }
+    let read = Plan::of(&world, plan).unwrap();
+    crate::floor_plan::ramp_blocks(&read, &read.ramps[0])
+}
+
+#[test]
+fn ramps_take_the_same_underneath_choice() {
+    let solid = ramp_with("Solid");
+    let open = ramp_with("Open");
+    let supports = ramp_with("Supports");
+    // Solid is as ramps always were: filled down to the floor.
+    let foot = |blocks: &[Block], z: f32| first_above(blocks, Vec3::new(0.0, -0.1, z));
+    assert!(
+        foot(&solid, 25.0).unwrap() < 0.15,
+        "{:?}",
+        foot(&solid, 25.0)
+    );
+    // Open: the walking surface up high, and nothing under it.
+    let up_open = foot(&open, 25.0).unwrap();
+    assert!(up_open > 1.0, "open ramp's underside at {up_open}");
+    assert!(named(&open, "Support").is_empty());
+    // Its top is where the solid ramp's is.
+    let top = |blocks: &[Block]| {
+        blocks
+            .iter()
+            .filter(|b| b.name == "Ramp" || b.name == "Landing")
+            .map(|b| {
+                let half = b.size / 2.0;
+                (0..8)
+                    .map(|i| {
+                        let c = Vec3::new(
+                            if i & 1 == 0 { -half.x } else { half.x },
+                            if i & 2 == 0 { -half.y } else { half.y },
+                            if i & 4 == 0 { -half.z } else { half.z },
+                        );
+                        (b.center + b.rotation * c).y
+                    })
+                    .fold(f32::MIN, f32::max)
+            })
+            .fold(f32::MIN, f32::max)
+    };
+    assert!(
+        (top(&solid) - top(&open)).abs() < 0.05,
+        "{} vs {}",
+        top(&solid),
+        top(&open)
+    );
+    // Supports: posts standing on the floor, reaching up to it.
+    let posts = named(&supports, "Support");
+    assert!(posts.len() >= 2, "{}", posts.len());
+    for post in posts {
+        assert!(lowest(post).abs() < 0.05, "post foot {}", lowest(post));
+    }
+}

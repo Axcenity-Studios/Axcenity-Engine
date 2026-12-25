@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Patios, decks and simpler porches, and porches in the floor plan drawing"
+details = "The Porch tool now starts with a plain patio: paving laid on the ground with no posts or roof. Pictures in the Floor Plan panel pick a patio, a raised deck with railings, a covered porch or the full porch, and a selected porch can change its floor material, switch its posts, railings, steps and skirt on or off, and have no roof or a shed, flat, gable or hip roof, covered like the house or in its own covering. The floor plan drawing now shows porches with their posts and railings, and every roof's edges and ridges as dashed lines."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

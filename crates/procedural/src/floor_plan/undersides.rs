@@ -397,7 +397,7 @@ pub fn over(plan: &Plan, at: Vec2, base: f32, reach: f32) -> f32 {
         .ramps
         .iter()
         .filter(|ramp| inside(&ramp.outline()))
-        .flat_map(super::ramps::ramp_blocks);
+        .flat_map(|ramp| super::ramps::ramp_blocks(plan, ramp));
     let blocks: Vec<Block> = stairs.chain(ramps).collect();
     if blocks.is_empty() {
         return f32::MAX;
