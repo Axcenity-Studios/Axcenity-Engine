@@ -115,16 +115,21 @@ fn drawing_the_automatic_roof_by_hand_keeps_it_as_it_was() {
 }
 
 #[test]
-fn turning_a_ridge_and_moving_a_drawn_corner_are_one_step_each() {
+fn choosing_gable_ends_and_moving_a_drawn_corner_are_one_step_each() {
     let mut app = EditorApp::new(None);
     let plan = house(&mut app);
     let roof = roofs(&app, plan)[0];
-    app.plan_action(PlanAction::TurnRidge { roof });
+    app.plan_action(PlanAction::SetGableEnds {
+        roof,
+        points: "20 10".to_owned(),
+        shape: Some(RoofShape::Gable),
+        what: "Gable an Edge of",
+    });
     app.history.seal();
-    assert_eq!(app.history.undo_label(), Some("Turn the Ridge of Roof"));
+    assert_eq!(app.history.undo_label(), Some("Gable an Edge of Roof"));
     assert_eq!(
-        app.world.get(roof).unwrap().property("RidgeTurned"),
-        Some(&Value::Bool(true))
+        app.world.get(roof).unwrap().property("GableEnds"),
+        Some(&Value::String("20 10".to_owned()))
     );
     // A corner's drag sends its outline each frame: one step.
     app.draw_roof_by_hand(plan, roof);

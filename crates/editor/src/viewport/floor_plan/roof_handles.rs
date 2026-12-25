@@ -9,9 +9,11 @@
 //!   roof up or down (`Base`);
 //! - an arrow out from each eave: how far its eaves reach (`Overhang`,
 //!   every eave's);
-//! - on a gable roof over four corners, a ring over its middle: a click
-//!   turns the ridge across (`RidgeTurned`), the gables onto the long
-//!   sides;
+//! - on a gable or hip roof, a small gable or slope picture up from each
+//!   edge: a click switches that edge between sloping and a gable end
+//!   (`GableEnds`; a hip roof given one becomes a gable roof with its ends
+//!   chosen, so the rest stay hipped). Over four corners, a ring over its
+//!   middle turns the ridge across: the gables onto the other two sides;
 //! - on a drawn roof (one with an `Outline`), a dot on each corner (drag
 //!   it on the plan) and an arrow out from each side (drag the side out or
 //!   in, both its corners with it; double-click it to add a corner there).
@@ -25,7 +27,8 @@
 
 use axcenity_core::InstanceId;
 use axcenity_procedural::floor_plan::{
-    DRAWN_FEWEST, Plan, Roof, RoofShape, drawn_outline, outline_text, roof_reach,
+    DRAWN_FEWEST, Plan, Roof, RoofShape, can_be_end, drawn_outline, gable_points_text,
+    outline_text, roof_ends, roof_reach,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
@@ -47,6 +50,12 @@ pub enum Handle {
     Peak,
     /// Turns the ridge (a click).
     Ridge,
+    /// Switches edge `edge` of the straightened outline `outline` between
+    /// sloping and a gable end (a click).
+    End {
+        outline: usize,
+        edge: usize,
+    },
     Raise,
     /// The eave of edge `edge` of the roof's outline `outline`.
     Overhang {
@@ -97,20 +106,21 @@ pub(super) fn handles(plan: &Plan, roof: &Roof) -> Vec<(Handle, Vec3)> {
     let at = |p: Vec2, up: f32| plan.to_world(p, up);
     if let Some(peak) = reach.peak {
         out.push((Handle::Peak, at(Vec2::new(peak.x, peak.z), peak.y + 0.4)));
-        let gabled = matches!(
-            roof.shape,
-            RoofShape::Gable
-                | RoofShape::Gambrel
-                | RoofShape::Saltbox
-                | RoofShape::ClippedGable
-                | RoofShape::DutchGable
-        );
-        if let [outline] = reach.outlines.as_slice()
-            && gabled
-            && outline.len() == 4
-        {
-            let middle = outline.iter().copied().sum::<Vec2>() / 4.0;
+        if let Some((_, middle)) = ridge_turn(plan, roof) {
             out.push((Handle::Ridge, at(middle, peak.y + 1.5)));
+        }
+        if switches_ends(roof.shape) {
+            for (o, (outline, _)) in roof_ends(plan, roof).iter().enumerate() {
+                let n = outline.len();
+                for edge in 0..n {
+                    let middle = (outline[edge] + outline[(edge + 1) % n]) / 2.0;
+                    let inward = -outward(outline, edge) * 1.5;
+                    out.push((
+                        Handle::End { outline: o, edge },
+                        at(middle + inward, reach.base + 1.2),
+                    ));
+                }
+            }
         }
     }
     if let Some(first) = reach.outlines.first().filter(|o| o.len() >= DRAWN_FEWEST) {
@@ -137,6 +147,82 @@ pub(super) fn handles(plan: &Plan, roof: &Roof) -> Vec<(Handle, Vec3)> {
         out.push((Handle::Side(k), at(middle, reach.base)));
     }
     out
+}
+
+/// Whether `shape`'s edges switch between sloping and gable ends.
+fn switches_ends(shape: RoofShape) -> bool {
+    matches!(
+        shape,
+        RoofShape::Gable
+            | RoofShape::Hip
+            | RoofShape::Gambrel
+            | RoofShape::Saltbox
+            | RoofShape::ClippedGable
+            | RoofShape::DutchGable
+    )
+}
+
+/// A roof over one four-cornered outline with two gable ends: the other
+/// two sides' middles (where the ends go when the ridge turns), and the
+/// outline's middle (where its ring stands).
+fn ridge_turn(plan: &Plan, roof: &Roof) -> Option<(Vec<Vec2>, Vec2)> {
+    if !switches_ends(roof.shape) {
+        return None;
+    }
+    let all = roof_ends(plan, roof);
+    let [(outline, ends)] = all.as_slice() else {
+        return None;
+    };
+    if outline.len() != 4 || ends.iter().filter(|&&e| e).count() != 2 {
+        return None;
+    }
+    let middle = |i: usize| (outline[i] + outline[(i + 1) % 4]) / 2.0;
+    let others = (0..4)
+        .filter(|&i| !ends[i] && can_be_end(outline, i))
+        .map(middle)
+        .collect::<Vec<_>>();
+    (others.len() == 2).then(|| (others, outline.iter().copied().sum::<Vec2>() / 4.0))
+}
+
+/// What a click on edge `edge` of outline `outline`'s end switch does:
+/// a gable end there slopes, a slope becomes a gable end (not beside
+/// another, and only where both its corners stick out). None if it
+/// can't.
+fn switched(plan: &Plan, roof: &Roof, outline: usize, edge: usize) -> Option<PlanAction> {
+    let all = roof_ends(plan, roof);
+    let (line, ends) = all.get(outline)?;
+    let n = line.len();
+    let on = !*ends.get(edge)?;
+    if on && (!can_be_end(line, edge) || ends[(edge + n - 1) % n] || ends[(edge + 1) % n]) {
+        return None;
+    }
+    // Every outline's ends, by their edges' middles, with this one
+    // switched.
+    let mut points = Vec::new();
+    for (o, (line, ends)) in all.iter().enumerate() {
+        let n = line.len();
+        for i in 0..n {
+            let end = if o == outline && i == edge {
+                on
+            } else {
+                ends[i]
+            };
+            if end {
+                points.push((line[i] + line[(i + 1) % n]) / 2.0);
+            }
+        }
+    }
+    let shape = (roof.shape == RoofShape::Hip && on).then_some(RoofShape::Gable);
+    Some(PlanAction::SetGableEnds {
+        roof: roof.id,
+        points: gable_points_text(&points),
+        shape,
+        what: if on {
+            "Gable an Edge of"
+        } else {
+            "Slope an Edge of"
+        },
+    })
 }
 
 /// The handle under `pointer`: a corner first, then a side, then the
@@ -272,17 +358,38 @@ pub(super) fn input(
     if !pressed {
         return Some((None, true));
     }
-    if hot == Handle::Ridge {
-        input.released = true;
-        return Some((Some(PlanAction::TurnRidge { roof: roof.id }), true));
-    }
+    // The ring and the end switches are clicked, not dragged.
+    let click = match hot {
+        Handle::Ridge => ridge_turn(plan, roof).map(|(others, _)| PlanAction::SetGableEnds {
+            roof: roof.id,
+            points: gable_points_text(&others),
+            shape: None,
+            what: "Turn the Ridge of",
+        }),
+        Handle::End { outline, edge } => switched(plan, roof, outline, edge),
+        _ => {
+            return start_drag(input, plan, roof, hot, &all);
+        }
+    };
+    input.released = click.is_some();
+    Some((click, true))
+}
+
+/// Starts dragging `hot`, one of `roof`'s handles `all`.
+fn start_drag(
+    input: &mut PlanInput,
+    plan: &Plan,
+    roof: &Roof,
+    hot: Handle,
+    all: &[(Handle, Vec3)],
+) -> Option<(Option<PlanAction>, bool)> {
     let grab = all.iter().find(|(h, _)| *h == hot).map(|(_, at)| *at)?;
     let reach = roof_reach(plan, roof);
     let value = match hot {
         Handle::Peak => height_now(plan, roof),
         Handle::Raise => reach.base,
         Handle::Overhang { .. } => roof.overhang,
-        Handle::Ridge | Handle::Corner(_) | Handle::Side(_) => 0.0,
+        Handle::Ridge | Handle::End { .. } | Handle::Corner(_) | Handle::Side(_) => 0.0,
     };
     input.roof_drag = Some(RoofDrag {
         roof: roof.id,
@@ -310,7 +417,7 @@ fn dragged(
         values: vec![(drag.roof, name, value)],
     };
     match drag.handle {
-        Handle::Ridge => None,
+        Handle::Ridge | Handle::End { .. } => None,
         Handle::Peak => {
             let by = round_to(up_along(drag.grab, ray)?, step);
             let height = (drag.value + by).max(LOWEST);
@@ -466,7 +573,7 @@ fn typed_value(plan: &Plan, roof: &Roof, handle: Handle, typed: &str) -> Option<
             outline[(k + 1) % n] += way * value;
             set_outline(roof.id, &outline, "Move a side of")
         }
-        Handle::Ridge | Handle::Corner(_) => {
+        Handle::Ridge | Handle::End { .. } | Handle::Corner(_) => {
             let _ = plan;
             None
         }
@@ -480,6 +587,17 @@ fn value_text(plan: &Plan, roof: &Roof, handle: Handle) -> String {
         Handle::Raise => format!("Eaves at {}", length_text(roof_reach(plan, roof).base)),
         Handle::Overhang { .. } => format!("Overhang {}", length_text(roof.overhang)),
         Handle::Ridge => "Turn the ridge".to_owned(),
+        Handle::End { outline, edge } => {
+            let gable = roof_ends(plan, roof)
+                .get(outline)
+                .and_then(|(_, ends)| ends.get(edge).copied())
+                .unwrap_or(false);
+            if gable {
+                "Gable end: click to slope it".to_owned()
+            } else {
+                "Slope: click for a gable end".to_owned()
+            }
+        }
         Handle::Corner(k) => roof.outline.get(k).map_or(String::new(), |p| {
             format!("{}, {}", length_text(p.x), length_text(p.y))
         }),
@@ -549,6 +667,7 @@ pub(super) fn paint(
         .map(|(_, h)| h);
     let lit = held.or(input.roof_hot).or(picked);
     let all = handles(plan, roof);
+    let ends_now = roof_ends(plan, roof);
     for &(handle, at) in &all {
         let Some(on_screen) = screen.point(at) else {
             continue;
@@ -589,6 +708,13 @@ pub(super) fn paint(
                 let way = outward(&roof.outline, k);
                 let world = plan.to_world(way, 0.0) - plan.to_world(Vec2::ZERO, 0.0);
                 arrows(painter, on_screen, toward(world), true, (fill, stroke));
+            }
+            Handle::End { outline, edge } => {
+                let gable = ends_now
+                    .get(outline)
+                    .and_then(|(_, ends)| ends.get(edge).copied())
+                    .unwrap_or(false);
+                end_picture(painter, on_screen, gable, (fill, stroke));
             }
             Handle::Corner(_) => {
                 painter.circle_filled(on_screen, 5.0, fill);
@@ -633,6 +759,42 @@ pub(super) fn paint(
         _ => value_text(plan, roof, handle),
     };
     label(painter, at + egui::vec2(0.0, -24.0), text);
+}
+
+/// An edge's end switch: a little gable (a house end with its peak) when
+/// it's a gable end, a slope (a wedge leaning in) when it slopes.
+fn end_picture(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    gable: bool,
+    (fill, stroke): (egui::Color32, egui::Stroke),
+) {
+    let rect = egui::Rect::from_center_size(at, egui::vec2(14.0, 12.0));
+    painter.rect_filled(rect, 2.0, fill);
+    painter.rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Middle);
+    let ink = if fill == egui::Color32::WHITE {
+        stroke.color
+    } else {
+        egui::Color32::WHITE
+    };
+    let (l, r, t, b) = (
+        rect.left() + 3.0,
+        rect.right() - 3.0,
+        rect.top() + 2.5,
+        rect.bottom() - 2.5,
+    );
+    let shape = if gable {
+        vec![
+            egui::pos2(l, b),
+            egui::pos2(l, t + 4.0),
+            egui::pos2(at.x, t),
+            egui::pos2(r, t + 4.0),
+            egui::pos2(r, b),
+        ]
+    } else {
+        vec![egui::pos2(l, b), egui::pos2(r, t), egui::pos2(r, b)]
+    };
+    painter.add(egui::Shape::convex_polygon(shape, ink, egui::Stroke::NONE));
 }
 
 /// The shared arrow handle at `at` pointing `way` on the screen (and back

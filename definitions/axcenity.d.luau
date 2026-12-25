@@ -6063,6 +6063,14 @@ declare extern type WaterVolume extends Instance with
 	SwellLength: number
 	--- Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
 	SwellDirection: number
+	--- 0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.
+	WaterTurbidity: number
+	--- The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.
+	TurbidityColor: Color
+	--- 0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.
+	DepthTint: number
+	--- 0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.
+	Disturbance: number
 	--- The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
 	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
@@ -6599,6 +6607,14 @@ declare extern type Terrain extends Instance with
 	SwellLength: number
 	--- Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
 	SwellDirection: number
+	--- 0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.
+	WaterTurbidity: number
+	--- The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.
+	TurbidityColor: Color
+	--- 0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.
+	DepthTint: number
+	--- 0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.
+	Disturbance: number
 	--- Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
 	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
@@ -6704,6 +6720,10 @@ declare extern type TerrainLayer extends Instance with
 	AntiTiling: number
 	--- 0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 	MacroVariation: number
+	--- How many units above the terrain's water (its flood and painted water) the layer stays wet, 0 by default. At 0 (with a white SubmergedColor) it is wet just at and under the water as the terrain's wettest layer is (a band of at most 0.15 units); a terrain with no layer set stays dry. Toward the water it darkens as it soaks, then turns shiny wet mud at the waterline; the edge is uneven and its hollows stay wet longest. It follows the ground and the water's level, the same from every camera.
+	ShoreWetness: number
+	--- A tint the layer takes under the terrain's water, more of it deeper (algae, silt). White (the default) leaves it as it is.
+	SubmergedColor: Color
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
 	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
@@ -9331,8 +9351,8 @@ declare extern type PlanRoof extends Instance with
 	GutterLayout: any
 	--- A roof drawn by hand (the floor plan panel's Draw Roof tool): the outline it covers, as plan points `x z` split by commas ("0 0, 30 0, 30 20, 0 20"), along the walls' middles where it stands on walls; its eaves reach past it by its Overhang. It needn't follow rooms or walls: it can cover part of a house, reach past it or stand on posts, at the height of the lowest wall under its edges (or its own Base). Empty (the default) covers the outside of the plan's walls, or the rooms whose Roof names it. An outline with fewer than three corners, more than 64 or crossing itself is left empty.
 	Outline: string
-	--- If true, a gable, gambrel, saltbox, clipped gable or Dutch gable roof over four corners has its gable ends on its two long sides, its ridge running across the short way (the Scene view's turn handle switches it). False (the default) puts them on the short sides. Other outlines keep their own ends.
-	RidgeTurned: boolean
+	--- Which edges of a gable, gambrel, saltbox, clipped gable or Dutch gable roof are gable ends, chosen by hand (the Scene view's end switches and ridge ring set it): a plan point `x z` on each end edge, split by commas ("15 0, 15 20" turns a 30 by 20 roof's ridge across). The other edges slope, so a gable roof with one end chosen is hipped at the other, and "none" slopes every edge, a hip roof. An edge is an end only if both its corners stick out and neither neighbour is already one. Empty (the default) puts them on the short ends, worked out.
+	GableEnds: string
 	[string]: any
 end
 

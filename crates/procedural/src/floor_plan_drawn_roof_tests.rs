@@ -71,12 +71,18 @@ fn reach(blocks: &[Block], name: &str) -> (Vec3, Vec3) {
 }
 
 #[test]
-fn an_outline_reads_anticlockwise_without_repeats_or_straight_through_corners() {
-    // Clockwise, with a repeated point, a corner halfway along a side and
-    // the first point again at the end.
+fn an_outline_reads_anticlockwise_without_repeats_keeping_corners_on_a_side() {
+    // Clockwise, with a repeated point, a corner halfway along a side (it
+    // stays, to be dragged) and the first point again at the end.
     let read = drawn_outline("0 0, 0 20, 0 20, 30 20, 30 10, 30 0, 0 0");
-    assert_eq!(read.len(), 4, "{read:?}");
-    for corner in [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)] {
+    assert_eq!(read.len(), 5, "{read:?}");
+    for corner in [
+        (0.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 10.0),
+        (30.0, 20.0),
+        (0.0, 20.0),
+    ] {
         assert!(read.contains(&Vec2::new(corner.0, corner.1)), "{read:?}");
     }
     assert!(crate::building::area(&read) > 0.0);
@@ -179,7 +185,7 @@ fn an_empty_outline_keeps_the_walls_roof() {
 }
 
 #[test]
-fn a_turned_ridge_puts_a_gable_roofs_ends_on_its_long_sides() {
+fn gable_ends_chosen_on_the_long_sides_turn_the_ridge_across() {
     let mut world = World::new();
     let plan = house(&mut world);
     let roof = drawn(&mut world, plan, "Gable", "");
@@ -196,8 +202,9 @@ fn a_turned_ridge_puts_a_gable_roofs_ends_on_its_long_sides() {
     let along = ends(&world);
     assert!(!along.is_empty());
     assert!(along.iter().all(|c| c.x < 2.0 || c.x > 28.0), "{along:?}");
+    // Gable ends chosen on the long sides, by a point on each.
     world
-        .set_property(roof, "RidgeTurned", Value::Bool(true))
+        .set_property(roof, "GableEnds", Value::String("15 0, 15 20".to_owned()))
         .unwrap();
     let across = ends(&world);
     assert!(!across.is_empty());
@@ -206,7 +213,7 @@ fn a_turned_ridge_puts_a_gable_roofs_ends_on_its_long_sides() {
     let read = Plan::of(&world, plan).unwrap();
     let turned = crate::floor_plan::roof_reach(&read, &read.roofs[0]);
     world
-        .set_property(roof, "RidgeTurned", Value::Bool(false))
+        .set_property(roof, "GableEnds", Value::String(String::new()))
         .unwrap();
     let read = Plan::of(&world, plan).unwrap();
     let plain = crate::floor_plan::roof_reach(&read, &read.roofs[0]);
@@ -232,4 +239,50 @@ fn a_roofs_reach_has_its_peak_its_height_over_its_eaves() {
         (peak.x - 15.0).abs() < 5.5 && (peak.z - 10.0).abs() < 0.5,
         "{peak}"
     );
+}
+
+#[test]
+fn gable_ends_chosen_by_hand_make_one_end_hipped_or_none_a_hip_roof() {
+    use crate::floor_plan::{gable_points, roof_ends};
+    let mut world = World::new();
+    let plan = house(&mut world);
+    let roof = drawn(&mut world, plan, "Gable", "");
+    let ends = |world: &World| {
+        let read = Plan::of(world, plan).unwrap();
+        let mut all = roof_ends(&read, &read.roofs[0]);
+        assert_eq!(all.len(), 1);
+        all.remove(0)
+    };
+    // Worked out: the two short ends.
+    let (outline, auto) = ends(&world);
+    assert_eq!(
+        auto.iter().filter(|&&e| e).count(),
+        2,
+        "{outline:?} {auto:?}"
+    );
+    // Only the end at x 30: the other end hips.
+    world
+        .set_property(roof, "GableEnds", Value::String("30 10".to_owned()))
+        .unwrap();
+    let (outline, one) = ends(&world);
+    let at: Vec<usize> = (0..one.len()).filter(|&i| one[i]).collect();
+    assert_eq!(at.len(), 1, "{one:?}");
+    let (a, b) = (outline[at[0]], outline[(at[0] + 1) % outline.len()]);
+    assert!(a.x > 29.0 && b.x > 29.0, "{a} {b}");
+    let (blocks, _) = made(&world, plan, roof);
+    assert!(blocks.iter().any(|b| b.name == "Gable"));
+    // None: every edge slopes.
+    world
+        .set_property(roof, "GableEnds", Value::String("none".to_owned()))
+        .unwrap();
+    assert!(ends(&world).1.iter().all(|&e| !e));
+    let (blocks, _) = made(&world, plan, roof);
+    assert!(!blocks.iter().any(|b| b.name == "Gable"));
+    // Two side by side can't both be ends: the first stays.
+    world
+        .set_property(roof, "GableEnds", Value::String("30 10, 15 20".to_owned()))
+        .unwrap();
+    assert_eq!(ends(&world).1.iter().filter(|&&e| e).count(), 1);
+    assert_eq!(gable_points("1 x"), None);
+    assert_eq!(gable_points("none"), Some(Vec::new()));
 }

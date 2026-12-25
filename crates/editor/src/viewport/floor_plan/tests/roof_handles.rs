@@ -248,15 +248,67 @@ fn double_clicking_a_drawn_roofs_side_adds_a_corner() {
 }
 
 #[test]
-fn clicking_a_gable_roofs_turn_handle_turns_its_ridge() {
-    let (ctx, world, plan, roof) = house("");
-    let screen = side_screen();
+fn clicking_a_gable_roofs_ring_turns_its_ridge_and_an_end_switch_slopes_that_end() {
+    let (ctx, mut world, plan, roof) = house("");
+    let side = side_screen();
     let mut input = PlanInput::default();
-    let at = handle_at(&world, plan, Handle::Ridge, &screen);
-    let made = drag_on(&ctx, (&screen, roof), &mut input, &world, plan, (at, at));
-    assert!(
-        made.iter()
-            .any(|a| matches!(a, PlanAction::TurnRidge { roof: r } if *r == roof)),
-        "{made:?}"
-    );
+    let at = handle_at(&world, plan, Handle::Ridge, &side);
+    let made = drag_on(&ctx, (&side, roof), &mut input, &world, plan, (at, at));
+    let Some(PlanAction::SetGableEnds {
+        points,
+        shape,
+        what,
+        ..
+    }) = made.last()
+    else {
+        panic!("{made:?}");
+    };
+    assert_eq!(*what, "Turn the Ridge of");
+    assert_eq!(*shape, None);
+    // The long sides' middles.
+    let mut got: Vec<&str> = points.split(", ").collect();
+    got.sort();
+    assert_eq!(got, ["15 0", "15 20"]);
+    // Each edge has a switch; the short end at x 30 is a gable: a click
+    // slopes it.
+    let read = Plan::of(&world, plan).unwrap();
+    let ends = axcenity_procedural::floor_plan::roof_ends(&read, &read.roofs[0]);
+    let (line, flags) = &ends[0];
+    let edge = (0..line.len())
+        .find(|&i| flags[i] && line[i].x > 29.0 && line[(i + 1) % line.len()].x > 29.0)
+        .expect("an end at x 30");
+    let top = screen();
+    let at = handle_at(&world, plan, Handle::End { outline: 0, edge }, &top);
+    let made = drag_on(&ctx, (&top, roof), &mut input, &world, plan, (at, at));
+    let Some(PlanAction::SetGableEnds { points, what, .. }) = made.last() else {
+        panic!("{made:?}");
+    };
+    assert_eq!(*what, "Slope an Edge of");
+    assert_eq!(points, "0 10");
+    // On a hip roof, a click on an edge gives it a gable end: the roof
+    // becomes a gable roof with that end only.
+    world
+        .set_property(
+            roof,
+            "Shape",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "PlanRoofShape".to_owned(),
+                item: "Hip".to_owned(),
+            }),
+        )
+        .unwrap();
+    let at = handle_at(&world, plan, Handle::End { outline: 0, edge }, &top);
+    let made = drag_on(&ctx, (&top, roof), &mut input, &world, plan, (at, at));
+    let Some(PlanAction::SetGableEnds {
+        points,
+        shape,
+        what,
+        ..
+    }) = made.last()
+    else {
+        panic!("{made:?}");
+    };
+    assert_eq!(*what, "Gable an Edge of");
+    assert_eq!(*shape, Some(RoofShape::Gable));
+    assert_eq!(points, "30 10");
 }

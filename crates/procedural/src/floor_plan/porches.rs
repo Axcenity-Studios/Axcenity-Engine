@@ -560,7 +560,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         belly_band: false,
         gutter_layout: super::roof_edges::GutterLayout::Automatic,
         outline: Vec::new(),
-        ridge_turned: false,
+        gable_points: None,
     });
     // No eave brackets or gable ornaments under a porch's own roof.
     let roof = Roof {

@@ -6315,8 +6315,8 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanRoof,
-        "RidgeTurned",
-        "If true, a gable, gambrel, saltbox, clipped gable or Dutch gable roof over four corners has its gable ends on its two long sides, its ridge running across the short way (the Scene view's turn handle switches it). False (the default) puts them on the short sides. Other outlines keep their own ends.",
+        "GableEnds",
+        "Which edges of a gable, gambrel, saltbox, clipped gable or Dutch gable roof are gable ends, chosen by hand (the Scene view's end switches and ridge ring set it): a plan point `x z` on each end edge, split by commas (\"15 0, 15 20\" turns a 30 by 20 roof's ridge across). The other edges slope, so a gable roof with one end chosen is hipped at the other, and \"none\" slopes every edge, a hip roof. An edge is an end only if both its corners stick out and neither neighbour is already one. Empty (the default) puts them on the short ends, worked out.",
     ),
     (
         ClassName::PlanRoof,

@@ -21,7 +21,8 @@ pub const DRAWN_MOST: usize = 64;
 
 /// A drawn roof's outline from its `Outline` text: plan points `x z`,
 /// split by commas, turned anticlockwise (as the plan's outlines are),
-/// with repeated points and straight-through corners left out. Empty
+/// with repeated points and corners it doubles back at left out (a corner
+/// on a straight side stays). Empty
 /// when it's empty, or has fewer than three corners or a number that
 /// doesn't read, or crosses itself.
 pub fn drawn_outline(text: &str) -> Vec<Vec2> {
@@ -49,13 +50,15 @@ pub fn drawn_outline(text: &str) -> Vec<Vec2> {
     while points.len() > 1 && points[0].distance(points[points.len() - 1]) <= 0.01 {
         points.pop();
     }
-    // Straight through: a corner on the line between its neighbours.
+    // Doubling back: a corner the outline turns straight back at. (One
+    // on the line between its neighbours stays, to be dragged: the roof
+    // is built over the outline straightened.)
     let mut i = 0;
     while points.len() > DRAWN_FEWEST && i < points.len() {
         let n = points.len();
         let (a, b, c) = (points[(i + n - 1) % n], points[i], points[(i + 1) % n]);
         let (d1, d2) = ((b - a).normalize_or_zero(), (c - b).normalize_or_zero());
-        if d1.perp_dot(d2).abs() < 1e-4 && d1.dot(d2) > 0.0 {
+        if d1.perp_dot(d2).abs() < 1e-4 && d1.dot(d2) < 0.0 {
             points.remove(i);
         } else {
             i += 1;
@@ -102,6 +105,87 @@ pub fn drawn_preview(
         roof_base(plan, &outlines, &roof),
         roof_lines(plan, &outlines, &roof),
     ))
+}
+
+/// The gable ends chosen by hand from a roof's `GableEnds` text: plan
+/// points `x z` split by commas, one on each end edge; `Some(empty)` for
+/// "none" (every edge sloping); None for "" or a list that doesn't read
+/// (the short ends, worked out).
+pub fn gable_points(text: &str) -> Option<Vec<Vec2>> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("none") {
+        return Some(Vec::new());
+    }
+    let mut points = Vec::new();
+    for item in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let numbers: Vec<f32> = item
+            .split_whitespace()
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        let [x, z] = numbers[..] else {
+            return None;
+        };
+        (x.is_finite() && z.is_finite()).then_some(())?;
+        points.push(Vec2::new(x, z));
+    }
+    (!points.is_empty()).then_some(points)
+}
+
+/// `points` written down as a roof's `GableEnds` ("none" for none).
+pub fn gable_points_text(points: &[Vec2]) -> String {
+    if points.is_empty() {
+        "none".to_owned()
+    } else {
+        outline_text(points)
+    }
+}
+
+/// How near an edge a chosen gable end's point must be, in units.
+const ON_EDGE: f32 = 0.05;
+
+/// Whether edge `i` of the anticlockwise `outline` can be a gable end:
+/// both its corners stick out.
+pub fn can_be_end(outline: &[Vec2], i: usize) -> bool {
+    let n = outline.len();
+    let edge = |i: usize| outline[(i + 1) % n] - outline[i % n];
+    let convex = |i: usize| edge((i + n - 1) % n).perp_dot(edge(i)) > 0.0;
+    n >= 3 && convex(i) && convex((i + 1) % n)
+}
+
+/// Which edges of `outline` are gable ends by the chosen `points`: an
+/// edge with one on it (within a few hundredths), that can be one
+/// ([`can_be_end`]) and whose neighbours aren't already (two side by side
+/// would leave a corner with no slope).
+pub(super) fn chosen_ends(outline: &[Vec2], points: &[Vec2]) -> Vec<bool> {
+    let n = outline.len();
+    let mut ends = vec![false; n];
+    for i in 0..n {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        let on = points.iter().any(|&p| {
+            let ab = b - a;
+            let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            p.distance(a + ab * t) <= ON_EDGE
+        });
+        let neighbour = ends[(i + n - 1) % n] || (i == n - 1 && ends[0]);
+        ends[i] = on && can_be_end(outline, i) && !neighbour;
+    }
+    ends
+}
+
+/// The outlines `roof` covers, straightened as its slopes are built on
+/// them, each with which of its edges are gable ends: for the Scene
+/// view's slope or gable handles.
+pub fn roof_ends(plan: &Plan, roof: &Roof) -> Vec<(Vec<Vec2>, Vec<bool>)> {
+    Layout::of(plan)
+        .roof_outlines(plan, roof)
+        .iter()
+        .map(|outline| {
+            let outline = super::roofs::straightened(outline);
+            let ends = super::roof_shapes::gable_edges(roof, &outline);
+            (outline, ends)
+        })
+        .collect()
 }
 
 /// Where `roof`'s handles stand in the Scene view (the editor's
@@ -165,7 +249,7 @@ fn new_roof(plan: &Plan, id: InstanceId, shape: RoofShape) -> Roof {
         belly_band: true,
         gutter_layout: roof_edges::GutterLayout::Automatic,
         outline: Vec::new(),
-        ridge_turned: false,
+        gable_points: None,
     });
     // From or to a mansard, its default pitch swaps.
     let pitch = match (

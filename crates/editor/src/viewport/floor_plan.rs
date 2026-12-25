@@ -326,9 +326,16 @@ pub enum PlanAction {
         outline: String,
         what: &'static str,
     },
-    /// Turn a gable roof's ridge across (its `RidgeTurned` switched), as
-    /// one step.
-    TurnRidge { roof: InstanceId },
+    /// A roof's gable ends chosen by hand (`GableEnds`, a point on each),
+    /// its shape too if it changes (a hip roof given a gable end is a
+    /// gable roof with ends chosen), as one step called `what` and its
+    /// name.
+    SetGableEnds {
+        roof: InstanceId,
+        points: String,
+        shape: Option<RoofShape>,
+        what: &'static str,
+    },
     /// Move ends of stairs (a drag: one step): each stair, whether it's
     /// its Start (else its End), and where it goes. A column's only point
     /// is its Start here.

@@ -99,37 +99,20 @@ pub fn has_gable_feet(shape: RoofShape) -> bool {
 }
 
 /// The gable ends `roof`'s shape has anywhere (at the foot or higher
-/// up), of `outline`'s edges: over four corners turned to its long sides
-/// when its ridge is turned ([`turned_ends`]).
+/// up), of `outline`'s edges: the ones chosen by hand (`GableEnds`,
+/// [`super::drawn_roofs::chosen_ends`]), else its short ends.
 pub(super) fn gable_edges(roof: &Roof, outline: &[Vec2]) -> Vec<bool> {
     match roof.shape {
         RoofShape::Gable
         | RoofShape::Gambrel
         | RoofShape::Saltbox
         | RoofShape::ClippedGable
-        | RoofShape::DutchGable => {
-            let ends = gable_ends(outline);
-            if roof.ridge_turned {
-                turned_ends(outline, &ends).unwrap_or(ends)
-            } else {
-                ends
-            }
-        }
+        | RoofShape::DutchGable => match &roof.gable_points {
+            Some(points) => super::drawn_roofs::chosen_ends(outline, points),
+            None => gable_ends(outline),
+        },
         _ => vec![false; outline.len()],
     }
-}
-
-/// The other two sides of a four-cornered `outline` as its gable `ends`
-/// (the ridge across, not along): none for any other outline, or one
-/// whose corners aren't all convex.
-pub fn turned_ends(outline: &[Vec2], ends: &[bool]) -> Option<Vec<bool>> {
-    let n = outline.len();
-    if n != 4 || ends.iter().filter(|&&e| e).count() != 2 {
-        return None;
-    }
-    let edge = |i: usize| outline[(i + 1) % n] - outline[i % n];
-    let convex = (0..n).all(|i| edge((i + n - 1) % n).perp_dot(edge(i)) > 0.0);
-    convex.then(|| ends.iter().map(|&e| !e).collect())
 }
 
 /// The speeds of `outline`'s edges for `shape` with gable `ends`: 0 for

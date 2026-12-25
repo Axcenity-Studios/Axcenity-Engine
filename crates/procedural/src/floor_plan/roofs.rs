@@ -188,8 +188,9 @@ pub struct Roof {
     /// the plan's outlines are); empty for the walls' or its rooms'.
     pub outline: Vec<Vec2>,
     // Roof handles:
-    /// Over four corners, its gable ends on its long sides (`RidgeTurned`).
-    pub ridge_turned: bool,
+    /// The edges chosen as gable ends, by a point on each (`GableEnds`);
+    /// none for the short ends, worked out ([`gable_ends`]).
+    pub gable_points: Option<Vec<Vec2>>,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest

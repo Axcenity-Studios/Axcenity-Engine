@@ -289,17 +289,27 @@ impl EditorApp {
                 shape,
                 outline,
             } => self.add_drawn_roof(plan, shape, &outline),
-            PlanAction::TurnRidge { roof } => {
-                let Some(instance) = self.world.get(roof) else {
-                    return;
-                };
-                let name = instance.name().to_owned();
-                let turned = matches!(instance.property("RidgeTurned"), Some(Value::Bool(true)));
-                self.change(
-                    roof,
-                    Field::Property("RidgeTurned"),
-                    format!("Turn the Ridge of {name}"),
-                    vec![Edit::Property("RidgeTurned", Value::Bool(!turned))],
+            PlanAction::SetGableEnds {
+                roof,
+                points,
+                shape,
+                what,
+            } => {
+                let name = self.world.get(roof).map_or("", |i| i.name()).to_owned();
+                let mut edits = vec![Edit::Property("GableEnds", Value::String(points))];
+                if let Some(shape) = shape {
+                    edits.push(Edit::Property(
+                        "Shape",
+                        Value::EnumItem(axcenity_core::EnumItem {
+                            enum_name: "PlanRoofShape".to_owned(),
+                            item: shape.name().to_owned(),
+                        }),
+                    ));
+                }
+                self.change_many(
+                    Field::Property("GableEnds"),
+                    format!("{what} {name}"),
+                    vec![(roof, edits)],
                 );
                 self.generate_frame();
             }
