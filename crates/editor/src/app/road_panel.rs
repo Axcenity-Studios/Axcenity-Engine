@@ -115,6 +115,11 @@ pub(crate) struct RoadOptions {
     pub gantries: Gantries,
     pub gantry_spacing: f64,
     pub gantry_catwalk: bool,
+    /// What hangs on them: lane control signals, and a message board
+    /// showing its message ("/" between lines).
+    pub gantry_lane_signals: bool,
+    pub gantry_message_board: bool,
+    pub gantry_message: String,
     /// The mileposts along its right edge, and the mile it starts at.
     pub mileposts: Mileposts,
     pub milepost_start: f64,
@@ -274,6 +279,12 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(400.0),
             gantry_catwalk: on("GantryCatwalk"),
+            gantry_lane_signals: on("GantryLaneSignals"),
+            gantry_message_board: on("GantryMessageBoard"),
+            gantry_message: match get("GantryMessage") {
+                Some(Value::String(text)) => text,
+                _ => axcenity_procedural::road_props::DEFAULT_GANTRY_MESSAGE.to_owned(),
+            },
             mileposts: match item("Mileposts").as_str() {
                 "Miles" => Mileposts::Miles,
                 "Tenths" => Mileposts::Tenths,
@@ -453,6 +464,9 @@ impl RoadOptions {
             ),
             ("GantrySpacing", Value::Number(self.gantry_spacing)),
             ("GantryCatwalk", Value::Bool(self.gantry_catwalk)),
+            ("GantryLaneSignals", Value::Bool(self.gantry_lane_signals)),
+            ("GantryMessageBoard", Value::Bool(self.gantry_message_board)),
+            ("GantryMessage", Value::String(self.gantry_message.clone())),
             (
                 "Mileposts",
                 enum_value("TerrainPathMileposts", mileposts_name(self.mileposts)),
@@ -2685,6 +2699,31 @@ fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             ));
             crate::widgets::toggle(ui, &mut options.gantry_catwalk);
         });
+        ui.horizontal(|ui| {
+            ui.label(tr("Lane signals")).on_hover_text(scripted(
+                tr("A signal over each lane on every gantry, its green arrow showing the lane is open."),
+                "GantryLaneSignals",
+            ));
+            crate::widgets::toggle(ui, &mut options.gantry_lane_signals);
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Message board")).on_hover_text(scripted(
+                tr("An LED message board on every gantry over each direction's lanes."),
+                "GantryMessageBoard",
+            ));
+            crate::widgets::toggle(ui, &mut options.gantry_message_board);
+        });
+        if options.gantry_message_board {
+            ui.horizontal(|ui| {
+                ui.label(tr("Message")).on_hover_text(scripted(
+                    tr("What the boards show, up to three lines: put a / where a new line starts."),
+                    "GantryMessage",
+                ));
+                ui.add(
+                    egui::TextEdit::singleline(&mut options.gantry_message).desired_width(240.0),
+                );
+            });
+        }
     }
 }
 
