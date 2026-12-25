@@ -197,6 +197,7 @@ mod terrain_objects;
 mod terrain_paths;
 mod texture_set;
 mod to_terrain;
+mod tool_panel;
 mod toolbox;
 mod tree_ops;
 mod trees;
@@ -610,6 +611,10 @@ pub struct EditorApp {
     /// A solid being made or changed from a sketch, until it's kept or
     /// taken back (`app/shaping.rs`).
     shaping: Option<shaping::Shaping>,
+    /// The frame each tool menu was last wanted on, so one closed over
+    /// the Scene view comes back when its tool starts again
+    /// (`app/tool_panel.rs`).
+    tool_menus_wanted: HashMap<Pane, u64>,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -1037,6 +1042,10 @@ impl DockViewer<'_> {
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
             Pane::FloorPlan => self.app.floor_plan_pane(ui),
+            Pane::ToolOptions => self.app.tool_options_pane(ui),
+            Pane::Sketch => self.app.sketch_pane(ui),
+            Pane::PhysicsDrop => self.app.physics_drop_pane(ui),
+            Pane::Section => self.app.section_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
@@ -1550,6 +1559,7 @@ impl EditorApp {
             measure_tool: None,
             pull_tool: None,
             shaping: None,
+            tool_menus_wanted: HashMap::new(),
             face_tool: None,
             copy_run: None,
             guide_tool: None,
@@ -3286,6 +3296,8 @@ mod scene_tools_tests;
 mod search_tests;
 #[cfg(test)]
 mod sketch_make_tests;
+#[cfg(test)]
+mod tool_panel_tests;
 #[cfg(test)]
 mod sketch_tests;
 #[cfg(test)]

@@ -5,6 +5,8 @@
 //! corner's or wall's drag, an opening added or slid, a preset, Flip or
 //! Swap Hinge on the selected openings.
 
+use axcenity_locale::tr;
+
 use super::*;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
@@ -1076,31 +1078,27 @@ impl EditorApp {
         model
     }
 
-    /// The Floor Plan panel: the tools, the grid and a view from above,
+    /// The Floor Plan menu: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
-    /// the windows' layer, so a window opened from it (Export as Model,
-    /// Print Floor Plan) comes in front of it.
+    /// tab ([`Pane::FloorPlan`]); the shared tool menu (`app/tool_panel.rs`).
+    /// It's in the windows' layer, so a window opened from it (Export as
+    /// Model, Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
-        if self.layout.is_open(Pane::FloorPlan) {
-            return;
-        }
         let Some(plan) = self.floor_plan_editing() else {
             return;
         };
-        let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
-        egui::Area::new(egui::Id::new("floor plan panel"))
-            .pivot(egui::Align2::CENTER_TOP)
-            .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
-            .constrain_to(below_bar)
-            .movable(true)
-            .order(egui::Order::Middle)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::same(8))
-                    .show(ui, |ui| self.floor_plan_controls(ui, plan, false));
-            });
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::FloorPlan,
+            width: 560.0,
+            start: super::tool_panel::Start::TopCenter,
+        };
+        self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |_, ui| super::tool_panel::heading(ui, icons::BLUEPRINT, tr("Floor Plan")),
+            |app, ui| app.floor_plan_controls(ui, plan, false),
+        );
     }
 
     /// The Floor Plan tab: the panel's tools for the plan being edited.
