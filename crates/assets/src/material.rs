@@ -1001,6 +1001,7 @@ mod tests {
             clear_coat: Some(0.8),
             clear_coat_roughness: Some(0.1),
             retroreflection: Some(0.6),
+            translucency: Some(0.4),
             maps: MaterialMaps {
                 color: Some(MapFile::of("assets/textures/brick.png")),
                 normal: Some(MapFile {

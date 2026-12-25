@@ -344,12 +344,13 @@ assets/finishes/ (built into the editor and written into a project when a
 floor plan uses one) are baked by bake.py: fourteen from ambientCG's 1K and
 2K JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour,
 OpenGL normal, roughness and ambient occlusion maps; the wood shingles,
-subway tile, both wallpapers and the wainscoting drawn by the script itself;
-the concrete's form joints and tie holes, the limewash over the brick, the
-ledgestone and concrete block faces, and the wood boards, shingles, timbers
-and logs drawn over ambientCG photos (Rock030, Concrete017, Bricks059,
-Wood026, Wood048, Wood063, Plaster003). Licence of every set: CC0 1.0
-Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+subway tile, awning canvas, both wallpapers and the wainscoting drawn by the
+script itself; the concrete's form joints and tie holes, the limewash over
+the brick, the ledgestone and concrete block faces, and the wood boards,
+shingles, timbers and logs drawn over ambientCG photos (Rock030,
+Concrete017, Bricks059, Wood026, Wood048, Wood063, Plaster003). Licence of
+every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
 - Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
   brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
 - WoodSiding009 by Lennart Demes (https://ambientcg.com/a/WoodSiding009):
@@ -410,6 +411,9 @@ Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   wood_shingles_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  awning_canvas_color.jpg, awning_canvas_normal.jpg,
+  awning_canvas_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   floral_wallpaper_color.jpg, floral_wallpaper_normal.jpg,
   floral_wallpaper_rough_ao.jpg.

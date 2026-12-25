@@ -53,11 +53,11 @@ fn through(device: &wgpu::Device, queue: &wgpu::Queue, translucency: f32, thin: 
     renderer.render(&list).unwrap();
     let pixels = renderer.read_pixels();
     let at = (SIZE as usize / 2 * SIZE as usize + SIZE as usize / 2) * 4;
-    Vec3::from(lighting::linear_color([
+    lighting::linear_color([
         f32::from(pixels[at]) / 255.0,
         f32::from(pixels[at + 1]) / 255.0,
         f32::from(pixels[at + 2]) / 255.0,
-    ]))
+    ])
 }
 
 #[test]

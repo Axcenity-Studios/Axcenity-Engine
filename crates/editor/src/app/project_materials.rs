@@ -52,7 +52,7 @@ impl Tool {
 enum Source {
     BuiltIn(BuiltInMaterial),
     /// A built-in material written with a file of its own.
-    BuiltInAs(BuiltInMaterial, axcenity_assets::MaterialFile),
+    BuiltInAs(BuiltInMaterial, Box<axcenity_assets::MaterialFile>),
     Photographed(Box<roads::Photographed>),
 }
 
@@ -62,7 +62,7 @@ fn source(file: &str) -> Option<(Source, Tool)> {
         return Some((Source::BuiltIn(material), Tool::Roads));
     }
     if let Some((material, own)) = awning_canvas::built_in(file) {
-        return Some((Source::BuiltInAs(material, own), Tool::Awnings));
+        return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Awnings));
     }
     if let Some(photographed) = roads::built_in(file) {
         return Some((Source::Photographed(Box::new(photographed)), Tool::Roads));
