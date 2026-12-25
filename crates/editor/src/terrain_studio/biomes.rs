@@ -7,7 +7,7 @@
 use super::grass::{
     ALPINE_GRASS, FOREST_GRASS, GrassPreset, MARSH_GRASS, WILDFLOWERS, WOODLAND_GRASS,
 };
-use super::presets::{LayerPreset, Rule as LayerRule, SAND};
+use super::presets::{LayerPreset, Rule as LayerRule, SAND, WetShore};
 use super::scatter::{
     DECIDUOUS_FLOOR_SET, DUNE_SET, FOREST_SET, RulePreset, SWAMP_SET, TAIGA_FLOOR_SET,
 };
@@ -102,6 +102,14 @@ pub const SWAMP_WATER: WaterPreset = WaterPreset {
     swell_height: 0.0,
     swell_length: 160.0,
     swell_turn: 0.0,
+    // Peat silt held in it, browning what's under it with depth, and a
+    // few rings from insects and bubbles on its still top. Lightly: at 0.3
+    // the pools were one even brown, the floor gone at the edge (the
+    // round 10 shots).
+    turbidity: 0.1,
+    turbidity_color: [0.3, 0.26, 0.15],
+    depth_tint: 0.85,
+    disturbance: 0.2,
 };
 
 impl BiomePreset {
@@ -150,6 +158,7 @@ const fn ground(
         triplanar: false,
         rule: LayerRule::None,
         textures: Some(textures),
+        shore: None,
         tint,
         ripples: None,
     }
@@ -266,21 +275,31 @@ pub const SWAMP_POOLS: BiomePools = BiomePools {
     },
     look: SWAMP_WATER,
 };
+/// The Swamp Mud's wet band round its pools: 1.5 units (half a metre) up
+/// the banks, a pale silty tint under the water.
+const SWAMP_SHORE: WetShore = WetShore {
+    wetness: 1.5,
+    submerged: [0.75, 0.7, 0.6],
+};
 /// Low, wet, flat ground: dark mud with shallow pools of its own, reeds
 /// and cattails standing in them, duckweed floating on them, sedges on
 /// the banks, a few willows and dead trees.
 pub const SWAMP: BiomePreset = BiomePreset {
     name: "Swamp",
-    ground: Some(ground(
-        "Swamp Mud",
-        [0.3, 0.25, 0.18],
-        // Wet, a little shinier than its map: at 0.42 the sun glinted off
-        // every grain, and the bank read as pale gravel (the engine shots,
-        // 2026-12-24).
-        0.62,
-        "swamp_mud",
-        [0.95, 0.95, 0.9],
-    )),
+    ground: Some(LayerPreset {
+        // Soaked and shiny toward its pools, silty under them.
+        shore: Some(SWAMP_SHORE),
+        ..ground(
+            "Swamp Mud",
+            [0.3, 0.25, 0.18],
+            // Wet, a little shinier than its map: at 0.42 the sun glinted
+            // off every grain, and the bank read as pale gravel (the engine
+            // shots, 2026-12-24).
+            0.62,
+            "swamp_mud",
+            [0.95, 0.95, 0.9],
+        )
+    }),
     low: 0.0,
     high: 0.25,
     max_slope: 15.0,

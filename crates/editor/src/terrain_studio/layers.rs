@@ -195,6 +195,18 @@ pub(super) fn layer_editor(
         slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(tr(
             "Lets its color and roughness drift in large patches, so a field isn't one flat tone.",
         ));
+        slider(ui, "ShoreWetness", "Wet shore", 0.0..=4.0, " units").on_hover_text(tr(
+            "How far above the terrain's water this ground stays wet: darker toward the water, \
+             then shiny wet mud at the waterline, with an uneven edge. Needs water on the \
+             terrain; at 0 it's wet only at the water's edge.",
+        ));
+        // Pushed below, once the sliders are done with the actions.
+        field(ui, tr("Under water"));
+        let submerged = instance
+            .property("SubmergedColor")
+            .and_then(Value::as_color3)
+            .and_then(|color| crate::properties::color_control(ui, color));
+        ui.end_row();
         slider(ui, "HeightBlend", "Height blend", 0.0..=1.0, "");
         slider(ui, "ParallaxDepth", "Parallax depth", 0.0..=0.5, " units").on_hover_text(tr(
             "Draws the height map as real depth near the camera: stones stand out of the ground \
@@ -243,6 +255,13 @@ pub(super) fn layer_editor(
                 layer,
                 "TextureRotation",
                 Value::Number(turn),
+            ));
+        }
+        if let Some(color) = submerged {
+            actions.push(TerrainAction::SetLayer(
+                layer,
+                "SubmergedColor",
+                Value::Color3(color),
             ));
         }
         field(ui, tr("Triplanar"));
