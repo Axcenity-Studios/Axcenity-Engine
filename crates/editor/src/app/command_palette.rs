@@ -2064,6 +2064,32 @@ impl EditorApp {
                     tr_key("Trail"),
                     &["Draw trail", "dirt path", "hiking trail"][..],
                 ),
+                (
+                    PathPreset::Railway,
+                    tr_key("Railway"),
+                    &[
+                        "Draw railway",
+                        "railroad",
+                        "train track",
+                        "rails",
+                        "main line",
+                    ][..],
+                ),
+                (
+                    PathPreset::BranchLine,
+                    tr_key("Branch Line"),
+                    &["Draw branch line", "railroad", "train track", "wooden ties"][..],
+                ),
+                (
+                    PathPreset::Siding,
+                    tr_key("Siding"),
+                    &["Draw siding", "railroad", "rusty track", "yard track"][..],
+                ),
+                (
+                    PathPreset::DoubleTrack,
+                    tr_key("Double Track"),
+                    &["Draw double track", "railroad", "two tracks", "train line"][..],
+                ),
             ] {
                 add(
                     Command::Road(preset),

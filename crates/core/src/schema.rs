@@ -141,7 +141,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",
-        items: &["None", "Asphalt", "Concrete", "Cobblestone", "Planks"],
+        items: &[
+            "None",
+            "Asphalt",
+            "Concrete",
+            "Cobblestone",
+            "Planks",
+            "Track",
+        ],
+    },
+    // What a railway TerrainPath's (Surface Track) ties are.
+    PropertyEnum {
+        name: "TerrainPathTies",
+        items: &["Concrete", "Wood"],
     },
     PropertyEnum {
         name: "TerrainPathLine",

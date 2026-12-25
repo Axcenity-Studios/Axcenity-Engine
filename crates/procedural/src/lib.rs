@@ -119,6 +119,9 @@ pub mod plan_sketches;
 #[cfg(test)]
 mod plan_sketches_tests;
 pub mod quantities;
+pub mod rail;
+#[cfg(test)]
+mod rail_tests;
 mod rng;
 pub mod road_props;
 #[cfg(test)]

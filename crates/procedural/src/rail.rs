@@ -1,0 +1,581 @@
+//! Railway track a TerrainPath lays when its `Surface` is Track (trains
+//! stage R1): standard gauge steel rails on ties, in a bed of crushed
+//! stone ballast, one track or more side by side `TrackSpacing` apart.
+//! Like a road's surface ([`roads`](crate::roads)), the ballast bed is a
+//! profile swept along the path's line, so Apply, bridges, tunnels and
+//! embankments treat a railway as they treat a road; the ties are laid
+//! across the line one by one, each square to it, and the rails swept
+//! along it on their pads or tie plates.
+//!
+//! Real sizes, in metres (a unit is 0.35 m): rails 1.435 m apart between
+//! their inner faces, each 172 mm tall with a 72 mm head and a 150 mm
+//! foot; concrete ties 2.6 m long, 0.22 m deep at the rail seats and
+//! thinner in the middle, 0.6 m apart, the rails held by steel clips on
+//! rubber pads; wood ties 2.59 m by 229 by 178 mm, about 0.5 m apart,
+//! each a little askew, the rails on steel tie plates spiked down. The
+//! ballast lies 0.3 m deep under the ties, fills between them to just
+//! under their tops, reaches 0.4 m past their ends and falls to the
+//! ground at 1 in 1.5.
+
+use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::{self, Body, Sweep};
+use glam::{DVec2, DVec3};
+
+use crate::paths::PathSettings;
+use crate::roads::{Piece, cut, flat, kept};
+
+/// A length in metres, in units.
+const fn u(metres: f64) -> f64 {
+    metres / 0.35
+}
+
+/// Standard gauge: between the rails' inner faces.
+pub const GAUGE: f64 = 1.435;
+/// Units between the middles of two tracks side by side (4.1 m, a main
+/// line's), and the closest two may be (3.6 m, an old yard's).
+pub const TRACK_SPACING: f64 = 4.1 / 0.35;
+pub const TIGHTEST_SPACING: f64 = 3.6 / 0.35;
+/// A rail's height, its head's width and its foot's.
+const RAIL_TALL: f64 = 0.172;
+const HEAD: f64 = 0.072;
+/// The ballast's depth under the ties, how far its top lies under theirs
+/// (so they show), how far its shoulder reaches past their ends, and its
+/// sides' fall (across per up).
+const UNDER_TIES: f64 = 0.3;
+const CRIB_DROP: f64 = 0.04;
+const SHOULDER: f64 = 0.4;
+const SIDE_SLOPE: f64 = 1.5;
+/// Units the bed reaches below the line, as a road's pieces do, so ground
+/// Apply hasn't shaped yet shows no gap under it.
+const BURY: f64 = 0.8;
+/// Units one copy of a texture covers on the ties and rails.
+const TILE: f64 = 4.0;
+
+/// The photographed ballast (`assets/rail/textures`) the bed is drawn
+/// with: the editor writes it into a project when a railway uses it;
+/// without it, it's the built-in Granite.
+pub const BALLAST_MATERIAL: &str = "assets/materials/TrackBallast.material.json";
+
+/// Weathered granite ballast, and a little-used siding's, browner with
+/// dust, rust and soil washed in.
+const BALLAST: Color3 = Color3::new(0.6, 0.59, 0.56);
+const OLD_BALLAST: Color3 = Color3::new(0.5, 0.46, 0.4);
+/// Rail steel: its sides brown with the rust off the wheels and brakes,
+/// a long unused rail's redder; the running face polished by wheels, and
+/// rusted over when no train has passed in a long time.
+const RAIL_SIDE: Color3 = Color3::new(0.29, 0.23, 0.19);
+const RUSTY_SIDE: Color3 = Color3::new(0.36, 0.22, 0.14);
+const RAIL_HEAD: Color3 = Color3::new(0.8, 0.8, 0.79);
+const RUSTY_HEAD: Color3 = Color3::new(0.44, 0.3, 0.21);
+/// Precast concrete ties, a little dirtier than new concrete.
+const CONCRETE_TIE: Color3 = Color3::new(0.6, 0.59, 0.56);
+/// Creosoted wood ties: dark brown, some newer and darker, some old and
+/// faded to grey-brown.
+const WOOD_TIE: Color3 = Color3::new(0.3, 0.23, 0.17);
+const WOOD_TIE_DARK: Color3 = Color3::new(0.2, 0.15, 0.11);
+const WOOD_TIE_OLD: Color3 = Color3::new(0.42, 0.37, 0.32);
+/// The rubber pads under the rails, the clips holding them, and the
+/// steel tie plates and spikes on wood ties.
+const PAD: Color3 = Color3::new(0.05, 0.05, 0.05);
+const CLIP: Color3 = Color3::new(0.32, 0.32, 0.31);
+const PLATE: Color3 = Color3::new(0.3, 0.25, 0.2);
+
+/// What a railway's ties are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ties {
+    /// Precast concrete, the rails held by steel clips on rubber pads: a
+    /// main line's.
+    #[default]
+    Concrete,
+    /// Creosoted wood, the rails on steel tie plates held by spikes: a
+    /// branch line's, a siding's, an older line's.
+    Wood,
+}
+
+impl Ties {
+    pub const NAMES: [&'static str; 2] = ["Concrete", "Wood"];
+
+    pub fn from_name(name: &str) -> Ties {
+        match name {
+            "Wood" => Ties::Wood,
+            _ => Ties::Concrete,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Ties::Concrete => "Concrete",
+            Ties::Wood => "Wood",
+        }
+    }
+
+    /// A tie's length across the track, depth, width along it, and the
+    /// distance from one tie's middle to the next (metres).
+    fn size(self) -> (f64, f64, f64, f64) {
+        match self {
+            Ties::Concrete => (2.6, 0.22, 0.26, 0.6),
+            Ties::Wood => (2.59, 0.178, 0.229, 0.495),
+        }
+    }
+
+    /// The height of the rails' seat over a tie's top: a 10 mm rubber
+    /// pad, or a 16 mm steel tie plate.
+    fn seat(self) -> f64 {
+        match self {
+            Ties::Concrete => 0.01,
+            Ties::Wood => 0.016,
+        }
+    }
+}
+
+/// Each track's middle, units right of the line: `tracks` of them,
+/// `spacing` apart, centred on it.
+pub fn track_middles(path: &PathSettings) -> Vec<f64> {
+    let n = path.tracks.max(1);
+    let spacing = f64::from(path.track_spacing);
+    (0..n)
+        .map(|k| (f64::from(k) - f64::from(n - 1) / 2.0) * spacing)
+        .collect()
+}
+
+/// The height of the ties' tops above the line (metres).
+fn tie_top(path: &PathSettings) -> f64 {
+    UNDER_TIES + path.ties.size().1
+}
+
+/// Units the rails' running surface stands above the path's line: where
+/// a train's wheels run.
+pub fn rail_top(path: &PathSettings) -> f64 {
+    u(tie_top(path) + path.ties.seat() + RAIL_TALL)
+}
+
+/// The ballast bed's cross-section (units, X right of the line, Y up
+/// from it), closed: its flat top between the tracks and past the ties'
+/// ends, its edges rounded over, its sides falling at 1 in 1.5 to the
+/// ground where the path's `Width` ends (or further, when the path is
+/// too narrow for the bed), and on under the ground.
+pub fn bed(path: &PathSettings) -> Vec<DVec2> {
+    let middles = track_middles(path);
+    let outmost = middles.iter().fold(0.0_f64, |a, m| a.max(m.abs()));
+    let top = u(tie_top(path) - CRIB_DROP);
+    let crest = outmost + u(path.ties.size().0 / 2.0 + SHOULDER);
+    let toe = (f64::from(path.width) / 2.0).max(crest + top * SIDE_SLOPE);
+    let slope = (toe - crest) / top;
+    // The right half from under the ground up its side, over the rounded
+    // edge onto the top: two points on the curve between them.
+    let round = u(0.12);
+    let right = [
+        DVec2::new(toe + slope * BURY, -BURY),
+        DVec2::new(toe, 0.0),
+        DVec2::new(crest + round, top - round * 0.45),
+        DVec2::new(crest + round * 0.5, top - round * 0.12),
+        DVec2::new(crest - round * 0.3, top),
+    ];
+    // Anticlockwise from the bottom left: across the bottom, up the
+    // right side, across the top and down the left side.
+    let mut outline = vec![DVec2::new(-right[0].x, right[0].y)];
+    outline.extend(right);
+    outline.extend(right.iter().rev().map(|p| DVec2::new(-p.x, p.y)));
+    // The last is the left bottom corner again.
+    outline.pop();
+    outline
+}
+
+/// The bed's look: photographed ballast, browner on an old siding.
+pub(crate) fn bed_look(path: &PathSettings) -> (Material, Color3, String) {
+    let t = path.rail_rust;
+    let color = mix(BALLAST, OLD_BALLAST, t);
+    let variant = if path.surface_variant.is_empty() {
+        String::new()
+    } else {
+        path.surface_variant.clone()
+    };
+    (Material::Granite, color, variant)
+}
+
+fn mix(a: Color3, b: Color3, t: f32) -> Color3 {
+    Color3::new(
+        a.r + (b.r - a.r) * t,
+        a.g + (b.g - a.g) * t,
+        a.b + (b.b - a.b) * t,
+    )
+}
+
+/// A rail's cross-section (metres, X across from its middle, Y up from
+/// its foot), anticlockwise: the foot, thin at its edges, the web, and
+/// the head with its top rounded over at the corners.
+fn rail_outline() -> Vec<DVec2> {
+    // The right half, from the foot's edge up to the top's middle.
+    let right = [
+        (0.075, 0.0),
+        (0.075, 0.011),
+        (0.022, 0.027),
+        (0.0085, 0.04),
+        (0.0085, 0.114),
+        (0.026, 0.127),
+        (HEAD / 2.0, 0.136),
+        (HEAD / 2.0, 0.161),
+        (0.031, 0.169),
+        (0.018, RAIL_TALL),
+    ];
+    // Anticlockwise from the foot's bottom left: across the bottom, up
+    // the right side, across the top and down the left side.
+    let mut outline: Vec<DVec2> = right.iter().map(|&(x, y)| DVec2::new(x, y)).collect();
+    outline.extend(right.iter().rev().map(|&(x, y)| DVec2::new(-x, y)));
+    outline
+}
+
+/// One frame along `line` (open): the point `along` units along it (seen
+/// from above), the way it runs there (unit, climbing with it), its
+/// right (level) and the up square to both.
+fn frame_at(line: &[DVec3], along: f64) -> Option<(DVec3, DVec3, DVec3, DVec3)> {
+    let mut walked = 0.0;
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let length = flat(a, b);
+        if length <= 1e-9 {
+            continue;
+        }
+        if walked + length >= along {
+            let t = ((along - walked) / length).clamp(0.0, 1.0);
+            let at = a.lerp(b, t);
+            let way = (b - a).normalize();
+            let right = way.cross(DVec3::Y).try_normalize()?;
+            let up = right.cross(way).normalize();
+            return Some((at, way, right, up));
+        }
+        walked += length;
+    }
+    None
+}
+
+/// A box in `frame`'s axes (along, up, right), its middle `at`, half its
+/// size along each (units): 24 corners, 12 triangles, textured across
+/// each face.
+fn brick(body: &mut Body, at: DVec3, axes: [DVec3; 3], half: [f64; 3]) {
+    let corner = |s: [f64; 3]| {
+        at + axes[0] * (half[0] * s[0]) + axes[1] * (half[1] * s[1]) + axes[2] * (half[2] * s[2])
+    };
+    // Each face: its normal's axis and sign, and two axes across it.
+    let faces: [(usize, f64); 6] = [
+        (0, 1.0),
+        (0, -1.0),
+        (1, 1.0),
+        (1, -1.0),
+        (2, 1.0),
+        (2, -1.0),
+    ];
+    for (axis, sign) in faces {
+        let (p, q) = ((axis + 1) % 3, (axis + 2) % 3);
+        let normal = axes[axis] * sign;
+        let start = body.positions.len() as u32;
+        for (sp, sq) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            let mut s = [0.0; 3];
+            s[axis] = sign;
+            s[p] = sp;
+            s[q] = sq;
+            let c = corner(s);
+            body.positions.push([c.x as f32, c.y as f32, c.z as f32]);
+            body.normals
+                .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+            body.uvs.push([
+                ((sp * half[p]) / TILE) as f32,
+                ((sq * half[q]) / TILE) as f32,
+            ]);
+        }
+        // p × q = axis, so (p, q) corners run anticlockwise seen along
+        // +axis; on a -axis face they're wound the other way.
+        if sign > 0.0 {
+            body.indices
+                .extend([start, start + 1, start + 2, start, start + 2, start + 3]);
+        } else {
+            body.indices
+                .extend([start, start + 2, start + 1, start, start + 3, start + 2]);
+        }
+    }
+}
+
+/// A stable number from 0 to 1 for the `k`th tie of track `track`.
+fn noise(track: usize, k: usize, salt: u64) -> f64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64 ^ salt;
+    for byte in (track as u64)
+        .to_le_bytes()
+        .into_iter()
+        .chain((k as u64).to_le_bytes())
+    {
+        h ^= u64::from(byte);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    (h >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+/// How the track's steel catches the light (`roads.rs` calls it for
+/// every piece): rust is matte and not metallic, so a rail's sides, its
+/// tie plates and spikes are; the band wheels run on is polished bright
+/// steel, rusting over as `rust` (0 to 1) grows.
+pub(crate) fn dress(name: &str, rust: f32, look: &mut axcenity_assets::ModelMaterial) {
+    match name {
+        "Rails" | "TiePlates" => {
+            look.metalness = 0.15;
+            look.roughness = 0.85;
+        }
+        "RailHeads" => {
+            // Partly diffuse: worn steel's fine scratches scatter the
+            // sky, so the band reads bright from any side, as it does.
+            look.metalness = 0.55 * (1.0 - rust);
+            look.roughness = 0.35 + 0.5 * rust;
+        }
+        "RailClips" => {
+            look.metalness = 0.5;
+            look.roughness = 0.6;
+        }
+        _ => {}
+    }
+}
+
+/// Adds `part` to the piece `name`, made with `look` the first time.
+fn put(pieces: &mut Vec<Piece>, name: &'static str, part: Body, look: (Material, Color3)) {
+    if part.indices.is_empty() {
+        return;
+    }
+    if let Some(piece) = pieces.iter_mut().find(|p| p.name == name) {
+        crate::street_kit::shapes::add(&mut piece.body, part);
+    } else {
+        pieces.push(Piece {
+            name,
+            body: part,
+            material: look.0,
+            color: look.1,
+            variant: String::new(),
+            collides: false,
+            shadow: true,
+            retroreflection: 0.0,
+        });
+    }
+}
+
+/// Lays the track of `path` along `open` (its line, `length` units seen
+/// from above, `closed` for a ring) where its bed is (`keep`: the
+/// stretches not taken away, as a road's surface is): each track's ties,
+/// their pads and clips or tie plates and spikes, and its two rails.
+pub(crate) fn lay(
+    path: &PathSettings,
+    open: &[DVec3],
+    length: f64,
+    closed: bool,
+    keep: &[(f64, f64)],
+    pieces: &mut Vec<Piece>,
+) -> Result<(), String> {
+    let (tie_long, tie_deep, tie_wide, pitch) = path.ties.size();
+    let top = tie_top(path);
+    let seat = top + path.ties.seat();
+    let rust = path.rail_rust;
+    let stretches: Vec<(f64, f64)> = if closed {
+        vec![(0.0, length)]
+    } else {
+        kept(length, &[keep])
+    };
+    let rail_shape = rail_outline();
+    for (track, middle) in track_middles(path).into_iter().enumerate() {
+        let rails = [
+            middle - u(GAUGE / 2.0 + HEAD / 2.0),
+            middle + u(GAUGE / 2.0 + HEAD / 2.0),
+        ];
+        // The rails, swept along each stretch on their seats.
+        for &(a, b) in &stretches {
+            let run = if closed {
+                open[..open.len().saturating_sub(1)].to_vec()
+            } else {
+                cut(open, a, b)
+            };
+            if run.len() < 2 {
+                continue;
+            }
+            let how = Sweep {
+                closed,
+                tile: TILE,
+                ..Sweep::default()
+            };
+            for x in rails {
+                let outline: Vec<DVec2> = rail_shape
+                    .iter()
+                    .map(|p| DVec2::new(x + u(p.x), u(seat + p.y)))
+                    .collect();
+                let mut steel = profile::sweep(&outline, &run, &how)?;
+                steel.pieces.clear();
+                put(
+                    pieces,
+                    "Rails",
+                    steel,
+                    (Material::Metal, mix(RAIL_SIDE, RUSTY_SIDE, rust)),
+                );
+                // The bright band wheels run on, a hair over the head.
+                let band = [
+                    DVec2::new(x - u(0.019), u(seat + RAIL_TALL - 0.004)),
+                    DVec2::new(x + u(0.019), u(seat + RAIL_TALL - 0.004)),
+                    DVec2::new(x + u(0.017), u(seat + RAIL_TALL + 0.0012)),
+                    DVec2::new(x - u(0.017), u(seat + RAIL_TALL + 0.0012)),
+                ];
+                let mut head = profile::sweep(&band, &run, &how)?;
+                head.pieces.clear();
+                put(
+                    pieces,
+                    "RailHeads",
+                    head,
+                    (
+                        Material::Metal,
+                        mix(RAIL_HEAD, RUSTY_HEAD, (rust * 1.2).min(1.0)),
+                    ),
+                );
+            }
+        }
+        // The ties, one every `pitch` from a tie's width in from each
+        // stretch's ends, each square to the line.
+        let mut concrete = Body::default();
+        let mut wood = [Body::default(), Body::default(), Body::default()];
+        let mut pads = Body::default();
+        let mut clips = Body::default();
+        let mut plates = Body::default();
+        let mut k = 0;
+        for &(a, b) in &stretches {
+            let from = a + u(tie_wide);
+            let to = b - u(tie_wide);
+            if to <= from {
+                continue;
+            }
+            let count = ((to - from) / u(pitch)).floor() as usize + 1;
+            let step = if count > 1 {
+                (to - from) / (count - 1) as f64
+            } else {
+                0.0
+            };
+            for i in 0..count {
+                k += 1;
+                let mut along = from + step * i as f64;
+                if path.ties == Ties::Wood {
+                    // Hand-laid: a few centimetres off their spacing.
+                    along += u(0.03) * (noise(track, k, 1) * 2.0 - 1.0);
+                }
+                let Some((at, way, right, up)) = frame_at(open, along) else {
+                    continue;
+                };
+                let base = at + right * middle;
+                match path.ties {
+                    Ties::Concrete => {
+                        // Deep under each rail seat, thinner and a little
+                        // narrower between them.
+                        let seat_long = 0.95;
+                        for side in [-1.0, 1.0] {
+                            let c = base
+                                + right * (side * u(tie_long / 2.0 - seat_long / 2.0))
+                                + up * u(top - tie_deep / 2.0);
+                            brick(
+                                &mut concrete,
+                                c,
+                                [way, up, right],
+                                [u(tie_wide / 2.0), u(tie_deep / 2.0), u(seat_long / 2.0)],
+                            );
+                        }
+                        let waist = tie_long - 2.0 * seat_long;
+                        let waist_deep = 0.17;
+                        brick(
+                            &mut concrete,
+                            base + up * u(top - 0.03 - waist_deep / 2.0),
+                            [way, up, right],
+                            [
+                                u(tie_wide / 2.0 - 0.02),
+                                u(waist_deep / 2.0),
+                                u(waist / 2.0 + 0.01),
+                            ],
+                        );
+                    }
+                    Ties::Wood => {
+                        // Each a little askew and its own length.
+                        let turn = (noise(track, k, 2) * 2.0 - 1.0) * 0.02;
+                        let w = (way + right * turn).normalize();
+                        let r = w.cross(up).normalize();
+                        let long = tie_long + (noise(track, k, 3) * 2.0 - 1.0) * 0.04;
+                        let shift = (noise(track, k, 4) * 2.0 - 1.0) * 0.03;
+                        let tone = (noise(track, k, 5) * 3.0) as usize % 3;
+                        brick(
+                            &mut wood[tone],
+                            base + right * u(shift) + up * u(top - tie_deep / 2.0),
+                            [w, up, r],
+                            [u(tie_wide / 2.0), u(tie_deep / 2.0), u(long / 2.0)],
+                        );
+                    }
+                }
+                // What holds each rail down on it.
+                for x in [-1.0, 1.0] {
+                    let rail = base + right * (x * u(GAUGE / 2.0 + HEAD / 2.0));
+                    match path.ties {
+                        Ties::Concrete => {
+                            brick(
+                                &mut pads,
+                                rail + up * u(top + 0.005),
+                                [way, up, right],
+                                [u(0.09), u(0.005), u(0.08)],
+                            );
+                            // A clip each side of the foot, and the cast
+                            // shoulder it springs from.
+                            for side in [-1.0, 1.0] {
+                                brick(
+                                    &mut clips,
+                                    rail + right * (side * u(0.1)) + up * u(top + 0.03),
+                                    [way, up, right],
+                                    [u(0.035), u(0.03), u(0.025)],
+                                );
+                                brick(
+                                    &mut clips,
+                                    rail + right * (side * u(0.083)) + up * u(seat + 0.014),
+                                    [way, up, right],
+                                    [u(0.012), u(0.006), u(0.012)],
+                                );
+                            }
+                        }
+                        Ties::Wood => {
+                            brick(
+                                &mut plates,
+                                rail + up * u(top + 0.008),
+                                [way, up, right],
+                                [u(0.09), u(0.008), u(0.18)],
+                            );
+                            // A spike each side of the foot, its head over
+                            // the foot's edge.
+                            for side in [-1.0, 1.0] {
+                                let off = if side > 0.0 { 0.035 } else { -0.035 };
+                                brick(
+                                    &mut plates,
+                                    rail + way * u(off)
+                                        + right * (side * u(0.088))
+                                        + up * u(seat + 0.008),
+                                    [way, up, right],
+                                    [u(0.012), u(0.008), u(0.016)],
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        put(pieces, "Ties", concrete, (Material::Concrete, CONCRETE_TIE));
+        let [plain, dark, old] = wood;
+        put(pieces, "WoodTies", plain, (Material::Wood, WOOD_TIE));
+        put(
+            pieces,
+            "WoodTiesDark",
+            dark,
+            (Material::Wood, WOOD_TIE_DARK),
+        );
+        put(pieces, "WoodTiesOld", old, (Material::Wood, WOOD_TIE_OLD));
+        put(pieces, "RailPads", pads, (Material::Rubber, PAD));
+        put(pieces, "RailClips", clips, (Material::Metal, CLIP));
+        put(
+            pieces,
+            "TiePlates",
+            plates,
+            (Material::Metal, mix(PLATE, RUSTY_SIDE, rust)),
+        );
+    }
+    Ok(())
+}
