@@ -185,6 +185,7 @@ mod porch_options;
 mod road_kinds;
 mod road_panel;
 mod road_pictures;
+mod road_preview;
 pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
@@ -647,6 +648,8 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// The Roads panel's 3D picture of the next road (`app/road_preview.rs`).
+    road_preview: road_preview::RoadPreview,
     /// The user's own road kinds and the project's (`app/road_kinds.rs`),
     /// the one the Roads panel's options are of, its Name and picture
     /// dialog while it's open, the one asked to be deleted, and the one
@@ -1594,6 +1597,7 @@ impl EditorApp {
             utility_line: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
+            road_preview: road_preview::RoadPreview::default(),
             road_kinds: road_kinds::RoadKinds::default(),
             road_kind: None,
             road_kind_draft: None,
