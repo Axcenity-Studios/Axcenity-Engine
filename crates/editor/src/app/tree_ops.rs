@@ -992,7 +992,7 @@ impl EditorApp {
         let Some(name) = self.editable_name(id, "delete") else {
             return;
         };
-        if self.delete_keeping_sketches(id, &name) {
+        if self.delete_keeping_sketches(id, &name) || self.delete_rejoining_poles(id, &name) {
             return;
         }
         if self.place(id, None, format!("Delete {name}")) {
