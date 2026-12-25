@@ -382,6 +382,12 @@ impl EditorApp {
             .keys(shortcuts::Action::Rename)
             .command(tr_key("Duplicate"), Command::Duplicate, when(editable))
             .keys(shortcuts::Action::Duplicate)
+            .command(
+                tr_key("Drop to Surface"),
+                Command::DropToSurface,
+                when(editable),
+            )
+            .keys(shortcuts::Action::DropToSurface)
             .command(tr_key("Delete"), Command::Delete, when(deletable))
             .keys(shortcuts::Action::Delete)
             .separator()

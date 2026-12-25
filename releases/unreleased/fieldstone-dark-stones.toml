@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "No more dark stones in fieldstone walls"
+details = "On a floor plan's Fieldstone finish, the same stone in every copy of the pattern drew a black patch on its front. The bevelled front of a stone with very short sides folded over itself, so part of it faced into the wall. Short sides now close to a point instead, so every stone's front stays flat and faces out. Brick and board-formed concrete use the same bevel and are covered too."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

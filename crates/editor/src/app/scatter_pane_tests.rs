@@ -42,6 +42,7 @@ fn pointer(point: Vec3, pressed: bool, down: bool, released: bool, shift: bool) 
             shift,
             ..Default::default()
         },
+        picked: false,
         seconds: 1.0 / 60.0,
     }
 }
