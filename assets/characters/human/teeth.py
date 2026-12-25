@@ -130,8 +130,12 @@ BACK_DARKEST, BACK_FROM, BACK_OVER = 0.55, 0.015, 0.014
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
 #: 12 mm), and in an open grin both rows read equally bright where the
-#: lower ones sit back in shadow.
-LOWER_LIGHT = 0.55
+#: lower ones sit back in shadow. 0.85 since the evening of 2026-12-25
+#: (0.55): the mouth's own shading already darkens them under the upper
+#: row, and at 0.55 the bared lower teeth of Pain and Straining read flat
+#: dark grey beside nearly white upper ones (the coordinator beside Paul's
+#: photographs, where they are only a little darker).
+LOWER_LIGHT = 0.85
 #: Each tooth darker toward its sides, where it meets its neighbours: the
 #: share of light kept at its very side, and from how far out (a share of
 #: its half width along the arch). Clenched and bared, the rows read as one
