@@ -79,7 +79,13 @@ pub(super) fn voices(flow: &FlowFn) {
         f.scroll_until("Angry", pos2(1400.0, 500.0), 6);
         f.click("Angry");
         f.draw(2);
-        f.scroll_until("Speak a line", pos2(1400.0, 500.0), 6);
+        // Speak a line is above the tiles: scroll back up to it.
+        for _ in 0..10 {
+            if f.rec.find("Speak a line").is_some() && f.rec.find("Speak").is_some() {
+                break;
+            }
+            f.scroll_at(pos2(1400.0, 500.0), -300.0);
+        }
         f.rest();
         f.shot("no-voice", &[Text("Voice")]);
 
@@ -165,7 +171,14 @@ pub(super) fn voices(flow: &FlowFn) {
                 f.shot(&format!("{name}-{step}"), &[]);
             }
         }
-        std::fs::write(f.out.join("voices-timings.txt"), report).unwrap();
+        std::fs::write(f.out.join("voices-timings.txt"), &report).unwrap();
+        // A step that couldn't be done fails the test, not only the report.
+        let undone: Vec<&str> = report
+            .lines()
+            .skip(1)
+            .filter(|line| !line.ends_with("\tsaid"))
+            .collect();
+        assert!(undone.is_empty(), "not said:\n{}", undone.join("\n"));
     });
     std::env::set_current_dir(cwd).unwrap();
     let _ = std::fs::remove_dir_all(&scratch);
