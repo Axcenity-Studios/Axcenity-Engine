@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "The halter turtleneck covers a muscular back"
+details = "On a muscular body the halter turtleneck's back hem rode up and left a strip of the lower back open, so you could see through the character there. The hem now stays down over the back as the body's build changes."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
