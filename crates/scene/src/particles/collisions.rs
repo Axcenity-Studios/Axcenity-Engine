@@ -48,6 +48,11 @@ pub struct SurfaceHit {
     /// sky-visibility rays pass on through it), and snow drifts against its
     /// trunk.
     pub plant: Option<Vector3>,
+    /// Whether it's a plant's crown that stops nothing but the weather
+    /// (physics' query-only crowns, which it reports as not colliding):
+    /// rain, snow and the sky's light are kept off what's under it, and
+    /// particles pass through it.
+    pub crown: bool,
     /// The part or terrain hit, when the host knows it: what a wheel rolls
     /// over throws up dust, mud or spray by its material.
     pub part: Option<InstanceId>,
@@ -196,7 +201,7 @@ pub(super) fn move_colliding(
         surfaces(skip, &paths)
     };
     for (index, (particle, step)) in particles.iter_mut().zip(steps).enumerate() {
-        let Some(hit) = hits.get(index).copied().flatten() else {
+        let Some(hit) = hits.get(index).copied().flatten().filter(|hit| !hit.crown) else {
             particle.position += *step;
             particle.off_surface += seconds;
             continue;

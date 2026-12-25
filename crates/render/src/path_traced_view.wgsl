@@ -41,9 +41,15 @@ fn tone_map_classic(color: vec3<f32>) -> vec3<f32> {
 fn tone_map_neutral(input: vec3<f32>) -> vec3<f32> {
     let start = 0.8 - 0.04;
     let lowest = min(input.r, min(input.g, input.b));
-    var offset = 0.04;
+    var offset = vec3<f32>(0.04);
     if lowest < 0.08 {
-        offset = lowest - 6.25 * lowest * lowest;
+        // In the darkest colors, taken off each channel by its share of
+        // the light, fading to the same off each by 0.08 (tone_mapping.rs
+        // `neutral`): the same off each took a blue-sky shade's red to
+        // nothing and drew it teal.
+        let light = max(dot(input, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-6);
+        let even = lowest / 0.08;
+        offset = (lowest - 6.25 * lowest * lowest) * mix(input / light, vec3<f32>(1.0), even);
     }
     let color = input - offset;
     let peak = max(color.r, max(color.g, color.b));

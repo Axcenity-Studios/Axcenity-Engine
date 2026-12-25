@@ -25,13 +25,54 @@ use crate::building::Swept;
 
 /// Units two corners may be apart and still be one.
 const SAME: f32 = 1e-3;
+/// How far a plumb-cut eave's foot leans out past its top.
+const PLUMB_LEAN: f32 = 0.006;
 
 /// The slabs under the triangles `tops` (on the roof's top), `thickness`
 /// thick square to their slopes and drawn with `look`, named "Roof", in
 /// `out`.
 pub(super) fn mitred_slabs(out: &mut Vec<Block>, tops: &[[Vec3; 3]], thickness: f32, look: &Look) {
+    let thickness = Thickness {
+        all: thickness,
+        thicker: &[],
+    };
+    slabs(out, tops, thickness, look, false);
+}
+
+/// How thick slabs are: `all` of them, but the slopes in `thicker` (each
+/// its upward normal, offset and thickness).
+#[derive(Clone, Copy)]
+pub(super) struct Thickness<'a> {
+    pub all: f32,
+    pub thicker: &'a [(Vec3, f32, f32)],
+}
+
+impl Thickness<'_> {
+    /// The thickness of a slope on the plane `(normal, offset)`.
+    fn of(&self, (normal, offset): (Vec3, f32)) -> f32 {
+        self.thicker
+            .iter()
+            .find(|&&(m, d, _)| m.dot(normal) > 0.9999 && (d - offset).abs() < 0.01)
+            .map_or(self.all, |&(_, _, t)| t.max(self.all))
+    }
+}
+
+/// [`mitred_slabs`], each slope as thick as `thickness` says; with
+/// `plumb`, each slab's level open edges (eaves with no overhang) cut
+/// plumb, flush with the wall's face under them, so the slab's underside
+/// comes down onto the wall's top outer edge rather than its square end
+/// leaving a slot over the wall's top (Paul's "underside hole where the
+/// top trim is").
+pub(super) fn slabs(
+    out: &mut Vec<Block>,
+    tops: &[[Vec3; 3]],
+    thickness: Thickness,
+    look: &Look,
+    plumb: bool,
+) {
     let tops = &split_at_corners(tops);
     let planes: Vec<(Vec3, f32)> = tops.iter().map(|&t| plane_of(t)).collect();
+    let thick: Vec<f32> = planes.iter().map(|&plane| thickness.of(plane)).collect();
     let same_plane = |i: usize, j: usize| {
         let ((n, d), (m, e)) = (planes[i], planes[j]);
         n.dot(m) > 0.9999 && (d - e).abs() < 0.01
@@ -84,12 +125,13 @@ pub(super) fn mitred_slabs(out: &mut Vec<Block>, tops: &[[Vec3; 3]], thickness: 
                     }
                 }
             }
-            corner_under(corner, planes[i].0, thickness, &sides)
+            corner_under(corner, planes[i].0, thick[slope], &sides, plumb)
         })
     };
     let wedge = look.as_wedge();
     for (i, &top) in tops.iter().enumerate() {
         let n = planes[i].0;
+        let thickness = thick[i];
         let bottom = [0, 1, 2].map(|k| under(i, k));
         let square = (0..3).all(|k| bottom[k].distance(top[k] - n * thickness) < 1e-4);
         if square {
@@ -185,7 +227,13 @@ fn plane_of([a, b, c]: [Vec3; 3]) -> (Vec3, f32) {
 /// `thickness` thick: on the plane square to the slope through each side
 /// (`sides`, each its way out from the corner and what it is) that's open,
 /// the one halfway to the next slope through each that's a crease.
-fn corner_under(corner: Vec3, normal: Vec3, thickness: f32, sides: &[(Vec3, Edge)]) -> Vec3 {
+fn corner_under(
+    corner: Vec3,
+    normal: Vec3,
+    thickness: f32,
+    sides: &[(Vec3, Edge)],
+    plumb: bool,
+) -> Vec3 {
     let square = corner - normal * thickness;
     // The planes the sides end on, by their normals, through the corner.
     // A crease's halves both end on the plane halfway between their
@@ -194,21 +242,37 @@ fn corner_under(corner: Vec3, normal: Vec3, thickness: f32, sides: &[(Vec3, Edge
     let side_plane = |(along, edge): (Vec3, Edge)| {
         let up = match edge {
             Edge::Crease(other) => normal + other,
+            // A level open edge (an eave) cut plumb.
+            Edge::Open if plumb && along.y.abs() < 1e-4 * along.length() => Vec3::Y,
             _ => normal,
         };
         along.cross(up).normalize_or_zero()
     };
-    let planes: Vec<Vec3> = sides
+    // Each side's plane and its offset. A plumb cut's foot leans a hair
+    // out (the way the slope falls), so its face isn't in the plane of
+    // the wall's face under it where the slab comes down past the wall's
+    // top (a pyramid's faster edges are thinner upright).
+    let offset = |p: Vec3, (along, edge): (Vec3, Edge)| {
+        let plumbed = plumb && edge == Edge::Open && along.y.abs() < 1e-4 * along.length();
+        p.dot(corner)
+            + if plumbed {
+                PLUMB_LEAN * p.dot(normal).signum()
+            } else {
+                0.0
+            }
+    };
+    let planes: Vec<(Vec3, f32)> = sides
         .iter()
-        .map(|&side| side_plane(side))
-        .filter(|p| *p != Vec3::ZERO)
+        .map(|&side| (side_plane(side), side))
+        .filter(|(p, _)| *p != Vec3::ZERO)
+        .map(|(p, side)| (p, offset(p, side)))
         .collect();
     // Two that aren't one: where they cross the underside.
     let bottom = (normal, normal.dot(square));
-    for (i, &p) in planes.iter().enumerate() {
-        for &q in &planes[i + 1..] {
+    for (i, &(p, d)) in planes.iter().enumerate() {
+        for &(q, e) in &planes[i + 1..] {
             if p.cross(q).length() > 1e-3
-                && let Some(at) = meet(bottom, (p, p.dot(corner)), (q, q.dot(corner)))
+                && let Some(at) = meet(bottom, (p, d), (q, e))
             {
                 return at;
             }
