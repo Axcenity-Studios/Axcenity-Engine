@@ -4791,7 +4791,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Bridge",
-        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
+        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on prestressed concrete girders, on bents of round columns about 16 m apart), `SteelGirder` (steel plate girders, stiffened and braced, on hammerhead piers about 25 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Girders rest on rubber bearing pads, and columns stand on stepped pedestals. Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
     ),
     (
         ClassName::TerrainPath,
@@ -5886,6 +5886,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
     ),
     (
+        ClassName::PlanStair,
+        "Style",
+        "How its treads, risers and sides are built (`PlanStairStyle`): Basic (the default, the plain look of stairs from before styles), Residential (hardwood treads, painted risers and skirt boards on cut stringers), Industrial (grating treads between steel channel stringers), Concrete (cast steps with a nosing lip), Stone (stone treads and risers on a concrete core clad in the same stone), Modern (thick treads on brackets off one steel spine) or Deck (boards on sawtooth stringers). Setting it from the Floor Plan panel also sets its materials, colors, Nosing and railing look; setting it from a script changes only how it's built.",
+    ),
+    (
+        ClassName::PlanStair,
+        "Underside",
+        "What's under its flights and landings (`PlanUnderside`): Solid (the default) fills them in down to the floor, Supports stands them on posts and beams that suit its Style, Open leaves nothing under them (a finished underside), and Custom leaves room for your own PlanColumns and PlanBeams: a column under it with no Height of its own reaches up to its underside. Stairs from before undersides with Solid off are Supports.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserColor",
+        "Its risers' color (the riser boards, or a stone stair's riser faces), for styles that have them.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserMaterialVariant",
+        "A material file its risers are drawn with, tinted by RiserColor. Empty for paint.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideColor",
+        "Its sides' color: the stringers, skirt boards, spine or core, and the supports under it.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideMaterialVariant",
+        "A material file its sides are drawn with, tinted by SideColor. Empty for paint.",
+    ),
+    (
         ClassName::PlanRamp,
         "Start",
         "The middle of its foot, on the plan (X across, Y deep, in units).",
@@ -5948,6 +5978,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanRamp, "Color", "Its color."),
     (
+        ClassName::PlanRamp,
+        "Underside",
+        "What's under it (`PlanUnderside`): Solid (the default) fills it in down to the ground, Supports stands it on concrete posts and beams, Open leaves nothing under it, and Custom leaves room for your own PlanColumns and PlanBeams.",
+    ),
+    (
         ClassName::PlanColumn,
         "Point",
         "The middle of its foot, on the plan (X across, Y deep, in units).",
@@ -5960,7 +5995,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanColumn,
         "Height",
-        "How tall it is. 0 (the default) stands it as high as the plan's walls.",
+        "How tall it is. 0 (the default) reaches up to the lowest beam, stairs or ramp over it, else as high as the plan's walls.",
     ),
     (
         ClassName::PlanColumn,

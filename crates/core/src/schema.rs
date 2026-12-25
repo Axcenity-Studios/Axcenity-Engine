@@ -242,7 +242,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath's bridges, tunnels and embankments' sides are.
     PropertyEnum {
         name: "TerrainPathBridge",
-        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct"],
+        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct", "SteelGirder"],
     },
     PropertyEnum {
         name: "TerrainPathTunnel",
@@ -384,6 +384,24 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanStairRailing",
         items: &["None", "Left", "Right", "Both"],
+    },
+    // How a PlanStair is built: its treads, risers and sides (stair styles).
+    PropertyEnum {
+        name: "PlanStairStyle",
+        items: &[
+            "Basic",
+            "Residential",
+            "Industrial",
+            "Concrete",
+            "Stone",
+            "Modern",
+            "Deck",
+        ],
+    },
+    // What's under a PlanStair or a PlanRamp (stair styles and undersides).
+    PropertyEnum {
+        name: "PlanUnderside",
+        items: &["Solid", "Supports", "Open", "Custom"],
     },
     // How a floor plan railing is built (world building).
     PropertyEnum {

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Concrete and steel girder bridges built like real ones"
+details = "Girder bridges now stand on prestressed concrete I-girders sized like real highway girders, resting on rubber bearing pads over a cap beam on round columns, each column on a stepped pedestal. A new Steel girder bridge type has deep weathering steel plate girders with stiffeners, bolted splice plates and cross bracing on hammerhead piers, for highway overpasses and interchanges. Bridge concrete now looks cast, with form panel lines, tie holes and rain stains, and steel girders have a weathering steel patina."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
