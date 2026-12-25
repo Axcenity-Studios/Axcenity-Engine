@@ -297,6 +297,14 @@ pub fn leaf_triangles(detailed: bool) -> usize {
     if detailed { 4 } else { 2 }
 }
 
+/// Whether `leaves`' cards bend (hang or fold) and so need the detailed
+/// copy's row of corners across their middle; stiff ones (a pine's
+/// narrow needle cards, neither hanging nor folded) are flat, two
+/// triangles each, so twice as many fit the same budget.
+pub fn bends(leaves: &super::Leaves) -> bool {
+    leaves.droop > 0.0 || leaves.fold > 0.0
+}
+
 /// What one copy of the tree keeps of its leaves.
 #[derive(Clone, Copy, Debug)]
 pub struct CopyLeaves {
@@ -454,7 +462,8 @@ pub fn mesh(
     let leaves = &recipe.leaves;
     let mut mesh = TreeMesh::default();
     let count = copy.cards.unwrap_or(leaves.per_cluster).max(1);
-    let per_cluster = count as usize * leaf_triangles(copy.detailed);
+    let detailed = copy.detailed && bends(leaves);
+    let per_cluster = count as usize * leaf_triangles(detailed);
     // Still in their spread order, so any first few cover the shell.
     let shell = Shell::of(clusters, crown);
     let outer: Vec<&Cluster> = clusters
@@ -473,7 +482,6 @@ pub fn mesh(
         .sqrt()
         .min(copy.max_growth.max(1.0));
     let crossed = leaves.crossed.clamp(0.0, 1.0);
-    let detailed = copy.detailed;
     let trimmed = trimmed_cards(leaves);
     for &cluster in &outer[..kept] {
         let mut rng = Rng::new(cluster.seed, 2);

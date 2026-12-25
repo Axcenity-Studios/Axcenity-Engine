@@ -4,4 +4,4 @@ history: Specialized editors (Tree Studio) pine needles drawn in 3D as tufts of 
 pages: Editor/Specialized-Editors
 by: Claude
 ---
-- **Pine needle tufts** (`procedural` `tree/`, `assets/trees/textures`): the pine needle picture is starbursts and narrow bundles of needles from one foot, drawn in 3D (`bake.py` `pine_needles`); each Pine tuft is five such cards fanned round its twig, so it no longer melts into a leaf-shaped blob at a distance. Pine boughs in 7 whorls with level twigs. `TREE_GENERATOR_VERSION` 24.
+- **Pine needle tufts** (`procedural` `tree/`, `assets/trees/textures`): the pine needle picture is starbursts and narrow bundles of needles from one foot, drawn in 3D (`bake.py` `pine_needles`); each Pine tuft is six such cards fanned round its twig, so it no longer melts into a leaf-shaped blob at a distance; cards that neither hang nor fold are two triangles (`leaves::bends`). Pine boughs in 8 whorls with level twigs. `TREE_GENERATOR_VERSION` 25.

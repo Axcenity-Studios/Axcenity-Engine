@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 24;
+pub const TREE_GENERATOR_VERSION: u32 = 25;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -171,7 +171,8 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
         level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
     }
     let leaf_clusters = levels[0].leaves.triangles()
-        / (recipe.leaves.per_cluster.max(1) as usize * leaves::leaf_triangles(true));
+        / (recipe.leaves.per_cluster.max(1) as usize
+            * leaves::leaf_triangles(leaves::bends(&recipe.leaves)));
     Tree {
         skeleton,
         levels,

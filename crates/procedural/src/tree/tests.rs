@@ -471,7 +471,9 @@ fn leafy_trees_have_leaves_in_every_copy_with_their_crown_data() {
             full.triangles()
         );
         assert_eq!(
-            tree.leaf_clusters * recipe.leaves.per_cluster as usize * 4,
+            tree.leaf_clusters
+                * recipe.leaves.per_cluster as usize
+                * super::leaves::leaf_triangles(super::leaves::bends(&recipe.leaves)),
             full.triangles()
         );
         for level in &tree.levels {
@@ -495,7 +497,13 @@ fn leafy_trees_have_leaves_in_every_copy_with_their_crown_data() {
         let corner = |mesh: &mesher::TreeMesh, i: usize| Vec3::from(mesh.positions[i]);
         let base = (corner(lod1, 0) + corner(lod1, 3)) / 2.0;
         let full_base = if recipe.leaves.textured() {
-            (corner(full, 0) + corner(full, 5)) / 2.0
+            // The last of six corners, or of four on a stiff card.
+            let last = if super::leaves::bends(&recipe.leaves) {
+                5
+            } else {
+                3
+            };
+            (corner(full, 0) + corner(full, last)) / 2.0
         } else {
             corner(full, 0)
         };
@@ -1115,10 +1123,17 @@ fn built_in_pictures_cards_are_trimmed_to_their_leaves_with_as_many_triangles() 
         // Each card's corners stay in one cell of the picture, so no
         // neighbour's twig shows.
         let leaves = &trimmed.full().leaves;
-        for card in leaves.uvs.chunks_exact(6) {
-            let middle = card
-                .iter()
-                .fold([0.0, 0.0], |m, uv| [m[0] + uv[0] / 6.0, m[1] + uv[1] / 6.0]);
+        // Six corners a card that bends, four a stiff one.
+        let corners = if super::leaves::bends(&recipe.leaves) {
+            6
+        } else {
+            4
+        };
+        for card in leaves.uvs.chunks_exact(corners) {
+            let share = 1.0 / corners as f32;
+            let middle = card.iter().fold([0.0, 0.0], |m, uv| {
+                [m[0] + uv[0] * share, m[1] + uv[1] * share]
+            });
             let cell = cells
                 .iter()
                 .find(|c| (c[0]..=c[2]).contains(&middle[0]) && (c[1]..=c[3]).contains(&middle[1]))

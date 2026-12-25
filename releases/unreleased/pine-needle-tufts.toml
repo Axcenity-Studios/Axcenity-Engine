@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
 title = "Trees: pine needles that stay needles at a distance"
-details = "The pine's needles are drawn as starbursts and narrow bundles from one foot, and each tuft on the tree is several of them fanned round its twig, so from a few metres away the pine reads as needles instead of broad leaves. The pine's boughs grow in seven whorls with level twigs carrying a blue-green pad at each end."
+details = "The pine's needles are drawn as starbursts and narrow bundles from one foot, and each tuft on the tree is several of them fanned round its twig, so from a few metres away the pine reads as needles instead of broad leaves. The pine's boughs grow in eight whorls with level twigs carrying a blue-green pad at each end."
 features = ["renderer.foliage"]
 fixes = []
 introduces_issues = []

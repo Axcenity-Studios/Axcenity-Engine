@@ -1295,13 +1295,13 @@ impl TreeRecipe {
                     ..Trunk::default()
                 },
                 levels: vec![
-                    // Boughs in seven loose whorls up the top two thirds,
+                    // Boughs in eight loose whorls up the top two thirds,
                     // the lowest dead stubs: out level, then rising, the
                     // lower ones longest, the top ones still long enough
                     // for a full crown.
                     BranchLevel {
-                        count: 26,
-                        whorls: 7,
+                        count: 30,
+                        whorls: 8,
                         bare_below: 0.36,
                         start: 0.3,
                         end: 0.96,
@@ -1310,9 +1310,9 @@ impl TreeRecipe {
                         length: 0.36,
                         length_along: Curve::new(&[
                             [0.0, 1.0],
-                            [0.5, 0.85],
-                            [0.85, 0.55],
-                            [1.0, 0.45],
+                            [0.5, 0.8],
+                            [0.85, 0.5],
+                            [1.0, 0.4],
                         ]),
                         radius: 0.4,
                         gravity: 0.4,
@@ -1326,9 +1326,9 @@ impl TreeRecipe {
                         count: 36,
                         start: 0.5,
                         angle: 70.0,
-                        length: 0.3,
-                        gravity: 0.3,
-                        upward: 0.1,
+                        length: 0.26,
+                        gravity: 0.1,
+                        upward: 0.3,
                         terminal: true,
                         ..twigs.clone()
                     },
@@ -1353,30 +1353,30 @@ impl TreeRecipe {
                     }),
                     ..BarkLook::named("Plated (pine)").bark()
                 },
-                // Tufts: each a star of five needle cards (starbursts and
+                // Tufts: each a star of six needle cards (starbursts and
                 // narrow bundles of needles drawn in 3D) round its twig, so
                 // it stays spiky from every side and in the farther copies
                 // (wide cards of needles melted into leaf-shaped blobs, 2026-12-25);
                 // a blue-green, pads with sky between, full to the top.
                 leaves: Leaves {
-                    clusters: 3.0,
-                    per_cluster: 5,
+                    clusters: 5.5,
+                    per_cluster: 6,
                     size: 1.7,
                     size_jitter: 0.2,
                     spread: 55.0,
                     droop: 0.0,
                     fold: 0.0,
-                    face_out: 0.0,
+                    face_out: 0.1,
                     twig_start: 0.2,
                     limb_start: 0.4,
-                    top_scale: 1.3,
+                    top_scale: 1.4,
                     top_lift: 0.6,
                     crossed: 0.0,
                     pockets: 0.4,
-                    pocket_size: 5.0,
+                    pocket_size: 6.0,
                     shade_thinning: 0.6,
-                    translucency: 0.4,
-                    color: [0.15, 0.22, 0.14],
+                    translucency: 0.55,
+                    color: [0.19, 0.27, 0.17],
                     ..LeafLook::named("Pine needles (any color)").leaves()
                 },
                 // Grown, its limbs looped and its crown came out a round
@@ -2187,6 +2187,11 @@ impl TreeRecipe {
                 leaves.color = [0.17, 0.24, 0.14];
                 (leaves.size, leaves.clusters) = (0.32, 6.0);
                 recipe.mesh.triangles = 20_000;
+                // Its stiff needle cards are as cheap near as far, so the
+                // farther copies keep fewer, to draw fewer layers.
+                for (lod, keep) in recipe.mesh.lods.iter_mut().zip([0.3, 0.18, 0.1]) {
+                    lod.leaves = keep;
+                }
                 recipe
             }
             // A wild flowering bramble (Paul's deciduous sheet): the
