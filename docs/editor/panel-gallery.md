@@ -53,8 +53,11 @@ On Linux this makes a git worktree for the gallery beside the checkout
 `axcenity-panel-gallery.timer`, that every hour runs `--update` there at
 the lowest priority. `--update` fetches `origin/main` and redraws only when
 something under `crates/`, `assets/locales/` or `scripts/panel-gallery/`
-changed since the gallery was last drawn, and the load average is under
-half the cores (otherwise it tries the next hour). The build uses 2 cargo
+changed since the gallery was last drawn, and the computer is free: load
+average under half the cores, at least 16 GB of memory free, and no other
+build (cargo, rustc), editor or engine test running. Otherwise it skips
+and tries the next hour. `--install-timer --timer-off` installs the timer
+switched off. The build uses 2 cargo
 jobs (`--jobs` changes it), the timer's run is capped at 10 GB of memory,
 and pictures are drawn in a `.drawing-*` folder inside the gallery folder,
 not in `/tmp`. Its log:
