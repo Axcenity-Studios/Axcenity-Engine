@@ -240,9 +240,24 @@ fn a_projects_light_along_a_walk() {
         let mut renderer =
             TextureRenderer::with_graphics(&device, &queue, (WIDTH, HEIGHT), settings);
         let mut particles = Particles::new();
+        // What's kept between frames, as the player keeps it; or, with
+        // `AXCENITY_WALK_FRESH=1`, all of it built afresh each frame
+        // (`build_draw_list`), as these walks did until 2026-12-25.
+        let fresh = std::env::var("AXCENITY_WALK_FRESH").is_ok_and(|v| v == "1");
+        let mut kept = axcenity_scene::TerrainCache::new();
+        let poses = axcenity_scene::Poses::new();
         let mut draw = |world: &World, camera: &FlyCamera, renderer: &mut TextureRenderer| {
-            let mut list =
-                axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera());
+            let mut list = if fresh {
+                axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera())
+            } else {
+                axcenity_scene::build_draw_list_posed(
+                    world,
+                    &assets,
+                    camera.to_render_camera(),
+                    &poses,
+                    &mut kept,
+                )
+            };
             if !leaf_light {
                 for item in &mut list.items {
                     item.material.translucency = 0.0;
