@@ -37,6 +37,7 @@ use crate::viewport::{TerrainBrush, TerrainPointer};
 mod biomes;
 mod built_in;
 mod disk;
+mod grading;
 mod grass;
 mod jobs;
 mod layers;
@@ -54,6 +55,7 @@ use layers::*;
 pub(super) use layers::{ground_texture_bytes, new_layer, refresh_old_ground_textures};
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;
+pub(super) use grading::GradeView;
 
 /// How long generator settings must stay still before a new preview is made.
 const LIVE_PREVIEW_DELAY: f64 = 0.35;

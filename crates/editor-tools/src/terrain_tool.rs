@@ -12,6 +12,9 @@ pub enum TerrainTool {
     Raise,
     Smooth,
     Flatten,
+    /// Ramps and level pads with sides sloping back to the land
+    /// (`terrain::grade`): two clicks, not a brush stroke.
+    Grade,
     Sculpt,
     Stamp,
     Noise,
@@ -26,10 +29,11 @@ pub enum TerrainTool {
 }
 
 impl TerrainTool {
-    pub const SCULPTING: [TerrainTool; 7] = [
+    pub const SCULPTING: [TerrainTool; 8] = [
         TerrainTool::Raise,
         TerrainTool::Smooth,
         TerrainTool::Flatten,
+        TerrainTool::Grade,
         TerrainTool::Sculpt,
         TerrainTool::Stamp,
         TerrainTool::Noise,
@@ -52,6 +56,7 @@ impl TerrainTool {
             TerrainTool::Raise => tr("Raise / Lower"),
             TerrainTool::Smooth => tr("Smooth"),
             TerrainTool::Flatten => tr("Flatten"),
+            TerrainTool::Grade => tr("Grade"),
             TerrainTool::Sculpt => tr("Sculpt"),
             TerrainTool::Stamp => tr("Stamp"),
             TerrainTool::Noise => tr("Noise"),
@@ -71,6 +76,7 @@ impl TerrainTool {
             TerrainTool::Raise => icons::ARROWS_DOWN_UP,
             TerrainTool::Smooth => icons::WAVES,
             TerrainTool::Flatten => icons::EQUALS,
+            TerrainTool::Grade => icons::BULLDOZER,
             TerrainTool::Sculpt => icons::MOUNTAINS,
             TerrainTool::Stamp => icons::STAMP,
             TerrainTool::Noise => icons::DOTS_NINE,
@@ -117,6 +123,9 @@ impl TerrainTool {
             TerrainTool::Smooth => tr("Drag to even out bumps. Big shapes stay."),
             TerrainTool::Flatten => tr(
                 "Drag to level the ground to the height where you start. Ctrl+click picks a height.",
+            ),
+            TerrainTool::Grade => tr(
+                "Click two points for a ramp between them, or two corners for a level pad. Its sides slope back to the land. Esc lets go of the first point.",
             ),
             TerrainTool::Sculpt => tr("Drag to shape hills, ridges, valleys and cliffs."),
             TerrainTool::Stamp => tr("Click to stamp a shape. Shift stamps it upside down."),

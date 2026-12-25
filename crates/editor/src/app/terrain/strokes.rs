@@ -40,7 +40,9 @@ impl EditorApp {
         if bigger {
             brush.radius = (brush.radius * BRUSH_STEP).min(256.0);
         }
-        if escape {
+        // Esc first lets go of a half-made grade, then puts the tool down
+        // (shared rule 3).
+        if escape && !self.cancel_grade() {
             self.terrain.pick(None);
         }
     }
@@ -77,6 +79,10 @@ impl EditorApp {
             if let Some(point) = pointer.point {
                 self.sample_terrain(terrain, tool, point);
             }
+            return;
+        }
+        if tool == TerrainTool::Grade {
+            self.grade_pointer(terrain, pointer);
             return;
         }
         if pointer.pressed
@@ -249,7 +255,11 @@ impl EditorApp {
                     format!("Paint {name}"),
                 )
             }
-            TerrainTool::Auto | TerrainTool::Generate | TerrainTool::Erode | TerrainTool::Masks => {
+            TerrainTool::Grade
+            | TerrainTool::Auto
+            | TerrainTool::Generate
+            | TerrainTool::Erode
+            | TerrainTool::Masks => {
                 return None;
             }
         })
@@ -305,6 +315,10 @@ impl EditorApp {
             TerrainTool::Water => {
                 self.terrain.water_level = point.y;
                 self.terrain.water_from_stroke = false;
+            }
+            TerrainTool::Grade => {
+                self.terrain.grade.pad_height = point.y;
+                self.terrain.grade.pad_from_click = false;
             }
             TerrainTool::Grass => self.sample_grass(terrain, point),
             TerrainTool::Paint => {

@@ -306,6 +306,23 @@ pub struct TerrainBrush {
     pub color: egui::Color32,
 }
 
+/// What a Terrain Studio tool will do to the ground, drawn over it before
+/// the click that does it (the Grade tool's ramp or pad; shared rule 9).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TerrainGhost {
+    /// Drawn solid: the outline of what's set to the design.
+    pub outline: Vec<Vec3>,
+    /// Drawn dashed: how far out its sides reach on the ground.
+    pub reach: Vec<Vec3>,
+    /// Marked with a dot: the clicks.
+    pub points: Vec<Vec3>,
+    /// One line by the cursor: its size and the earth it moves, or why it
+    /// can't be made.
+    pub label: String,
+    /// False draws it red: it can't be made as it is.
+    pub fits: bool,
+}
+
 /// The mouse and left button over the terrain being brushed this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TerrainPointer {
@@ -501,6 +518,8 @@ pub struct ViewportScene<'a> {
     pub headless: Option<InstanceId>,
     /// A Terrain Studio brush, which takes the left button while it's on.
     pub terrain_brush: Option<TerrainBrush>,
+    /// What the Terrain Studio's tool will make, before the click.
+    pub terrain_ghost: Option<&'a TerrainGhost>,
     /// The Constraint tool, when it's on: the left button picks part
     /// surfaces instead of selecting or dragging. Holds the first surface
     /// once it's picked, to mark it.
@@ -1645,6 +1664,7 @@ impl Viewport {
             headless,
             playing: game_playing,
             terrain_brush,
+            terrain_ghost,
             constraint_pick,
             measure: measuring,
             pull: pulling,
@@ -2531,6 +2551,10 @@ impl Viewport {
         }
         if let (Some(brush), Some(point)) = (brush, terrain.and_then(|t| t.point)) {
             paint_terrain_brush(&ui.painter_at(rect), &screen, world, brush, point);
+        }
+        if let Some(ghost) = terrain_ghost.filter(|_| brush.is_some()) {
+            let at = ui.input(|input| input.pointer.latest_pos());
+            overlays::paint_terrain_ghost(&ui.painter_at(rect), &screen, ghost, at);
         }
         // Handles only show with a tool, so not during Play, but the
         // outline always does.
