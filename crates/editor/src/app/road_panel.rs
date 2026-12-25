@@ -18,7 +18,7 @@ use axcenity_editor_kit::number_math;
 use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::paths::{Line, Railing, Surface};
-use axcenity_procedural::rail::{self, Ties};
+use axcenity_procedural::rail::{self, Platforms, Ties};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
@@ -135,6 +135,13 @@ pub(crate) struct RoadOptions {
     /// And whether a buffer stop ends each end of its track.
     pub line_speed: f64,
     pub buffer_stops: bool,
+    /// A station on it: which side its platforms stand, how long they are
+    /// (units), where along the line their middle is (0 to 1) and its
+    /// name on their boards (`procedural::rail::platforms`).
+    pub platforms: Platforms,
+    pub platform_length: f64,
+    pub platform_at: f64,
+    pub station_name: String,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
@@ -309,6 +316,16 @@ impl RoadOptions {
                 .unwrap_or(rail::LINE_SPEED)
                 .clamp(0.0, 400.0),
             buffer_stops: get("BufferStops") != Some(Value::Bool(false)),
+            platforms: Platforms::from_name(&item("Platforms")),
+            platform_length: get("PlatformLength")
+                .and_then(|v| v.as_number())
+                .unwrap_or(rail::PLATFORM_LENGTH)
+                .clamp(rail::SHORTEST_PLATFORM, 2000.0),
+            platform_at: get("PlatformAt")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.5)
+                .clamp(0.0, 1.0),
+            station_name: text("StationName"),
             wear: number("Wear").clamp(0.0, 1.0),
             tire_wear: get("TireWear")
                 .and_then(|v| v.as_number())
@@ -455,6 +472,13 @@ impl RoadOptions {
             ("RailRust", Value::Number(self.rail_rust)),
             ("LineSpeed", Value::Number(self.line_speed)),
             ("BufferStops", Value::Bool(self.buffer_stops)),
+            (
+                "Platforms",
+                enum_value("TerrainPathPlatforms", self.platforms.name()),
+            ),
+            ("PlatformLength", Value::Number(self.platform_length)),
+            ("PlatformAt", Value::Number(self.platform_at)),
+            ("StationName", Value::String(self.station_name.clone())),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
         ]
@@ -1464,6 +1488,101 @@ fn track_options(
         ),
     );
     ui.checkbox(&mut options.buffer_stops, "");
+    ui.end_row();
+    station_options(ui, options, &row);
+}
+
+/// A railway's station: which sides its platforms stand on, how long
+/// they are, where along the line and its name.
+fn station_options(
+    ui: &mut egui::Ui,
+    options: &mut RoadOptions,
+    row: &impl Fn(&mut egui::Ui, &str, &str, &str),
+) {
+    row(
+        ui,
+        tr("Station"),
+        "Platforms",
+        tr("Platforms beside the track for trains to stop at, on one side or both."),
+    );
+    choices_cell(
+        ui,
+        &mut options.platforms,
+        &[
+            (Platforms::None, tr("None"), tr("No station on this track.")),
+            (
+                Platforms::Right,
+                tr("Right"),
+                tr("A platform on the right, seen from where the track starts."),
+            ),
+            (
+                Platforms::Left,
+                tr("Left"),
+                tr("A platform on the left, seen from where the track starts."),
+            ),
+            (
+                Platforms::Both,
+                tr("Both"),
+                tr("A platform on each side of the tracks."),
+            ),
+        ],
+    );
+    if options.platforms == Platforms::None {
+        return;
+    }
+    row(
+        ui,
+        tr("Platform length"),
+        "PlatformLength",
+        tr("How long the platforms are, ramps and all: 100 m takes a train of four or five coaches."),
+    );
+    ui.horizontal(|ui| {
+        length_box(
+            ui,
+            &mut options.platform_length,
+            rail::SHORTEST_PLATFORM,
+            2000.0,
+        );
+        real_size(ui, options.platform_length);
+    });
+    ui.end_row();
+    row(
+        ui,
+        tr("Where along"),
+        "PlatformAt",
+        tr("Where along the track the middle of the station is: 0% at its start, 100% at its end."),
+    );
+    let mut percent = (options.platform_at * 100.0).round() as i32;
+    let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(
+                ui,
+                "station along",
+                &mut percent,
+                0..=100,
+                "%",
+                Some(50),
+            )
+            .changed()
+        })
+        .inner;
+    if changed {
+        options.platform_at = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+    }
+    ui.end_row();
+    row(
+        ui,
+        tr("Station name"),
+        "StationName",
+        tr("The name on the station's boards. Leave it empty for none."),
+    );
+    ui.add(
+        egui::TextEdit::singleline(&mut options.station_name)
+            .desired_width(COMPACT_BOX * 2.0)
+            .char_limit(40),
+    );
     ui.end_row();
 }
 

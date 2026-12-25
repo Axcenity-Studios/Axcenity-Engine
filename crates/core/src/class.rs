@@ -4072,6 +4072,14 @@ impl ClassName {
                 // each end of its track unless BufferStops is false.
                 ("LineSpeed", Value::Number(100.0)),
                 ("BufferStops", Value::Bool(true)),
+                // A station on it: Platforms on its Right, Left or Both
+                // sides of its tracks, PlatformLength units long, their
+                // middle PlatformAt of the way along it (0 to 1), and the
+                // StationName its name boards show (none when empty).
+                ("Platforms", enum_item("TerrainPathPlatforms", "None")),
+                ("PlatformLength", Value::Number(100.0 / 0.35)),
+                ("PlatformAt", Value::Number(0.5)),
+                ("StationName", Value::String(String::new())),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.

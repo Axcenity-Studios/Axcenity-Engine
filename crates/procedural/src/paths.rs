@@ -147,6 +147,13 @@ pub struct PathSettings {
     /// be. Whether a buffer stop ends each end of its track.
     pub line_speed: f32,
     pub buffer_stops: bool,
+    /// A station on a railway (`rail/platforms.rs`): which sides its
+    /// platforms stand on, how long they are (units), where their middle
+    /// is (0 to 1 of the way along) and the name its boards show.
+    pub platforms: crate::rail::Platforms,
+    pub platform_length: f32,
+    pub platform_at: f32,
+    pub station_name: String,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -588,6 +595,11 @@ impl PathSettings {
             rail_rust: number("RailRust", 0.0).clamp(0.0, 1.0),
             line_speed: number("LineSpeed", crate::rail::LINE_SPEED as f32).clamp(0.0, 400.0),
             buffer_stops: instance.property("BufferStops") != Some(&Value::Bool(false)),
+            platforms: crate::rail::Platforms::from_name(item("Platforms")),
+            platform_length: number("PlatformLength", crate::rail::PLATFORM_LENGTH as f32)
+                .clamp(crate::rail::SHORTEST_PLATFORM as f32, 2000.0),
+            platform_at: number("PlatformAt", 0.5).clamp(0.0, 1.0),
+            station_name: text("StationName"),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],

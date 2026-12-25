@@ -619,3 +619,86 @@ fn slope_density(
     assert!(length > 0.0, "no side found");
     texture / length
 }
+
+#[test]
+fn a_station_lays_platforms_at_their_real_height_beside_its_track() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    // 140 m of straight main line, a 60 m station in its middle.
+    let path = railway_through(
+        &mut world,
+        PathPreset::Railway,
+        &[(-200.0, 0.0), (200.0, 0.0)],
+    );
+    set(&mut world, path, "Platforms", platforms("Both"));
+    set(
+        &mut world,
+        path,
+        "PlatformLength",
+        Value::Number(60.0 / 0.35),
+    );
+    set(
+        &mut world,
+        path,
+        "StationName",
+        Value::String("Elm Park".into()),
+    );
+    let mut generators = Generators::default();
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    assert_eq!(
+        world
+            .get(piece(&pieces, "PlatformWalls"))
+            .unwrap()
+            .property("CanCollide"),
+        Some(&Value::Bool(true))
+    );
+    let paving = all_corners(&world, &assets, &pieces, "PlatformPaving");
+    // Its top 0.76 m over the rails' tops.
+    let top = paving.iter().fold(f32::MIN, |a, c| a.max(c[1])) as f64 * 0.35;
+    let over = top - rail::rail_top(&settings) * 0.35;
+    assert!((over - 0.76).abs() < 0.01, "{over} m over the rails");
+    // 60 m long, ramps and all, and down to the ground at its ends.
+    let (low, high) = paving
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(l, h), c| (l.min(c[0]), h.max(c[0])));
+    let long = (high - low) * 0.35;
+    assert!((long - 60.0).abs() < 0.5, "{long} m long");
+    let end_top = paving
+        .iter()
+        .filter(|c| (c[0] - low).abs() < 0.1)
+        .fold(f32::MIN, |a, c| a.max(c[1]))
+        * 0.35;
+    assert!(end_top < 0.1, "its end stands {end_top} m up");
+    // Its edge 1.65 m from the track's middle, on both sides.
+    let coping = all_corners(&world, &assets, &pieces, "PlatformEdgeLine");
+    for left in [true, false] {
+        let edge = coping
+            .iter()
+            .filter(|c| (c[2] < 0.0) == left)
+            .fold(f32::MAX, |a, c| a.min(c[2].abs()))
+            * 0.35;
+        assert!((edge - 1.65).abs() < 0.01, "edge {edge} m out");
+    }
+    // A canopy over its middle, and its name on two boards a side.
+    assert!(pieces.iter().any(|(n, _)| n == "PlatformCanopyRoof"));
+    let boards = all_corners(&world, &assets, &pieces, "StationNameBoards");
+    assert_eq!(boards.len(), 4 * 4, "four boards of four corners");
+
+    // No station: no platforms.
+    set(&mut world, path, "Platforms", platforms("None"));
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    assert!(
+        pieces
+            .iter()
+            .all(|(n, _)| !n.starts_with("Platform") && n != "StationNameBoards"),
+        "{pieces:?}"
+    );
+}
+
+fn platforms(item: &str) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "TerrainPathPlatforms".into(),
+        item: item.into(),
+    })
+}

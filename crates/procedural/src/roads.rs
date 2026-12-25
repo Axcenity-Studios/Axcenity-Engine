@@ -1737,7 +1737,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         // A milepost's faces show their plates' picture.
         road_props::dress(piece.name, &mut look);
         // Rust is matte; a wheel-polished rail top isn't.
-        rail::dress(piece.name, path.rail_rust, &mut look);
+        rail::dress(piece.name, &path, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;

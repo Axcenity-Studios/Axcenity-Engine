@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Railways can have stations"
+details = "A railway can now have a station: platforms on one side of its tracks or both (Station in the Roads panel, or a TerrainPath's Platforms), as long as you set and wherever along the line you put them. Each is at a real platform's height and distance from the track, with a light concrete edge, a yellow line to stand behind, ramps at its ends, a fence, lamps and benches, and a canopy over its middle when it is 40 m or longer. Give it a Station name and boards with that name stand on each platform. Platforms collide, so you can walk on them."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

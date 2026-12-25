@@ -1094,6 +1094,29 @@ pub(crate) fn overhead_street_name(name: &str) -> Arc<Face> {
     })
 }
 
+/// A railway station's name board: white words 9 in tall on dark blue
+/// with a white border, 20 in high, as long as its name needs (4 to 20
+/// ft, in 6 in steps).
+pub(crate) fn station_name(name: &str) -> Arc<Face> {
+    const H: f32 = 20.0;
+    const NAVY: Rgb = [0.06, 0.13, 0.27];
+    let name = name.trim().to_owned();
+    kept(format!("station name|{name}"), move || {
+        let cap = 9.0;
+        let wide = ((text_width(&name, cap) + 4.0 * cap) / 6.0).ceil() * 6.0;
+        let size = Vec2::new(wide.clamp(48.0, 240.0), H);
+        let (outline, mut c) = panel(size, 1.0, NAVY, WHITE);
+        c.text(
+            &name,
+            Vec2::new(0.0, -cap / 2.0),
+            cap,
+            size.x - 3.0 * cap,
+            WHITE,
+        );
+        Drawn::new(outline, size, c, Vec::new())
+    })
+}
+
 /// R15-1: two white blades, RAILROAD and CROSSING, crossed at a right
 /// angle.
 fn crossbuck() -> Stack {
