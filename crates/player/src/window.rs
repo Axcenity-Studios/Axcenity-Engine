@@ -12,10 +12,18 @@ use super::*;
 ///
 /// This takes only the `last_frame` field rather than all of `App`, so it can
 /// be called while other fields of `App` are borrowed.
-/// Draws with `settings` from the next frame, logging anything the GPU
-/// can't do.
-pub(crate) fn set_graphics(renderer: &mut Renderer, settings: &GraphicsSettings) {
-    renderer.set_graphics(settings);
+/// Draws with `settings` from the next frame in `window`, logging anything
+/// the GPU can't do. On a dense screen, built-in graphics draw fewer pixels
+/// than the window has (`GraphicsSettings::render_scale_on`).
+pub(crate) fn set_graphics(
+    renderer: &mut Renderer,
+    settings: &GraphicsSettings,
+    window: Option<&Window>,
+) {
+    renderer.set_graphics(&GraphicsSettings {
+        pixels_per_point: window.map(|window| window.scale_factor() as f32),
+        ..settings.clone()
+    });
     for note in &renderer.graphics().notes {
         log::info!("graphics: {note}");
     }
@@ -1271,7 +1279,7 @@ impl App {
             }
         }
         self.sim.scripts.set_graphics(&settings, &capabilities);
-        set_graphics(&mut renderer, &settings);
+        set_graphics(&mut renderer, &settings, Some(&*window));
         // What the camera turns or cuts away from stays on the GPU
         // while it fits the budgets, so coming back to it doesn't
         // stall a frame uploading it again.

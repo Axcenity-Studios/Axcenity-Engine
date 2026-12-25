@@ -108,7 +108,8 @@ impl WaterMode {
 /// in the material's `params`: the deep color (linear) and clarity; the
 /// waves' height, length, speed and direction (radians); the foam and
 /// refraction, then 1, so a water material's key never matches a plain one,
-/// then the waves' variation; the current along X and Z.
+/// then the waves' variation; the current along X and Z, the depth tint
+/// and the disturbance.
 pub(super) fn water_params(water: &Water) -> [[f32; 4]; 4] {
     let deep = linear_color(water.deep_color);
     let finite = |value: f32, otherwise: f32| if value.is_finite() { value } else { otherwise };
@@ -129,10 +130,23 @@ pub(super) fn water_params(water: &Water) -> [[f32; 4]; 4] {
         [
             finite(water.current[0], 0.0),
             finite(water.current[1], 0.0),
-            0.0,
-            0.0,
+            finite(water.depth_tint, 0.0).clamp(0.0, 1.0),
+            finite(water.disturbance, 0.0).clamp(0.0, 1.0),
         ],
     ]
+}
+
+/// What a water material holds, as `water.wgsl`'s `water_look` reads it in
+/// `params[7]`: the colour of what's held (linear) and how much
+/// (`Water::turbidity`).
+pub(super) fn turbidity_params(water: &Water) -> [f32; 4] {
+    let held = linear_color(water.turbidity_color);
+    let turbidity = if water.turbidity.is_finite() {
+        water.turbidity.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    [held.x, held.y, held.z, turbidity]
 }
 
 /// A water material's swell as `water.wgsl`'s `water_look` reads it, in

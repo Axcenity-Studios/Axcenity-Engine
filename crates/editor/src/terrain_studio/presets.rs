@@ -29,6 +29,16 @@ pub enum Rule {
     Patches(f64),
 }
 
+/// A layer's wet shore: the TerrainLayer's `ShoreWetness` and
+/// `SubmergedColor` (`docs/terrain.md`, wet shores).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WetShore {
+    /// Units above the water the ground stays wet.
+    pub wetness: f64,
+    /// Tints the ground under the water.
+    pub submerged: [f32; 3],
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayerPreset {
     pub name: &'static str,
@@ -41,6 +51,8 @@ pub struct LayerPreset {
     /// The built-in ground textures it's drawn with (`grass`, `rock`…, as
     /// in [`GROUND_TEXTURES`]), or `None` for plain `color`.
     pub textures: Option<&'static str>,
+    /// How it stays wet near the terrain's water, or `None` for dry.
+    pub shore: Option<WetShore>,
     /// Multiplies the textures' colour (`color` is the layer's colour
     /// without them).
     pub tint: [f32; 3],
@@ -115,6 +127,7 @@ pub const GRASS: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::None,
     textures: Some("grass"),
+    shore: None,
     tint: GRASS_TINT,
     ripples: None,
 };
@@ -126,6 +139,7 @@ pub const DIRT: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::SlopeAbove(24.0),
     textures: Some("dirt"),
+    shore: None,
     tint: WHITE,
     ripples: None,
 };
@@ -142,6 +156,7 @@ pub const ROCK: LayerPreset = LayerPreset {
     triplanar: true,
     rule: Rule::SlopeAbove(34.0),
     textures: Some("rock"),
+    shore: None,
     tint: ROCK_TINT,
     ripples: None,
 };
@@ -153,6 +168,7 @@ pub const SAND: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::HeightBelow(0.18),
     textures: Some("sand"),
+    shore: None,
     tint: WHITE,
     // A beach's dry sand: fainter, more broken ripples than a dune's.
     ripples: Some(RippleLook {
@@ -173,6 +189,7 @@ pub const SNOW: LayerPreset = LayerPreset {
         max_slope: 42.0,
     },
     textures: Some("snow"),
+    shore: None,
     tint: WHITE,
     // Wind-packed snow's broad, soft drifts, on its gentler ground.
     ripples: Some(RippleLook {
@@ -193,6 +210,7 @@ pub const MUD: LayerPreset = LayerPreset {
         height: 0.2,
     },
     textures: Some("mud"),
+    shore: None,
     tint: WHITE,
     ripples: None,
 };
@@ -204,6 +222,7 @@ pub const GRAVEL: LayerPreset = LayerPreset {
     triplanar: false,
     rule: Rule::Patches(0.4),
     textures: Some("gravel"),
+    shore: None,
     tint: WHITE,
     ripples: None,
 };
@@ -360,6 +379,14 @@ impl LayerPreset {
                 ("MaxSlope", 30.0),
                 ("SlopeFade", 20.0),
             ]),
+        }
+        // Wet near the terrain's water (`docs/terrain.md`, wet shores).
+        if let Some(shore) = self.shore {
+            let [r, g, b] = shore.submerged;
+            values.extend([
+                ("ShoreWetness", Value::Number(shore.wetness)),
+                ("SubmergedColor", Value::Color3(Color3::new(r, g, b))),
+            ]);
         }
         values
     }

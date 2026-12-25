@@ -167,6 +167,11 @@ fn voice_picker(ui: &mut egui::Ui, workspace: &CharacterWorkspace, intents: &mut
     let current_model = current
         .as_ref()
         .and_then(|voice| Model::from_id(&voice.model));
+    // A new voice starts as a woman's or a man's, to match the body.
+    let library = workspace.library();
+    let feminine = library
+        .base(&workspace.description().base)
+        .and_then(|base| super::super::browser::feminine_body(workspace.description(), base));
     if installed.is_empty() && current.is_none() {
         ui.label(
             egui::RichText::new(tr(
@@ -200,7 +205,7 @@ fn voice_picker(ui: &mut egui::Ui, workspace: &CharacterWorkspace, intents: &mut
                     {
                         intents.push(Intent::SetVoice(Some(Voice {
                             model: model.id().to_owned(),
-                            voice: voices::first_voice(model),
+                            voice: voices::first_voice(model, feminine),
                         })));
                     }
                 }

@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Raised bricks, stones and siding show their finish's picture the right way round again** (`procedural` `floor_plan/sweeps.rs` `swept`, `lib.rs` `make_plan_item`): the 2026-12-24 change that turns a moulding's material file maps to run along it turned every swept piece with a file, so a finish's relief (bricks, fieldstone, concrete panels, lap siding and shingle courses, battens, ribs), roof coverings, round columns and shaped openings' fills, which lay their maps as the skin's, showed them a quarter turned: the photo's mortar lines ran across the raised bricks (Paul's 2026-12-25 picture). Only the moulding sweep turns its maps now. Tests: `a_finishs_relief_lays_its_maps_as_the_skin_does_so_each_brick_stands_on_its_picture` (every finish with relief) and `the_traced_units_stand_where_the_colour_map_draws_them` (the traced bricks and stones sit on the colour map's own, its mortar lighter between).

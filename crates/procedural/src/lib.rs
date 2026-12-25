@@ -52,6 +52,8 @@ mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
 #[cfg(test)]
+mod floor_plan_flicker_tests;
+#[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_free_shape_tests;
@@ -91,6 +93,8 @@ mod floor_plan_texture_tests;
 mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
+#[cfg(test)]
+mod floor_plan_window_tests;
 mod footprint;
 pub mod junctions;
 #[cfg(test)]
@@ -778,16 +782,9 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        let mut swept = swept.clone();
-        // A material file's grain runs up its maps; the sweep lays its
-        // maps across the profile, so turn them to run along the path,
-        // along the moulding or rail (a turn, not a flip, so the normal
-        // map stays right-handed).
-        if swept.variant.is_some() {
-            for uv in &mut std::sync::Arc::make_mut(&mut swept).body.uvs {
-                *uv = [uv[1], -uv[0]];
-            }
-        }
+        // (A moulding's maps were turned to run along it as it was swept,
+        // `floor_plan::sweeps::swept`.)
+        let swept = swept.clone();
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";
