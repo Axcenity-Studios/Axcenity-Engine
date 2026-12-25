@@ -818,6 +818,49 @@ pub struct ArmStop {
     /// `StopLines`, with a centre line), else as an Intersection there
     /// says (also without a centre line).
     pub stop_line: Option<bool>,
+    /// Where traffic coming in here can go: left, straight on or right.
+    pub turns: Turns,
+    /// Whether turn arrows are painted in its lanes: `None` as its lanes
+    /// say (two or more coming in), else as an Intersection there says.
+    pub arrows: Option<bool>,
+}
+
+/// The ways traffic coming into a crossing on one arm can leave it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Turns {
+    pub left: bool,
+    pub through: bool,
+    pub right: bool,
+}
+
+/// Within this many degrees of straight on, leaving by another arm is
+/// going through; past it, a turn (and past `BACK_DEGREES`, turning back).
+const THROUGH_DEGREES: f64 = 35.0;
+const BACK_DEGREES: f64 = 160.0;
+
+impl Turns {
+    /// Where traffic driving up the way `-out` can go, the crossing's arms
+    /// leaving it the ways in `exits` (right-hand traffic: seen from
+    /// above, with X right of Z).
+    pub fn of(out: DVec2, exits: impl IntoIterator<Item = DVec2>) -> Turns {
+        let driving = -out.normalize_or_zero();
+        let mut turns = Turns::default();
+        for exit in exits {
+            let exit = exit.normalize_or_zero();
+            // Positive towards the driver's right (+X driving -Z).
+            let side = driving.x * exit.y - driving.y * exit.x;
+            let degrees = side.atan2(driving.dot(exit)).to_degrees();
+            if degrees.abs() <= THROUGH_DEGREES {
+                turns.through = true;
+            } else if degrees.abs() >= BACK_DEGREES {
+            } else if degrees > 0.0 {
+                turns.right = true;
+            } else {
+                turns.left = true;
+            }
+        }
+        turns
+    }
 }
 
 impl ArmStop {
@@ -1267,6 +1310,15 @@ fn lay_crossing(
             gives_way,
             crosswalks,
             stop_line: over.and_then(|i| i.stop_lines),
+            turns: Turns::of(
+                arm.out,
+                crossing
+                    .arms
+                    .iter()
+                    .filter(|other| !(other.id == arm.id && other.forward == arm.forward))
+                    .map(|other| other.out),
+            ),
+            arrows: over.and_then(|i| i.turn_arrows),
         });
     }
     if is_biggest && crossing.outline.len() >= 3 {

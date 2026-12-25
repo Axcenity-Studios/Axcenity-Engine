@@ -431,3 +431,166 @@ fn an_intersection_stays_with_its_junction_when_a_road_moves() {
     let found = intersections::junction_at(&world, DVec2::new(40.0, 2.0)).unwrap();
     assert_eq!(found.intersection, Some(id));
 }
+
+#[test]
+fn traffic_coming_in_can_turn_left_go_on_or_turn_right_as_the_arms_lie() {
+    use crate::junctions::Turns;
+    // Coming in from +Z (driving -Z): +X is on the right.
+    let out = DVec2::new(0.0, 1.0);
+    let four = [
+        DVec2::new(1.0, 0.0),
+        DVec2::new(-1.0, 0.0),
+        DVec2::new(0.0, -1.0),
+    ];
+    assert_eq!(
+        Turns::of(out, four),
+        Turns {
+            left: true,
+            through: true,
+            right: true
+        }
+    );
+    // The stem of a T: left or right only.
+    let tee = Turns::of(out, [DVec2::new(1.0, 0.0), DVec2::new(-1.0, 0.0)]);
+    assert!(tee.left && tee.right && !tee.through);
+    // Leaving by +X, the driver's right; by -X, the left.
+    let right = Turns::of(out, [DVec2::new(1.0, 0.0)]);
+    assert!(right.right && !right.left && !right.through);
+    let left = Turns::of(out, [DVec2::new(-1.0, 0.0)]);
+    assert!(left.left && !left.right && !left.through);
+    // Driving +X, the street off to +Z is on the right.
+    let east = Turns::of(DVec2::new(-1.0, 0.0), [DVec2::new(0.0, 1.0)]);
+    assert!(east.right && !east.left);
+    // A slight bend still goes straight on.
+    let on = Turns::of(out, [DVec2::new(0.3, -1.0)]);
+    assert!(on.through && !on.left && !on.right);
+}
+
+/// The lane arrows laid in `road`'s lanes: each one's kind and where it
+/// lies (X, Z).
+fn arrows_of(world: &World, road: InstanceId) -> Vec<(&'static str, glam::Vec2)> {
+    let mut kinds: Vec<&'static str> = crate::wear_decals::WearDecal::ALL
+        .iter()
+        .map(|decal| decal.name())
+        .filter(|name| name.ends_with("Arrow"))
+        .collect();
+    // Longest first, so ThroughLeftArrow isn't taken for LeftArrow.
+    kinds.sort_by_key(|name| std::cmp::Reverse(name.len()));
+    world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| {
+            let decal = world.get(id)?;
+            if decal.class() != ClassName::ProjectedDecal || decal.name() != "Wear" {
+                return None;
+            }
+            let Some(Value::String(texture)) = decal.property("Texture") else {
+                return None;
+            };
+            let kind = kinds.iter().find(|name| texture.contains(*name))?;
+            let Some(Value::Vector3(p)) = decal.property("Position") else {
+                return None;
+            };
+            Some((*kind, glam::Vec2::new(p.x, p.z)))
+        })
+        .collect()
+}
+
+/// Two roads crossing at the origin, each 40 wide with two lanes each way.
+fn four_way(world: &mut World) -> (InstanceId, InstanceId) {
+    let east = road(world, &[(-150.0, 0.0, 0.0), (150.0, 0.0, 0.0)], 40.0, false);
+    let north = road(world, &[(0.0, 0.0, -150.0), (0.0, 0.0, 150.0)], 40.0, false);
+    for id in [east, north] {
+        set(world, id, "LanesEachWay", Value::Number(2.0));
+    }
+    (east, north)
+}
+
+#[test]
+fn two_lanes_coming_in_get_arrows_for_where_each_can_go() {
+    let mut world = World::new();
+    let (east, north) = four_way(&mut world);
+    update(&mut world);
+    for road in [east, north] {
+        let arrows = arrows_of(&world, road);
+        // Two ways in, two lanes each: left lane left or on, right lane
+        // on or right.
+        assert_eq!(arrows.len(), 4, "{arrows:?}");
+        let count = |kind: &str| arrows.iter().filter(|(k, _)| *k == kind).count();
+        assert_eq!(count("ThroughLeftArrow"), 2, "{arrows:?}");
+        assert_eq!(count("ThroughRightArrow"), 2, "{arrows:?}");
+    }
+    // North's way in from +Z: its left lane nearer the middle (X small),
+    // on the driver's right side of the road (+X), behind the crossing.
+    let from_north: Vec<_> = arrows_of(&world, north)
+        .into_iter()
+        .filter(|(_, at)| at.y > 0.0)
+        .collect();
+    assert_eq!(from_north.len(), 2);
+    for (kind, at) in &from_north {
+        assert!(at.x > 0.0 && at.x < 20.0, "{kind} {at}");
+        assert!(at.y > 20.0 && at.y < 80.0, "{kind} {at}");
+    }
+    let left = from_north
+        .iter()
+        .find(|(k, _)| *k == "ThroughLeftArrow")
+        .unwrap();
+    let right = from_north
+        .iter()
+        .find(|(k, _)| *k == "ThroughRightArrow")
+        .unwrap();
+    assert!(left.1.x < right.1.x, "{from_north:?}");
+}
+
+#[test]
+fn one_lane_roads_get_no_arrows_unless_the_intersection_asks() {
+    let mut world = World::new();
+    let (avenue, street) = tee(&mut world);
+    update(&mut world);
+    assert!(arrows_of(&world, street).is_empty());
+    intersection(
+        &mut world,
+        street,
+        (0.0, 0.0),
+        &[("TurnArrows", choice("On"))],
+    );
+    update(&mut world);
+    // The street's one lane in turns left or right.
+    let arrows = arrows_of(&world, street);
+    assert_eq!(arrows.len(), 1, "{arrows:?}");
+    assert_eq!(arrows[0].0, "LeftRightArrow");
+    // The avenue's two ways in: one turns right or goes on, the other
+    // left or on.
+    let mut kinds: Vec<_> = arrows_of(&world, avenue)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect();
+    kinds.sort_unstable();
+    assert_eq!(kinds, ["ThroughLeftArrow", "ThroughRightArrow"]);
+    // Driving +X (from the west) the street, off to +Z, is on the right.
+    for (kind, at) in arrows_of(&world, avenue) {
+        let wanted = if at.x < 0.0 {
+            "ThroughRightArrow"
+        } else {
+            "ThroughLeftArrow"
+        };
+        assert_eq!(kind, wanted, "at {at}");
+    }
+}
+
+#[test]
+fn turn_arrows_off_leaves_them_out() {
+    let mut world = World::new();
+    let (east, north) = four_way(&mut world);
+    intersection(
+        &mut world,
+        east,
+        (0.0, 0.0),
+        &[("TurnArrows", choice("Off"))],
+    );
+    update(&mut world);
+    assert!(arrows_of(&world, east).is_empty());
+    assert!(arrows_of(&world, north).is_empty());
+}
