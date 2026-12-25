@@ -158,7 +158,6 @@ fn make_road_structures_project() {
     // A causeway with stone sides and guardrails.
     app.road_draw.elevation = Elevation::Embankment;
     app.road_draw.height = 9.0;
-    app.road_draw.riprap = true;
     let causeway = draw(
         &mut app,
         [Vec3::new(-300.0, 20.0, 0.0), Vec3::new(300.0, 20.0, 0.0)],
@@ -169,6 +168,13 @@ fn make_road_structures_project() {
     });
     app.world
         .set_property(causeway, "Barrier", guardrail)
+        .unwrap();
+    let riprap = Value::EnumItem(EnumItem {
+        enum_name: "TerrainPathEmbankment".to_owned(),
+        item: "Riprap".to_owned(),
+    });
+    app.world
+        .set_property(causeway, "EmbankmentSides", riprap)
         .unwrap();
     app.generate_frame();
     let problems: Vec<&str> = app
