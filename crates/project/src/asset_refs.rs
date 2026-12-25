@@ -287,6 +287,12 @@ fn plan_move(
     // References by ID need no change: the sidecar moves with the file.
     let references = path_references(folder, world, open, from);
     let (mut plan, mut files) = repoint(folder, &references, from, to, None, "rename")?;
+    // The open level's saved file names it too until the next save. It's
+    // changed on disk as well (only the paths), so the project still opens
+    // whole if the editor closes without saving.
+    if let Some(write) = saved_level_write(folder, open, from, to) {
+        files.push(write);
+    }
 
     // The file itself moves, with any change made to it above.
     let mut bytes = fs::read(folder.join(&from_disk))
@@ -302,12 +308,8 @@ fn plan_move(
     if let Some(content) = content {
         bytes = content;
     }
-    plan.files.extend(files);
-    plan.files.push(FileWrite {
-        path: from.to_owned(),
-        before: Some(fs::read(folder.join(&from_disk)).unwrap_or_default()),
-        after: None,
-    });
+    // The new copy is written first and the old file removed last, so a
+    // write that fails part way leaves the file where something can find it.
     plan.files.push(FileWrite {
         path: to.to_owned(),
         before: None,
@@ -315,16 +317,25 @@ fn plan_move(
     });
     // Its sidecar goes with it, so it keeps its asset ID.
     let sidecar = axcenity_assets::import_path(from);
-    if let Ok(sidecar_bytes) = fs::read(folder.join(&sidecar)) {
-        plan.files.push(FileWrite {
-            path: sidecar,
-            before: Some(sidecar_bytes.clone()),
-            after: None,
-        });
+    let sidecar_bytes = fs::read(folder.join(&sidecar)).ok();
+    if let Some(sidecar_bytes) = &sidecar_bytes {
         plan.files.push(FileWrite {
             path: axcenity_assets::import_path(to),
             before: None,
-            after: Some(sidecar_bytes),
+            after: Some(sidecar_bytes.clone()),
+        });
+    }
+    plan.files.extend(files);
+    plan.files.push(FileWrite {
+        path: from.to_owned(),
+        before: Some(fs::read(folder.join(&from_disk)).unwrap_or_default()),
+        after: None,
+    });
+    if let Some(sidecar_bytes) = sidecar_bytes {
+        plan.files.push(FileWrite {
+            path: sidecar,
+            before: Some(sidecar_bytes),
+            after: None,
         });
     }
     // A fracture's connections go with its pieces (AP3a).
@@ -345,6 +356,40 @@ fn plan_move(
         });
     }
     Ok(plan)
+}
+
+/// The file the open level (`open`; `None` for the start level) is saved
+/// in, as a project path.
+pub(crate) fn open_level_file(open: Option<&str>) -> String {
+    match open {
+        Some(name) => crate::level_path(name),
+        None => crate::WORLD_FILE.to_owned(),
+    }
+}
+
+/// The open level's saved file with each string that is the path `from`
+/// (a model's `#` pick kept) changed to `to`, if it has one. Only those
+/// strings change, so whatever else is in the file stays as it was saved.
+fn saved_level_write(folder: &Path, open: Option<&str>, from: &str, to: &str) -> Option<FileWrite> {
+    let file = open_level_file(open);
+    let before = fs::read(folder.join(safe_path(&file)?)).ok()?;
+    let text = String::from_utf8(before.clone()).ok()?;
+    let after = replace_json_path(&text, from, to);
+    (after != text).then(|| FileWrite {
+        path: file,
+        before: Some(before),
+        after: Some(after.into_bytes()),
+    })
+}
+
+/// `text` (JSON) with each string that is `from`, or `from` and a `#`
+/// pick, changed to `to`.
+pub(crate) fn replace_json_path(text: &str, from: &str, to: &str) -> String {
+    let quoted = |path: &str| serde_json::to_string(path).unwrap_or_default();
+    let (from, to) = (quoted(from), quoted(to));
+    let (from_open, to_open) = (&from[..from.len() - 1], &to[..to.len() - 1]);
+    text.replace(&from, &to)
+        .replace(&format!("{from_open}#"), &format!("{to_open}#"))
 }
 
 /// Points `references` (to the file `from`) at `to`: the property changes
@@ -914,12 +959,12 @@ fn strings(value: &serde_json::Value, block: Option<u64>, found: &mut StringVisi
 }
 
 /// Whether `text` has `path` in it on its own, not as part of a longer path.
-fn contains_path(text: &str, path: &str) -> bool {
+pub(crate) fn contains_path(text: &str, path: &str) -> bool {
     path_matches(text, path).next().is_some()
 }
 
 /// Where `path` is in `text` on its own.
-fn path_matches<'a>(text: &'a str, path: &'a str) -> impl Iterator<Item = usize> + 'a {
+pub(crate) fn path_matches<'a>(text: &'a str, path: &'a str) -> impl Iterator<Item = usize> + 'a {
     let part = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '/');
     text.match_indices(path).filter_map(move |(at, _)| {
         let before = text[..at].chars().next_back();

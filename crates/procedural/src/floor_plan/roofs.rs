@@ -176,6 +176,17 @@ pub struct Roof {
     // Roofing materials:
     /// What covers it: shingles, tiles, slate, metal... (`roofing.rs`).
     pub covering: super::roofing::Covering,
+    // Belly band:
+    /// A trim band across each gable's foot, over the joint between the
+    /// gable's finish and the wall's (`gables::belly_bands`).
+    pub belly_band: bool,
+    // Gutter layout:
+    /// How its gutters and downspouts are laid out (`roof_edges.rs`).
+    pub gutter_layout: super::roof_edges::GutterLayout,
+    // Drawn roofs:
+    /// The outline it covers, drawn by hand (`Outline`; anticlockwise, as
+    /// the plan's outlines are); empty for the walls' or its rooms'.
+    pub outline: Vec<Vec2>,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -780,6 +791,41 @@ fn shed_edges(
     out.extend(super::sweeps::swept("Rake", &fascia, &path, &how, &trim));
 }
 
+/// A gable end's `triangles` (on the walls' middle line over the
+/// outline edge `ends`, `inward` pointing into the building), a wall
+/// thick: its outer half in the wall's outside finish
+/// (`gables::gable_look`), its inner half (`GableInside`) as the wall
+/// looks from the room under it (`gables::gable_inside_look`), so a room
+/// open to its roof doesn't show the brick or siding.
+fn gable_triangles(
+    out: &mut Vec<Block>,
+    plan: &Plan,
+    ends: (Vec2, Vec2),
+    inward: Vec2,
+    triangles: &[[Vec3; 3]],
+) {
+    let thick = plan.settings.wall_thickness;
+    let shift = Vec3::new(inward.x, 0.0, inward.y) * (thick / 4.0);
+    let outside = super::gables::gable_look(plan, ends);
+    let inside = super::gables::gable_inside_look(plan, ends, inward);
+    for corners in triangles {
+        triangle(
+            out,
+            "Gable",
+            corners.map(|p| p - shift),
+            thick / 2.0,
+            &outside,
+        );
+        triangle(
+            out,
+            "GableInside",
+            corners.map(|p| p + shift),
+            thick / 2.0,
+            &inside,
+        );
+    }
+}
+
 /// A triangle of roof `thick` thick, as wedges named `name`, in `out`.
 fn triangle(out: &mut Vec<Block>, name: &'static str, corners: [Vec3; 3], thick: f32, look: &Look) {
     let [a, b, c] = corners;
@@ -877,10 +923,10 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     }
                     let corners = [lift(a, top), lift(b, top), lift(b, tb), lift(a, ta)];
                     let wall = super::gables::gable_look(plan, (middle_a, middle_b));
+                    let outward = -along.perp() * area.signum();
                     // Where the roof climbs on out over the wall (the high
                     // side), a wedge on the outer half of its top meets
                     // the roof's underside at its outside face.
-                    let outward = -along.perp() * area.signum();
                     let climb = half * rise * outward.dot(d.perp());
                     if climb > 0.005 {
                         let t = (corners[2] - corners[3]).normalize_or_zero();
@@ -904,20 +950,9 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                             look: as_wedge(&wall),
                         });
                     }
-                    triangle(
-                        &mut out,
-                        "Gable",
-                        [corners[0], corners[1], corners[2]],
-                        s.wall_thickness,
-                        &wall,
-                    );
-                    triangle(
-                        &mut out,
-                        "Gable",
-                        [corners[0], corners[2], corners[3]],
-                        s.wall_thickness,
-                        &wall,
-                    );
+                    let ends = (middle_a, middle_b);
+                    let triangles = [[0, 1, 2], [0, 2, 3]].map(|three| three.map(|k| corners[k]));
+                    gable_triangles(&mut out, plan, ends, -outward, &triangles);
                 }
                 shed_edges(&mut out, plan, roof, (&outline, &over, low, top), |p| {
                     height(inwards(p)) + lift_off
@@ -925,6 +960,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
             }
             _ => pitched_blocks(&mut out, plan, &outline, roof, top, &look),
         }
+        out.extend(super::gables::belly_bands(plan, &outline, roof, top));
     }
     // Roofing materials: the slabs' textures laid along their slopes (a
     // plain roof's too, so its pieces meet without seams), and a covering's
@@ -953,6 +989,24 @@ fn pitched_blocks(
     top: f32,
     look: &Look,
 ) {
+    // The slabs' tops, gathered so they're mitred where slopes meet
+    // (`roof_slabs.rs`).
+    let mut tops = Vec::new();
+    pitched_parts(out, &mut tops, plan, outline, roof, top, look);
+    super::roof_slabs::mitred_slabs(out, &tops, roof.thickness.max(0.05), look);
+}
+
+/// Everything [`pitched_blocks`] makes but its slabs, whose tops go in
+/// `tops`.
+fn pitched_parts(
+    out: &mut Vec<Block>,
+    tops: &mut Vec<[Vec3; 3]>,
+    plan: &Plan,
+    outline: &[Vec2],
+    roof: &Roof,
+    top: f32,
+    look: &Look,
+) {
     let s = &plan.settings;
     let n = outline.len();
     let half = s.wall_thickness / 2.0;
@@ -966,19 +1020,12 @@ fn pitched_blocks(
     let upright = |rise: f32| thickness * (1.0 + rise * rise).sqrt();
     // How high the roof's top is `t` in from the walls' outer faces.
     let surface = |t: f32| top + profile.height(t) + upright(foot_rise);
-    // A slab whose top is the triangle `corners` (on the roof's top):
-    // its middle half its thickness under it, square to it, so slabs of
-    // any pitch meet edge to edge on top (a gambrel's or mansard's bands
-    // at their break, two slopes along a hip or ridge).
-    let slab = |out: &mut Vec<Block>, corners: [Vec3; 3]| {
-        let [a, b, c] = corners;
-        let mut normal = (b - a).cross(c - a).normalize_or_zero();
-        if normal.y < 0.0 {
-            normal = -normal;
-        }
-        let under = corners.map(|p| p - normal * thickness / 2.0);
-        triangle(out, "Roof", under, thickness, look);
-    };
+    // A slab whose top is the triangle `corners` (on the roof's top),
+    // `thickness` deep square to it, so slabs of any pitch meet edge to
+    // edge on top (a gambrel's or mansard's bands at their break, two
+    // slopes along a hip or ridge), mitred where they meet
+    // (`roof_slabs.rs`).
+    let mut slab = |_: &mut Vec<Block>, corners: [Vec3; 3]| tops.push(corners);
     // The skylights' holes in each slope.
     let holes: Vec<(usize, [Vec2; 4])> = plan
         .skylights
@@ -1005,9 +1052,9 @@ fn pitched_blocks(
                 * back;
             // Up to the underside of the band over each corner.
             let at = |(p, t): (Vec2, f32)| lift(p + pull, surface(t) - upright(profile.rise_at(t)));
-            let [a, b, c] = corners.map(at);
-            let wall = super::gables::gable_look(plan, (outline[edge], outline[(edge + 1) % n]));
-            triangle(out, "Gable", [a, b, c], s.wall_thickness, &wall);
+            let inward = pull.normalize_or_zero();
+            let ends = (outline[edge], outline[(edge + 1) % n]);
+            gable_triangles(out, plan, ends, inward, &[corners.map(at)]);
             continue;
         }
         let at = |(p, t): (Vec2, f32)| lift(p, surface(t));

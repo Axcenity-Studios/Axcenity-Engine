@@ -25,6 +25,7 @@ use axcenity_locale::tr;
 use std::collections::{HashMap, HashSet};
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_procedural::sketch;
 use eframe::egui;
 
 use crate::properties;
@@ -269,6 +270,9 @@ pub enum Action {
     /// Turn `Locked` on or off for it (and the rest of the selection, if
     /// it's in one).
     SetLocked(InstanceId, bool),
+    /// Turn the sketch feature or hole `id` on or off (and the rest of the
+    /// selection's, if it's in one; tool comparison stage 9).
+    SetFeatureOn(InstanceId, bool),
     /// `id` was dropped onto `parent`'s row, so it becomes `parent`'s last child.
     MoveInto {
         id: InstanceId,
@@ -279,6 +283,9 @@ pub enum Action {
     Animate(InstanceId),
     /// Save `id` as a prefab, with every asset it uses, in an asset package.
     ExportPackage(InstanceId),
+    /// Write `id` (with the rest of the selection) as a model file for
+    /// other programs (`app/export_model.rs`).
+    ExportModel(InstanceId),
     /// Save the Part `id`'s look as a material file.
     SaveMaterial(InstanceId),
     /// Give the script inside an object `id` a copy of its file of its own
@@ -798,9 +805,12 @@ impl Explorer {
                     let layer_hidden = self.hidden.contains(&row.id);
                     let kept = row.class == ClassName::GroupedParts
                         || axcenity_core::csg::in_group(world, row.id);
+                    // A sketch feature that's off, too, with "Off" by its class.
+                    let off = sketch::is_feature(row.class)
+                        && world.get(row.id).is_some_and(|i| !sketch::is_on(i));
                     // In the body text colour (a frameless button's own is
                     // the dimmer secondary one), brightest when selected.
-                    let label_text = if !row.matches || layer_hidden || kept {
+                    let label_text = if !row.matches || layer_hidden || kept || off {
                         egui::RichText::new(name).color(palette.text_weak)
                     } else if is_selected {
                         egui::RichText::new(name).color(palette.text_strong)
@@ -812,9 +822,14 @@ impl Explorer {
                     // row is too narrow for them; the name ends in "…".
                     let warning = warning_badge(&self.warnings, world, row);
                     let spacing = ui.spacing().item_spacing.x;
-                    let class = (name != row.class.as_str()).then(|| {
+                    let class = (name != row.class.as_str() || off).then(|| {
+                        let class = if off {
+                            format!("{} · {}", row.class.as_str(), tr("Off"))
+                        } else {
+                            row.class.as_str().to_owned()
+                        };
                         ui.painter().layout_no_wrap(
-                            row.class.as_str().to_owned(),
+                            class,
                             egui::FontId::proportional(theme::type_scale::SMALL),
                             palette.text_weak,
                         )
@@ -1289,6 +1304,8 @@ enum RowCommand {
     Animate,
     /// Export it as a prefab in an asset package.
     ExportPackage,
+    /// Export as Model, for other programs.
+    ExportModel,
     /// Save a Part's look as a material file.
     SaveMaterial,
     /// From the Prefab ▸ submenu of a placed copy.
@@ -1310,6 +1327,8 @@ enum RowCommand {
     Delete,
     /// Turn `Locked` on or off.
     SetLocked(bool),
+    /// Turn a sketch feature on or off.
+    SetFeatureOn(bool),
     /// A plugin's item: its plugin's place in the list and its number.
     Plugin(usize, u64),
 }
@@ -1328,6 +1347,7 @@ impl RowCommand {
             RowCommand::Open | RowCommand::View | RowCommand::Rename => None,
             RowCommand::Animate => Some(Action::Animate(id)),
             RowCommand::ExportPackage => Some(Action::ExportPackage(id)),
+            RowCommand::ExportModel => Some(Action::ExportModel(id)),
             RowCommand::SaveMaterial => Some(Action::SaveMaterial(id)),
             RowCommand::ReportBug => Some(Action::ReportBug(id)),
             RowCommand::GroupAsMesh => Some(Action::GroupAsMesh(id)),
@@ -1340,6 +1360,7 @@ impl RowCommand {
             RowCommand::Duplicate => Some(Action::Duplicate(id)),
             RowCommand::Delete => Some(Action::Delete(id)),
             RowCommand::SetLocked(on) => Some(Action::SetLocked(id, on)),
+            RowCommand::SetFeatureOn(on) => Some(Action::SetFeatureOn(id, on)),
             RowCommand::Plugin(plugin, action) => Some(Action::Plugin { plugin, action }),
         }
     }
@@ -1545,6 +1566,20 @@ fn row_menu(
     {
         chosen = Some(RowCommand::ExportPackage);
     }
+    if ui
+        .button(theme::menu_item(
+            ui.ctx(),
+            icons::FILE_ARROW_UP,
+            tr("Export as Model…"),
+        ))
+        .on_hover_text(tr(
+            "Write it, with the rest of the selection, as a .glb or .obj file for Blender, \
+             SketchUp and other programs, at its real size.",
+        ))
+        .clicked()
+    {
+        chosen = Some(RowCommand::ExportModel);
+    }
     let is_part = world
         .get(id)
         .is_some_and(|instance| instance.class().is_part());
@@ -1728,6 +1763,28 @@ fn row_menu(
             .clicked()
         {
             chosen = Some(RowCommand::SetLocked(!locked));
+        }
+    }
+    if let Some(instance) = world.get(id).filter(|i| sketch::is_feature(i.class())) {
+        let on = sketch::is_on(instance);
+        let (icon, label, hint) = if on {
+            (
+                icons::EYE_SLASH,
+                tr("Turn Off"),
+                tr(
+                    "Make it as if it weren't there, keeping its settings: its solid goes, \
+                    or a cut or hole fills in again. Turn it on again here.",
+                ),
+            )
+        } else {
+            (icons::EYE, tr("Turn On"), tr("Make or cut it again."))
+        };
+        if ui
+            .button(theme::menu_item(ui.ctx(), icon, label))
+            .on_hover_text(hint)
+            .clicked()
+        {
+            chosen = Some(RowCommand::SetFeatureOn(!on));
         }
     }
     let editable = tree::check_editable(world, id);
@@ -1982,6 +2039,12 @@ pub fn insert_hint(what: Insertable) -> String {
              it shows ActionText with the Interact key, and holding that for HoldDuration fires \
              Triggered."
         }
+        Insertable::PromptStyle => {
+            "Insert a Prompt Style: how every prompt in the game looks, floor plan doors' and \
+             windows' included. Change its Size, where it shows (Placement, Offset), its \
+             background, colours and whether it names the object in Properties; a prompt can \
+             name its own in its PromptStyle property."
+        }
         Insertable::ClickDetector => {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
              fires MouseClick, and the cursor changes over it."
@@ -2093,6 +2156,37 @@ pub fn insert_hint(what: Insertable) -> String {
              and Bezier curves, rectangles, circles, polygons and slots; a shape inside \
              another is a hole. An Extrude pushes the shapes up into a solid you can keep \
              changing. Bake keeps it as a model."
+        }
+        Insertable::RoadSign => {
+            "Insert a Road Sign in front of the camera, facing it: a stop sign on a punched \
+             post to begin with. Pick any other sign in its Sign setting (speed limits, turns, \
+             work zone, street names, route shields, railroad), and type the speed, street or \
+             route number in Text. Its faces shine back at headlights."
+        }
+        Insertable::TrafficSignal => {
+            "Insert a Traffic Signal in front of the camera, facing it: heads on a mast arm \
+             over the road, lighting green, yellow and red in turn. Put it on a pedestal or a \
+             span wire in Mount, add a left turn head, and set its seconds. For a cross \
+             street, set Offset to its green and yellow and one more second. Scripts set Mode \
+             to Manual and change Light."
+        }
+        Insertable::PedestrianSignal => {
+            "Insert a Pedestrian Signal in front of the camera, facing it: the hand, the \
+             walking person and a countdown on a post with a push button. With a Traffic \
+             Signal selected it follows it, showing WALK with its green; pick another in its \
+             Signal setting, or put it on a pole with Mount."
+        }
+        Insertable::SignalCabinet => {
+            "Insert a Signal Cabinet in front of the camera, its door toward it: the box at a \
+             junction's corner that holds the signals' controller, on its concrete pad. Make it \
+             tall and narrow or strap it to a pole in Kind, and add a battery cabinet or the \
+             power meter beside it."
+        }
+        Insertable::WorkZoneDevice => {
+            "Insert a Work Zone Device in front of the camera, facing it: a traffic cone. Pick \
+             a tall channelizer, a tubular marker, a drum, a Type II, Type III (ROAD CLOSED) \
+             or folding barricade, a solar hazard beacon or a rumble strip in Device, and give \
+             drums and barricades flashing or steady warning lights."
         }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \

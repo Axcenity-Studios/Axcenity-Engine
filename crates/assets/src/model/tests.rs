@@ -27,6 +27,20 @@ fn a_fluttering_material_is_a_leaf_unless_it_says_otherwise() {
 }
 
 #[test]
+fn a_material_is_as_retroreflective_as_its_extras_say() {
+    let of = |text: &str| {
+        let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();
+        super::retroreflection_of(&Some(raw))
+    };
+    assert_eq!(of(r#"{"axcenity_retroreflection":0.6}"#), 0.6);
+    assert_eq!(of(r#"{"axcenity_retroreflection":4}"#), 1.0);
+    assert_eq!(of(r#"{"axcenity_retroreflection":-1}"#), 0.0);
+    assert_eq!(of(r#"{"axcenity_retroreflection":"bright"}"#), 0.0);
+    assert_eq!(of(r#"{"axcenity_sway":0.1}"#), 0.0);
+    assert_eq!(super::retroreflection_of(&None), 0.0);
+}
+
+#[test]
 fn leaves_are_known_by_their_wind_their_light_or_a_cut_outs_name() {
     let of = |text: &str| {
         let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();
@@ -642,6 +656,18 @@ fn a_gltf_materials_extras_say_how_it_moves_in_the_wind() {
     assert!(!foliage(r#"{"axcenity_sway": 0.2}"#));
     assert!(!foliage(r#"{"axcenity_foliage": "yes"}"#));
     assert!(!none.foliage_data);
+
+    // So are a road's marks of where water gathers, never with a plant's.
+    let lowness = |extras: &str| {
+        let raw = serde_json::value::RawValue::from_string(extras.to_owned()).unwrap();
+        super::wind_of(&Some(raw)).lowness_data
+    };
+    assert!(lowness(r#"{"axcenity_lowness": true}"#));
+    assert!(!lowness(r#"{"axcenity_lowness": false}"#));
+    assert!(!lowness(
+        r#"{"axcenity_lowness": true, "axcenity_foliage": true}"#
+    ));
+    assert!(!none.lowness_data);
 
     // A glossy leaf says so the same way.
     let glossy = |extras: &str| {
@@ -1264,4 +1290,53 @@ fn a_scanned_plants_ort_map_is_opacity_roughness_and_translucency_and_its_billbo
     assert_eq!(triangles(&plant.lods[0]), 1);
     let other = &model.primitives[1];
     assert_eq!(other.lods.iter().map(triangles).collect::<Vec<_>>(), [1]);
+}
+
+/// A model made while the game runs (a floor plan's trim, a sketch's
+/// solid) gets simpler copies to draw far away only when asked for them,
+/// and never clusters.
+#[test]
+fn a_model_made_at_runtime_gets_simpler_copies_when_asked() {
+    // A bumpy sheet of 40 × 40 squares: 3,200 triangles.
+    let side = 40u32;
+    let mut positions = Vec::new();
+    let mut uvs = Vec::new();
+    for y in 0..=side {
+        for x in 0..=side {
+            let (u, v) = (x as f32 / side as f32, y as f32 / side as f32);
+            let bump = 0.05 * (u * 6.0).sin() * (v * 5.0).cos();
+            positions.push([u, v, bump]);
+            uvs.push([u, v]);
+        }
+    }
+    let normals = vec![[0.0, 0.0, 1.0]; positions.len()];
+    let mut indices = Vec::new();
+    for y in 0..side {
+        for x in 0..side {
+            let a = y * (side + 1) + x;
+            let below = a + side + 1;
+            indices.extend([a, a + 1, below + 1, a, below + 1, below]);
+        }
+    }
+    let sheet = || {
+        Primitive::new(
+            positions.clone(),
+            normals.clone(),
+            uvs.clone(),
+            indices.clone(),
+            ModelMaterial::default(),
+        )
+    };
+    let plain = Model::from_primitives(vec![sheet()]).unwrap();
+    assert!(plain.primitives[0].lods.is_empty());
+    let copied = Model::from_primitives_with_copies(vec![sheet()], Vec::new()).unwrap();
+    let primitive = &copied.primitives[0];
+    assert!(!primitive.lods.is_empty(), "simplified copies");
+    assert!(primitive.lods[0].indices.len() < primitive.indices.len());
+    assert!(primitive.clusters.is_none());
+    // Too big to simplify each time it's made: none.
+    let big = RUNTIME_COPIES_MOST / 3200 + 1;
+    let many: Vec<Primitive> = (0..big).map(|_| sheet()).collect();
+    let copied = Model::from_primitives_with_copies(many, Vec::new()).unwrap();
+    assert!(copied.primitives.iter().all(|p| p.lods.is_empty()));
 }

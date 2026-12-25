@@ -424,6 +424,36 @@ pub fn build_draw_list_with_ui_interaction(
     (list, layout)
 }
 
+/// How big a hairstyle with strands counts on screen when its level of
+/// detail is picked: half its size, so with the renderer's thresholds
+/// (0.3, 0.12 and 0.05 of `screen_size`) a human's hairstyle draws every
+/// strand only while its head is over about 370 pixels across in a picture
+/// 1080 high, its thin locks ([`Primitive::strands`]'s second copy) down to
+/// about 145, the farther locks down to about 60, and its own mesh below
+/// that (a third person camera 12 back: about 35). Unscaled, 22,000 strands
+/// a few hundredths of a pixel wide drew at a head of 170 pixels, costing
+/// 0.9 ms and blending into the mesh (PC pictures, 2026-12-24).
+const STRAND_LEVELS: f32 = 0.5;
+
+/// The radius (units) of a short hairstyle's ball on a human, which
+/// [`STRAND_LEVELS`]'s head sizes are for.
+const STRAND_HAIR_RADIUS: f32 = 0.48;
+
+/// The level-of-detail bias of a hairstyle with strands drawn with
+/// `transform`: [`STRAND_LEVELS`], and less for a bigger one (long hair's
+/// ball reaches the waist), so a hairstyle picks its strands by how far
+/// away it is, not how big it is, since a strand is as thin on screen
+/// either way. Long hair at Paul's over-the-shoulder size drew every
+/// strand (2.6 ms) where short hair drew its locks (2026-12-24).
+fn strand_levels(transform: Mat4) -> f32 {
+    let radius = (transform.x_axis.truncate().length_squared()
+        + transform.y_axis.truncate().length_squared()
+        + transform.z_axis.truncate().length_squared())
+    .sqrt()
+        * 0.5;
+    STRAND_LEVELS * (STRAND_HAIR_RADIUS / radius.max(1e-6)).min(1.0)
+}
+
 /// Where a light shines from: just above the parent part, so the part's own
 /// top and the things around it are lit. A light at the part's center sits
 /// inside the mesh, and the outer faces point away from it.
@@ -864,7 +894,10 @@ fn mesh_part_draw_items(
             material::modulate(&mut material, instance, &primitive.material.name);
         }
         items.push(DrawItem {
-            lod_bias,
+            lod_bias: match primitive.strands.is_empty() {
+                true => lod_bias,
+                false => lod_bias * strand_levels(transform),
+            },
             shape: piece.shape.clone(),
             transform,
             material,
@@ -1138,7 +1171,7 @@ struct ModelMesh {
     index: usize,
     stand_in_primitive: bool,
     /// Which of its levels: for a hairstyle, first its strands (all of
-    /// them, then a share, `Primitive::strands`), then the primitive
+    /// them, then thin locks, then wider ones, `Primitive::strands`), then the primitive
     /// itself and then its simpler copies.
     level: usize,
     /// Its simpler copies, each made the first time it's drawn and kept:
@@ -1208,6 +1241,15 @@ impl MeshSource for ModelMesh {
         // Only a material that says so packs a plant's data in its colours
         // (the primitive's own: a simpler copy's is the same).
         if self.full().material.foliage_data {
+            &self.primitive().colors
+        } else {
+            &[]
+        }
+    }
+    fn lowness(&self) -> &[[f32; 4]] {
+        // Likewise, only a material that says so marks where water gathers
+        // in its colours.
+        if self.full().material.lowness_data {
             &self.primitive().colors
         } else {
             &[]

@@ -2780,6 +2780,16 @@ pub trait MeshSource: Send + Sync {
     fn foliage(&self) -> &[[f32; 4]] {
         &[]
     }
+    /// One per position, or empty: where water gathers on the mesh (a
+    /// road's surface and curbs, from its model's `COLOR_0` marked
+    /// `axcenity_lowness`). `[0]` how low the corner lies, 0 (the crown)
+    /// to 1 (a curb's foot, the dip round a manhole), where rain puddles
+    /// first; `[1]` how worn by wheels it is; the rest unused. Each is 0
+    /// to 1; outside that is clamped. Left out for a mesh with
+    /// [`foliage`](Self::foliage).
+    fn lowness(&self) -> &[[f32; 4]] {
+        &[]
+    }
     /// For an animated mesh, one per position: up to 4 joints of the
     /// item's [`Skin`] the corner moves with, and in [`skin_weights`] how
     /// much each counts (all 0 for a corner that never moves). Empty for a
@@ -3042,6 +3052,21 @@ pub struct Material {
     pub clear_coat: f32,
     /// How blurred the coat's reflection is: 0 mirror-smooth, 1 matte.
     pub clear_coat_roughness: f32,
+    /// For a wire's tube, its radius in units (0: not a wire). Far away,
+    /// where the tube would be thinner than a pixel and break into dots,
+    /// it's drawn a pixel wide and blended by how much of that pixel the
+    /// real wire covers (shader.wgsl's `wire_spread`), so it stays a smooth
+    /// line that thins into the sky; it's drawn with the see-through items
+    /// for that, and still casts a solid shadow. The mesh's normals must
+    /// point out from the tube's middle. A solid material of the standard
+    /// shading only.
+    pub wire_radius: f32,
+    /// How brightly it shines straight back toward a light near the eye
+    /// (sign sheeting, lane studs, reflectors), 0 (none) to 1: lamps
+    /// close to the camera, such as a car's headlights, light it up many
+    /// times over; the sun only a little. Standard shading only
+    /// (`docs/rendering/retroreflection.md`).
+    pub retroreflection: f32,
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
@@ -3451,6 +3476,8 @@ impl Default for Material {
             season_shift: 0.0,
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
+            wire_radius: 0.0,
+            retroreflection: 0.0,
             outline: None,
             variety: Variety::default(),
             aging: None,
@@ -3606,6 +3633,10 @@ pub fn terrain_ground_texel(height: f32) -> [u8; 4] {
 pub struct GrassField {
     /// The same for the same layer from frame to frame.
     pub id: u64,
+    /// The [`TerrainLayers::id`] of the terrain it grows in, whose ground
+    /// takes on the grass's colour where the grass thins out with distance
+    /// (`under_grass` in terrain.wgsl). 0 for none.
+    pub terrain: u64,
     pub ground: Arc<GrassGround>,
     pub look: GrassLook,
 }
@@ -3709,6 +3740,53 @@ impl Default for GrassLook {
     }
 }
 
+/// Wind ripples on a terrain layer: small, irregular crests across the way
+/// the wind blew, drawn in the shader over the layer's own maps (sand,
+/// snow, a beach). Two or three sizes on top of one another, broken up and
+/// forking, gone on steep and sheltered (lee) faces, and faded out by
+/// pixel size, so they never shimmer far off (terrain_ripples.wgsl).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ripples {
+    /// 0 to 1: how deep they are; 0 draws none. At 1 a crest stands about
+    /// an eighth of `scale` above its trough.
+    pub strength: f32,
+    /// Units from one crest to the next of the main ripples.
+    pub scale: f32,
+    /// The way the wind that made them blew, in degrees around the up
+    /// axis, as the landscape generator's dune direction: 0 blows toward
+    /// +X, 90 toward +Z. Crests run across it, gentle on the side it came
+    /// from and steeper on the side it went to.
+    pub direction_degrees: f32,
+    /// 0 to 1: how irregular they are: bent crests, crests that fork and
+    /// end, patches where they fade.
+    pub breakup: f32,
+    /// Degrees from flat past which they're gone (they fade over the last
+    /// ten): a slip face's sand slides, it holds no ripples.
+    pub max_slope_degrees: f32,
+}
+
+impl Ripples {
+    /// None drawn: every layer's until a creator asks for them.
+    pub const OFF: Ripples = Ripples {
+        strength: 0.0,
+        scale: 0.4,
+        direction_degrees: 0.0,
+        breakup: 0.5,
+        max_slope_degrees: 28.0,
+    };
+
+    /// Whether any are drawn.
+    pub fn is_on(&self) -> bool {
+        self.strength > 0.0
+    }
+}
+
+impl Default for Ripples {
+    fn default() -> Self {
+        Self::OFF
+    }
+}
+
 /// What a terrain is drawn with, besides each chunk's weights.
 #[derive(Clone, Debug)]
 pub struct TerrainLayers {
@@ -3737,6 +3815,35 @@ pub struct TerrainLayers {
     /// is, and the place (ground, damp height, seed, what's under the
     /// paint) from the first. Empty for none, as on a terrain.
     pub aging: Vec<Aging>,
+    /// How far each of the terrain's samples is from its water, for its
+    /// layers' [`TerrainLayer::shore_wetness`]; `None` when no layer uses
+    /// it or the terrain has no water.
+    pub shore: Option<Arc<ShoreField>>,
+}
+
+/// How each sample of a terrain lies against the terrain's nearest water
+/// (its flood and painted water): its ground's height above that water's
+/// surface (below 0 under it) and how far off the water is across the
+/// ground, both in units. Samples with no water within `reach` are
+/// [`ShoreField::DRY`] above it and `reach` off.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShoreField {
+    /// Changes whenever anything here does.
+    pub key: u64,
+    pub samples_x: u32,
+    pub samples_z: u32,
+    /// The world X and Z of sample (0, 0), and units between samples.
+    pub origin: [f32; 2],
+    pub cell: [f32; 2],
+    /// How far across the ground water is looked for, in units.
+    pub reach: f32,
+    /// Row by row (X fastest): height above the water, units to it.
+    pub samples: Vec<[f32; 2]>,
+}
+
+impl ShoreField {
+    /// The height above water of a sample with none within reach.
+    pub const DRY: f32 = 1.0e4;
 }
 
 /// How a terrain is shown: shaded, or one of the editor's views of it.
@@ -3781,12 +3888,22 @@ pub struct TerrainLayer {
     /// 0 to 1: how much its colour, saturation and roughness drift in
     /// patches tens of units across, so a field isn't one flat tone (RP4).
     pub macro_variation: f32,
+    /// Units above the nearest water ([`TerrainLayers::shore`]) the ground
+    /// stays damp: darker toward the top of the band, then glossy wet mud
+    /// at the waterline, with an uneven edge. 0 keeps it dry.
+    pub shore_wetness: f32,
+    /// An sRGB tint it takes under that water (algae, silt), more with
+    /// depth; white leaves it as it is.
+    pub submerged_color: [f32; 3],
     /// 0 to 1: how sharply its height map decides where it meets others.
     pub height_blend: f32,
     /// Units its height map's darkest point sits below its lightest,
     /// drawn as depth by parallax occlusion mapping near the camera; 0
     /// draws it flat.
     pub parallax_depth: f32,
+    /// Wind ripples drawn over its own maps (terrain_ripples.wgsl);
+    /// [`Ripples::OFF`] draws none.
+    pub ripples: Ripples,
     /// Its sRGB color in the Weights view.
     pub debug_color: [f32; 3],
     /// Read at the mesh's own texture coordinates, which a painted part's

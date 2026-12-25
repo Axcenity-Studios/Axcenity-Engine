@@ -4,14 +4,14 @@
 use axcenity_core::{ClassName, InstanceId};
 use axcenity_render::glam::Vec2;
 
-use super::plan_drawing::{DrawingSettings, draw, set_settings};
+use super::plan_drawing::{DrawingAction, DrawingSettings, draw, set_settings};
 use super::plan_sheet::Sheet;
 use super::tests::inserted;
 use super::*;
 use crate::viewport::floor_plan::PlanAction;
 use axcenity_procedural::floor_plan::OpeningKind;
 
-fn children_of(app: &EditorApp, plan: InstanceId, class: ClassName) -> Vec<InstanceId> {
+pub(super) fn children_of(app: &EditorApp, plan: InstanceId, class: ClassName) -> Vec<InstanceId> {
     app.world
         .get(plan)
         .unwrap()
@@ -24,7 +24,7 @@ fn children_of(app: &EditorApp, plan: InstanceId, class: ClassName) -> Vec<Insta
 
 /// A plan of two rooms side by side, 30 by 20 units, a door between them
 /// and a window and a front door in the outside walls.
-fn two_rooms(app: &mut EditorApp) -> InstanceId {
+pub(super) fn two_rooms(app: &mut EditorApp) -> InstanceId {
     let plan = inserted(app, Insertable::FloorPlan, None);
     app.plan_action(PlanAction::AddWalls {
         plan,
@@ -207,4 +207,145 @@ fn the_drawing_draws_in_a_narrow_panel_and_a_click_selects() {
             });
         }
     }
+}
+
+#[test]
+fn moving_a_room_label_is_saved_with_the_room_and_undoes_in_one_step() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    let room = children_of(&app, plan, ClassName::PlanRoom)[0];
+    let before = Sheet::of(&app.world, plan).unwrap();
+    let label = before.rooms.iter().find(|r| r.id == room).unwrap();
+    assert_eq!(
+        label.at, label.middle,
+        "a new room's label is in its middle"
+    );
+    app.move_room_label(room, Vec2::new(2.0, -3.0));
+    assert_eq!(app.history.undo_label(), Some("Move Label"));
+    let after = Sheet::of(&app.world, plan).unwrap();
+    let moved = after.rooms.iter().find(|r| r.id == room).unwrap();
+    assert_eq!(moved.at, label.middle + Vec2::new(2.0, -3.0));
+    assert_eq!(moved.middle, label.middle);
+    // Back in the middle, then undo twice to where it started.
+    app.move_room_label(room, Vec2::ZERO);
+    assert_eq!(app.history.undo_label(), Some("Put Label in the Middle"));
+    app.undo();
+    let undone = Sheet::of(&app.world, plan).unwrap();
+    assert_eq!(
+        undone.rooms.iter().find(|r| r.id == room).unwrap().at,
+        moved.at
+    );
+    app.undo();
+    let undone = Sheet::of(&app.world, plan).unwrap();
+    assert_eq!(
+        undone.rooms.iter().find(|r| r.id == room).unwrap().at,
+        label.middle
+    );
+}
+
+#[test]
+fn dragging_a_room_label_in_the_drawing_moves_it_and_near_the_middle_snaps_back() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    let sheet = Sheet::of(&app.world, plan).unwrap();
+    let ctx = crate::theme::test_context();
+    let size = egui::vec2(560.0, 360.0);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    let run = |events: Vec<egui::Event>| {
+        let mut action = None;
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    action = draw(ui, &sheet, size, &[], false);
+                });
+        });
+        (action, output)
+    };
+    // Find the first room's name among the texts drawn.
+    let (_, output) = run(Vec::new());
+    let room = &sheet.rooms[0];
+    let mut grab = None;
+    for clipped in &output.shapes {
+        if let egui::Shape::Text(text) = &clipped.shape
+            && text.galley.text() == room.name
+        {
+            grab = Some(text.pos + text.galley.size() / 2.0);
+        }
+    }
+    let grab = grab.expect("the room's name is drawn");
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let drag = |to: egui::Pos2| {
+        run(vec![egui::Event::PointerMoved(grab), button(grab, true)]);
+        let mut pos = grab;
+        for _ in 0..6 {
+            pos += (to - grab) / 6.0;
+            run(vec![egui::Event::PointerMoved(pos)]);
+        }
+        run(vec![button(to, false)]).0
+    };
+    let to = grab + egui::vec2(40.0, 30.0);
+    match drag(to) {
+        Some(DrawingAction::MoveLabel(id, offset)) => {
+            assert_eq!(id, room.id);
+            assert!(
+                offset.x > 0.5 && offset.y > 0.5,
+                "moved right and down: {offset}"
+            );
+        }
+        other => panic!("a drag moves the label: {other:?}"),
+    }
+    // Dropped a few points from the middle, it goes back to the middle.
+    match drag(grab + egui::vec2(8.0, -5.0)) {
+        Some(DrawingAction::MoveLabel(_, offset)) => assert_eq!(offset, Vec2::ZERO),
+        other => panic!("{other:?}"),
+    }
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        app.move_room_label(room.id, Vec2::new(4.0, 6.0));
+        let moved = Sheet::of(&app.world, plan).unwrap();
+        let path = std::path::PathBuf::from(folder).join("floor-plan-moved-label.png");
+        crate::snapshot::snapshot(&path, egui::vec2(560.0, 360.0), vec![Vec::new(); 2], |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let room = ui.available_size();
+                draw(ui, &moved, room, &[], true);
+            });
+        });
+    }
+}
+
+#[test]
+fn a_room_label_sits_in_the_middle_unless_a_door_swings_through_it() {
+    use super::plan_sheet::{Swing, label_middle};
+    use axcenity_render::glam::Vec2;
+    let square = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(20.0, 0.0),
+        Vec2::new(20.0, 20.0),
+        Vec2::new(0.0, 20.0),
+    ];
+    let plain = label_middle(&square, &[], &[]);
+    assert!(plain.distance(Vec2::new(10.0, 10.0)) < 0.01, "{plain}");
+    // A door hung near the middle, swinging over it.
+    let swing = Swing {
+        id: axcenity_core::World::new().root(),
+        centre: Vec2::new(8.0, 8.0),
+        radius: 6.0,
+        from: Vec2::X,
+        to: Vec2::Y,
+    };
+    let moved = label_middle(&square, std::slice::from_ref(&swing), &[]);
+    let off = moved - swing.centre;
+    let in_arc = off.length() < swing.radius && off.x >= 0.0 && off.y >= 0.0;
+    assert!(!in_arc, "the label moved off the swing: {moved}");
+    assert!(super::plan_sheet::inside(&square, moved));
 }

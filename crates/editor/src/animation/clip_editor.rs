@@ -1020,7 +1020,7 @@ impl ClipDoc {
 
             ui.label(tr("Root motion"));
             ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut self.file.root_motion, "").on_hover_text(
+                    crate::widgets::toggle(ui, &mut self.file.root_motion).on_hover_text(
                         tr("On, the root bone's travel across the ground moves the MeshPart instead (the preview stays in place)"),
                     );
                     if self.file.root_motion && self.root_motion_found() == Some(false) {

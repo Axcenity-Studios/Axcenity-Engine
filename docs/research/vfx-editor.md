@@ -6,8 +6,8 @@ Roadmap item R17, section 6.4 of [competitive-development-roadmap.md](competitiv
 
 - **One particle system, two places to run it.** `ParticleEmitter` (`core/src/class.rs`) is moved on the CPU by `scene::Particles` (`scene/src/particles.rs`, at most 4,000 per emitter) or, from `Rate × Lifetime` of 3,000, on the GPU (`render/src/renderer/gpu_particles.rs`, `particles.wgsl`, up to 2¹⁸ per emitter, 100k in about 0.23 ms on an RX 9070 XT). Both read the same properties and must keep moving and looking alike (`docs/rendering/particles.md`).
 - **Each look is a start and an end.** `Size`/`SizeEnd`, `Color`/`ColorEnd` and `Transparency`/`TransparencyEnd` blend linearly over a particle's life; `render::ParticleLook` carries them as two-entry arrays. Motion is `Speed`, `Direction`, `SpreadAngle`, `Acceleration`, `Drag` and `WindAffectsDrag`; turning is `Rotation` and `RotSpeed`.
-- **Where particles come from:** inside the emitter's part, or a 0.1-stud box for a free emitter. `Emit(count)` bursts from Lua, blocks and the Emission tool.
-- **Authoring** is Properties, the Emission tool's presets (`build_tools::particle_preset`) and Lua. The viewport shows emitters while editing (Phase 37). Prefabs (`*.prefab.json`) save and share any tree, and global assets carry them between projects. Weather and wind (`docs/rendering/weather.md`, `wind.md`) already move particles.
+- **Where particles come from:** inside the emitter's part, or a 0.1-stud box for a free emitter. `Emit(count)` bursts from Lua, blocks and Effects ▸ Particles ▸ Burst.
+- **Authoring** is Properties, the Particles dropdown's presets (`build_tools::particle_preset`) and Lua. The viewport shows emitters while editing (Phase 37). Prefabs (`*.prefab.json`) save and share any tree, and global assets carry them between projects. Weather and wind (`docs/rendering/weather.md`, `wind.md`) already move particles.
 - **Missing:** curves and gradients, sub-emitters, collisions, an effect asset, a place to build and preview one effect, and a measured cost per effect.
 
 ## Decisions

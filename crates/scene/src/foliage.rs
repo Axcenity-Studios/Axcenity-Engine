@@ -416,6 +416,19 @@ fn model_cull_distance(size: Vec3) -> f32 {
     (largest * MODEL_CULL_PER_STUD).clamp(MODEL_CULL_RANGE.0, MODEL_CULL_RANGE.1)
 }
 
+/// The least distance a painted model asks to be drawn at, in units (0 by
+/// its size alone): its materials' `axcenity_draw_distance`, so a few
+/// small tufts can still dot far dunes while the rest of their kind go at
+/// the distance their size gives.
+fn model_draw_distance(model: &Model) -> f32 {
+    model
+        .primitives
+        .iter()
+        .map(|primitive| primitive.material.draw_distance)
+        .fold(0.0, f32::max)
+        .min(MODEL_CULL_RANGE.1)
+}
+
 /// How much a built-in plant gives in the wind ([`Sway::strength`]):
 /// grass and flowers bend most, a tree least. Props stay still, apart from
 /// the prop tree, which is the plant's shape.
@@ -686,7 +699,8 @@ fn built_groups<'a>(
                     continue;
                 };
                 (
-                    model_cull_distance(Vec3::from(model.size) * scale),
+                    model_cull_distance(Vec3::from(model.size) * scale)
+                        .max(model_draw_distance(model)),
                     Some((Vec3::from(model.size), &*pieces)),
                 )
             }

@@ -123,6 +123,7 @@ pub(super) const TERRAIN_SHADER: &str = concat!(
     include_str!("../lighting.wgsl"),
     include_str!("../aging.wgsl"),
     include_str!("../terrain.wgsl"),
+    include_str!("../terrain_ripples.wgsl"),
     include_str!("../terrain_blend.wgsl")
 );
 /// Projected decals' shader: the sky's colors, the fog and the shared
@@ -349,27 +350,41 @@ pub const BUILDS_ENV: &str = "AXCENITY_PIPELINE_BUILDS";
 const BUILD_MEMORY: u64 = 1 << 30;
 const MEMORY_KEPT: u64 = 4 << 30;
 
+/// A software GPU (lavapipe, a cloud box's or test machine's) compiles
+/// each pipeline into the computer's own memory, several gigabytes for the
+/// scene's big shader: the one-part sample's cold start peaked at 13.6 GB
+/// building eight at once on a 15 GB box (320 s) and 9.3 GB one at a time
+/// (460 s), 2026-12-24. So it builds one at a time unless asked.
+pub(super) fn is_software(device: &wgpu::Device) -> bool {
+    device.adapter_info().device_type == wgpu::DeviceType::Cpu
+}
+
 /// How many of `jobs` pipelines to build at once: [`BUILDS_ENV`] if set,
 /// else one for each [`BUILD_MEMORY`] of the computer's memory past
 /// [`MEMORY_KEPT`] (all eight from 12 GB; 4 at 8 GB), 2 when the memory
-/// can't be read, and always 1 on a phone.
-pub(super) fn builds_at_once(jobs: usize) -> usize {
+/// can't be read, 1 on a `software` GPU ([`is_software`]), and always 1 on
+/// a phone.
+pub(super) fn builds_at_once(jobs: usize, software: bool) -> usize {
     if ONE_AT_A_TIME {
         return 1;
     }
     let asked = std::env::var(BUILDS_ENV)
         .ok()
         .and_then(|value| value.trim().parse::<usize>().ok());
-    at_once(asked, total_memory(), jobs)
+    at_once(asked, (!software).then(total_memory), jobs)
 }
 
-/// [`builds_at_once`] from what was `asked` and the computer's `memory`.
-fn at_once(asked: Option<usize>, memory: Option<u64>, jobs: usize) -> usize {
-    let chosen = asked.filter(|&asked| asked > 0).unwrap_or_else(|| {
-        memory.map_or(2, |memory| {
-            (memory.saturating_sub(MEMORY_KEPT) / BUILD_MEMORY) as usize
-        })
-    });
+/// [`builds_at_once`] from what was `asked` and the computer's `memory`
+/// (`None` on a software GPU: one at a time), where it can be read.
+fn at_once(asked: Option<usize>, memory: Option<Option<u64>>, jobs: usize) -> usize {
+    let chosen = asked
+        .filter(|&asked| asked > 0)
+        .unwrap_or_else(|| match memory {
+            None => 1,
+            Some(memory) => memory.map_or(2, |memory| {
+                (memory.saturating_sub(MEMORY_KEPT) / BUILD_MEMORY) as usize
+            }),
+        });
     chosen.clamp(1, jobs.max(1))
 }
 
@@ -394,9 +409,13 @@ fn total_memory() -> Option<u64> {
 /// on in the caller.
 ///
 /// `std::thread::scope` lets the jobs borrow from the caller, since every
-/// thread it starts has finished before it returns.
-pub(super) fn in_parallel<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Sync); N]) -> [T; N] {
-    let threads = builds_at_once(N);
+/// thread it starts has finished before it returns. `software`: the
+/// device is a software GPU ([`is_software`]).
+pub(super) fn in_parallel<T: Send, const N: usize>(
+    software: bool,
+    jobs: [&(dyn Fn() -> T + Sync); N],
+) -> [T; N] {
+    let threads = builds_at_once(N, software);
     if threads <= 1 {
         return jobs.map(|job| job());
     }
@@ -443,21 +462,25 @@ mod builds_at_once_tests {
     #[test]
     fn pipelines_build_one_a_gigabyte_past_four_and_as_asked() {
         // All eight from 12 GB; fewer on a smaller computer, never none.
-        assert_eq!(at_once(None, Some(32 * GIB), 8), 8);
-        assert_eq!(at_once(None, Some(12 * GIB), 8), 8);
-        assert_eq!(at_once(None, Some(8 * GIB), 8), 4);
-        assert_eq!(at_once(None, Some(4 * GIB), 8), 1);
-        assert_eq!(at_once(None, None, 8), 2);
+        assert_eq!(at_once(None, Some(Some(32 * GIB)), 8), 8);
+        assert_eq!(at_once(None, Some(Some(12 * GIB)), 8), 8);
+        assert_eq!(at_once(None, Some(Some(8 * GIB)), 8), 4);
+        assert_eq!(at_once(None, Some(Some(4 * GIB)), 8), 1);
+        assert_eq!(at_once(None, Some(None), 8), 2);
+        // A software GPU: one at a time, however much memory.
+        assert_eq!(at_once(None, None, 8), 1);
         // Asked for: as many as asked, at most one a job; 0 is ignored.
-        assert_eq!(at_once(Some(3), Some(32 * GIB), 8), 3);
-        assert_eq!(at_once(Some(20), None, 8), 8);
-        assert_eq!(at_once(Some(0), Some(8 * GIB), 8), 4);
+        assert_eq!(at_once(Some(3), Some(Some(32 * GIB)), 8), 3);
+        assert_eq!(at_once(Some(20), Some(None), 8), 8);
+        assert_eq!(at_once(Some(4), None, 8), 4);
+        assert_eq!(at_once(Some(0), Some(Some(8 * GIB)), 8), 4);
     }
 
     #[test]
     fn jobs_give_their_results_in_order_however_many_run_at_once() {
         let jobs: [&(dyn Fn() -> usize + Sync); 5] = [&|| 10, &|| 11, &|| 12, &|| 13, &|| 14];
-        assert_eq!(in_parallel(jobs), [10, 11, 12, 13, 14]);
+        assert_eq!(in_parallel(false, jobs), [10, 11, 12, 13, 14]);
+        assert_eq!(in_parallel(true, jobs), [10, 11, 12, 13, 14]);
     }
 }
 
@@ -1135,13 +1158,27 @@ pub(super) fn upload_custom_mesh_with(
     if let Some((foliage, counted)) = super::foliage::upload(device, bytes, source) {
         mesh.foliage = Some(foliage);
         mesh._foliage_bytes = Some(counted);
-    } else if with_skirt {
-        add_ledges(
-            device,
-            bytes,
-            &mut mesh,
-            &super::snow_caps::ledges(&vertices, indices, Vec3::from(source.native_size())),
-        );
+    } else {
+        let ledges = if with_skirt {
+            super::snow_caps::ledges(&vertices, indices, Vec3::from(source.native_size()))
+        } else {
+            Vec::new()
+        };
+        // Where water gathers on it (a road's gutters) goes in beside them.
+        match super::foliage::lowness_words(source) {
+            Some(lows) if ledges.len() == lows.len() => {
+                let both = super::foliage::interleave(&ledges, &lows);
+                add_corner_words(
+                    device,
+                    bytes,
+                    &mut mesh,
+                    &both,
+                    super::foliage::LEDGES_AND_LOWS,
+                );
+            }
+            Some(lows) => add_corner_words(device, bytes, &mut mesh, &lows, super::foliage::LOWS),
+            None => add_ledges(device, bytes, &mut mesh, &ledges),
+        }
     }
     Some(mesh)
 }
@@ -1153,6 +1190,19 @@ pub(super) fn add_ledges(
     bytes: &GpuBytes,
     mesh: &mut GpuMesh,
     words: &[u32],
+) {
+    add_corner_words(device, bytes, mesh, words, super::foliage::LEDGES);
+}
+
+/// Gives `mesh` its corners' words other than foliage (`mark` says what
+/// they are: `foliage::LEDGES`, `LOWS` or `LEDGES_AND_LOWS`), unless there
+/// are none or it already has foliage data or such words.
+fn add_corner_words(
+    device: &wgpu::Device,
+    bytes: &GpuBytes,
+    mesh: &mut GpuMesh,
+    words: &[u32],
+    mark: u32,
 ) {
     use wgpu::util::DeviceExt;
     if words.is_empty() || mesh.foliage.is_some() || mesh.ledges.is_some() {
@@ -1166,6 +1216,7 @@ pub(super) fn add_ledges(
     });
     mesh._ledge_bytes = Some(bytes.count(buffer.size()));
     mesh.ledges = Some(buffer);
+    mesh.ledges_mark = mark;
 }
 
 /// Brings `mesh` up to date with a new [`MeshSource::version`] of the same
@@ -1308,6 +1359,7 @@ pub(super) fn upload_buffers(
         foliage: None,
         _foliage_bytes: None,
         ledges: None,
+        ledges_mark: super::foliage::LEDGES,
         _ledge_bytes: None,
         clusters: None,
     }
@@ -1818,11 +1870,11 @@ mod phone_tests {
     fn the_phone_versions_of_the_lit_shaders_are_valid() {
         use wgpu::naga;
         for (source, cuts) in [
-            (SCENE_SHADER, 9),
-            (GRASS_SHADER, 9),
-            (WATER_SHADER, 9),
-            (TRACED_WATER_SHADER, 9),
-            (TERRAIN_SHADER, 3),
+            (SCENE_SHADER, 10),
+            (GRASS_SHADER, 10),
+            (WATER_SHADER, 10),
+            (TRACED_WATER_SHADER, 10),
+            (TERRAIN_SHADER, 5),
         ] {
             assert_eq!(source.matches(PHONE_INSTEAD).count(), cuts);
             assert_eq!(source.matches(PHONE_END).count(), cuts);

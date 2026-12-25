@@ -2267,7 +2267,7 @@ impl Compaction {
                     return false;
                 }
                 *budget = budget.saturating_sub(triangles);
-                *blas = queue.compact_blas(blas);
+                *blas = crate::gpu_lock::compact_blas(queue, blas);
                 *self = Compaction::Done;
                 true
             }

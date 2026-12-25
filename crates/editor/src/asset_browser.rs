@@ -41,9 +41,11 @@ use crate::widgets;
 pub use axcenity_editor_tools::asset_entry::{AssetEntry, AssetKind, AssetPayload, TexturePick};
 
 mod folder_view;
+pub mod look;
 pub mod origin;
 pub mod packages;
 mod panel;
+pub mod pictures;
 mod scan;
 pub mod thumbnails;
 
@@ -353,6 +355,8 @@ pub enum BrowserAction {
     DuplicatePrefab { path: String },
     /// Make a variant of the prefab at `path` (Phase 49).
     NewVariant { path: String },
+    /// Make the prefab at `path` fit the face it's dropped on, or not.
+    PrefabFits { path: String, fits: bool },
     /// Delete these project files (assets' own files, already confirmed),
     /// as one undo step named after `name`.
     DeleteAssets { name: String, files: Vec<String> },
@@ -373,9 +377,13 @@ pub enum BrowserAction {
     View(String),
     /// Rename or move the asset at `from` to `to`, with every reference.
     RenameAsset { from: String, to: String },
-    /// Move each material's loose maps into a folder of their own, with a
-    /// texture set, pointing everything that uses them at the new places.
+    /// Ask to move each material's loose maps into a folder of their own,
+    /// with a texture set, pointing everything that uses them at the new
+    /// places (`app/organize.rs`).
     OrganizeTexturePacks,
+    /// Ask to put maps an earlier Organize moved back where the project
+    /// still looks for them.
+    PutBackTextureMaps,
     /// Give the texture file at `path` the import preset `preset` (R12);
     /// `None` takes away its own pick, so its folder's applies.
     SetImportPreset {
@@ -491,6 +499,10 @@ pub struct AssetBrowser {
     /// `_diff`, `_nor_gl`… side by side), for the Organize row; worked out
     /// with each scan that finds a change.
     loose_packs: usize,
+    /// How many maps an earlier Organize moved while the project still
+    /// looks for them in their old place, for the Put Back row; the app
+    /// works it out (`EditorApp::check_put_back`).
+    put_back: usize,
     /// Running plugins' items for the right-click menu
     /// (`plugin:AddAssetAction`), each with its plugin's place in the
     /// editor's list; the app sets them each frame.
@@ -501,6 +513,14 @@ pub struct AssetBrowser {
     folder_view: folder_view::FolderView,
     /// Show hidden: the hidden folders show again, dimmed.
     show_hidden: bool,
+    /// Pictures of the 3D assets' tiles (`pictures.rs`).
+    pictures: pictures::Pictures,
+    /// The live view in a 3D tile's tooltip and the Quick Look window
+    /// (`look.rs`).
+    look: look::Look,
+    /// The editor's GPU, which the app sets each frame: `None` without
+    /// the wgpu renderer (tests), when tiles keep their icons.
+    pub render_state: Option<eframe::egui_wgpu::RenderState>,
 }
 
 impl AssetBrowser {
@@ -511,6 +531,7 @@ impl AssetBrowser {
         self.shared.clear();
         self.generation += 1;
         self.thumbnails.open(folder);
+        self.pictures.open(folder);
         self.scanned_at = None;
         self.dialog = None;
         self.open_package = None;
@@ -610,6 +631,17 @@ impl AssetBrowser {
         &self.picked
     }
 
+    /// How many maps Put Back… would move, for its row.
+    pub fn set_put_back(&mut self, count: usize) {
+        self.put_back = count;
+    }
+
+    /// How many maps the Put Back row offers to move.
+    #[cfg(test)]
+    pub fn put_back_count(&self) -> usize {
+        self.put_back
+    }
+
     /// The files nothing uses, for the Unused filter.
     pub fn set_unused(&mut self, unused: Vec<String>) {
         self.unused = Some(unused.into_iter().collect());
@@ -627,6 +659,7 @@ impl AssetBrowser {
     /// thumbnail.
     pub fn file_changed(&mut self, path: &str) {
         self.thumbnails.forget(path);
+        self.pictures.forget(path);
         self.origins_stale = true;
         self.refresh();
     }
@@ -776,6 +809,98 @@ impl AssetBrowser {
         }
     }
 
+    /// The folder the asset `entry` is read from: the project's, an asset
+    /// library's or the global assets'. Empty for a built-in prop.
+    fn root_of(&self, entry: &AssetEntry) -> Option<PathBuf> {
+        if entry.kind == AssetKind::Prop {
+            return Some(PathBuf::new());
+        }
+        if self.is_local(&entry.path) {
+            self.folder.clone()
+        } else if let Some(&index) = self.shared_from.get(&entry.path.to_lowercase()) {
+            self.libraries
+                .get(index)
+                .map(|library| library.folder.clone())
+        } else {
+            self.library.clone()
+        }
+    }
+
+    /// The picture of a 3D asset's tile, drawn as it looks
+    /// (`pictures.rs`), asking for it the first time.
+    fn picture_of(
+        &mut self,
+        ctx: &egui::Context,
+        entry: &AssetEntry,
+    ) -> Option<egui::TextureHandle> {
+        let root = self.root_of(entry)?;
+        let gpu = self.render_state.as_ref().map(|state| pictures::Gpu {
+            device: state.device.clone(),
+            queue: state.queue.clone(),
+        });
+        self.pictures
+            .get(ctx, gpu.as_ref(), &root, &entry.path, entry.kind)
+    }
+
+    /// Why a 3D asset's tile has no picture, once it was tried and
+    /// couldn't be drawn (a model that doesn't load).
+    fn picture_failed(&self, entry: &AssetEntry) -> Option<String> {
+        let root = self.root_of(entry)?;
+        self.pictures.failed(&root, &entry.path).map(str::to_owned)
+    }
+
+    /// `entry` as the live view names it.
+    fn look_at(&self, entry: &AssetEntry) -> Option<look::Shown> {
+        Some(look::Shown {
+            root: self.root_of(entry)?,
+            path: entry.path.clone(),
+            kind: entry.kind,
+            name: entry.name.clone(),
+        })
+    }
+
+    /// Opens Quick Look on the model `file` from outside the project (a
+    /// Depot download in the asset library), read from its own folder.
+    pub fn quick_look_file(&mut self, file: &Path, name: &str) {
+        let (Some(root), Some(path)) = (file.parent(), file.file_name()) else {
+            return;
+        };
+        self.look.open_quick(look::Shown {
+            root: root.to_owned(),
+            path: path.to_string_lossy().into_owned(),
+            kind: AssetKind::Model,
+            name: name.to_owned(),
+        });
+    }
+
+    /// The Quick Look window, while it's open; the app draws it each frame
+    /// (it stays when the Assets tab is hidden). Space with nothing typed
+    /// closes it, unless the mouse is on a 3D tile, which took Space first.
+    pub fn quick_look_window(&mut self, ctx: &egui::Context) {
+        if !self.look.quick_open() {
+            return;
+        }
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Space))
+        {
+            self.look.close_quick();
+        }
+        let render_state = self.render_state.clone();
+        let fit = self
+            .look
+            .quick_shown()
+            .and_then(|shown| self.pictures.fit(&shown.root, &shown.path));
+        self.look.set_fit(fit);
+        self.look.quick_window(ctx, render_state.as_ref());
+    }
+
+    /// Opens Quick Look on `entry` (or closes it if it shows `entry`).
+    pub fn quick_look(&mut self, entry: &AssetEntry) {
+        if let Some(shown) = self.look_at(entry) {
+            self.look.toggle_quick(shown);
+        }
+    }
+
     /// The project's texture sets and textures (and the global ones), sets
     /// first, each with its thumbnail once it has been read (asked for here
     /// the first time). For pickers outside the panel, such as a terrain
@@ -796,6 +921,29 @@ impl AssetBrowser {
         // A stable sort keeps path order within sets and within textures.
         picks.sort_by_key(|pick| pick.entry.kind != AssetKind::TextureSet);
         picks
+    }
+
+    /// The project's own material files, each with its thumbnail once it
+    /// has been read (asked for here the first time): what the material
+    /// picker (`app/material_picker.rs`) shows as This project.
+    pub fn materials(&mut self, ctx: &egui::Context) -> Vec<TexturePick> {
+        self.rescan_if_due();
+        self.thumbnails.poll(ctx);
+        let entries: Vec<AssetEntry> = self
+            .files
+            .iter()
+            .filter(|entry| entry.kind == AssetKind::Material)
+            .cloned()
+            .collect();
+        entries
+            .into_iter()
+            .map(|entry| TexturePick {
+                thumbnail: self
+                    .thumbnails
+                    .get(ctx, &entry.path, ThumbnailKind::Material),
+                entry,
+            })
+            .collect()
     }
 
     /// The project's own pictures, images then textures, each with its
@@ -1020,6 +1168,11 @@ pub(super) enum ItemMenu {
     NewVariant {
         path: String,
     },
+    /// Tick or untick a prefab's **Fits the face it's dropped on**.
+    FitsFace {
+        path: String,
+        fits: bool,
+    },
     /// Delete the assets at `paths` (called `name`), once confirmed.
     Delete {
         name: String,
@@ -1124,6 +1277,24 @@ pub(super) fn kind_badge(ui: &egui::Ui, picture: egui::Rect, kind: AssetKind) {
         egui::StrokeKind::Inside,
     );
     painter.galley(pill.min + egui::vec2(3.0, 1.0), galley, color);
+}
+
+/// A warning sign at the top left of a 3D asset's picture when it
+/// couldn't be drawn, so a model that doesn't load doesn't look like one
+/// whose picture is still on its way.
+pub(super) fn broken_badge(ui: &egui::Ui, picture: egui::Rect) {
+    let palette = theme::palette(ui.ctx());
+    let radius = (picture.width() * 0.17).max(6.0);
+    let center = picture.left_top() + egui::vec2(radius + 1.0, radius + 1.0);
+    let painter = ui.painter();
+    painter.circle_filled(center, radius, palette.warning);
+    painter.text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        icons::WARNING,
+        egui::FontId::proportional(radius * 1.3),
+        palette.elevated,
+    );
 }
 
 /// A globe at the top right of a global asset's picture.

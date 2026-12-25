@@ -39,7 +39,7 @@
 //! recent script raycasts, Size boxes and spatial-sound markers on top;
 //! they do not change the world, and the player never draws them.
 
-use axcenity_locale::{tr, tr_args};
+use axcenity_locale::tr_args;
 use std::time::Instant;
 
 use axcenity_assets::Assets;
@@ -63,9 +63,11 @@ use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod acoustics_view;
+pub mod angle_arc;
 pub mod annotations;
 mod box_select;
 pub mod clearance;
+pub mod exact;
 pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
@@ -90,9 +92,11 @@ pub mod sketch;
 mod streaming_overlay;
 pub mod sun_path;
 pub mod typed_line;
+pub mod underlay;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
+pub mod paper;
 mod view_cube;
 mod view_mode;
 mod wind_dial;
@@ -170,6 +174,19 @@ pub struct Clicked {
     /// True when a selected part was grabbed to drag the whole selection,
     /// which keeps the rest of the selection.
     pub keep_group: bool,
+}
+
+/// What's being dragged in the Scene view (see `Viewport::dragged`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dragged {
+    /// A Move, Resize or Rotate handle.
+    Handle(Handle),
+    /// The pivot point, in Edit Pivot.
+    Pivot,
+    /// A part, a light or an emitter, by its body.
+    Body,
+    /// A UI element.
+    Ui,
 }
 
 /// What a drag in the viewport does to a part, which names its undo step.
@@ -365,7 +382,7 @@ pub struct PlayCamera {
     /// The Camera Instance it looks through, whose lens draws the view
     /// (`scene::look_through_camera`).
     pub through: Option<InstanceId>,
-    /// The game's or the sequence's time, which that Camera's Shake is
+    /// The game's or the sequence's time, which that Camera's ShakeStyle is
     /// drawn at.
     pub shake_at: Option<f64>,
 }
@@ -878,6 +895,14 @@ pub struct Viewport {
     /// view: the editing camera draws with that lens, and the Camera's own
     /// icon isn't drawn. The app keeps the two cameras in step.
     looking_through: Option<(InstanceId, f32)>,
+    /// Straight verticals (the viewport bar's button): the editing camera is
+    /// drawn level with its lens shifted, so upright lines stay upright
+    /// (two-point perspective, [`axcenity_render::Camera::straight_verticals`]).
+    /// Never the game's camera during Play. Not saved between runs.
+    pub straight_verticals: bool,
+    /// The Sketch view's paper (the viewport bar's paper menu; the app
+    /// saves the choice).
+    pub sketch_paper: paper::Paper,
     keys: MoveKeys,
     /// True while right-dragging, when the cursor is hidden and held.
     looking: bool,
@@ -901,6 +926,9 @@ pub struct Viewport {
     /// The left button went down over the view (a press egui reported) and
     /// nothing has ended it since: see [`Self::track_left_press`].
     left_press: bool,
+    /// A number typed over the drag under way, and the drag let go last,
+    /// for exact moves, sizes and turns (`exact.rs`).
+    pub exact: exact::ExactEntry,
     /// The ParticleEmitters' particles, shown while editing and during Play.
     particles: Particles,
     /// True from the left button going down with a terrain brush until
@@ -956,6 +984,11 @@ pub struct Viewport {
     section: Option<section::SectionCut>,
     /// Each model's own box, for leaving out what a section cuts away.
     section_boxes: section::MeshBoxes,
+    /// How renovation phases are shown (Model ▸ Measure ▸ Phases), and
+    /// what that view needs from the world (`crate::phases`). The app
+    /// keeps the marks up to date (`EditorApp::update_layer_sets`).
+    pub phase_view: crate::phases::PhaseView,
+    pub phase_marks: crate::phases::PhaseMarks,
     /// The Overdraw view's numbers, once its legend's Measure was clicked;
     /// cleared when the view changes.
     overdraw: Option<axcenity_render::OverdrawStats>,
@@ -986,6 +1019,9 @@ pub struct Viewport {
     handle_drag: Option<plugin_handles::HandleDrag>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
+    /// Drawings laid under floor plans to trace over, as the app last
+    /// worked them out (`app/floor_plan_underlay.rs`).
+    pub underlays: underlay::Shown,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
     /// The Pull tool: the face under the mouse or being pulled, a typed
@@ -1137,6 +1173,8 @@ impl Viewport {
         Self {
             camera: start_camera(),
             looking_through: None,
+            straight_verticals: false,
+            sketch_paper: Default::default(),
             keys: MoveKeys::default(),
             looking: false,
             target: None,
@@ -1146,10 +1184,12 @@ impl Viewport {
             speed_changed_at: None,
             drag: None,
             left_press: false,
+            exact: exact::ExactEntry::default(),
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
             plan: floor_plan::PlanInput::default(),
+            underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
             face_tool: face_tool::FaceToolInput::default(),
@@ -1182,6 +1222,8 @@ impl Viewport {
             layer_unpickable: Default::default(),
             section: None,
             section_boxes: Default::default(),
+            phase_view: Default::default(),
+            phase_marks: Default::default(),
             overdraw: None,
             measure_overdraw: false,
             restart_requested: false,
@@ -1329,6 +1371,12 @@ impl Viewport {
         self.target.as_ref()?.renderer.lod_level_of(id)
     }
 
+    /// The exposure auto exposure has settled on in the Scene View now, as
+    /// a multiplier; `None` before it has drawn or with auto exposure off.
+    pub fn auto_exposure_now(&self) -> Option<f32> {
+        self.target.as_ref()?.renderer.auto_exposure_now()
+    }
+
     /// The editing camera, as the renderer takes it: with the lens of the
     /// Camera it looks through, if it does.
     pub fn render_camera(&self) -> axcenity_render::Camera {
@@ -1337,6 +1385,46 @@ impl Viewport {
             camera.fov_y_degrees = field_of_view;
         }
         camera
+    }
+
+    /// `camera` as the Scene view draws and picks through it in a view
+    /// `aspect` wide: with straight verticals on, levelled with its lens
+    /// shifted; else as it is.
+    pub fn straight_view(
+        &self,
+        camera: axcenity_render::Camera,
+        aspect: f32,
+    ) -> (axcenity_render::Camera, axcenity_render::View) {
+        match self
+            .straight_verticals
+            .then(|| camera.straight_verticals(aspect))
+            .flatten()
+        {
+            Some((camera, projection)) => (
+                camera,
+                axcenity_render::View {
+                    projection,
+                    ..Default::default()
+                },
+            ),
+            None => (camera, axcenity_render::View::default()),
+        }
+    }
+
+    /// The editing camera as the Scene view in `rect` draws it
+    /// ([`Self::straight_view`] of [`Self::render_camera`]).
+    pub fn editing_view(
+        &self,
+        rect: egui::Rect,
+    ) -> (axcenity_render::Camera, axcenity_render::View) {
+        self.straight_view(self.render_camera(), rect.width() / rect.height().max(1.0))
+    }
+
+    /// Screen points of the editing camera in `rect`, as drawn.
+    #[cfg(test)]
+    pub fn editing_screen(&self, rect: egui::Rect) -> Screen {
+        let (camera, view) = self.editing_view(rect);
+        Screen::with_view(camera, view, rect)
     }
 
     /// Looks through a Camera (its id and field of view), or stops.
@@ -1452,6 +1540,45 @@ impl Viewport {
             Dragging::Icon(drag, _) => drag.report.as_deref(),
             Dragging::Ui(_) => None,
         }
+    }
+
+    /// The Measurements box's reading (`exact.rs`): what a typed number
+    /// means and the amount so far, and what's typed, while a move, a
+    /// resize or a turn is dragged (`live`), else for the drag let go last.
+    pub fn measurements(&self) -> Option<exact::Reading<'_>> {
+        let typed = Some(self.exact.typed.as_str()).filter(|typed| !typed.is_empty());
+        let live = |measure, amount| exact::Reading {
+            measure,
+            amount,
+            typed,
+            live: true,
+        };
+        match self.drag.as_ref() {
+            Some(Dragging::Handle(drag)) => Some(live(drag.handle.measure(), drag.amount())),
+            Some(Dragging::Body(..) | Dragging::Icon(..)) => {
+                let moved = self
+                    .drag_report()
+                    .map_or(0.0, |report| report.moved.length());
+                Some(live(gizmo::Measure::Distance, moved))
+            }
+            Some(_) => None,
+            None => self.exact.last.as_ref().map(|last| exact::Reading {
+                measure: last.redo.measure(),
+                amount: last.redo.amount(),
+                typed: None,
+                live: false,
+            }),
+        }
+    }
+
+    /// What's being dragged now, for the status bar's next step.
+    pub fn dragged(&self) -> Option<Dragged> {
+        Some(match self.drag.as_ref()? {
+            Dragging::Handle(drag) => Dragged::Handle(drag.handle),
+            Dragging::Pivot(_) => Dragged::Pivot,
+            Dragging::Body(..) | Dragging::Icon(..) => Dragged::Body,
+            Dragging::Ui(_) => Dragged::Ui,
+        })
     }
 
     /// True while a part or a handle is being dragged, or a terrain stroke
@@ -1571,24 +1698,20 @@ impl Viewport {
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         self.last_rect = rect;
         // The renderer made while the project loaded isn't here yet: say
-        // so (the loading screen covers this while it's up), never wait
-        // for it, so the window keeps answering.
+        // so with the loading screen's sliding bar (the loading screen
+        // covers this while it's up), never wait for it, so the window
+        // keeps answering.
         if self.target.is_none() && self.renderer_on_its_way() {
-            let palette = theme::palette(ui.ctx());
-            let painter = ui.painter_at(rect);
-            painter.rect_filled(rect, 0, palette.app_bg);
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                tr("Setting up the Scene View's shaders…"),
-                egui::FontId::proportional(theme::type_scale::BODY),
-                palette.text_secondary,
-            );
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(50));
+            crate::loading::paint_scene_view_wait(ui, rect);
             return ViewportOutput::default();
         }
         let pixels_per_point = ui.ctx().pixels_per_point();
+        // On a dense screen, built-in graphics draw fewer pixels than the
+        // screen has (`GraphicsSettings::render_scale_on`).
+        let graphics = &axcenity_render::GraphicsSettings {
+            pixels_per_point: Some(pixels_per_point),
+            ..graphics.clone()
+        };
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let pointer_pixels = pointer
             .filter(|_| response.contains_pointer())
@@ -1646,11 +1769,13 @@ impl Viewport {
                 }
             }
         }
-        let camera = match play_camera {
-            Some(play) => play.shown.render_camera(),
-            None => self.render_camera(),
+        // The game's camera during Play; else the editing camera, through
+        // straight verticals' shifted lens while they're on.
+        let (camera, shown_view) = match play_camera {
+            Some(play) => (play.shown.render_camera(), axcenity_render::View::default()),
+            None => self.editing_view(rect),
         };
-        let screen = self.screen(camera, rect);
+        let screen = Screen::with_view(camera, shown_view, rect);
 
         // The texture is sized in physical pixels, so it stays sharp on
         // high-DPI screens where one point is several pixels.
@@ -1800,14 +1925,15 @@ impl Viewport {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         // Ctrl+Alt+left-drag draws a selection box while editing, before
-        // anything else can take the press.
-        let (box_taken, boxed) =
-            if editing && brush.is_none() && picking.is_none() && cube_hit.is_none() {
-                self.box_select_input(ui, &response, &screen, world, &lights)
-            } else {
-                self.box_drag = None;
-                (false, None)
-            };
+        // anything else can take the press, with the Draw Road tool on too
+        // (Paul 2026-12-25: a box didn't pick up roads while drawing them).
+        let boxes = picking.is_none() || road_width.is_some();
+        let (box_taken, boxed) = if editing && brush.is_none() && boxes && cube_hit.is_none() {
+            self.box_select_input(ui, &response, &screen, world, overlays)
+        } else {
+            self.box_drag = None;
+            (false, None)
+        };
         // Plugin handles take a press on them while editing, before anything else.
         let (plugin_handle, handle_taken) =
             if editing && brush.is_none() && picking.is_none() && !plugin_button && !box_taken {
@@ -1817,8 +1943,12 @@ impl Viewport {
                 self.handle_drag = None;
                 (None, false)
             };
-        // The Floor Plan tools take the left button while a plan is edited.
+        // The Floor Plan tools take the left button while a plan is edited,
+        // but for a Sketch drawing tool, New Sketch or Pull, which work on
+        // its walls and floors.
+        let sketch_drawing = self.sketch.anywhere || self.sketch.placing || pulling;
         let (plan, plan_taken) = if editing
+            && !sketch_drawing
             && brush.is_none()
             && picking.is_none()
             && !plugin_button
@@ -1846,6 +1976,11 @@ impl Viewport {
                 sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
             self.sketch.sized =
                 sketch_editing.and_then(|sketch| sketch::sized_profile(world, sketch, selected));
+            self.sketch.shape_face = match (sketch_editing, self.sketch.extrude) {
+                (Some(sketch), None) => sketch::picked_shape(world, sketch, selected)
+                    .and_then(|profile| pull::shape_cap(world, sketch, profile)),
+                _ => None,
+            };
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
@@ -1964,6 +2099,7 @@ impl Viewport {
             target.renderer.set_graphics(graphics);
         }
         target.renderer.set_debug_view(view_mode.debug_view());
+        target.renderer.set_sketch_style(self.sketch_paper.style());
         target.renderer.set_illuminance(legend::illuminance());
         target.renderer.preview_lod(self.lod_preview);
         self.frozen_culling = (overlays.culling || view_mode.holds_culling())
@@ -2040,6 +2176,7 @@ impl Viewport {
             axcenity_scene::build_draw_list_posed(world, assets, camera, poses, &mut self.terrain);
         // In Play, a camera scripts rolled tilts the picture as the player's does.
         draw_list.view.up = play_camera.and_then(|play| play.shown.up());
+        draw_list.view.projection = shown_view.projection;
         // Looking through a Camera draws with its lens (physical depth of
         // field, manual exposure, shutter angle).
         // Placing a Camera (Look through while editing), it doesn't shake.
@@ -2055,12 +2192,20 @@ impl Viewport {
         if !game_playing && let Some(cut) = self.section {
             section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
         }
+        if !game_playing {
+            self.phase_marks.tint(&mut draw_list, self.phase_view);
+        }
         let grid_spec = (show_grid && !game_playing).then(|| grid::spec(world, snap.grid_step()));
         draw_list.grid = grid_spec.as_ref().map(|spec| {
             let now = ui.input(|input| input.time);
             let glowing = self.grid_glow.update(world, camera.position, now);
             let tint = grid::tint(world, selected, glowing);
-            grid::plane(spec, camera.position, grid_strength, tint)
+            let mut plane = grid::plane(spec, camera.position, grid_strength, tint);
+            // On the Sketch view's paper the grid is drawn in its ink.
+            if view_mode == ViewMode::Debug(axcenity_render::DebugView::Sketch) {
+                plane.color = grid::sketch_line_color(&self.sketch_paper.style());
+            }
+            plane
         });
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
         // The game's Screens: hidden while editing unless asked for, so
@@ -2188,6 +2333,9 @@ impl Viewport {
             selection,
             overlays.constraints,
         );
+        if !game_playing {
+            underlay::paint(&ui.painter_at(rect), &screen, &self.underlays, floor_plan);
+        }
         if !game_playing {
             // Every Fracture in the selection, so a Model just made
             // breakable shows its pieces without picking a part.
@@ -2361,12 +2509,25 @@ impl Viewport {
                 }
             }
         }
-        gizmo::paint(&ui.painter_at(rect), &drag.shapes, drag.highlighted);
+        // On the Sketch view's paper the handles get a dark edge, so the
+        // blue one reads on Blueprint and every one on Grey.
+        if view_mode == ViewMode::Debug(axcenity_render::DebugView::Sketch) {
+            gizmo::paint_outlined(&ui.painter_at(rect), &drag.shapes, drag.highlighted);
+        } else {
+            gizmo::paint(&ui.painter_at(rect), &drag.shapes, drag.highlighted);
+        }
         if let Some((pivot, editing_pivot)) = drag.pivot_indicator {
             gizmo::paint_pivot_indicator(&ui.painter_at(rect), &screen, pivot, editing_pivot);
         }
         if move_guide && let Some(report) = self.drag_report() {
             move_overlay::paint(&ui.painter_at(rect), &screen, rect, report);
+        }
+        // A number typed over the drag, by the cursor (`exact.rs`).
+        if let Some(reading) = self.measurements().filter(|reading| reading.live)
+            && let Some(typed) = reading.typed
+            && let Some(at) = ui.input(|input| input.pointer.latest_pos())
+        {
+            exact::paint_label(&ui.painter_at(rect), rect, at, reading.measure, typed);
         }
         if let (Some(brush), Some(point)) = (brush, terrain.and_then(|t| t.point)) {
             paint_terrain_brush(&ui.painter_at(rect), &screen, world, brush, point);
@@ -2538,9 +2699,13 @@ impl Viewport {
             } else {
                 0.0
             };
-            let action = self
-                .road_tool
-                .input(ui, &response, &screen, world, step, drawing);
+            // A selection box has the left button: no road point.
+            let action = if box_taken {
+                None
+            } else {
+                self.road_tool
+                    .input(ui, &response, &screen, world, step, drawing)
+            };
             road::paint(&ui.painter_at(rect), &screen, &self.road_tool, &drawing);
             action
         } else {
@@ -2582,12 +2747,6 @@ impl Viewport {
             wind,
             boxed,
         }
-    }
-
-    /// The camera as it draws into `rect`, for turning between screen and
-    /// world positions.
-    fn screen(&self, camera: axcenity_render::Camera, rect: egui::Rect) -> Screen {
-        Screen::new(camera, rect)
     }
 
     /// Shows the flying speed in the middle of the viewport for a moment

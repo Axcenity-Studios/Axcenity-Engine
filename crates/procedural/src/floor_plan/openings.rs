@@ -4,8 +4,11 @@
 //! degrees, or `SwingAngle` when `IsOpen`; sliding along the inside face;
 //! or one curtain rolling up), for a window its glass split into panes and
 //! a ledge outside. A `Model` stretches a model file over the hole instead.
-//! Doors move between shut and `IsOpen` in Play: `Generators` makes their
-//! blocks again partway (`Opening::opened`) and moves the parts.
+//! Doors and windows that open move between shut and `IsOpen` in Play:
+//! `Generators` makes their blocks again partway (`Opening::opened`) and
+//! moves the parts. A casement or awning window swings its sashes out to
+//! `SwingAngle`, a double-hung one slides its lower sash up and a sliding
+//! one slides its inside sash across; fixed glass stays shut.
 //!
 //! An opening's inside is worked out from the walls: the side of its wall
 //! the walls close a space on. Where both sides are closed (a wall between
@@ -17,6 +20,11 @@ use axcenity_mesh_edit::profile::Sweep;
 use glam::{DVec2, DVec3};
 
 use super::*;
+
+// Shaped tops: arches and circles.
+pub(crate) mod shaped;
+pub use shaped::OpeningTop;
+pub mod free_shape;
 
 /// Units thick: a door leaf.
 const LEAF: f32 = 0.2;
@@ -87,8 +95,14 @@ const STOOL_EAR: f32 = 0.25;
 const APRON: (f32, f32) = (0.4, 0.06);
 /// A window lower than this off the floor has no stool.
 const STOOL_LOWEST: f32 = 1.0;
-/// The most a window's sashes swing open.
+/// The most a window's sashes swing open: a casement's side-hung sash a
+/// quarter turn, an awning's top-hung one less, as its stays allow.
 const MOST_WINDOW_OPEN: f32 = std::f32::consts::FRAC_PI_2;
+const MOST_AWNING_OPEN: f32 = std::f32::consts::FRAC_PI_4;
+/// How much of its travel a double-hung or sliding window's moving sash
+/// goes when `IsOpen`: it stops a little short of the far side of its
+/// frame, where the other sash's meeting rail is.
+const SASH_TRAVEL: f32 = 0.9;
 
 /// A ready-made door, window or opening: the editor's presets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,29 +143,26 @@ const fn preset(
     }
 }
 
+/// A new door's hole, in units (0.35 m): 2.95 wide (1.03 m) hangs a
+/// leaf of about 36 in (0.93 m) between its jambs, which leaves about
+/// 32 in clear when it's open; 6.0 tall (2.1 m) hangs an 80 in (2.03 m)
+/// leaf. US
+/// residential sizes: IRC R318.2 asks one door out of 32 in by 78 in clear
+/// at least, the ADA 32 in by 80 in (`docs/editor/floor-plans.md`).
+const DOOR: (f32, f32, f32) = (2.95, 6.0, 0.0);
+/// A pair of 36 in leaves (72 in), the same height.
+const DOOR_PAIR: (f32, f32, f32) = (5.6, 6.0, 0.0);
+
 /// Every preset, a kind's in the order the editor lists them; the first
-/// of a kind is what its tool makes unless another is picked.
+/// of a kind is what its tool makes unless another is picked. Doors are
+/// real-world sizes (see [`DOOR`]); saved openings keep their own.
 pub const PRESETS: &[Preset] = &[
-    preset(
-        "Panel Door",
-        OpeningKind::Door,
-        (4.0, 7.5, 0.0),
-        1,
-        false,
-        (1, 1),
-    ),
-    preset(
-        "Glazed Door",
-        OpeningKind::Door,
-        (4.0, 7.5, 0.0),
-        1,
-        true,
-        (1, 3),
-    ),
+    preset("Panel Door", OpeningKind::Door, DOOR, 1, false, (1, 1)),
+    preset("Glazed Door", OpeningKind::Door, DOOR, 1, true, (1, 3)),
     preset(
         "Double Doors",
         OpeningKind::Door,
-        (6.0, 7.5, 0.0),
+        DOOR_PAIR,
         2,
         false,
         (1, 1),
@@ -159,7 +170,7 @@ pub const PRESETS: &[Preset] = &[
     preset(
         "French Doors",
         OpeningKind::Door,
-        (6.0, 7.5, 0.0),
+        DOOR_PAIR,
         2,
         true,
         (1, 4),
@@ -169,7 +180,8 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Sliding Patio Door",
             OpeningKind::Door,
-            (8.0, 7.5, 0.0),
+            // An 8 ft (96 in) slider, 80 in tall.
+            (6.9, 6.0, 0.0),
             2,
             true,
             (1, 1),
@@ -180,20 +192,14 @@ pub const PRESETS: &[Preset] = &[
         ..preset(
             "Garage Door",
             OpeningKind::Door,
-            (9.0, 7.5, 0.0),
+            // A single 9 ft by 7 ft garage door.
+            (7.8, 6.1, 0.0),
             1,
             false,
             (1, 1),
         )
     },
-    preset(
-        "Doorway",
-        OpeningKind::Door,
-        (4.0, 7.5, 0.0),
-        0,
-        false,
-        (1, 1),
-    ),
+    preset("Doorway", OpeningKind::Door, DOOR, 0, false, (1, 1)),
     preset(
         "Single",
         OpeningKind::Window,
@@ -298,9 +304,10 @@ impl Preset {
             .filter(move |(_, preset)| preset.kind == kind)
     }
 
-    /// The PlanOpening properties it sets.
+    /// The PlanOpening properties it sets (sizes to a thousandth, so 2.95
+    /// is saved as 2.95, not as its nearest `f32`).
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
-        let number = |n: f32| Value::Number(f64::from(n));
+        let number = |n: f32| Value::Number((f64::from(n) * 1000.0).round() / 1000.0);
         vec![
             (
                 "Kind",
@@ -364,7 +371,9 @@ pub fn aperture(opening: &Opening) -> f32 {
         OpeningKind::Window if opening.window.swings() => {
             window_open(opening).sin().clamp(0.0, 1.0)
         }
-        OpeningKind::Window => 0.0,
+        // A sliding sash leaves about half the frame clear when it's open.
+        OpeningKind::Window if opening.window == WindowType::Fixed => 0.0,
+        OpeningKind::Window => opening.opened.clamp(0.0, 1.0) * SASH_TRAVEL * 0.5,
         OpeningKind::Door if opening.leaves == 0 => 1.0,
         OpeningKind::Door => {
             let opened = opening.opened.clamp(0.0, 1.0);
@@ -481,11 +490,33 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         x: d,
         z: n,
     };
-    let trim = part(Material::Wood, plan.settings.trim_color, 0.0);
+    let trim = super::trim_look(&plan.settings, Material::Wood);
     let (glass_material, tint, see_through) = opening.glass.look();
     let glass = part(glass_material, tint, see_through);
-    let (from, to) = (hole.from, hole.to);
     let door = opening.kind == OpeningKind::Door;
+    // Shaped tops: an arched window or door is its usual self up to its
+    // spring line, the arch's head added at the end; a circle is one fixed
+    // light in a round frame.
+    let whole = hole;
+    let lights = |frame: f32, across: (f32, f32)| shaped::Lights {
+        sheet: shaped::Sheet {
+            origin: wall.start,
+            x: d,
+            out: n,
+        },
+        hole: whole,
+        frame,
+        across,
+        glass: &glass,
+        trim: &trim,
+        panes: if door { (1, 1) } else { opening.panes },
+    };
+    let Some(hole) = whole.below_arch() else {
+        let mut out = Vec::new();
+        lights(FRAME.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
+        return out;
+    };
+    let (from, to) = (hole.from, hole.to);
     // A door's jambs are flush with the wall, its casing over them; a
     // window's frame stands proud of both faces.
     let frame = if door { DOOR_JAMB } else { FRAME }.min((to - from) / 4.0);
@@ -495,15 +526,19 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     } else {
         (-depth, depth)
     };
+    // The jambs stand on what lies across the hole's foot (a window's
+    // sill piece, a door's threshold), not through it: overlapping, its
+    // faces and theirs lay in the same planes and flickered.
+    let foot = match opening.kind {
+        OpeningKind::Window => (hole.sill + frame).min(head),
+        OpeningKind::Door if opening.leaves > 0 || opening.operation == DoorOperation::RollUp => {
+            (hole.sill + THRESHOLD).min(head)
+        }
+        _ => hole.sill,
+    };
     let mut out = Vec::new();
-    out.extend(on_wall.block(
-        "Frame",
-        (from, from + frame),
-        (hole.sill, head),
-        across,
-        &trim,
-    ));
-    out.extend(on_wall.block("Frame", (to - frame, to), (hole.sill, head), across, &trim));
+    out.extend(on_wall.block("Frame", (from, from + frame), (foot, head), across, &trim));
+    out.extend(on_wall.block("Frame", (to - frame, to), (foot, head), across, &trim));
     // The head lies across: its grain runs along it.
     out.extend(on_wall.block(
         "Frame",
@@ -517,19 +552,24 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         // Casing on both faces: a moulding swept up one side, over the
         // head and down the other, mitred at the corners.
         let mut swept = Vec::new();
-        if head + REVEAL + CASING <= wall.height {
+        // Over a shaped door, the casing runs round its arch.
+        let casing_top = whole.top.max(head + frame) - frame;
+        if casing_top + REVEAL + CASING <= wall.height {
             for (face, out_of) in [(thickness / 2.0, n), (-thickness / 2.0, -n)] {
                 let at = |along: f32, up: f32| {
                     let p = wall.start + d * along + n * face;
                     Vec3::new(p.x, up, p.y)
                 };
                 let (left, right) = (from + frame - REVEAL, to - frame + REVEAL);
-                let path = [
-                    at(left, hole.sill),
-                    at(left, head + REVEAL),
-                    at(right, head + REVEAL),
-                    at(right, hole.sill),
-                ];
+                let path = match shaped::casing_path(&whole, frame, (left, right), REVEAL) {
+                    Some(path) => path.into_iter().map(|p| at(p.x, p.y)).collect(),
+                    None => vec![
+                        at(left, hole.sill),
+                        at(left, head + REVEAL),
+                        at(right, head + REVEAL),
+                        at(right, hole.sill),
+                    ],
+                };
                 swept.extend(casing(&path, d, out_of, &trim));
             }
         }
@@ -608,7 +648,12 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             shutters::shutter_blocks(&mut out, opening, &hole, wall, side);
         }
         OpeningKind::Door => {
-            let look = part(Material::Wood, opening.leaf_color, 0.0);
+            let look = match &opening.leaf_variant {
+                Some(path) => {
+                    part(Material::Wood, Color3::new(1.0, 1.0, 1.0), 0.0).with_variant(Some(path))
+                }
+                None => part(Material::Wood, opening.leaf_color, 0.0),
+            };
             let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
             let leaves = opening.leaves.min(2);
             if leaves > 0 || opening.operation == DoorOperation::RollUp {
@@ -753,6 +798,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         }
         OpeningKind::Opening => {}
     }
+    if whole.is_shaped() {
+        lights(frame, across).arch_head(&mut out);
+    }
     out.truncate(MAX_BLOCKS);
     out
 }
@@ -825,9 +873,17 @@ pub fn swings(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Swing> {
     out
 }
 
-/// Radians a casement or awning window's sashes stand open.
+/// Radians a casement or awning window's sashes stand open: `Open` while
+/// it's shut, swinging to `SwingAngle` as it opens (`Opening::opened`).
 fn window_open(opening: &Opening) -> f32 {
-    opening.open.clamp(0.0, MOST_WINDOW_OPEN)
+    let most = if opening.window == WindowType::Awning {
+        MOST_AWNING_OPEN
+    } else {
+        MOST_WINDOW_OPEN
+    };
+    let shut = opening.open.clamp(0.0, most);
+    let open = opening.swing.clamp(shut, most);
+    shut + (open - shut) * opening.opened.clamp(0.0, 1.0)
 }
 
 /// A window that opens, with its sashes in its frame: its wall's frame,
@@ -857,13 +913,22 @@ impl Window<'_> {
             WindowType::Fixed => {}
             WindowType::DoubleHung => {
                 // The top sash outside, the bottom one inside, their
-                // meeting rails side by side.
+                // meeting rails side by side; opening slides the bottom
+                // one up behind the top one.
+                let lift = self.travel(y1 - (mid_y + SASH / 2.0));
                 sash((x0, x1), (mid_y - SASH / 2.0, y1), outer, out);
-                sash((x0, x1), (y0, mid_y + SASH / 2.0), inner, out);
+                sash((x0, x1), (y0 + lift, mid_y + SASH / 2.0 + lift), inner, out);
             }
             WindowType::Sliding => {
+                // Opening slides the inside sash across behind the other.
+                let slide = self.travel((mid_x - SASH / 2.0) - x0);
                 sash((x0, mid_x + SASH / 2.0), (y0, y1), outer, out);
-                sash((mid_x - SASH / 2.0, x1), (y0, y1), inner, out);
+                sash(
+                    (mid_x - SASH / 2.0 - slide, x1 - slide),
+                    (y0, y1),
+                    inner,
+                    out,
+                );
             }
             WindowType::Awning => {
                 let mut made = Vec::new();
@@ -910,6 +975,12 @@ impl Window<'_> {
                 }
             }
         }
+    }
+
+    /// How far a sliding sash with `room` to go has slid: its share of
+    /// [`SASH_TRAVEL`] as far through opening as the window is.
+    fn travel(&self, room: f32) -> f32 {
+        room.max(0.0) * SASH_TRAVEL * self.opening.opened.clamp(0.0, 1.0)
     }
 
     /// `made` turned `Open` about the line through `pivot` along `axis`,
@@ -1272,7 +1343,7 @@ fn boxed_casing(
 
 /// `look` with its texture turned a quarter, so wood's grain runs along a
 /// piece lying across (a rail, a head, a sill) instead of up.
-fn across_grain(look: &Look) -> Look {
+pub(super) fn across_grain(look: &Look) -> Look {
     let mut look = look.clone();
     if let Look::Part { place, .. } = &mut look {
         *place = Some(crate::building::TexturePlace {

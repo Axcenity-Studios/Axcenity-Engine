@@ -56,6 +56,7 @@ mod migrate_colors;
 mod migrate_physics;
 mod migrate_shapes;
 mod object_scripts;
+mod organize;
 mod package;
 mod packed;
 mod prefabs;
@@ -170,6 +171,10 @@ pub use migrate::{FAILED_UPGRADE_DIR, PREVIOUS_FORMAT_DIR, UpgradeStep, upgrade_
 pub use object_scripts::{
     in_start_order, level_code, numbered_path, object_scripts, read_object_file, source_file_fits,
 };
+pub use organize::{
+    KEEP_MAPS_IN, KeptPack, OrganizePlan, PutBack, may_organize, plan_organize, plan_put_back,
+    put_back_on_disk,
+};
 pub use package::{
     Clashes, Contents, ImportPlan, PACKAGE_EXTENSION, Package, PackageError, PackageManifest,
     package_contents, package_contents_with_scripts, package_scripts, plan_import, read_package,
@@ -201,8 +206,8 @@ pub use versions::{
 };
 pub use watch::{Watched, Watcher, is_asset_path};
 pub use world_file::{
-    WorldError, json_to_attribute, json_to_value, parse_prefab, parse_world, write_prefab,
-    write_world,
+    WorldError, json_to_attribute, json_to_value, parse_prefab, parse_world, value_json,
+    write_prefab, write_world,
 };
 pub use world_presets::{
     WORLD_PRESET_EXTENSION, WORLD_PRESET_FORMAT, WORLD_PRESETS_FOLDER, WorldPreset,

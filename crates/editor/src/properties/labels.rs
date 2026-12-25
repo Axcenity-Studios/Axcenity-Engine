@@ -35,6 +35,8 @@ const ORIENTATION: (&str, &str) = ("Orientation", tr_key("Orientation"));
 /// The sketch items' formulas: one line a setting, worked out from the
 /// parameters (the Sketch panel edits them line by line).
 const FORMULAS: (&str, &str) = ("Formulas", tr_key("Formulas"));
+/// A sketch feature's or hole's switch: off, it makes and cuts nothing.
+const FEATURE_ON: (&str, &str) = ("Enabled", tr_key("On"));
 /// Copies of a sketch solid or hole in a row, a grid or a circle.
 const PATTERN: LabeledSection = (
     tr_key("Pattern"),
@@ -103,6 +105,45 @@ pub const LAYOUTS: &[Layout] = &[
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
             ("CanCollide", tr_key("Can collide")),
         ],
+    },
+    // How the game's prompts look: a template, laid out by what changes.
+    Layout {
+        class: ClassName::PromptStyle,
+        sections: &[
+            (
+                tr_key("Size and place"),
+                &[
+                    ("Size", tr_key("Size")),
+                    ("Placement", tr_key("Shows")),
+                    ("Offset", tr_key("Moved by (pixels)")),
+                ],
+            ),
+            (
+                tr_key("Background"),
+                &[
+                    ("ShowBackground", tr_key("Show background")),
+                    ("BackgroundColor", tr_key("Background color")),
+                    ("BackgroundTransparency", tr_key("Background see-through")),
+                    ("CornerRadius", tr_key("Corner rounding")),
+                ],
+            ),
+            (
+                tr_key("Text"),
+                &[
+                    ("ShowObjectText", tr_key("Name the object")),
+                    ("TextColor", tr_key("Text color")),
+                ],
+            ),
+            (
+                tr_key("Key"),
+                &[
+                    ("KeyColor", tr_key("Key color")),
+                    ("KeyTextColor", tr_key("Key letter color")),
+                    ("RingColor", tr_key("Hold ring color")),
+                ],
+            ),
+        ],
+        advanced: &[],
     },
     // A simulated rope (AP6) and its own model along it (custom mesh ropes).
     Layout {
@@ -232,6 +273,9 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Height", tr_key("Height")),
                     ("Sill", tr_key("Above floor")),
                     ("Offset", tr_key("Along the wall")),
+                    ("Top", tr_key("Top shape")),
+                    ("TopRise", tr_key("Arch rise")),
+                    ("ShapePoints", tr_key("Shape points")),
                 ],
             ),
             (
@@ -240,8 +284,6 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Leaves", tr_key("Door leaves")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
-                    ("SwingAngle", tr_key("Swing angle")),
-                    ("Open", tr_key("Ajar while shut")),
                     ("Flip", tr_key("Flip sides")),
                     ("LeafColor", tr_key("Door color")),
                 ],
@@ -275,7 +317,10 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Play"),
                 &[
+                    // Doors and windows that open both swing by these.
                     ("IsOpen", tr_key("Is open")),
+                    ("SwingAngle", tr_key("Swing angle")),
+                    ("Open", tr_key("Ajar while shut")),
                     ("IsLocked", tr_key("Is locked")),
                     ("Interactive", tr_key("Can be opened")),
                     ("KeyItem", tr_key("Key item")),
@@ -324,6 +369,7 @@ pub const LAYOUTS: &[Layout] = &[
             ("FloorMaterialVariant", tr_key("Floor material file")),
             ("Roof", tr_key("Own roof")),
             ("Point", tr_key("Point inside")),
+            ("LabelOffset", tr_key("Label offset")),
         ],
     },
     Layout {
@@ -446,6 +492,19 @@ pub const LAYOUTS: &[Layout] = &[
         advanced: &[("Point", tr_key("Stands at"))],
     },
     Layout {
+        class: ClassName::PlanGutter,
+        sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::PlanDownspout,
+        sections: &[(
+            tr_key("Downspout"),
+            &[("Point", tr_key("Under the gutter at"))],
+        )],
+        advanced: &[],
+    },
+    Layout {
         class: ClassName::PlanBeam,
         sections: &[
             (
@@ -478,7 +537,9 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Deck"),
                 &[
                     ("Deck", tr_key("Deck")),
+                    ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
+                    ("Railings", tr_key("Railings")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -486,6 +547,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Posts"),
                 &[
+                    ("Posts", tr_key("Posts")),
                     ("PostShape", tr_key("Shape")),
                     ("PostWidth", tr_key("Width")),
                     ("PostSpacing", tr_key("Most apart")),
@@ -495,7 +557,13 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             (
                 tr_key("Roof"),
-                &[("Roof", tr_key("Roof")), ("RoofPitch", tr_key("Pitch"))],
+                &[
+                    ("Roof", tr_key("Roof")),
+                    ("RoofShape", tr_key("Shape")),
+                    ("RoofPitch", tr_key("Pitch")),
+                    ("MatchHouseRoof", tr_key("Same as house")),
+                    ("RoofCovering", tr_key("Covering")),
+                ],
             ),
         ],
         advanced: &[
@@ -504,6 +572,29 @@ pub const LAYOUTS: &[Layout] = &[
             ("DeckMaterialVariant", tr_key("Deck material file")),
             ("PostMaterialVariant", tr_key("Post material file")),
         ],
+    },
+    Layout {
+        class: ClassName::PlanUnderlay,
+        sections: &[
+            (
+                tr_key("Drawing"),
+                &[
+                    ("File", tr_key("Drawing file")),
+                    ("Opacity", tr_key("Opacity")),
+                    ("HiddenLayers", tr_key("Hidden layers")),
+                    ("Snap", tr_key("Walls snap to it")),
+                ],
+            ),
+            (
+                tr_key("Placement"),
+                &[
+                    ("Offset", tr_key("Origin at")),
+                    ("Rotation", tr_key("Turned")),
+                    ("Scale", tr_key("Units per drawing unit")),
+                ],
+            ),
+        ],
+        advanced: &[],
     },
     Layout {
         class: ClassName::PlanRoof,
@@ -520,6 +611,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
+                    ("GutterLayout", tr_key("Gutter layout")),
                     ("SplashBlocks", tr_key("Splash blocks")),
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
@@ -539,11 +631,15 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
             // Roofing materials.
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
+            // Belly band.
+            (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
         ],
         advanced: &[
             ("Thickness", tr_key("Thickness")),
             ("Base", tr_key("Sits at height")),
             MATERIAL_FILE,
+            // Drawn roofs.
+            ("Outline", tr_key("Drawn outline")),
         ],
     },
     Layout {
@@ -592,6 +688,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Hole"),
                 &[
+                    FEATURE_ON,
                     ("HoleType", tr_key("Kind")),
                     ("Diameter", tr_key("Diameter")),
                     ("Depth", tr_key("Depth")),
@@ -611,6 +708,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Extrude"),
                 &[
+                    FEATURE_ON,
                     ("Operation", tr_key("Makes")),
                     ("Distance", tr_key("Distance")),
                     ("Direction", tr_key("Direction")),
@@ -631,6 +729,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             ("StartOffset", tr_key("Start offset")),
             FORMULAS,
             MATERIAL_FILE,
@@ -645,6 +744,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Sweep"),
                 &[
+                    FEATURE_ON,
                     ("Path", tr_key("Path")),
                     ("Joins", tr_key("Corners")),
                     ("JoinRadius", tr_key("Corner radius")),
@@ -655,6 +755,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
@@ -667,8 +768,28 @@ pub const LAYOUTS: &[Layout] = &[
         sections: &[
             (
                 tr_key("Revolve"),
-                &[("Axis", tr_key("Turns round")), ("Angle", tr_key("Angle"))],
+                &[
+                    FEATURE_ON,
+                    ("Axis", tr_key("Turns round")),
+                    ("Angle", tr_key("Angle")),
+                ],
             ),
+            PATTERN,
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Shapes", tr_key("Shapes")),
+            FORMULAS,
+            MATERIAL_FILE,
+            ("TileSize", tr_key("Texture size")),
+            ("CanCollide", tr_key("Can collide")),
+            ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+    Layout {
+        class: ClassName::Loft,
+        sections: &[
+            (tr_key("Loft"), &[FEATURE_ON, ("To", tr_key("Grows into"))]),
             PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
         ],
@@ -680,19 +801,146 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    // A road sign (traffic control): what it shows, then what holds it.
     Layout {
-        class: ClassName::Loft,
+        class: ClassName::RoadSign,
         sections: &[
-            (tr_key("Loft"), &[("To", tr_key("Grows into"))]),
-            PATTERN,
-            (LOOK, &[MATERIAL, COLOR]),
+            (
+                tr_key("Sign"),
+                &[
+                    ("Sign", tr_key("Sign")),
+                    ("Text", tr_key("Text")),
+                    ("CrossStreet", tr_key("Cross street")),
+                    ("Direction", tr_key("Points")),
+                    ("Plaque", tr_key("Plaque")),
+                    ("PlaqueText", tr_key("Plaque text")),
+                    ("Fluorescent", tr_key("Fluorescent yellow-green")),
+                ],
+            ),
+            (
+                tr_key("Post"),
+                &[
+                    ("Post", tr_key("Post")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Size", tr_key("Size"))],
+            ),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A traffic signal: what holds its heads, then how it runs, then its
+    // look.
+    Layout {
+        class: ClassName::TrafficSignal,
+        sections: &[
+            (
+                tr_key("Signal"),
+                &[
+                    ("Mount", tr_key("Mount")),
+                    ("Reach", tr_key("Reach")),
+                    ("Heads", tr_key("Heads over the road")),
+                    ("TurnHead", tr_key("Left turn head")),
+                    ("PoleHead", tr_key("Head on the pole")),
+                    ("Clearance", tr_key("Clearance")),
+                ],
+            ),
+            (
+                tr_key("Timing"),
+                &[
+                    ("Mode", tr_key("Mode")),
+                    ("Light", tr_key("Light")),
+                    ("GreenTime", tr_key("Green seconds")),
+                    ("YellowTime", tr_key("Yellow seconds")),
+                    ("RedTime", tr_key("Red seconds")),
+                    ("Offset", tr_key("Offset seconds")),
+                ],
+            ),
+            (
+                LOOK,
+                &[
+                    ("Backplates", tr_key("Backplates")),
+                    ("HousingColor", tr_key("Housing color")),
+                    ("PreemptionDetector", tr_key("Emergency vehicle detector")),
+                    ("Reflectivity", tr_key("Reflects headlights")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A pedestrian signal: what it follows, then what holds it.
+    Layout {
+        class: ClassName::PedestrianSignal,
+        sections: &[
+            (
+                tr_key("Timing"),
+                &[
+                    ("Signal", tr_key("Follows signal")),
+                    ("WalkTime", tr_key("Walk seconds")),
+                    ("Mode", tr_key("Mode")),
+                    ("Light", tr_key("Light")),
+                ],
+            ),
+            (
+                tr_key("Signal"),
+                &[
+                    ("Mount", tr_key("Mount")),
+                    ("Countdown", tr_key("Countdown")),
+                    ("Button", tr_key("Push button")),
+                    ("ButtonArrow", tr_key("Button arrow points")),
+                    ("HousingColor", tr_key("Housing color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A signal cabinet: which one, what stands beside it, its finish.
+    Layout {
+        class: ClassName::SignalCabinet,
+        sections: &[
+            (
+                tr_key("Cabinet"),
+                &[
+                    ("Kind", tr_key("Kind")),
+                    ("BatteryBackup", tr_key("Battery backup")),
+                    ("ServiceMeter", tr_key("Service meter")),
+                    ("Painted", tr_key("Painted")),
+                    ("PaintColor", tr_key("Paint color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A work zone device: which one, its lights, its stripes.
+    Layout {
+        class: ClassName::WorkZoneDevice,
+        sections: &[
+            (
+                tr_key("Device"),
+                &[
+                    ("Device", tr_key("Device")),
+                    ("WarningLight", tr_key("Warning light")),
+                    ("PassSide", tr_key("Traffic passes on")),
+                    ("RoadClosed", tr_key("ROAD CLOSED sign")),
+                    ("ArrowMode", tr_key("Arrow board shows")),
+                    ("Sign", tr_key("Sign")),
+                    ("Message", tr_key("Message")),
+                    ("SecondMessage", tr_key("Second message")),
+                    ("SpeedLimit", tr_key("Speed limit")),
+                    ("ShownSpeed", tr_key("Speed shown")),
+                    ("LimitSign", tr_key("SPEED LIMIT sign")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[
-            FORMULAS,
-            MATERIAL_FILE,
-            ("TileSize", tr_key("Texture size")),
+            ("Reflectivity", tr_key("Reflects headlights")),
             ("CanCollide", tr_key("Can collide")),
-            ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
     Layout {
@@ -738,7 +986,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FollowOffset", tr_key("Follow offset")),
                     ("FollowDamping", tr_key("Follow smoothing")),
                     ("LookAtTarget", tr_key("Look at")),
-                    ("Shake", tr_key("Shake")),
+                    ("ShakeStyle", tr_key("Shake")),
                     ("ShakeAmount", tr_key("Shake amount")),
                 ],
             ),

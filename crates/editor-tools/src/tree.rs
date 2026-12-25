@@ -131,6 +131,22 @@ pub enum Insertable {
     /// A BuildingGenerator in front of the camera, or in the selected
     /// Spline, its points the corners (procedural worlds PW6).
     BuildingGenerator,
+    /// A RoadSign in front of the camera, standing on what the view looks
+    /// at and facing the camera: a stop sign on its post to begin with.
+    RoadSign,
+    /// A TrafficSignal in front of the camera, standing on what the view
+    /// looks at and facing the camera: a mast arm over the road, its
+    /// lamps cycling.
+    TrafficSignal,
+    /// A PedestrianSignal in front of the camera, facing it, with a push
+    /// button; following the TrafficSignal selected, if one is.
+    PedestrianSignal,
+    /// A SignalCabinet in front of the camera, its door toward it: the
+    /// controller's box on its pad.
+    SignalCabinet,
+    /// A WorkZoneDevice in front of the camera, its front toward it: a
+    /// traffic cone to start with.
+    WorkZoneDevice,
     /// An empty FloorPlan where the view looks, to draw walls on (world
     /// building).
     FloorPlan,
@@ -167,6 +183,8 @@ pub enum Insertable {
     Seat,
     /// A prompt on the selected part or Attachment, held to do something.
     ProximityPrompt,
+    /// How the game's prompts look: one template for every one.
+    PromptStyle,
     /// Makes the selected part clickable.
     ClickDetector,
     /// Makes the selected part or Model open and close: a door, drawer,
@@ -353,10 +371,11 @@ impl Insertable {
     ];
     /// Seats, which a character that touches them sits on.
     pub const SEATS: [Insertable; 1] = [Insertable::Seat];
-    /// What the player uses things with: a prompt to hold a key at, a
-    /// part to click, and a door or drawer that opens.
-    pub const INTERACTION: [Insertable; 3] = [
+    /// What the player uses things with: a prompt to hold a key at, how
+    /// prompts look, a part to click, and a door or drawer that opens.
+    pub const INTERACTION: [Insertable; 4] = [
         Insertable::ProximityPrompt,
+        Insertable::PromptStyle,
         Insertable::ClickDetector,
         Insertable::Mechanism,
     ];
@@ -381,13 +400,18 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 8] = [
+    pub const SPLINES: [Insertable; 13] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
         Insertable::SplineScatter,
         Insertable::TerrainPath,
         Insertable::BuildingGenerator,
+        Insertable::RoadSign,
+        Insertable::TrafficSignal,
+        Insertable::PedestrianSignal,
+        Insertable::SignalCabinet,
+        Insertable::WorkZoneDevice,
         Insertable::FloorPlan,
         Insertable::Sketch,
     ];
@@ -508,6 +532,11 @@ impl Insertable {
             Insertable::SplineScatter => "Spline Scatter",
             Insertable::TerrainPath => "Terrain Path",
             Insertable::BuildingGenerator => "Building",
+            Insertable::RoadSign => "Road Sign",
+            Insertable::TrafficSignal => "Traffic Signal",
+            Insertable::PedestrianSignal => "Pedestrian Signal",
+            Insertable::SignalCabinet => "Signal Cabinet",
+            Insertable::WorkZoneDevice => "Work Zone Device",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
             Insertable::ThirdPersonController => "Third Person",
@@ -520,6 +549,7 @@ impl Insertable {
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
             Insertable::ProximityPrompt => "Prompt",
+            Insertable::PromptStyle => "Prompt Style",
             Insertable::ClickDetector => "Click Detector",
             Insertable::Mechanism => "Mechanism",
             Insertable::Tool => "Tool",
@@ -616,6 +646,11 @@ impl Insertable {
             Insertable::SplineScatter => ClassName::SplineScatter,
             Insertable::TerrainPath => ClassName::TerrainPath,
             Insertable::BuildingGenerator => ClassName::BuildingGenerator,
+            Insertable::RoadSign => ClassName::RoadSign,
+            Insertable::TrafficSignal => ClassName::TrafficSignal,
+            Insertable::PedestrianSignal => ClassName::PedestrianSignal,
+            Insertable::SignalCabinet => ClassName::SignalCabinet,
+            Insertable::WorkZoneDevice => ClassName::WorkZoneDevice,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,
@@ -628,6 +663,7 @@ impl Insertable {
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
             Insertable::ProximityPrompt => ClassName::ProximityPrompt,
+            Insertable::PromptStyle => ClassName::PromptStyle,
             Insertable::ClickDetector => ClassName::ClickDetector,
             Insertable::Mechanism => ClassName::Mechanism,
             Insertable::Tool => ClassName::Tool,

@@ -32,6 +32,7 @@ fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     samples: u32,
+    format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("grid shader"),
@@ -72,7 +73,7 @@ fn pipeline(
             entry_point: Some("fs_main"),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
-                format: HDR_FORMAT,
+                format,
                 blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
@@ -116,7 +117,7 @@ impl GridPass {
             immediate_size: 0,
         });
         Self {
-            pipeline: pipeline(device, &layout, samples),
+            pipeline: pipeline(device, &layout, samples, HDR_FORMAT),
             layout,
             group,
             buffer,
@@ -124,7 +125,18 @@ impl GridPass {
     }
 
     pub(super) fn set_samples(&mut self, device: &wgpu::Device, samples: u32) {
-        self.pipeline = pipeline(device, &self.layout, samples);
+        self.pipeline = pipeline(device, &self.layout, samples, HDR_FORMAT);
+    }
+
+    /// The grid's pipeline for a one-sample `format` target: the Sketch
+    /// view draws the grid into its own picture.
+    #[cfg(feature = "debug-views")]
+    pub(super) fn pipeline_for(
+        &self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+    ) -> wgpu::RenderPipeline {
+        pipeline(device, &self.layout, 1, format)
     }
 
     /// Uploads `grid` for this frame's camera.
@@ -161,7 +173,16 @@ impl GridPass {
 
     /// Draws the grid. Binds its own group 0: set the frame's again after.
     pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        pass.set_pipeline(&self.pipeline);
+        self.draw_with(pass, &self.pipeline);
+    }
+
+    /// Draws the grid with `pipeline`, one of [`pipeline_for`](Self::pipeline_for)'s.
+    pub(super) fn draw_with(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        pipeline: &wgpu::RenderPipeline,
+    ) {
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.group, &[]);
         pass.draw(0..4, 0..1);
     }

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Decals get wet like the road under them"
+details = "In rain, projected decals such as road patches, cracks and stains now get as wet as the surface they lie on: darker, glossier where water gathers, with the same puddles. Potholes and cracks fill with water first. Before, a decal only got a thin film and looked dry next to a soaked road."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

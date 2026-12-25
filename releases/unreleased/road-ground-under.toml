@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Ground no longer shows through roads"
+details = "Far off, the ground under a road is drawn in full detail, so it no longer stands up through the road in streaks or breaks its edge lines. Apply keeps the ground level a little past a road and low under its curbs and sidewalks, so no wedges of ground show in front of the curbs."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

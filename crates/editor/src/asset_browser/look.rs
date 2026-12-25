@@ -1,0 +1,500 @@
+//! Looking at a 3D asset in the Assets panel without placing it: what a
+//! model, prefab, built-in prop or material looks like on its own
+//! ([`subject`]), and the live view of one ([`Look`]).
+//!
+//! The live view is the Object Viewer's ([`ObjectViewer`]) in two places:
+//! the tooltip of a 3D tile, where it turns slowly by itself, and the
+//! Quick Look window (Space over a tile, or Quick Look in its menu), where
+//! it's dragged round, panned and zoomed (the tooltip's view is left
+//! alone while the window is open, so it keeps its asset). Both show one asset at a time
+//! with one renderer, made on a thread the first time so nothing waits
+//! for its pipelines. The asset is read with assets of its own (its
+//! source's folder: the project, the global assets or an asset library),
+//! loading in the background, made again for each asset, so looking at
+//! many big models doesn't keep them all in memory and never stalls a
+//! frame: a model still loading shows a spinner.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
+use std::time::Instant;
+
+use axcenity_assets::{Assets, Model, Slot};
+use axcenity_core::{ClassName, Color3, InstanceId, PartType, Value, Vector3, World};
+use axcenity_editor_tools::object_viewer::{DrawnFit, ObjectViewer};
+use axcenity_locale::{tr, tr_args};
+use axcenity_render::TextureRenderer;
+use eframe::egui;
+use eframe::egui_wgpu::RenderState;
+
+use super::{AssetKind, PREFAB_SUFFIX};
+use crate::props::PROPS;
+use crate::theme::{self, icons};
+use crate::widgets;
+
+/// Whether a tile of `kind` has a 3D look: a picture of it drawn in 3D,
+/// and a live view.
+pub fn in_3d(kind: AssetKind) -> bool {
+    matches!(
+        kind,
+        AssetKind::Prop | AssetKind::Model | AssetKind::Prefab | AssetKind::Material
+    )
+}
+
+/// An asset alone in a world of its own.
+pub enum Subject {
+    /// Instances: the world, and the one holding them (in its Workspace).
+    Instances(Box<World>, InstanceId),
+    /// A model file (its `MeshId`), shown as one MeshPart.
+    Model(String, Arc<Model>),
+}
+
+impl Subject {
+    /// Puts it on show in `viewer`, framed. False if it has no part to see.
+    pub fn show_in(&self, viewer: &mut ObjectViewer) -> bool {
+        match self {
+            Subject::Instances(world, id) => viewer.show_instance(world, *id),
+            Subject::Model(path, model) => viewer.show_model(path, model),
+        }
+    }
+}
+
+/// How far [`subject`] got.
+pub enum Found {
+    Ready(Subject),
+    /// Its model is being read in the background: ask again.
+    Loading,
+    /// Why it can't be shown.
+    Failed(String),
+}
+
+/// The asset of `kind` at `path` (a built-in prop's name) alone in a world
+/// of its own, read with `assets`. A material is on a ball, where its
+/// shading reads best. With `wait`, a model file is read here and now (on
+/// a thread of its own); otherwise it's asked for in the background and
+/// this says [`Found::Loading`] until it's there.
+pub fn subject(kind: AssetKind, path: &str, assets: &Assets, wait: bool) -> Found {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    match kind {
+        AssetKind::Prop => match PROPS.iter().find(|prop| prop.name == path) {
+            Some(prop) => prefab(prop.prefab, prop.name),
+            None => Found::Failed(tr_args(
+                "There's no prop called {name}.",
+                &[("name", &path)],
+            )),
+        },
+        AssetKind::Prefab => match assets.read_file(path) {
+            Ok(bytes) => prefab(
+                &String::from_utf8_lossy(&bytes),
+                name.trim_end_matches(PREFAB_SUFFIX),
+            ),
+            Err(err) => Found::Failed(err),
+        },
+        AssetKind::Material => {
+            let mut world = World::new();
+            let ball = world.create(ClassName::Part).expect("not a service");
+            let _ = world.set_name(
+                ball,
+                name.trim_end_matches(axcenity_assets::MATERIAL_SUFFIX),
+            );
+            let _ = world.set_property(ball, "Shape", Value::PartType(PartType::Ball));
+            let _ = world.set_property(ball, "Size", Value::Vector3(Vector3::new(4.0, 4.0, 4.0)));
+            let _ = world.set_property(ball, "MaterialVariant", Value::String(path.to_owned()));
+            let _ = world.set_property(ball, "Color", Value::Color3(Color3::new(1.0, 1.0, 1.0)));
+            let workspace = world.workspace();
+            let _ = world.set_parent(ball, Some(workspace));
+            Found::Ready(Subject::Instances(Box::new(world), ball))
+        }
+        AssetKind::Model => {
+            let model = if wait {
+                assets
+                    .model_blocking(path)
+                    .map_or(Slot::Failed, Slot::Ready)
+            } else {
+                assets.model_slot(path)
+            };
+            match model {
+                Slot::Ready(model) => Found::Ready(Subject::Model(path.to_owned(), model)),
+                Slot::Loading => Found::Loading,
+                Slot::Failed => Found::Failed(tr("The model didn't load.").to_owned()),
+            }
+        }
+        _ => Found::Failed(tr("It has no 3D look.").to_owned()),
+    }
+}
+
+/// Prefab file `text`, its Instances in a Model named `name`.
+fn prefab(text: &str, name: &str) -> Found {
+    let mut world = World::new();
+    let model = world.create(ClassName::Model).expect("not a service");
+    let _ = world.set_name(model, name);
+    let workspace = world.workspace();
+    let _ = world.set_parent(model, Some(workspace));
+    match axcenity_project::parse_prefab(text, &mut world, model) {
+        Ok(_) => Found::Ready(Subject::Instances(Box::new(world), model)),
+        Err(err) => Found::Failed(err.to_string()),
+    }
+}
+
+/// Which asset a live view shows: its source's folder (empty for a
+/// built-in prop), its path there, and its kind.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub root: PathBuf,
+    pub path: String,
+    pub kind: AssetKind,
+    /// What its tile says.
+    pub name: String,
+}
+
+enum State {
+    Loading,
+    Ready,
+    Failed(String),
+}
+
+/// How fast the tooltip's view turns, in points of drag a second.
+const TURN_SPEED: f32 = 70.0;
+/// The tooltip's view, points.
+pub const HOVER_SIDE: f32 = 220.0;
+
+/// The live view (see the module docs).
+pub struct Look {
+    viewer: ObjectViewer,
+    shown: Option<Shown>,
+    state: State,
+    /// The shown asset's own assets.
+    assets: Assets,
+    renderer: Option<Receiver<TextureRenderer>>,
+    has_renderer: bool,
+    /// What the Quick Look window shows, while it's open.
+    quick: Option<Shown>,
+    /// When the tooltip's view last turned, so it turns by time.
+    turned: Option<Instant>,
+    /// Where the shown asset's tile picture found it (`Pictures::fit`):
+    /// the first view comes in on it as the picture did.
+    fit: Option<DrawnFit>,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            viewer: ObjectViewer::default(),
+            shown: None,
+            state: State::Loading,
+            assets: Assets::default(),
+            renderer: None,
+            has_renderer: false,
+            quick: None,
+            turned: None,
+            fit: None,
+        }
+    }
+}
+
+/// How much further back than its tile picture a live view stands
+/// (`ObjectViewer::set_drawn_room`): what's drawn fills about seven tenths
+/// of it rather than nearly all.
+const LIVE_ROOM: f32 = 1.2;
+
+impl Look {
+    /// Where the next asset [`Self::show`]n was found in its tile picture
+    /// (`Pictures::fit`), so a grass clump fills the live view as it fills
+    /// its tile. Set before each `show`; a fit that arrives while the
+    /// asset is on show puts the view back to its first one, once.
+    pub fn set_fit(&mut self, fit: Option<DrawnFit>) {
+        if matches!(self.state, State::Ready) {
+            self.viewer.set_drawn_fit(fit.clone());
+        }
+        self.fit = fit;
+    }
+
+    /// Shows `asset`, if it isn't already, and reads it on (a model
+    /// that's loading). Starts making the renderer the first time.
+    pub fn show(&mut self, ctx: &egui::Context, render_state: &RenderState, asset: &Shown) {
+        if self.renderer.is_none() && !self.has_renderer {
+            let (send, receive) = mpsc::channel();
+            let (device, queue) = (render_state.device.clone(), render_state.queue.clone());
+            let ctx = ctx.clone();
+            let started = std::thread::Builder::new()
+                .name("asset look renderer".to_owned())
+                .spawn(move || {
+                    let _ = send.send(TextureRenderer::new(&device, &queue, 256, 256));
+                    ctx.request_repaint();
+                });
+            if started.is_ok() {
+                self.renderer = Some(receive);
+            }
+        }
+        if let Some(receive) = &self.renderer
+            && let Ok(renderer) = receive.try_recv()
+        {
+            self.viewer.adopt(renderer, render_state);
+            self.has_renderer = true;
+            self.renderer = None;
+        }
+        if self.shown.as_ref() != Some(asset) {
+            // Its source's assets, fresh, so the last asset's files go.
+            self.assets = if asset.root.as_os_str().is_empty() {
+                Assets::new(Path::new("no project"))
+            } else {
+                Assets::new(&asset.root)
+            };
+            let ctx = ctx.clone();
+            self.assets
+                .load_textures_in_background(move || ctx.request_repaint());
+            self.shown = Some(asset.clone());
+            self.state = State::Loading;
+            self.viewer.set_floor(true);
+            self.viewer.set_sky(false);
+            self.viewer.set_drawn_room(LIVE_ROOM);
+        }
+        if matches!(self.state, State::Loading) {
+            self.state = match subject(asset.kind, &asset.path, &self.assets, false) {
+                Found::Ready(subject) => {
+                    if subject.show_in(&mut self.viewer) {
+                        self.viewer.set_drawn_fit(self.fit.clone());
+                        State::Ready
+                    } else {
+                        State::Failed(tr("It has no part to look at.").to_owned())
+                    }
+                }
+                Found::Loading => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                    State::Loading
+                }
+                Found::Failed(why) => State::Failed(why),
+            };
+        }
+    }
+
+    /// Whether its renderer is made, so a view can be drawn without
+    /// waiting.
+    pub fn ready_to_draw(&self) -> bool {
+        self.has_renderer
+    }
+
+    /// The tooltip's view: `HOVER_SIDE` square, turning by itself.
+    pub fn hover_view(&mut self, ui: &mut egui::Ui, render_state: &RenderState) {
+        let now = Instant::now();
+        let seconds = self
+            .turned
+            .map_or(0.0, |then| now.duration_since(then).as_secs_f32().min(0.1));
+        self.turned = Some(now);
+        if matches!(self.state, State::Ready) {
+            self.viewer.orbit(egui::vec2(-seconds * TURN_SPEED, 0.0));
+            ui.ctx().request_repaint();
+        }
+        self.body(ui, render_state, egui::Vec2::splat(HOVER_SIDE), false);
+    }
+
+    /// The view, or a spinner or why there's none, `size` points.
+    fn body(
+        &mut self,
+        ui: &mut egui::Ui,
+        render_state: &RenderState,
+        size: egui::Vec2,
+        interact: bool,
+    ) {
+        match &self.state {
+            State::Ready => {
+                self.viewer
+                    .view(ui, Some(render_state), &self.assets, size, interact);
+            }
+            State::Loading => {
+                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+                let spinner = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(24.0));
+                ui.put(spinner, egui::Spinner::new());
+            }
+            State::Failed(why) => {
+                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                let painter = ui.painter();
+                painter.rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+                painter.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    why,
+                    egui::FontId::proportional(theme::type_scale::SMALL),
+                    ui.visuals().weak_text_color(),
+                );
+            }
+        }
+    }
+
+    /// The Quick Look window, while open: the asset with the Object
+    /// Viewer's toolbar (frame, reset, lighting, floor, sky). Space or
+    /// Escape closes it, and so does its ×.
+    pub fn quick_window(&mut self, ctx: &egui::Context, render_state: Option<&RenderState>) {
+        let (Some(render_state), Some(shown)) = (render_state, self.quick.clone()) else {
+            self.quick = None;
+            return;
+        };
+        self.show(ctx, render_state, &shown);
+        let mut open = true;
+        let title = tr_args("Quick Look: {name}", &[("name", &shown.name)]);
+        // The shared tool window: its × and Escape (while it's on top and
+        // nothing is being typed) close it, like every other tool window.
+        widgets::tool_window(icons::EYE, &title)
+            .id("asset quick look")
+            .size(egui::vec2(520.0, 440.0))
+            .min_width(240.0)
+            .show(ctx, &mut open, |ui| {
+                ui.horizontal(|ui| {
+                    ui.weak(&shown.path);
+                });
+                if matches!(self.state, State::Ready) {
+                    self.viewer.ui(ui, Some(render_state), &self.assets);
+                } else {
+                    let size = ui.available_size().max(egui::vec2(1.0, 1.0));
+                    self.body(ui, render_state, size, true);
+                }
+            });
+        if !open {
+            self.quick = None;
+        }
+    }
+
+    /// Opens the Quick Look window on `asset`.
+    pub fn open_quick(&mut self, asset: Shown) {
+        self.quick = Some(asset);
+    }
+
+    /// Opens the Quick Look window on `asset`, or closes it if it's open
+    /// on `asset` already (Space again).
+    pub fn toggle_quick(&mut self, asset: Shown) {
+        if self.quick.as_ref() == Some(&asset) {
+            self.quick = None;
+        } else {
+            self.quick = Some(asset);
+        }
+    }
+
+    /// Closes the Quick Look window.
+    pub fn close_quick(&mut self) {
+        self.quick = None;
+    }
+
+    /// What the Quick Look window shows, while it's open.
+    pub fn quick_shown(&self) -> Option<&Shown> {
+        self.quick.as_ref()
+    }
+
+    /// Whether the Quick Look window is open.
+    pub fn quick_open(&self) -> bool {
+        self.quick.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn samples(project: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../samples/projects")
+            .join(project)
+    }
+
+    #[test]
+    fn props_prefabs_materials_and_models_have_a_3d_look() {
+        for kind in [
+            AssetKind::Prop,
+            AssetKind::Model,
+            AssetKind::Prefab,
+            AssetKind::Material,
+        ] {
+            assert!(in_3d(kind), "{kind:?}");
+        }
+        for kind in [AssetKind::Image, AssetKind::Audio, AssetKind::Animation] {
+            assert!(!in_3d(kind), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn each_3d_asset_is_alone_in_a_world_of_its_own() {
+        let mut viewer = ObjectViewer::default();
+        let none = Assets::new(Path::new("no project"));
+        let Found::Ready(tree) = subject(AssetKind::Prop, "Tree", &none, true) else {
+            panic!("the Tree prop");
+        };
+        assert!(tree.show_in(&mut viewer));
+        assert_eq!(viewer.title(), "Tree");
+
+        let roads = Assets::new(samples("roads"));
+        // Without waiting, a model is asked for in the background.
+        roads.load_textures_in_background(|| {});
+        let mut found = subject(AssetKind::Model, "assets/models/rock.glb", &roads, false);
+        let started = Instant::now();
+        while matches!(found, Found::Loading) {
+            assert!(started.elapsed().as_secs() < 60, "it loads");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            found = subject(AssetKind::Model, "assets/models/rock.glb", &roads, false);
+        }
+        let Found::Ready(rock) = found else {
+            panic!("the rock model");
+        };
+        assert!(rock.show_in(&mut viewer));
+        assert_eq!(viewer.title(), "rock.glb");
+
+        let scripts = Assets::new(samples("object-scripts"));
+        let Found::Ready(door) = subject(
+            AssetKind::Prefab,
+            "assets/prefabs/Door.prefab.json",
+            &scripts,
+            true,
+        ) else {
+            panic!("the Door prefab");
+        };
+        assert!(door.show_in(&mut viewer));
+        assert_eq!(viewer.title(), "Door");
+
+        let Found::Ready(ball) = subject(
+            AssetKind::Material,
+            "assets/materials/Stone.material.json",
+            &scripts,
+            true,
+        ) else {
+            panic!("a material is a ball even before its file is read");
+        };
+        assert!(ball.show_in(&mut viewer));
+        assert!(matches!(
+            subject(AssetKind::Model, "assets/models/none.glb", &roads, true),
+            Found::Failed(_)
+        ));
+        assert!(matches!(
+            subject(
+                AssetKind::Prefab,
+                "assets/prefabs/none.prefab.json",
+                &scripts,
+                true
+            ),
+            Found::Failed(_)
+        ));
+    }
+
+    #[test]
+    fn space_opens_quick_look_and_space_on_the_same_asset_closes_it() {
+        let mut look = Look::default();
+        let rock = Shown {
+            root: samples("roads"),
+            path: "assets/models/rock.glb".to_owned(),
+            kind: AssetKind::Model,
+            name: "rock".to_owned(),
+        };
+        let tree = Shown {
+            root: samples("roads"),
+            path: "assets/models/tree.glb".to_owned(),
+            kind: AssetKind::Model,
+            name: "tree".to_owned(),
+        };
+        look.toggle_quick(rock.clone());
+        assert!(look.quick_open());
+        look.toggle_quick(tree);
+        assert!(look.quick_open(), "another asset switches to it");
+        look.toggle_quick(rock.clone());
+        look.toggle_quick(rock);
+        assert!(!look.quick_open());
+    }
+}

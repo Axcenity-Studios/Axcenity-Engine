@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Grass no longer ends in a dark patch that follows you"
+details = "Grass is drawn only round the camera, and its blades are darker than most ground under them, so from up high the grass read as a dark patch round you with a straight edge where it stopped, which moved as you did. The ground a grass layer grows on now takes on the grass's colour as the grass thins out with distance, and all of it past where the grass ends, so a field looks like grass at every distance."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

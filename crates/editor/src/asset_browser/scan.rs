@@ -84,7 +84,7 @@ pub fn display_name(path: &str) -> String {
 /// The images among `entries` (from [`scan`]) that could be loose maps of
 /// a material: not in a texture set's folder already (`scan` leaves those
 /// out), nor an imported model's, an animation's, a character's (its
-/// manifests name them where they are), a particle's or a sky.
+/// manifests name them where they are), a tree's, a particle's or a sky.
 pub fn loose_images(entries: &[AssetEntry]) -> Vec<String> {
     entries
         .iter()
@@ -94,6 +94,8 @@ pub fn loose_images(entries: &[AssetEntry]) -> Vec<String> {
             !lower.starts_with("assets/models/")
                 && !lower.starts_with("assets/animations/")
                 && !lower.starts_with("assets/characters/")
+                // Tree Studio names its bark and leaves where they are.
+                && axcenity_project::may_organize(&entry.path)
         })
         .map(|entry| entry.path.clone())
         .collect()

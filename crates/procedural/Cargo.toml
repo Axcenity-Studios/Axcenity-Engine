@@ -9,6 +9,8 @@ authors.workspace = true
 # Plain algorithms over `core`'s Instances and `assets`' models, with no UI
 # or GPU types, so the editor, the player, the server and tests share them.
 [dependencies]
+ab_glyph.workspace = true
+ab_glyph_rasterizer.workspace = true
 axcenity-platform.workspace = true
 web-time.workspace = true
 axcenity-assets.workspace = true
@@ -19,6 +21,10 @@ glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axcenity-workspace-hack.workspace = true
+
+[dev-dependencies]
+# To read a finish's colour map in a test (already in the tree, by assets).
+image.workspace = true
 
 [lints]
 workspace = true

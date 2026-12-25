@@ -8,8 +8,10 @@
 //!   skin. Each weighs its share of the whole ([`weight_share`]), the whole
 //!   being what the capsules hold at Plastic's density.
 //! - **Joints** ([`crate::anatomy`]): elbows, knees and ankles are hinges;
-//!   the shoulders are ball sockets in a 130° cone (a shoulder reaches as
-//!   far up as ahead or out, which ways on their own can't hold); the rest
+//!   the shoulders are ball sockets in a 110° cone a little ahead of out
+//!   ([`SHOULDER_CONE`]: a shoulder reaches as far up as ahead or out,
+//!   which ways on their own can't hold), the upper arm colliding with the
+//!   chest away from the shoulder ([`beside`]); the rest
 //!   are ball sockets with each way limited on its own (forward and back,
 //!   out and in, and twist), measured from neutral about the same axes
 //!   inverse kinematics clamps to, with the twist about the bone. The
@@ -51,6 +53,19 @@ pub(crate) const DAMPING: f32 = 6.0;
 /// [`TONE_DAMPING`] of critical so it settles without bouncing.
 pub(crate) const TONE: f32 = 10.0;
 const TONE_DAMPING: f32 = 0.7;
+
+/// The ragdoll's shoulder cone: its middle, level and this many degrees
+/// ahead of straight out, and how far (degrees) the upper arm may lean
+/// from it. Inverse kinematics' cone (`anatomy.rs`, 130° about half way
+/// between ahead and out) lets an arm sweep down and across into the
+/// chest, which a body's ribs stop. This one still reaches straight up,
+/// ahead, out, down and 50° back from hanging, and across the chest to
+/// about 10° past straight ahead, but less far in. What keeps an arm the
+/// body falls on out of the chest is that the two collide away from the
+/// shoulder ([`beside`]): joined parts don't otherwise (Paul's headset
+/// test, 2026-12-24).
+const SHOULDER_CENTRE: f32 = 25.0;
+const SHOULDER_CONE: f32 = 110.0;
 
 /// The bodies, parents first.
 const PARTS: [BodyPart; 16] = [
@@ -142,8 +157,8 @@ struct Swing {
 enum Kind {
     /// A ball socket about a joint's axes, `found` giving them.
     Swing(Found, Swing),
-    /// The shoulder's cone (degrees) about its middle, and its twist.
-    Shoulder(Found, f32, f32),
+    /// The shoulder's cone ([`SHOULDER_CONE`]), with its twist (degrees).
+    Shoulder(Found, f32),
     /// An elbow's or a knee's hinge, bending `bend.0..bend.1`.
     Hinge(Found, (f32, f32)),
 }
@@ -234,7 +249,7 @@ fn joint_for(
                 twist,
             },
         ),
-        Range::Cone { angle, twist } => Kind::Shoulder(found, angle, twist),
+        Range::Cone { twist, .. } => Kind::Shoulder(found, twist),
         Range::Hinge { bend, .. } => Kind::Hinge(found, bend),
     };
     Some((bone, kind))
@@ -439,16 +454,27 @@ pub(super) fn build(
                     ClassName::BallSocketConstraint,
                 )
             }
-            Kind::Shoulder(found, cone, twist) => {
-                let x = axis(found, found.neutral);
+            Kind::Shoulder(found, twist) => {
+                let left = direction(anatomy.left);
+                let out = match found.joint {
+                    Joint::Shoulder(Side::Right) => -left,
+                    _ => left,
+                };
+                let x = (out * SHOULDER_CENTRE.to_radians().cos()
+                    + ahead * SHOULDER_CENTRE.to_radians().sin())
+                .normalize();
                 let frame0 = frame(x, up);
                 let rest_dir = axis(found, found.rest_dir);
                 let properties = vec![
                     ("LimitsEnabled", Value::Bool(true)),
-                    ("UpperAngle", number(*cone)),
+                    ("UpperAngle", number(SHOULDER_CONE)),
                     ("TwistLimitsEnabled", Value::Bool(true)),
                     ("TwistLowerAngle", number(-twist)),
                     ("TwistUpperAngle", number(*twist)),
+                    (
+                        "CollideBeyond",
+                        number(beside(&shapes, parent, pivot, up, child.radius)),
+                    ),
                 ];
                 (
                     frame0,
@@ -522,6 +548,37 @@ pub(super) fn build(
         make(world, class, &name, child.id, properties);
     }
     Some(made.len())
+}
+
+/// How far down from `pivot` an arm hanging straight there, `radius`
+/// thick, still overlaps the capsule of `parent` in `shapes`: the chest's
+/// capsule runs out across the shoulders, past the arm's top. Farther from
+/// the shoulder than this, the arm and the chest collide (`CollideBeyond`),
+/// so an arm a body falls on is pushed out of the chest instead of sinking
+/// into it, and one hanging beside it isn't.
+fn beside(
+    shapes: &[(BodyPart, Vec3, Vec3, f32)],
+    parent: BodyPart,
+    pivot: Vec3,
+    up: Vec3,
+    radius: f32,
+) -> f32 {
+    let Some(&(_, a, b, parent_radius)) = shapes.iter().find(|shape| shape.0 == parent) else {
+        return 0.0;
+    };
+    let along = b - a;
+    let from_axis = |p: Vec3| {
+        let t = (p - a).dot(along) / along.length_squared().max(f32::EPSILON);
+        p.distance(a + along * t.clamp(0.0, 1.0))
+    };
+    let touching = parent_radius + radius;
+    // Down in steps of a hundredth of the touching distance: the first
+    // point whose arm no longer reaches the chest.
+    let step = touching / 100.0;
+    (0..=300)
+        .map(|i| i as f32 * step)
+        .find(|&down| from_axis(pivot - up * down) >= touching)
+        .unwrap_or(3.0 * touching)
 }
 
 fn number(n: f32) -> Value {

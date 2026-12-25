@@ -265,12 +265,18 @@ impl EditorApp {
                         ui.label(status);
                         ui.horizontal(|ui| {
                             ui.label("Scatter");
-                            ui.add(egui::Slider::new(scatter, 0.0..=1.0).show_value(true))
-                                .tip(
-                                    "How hard each part is tossed sideways and spun as it \
+                            axcenity_editor_kit::numeric::slider(
+                                ui,
+                                "scatter",
+                                scatter,
+                                0.0..=1.0,
+                                "",
+                            )
+                            .tip(
+                                "How hard each part is tossed sideways and spun as it \
                                      starts to fall, so a pile spreads out. Restart to drop \
                                      again with it.",
-                                );
+                            );
                         });
                         ui.horizontal(|ui| {
                             let apply = widgets::button(

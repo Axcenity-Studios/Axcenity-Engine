@@ -2,8 +2,10 @@
 //! above as a plan drawing ([`Sheet`]), with each room's name and floor
 //! area and the outside dimensions, kept up to date as the plan changes.
 //! Click a wall, door, window, room or stairs in it to select it;
-//! double-click a room to name it (its Name, saved with the plan). A
-//! building with levels above gets a tab for each.
+//! double-click a room to name it (its Name, saved with the plan); drag a
+//! room's label to move it (its LabelOffset, saved with the plan; right-
+//! click it to put it back in the middle). A building with levels above
+//! gets a tab for each.
 
 use super::plan_sheet::{Ink, Sheet, triangles};
 use super::*;
@@ -15,6 +17,8 @@ use axcenity_render::glam::Vec2;
 pub(crate) enum DrawingAction {
     Select(InstanceId),
     Rename(InstanceId, String),
+    /// Put a room's label this far from the room's middle.
+    MoveLabel(InstanceId, Vec2),
 }
 
 /// What the person has picked for the drawing, kept with the editor's
@@ -53,16 +57,31 @@ fn renaming_id() -> egui::Id {
     egui::Id::new("floor plan drawing rename")
 }
 
-/// The Floor Plan panel's Drawing toggle.
-pub(super) fn drawing_button(ui: &mut egui::Ui) {
+/// The room label being dragged, and where on its label it was grabbed
+/// (the label's middle less the pointer, on screen).
+fn label_drag_id() -> egui::Id {
+    egui::Id::new("floor plan drawing label drag")
+}
+
+/// The room whose label was right-clicked, for the menu.
+fn label_menu_id() -> egui::Id {
+    egui::Id::new("floor plan drawing label menu")
+}
+
+/// How near the room's middle (in points) a dragged label snaps to it.
+const MIDDLE_SNAP: f32 = 10.0;
+
+/// The Floor Plan panel's Drawing switch.
+pub(super) fn drawing_toggle(ui: &mut egui::Ui) {
     let mut shown = settings(ui.ctx());
-    if super::plan_tool_icons::drawing_card(ui, shown.open)
-            .tip("Show the plan as a drawing: walls, doors and windows, stairs, each room's name and floor area, and dimensions. Click something in it to select it; double-click a room to name it.")
-            .clicked()
-        {
-            shown.open = !shown.open;
-            set_settings(ui.ctx(), shown);
-        }
+    if ui
+        .selectable_label(shown.open, theme::with_icon(icons::MAP_TRIFOLD, "Drawing"))
+        .tip("Show the plan as a drawing under the panel: walls, doors and windows, stairs, each room's name and floor area, and dimensions. Click something in it to select it; double-click a room to name it; drag a room's name to move it.")
+        .clicked()
+    {
+        shown.open = !shown.open;
+        set_settings(ui.ctx(), shown);
+    }
 }
 
 impl EditorApp {
@@ -78,6 +97,7 @@ impl EditorApp {
         };
         let levels = self.levels_of(plan);
         let mut pick_level = None;
+        let mut print = false;
         ui.horizontal_wrapped(|ui| {
             if levels.len() > 1 {
                 for &(level, ref name) in &levels {
@@ -99,7 +119,17 @@ impl EditorApp {
             {
                 set_settings(ui.ctx(), shown);
             }
+            if ui
+                .button(theme::with_icon(icons::PRINTER, "Print…"))
+                .tip("Lay every level out on paper at a drawing scale, with a title block, north arrow and the door and window schedule, and save it as PDF or SVG.")
+                .clicked()
+            {
+                print = true;
+            }
         });
+        if print {
+            self.open_print_window(ui.ctx());
+        }
         let width = if docked {
             ui.available_width()
         } else {
@@ -124,6 +154,7 @@ impl EditorApp {
         match action {
             Some(DrawingAction::Select(id)) => self.select_from_viewport(Some(id)),
             Some(DrawingAction::Rename(id, name)) => self.rename_plan_item(id, name),
+            Some(DrawingAction::MoveLabel(id, offset)) => self.move_room_label(id, offset),
             None => {}
         }
     }
@@ -164,6 +195,31 @@ impl EditorApp {
         );
         self.history.seal();
     }
+
+    /// Moves a room's label in the drawing to `offset` from the room's
+    /// middle (zero puts it back in the middle), as one undo step.
+    pub(super) fn move_room_label(&mut self, room: InstanceId, offset: Vec2) {
+        let value = Value::Vector2(axcenity_core::Vector2::new(offset.x, offset.y));
+        if self
+            .world
+            .get(room)
+            .is_none_or(|i| i.property("LabelOffset") == Some(&value))
+        {
+            return;
+        }
+        let label = if offset == Vec2::ZERO {
+            "Put Label in the Middle"
+        } else {
+            "Move Label"
+        };
+        self.change(
+            room,
+            Field::Property("LabelOffset"),
+            label.to_owned(),
+            vec![Edit::Property("LabelOffset", value)],
+        );
+        self.history.seal();
+    }
 }
 
 /// Draws `sheet` fitted into `size`, with `selected` marked, and returns
@@ -176,7 +232,7 @@ pub(crate) fn draw(
     dimensions: bool,
 ) -> Option<DrawingAction> {
     let colors = theme::palette(ui.ctx());
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, colors.inset);
     painter.rect_stroke(
@@ -190,16 +246,60 @@ pub(crate) fn draw(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             "Draw walls with the Wall or Room tool,\nand the plan is drawn here.",
-            egui::FontId::proportional(13.0),
+            egui::FontId::proportional(theme::type_scale::BODY),
             colors.text_weak,
         );
         return None;
     };
     let view = View::fit(rect.shrink(18.0), low, high, dimensions);
     let at = |p: Vec2| view.screen(p);
-    let hovered = response
-        .hover_pos()
-        .and_then(|pos| sheet.pick(view.plan(pos), 6.0 / view.scale));
+    // The rooms' labels on screen; a label is picked before what's under it.
+    let labels: Vec<(InstanceId, egui::Rect)> = sheet
+        .rooms
+        .iter()
+        .map(|room| {
+            let spot = fitted(&painter, &view, room, room.at);
+            (room.id, label_rect(&painter, at(spot), room))
+        })
+        .collect();
+    let label_at = |pos: egui::Pos2| {
+        labels
+            .iter()
+            .rev()
+            .find(|(_, r)| r.contains(pos))
+            .map(|&(id, _)| id)
+    };
+    let hovered_label = response.hover_pos().and_then(label_at);
+    let hovered = hovered_label.or_else(|| {
+        response
+            .hover_pos()
+            .and_then(|pos| sheet.pick(view.plan(pos), 6.0 / view.scale))
+    });
+    // Dragging a label: grabbed where the press began, moved with the
+    // pointer, snapping to the room's middle near it.
+    if response.drag_started()
+        && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+        && let Some(id) = label_at(origin)
+        && let Some((_, r)) = labels.iter().find(|(l, _)| *l == id)
+    {
+        ui.data_mut(|d| d.insert_temp(label_drag_id(), (id, r.center() - origin)));
+    }
+    let dragging: Option<(InstanceId, egui::Vec2)> = ui.data(|d| d.get_temp(label_drag_id()));
+    let dragged_to = dragging.and_then(|(id, grab)| {
+        let room = sheet.rooms.iter().find(|r| r.id == id)?;
+        let pointer = response.interact_pointer_pos()?;
+        let centre = pointer + grab;
+        let middle = at(room.middle);
+        Some(if centre.distance(middle) < MIDDLE_SNAP {
+            room.middle
+        } else {
+            fitted(&painter, &view, room, view.plan(centre))
+        })
+    });
+    let label_spot = |room: &super::plan_sheet::RoomLabel| match (dragging, dragged_to) {
+        (Some((id, _)), Some(to)) if id == room.id => to,
+        _ => fitted(&painter, &view, room, room.at),
+    };
     let marked = |id: InstanceId| selected.contains(&id);
     let ink = colors.text_strong;
     let weak = colors.text_weak;
@@ -310,6 +410,14 @@ pub(crate) fn draw(
                     4.0,
                 ));
             }
+            Ink::Roof => {
+                painter.extend(egui::Shape::dashed_line(
+                    &[a, b],
+                    egui::Stroke::new(1.0, weak),
+                    8.0,
+                    4.0,
+                ));
+            }
         }
     }
     for swing in &sheet.swings {
@@ -367,7 +475,7 @@ pub(crate) fn draw(
             a - d * 8.0,
             egui::Align2::CENTER_CENTER,
             "UP",
-            egui::FontId::proportional(9.0),
+            egui::FontId::proportional(theme::type_scale::MICRO),
             color,
         );
     }
@@ -376,18 +484,44 @@ pub(crate) fn draw(
             draw_dimension(&painter, &view, dimension, weak);
         }
     }
-    // Names and areas over everything.
+    // Names and areas over everything. A label moved out of its room
+    // points back to it.
     let renaming: Option<(InstanceId, String)> = ui.data(|d| d.get_temp(renaming_id()));
     for room in &sheet.rooms {
         if renaming.as_ref().is_some_and(|(id, _)| *id == room.id) {
             continue;
         }
-        let centre = at(room.at);
+        let spot = label_spot(room);
+        let centre = at(spot);
+        let held = dragging.is_some_and(|(id, _)| id == room.id);
+        let label = label_rect(&painter, centre, room);
+        if held || (hovered_label == Some(room.id) && dragging.is_none()) {
+            painter.rect_filled(label, 3.0, colors.accent_soft.gamma_multiply(0.6));
+            painter.rect_stroke(
+                label,
+                3.0,
+                egui::Stroke::new(1.0, accent),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let outside = !super::plan_sheet::inside(&room.outline, spot);
+        if outside && !held {
+            // Out over the walls or the yard: on a plate, to read.
+            painter.rect_filled(label, 3.0, colors.surface.gamma_multiply(0.92));
+        }
+        if held || outside {
+            let middle = at(room.middle);
+            if middle.distance(centre) > MIDDLE_SNAP {
+                let edge = towards_edge(label, middle);
+                painter.line_segment([middle, edge], egui::Stroke::new(0.8, weak));
+                painter.circle_filled(middle, 2.0, weak);
+            }
+        }
         painter.text(
             centre - egui::vec2(0.0, 7.0),
             egui::Align2::CENTER_CENTER,
             &room.name,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(theme::type_scale::SMALL),
             colors.text_strong,
         );
         if room.area > 0.0 {
@@ -395,7 +529,7 @@ pub(crate) fn draw(
                 centre + egui::vec2(0.0, 7.0),
                 egui::Align2::CENTER_CENTER,
                 axcenity_editor_kit::lengths::area_text(room.area),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(theme::type_scale::CAPTION),
                 colors.text_secondary,
             );
         }
@@ -403,6 +537,14 @@ pub(crate) fn draw(
     scale_bar(&painter, rect, view.scale, weak);
 
     let mut action = None;
+    if let Some((id, _)) = dragging
+        && !response.dragged()
+    {
+        ui.data_mut(|d| d.remove::<(InstanceId, egui::Vec2)>(label_drag_id()));
+        if let (Some(room), Some(to)) = (sheet.rooms.iter().find(|r| r.id == id), dragged_to) {
+            action = Some(DrawingAction::MoveLabel(id, to - room.middle));
+        }
+    }
     // Naming a room: a box over its label.
     if let Some((id, mut text)) = renaming {
         if let Some(room) = sheet.rooms.iter().find(|r| r.id == id) {
@@ -440,15 +582,131 @@ pub(crate) fn draw(
     {
         action = Some(DrawingAction::Select(id));
     }
-    let response = if hovered.is_some() {
+    // Right-click a room or its label: name it, or put its label back.
+    if response.secondary_clicked() {
+        let room = hovered.filter(|id| sheet.rooms.iter().any(|r| r.id == *id));
+        ui.data_mut(|d| match room {
+            Some(id) => {
+                d.insert_temp(label_menu_id(), id);
+            }
+            None => d.remove::<InstanceId>(label_menu_id()),
+        });
+    }
+    let menu_room: Option<InstanceId> = ui.data(|d| d.get_temp(label_menu_id()));
+    if let Some(room) = menu_room.and_then(|id| sheet.rooms.iter().find(|r| r.id == id)) {
+        response.context_menu(|ui| {
+            if ui.button("Rename…").clicked() {
+                ui.data_mut(|d| d.insert_temp(renaming_id(), (room.id, room.name.clone())));
+                ui.close();
+            }
+            let moved = room.at != room.middle;
+            if ui
+                .add_enabled(moved, egui::Button::new("Put Label in the Middle"))
+                .tip("Move the room's name and area back to the middle of the room.")
+                .clicked()
+            {
+                action = Some(DrawingAction::MoveLabel(room.id, Vec2::ZERO));
+                ui.close();
+            }
+        });
+    }
+    let response = if dragging.is_some() {
+        response.on_hover_cursor(egui::CursorIcon::Grabbing)
+    } else if hovered_label.is_some() {
+        response.on_hover_cursor(egui::CursorIcon::Grab)
+    } else if hovered.is_some() {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
         response
     };
     response.tip(
-        "Click a wall, door, window, room or stairs to select it. Double-click a room to name it.",
+        "Click a wall, door, window, room or stairs to select it. Double-click a room to name it. Drag a room's name to move it; right-click it to put it back in the middle.",
     );
     action
+}
+
+/// The box round a room's label (its name, and its area under it) with
+/// its middle at `centre`.
+fn label_rect(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    room: &super::plan_sheet::RoomLabel,
+) -> egui::Rect {
+    let name = painter.layout_no_wrap(
+        room.name.clone(),
+        egui::FontId::proportional(theme::type_scale::SMALL),
+        egui::Color32::WHITE,
+    );
+    let width = if room.area > 0.0 {
+        let area = painter.layout_no_wrap(
+            axcenity_editor_kit::lengths::area_text(room.area),
+            egui::FontId::proportional(theme::type_scale::CAPTION),
+            egui::Color32::WHITE,
+        );
+        name.size().x.max(area.size().x)
+    } else {
+        name.size().x
+    };
+    egui::Rect::from_center_size(centre, egui::vec2(width.max(24.0) + 8.0, 30.0))
+}
+
+/// Where `room`'s label is drawn when asked for at `spot`: there if its
+/// box is wholly inside the room, or if the room is too small for it even
+/// at its middle (it then stands out on a plate, a line back to the
+/// room); otherwise pulled in towards the middle until it's inside, so a
+/// label that fits is never drawn over a wall.
+fn fitted(
+    painter: &egui::Painter,
+    view: &View,
+    room: &super::plan_sheet::RoomLabel,
+    spot: Vec2,
+) -> Vec2 {
+    let fits = |p: Vec2| {
+        let r = label_rect(painter, view.screen(p), room).expand(2.0);
+        [
+            r.left_top(),
+            r.center_top(),
+            r.right_top(),
+            r.right_center(),
+            r.right_bottom(),
+            r.center_bottom(),
+            r.left_bottom(),
+            r.left_center(),
+        ]
+        .into_iter()
+        .all(|corner| super::plan_sheet::inside(&room.outline, view.plan(corner)))
+    };
+    if fits(spot) || !fits(room.middle) {
+        return spot;
+    }
+    // The furthest towards `spot` it still fits.
+    let (mut fit, mut miss) = (0.0, 1.0);
+    for _ in 0..12 {
+        let t = (fit + miss) / 2.0;
+        if fits(room.middle.lerp(spot, t)) {
+            fit = t;
+        } else {
+            miss = t;
+        }
+    }
+    room.middle.lerp(spot, fit)
+}
+
+/// Where the line from `from` to the middle of `rect` crosses its edge.
+fn towards_edge(rect: egui::Rect, from: egui::Pos2) -> egui::Pos2 {
+    let centre = rect.center();
+    let d = from - centre;
+    let half = rect.size() / 2.0;
+    let reach = [(d.x, half.x), (d.y, half.y)]
+        .into_iter()
+        .filter(|(along, _)| along.abs() > f32::EPSILON)
+        .map(|(along, half)| half / along.abs())
+        .fold(f32::INFINITY, f32::min);
+    if reach >= 1.0 {
+        from
+    } else {
+        centre + d * reach
+    }
 }
 
 /// How the plan fits the drawing: plan point `mid` at `centre`, `scale`
@@ -513,7 +771,11 @@ fn draw_dimension(
     }
     let length = (sb - sa).length();
     let text = axcenity_editor_kit::lengths::text(f64::from(dimension.length()));
-    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(9.5), color);
+    let galley = painter.layout_no_wrap(
+        text,
+        egui::FontId::proportional(theme::type_scale::MICRO),
+        color,
+    );
     if galley.size().x + 6.0 > length {
         return;
     }
@@ -568,8 +830,17 @@ fn scale_bar(painter: &egui::Painter, rect: egui::Rect, scale: f32, color: egui:
     painter.text(
         end + egui::vec2(4.0, 0.0),
         egui::Align2::LEFT_CENTER,
-        axcenity_core::units::format_length(f64::from(nice * per), unit),
-        egui::FontId::proportional(9.5),
+        {
+            let length = axcenity_core::units::format_length(f64::from(nice * per), unit);
+            // The world's own units have no mark of their own: name them,
+            // as the rooms' areas do.
+            if unit == LengthUnit::Units {
+                format!("{length} units")
+            } else {
+                length
+            }
+        },
+        egui::FontId::proportional(theme::type_scale::MICRO),
         color,
     );
 }

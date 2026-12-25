@@ -107,8 +107,6 @@ pub(super) fn assembly(
         .num_columns(3)
         .striped(true)
         .show(ui, |ui| {
-            // Room for the name and Locked beside it in a narrow panel.
-            ui.spacing_mut().slider_width = 80.0;
             for id in inside {
                 let Some(instance) = world.get(id) else {
                     continue;
@@ -125,15 +123,29 @@ pub(super) fn assembly(
                     .and_then(Value::as_number)
                     .filter(|n| n.is_finite())
                     .unwrap_or(0.0);
+                // A scrub box like every other number in the panel.
                 let mut percent = now * 100.0;
-                let slider = ui
-                    .add(
-                        egui::Slider::new(&mut percent, 0.0..=100.0)
-                            .suffix("%")
-                            .fixed_decimals(0),
-                    )
-                    .tip(tr("How far open it is: 0% shut, 100% open."));
-                if slider.changed() {
+                let spec = axcenity_editor_kit::numeric::Scrub {
+                    range: [0.0, 100.0],
+                    unit: "%",
+                    default: None,
+                    scale: axcenity_editor_kit::numeric::Scale::Linear,
+                };
+                let height = ui.spacing().interact_size.y;
+                let changed = ui
+                    .allocate_ui(egui::vec2(OPENNESS_WIDTH, height), |ui| {
+                        ui.set_max_width(OPENNESS_WIDTH);
+                        axcenity_editor_kit::numeric::scrub_with(
+                            ui,
+                            ("openness", id),
+                            &mut percent,
+                            &spec,
+                        )
+                        .tip(tr("How far open it is: 0% shut, 100% open."))
+                        .changed()
+                    })
+                    .inner;
+                if changed {
                     *edit = Some(Edit::MechanismOpenness(id, percent / 100.0));
                 }
                 let mut locked = instance
@@ -151,6 +163,10 @@ pub(super) fn assembly(
             }
         });
 }
+
+/// The Moving parts list's openness box: room for the name and Locked
+/// beside it in a narrow panel.
+const OPENNESS_WIDTH: f32 = 80.0;
 
 /// What a place's button says, translated.
 fn label(place: PivotPlace) -> &'static str {

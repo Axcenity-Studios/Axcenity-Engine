@@ -1,0 +1,480 @@
+//! What holds a road up where it leaves the ground: a bridge's deck,
+//! girders, piers and abutments (`bridges`), a tunnel's lining, portals
+//! and lights (`tunnels`), and an embankment's stone sides (`causeway`).
+//!
+//! A road's points say what holds each stretch up
+//! ([`Held`](crate::elevation::Held)); here those stretches are split
+//! into the parts that need a structure, the way Apply splits them
+//! ([`elevation::shape`](crate::elevation)):
+//!
+//! - a **span**, where a bridge stands more than
+//!   [`BRIDGE_CLEAR`](crate::elevation::BRIDGE_CLEAR) over the ground
+//!   along a run that reaches [`BRIDGE_RISE`](crate::elevation::BRIDGE_RISE)
+//!   somewhere and is [`SHORTEST_SPAN`](crate::elevation::SHORTEST_SPAN)
+//!   long, which Apply leaves alone: the deck and what holds it up, with an
+//!   abutment at each end where the ramp's fill stops;
+//! - a **bore**, where a tunnel is more than
+//!   [`TUNNEL_COVER`](crate::elevation::TUNNEL_COVER) under it: the
+//!   lining, with a portal at each end where the cutting leading in stops;
+//! - a **fill**, where the road stands on raised earth (an embankment, or
+//!   a ramp up to a bridge): its sides, stone (riprap) if the path says.
+//!
+//! Each part is read from the ground under the road's line, before or
+//! after Apply alike: Apply leaves the ground under a span and over a
+//! bore as it was, and fills a ramp up to the road. Everything is a piece
+//! of the road (`roads::Piece`), so it's a MeshPart of the TerrainPath's
+//! like its surface, and made again when the road or the ground changes.
+
+mod bridges;
+mod causeway;
+mod shapes;
+mod tunnels;
+
+use axcenity_core::spline::Elevation;
+use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
+use axcenity_terrain::Placement;
+use glam::{DVec2, DVec3, Vec3};
+
+use crate::elevation::{BRIDGE_CLEAR, Held, TUNNEL_COVER};
+use crate::paths::{PathSettings, SURFACE_RISE};
+use crate::road_props::PropSettings;
+use crate::roads::Piece;
+use shapes::Frame;
+
+/// The fewest points a part runs through to get a structure.
+const SHORTEST_PART: usize = 3;
+/// Units the ground under a road off the ground may stand above it and
+/// still be the fill Apply laid (more, it's a cutting).
+const FILL_ABOVE: f64 = 0.5;
+/// Units past each end of a part the props it stops stay away.
+const PART_MARGIN: f64 = 2.0;
+
+/// What a road's bridges are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BridgeKind {
+    /// A concrete deck on steel girders, on concrete piers about 16 m
+    /// apart: creeks, ravines and small roads.
+    #[default]
+    Girder,
+    /// Stone arches with stone walls over them: an old country bridge or
+    /// a culvert over a stream.
+    Arch,
+    /// A steel truss each side of the deck, over spans up to about 55 m.
+    Truss,
+    /// Two towers carrying cables the deck hangs from: a landmark over a
+    /// wide river or a canyon.
+    Suspension,
+    /// A concrete box deck on tall single columns, spans up to about 38 m:
+    /// a long road high over a valley or other roads.
+    Viaduct,
+}
+
+impl BridgeKind {
+    pub const ALL: [BridgeKind; 5] = [
+        BridgeKind::Girder,
+        BridgeKind::Arch,
+        BridgeKind::Truss,
+        BridgeKind::Suspension,
+        BridgeKind::Viaduct,
+    ];
+
+    /// Its `Enum.TerrainPathBridge` item's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            BridgeKind::Girder => "Girder",
+            BridgeKind::Arch => "Arch",
+            BridgeKind::Truss => "Truss",
+            BridgeKind::Suspension => "Suspension",
+            BridgeKind::Viaduct => "Viaduct",
+        }
+    }
+}
+
+/// What a road's tunnels are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TunnelKind {
+    /// A round-topped bore through a hill, lined in concrete, with a
+    /// portal and stone wing walls at each end.
+    #[default]
+    Mountain,
+    /// A square concrete box, as built in a trench and covered over: an
+    /// underpass under a road, a railway or a city block.
+    Box,
+}
+
+impl TunnelKind {
+    pub const ALL: [TunnelKind; 2] = [TunnelKind::Mountain, TunnelKind::Box];
+
+    /// Its `Enum.TerrainPathTunnel` item's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            TunnelKind::Mountain => "Mountain",
+            TunnelKind::Box => "Box",
+        }
+    }
+}
+
+/// What a road's raised earth sides are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EmbankmentSides {
+    /// The ground's own, as Apply shapes and paints it.
+    #[default]
+    Earth,
+    /// Rough stone laid on them (riprap), as a causeway over wetland or
+    /// water has.
+    Riprap,
+}
+
+/// A TerrainPath's structure settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StructureSettings {
+    pub bridge: BridgeKind,
+    pub tunnel: TunnelKind,
+    /// A row of lamps along each side of a tunnel, and lights.
+    pub tunnel_lights: bool,
+    pub embankment: EmbankmentSides,
+}
+
+impl StructureSettings {
+    /// `instance`'s structure settings, or `None` when it isn't a
+    /// TerrainPath.
+    pub fn of(instance: &Instance) -> Option<StructureSettings> {
+        if instance.class() != ClassName::TerrainPath {
+            return None;
+        }
+        let item = |name| match instance.property(name) {
+            Some(Value::EnumItem(item)) => item.item.as_str(),
+            _ => "",
+        };
+        Some(StructureSettings {
+            bridge: match item("Bridge") {
+                "Arch" => BridgeKind::Arch,
+                "Truss" => BridgeKind::Truss,
+                "Suspension" => BridgeKind::Suspension,
+                "Viaduct" => BridgeKind::Viaduct,
+                _ => BridgeKind::Girder,
+            },
+            tunnel: match item("Tunnel") {
+                "Box" => TunnelKind::Box,
+                _ => TunnelKind::Mountain,
+            },
+            tunnel_lights: instance.property("TunnelLights") != Some(&Value::Bool(false)),
+            embankment: match item("EmbankmentSides") {
+                "Riprap" => EmbankmentSides::Riprap,
+                _ => EmbankmentSides::Earth,
+            },
+        })
+    }
+}
+
+/// What a stretch of a road needs built under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// A bridge's span over the ground.
+    Span,
+    /// A tunnel's bore under it.
+    Bore,
+    /// Raised earth.
+    Fill,
+}
+
+/// A run of a road's line's points (`from` to `to`, both in) that's one
+/// part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Stretch {
+    pub part: Part,
+    pub from: usize,
+    pub to: usize,
+}
+
+/// What each of `line`'s points needs under it, given what holds it up
+/// (`held`, one for each point; empty for all on the ground) and the
+/// ground's height at world (X, Z) (`None` off any terrain).
+fn part_of(held: Held, p: DVec3, ground: Option<f64>) -> Option<Part> {
+    if held.on_ground() {
+        return None;
+    }
+    match (held.elevation, ground) {
+        (Elevation::Bridge, None) => Some(Part::Span),
+        (Elevation::Tunnel, None) => Some(Part::Bore),
+        (Elevation::Bridge, Some(g)) if p.y - g > f64::from(BRIDGE_CLEAR) => Some(Part::Span),
+        (Elevation::Tunnel, Some(g)) if g - p.y > f64::from(TUNNEL_COVER) => Some(Part::Bore),
+        // Raised earth, or ground Apply has already filled up to the road
+        // (not a cutting, where the ground stands over the road).
+        (_, Some(g)) if g < p.y + FILL_ABOVE => Some(Part::Fill),
+        _ => None,
+    }
+}
+
+/// The parts along `line`, each as long as its run of points.
+pub(crate) fn stretches(
+    line: &[DVec3],
+    held: &[Held],
+    ground: &impl Fn(DVec2) -> Option<f64>,
+) -> Vec<Stretch> {
+    if held.iter().all(Held::on_ground) {
+        return Vec::new();
+    }
+    let under: Vec<Option<f64>> = line.iter().map(|p| ground(DVec2::new(p.x, p.z))).collect();
+    let mut parts: Vec<Option<Part>> = line
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| {
+            let held = held.get(i).copied().unwrap_or_default();
+            part_of(held, p, under[i])
+        })
+        .collect();
+    // Only a run high and long enough is a span, as Apply leaves it
+    // (`elevation::spans`); the rest stands on the fill Apply lays.
+    let bridged: Vec<bool> = parts.iter().map(|&p| p == Some(Part::Span)).collect();
+    let kept = crate::elevation::spans(
+        &line.iter().map(|p| p.as_vec3()).collect::<Vec<_>>(),
+        &under
+            .iter()
+            .map(|g| g.map(|g| g as f32))
+            .collect::<Vec<_>>(),
+        &bridged,
+    );
+    for (i, part) in parts.iter_mut().enumerate() {
+        if bridged[i] && !kept[i] {
+            *part = Some(Part::Fill);
+        }
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < parts.len() {
+        let Some(part) = parts[i] else {
+            i += 1;
+            continue;
+        };
+        let from = i;
+        while i + 1 < parts.len() && parts[i + 1] == Some(part) {
+            i += 1;
+        }
+        if i + 1 - from >= SHORTEST_PART {
+            out.push(Stretch { part, from, to: i });
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Whether a road held up by `held` may need a structure.
+pub(crate) fn any(settings: &StructureSettings, held: &[Held]) -> bool {
+    held.iter().any(|h| {
+        !h.on_ground()
+            && (h.elevation != Elevation::Embankment
+                || settings.embankment == EmbankmentSides::Riprap)
+    })
+}
+
+/// Whether the TerrainPath `path` has a point off the ground, so its
+/// structures read the ground and it's made again when the ground
+/// changes.
+pub(crate) fn reads_ground(world: &World, path: InstanceId) -> bool {
+    crate::paths::spline_of(world, path).is_some_and(|spline| {
+        Elevation::of_points(world, spline)
+            .iter()
+            .any(|&e| e != Elevation::Ground)
+    })
+}
+
+/// Units above a road's line its structures' top (a deck's, a tunnel's
+/// floor) stands: just under a surface it lays, or the walking surface
+/// itself on a path that lays none.
+pub(crate) fn top_of(path: &PathSettings) -> f64 {
+    if path.builds() {
+        0.0
+    } else {
+        f64::from(SURFACE_RISE)
+    }
+}
+
+/// Stretches along a road's line, as units along it from its start.
+pub(crate) type Gaps = Vec<(f64, f64)>;
+
+/// The stretches along `line` (as units along it, seen from above) where
+/// a road's retaining walls and its streetlights stand no more: walls
+/// over bridges and in tunnels, streetlights in tunnels, which have their
+/// own lamps.
+pub(crate) fn prop_gaps(
+    line: &[DVec3],
+    held: &[Held],
+    ground: &impl Fn(DVec2) -> Option<f64>,
+) -> (Gaps, Gaps) {
+    let frames = shapes::frames(line);
+    let (mut walls, mut lights) = (Vec::new(), Vec::new());
+    for stretch in stretches(line, held, ground) {
+        let gap = (
+            frames[stretch.from].along - PART_MARGIN,
+            frames[stretch.to].along + PART_MARGIN,
+        );
+        match stretch.part {
+            Part::Span => walls.push(gap),
+            Part::Bore => {
+                walls.push(gap);
+                lights.push(gap);
+            }
+            Part::Fill => {}
+        }
+    }
+    (walls, lights)
+}
+
+/// The pieces of the structures holding up `path`'s road along `line`
+/// (world points, as the road's own pieces are; `held` says what holds
+/// each up), reading the ground through `ground`; `props` are its
+/// roadside settings, which a deck makes room for. An error says why one
+/// can't be made.
+pub(crate) fn pieces(
+    path: &PathSettings,
+    settings: &StructureSettings,
+    props: Option<&PropSettings>,
+    line: &[DVec3],
+    held: &[Held],
+    ground: &impl Fn(DVec2) -> Option<f64>,
+) -> Result<Vec<Piece>, String> {
+    let mut out = Vec::new();
+    if line.len() < 2 {
+        return Ok(out);
+    }
+    let frames = shapes::frames(line);
+    for stretch in stretches(line, held, ground) {
+        let run = &frames[stretch.from..=stretch.to];
+        match stretch.part {
+            Part::Span => bridges::bridge(path, settings.bridge, props, run, ground, &mut out),
+            Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
+            Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
+                causeway::riprap(path, run, ground, &mut out);
+            }
+            Part::Fill => {}
+        }
+    }
+    Ok(out)
+}
+
+/// Holes `data`'s cells (placed by `placement`) in the mouth of each of
+/// `path`'s tunnels along `line` (held up by `held`), as Apply does: see
+/// `tunnels::hole_mouths`. The ground is read as it is under any holes,
+/// so the bores are the ones the road's pieces find. Returns how many
+/// cells it holed.
+pub(crate) fn hole_portals(
+    data: &mut TerrainData,
+    placement: &Placement,
+    path: &PathSettings,
+    line: &[Vec3],
+    held: &[Held],
+) -> usize {
+    if line.len() < 2
+        || !held
+            .iter()
+            .any(|h| !h.on_ground() && h.elevation == Elevation::Tunnel)
+    {
+        return 0;
+    }
+    let line: Vec<DVec3> = line.iter().map(|p| p.as_dvec3()).collect();
+    let bores: Vec<Stretch> = {
+        let ground = |at: DVec2| {
+            crate::paths::solid_ground_y(placement, data, at.x as f32, at.y as f32).map(f64::from)
+        };
+        stretches(&line, held, &ground)
+            .into_iter()
+            .filter(|s| s.part == Part::Bore)
+            .collect()
+    };
+    let frames = shapes::frames(&line);
+    bores
+        .iter()
+        .map(|s| tunnels::hole_mouths(data, placement, path, &frames[s.from..=s.to]))
+        .sum()
+}
+
+/// The lights of `path`'s tunnels, as PointLights named TunnelLight in
+/// the TerrainPath `id`. Returns them.
+pub(crate) fn add_lights(
+    world: &mut World,
+    id: InstanceId,
+    path: &PathSettings,
+    settings: &StructureSettings,
+    line: &[DVec3],
+    held: &[Held],
+    ground: &impl Fn(DVec2) -> Option<f64>,
+) -> Vec<InstanceId> {
+    if !settings.tunnel_lights || line.len() < 2 {
+        return Vec::new();
+    }
+    let frames = shapes::frames(line);
+    let mut lights = Vec::new();
+    for stretch in stretches(line, held, ground) {
+        if stretch.part == Part::Bore {
+            lights.extend(tunnels::lights(
+                path,
+                settings.tunnel,
+                &frames[stretch.from..=stretch.to],
+            ));
+        }
+    }
+    lights.truncate(tunnels::MOST_LIGHTS);
+    lights
+        .into_iter()
+        .filter_map(|at| {
+            let position = axcenity_core::Vector3::new(at.x as f32, at.y as f32, at.z as f32);
+            crate::add_instance(
+                world,
+                id,
+                ClassName::PointLight,
+                "TunnelLight",
+                vec![
+                    ("Position", Value::Vector3(position)),
+                    ("Range", Value::Number(32.0)),
+                    ("Brightness", Value::Number(1.2)),
+                    ("Lumens", Value::Number(2_500.0)),
+                    ("Color", Value::Color3(tunnels::LIGHT_COLOR)),
+                ],
+            )
+        })
+        .collect()
+}
+
+/// A structure's piece called `name`, `body` in `material` and `color`.
+fn piece(
+    name: &'static str,
+    body: axcenity_mesh_edit::profile::Body,
+    material: axcenity_core::Material,
+    color: axcenity_core::Color3,
+) -> Piece {
+    Piece {
+        name,
+        body,
+        material,
+        color,
+        variant: String::new(),
+        collides: true,
+        shadow: true,
+        retroreflection: 0.0,
+    }
+}
+
+/// Adds `piece` to the one of its name in `out`, or adds it.
+fn put(out: &mut Vec<Piece>, piece: Piece) {
+    if piece.body.indices.is_empty() {
+        return;
+    }
+    if let Some(have) = out.iter_mut().find(|p| p.name == piece.name) {
+        shapes::add(&mut have.body, piece.body);
+    } else {
+        out.push(piece);
+    }
+}
+
+/// The ground's height `x` units right of `frame`'s point, `ahead` units
+/// along its way.
+fn ground_beside(
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    frame: &Frame,
+    x: f64,
+    ahead: f64,
+) -> Option<f64> {
+    let p = frame.at + frame.right * x + frame.way * ahead;
+    ground(DVec2::new(p.x, p.z))
+}

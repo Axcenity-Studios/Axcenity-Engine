@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Clothes stay on the body after a jump in pose, and running folds look smoother"
+details = "Clothes that move as cloth no longer stretch out in spikes when a character's pose changes with no time passing (a paused or scrubbed game), after a long frame or after a short teleport: the cloth moves with the body and settles from there. Folds in a running character's sleeves and trousers are rounded ridges instead of small lumps."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1389]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

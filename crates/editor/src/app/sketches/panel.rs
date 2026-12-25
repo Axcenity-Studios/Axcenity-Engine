@@ -30,6 +30,26 @@ pub(super) struct Rows<'a> {
     pub cuts: bool,
 }
 
+/// The shown feature's on/off switch (tool comparison stage 9): off, it
+/// makes and cuts nothing, and keeps its settings.
+fn on_switch(
+    ui: &mut egui::Ui,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+    ask: &mut PanelAsk,
+) {
+    let mut on = sketches::is_on(instance);
+    if crate::widgets::toggle(ui, &mut on)
+        .tip(
+            "Off, it's as if it weren't there: its solid goes, or a cut fills in \
+             again. Its settings are kept for when it's turned on.\nIn scripts: Enabled",
+        )
+        .changed()
+    {
+        ask.edits.push((id, "Enabled", Value::Bool(on)));
+    }
+}
+
 /// The drawing tools, the Grid, the tool's own settings, Look at and Finish.
 #[allow(unused_variables)]
 pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask: &mut PanelAsk) {
@@ -52,8 +72,6 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         cuts,
     } = rows;
     ui.horizontal_wrapped(|ui| {
-        ui.label(theme::with_icon(icons::PENCIL_RULER, "Sketch"));
-        ui.separator();
         for tool in SketchTool::ALL {
             let icon = match tool {
                 SketchTool::Select => icons::CURSOR,
@@ -89,41 +107,26 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         .tip("Draw a built-in profile (handrail, baseboard, crown, cornice, fascia, gutter, string course, plinth) to sweep along a Spline. Its points stay editable.");
         ui.separator();
         ui.label("Grid");
-        ui.add(
-            egui::DragValue::new(&mut input.grid)
-                .range(0.0..=64.0)
-                .speed(0.05)
-                .max_decimals(2),
-        )
-        .tip("Units points snap to; 0 for none. Hold Shift while drawing for none.");
+        let mut grid = f64::from(input.grid);
+        if length_box(ui, &mut grid, 0.0..=64.0)
+            .tip("How far apart the points it snaps to are; 0 for none. Hold Shift while drawing for none.")
+            .changed()
+        {
+            input.grid = grid as f32;
+        }
         if input.tool == SketchTool::Polygon {
             ui.label("Sides");
             ui.add(egui::DragValue::new(&mut input.sides).range(3..=64));
         }
         if input.tool == SketchTool::Slot {
             ui.label("Width");
-            ui.add(
-                egui::DragValue::new(&mut input.slot_width)
-                    .range(0.05..=1000.0)
-                    .speed(0.05)
-                    .max_decimals(2),
-            );
+            length_box(ui, &mut input.slot_width, 0.05..=1000.0);
         }
         if input.tool == SketchTool::Hole {
             ui.label("Diameter");
-            ui.add(
-                egui::DragValue::new(&mut input.hole_diameter)
-                    .range(0.01..=1000.0)
-                    .speed(0.05)
-                    .max_decimals(3),
-            );
+            length_box(ui, &mut input.hole_diameter, 0.01..=1000.0);
             ui.label("Depth");
-            ui.add(
-                egui::DragValue::new(&mut input.hole_depth)
-                    .range(0.01..=1000.0)
-                    .speed(0.05)
-                    .max_decimals(3),
-            );
+            length_box(ui, &mut input.hole_depth, 0.01..=1000.0);
             for (i, kind) in HOLE_TYPES.iter().enumerate() {
                 if ui.selectable_label(input.hole_type == i, *kind).clicked() {
                     input.hole_type = i;
@@ -139,10 +142,109 @@ pub(super) fn tools(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         }
         if ui
             .button(theme::with_icon(icons::CHECK, "Finish"))
-            .tip("Stop sketching: select the solid's Extrude, so clicks select parts again.")
+            .tip("Stop sketching. The sketch stays as it is, flat, to come back to: pick it in the Explorer or click its shapes.")
             .clicked()
         {
             ask.finish = true;
+        }
+        if ui
+            .button(theme::with_icon(icons::PLUS, "New Sketch"))
+            .tip("Finish this sketch and start another: click a face or the ground for it.")
+            .clicked()
+        {
+            ask.new_sketch = true;
+        }
+    });
+}
+
+/// What to make from the sketch once it's drawn: Extrude, Cut, Sweep,
+/// Revolve, Loft, or a Sweep round a face. Nothing is made until one is
+/// picked. With several shapes, the picked one is used.
+pub(super) fn make(ui: &mut egui::Ui, rows: Rows, ask: &mut PanelAsk) {
+    let Some(sketch) = rows.sketch else {
+        return;
+    };
+    let closed = sketches::outlines(rows.world, sketch)
+        .iter()
+        .any(|(_, o)| o.len() >= 3);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new("Make").strong())
+            .tip("Make a solid from the sketch. Nothing is made until you pick one; it stays open to adjust until you press Enter or Done.");
+        ui.add_enabled_ui(closed, |ui| {
+            for (icon, label, tip, set) in [
+                (icons::ARROW_FAT_LINE_UP, "Extrude", "Push the shape up into a solid. Drag its arrow or type how far.", 0),
+                (icons::SCISSORS, "Cut", "Cut the shape into what the sketch is on, as a hole or pocket. Drag its red arrow or type how deep.", 1),
+                (icons::PATH, "Sweep", "Carry the shape along a Spline: a handrail, moulding or gutter.", 2),
+                (icons::ARROWS_CLOCKWISE, "Revolve", "Turn the shape round one of the sketch's axes: a vase, a column, a wheel.", 3),
+                (icons::STACK, "Loft", "Blend the shape into another sketch's.", 4),
+                (icons::SELECTION, "Around a Face", "Click a flat face next, and the shape runs all round its edge, as a moulding round a box's top.", 5),
+            ] {
+                if ui.button(theme::with_icon(icon, label)).tip(tip).clicked() {
+                    match set {
+                        0 => ask.add_extrude = true,
+                        1 => ask.add_cut = true,
+                        2 => ask.add_sweep = true,
+                        3 => ask.add_revolve = true,
+                        4 => ask.add_loft = true,
+                        _ => ask.sweep_around = true,
+                    }
+                }
+            }
+        })
+        .response
+        .on_disabled_hover_text("Draw a closed shape first: a rectangle, circle, polygon, slot, or a line back to where it started.");
+    });
+}
+
+/// Which of the sketch's closed shapes the feature `feature` is made from,
+/// when there's more than one: a switch for each (all on uses them all).
+pub(super) fn shapes(ui: &mut egui::Ui, rows: Rows, feature: InstanceId, ask: &mut PanelAsk) {
+    let (Some(sketch), Some(instance)) = (rows.sketch, rows.world.get(feature)) else {
+        return;
+    };
+    let all = sketches::outlines(rows.world, sketch);
+    let closed: Vec<(InstanceId, Vec<axcenity_render::glam::DVec2>)> =
+        all.into_iter().filter(|(_, o)| o.len() >= 3).collect();
+    let outer: Vec<(InstanceId, String)> = closed
+        .iter()
+        .filter(|(id, o)| {
+            !closed.iter().any(|(other, around)| {
+                other != id && axcenity_mesh_edit::profile::contains(around, o[0])
+            })
+        })
+        .filter_map(|(id, _)| Some((*id, rows.world.get(*id)?.name().to_owned())))
+        .collect();
+    if outer.len() < 2 {
+        return;
+    }
+    let chosen = sketches::chosen_names(instance);
+    let uses = |name: &str| chosen.is_empty() || chosen.iter().any(|c| c == name);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Shapes")
+            .tip("Which of the sketch's shapes it's made from. A shape inside one goes with it, as a hole.\nIn scripts: Shapes");
+        for (_, name) in &outer {
+            let on = uses(name);
+            if ui
+                .selectable_label(on, name.as_str())
+                .tip("Use this shape, or not.")
+                .clicked()
+            {
+                let mut names: Vec<String> = outer
+                    .iter()
+                    .map(|(_, n)| n.clone())
+                    .filter(|n| if n == name { !on } else { uses(n) })
+                    .collect();
+                if names.is_empty() {
+                    // None left would make nothing: keep this one.
+                    names.push(name.clone());
+                }
+                let text = if names.len() == outer.len() {
+                    String::new()
+                } else {
+                    names.join("\n")
+                };
+                ask.edits.push((feature, "Shapes", Value::String(text)));
+            }
         }
     });
 }
@@ -172,14 +274,14 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
         ui.label(theme::with_icon(icons::ARROW_FAT_LINE_UP, "Extrude"));
         match extrude.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let read = |name| {
                     instance.property(name).and_then(Value::as_number).unwrap_or(0.0)
                 };
                 let mut distance = read("Distance");
                 ui.label("Distance");
-                if ui
-                    .add(egui::DragValue::new(&mut distance).speed(0.05).max_decimals(3))
-                    .tip("Units it rises off the sketch (below it when negative).")
+                if length_box(ui, &mut distance, -100_000.0..=100_000.0)
+                    .tip("How far it rises off the sketch (below it when negative).")
                     .changed()
                 {
                     ask.edits.push((id, "Distance", number(distance)));
@@ -210,6 +312,14 @@ pub(super) fn extrude(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
                         let name = if on { "Symmetric" } else { "OneSide" };
                         ask.edits.push((id, "Direction", item("ExtrudeDirection", name)));
                     }
+                }
+                if cut
+                    && ui
+                        .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Through all"))
+                        .tip("Cut right through what the sketch is on.")
+                        .clicked()
+                {
+                    ask.through_all = Some(id);
                 }
                 let mut taper = read("Taper");
                 ui.label("Taper");
@@ -300,6 +410,7 @@ pub(super) fn sweep(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
         ui.label(theme::with_icon(icons::PATH, "Sweep"));
         match sweep.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let path = match instance.property("Path") {
                     Some(Value::Instance(Some(p))) => Some(*p),
                     _ => None,
@@ -339,14 +450,8 @@ pub(super) fn sweep(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
                         .property("JoinRadius")
                         .and_then(Value::as_number)
                         .unwrap_or(1.0);
-                    if ui
-                        .add(
-                            egui::DragValue::new(&mut radius)
-                                .range(0.01..=1000.0)
-                                .speed(0.05)
-                                .max_decimals(3),
-                        )
-                        .tip("How far round each corner bends, in units.")
+                    if length_box(ui, &mut radius, 0.01..=1000.0)
+                        .tip("How far round each corner bends.")
                         .changed()
                     {
                         ask.edits.push((id, "JoinRadius", number(radius)));
@@ -406,6 +511,7 @@ pub(super) fn revolve(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, as
         ui.label(theme::with_icon(icons::ARROWS_CLOCKWISE, "Revolve"));
         match revolve.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let x = matches!(
                     instance.property("Axis"),
                     Some(Value::EnumItem(e)) if e.item == "X"
@@ -476,6 +582,7 @@ pub(super) fn loft(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask: 
         ui.label(theme::with_icon(icons::STACK, "Loft"));
         match loft.and_then(|id| Some((id, world.get(id)?))) {
             Some((id, instance)) => {
+                on_switch(ui, id, instance, ask);
                 let to = match instance.property("To") {
                     Some(Value::Instance(Some(t))) => Some(*t),
                     _ => None,
@@ -630,14 +737,8 @@ pub(super) fn sizes(ui: &mut egui::Ui, rows: Rows, input: &mut SketchInput, ask:
             if let Some(radius) = path_corners(world, instance) {
                 let mut r = radius;
                 ui.label("Corners");
-                if ui
-                    .add(
-                        egui::DragValue::new(&mut r)
-                            .range(0.0..=100_000.0)
-                            .speed(0.05)
-                            .max_decimals(3),
-                    )
-                    .tip("Round every sharp corner of the path by this radius, in units (0 for sharp). Set one corner alone with its SketchPoint's CornerRadius in Properties.")
+                if length_box(ui, &mut r, 0.0..=100_000.0)
+                    .tip("Round every sharp corner of the path by this radius (0 for sharp). Set one corner alone with its SketchPoint's CornerRadius in Properties.")
                     .changed()
                 {
                     ask.round_corners = Some((id, r));

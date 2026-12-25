@@ -860,17 +860,23 @@ fn human_clothes_cover_the_human_cast() {
     // in the T-pose: the T-shirt hid skin by the jeans' waistband, and on
     // the feminine frame its hem rides higher; now skin within 1 cm of a
     // piece worn under another is neither's to hide, `INNER_EDGE`.)
+    // 2026-12-24: the jog's chest and upper back straightened
+    // (`posture.py`: they bent 35 to 45 degrees past standing; Paul saw a
+    // hump between the shoulder blades), the collarbones keeping their turn
+    // in the world: the women's T-shirt in the stride shows skin on 6
+    // bodies instead of 13, by up to 5.80 mm on the heavyset woman (was
+    // 4.14), and hidden skin showing in the stride fell to 29.44 mm.
     let known = [
         ("FemaleCasualsuit01Tshirt", "rest", 2, 0.00206),
         ("FemaleCasualsuit01Tshirt", "TPose", 5, 0.00217),
-        ("FemaleCasualsuit01Tshirt", "Walk@18", 13, 0.00414),
+        ("FemaleCasualsuit01Tshirt", "Walk@18", 6, 0.00580),
         ("MaleCasualsuit01Shirt", "rest", 1, 0.00100),
         ("MaleCasualsuit01Shirt", "TPose", 1, 0.00100),
         ("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00159),
         ("SportsBra", "TPose", 1, 0.00101),
         ("hidden skin showing", "rest", 8, 0.03461),
         ("hidden skin showing", "TPose", 7, 0.00463),
-        ("hidden skin showing", "Walk@18", 28, 0.03204),
+        ("hidden skin showing", "Walk@18", 28, 0.02944),
     ]
     .map(|(garment, pose, cases, worst)| Known {
         garment,
@@ -1082,9 +1088,37 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// the skirt's hidden skin farther than the gate looks (100 mm), as the
 /// blouse and skirt had it. The masculine jeans of four outfits are one
 /// item now (`male-casualsuit03-jeans`).
+/// 2026-12-24: the jog's chest and upper back were straightened
+/// (`posture.py`), the collarbones keeping their turn in the world, so
+/// the chest now leans back from the arms by up to 15 degrees in the
+/// stride: measured again, 17 records fell and 15 rose, most by the
+/// armpits and the back of the collar (the default shirt's hidden skin on
+/// the muscular man 21.69 to 34.45 mm, where it shows 22.24 mm at rest;
+/// the fisherman sweater 16.08 to 21.03 mm; the sixth men's T-shirt
+/// 9.30 mm on 3 bodies where it had none), and the polo, the camisole and
+/// the keyhole tank fit better.
+/// 2026-12-24: the default shirt's weights behind each armpit change from
+/// back to sleeve over a wider band (`armhole_weights.py`): its hidden
+/// skin in the stride 34.45 to 29.26 mm.
+/// 2026-12-25: every starter animation holds the head 11 degrees higher
+/// (`head_level.py`). In the stride the halter turtleneck's armhole edge,
+/// which runs from the collar to under the arm, now meets the skin
+/// beside it on more bodies: skin through it on 5 bodies (was 4) and
+/// hidden skin past it on 5 (was 2), each 1.5 to 3.2 mm at that edge and
+/// no worst reading higher. Seen close (the gate's OBJ dumps drawn with
+/// back faces culled) nothing shows there. The halter's worst reading is
+/// older and does show: on the muscular man its back hem rides 1 to 2 cm
+/// above where its cover map stops hiding skin, at rest and in the
+/// stride, so a strip of the lower back is open under it.
+/// 2026-12-25: that was the halter's own copy of the muscular build
+/// (MakeHuman's), which lifts its back hem 14 mm where the skin under it
+/// goes 13 mm down. Below the armholes its build shapes now slide over
+/// the body as the skin does (`hem_slide.py`): the strip is gone, and the
+/// halter's hidden skin is 1.42 mm at rest and in the T-pose (22.21 mm)
+/// and 4.02 mm in the stride (27.74 mm); nothing else moved.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 142] = [
+const WARDROBE_KNOWN: [Known; 140] = [
     known("ArmsleeveFishnetLarge", "Walk@18", 5, 0.00284),
     known("ArmsleeveFishnetMedium", "Walk@18", 5, 0.00284),
     known("ArmsleeveFishnetSmall", "Walk@18", 5, 0.00284),
@@ -1092,35 +1126,34 @@ const WARDROBE_KNOWN: [Known; 142] = [
     known("ArmsleeveWhiteM", "Walk@18", 5, 0.00284),
     known("ArmsleeveWhiteS", "Walk@18", 5, 0.00284),
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
-    known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.01111),
+    known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00803),
     known("BoxerBriefs through MaleCasualsuit06Tshirt", "Walk@18", 3, 0.01080),
-    known("BoxerBriefs through SweaterFisherman", "Walk@18", 2, 0.00260),
+    known("BoxerBriefs through SweaterFisherman", "Walk@18", 2, 0.00166),
     known("CamisoleTop", "TPose", 4, 0.00754),
-    known("CamisoleTop", "Walk@18", 6, 0.01421),
+    known("CamisoleTop", "Walk@18", 4, 0.00936),
     known("CamisoleTop", "rest", 2, 0.00345),
     known("CamisoleTop: hidden skin showing", "TPose", 1, 0.02869),
-    known("CamisoleTop: hidden skin showing", "Walk@18", 5, 0.02452),
+    known("CamisoleTop: hidden skin showing", "Walk@18", 1, 0.02762),
     known("CamisoleTop: hidden skin showing", "rest", 1, 0.02869),
     known("CargoPants", "TPose", 1, 0.00140),
-    known("CargoPants", "Walk@18", 6, 0.00991),
+    known("CargoPants", "Walk@18", 6, 0.00961),
     known("CargoPants", "rest", 1, 0.00140),
     known("CrudeMaleShirt", "TPose", 1, 0.00104),
-    known("CrudeMaleShirt", "Walk@18", 5, 0.00302),
-    known("CrudeMaleShirt: hidden skin showing", "Walk@18", 4, 0.00453),
-    known("Crudefemaletshirt: hidden skin showing", "Walk@18", 6, 0.00598),
+    known("CrudeMaleShirt", "Walk@18", 2, 0.00136),
+    known("CrudeMaleShirt: hidden skin showing", "Walk@18", 1, 0.00403),
+    known("Crudefemaletshirt: hidden skin showing", "Walk@18", 4, 0.01462),
     known("FemaleCasualsuit01Jeans: hidden skin showing", "Walk@18", 3, 0.00832),
     known("FemaleCasualsuit01Tshirt", "TPose", 2, 0.00203),
-    known("FemaleCasualsuit01Tshirt", "Walk@18", 3, 0.00877),
+    known("FemaleCasualsuit01Tshirt", "Walk@18", 2, 0.00581),
     known("FemaleCasualsuit01Tshirt", "rest", 2, 0.00181),
-    known("FemaleCasualsuit01Tshirt: hidden skin showing", "Walk@18", 3, 0.00802),
     known("FemaleCasualsuit02Shorts", "TPose", 3, 0.02464),
     known("FemaleCasualsuit02Shorts", "Walk@18", 3, 0.02880),
     known("FemaleCasualsuit02Shorts", "rest", 3, 0.02464),
     known("FemaleCasualsuit02Shorts: hidden skin showing", "Walk@18", 3, 0.02115),
     known("FemaleElegantsuit01Blouse", "TPose", 3, 0.00372),
-    known("FemaleElegantsuit01Blouse", "Walk@18", 3, 0.00270),
+    known("FemaleElegantsuit01Blouse", "Walk@18", 3, 0.00288),
     known("FemaleElegantsuit01Blouse", "rest", 3, 0.00337),
-    known("FemaleElegantsuit01Blouse: hidden skin showing", "Walk@18", 3, 0.00987),
+    known("FemaleElegantsuit01Blouse: hidden skin showing", "Walk@18", 3, 0.00763),
     known("FemaleElegantsuit01Skirt", "Walk@18", 1, 0.00145),
     known("FemaleElegantsuit01Skirt: hidden skin showing", "TPose", 3, 0.10000),
     known("FemaleElegantsuit01Skirt: hidden skin showing", "Walk@18", 3, 0.04490),
@@ -1130,52 +1163,52 @@ const WARDROBE_KNOWN: [Known; 142] = [
     known("FemalePanties01", "rest", 3, 0.02260),
     known("FemaleSportsuit01Leggings: hidden skin showing", "Walk@18", 3, 0.00832),
     known("FemaleSportsuit01Top", "TPose", 2, 0.00203),
-    known("FemaleSportsuit01Top", "Walk@18", 2, 0.00744),
+    known("FemaleSportsuit01Top", "Walk@18", 2, 0.00891),
     known("FemaleSportsuit01Top", "rest", 2, 0.00181),
-    known("FemaleSportsuit01Top: hidden skin showing", "Walk@18", 3, 0.02632),
+    known("FemaleSportsuit01Top: hidden skin showing", "Walk@18", 2, 0.01845),
     known("FemaleTop01", "TPose", 3, 0.01935),
-    known("FemaleTop01", "Walk@18", 3, 0.01574),
+    known("FemaleTop01", "Walk@18", 3, 0.01546),
     known("FemaleTop01", "rest", 3, 0.01612),
-    known("JeanShorts", "Walk@18", 2, 0.00136),
+    known("JeanShorts", "Walk@18", 2, 0.00141),
     known("JeanShorts: hidden skin showing", "Walk@18", 3, 0.00942),
-    known("LegWarmerSocks", "TPose", 3, 0.00183),
-    known("LegWarmerSocks", "Walk@18", 3, 0.00183),
-    known("LegWarmerSocks", "rest", 3, 0.00183),
-    known("MaleCasualsuit01Jeans", "Walk@18", 1, 0.00478),
+    known("LegWarmerSocks", "TPose", 3, 0.00117),
+    known("LegWarmerSocks", "Walk@18", 3, 0.00117),
+    known("LegWarmerSocks", "rest", 3, 0.00117),
+    known("MaleCasualsuit01Jeans", "Walk@18", 1, 0.00388),
     known("MaleCasualsuit01Shirt", "TPose", 1, 0.00179),
-    known("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00153),
+    known("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00168),
     known("MaleCasualsuit01Shirt", "rest", 1, 0.00179),
     known("MaleCasualsuit01Shirt: hidden skin showing", "TPose", 1, 0.02224),
-    known("MaleCasualsuit01Shirt: hidden skin showing", "Walk@18", 3, 0.02169),
+    known("MaleCasualsuit01Shirt: hidden skin showing", "Walk@18", 3, 0.02926),
     known("MaleCasualsuit01Shirt: hidden skin showing", "rest", 3, 0.03440),
-    known("MaleCasualsuit02Top: hidden skin showing", "Walk@18", 3, 0.01244),
-    known("MaleCasualsuit03Jeans", "Walk@18", 1, 0.00455),
+    known("MaleCasualsuit02Top: hidden skin showing", "Walk@18", 3, 0.01036),
+    known("MaleCasualsuit03Jeans", "Walk@18", 1, 0.00351),
     known("MaleCasualsuit03Shirt", "TPose", 2, 0.03481),
-    known("MaleCasualsuit03Shirt", "Walk@18", 1, 0.03236),
+    known("MaleCasualsuit03Shirt", "Walk@18", 2, 0.03236),
     known("MaleCasualsuit03Shirt", "rest", 1, 0.03481),
-    known("MaleCasualsuit03Shirt: hidden skin showing", "Walk@18", 3, 0.01122),
-    known("MaleCasualsuit04Tshirt", "Walk@18", 1, 0.00177),
-    known("MaleCasualsuit04Tshirt: hidden skin showing", "Walk@18", 3, 0.01245),
+    known("MaleCasualsuit03Shirt: hidden skin showing", "Walk@18", 3, 0.01156),
+    known("MaleCasualsuit04Tshirt: hidden skin showing", "Walk@18", 2, 0.01037),
     known("MaleCasualsuit05Jacket", "TPose", 2, 0.00485),
-    known("MaleCasualsuit05Jacket", "Walk@18", 2, 0.00374),
+    known("MaleCasualsuit05Jacket", "Walk@18", 2, 0.00353),
     known("MaleCasualsuit05Jacket", "rest", 2, 0.00364),
     known("MaleCasualsuit05Jacket: hidden skin showing", "TPose", 3, 0.03880),
-    known("MaleCasualsuit05Jacket: hidden skin showing", "Walk@18", 3, 0.03009),
+    known("MaleCasualsuit05Jacket: hidden skin showing", "Walk@18", 3, 0.03512),
     known("MaleCasualsuit05Jacket: hidden skin showing", "rest", 3, 0.04003),
+    known("MaleCasualsuit06Tshirt", "Walk@18", 3, 0.00930),
     known("MaleCasualsuit06Tshirt: hidden skin showing", "TPose", 1, 0.00754),
-    known("MaleCasualsuit06Tshirt: hidden skin showing", "Walk@18", 2, 0.01568),
+    known("MaleCasualsuit06Tshirt: hidden skin showing", "Walk@18", 1, 0.01189),
     known("MaleElegantsuit01Jacket", "TPose", 1, 0.03409),
     known("MaleElegantsuit01Jacket", "Walk@18", 3, 0.03482),
     known("MaleElegantsuit01Jacket", "rest", 1, 0.03409),
-    known("MaleElegantsuit01Jacket: hidden skin showing", "Walk@18", 3, 0.02190),
+    known("MaleElegantsuit01Jacket: hidden skin showing", "Walk@18", 3, 0.01504),
     known("MaleWorksuit01Overalls", "TPose", 5, 0.01349),
-    known("MaleWorksuit01Overalls", "Walk@18", 5, 0.01539),
+    known("MaleWorksuit01Overalls", "Walk@18", 4, 0.01579),
     known("MaleWorksuit01Overalls", "rest", 5, 0.01308),
     known("MaleWorksuit01Overalls: hidden skin showing", "TPose", 6, 0.01495),
     known("MaleWorksuit01Overalls: hidden skin showing", "Walk@18", 6, 0.01918),
     known("MaleWorksuit01Overalls: hidden skin showing", "rest", 6, 0.01495),
     known("PantsHarem", "TPose", 5, 0.00507),
-    known("PantsHarem", "Walk@18", 5, 0.00759),
+    known("PantsHarem", "Walk@18", 5, 0.00681),
     known("PantsHarem", "rest", 5, 0.00507),
     known("PantsHarem: hidden skin showing", "TPose", 1, 0.01156),
     known("PantsHarem: hidden skin showing", "Walk@18", 3, 0.02957),
@@ -1184,26 +1217,25 @@ const WARDROBE_KNOWN: [Known; 142] = [
     known("PantsWool", "Walk@18", 3, 0.01324),
     known("PantsWool", "rest", 1, 0.00135),
     known("PoloTShirt", "TPose", 1, 0.00619),
-    known("PoloTShirt", "Walk@18", 3, 0.01337),
+    known("PoloTShirt", "Walk@18", 3, 0.01230),
     known("Shoes02: hidden skin showing", "TPose", 2, 0.00468),
     known("Shoes02: hidden skin showing", "Walk@18", 2, 0.00498),
     known("Shoes02: hidden skin showing", "rest", 2, 0.00468),
-    known("Shoes03", "TPose", 3, 0.00794),
-    known("Shoes03", "Walk@18", 3, 0.00794),
-    known("Shoes03", "rest", 3, 0.00794),
+    known("Shoes03", "TPose", 3, 0.00718),
+    known("Shoes03", "Walk@18", 3, 0.00718),
+    known("Shoes03", "rest", 3, 0.00718),
     known("Shoes05: hidden skin showing", "TPose", 2, 0.00468),
     known("Shoes05: hidden skin showing", "Walk@18", 2, 0.00498),
     known("Shoes05: hidden skin showing", "rest", 2, 0.00468),
     known("Shoes06: hidden skin showing", "TPose", 2, 0.00468),
     known("Shoes06: hidden skin showing", "Walk@18", 2, 0.00498),
     known("Shoes06: hidden skin showing", "rest", 2, 0.00468),
-    known("Sockslacefrill", "TPose", 3, 0.00226),
-    known("Sockslacefrill", "Walk@18", 3, 0.00226),
-    known("Sockslacefrill", "rest", 3, 0.00226),
-    known("SportsBra", "TPose", 3, 0.00279),
-    known("SportsBra", "Walk@18", 3, 0.00289),
+    known("Sockslacefrill", "TPose", 3, 0.00198),
+    known("Sockslacefrill", "Walk@18", 3, 0.00198),
+    known("Sockslacefrill", "rest", 3, 0.00198),
+    known("SportsBra", "TPose", 3, 0.00275),
+    known("SportsBra", "Walk@18", 3, 0.00290),
     known("SportsBra", "rest", 3, 0.00276),
-    known("SportsBra through MaleWorksuit01Overalls", "Walk@18", 1, 0.00129),
     known("SportsBriefs through SweaterFisherman", "TPose", 1, 0.00725),
     known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00743),
     known("SportsBriefs through SweaterFisherman", "rest", 1, 0.00725),
@@ -1214,19 +1246,19 @@ const WARDROBE_KNOWN: [Known; 142] = [
     known("StockingsWhiteM", "Walk@18", 4, 0.00260),
     known("StockingsWhiteS", "Walk@18", 4, 0.00260),
     known("SweaterFisherman", "TPose", 6, 0.00443),
-    known("SweaterFisherman", "Walk@18", 6, 0.01608),
+    known("SweaterFisherman", "Walk@18", 6, 0.02103),
     known("SweaterFisherman", "rest", 5, 0.00376),
-    known("TShirtBasicTucked", "TPose", 3, 0.00286),
-    known("TShirtBasicTucked", "Walk@18", 6, 0.00411),
+    known("TShirtBasicTucked", "TPose", 3, 0.00287),
+    known("TShirtBasicTucked", "Walk@18", 6, 0.00446),
     known("TShirtBasicTucked", "rest", 2, 0.00290),
-    known("TankKeyholeNeck", "Walk@18", 2, 0.00195),
-    known("TankKeyholeNeck: hidden skin showing", "Walk@18", 2, 0.01621),
+    known("TankKeyholeNeck", "Walk@18", 5, 0.00564),
+    known("TankKeyholeNeck: hidden skin showing", "Walk@18", 1, 0.00494),
     known("TurtleneckHalter", "TPose", 6, 0.00997),
-    known("TurtleneckHalter", "Walk@18", 6, 0.00897),
+    known("TurtleneckHalter", "Walk@18", 5, 0.00726),
     known("TurtleneckHalter", "rest", 1, 0.00245),
-    known("TurtleneckHalter: hidden skin showing", "TPose", 2, 0.02221),
-    known("TurtleneckHalter: hidden skin showing", "Walk@18", 2, 0.02698),
-    known("TurtleneckHalter: hidden skin showing", "rest", 2, 0.02221),
+    known("TurtleneckHalter: hidden skin showing", "TPose", 1, 0.00142),
+    known("TurtleneckHalter: hidden skin showing", "Walk@18", 4, 0.00402),
+    known("TurtleneckHalter: hidden skin showing", "rest", 1, 0.00142),
 ];
 
 /// Paul's test of 2026-11-25: the human base's underwear came through its

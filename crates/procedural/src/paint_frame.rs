@@ -7,11 +7,13 @@
 //! again. `scene` draws with it, `script` and the editor's brush paint with
 //! it, and Bake carries it onto the baked parts ([`carry`]).
 
-use axcenity_core::surface_paint::{Bounds, DEFAULT_DETAIL, Face, MAX_PAINT_LAYERS, PaintMask};
+use axcenity_core::surface_paint::{
+    Bounds, DEFAULT_DETAIL, Face, MAX_PAINT_LAYERS, PaintMask, TILE, Weights,
+};
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use glam::{Mat4, Quat, Vec2, Vec3};
 
-use crate::floor_plan::{Layout, Plan, plan_of, room_paint};
+use crate::floor_plan::{Layout, PaintedFace, Plan, plan_of, room_paint};
 use crate::{rotation_from_orientation, v3};
 
 /// A paint's frame and box.
@@ -84,14 +86,19 @@ pub fn frame_of(world: &World, owner: InstanceId) -> Option<PaintFrame> {
 /// The box reaches a thickness past each end, over its mitred corners.
 fn wall_frame(world: &World, wall: InstanceId) -> Option<PaintFrame> {
     let plan = Plan::of(world, plan_of(world, wall)?)?;
-    let read = &plan.walls[plan.wall_index(wall)?];
+    Some(wall_frame_in(&plan, plan.wall_index(wall)?))
+}
+
+/// The frame of `plan`'s wall number `index`, as [`wall_frame`].
+fn wall_frame_in(plan: &Plan, index: usize) -> PaintFrame {
+    let read = &plan.walls[index];
     let base = -plan.settings.floor_thickness;
     let direction = read.direction();
     let middle = (read.start + read.end) / 2.0;
     let turn = rotation_from_orientation(Vec3::new(0.0, plan.settings.turn, 0.0));
     let along = Quat::from_rotation_y((-direction.y).atan2(direction.x));
     let up = (base + read.height) / 2.0;
-    Some(PaintFrame {
+    PaintFrame {
         position: plan.settings.origin + turn * Vec3::new(middle.x, up, middle.y),
         rotation: turn * along,
         half: Vec3::new(
@@ -100,7 +107,7 @@ fn wall_frame(world: &World, wall: InstanceId) -> Option<PaintFrame> {
             read.thickness / 2.0,
         ),
         model: false,
-    })
+    }
 }
 
 /// A room's paint on a floor plan wall, in the wall's frame: the side of
@@ -111,6 +118,8 @@ pub struct RoomFill {
     pub min: [f32; 2],
     pub max: [f32; 2],
     pub color: Color3,
+    /// The PlanRoom whose side it is.
+    pub room: InstanceId,
 }
 
 /// Where the paint of the rooms round `wall` (a PlanWall) lies on it:
@@ -124,9 +133,56 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
     if plan.rooms.iter().all(|room| room.paint.is_none()) {
         return Vec::new();
     }
-    let (Some(index), Some(frame)) = (plan.wall_index(wall), wall_frame(world, wall)) else {
+    let painted = room_paint(&plan, &Layout::of(&plan));
+    plan.wall_index(wall)
+        .map_or_else(Vec::new, |index| fills_on(&plan, &painted, index))
+}
+
+/// Where each room's side of `wall` (a PlanWall) lies on it, painted or
+/// not, in the room's WallPaint or else the plan's WallColor: what one face
+/// of a room covers when a material is dropped on it.
+pub fn room_sides(world: &World, wall: InstanceId) -> Vec<RoomFill> {
+    plan_of(world, wall)
+        .map(|plan| plan_walls(world, plan))
+        .unwrap_or_default()
+        .into_iter()
+        .find(|sides| sides.wall == wall)
+        .map(|sides| sides.sides)
+        .unwrap_or_default()
+}
+
+/// A floor plan wall, its paint frame and each room's side of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WallSides {
+    pub wall: InstanceId,
+    pub frame: PaintFrame,
+    /// As [`room_sides`] gives them.
+    pub sides: Vec<RoomFill>,
+}
+
+/// Every wall of the FloorPlan `plan`, with its frame and its rooms'
+/// sides ([`room_sides`]), reading the plan once.
+pub fn plan_walls(world: &World, plan: InstanceId) -> Vec<WallSides> {
+    let Some(mut plan) = Plan::of(world, plan) else {
         return Vec::new();
     };
+    let color = plan.settings.wall_color;
+    for room in &mut plan.rooms {
+        room.paint = Some(room.paint.unwrap_or(color));
+    }
+    let painted = room_paint(&plan, &Layout::of(&plan));
+    (0..plan.walls.len())
+        .map(|index| WallSides {
+            wall: plan.walls[index].id,
+            frame: wall_frame_in(&plan, index),
+            sides: fills_on(&plan, &painted, index),
+        })
+        .collect()
+}
+
+/// The paint of `plan`'s rooms (those with paint) on `wall`, in its frame.
+fn fills_on(plan: &Plan, painted: &[PaintedFace], index: usize) -> Vec<RoomFill> {
+    let frame = wall_frame_in(plan, index);
     let read = &plan.walls[index];
     let along = read.direction();
     let length = read.length();
@@ -134,9 +190,8 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
     let on_plan = |point: Vec2, up: f32| {
         frame.to_local(plan.settings.origin + turn * Vec3::new(point.x, up, point.y))
     };
-    let layout = Layout::of(&plan);
     let mut out = Vec::new();
-    for painted in room_paint(&plan, &layout) {
+    for painted in painted {
         let span = painted.b - painted.a;
         if span.length() < 0.01 {
             continue;
@@ -169,6 +224,7 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
             min: [u0.min(u1), v0.min(v1)],
             max: [u0.max(u1), v0.max(v1)],
             color: painted.color,
+            room: painted.room,
         });
     }
     out
@@ -308,6 +364,187 @@ pub fn carry(world: &mut World, owner: InstanceId, part: InstanceId) -> bool {
         }
     }
     world.set_parent(copy, Some(part)).is_ok()
+}
+
+/// Whether `part` holds nothing but its paint (a SurfacePaint with its
+/// PaintLayers), which a mesh merged from it can carry (Bake as Meshes).
+pub fn holds_only_paint(world: &World, part: InstanceId) -> bool {
+    let Some(instance) = world.get(part) else {
+        return false;
+    };
+    let children = instance.children();
+    children.len() == 1
+        && world.get(children[0]).is_some_and(|paint| {
+            paint.class() == ClassName::SurfacePaint
+                && paint.children().iter().all(|&layer| {
+                    world
+                        .get(layer)
+                        .is_some_and(|layer| layer.class() == ClassName::PaintLayer)
+                })
+        })
+}
+
+/// What tells a PaintLayer's look from another's: every property but its
+/// name, written out.
+fn look_key(world: &World, layer: InstanceId) -> String {
+    world.get(layer).map_or_else(String::new, |layer| {
+        layer
+            .properties()
+            .map(|(name, value)| format!("{name}={value:?};"))
+            .collect()
+    })
+}
+
+/// The looks of the layers `part`'s SurfacePaint paints with, in order
+/// (none if it has no paint or its paint is off): a mesh merged from parts
+/// paints with all their looks, at most [`MAX_PAINT_LAYERS`].
+pub fn paint_looks(world: &World, part: InstanceId) -> Vec<String> {
+    layers_of(world, part)
+        .into_iter()
+        .map(|layer| look_key(world, layer))
+        .collect()
+}
+
+/// `part`'s SurfacePaint's PaintLayers, if it's on.
+fn layers_of(world: &World, part: InstanceId) -> Vec<InstanceId> {
+    let Some(paint) = surface_paint_in(world, part) else {
+        return Vec::new();
+    };
+    let Some(instance) = world.get(paint) else {
+        return Vec::new();
+    };
+    if instance.property("Enabled").and_then(Value::as_bool) == Some(false) {
+        return Vec::new();
+    }
+    instance
+        .children()
+        .iter()
+        .copied()
+        .filter(|&child| {
+            world
+                .get(child)
+                .is_some_and(|c| c.class() == ClassName::PaintLayer)
+        })
+        .take(MAX_PAINT_LAYERS)
+        .collect()
+}
+
+/// Gives `merged`, a MeshPart made of `parts` (Bake as Meshes), the paint
+/// they had: one SurfacePaint with each look they painted with once (the
+/// first [`MAX_PAINT_LAYERS`]), its mask sliced as a model's and laid from
+/// every part's paint where its sides now are in the mesh. Returns whether
+/// it gave it any.
+pub fn merge_paint(world: &mut World, parts: &[InstanceId], merged: InstanceId) -> bool {
+    let Some(to) = frame_of(world, merged) else {
+        return false;
+    };
+    let mut looks: Vec<(String, InstanceId)> = Vec::new();
+    let mut detail: f32 = 0.0;
+    let mut sources = Vec::new();
+    for &part in parts {
+        let layers = layers_of(world, part);
+        let (Some(paint), Some(from)) = (surface_paint_in(world, part), frame_of(world, part))
+        else {
+            continue;
+        };
+        if layers.is_empty() {
+            continue;
+        }
+        // Each of its layers' place among the merged mesh's (0: none).
+        let mut places = [0usize; MAX_PAINT_LAYERS];
+        for (index, &layer) in layers.iter().enumerate() {
+            let key = look_key(world, layer);
+            let place = match looks.iter().position(|(seen, _)| *seen == key) {
+                Some(place) => place + 1,
+                None if looks.len() < MAX_PAINT_LAYERS => {
+                    looks.push((key, layer));
+                    looks.len()
+                }
+                None => 0,
+            };
+            places[index] = place;
+        }
+        let mask = mask_of(world, paint);
+        detail = detail.max(mask.detail());
+        sources.push((mask, from, places));
+    }
+    if sources.is_empty() {
+        return false;
+    }
+    let mut out = PaintMask::new(detail);
+    out.slice_for_model();
+    let detail = out.detail();
+    for (mask, from, places) in &sources {
+        let bounds = from.bounds();
+        // Several samples a source texel, so a turned side leaves no gaps.
+        let samples = ((detail / mask.detail()).ceil() as i32 * 2).clamp(2, 8);
+        for (key, texels) in mask.tiles() {
+            let face = key.face;
+            let (min, max) = bounds.rect(face);
+            let depth = bounds.depth(face);
+            let normal = to.direction_to_local(from.rotation * Vec3::from(face.direction()));
+            let onto = Face::facing(normal.to_array());
+            for (index, weights) in texels.iter().enumerate() {
+                if weights.iter().all(|&w| w == 0) {
+                    continue;
+                }
+                let mut moved: Weights = [0; MAX_PAINT_LAYERS];
+                for (layer, &weight) in weights.iter().enumerate() {
+                    if let Some(&place) = places.get(layer)
+                        && place > 0
+                    {
+                        moved[place - 1] = moved[place - 1].saturating_add(weight);
+                    }
+                }
+                let x = key.x * TILE + index as i32 % TILE;
+                let y = key.y * TILE + index as i32 / TILE;
+                for i in 0..samples {
+                    for j in 0..samples {
+                        let coords = [
+                            (x as f32 + (i as f32 + 0.5) / samples as f32) / mask.detail(),
+                            (y as f32 + (j as f32 + 0.5) / samples as f32) / mask.detail(),
+                        ];
+                        // Only what lies on the side itself.
+                        if coords[0] < min[0] - 1e-3
+                            || coords[0] > max[0] + 1e-3
+                            || coords[1] < min[1] - 1e-3
+                            || coords[1] > max[1] + 1e-3
+                        {
+                            continue;
+                        }
+                        let point =
+                            to.to_local(from.to_world(Vec3::from(face.point(coords, depth))));
+                        let point = point.to_array();
+                        let [u, v] = onto.coords(point);
+                        out.put(
+                            onto,
+                            (
+                                (u * detail).floor() as i32,
+                                (v * detail).floor() as i32,
+                                out.slice_of(onto, point),
+                            ),
+                            moved,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        return false;
+    }
+    let Ok(paint) = world.create(ClassName::SurfacePaint) else {
+        return false;
+    };
+    let _ = world.set_name(paint, "SurfacePaint");
+    let _ = world.set_property(paint, "Detail", Value::Number(detail.into()));
+    let _ = world.set_property(paint, "Data", Value::String(out.encode()));
+    for (_, layer) in looks {
+        if let Some(layer) = copy_tree(world, layer) {
+            let _ = world.set_parent(layer, Some(paint));
+        }
+    }
+    world.set_parent(paint, Some(merged)).is_ok()
 }
 
 /// A copy of `id` and everything in it, outside the tree.

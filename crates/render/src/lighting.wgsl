@@ -437,6 +437,7 @@ fn cascade_visibility(
     let layer = i32(index);
     // One texel of depth, as the map stores it.
     let texel_depth = texel / depth_range;
+    // PHONE INSTEAD: return vec2<f32>(phone_sun_visibility(uv, size, layer, receiver - texel_depth * (1.0 + 0.75 * slope), rotation), edge);
 
     // Without TAA (`frame.noise.y` 0: MSAA, FXAA or none, as Character
     // Studio's preview, thumbnails and a VR headset draw) the samples'
@@ -508,6 +509,26 @@ fn cascade_visibility(
         lit = mix(1.0, lit, smoothstep(0.0, 1.0, blockers));
     }
     return vec2<f32>(lit, edge);
+    // PHONE END
+}
+
+// A phone's soft shadow edge (`cascade_visibility`'s phone cut): four
+// comparisons `PHONE_SHADOW_TEXELS` round the point, each filtered between
+// four texels by the comparison sampler and turned per pixel by
+// `rotation`, in place of the blocker search and the 32 to 64 comparisons
+// that follow it. Shadows don't soften with distance from their caster
+// there. On a software GPU the full filter was a third of a lit pixel's
+// cost without TAA (2026-12-25), and phones paid it on every pixel.
+const PHONE_SHADOW_TEXELS: f32 = 1.5;
+fn phone_sun_visibility(uv: vec2<f32>, size: f32, layer: i32, compare: f32,
+    rotation: mat2x2<f32>) -> f32 {
+    var lit = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        let disc = rotation * POISSON[k * 4u] * PHONE_SHADOW_TEXELS;
+        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + disc / size, layer,
+            compare);
+    }
+    return lit * 0.25;
 }
 
 // How many samples a soft sun shadow's edge is averaged over without TAA
@@ -727,8 +748,13 @@ const CONTACT_STEPS: u32 = 16u;
 // unit. Kept small, since a thin post is taken to be as thick: at 0.5 one
 // threw a fan of streaks.
 const CONTACT_THICKENING: f32 = 0.15;
-// The farthest contact shadows search without TAA, in units.
-const STILL_CONTACT_REACH: f32 = 1.0;
+// The farthest contact shadows search without TAA, in units: about 10 cm
+// on a character, as far as the gaps the shadow maps miss (a foot on the
+// floor, a chin over the neck). At 1 unit, the still steps drew a stair of
+// bands on a shoulder under the neck, each step its own copy of the
+// neck's outline (Paul's Character Studio Face view, 2026-12-24), where
+// the shadow maps already shade it.
+const STILL_CONTACT_REACH: f32 = 0.3;
 
 // How much light from the way `toward` (normalized) reaches the solid
 // surface at `world_position`, by contact shadows: a march toward the light
@@ -763,7 +789,9 @@ fn contact_visibility(
     // came out as a sawtooth beside its sun shadow (Paul, Character Studio,
     // 2026-12-23). The steps there are kept close, where contact shadows
     // matter, and the shadow maps draw the rest.
-    let far = select(reach, min(reach, STILL_CONTACT_REACH), frame.noise.y < 0.5);
+    let still = frame.noise.y < 0.5;
+    let far = select(reach, min(reach, STILL_CONTACT_REACH), still);
+    var lit = 1.0;
     for (var i = 0u; i < steps; i++) {
         // How far along the search, 0 to 1: squared, so most steps are
         // near the surface.
@@ -779,6 +807,43 @@ fn contact_visibility(
             break;
         }
         let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        let thickness = frame.contact.z
+            + select(0.0, CONTACT_THICKENING * far * share, packed);
+        // As dark as the whole search would have it at this distance;
+        // without TAA, fading out toward its nearer end, so that end
+        // doesn't draw an outline of its own.
+        let away = far * share / reach;
+        let dark = select(away, sqrt(away), packed);
+        if still {
+            // How much of the step is behind what's on screen, between the
+            // four texels round it: the prepass's depth has one sample a
+            // pixel, so a blocker's outline in it is a staircase, and with
+            // the steps standing still its contact shadow's edge copied
+            // each stair as a row of small teeth beside a leg. Weighed
+            // between them, the edge moves smoothly across the pixel.
+            let at = uv * vec2<f32>(size) - vec2<f32>(0.5);
+            let low = vec2<i32>(floor(at));
+            let f = at - floor(at);
+            let blocked = mix(
+                mix(
+                    contact_blocked(low, size, ndc.xy, p, camera, bias, thickness),
+                    contact_blocked(low + vec2<i32>(1, 0), size, ndc.xy, p, camera, bias, thickness),
+                    f.x,
+                ),
+                mix(
+                    contact_blocked(low + vec2<i32>(0, 1), size, ndc.xy, p, camera, bias, thickness),
+                    contact_blocked(low + vec2<i32>(1, 1), size, ndc.xy, p, camera, bias, thickness),
+                    f.x,
+                ),
+                f.y,
+            );
+            let faded = mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
+            lit = min(lit, mix(1.0, faded, blocked));
+            if blocked >= 1.0 {
+                return lit;
+            }
+            continue;
+        }
         let texel = min(vec2<i32>(uv * vec2<f32>(size)), size - vec2<i32>(1));
         let depth = textureLoad(prepass_depth, texel, 0);
         if depth >= 1.0 {
@@ -787,19 +852,54 @@ fn contact_visibility(
         // What's on screen there, back in world space.
         let seen = frame.inv_view_proj * vec4<f32>(ndc.xy, depth, 1.0);
         let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
-        let thickness = frame.contact.z
-            + select(0.0, CONTACT_THICKENING * far * share, packed);
         if behind > bias && behind < thickness {
-            // As dark as the whole search would have it at this distance;
-            // without TAA, fading out toward its nearer end, so that end
-            // doesn't draw an outline of its own.
-            let away = far * share / reach;
-            let dark = select(away, sqrt(away), packed);
-            return mix(dark, 1.0, smoothstep(0.6, 1.0, share) * select(0.0, 1.0, far < reach));
+            return dark;
         }
     }
-    return 1.0;
+    return lit;
 }
+
+// How much the contact shadow step at `p` is blocked by what the prepass
+// holds at `texel`, 0 to 1: 1 from `bias` and a ramp behind it to well
+// within `thickness`, fading to 0 at `thickness`; 0 off the screen or on
+// the sky. `ndc` is the step's place on the screen.
+fn contact_blocked(
+    texel: vec2<i32>,
+    size: vec2<i32>,
+    ndc: vec2<f32>,
+    p: vec3<f32>,
+    camera: vec3<f32>,
+    bias: f32,
+    thickness: f32,
+) -> f32 {
+    if any(texel < vec2<i32>(0)) || any(texel >= size) {
+        return 0.0;
+    }
+    let depth = textureLoad(prepass_depth, texel, 0);
+    if depth >= 1.0 {
+        return 0.0;
+    }
+    let seen = frame.inv_view_proj * vec4<f32>(ndc, depth, 1.0);
+    let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
+    // Ramped in past the bias and out before the thickness rather than all
+    // at once: with the steps standing still, where a step passes from in
+    // front of the blocker to behind it, or from behind it to beyond its
+    // taken thickness, changes from pixel to pixel, and a hard cut there
+    // came out as dark specks along a leg's shadow (Paul's Character
+    // Studio, after PR 1358). A step only just past either counts little.
+    let ramp = max(bias, STILL_CONTACT_RAMP);
+    let into = smoothstep(bias, bias + ramp, behind);
+    let within = 1.0 - smoothstep(thickness * (1.0 - STILL_CONTACT_FADE), thickness, behind);
+    return into * within;
+}
+
+// The share of a still contact shadow step's thickness over which its
+// blocking fades out toward the far end.
+const STILL_CONTACT_FADE: f32 = 0.4;
+
+// Over how much depth past the bias a still contact shadow step's blocking
+// ramps in, in units.
+const STILL_CONTACT_RAMP: f32 = 0.05;
 
 // How much ambient and sky light reaches the solid surface drawn at
 // `pixel`, by screen-space ambient occlusion: 1 in the open, less in
@@ -1260,6 +1360,21 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
     return surrounding_parts_seen(position, n, d, true);
 }
 
+// `surrounding_diffuse` at a ray traced GI ray's hit, with the sky's
+// share kept off what's under a roof as on the screen (`surroundings`,
+// `sky_open`'s `roofs`, read once for both sides of a thin hit): the
+// share the probes leave and the share they doubted, as open as the
+// weather field says. Without it the probes inside a closed room took
+// the sky's light from every wall their rays met wherever the probes
+// round it left a share to the sky, and lit the room (Paul's closed room
+// test, 2026-12-24).
+fn surrounding_diffuse_roofed(position: vec3<f32>, n: vec3<f32>, environment: f32,
+    roofs: vec2<f32>) -> vec3<f32> {
+    let parts = surrounding_parts(position, n, n);
+    let open = parts.left * roofs.x + parts.doubted * roofs.y;
+    return parts.facing + open * (environment * sky_diffuse(n) + frame.ambient.rgb);
+}
+
 // `surrounding_diffuse` without the probes' visibility (`probe_visibility`),
 // where it costs more than it gives: the light reaching a thin leaf from
 // behind (its front's already weighed which probes see it; leaves are most
@@ -1427,6 +1542,7 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     // The sky's share, less what a roof over it hides, and what the probes
     // doubted where nothing is over it (`sky_open`).
     let roofs = sky_open(position, n);
+    surface_sky_open = select(1.0, roofs.y, weather_field_on());
     let open = parts.left * roofs.x + parts.doubted * roofs.y;
     let ambient = open_ambient(open);
     let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
@@ -1436,7 +1552,10 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     let sky = environment * sky_diffuse(toward);
     let toward_light = parts.toward + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
-    let seen = mix(1.0, seen_share(toward_light, sky), counts);
+    // A smooth surface's reflection is too sharp for the probes, so under a
+    // roof it sees the sky the roofs let in (`sky_open`): until 2026-12-24
+    // all of it, and glossy walls in a closed room mirrored a blue sky.
+    let seen = mix(roofs.x, seen_share(toward_light, sky), counts);
     return Surroundings(light, ambient, seen, toward, toward_light, counts);
 }
 
@@ -2082,13 +2201,21 @@ fn weather_blown(world_position: vec3<f32>, n: vec3<f32>, share: f32) -> f32 {
 // be for the first of them.
 const PUDDLE_COVER: f32 = 0.4;
 const PUDDLE_START: f32 = 0.35;
-// Puddles thin out from the first distance (units from the camera) and are
-// gone by the second: far off each is smaller than a pixel, and one that
-// mirrors the sky beside one that doesn't only glitters. Gone before the
-// far weather field fades out (its edge is at least 176 units off, and it
-// fades over its last 24), so the hollows it knows never hand over to
-// noise patches in a line: until 2026-12-24 they were gone by 260 units.
-const PUDDLE_REACH: vec2<f32> = vec2<f32>(80.0, 150.0);
+// Far off a puddle is smaller than a pixel, and one that mirrors the sky
+// beside one that doesn't only glitters. So from the first distance (units
+// from the camera) to the second their edges blur, by up to `PUDDLE_BLUR`
+// of what decides them (`weather_puddle_blur`), and their finest ragged
+// noise fades: past that the ground holds as much water on average, in a
+// blur, not a glitter. They thin out only as the film's shine does
+// (`WET_SHEEN_REACH`), hundreds of units off. Until 2026-12-25 they faded
+// out from 80 to 150 units, an edge round the camera that moved with it:
+// from high up or zoomed out the water stopped in a ring (Paul: "at
+// certain angles it can be noticed if the camera is zoomed out").
+const PUDDLE_REACH: vec2<f32> = vec2<f32>(40.0, 220.0);
+const PUDDLE_BLUR: f32 = 0.12;
+// How blurred the puddles are here, from 0 to 1 (`PUDDLE_REACH`): set by
+// `weather_wet` before it asks where they lie.
+var<private> weather_puddle_blur: f32 = 0.0;
 // Raindrops ring the water where they land. Rings are drawn out to the
 // first distance (units from the camera) and gone by the second, where
 // each is smaller than a pixel.
@@ -2107,7 +2234,9 @@ fn puddle_at(place: vec2<f32>, wetness: f32) -> f32 {
         return 0.0;
     }
     let lows = 0.65 * cloud_noise2(place * 0.09) + 0.35 * cloud_noise2(place * 0.31 + 17.0);
-    return 1.0 - smoothstep(level - 0.05, level, lows);
+    // (Blurred about the same middle, so as much is under water.)
+    let edge = 0.025 + PUDDLE_BLUR * weather_puddle_blur;
+    return 1.0 - smoothstep(level - 0.025 - edge, level - 0.025 + edge, lows);
 }
 
 // How much of a puddle lies at `place` on the ground at `wetness`, where
@@ -2125,13 +2254,15 @@ fn puddle_in(place: vec2<f32>, wetness: f32, hollow: f32) -> f32 {
         return 0.0;
     }
     let needed = mix(PUDDLE_HOLLOW.x, PUDDLE_HOLLOW.y, rising);
-    return smoothstep(needed - 0.012, needed + 0.012, puddle_depth(place, hollow));
+    let edge = 0.012 + 0.5 * PUDDLE_BLUR * weather_puddle_blur;
+    return smoothstep(needed - edge, needed + edge, puddle_depth(place, hollow));
 }
 // A hollow's depth with ragged edges: noise a few units and a fraction of
 // one across, up to 0.05 units.
 fn puddle_depth(place: vec2<f32>, hollow: f32) -> f32 {
+    // (The finest octave fades as they blur: past a pixel it only glitters.)
     return hollow + 0.07 * (cloud_noise2(place * 1.7 + 5.0) - 0.5)
-        + 0.03 * (cloud_noise2(place * 5.3 + 29.0) - 0.5);
+        + 0.03 * (1.0 - weather_puddle_blur) * (cloud_noise2(place * 5.3 + 29.0) - 0.5);
 }
 
 // Two numbers from 0 to 1 for a cell, the same each time.
@@ -2318,6 +2449,37 @@ fn weather_cell(ix: i32, iz: i32, size: i32) -> vec4<f32> {
     return weather_field[u32(cz * size + cx)];
 }
 
+// A cell's channel z: the prints' depth (0 to 1), and over it in
+// `WEATHER_SKY_STEP`s the share of the sky's light reaching the floor under
+// its roof, in `WEATHER_SKY_LEVELS`ths (scene's weather.rs `SKY_STEP`,
+// roof_drift.rs `SKY_LEVELS`: the rays slanting up from the floor, each
+// ring for its band of the sky).
+const WEATHER_SKY_STEP: f32 = 2.0;
+const WEATHER_SKY_LEVELS: f32 = 15.0;
+fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
+    return cell.z - WEATHER_SKY_STEP * floor(cell.z / WEATHER_SKY_STEP);
+}
+fn weather_cell_sky(cell: vec4<f32>) -> f32 {
+    return floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
+}
+
+// How open to the sky's light one `weather_field` cell is at `world_y`
+// (`sky_open`): 1 over its top, and under it the share its floor's rays
+// found (0 in a closed room, most of it under an open-sided canopy); a
+// painted cell is what it's painted. The snow's `weather_cell_exposure`
+// takes the drift instead, which comes mostly from straight up: read as
+// the sky's light, it left the floor under a low, open-sided slab with a
+// fourteenth of the sky in its middle (Paul's headset check, 2026-12-24).
+fn weather_cell_open(cell: vec4<f32>, world_y: f32) -> f32 {
+    if cell.y < -0.5 {
+        return 0.0;
+    }
+    if cell.y > 0.5 || cell.x <= -1.0e8 {
+        return 1.0;
+    }
+    return max(smoothstep(cell.x - 0.6, cell.x - 0.1, world_y), weather_cell_sky(cell));
+}
+
 // Exterior exposure (0 = sheltered interior, 1 = exposed to sky) for one
 // `weather_field` cell at `world_y`.
 fn weather_cell_exposure(cell: vec4<f32>, world_y: f32, ground: bool) -> f32 {
@@ -2419,7 +2581,13 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
 // ground around is that much higher on average), where water gathers
 // first: x the far field's (below 0 outside it or with none), y how much
 // it counts against `puddle_at`'s noise patches (fading toward the far
-// field's edge, past which the puddles are gone: `PUDDLE_REACH`).
+// field's edge over its last `HOLLOW_HANDOVER` cells, past which
+// `puddle_at`'s noise patches take over, by then blurred: `PUDDLE_REACH`).
+// The two never agree where a puddle lies, and they cover the ground
+// differently (a flat yard has few hollows), so the handover is long: over
+// the far field's last 12 cells, as snow fades, the change from one to the
+// other would show from high up as a square a little under 200 units round
+// the camera.
 //
 // Only the far field's: its cells are anchored to the world, so a spot
 // has the same hollow wherever the camera stands. Until 2026-12-24 the
@@ -2433,6 +2601,7 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
 // little to one side by noise a few units across (`HOLLOW_WARP`), so a
 // puddle's edge isn't drawn along its 2-unit cells.
 const HOLLOW_WARP: f32 = 0.9;
+const HOLLOW_HANDOVER: f32 = 48.0;
 fn weather_hollows(world_position: vec3<f32>) -> vec2<f32> {
     if frame.weather.w <= 0.5 {
         return vec2<f32>(-1.0, 0.0);
@@ -2447,7 +2616,7 @@ fn weather_hollows(world_position: vec3<f32>) -> vec2<f32> {
     }
     return vec2<f32>(weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
         weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11))),
-        c.fade);
+        smoothstep(0.0, HOLLOW_HANDOVER, c.edge));
 }
 
 // Rain and snow fall partly through a plant's crown: under a whole canopy
@@ -2489,6 +2658,8 @@ struct WeatherFarCorners {
     c11: vec4<f32>,
     f: vec2<f32>,
     fade: f32,
+    // How many cells in from the far field's edge it lies (0 outside).
+    edge: f32,
 }
 fn weather_far_corners(world_position: vec3<f32>) -> WeatherFarCorners {
     return weather_far_corners_known(world_position, frame.weather.w > 0.5);
@@ -2518,6 +2689,7 @@ fn weather_far_corners_known(world_position: vec3<f32>, wanted: bool) -> Weather
     out.c11 = weather_far_cell(x0 + 1, z0 + 1, size, first);
     out.f = fract(grid);
     out.fade = clamp(edge / WEATHER_FAR_FADE, 0.0, 1.0);
+    out.edge = edge;
     return out;
 }
 
@@ -2704,7 +2876,8 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
         mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
     let near = vec4<f32>(exposure,
-        clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
+        clamp(mix(mix(weather_cell_pressed(c00), weather_cell_pressed(c10), f.x),
+            mix(weather_cell_pressed(c01), weather_cell_pressed(c11), f.x), f.y), 0.0, 1.0),
         max(mix(mix(weather_cell_bank(c00), weather_cell_bank(c10), f.x),
             mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0),
         canopy);
@@ -2720,39 +2893,93 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
 // quite a bit instead of how they would be lit realistically"): how much of
 // the sky's light reaches a surface at `position` facing `n`, by the
 // weather field's roofs (the highest solid thing over each cell, found by
-// rays straight down; kept in clear weather too while Lighting's
-// `SkyOcclusion` is on, whose strength is `frame.ambient.w`). 1 in the
-// open, `SKY_UNDER_ROOF` under a roof, and 1 where the field doesn't reach
-// or there's none. Without it, and with no light probes over a room (ray
-// traced GI is off at every preset), a room took the whole sky's light, as
-// if it had no ceiling. The point read is `SKY_OPEN_OUT` off the surface,
-// so a ceiling or a room's walls read the room under the roof, and a
-// house's outside walls the open ground beside it (an eave wider than
-// that shades them too). Rooms still take light through their windows
-// from lamps, light probes and ray traced GI; this is only the sky's own.
-// A cell painted Interior or Exterior (the Weather's `SurfaceMask`) is
-// that, whatever is over it.
-const SKY_UNDER_ROOF: f32 = 0.15;
+// rays straight down; kept in clear weather too) and what the rays slanting
+// up from the floor under each roof see of the sky (the field's drift,
+// `roof_drift.rs`, as for the snow). 1 in the open, what those rays see
+// under a roof (0 in a closed room, more under a porch toward its edge),
+// and 1 where the field doesn't reach. Without it, and with no light
+// probes over a room (ray traced GI is off at every preset), a room took
+// the whole sky's light, as if it had no ceiling. The point read is
+// `SKY_OPEN_OUT` off the surface, so a ceiling or a room's walls read the
+// room under the roof, and a house's outside walls the open ground beside
+// it (an eave wider than that shades them too). Rooms still take light
+// through their windows from lamps, the sun, light probes and ray traced
+// GI; this is only the sky's own. A cell painted Interior or Exterior (the
+// Weather's `SurfaceMask`) is that, whatever is over it. Until 2026-12-24
+// a flat 15% of the sky came in under any roof, walls or none, and a
+// closed room or attic glowed sky blue with GI off; the far field, which
+// doesn't look under roofs, gives none now (Paul's closed room test).
 const SKY_OPEN_OUT: f32 = 1.0;
 //
-// y is how much of the share the light probes doubted
-// (`ProbeLight::doubted`) is the sky's: as open as the field's roofs say,
-// and none without the field (`SkyOcclusion` off, or no field yet). Too
-// few of a volume's probes see a surface next to a wall thinner than their
-// spacing: in a closed hallway they're outside it, in the sunlit yard, and
-// their light can't reach it (`PROBES_SEEN_TRUSTED`). But in a small open
-// room most of them stand in its walls and outside, and its shaded wall
-// went nearly black under the open sky (Paul, 2026-12-23). One read of the
-// field gives both: WGSL inlines every call, and a second
-// `weather_exposure_at` in the same shader ran lavapipe's compiler out of
-// memory.
+// x is the sky's share `SkyOcclusion` keeps (its strength is
+// `frame.ambient.w`: off, all of it). y is how much of the share the
+// light probes doubted (`ProbeLight::doubted`) is the sky's: as open as the
+// field says, whether `SkyOcclusion` is on or off (the field is made in
+// any case), and none without the field (none yet). Too few of a volume's
+// probes see a surface next to a wall thinner than their spacing: in a
+// closed hallway they're outside it, in the sunlit yard, and their light
+// can't reach it (`PROBES_SEEN_TRUSTED`). But in a small open room most of
+// them stand in its walls and outside, and its shaded wall went nearly
+// black under the open sky (Paul, 2026-12-23; with `SkyOcclusion` off too
+// until 2026-12-24). One read of the field gives both: WGSL inlines every
+// call, and a second `weather_exposure_at` in the same shader ran
+// lavapipe's compiler out of memory.
 fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
-    let strength = frame.ambient.w;
-    if strength <= 0.0 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+    if frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
         return vec2<f32>(1.0, 0.0);
     }
     let open = weather_exposure_at(position + n * SKY_OPEN_OUT);
-    return vec2<f32>(mix(1.0, mix(SKY_UNDER_ROOF, 1.0, open), strength), open * strength);
+    return vec2<f32>(mix(1.0, open, frame.ambient.w), open);
+}
+
+// `sky_open` where a traced ray (ray traced GI's, a reflection's) hits:
+// the field's roofs keep the sky off what's under them whatever
+// `SkyOcclusion` says. That setting is the screen's stand-in for what GI
+// traces; turned off, GI's hits on a closed room's inner walls took the
+// whole sky's light and its probes carried it into the room (Paul's
+// ablation matrix, 2026-12-24: 40 of 765 in the cloud, 8 of 255 on the PC).
+fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    let roofs = sky_open(position, n);
+    return vec2<f32>(select(1.0, roofs.y, weather_field_on()), roofs.y);
+}
+
+// How open to the sky the surface `surroundings` last lit is (`sky_open`'s
+// y, whatever Lighting's `SkyOcclusion` says), for its distance haze
+// (`haze_open`): 1 until a pixel's surface has been lit, and where there's
+// no field.
+var<private> surface_sky_open: f32 = 1.0;
+
+// How much of the light the air scatters toward the eye reaches a pixel
+// whose surface `surroundings` lit (`fogged_open`): the haze between the
+// camera and what it sees is the sky's and the sun's light scattered by
+// the air, which neither reaches inside a closed room. Seen from under a
+// roof (the field's cell the camera stands in), only what's out in the
+// open is hazed; seen from the open,
+// all of it, the air on the way being mostly out there too. Until
+// 2026-12-24 a closed room's walls were hazed in the sky's colors as if
+// they stood out in it, and an attic with auto exposure glowed teal (Paul's
+// ablation audit). The camera's own cell only, read once, not the blended
+// `weather_exposure_at`: a second of those in the scene shader ran
+// lavapipe's compiler out of memory. Not `SkyOcclusion`'s to turn off: that
+// is the sky's light on surfaces, and with it off a closed room still
+// glowed in its haze (Paul's ablation matrix, 2026-12-24).
+fn haze_open() -> f32 {
+    if !weather_field_on() {
+        return 1.0;
+    }
+    let size = i32(frame.weather_bounds.w);
+    let eye = frame.camera_position.xyz;
+    let grid = floor((eye.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if any(grid < vec2<f32>(0.0)) || any(grid >= vec2<f32>(f32(size))) {
+        return 1.0;
+    }
+    let cell = weather_cell(i32(grid.x), i32(grid.y), size);
+    return max(weather_cell_open(cell, eye.y), surface_sky_open);
+}
+
+// Whether the weather field is sent up this frame.
+fn weather_field_on() -> bool {
+    return frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0;
 }
 
 // How open to the sky `p` is by the near weather field's roofs, blended
@@ -2782,9 +3009,8 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
         let kept = corners * solid;
         let weights = select(corners, kept / max(dot(kept, vec4<f32>(1.0)), 1e-6),
             dot(kept, vec4<f32>(1.0)) > 1e-4);
-        near = dot(weights, vec4<f32>(weather_cell_exposure(c00, p.y, false),
-            weather_cell_exposure(c10, p.y, false), weather_cell_exposure(c01, p.y, false),
-            weather_cell_exposure(c11, p.y, false)));
+        near = dot(weights, vec4<f32>(weather_cell_open(c00, p.y), weather_cell_open(c10, p.y),
+            weather_cell_open(c01, p.y), weather_cell_open(c11, p.y)));
         if fade >= 1.0 {
             return near;
         }
@@ -2792,9 +3018,9 @@ fn weather_exposure_at(p: vec3<f32>) -> f32 {
     var far = 1.0;
     let c = weather_far_corners_known(p, true);
     if c.fade > 0.0 {
-        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_exposure(c.c00, p.y, false),
-            weather_cell_exposure(c.c10, p.y, false), weather_cell_exposure(c.c01, p.y, false),
-            weather_cell_exposure(c.c11, p.y, false))), c.fade);
+        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_open(c.c00, p.y),
+            weather_cell_open(c.c10, p.y), weather_cell_open(c.c01, p.y),
+            weather_cell_open(c.c11, p.y))), c.fade);
     }
     return mix(far, near, fade);
 }
@@ -2833,6 +3059,24 @@ fn weather_patches(place: vec2<f32>, share: f32, edge: f32) -> f32 {
 // crown (`snow_patches`, `wet_patches`). The shaders sample a place's
 // weather just before they ask how its share lies.
 var<private> weather_crown: f32 = 0.0;
+
+// How soaked the ground being shaded already is by its terrain's wet shore
+// (terrain.wgsl's `terrain_shore`), 0 to 1: rain darkens it only by the
+// rest, so it isn't soaked twice.
+var<private> shore_soaked: f32 = 0.0;
+
+// Where water gathers on the surface being shaded, from its corners
+// (shader.wgsl's `corner_lows`, a road's own marks): how low it lies (x, 0
+// on the crown to 1 at a curb's foot or round a manhole) and how worn by
+// wheels (y); below 0 not known. The scene and prepass pixels set it before
+// they ask about the weather.
+var<private> weather_lows: vec2<f32> = vec2<f32>(-1.0);
+
+// How deep a hollow the lowest corner (`weather_lows.x` 1) counts as for
+// its puddles (`water_on_lows`): deeper than `PUDDLE_HOLLOW.x`, so a gutter
+// holds the first water, and a wheel path's 0.3 holds some in its deepest
+// stretches once the road is soaked, the crown none.
+const LOWS_DEEPEST: f32 = 0.4;
 // From how much crown a partial share lies in patches, and from how much
 // wholly (`weather_crown`).
 const CROWN_PATCHES: vec2<f32> = vec2<f32>(0.05, 0.3);
@@ -3418,11 +3662,17 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
         return vec3<f32>(wet, 0.0, 0.0);
     }
     let away = distance(frame.camera_position.xyz, world_position);
-    let near = 1.0 - smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
+    weather_puddle_blur = smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
+    let near = 1.0 - smoothstep(WET_SHEEN_REACH.x, WET_SHEEN_REACH.y, away);
     // On the ground, water stands in the hollows the far field knows
     // (`weather_hollows`, the same at every distance); elsewhere, and past
     // it, in noise patches.
     var water = water_standing(place, up, wetness, cavity, -1.0, ground);
+    // A road that marks its low spots holds water there, not in noise
+    // patches over its crown (`water_on_lows`).
+    if !ground && weather_lows.x >= 0.0 {
+        water = water_on_lows(place, up, wetness, weather_lows.x);
+    }
     if ground {
         let hollows = weather_hollows(world_position);
         if hollows.y > 0.0 {
@@ -3431,6 +3681,55 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, grou
     }
     let shown = exposure * near;
     return vec3<f32>(wet, water.x * shown, water.y * min(exposure, 1.0) * near);
+}
+
+// The water on a road that marks how low it lies (`weather_lows.x`, 0 on
+// the crown to 1 at a curb's foot), as `water_standing` gives it. Marks
+// change only across the road, so a plain threshold on them would draw
+// straight edges the length of it. Instead noise anchored to the world
+// (so it stays put as you move) breaks the low spots up: along the road
+// into pools a few units long with damp road between them
+// (`LOWS_POOLED`: how many units a stretch runs, and the least share a
+// gap keeps), and at their edges by up to `LOWS_RAGGED` of the marks
+// either way. The film of gathered water thins gradually from a pool to
+// the crown (`LOWS_FILM`: the lowness it starts at and is thickest at, and
+// how thick it gets there, short of standing water), and a pool's mirror
+// edge is feathered over `LOWS_FEATHER` units of depth, inside a narrow band
+// of thicker film (`LOWS_SHORE`, units of depth) where it thins out, so no
+// pool ends at a crisp line. A pool needs a low spot `LOWS_STANDING` deep:
+// .x at the first puddles, .y when soaked through (deeper than a plain
+// hollow's `PUDDLE_HOLLOW.y`, so even then about a third of a lane is
+// under water, along the curbs and in the ruts, and the rest stays damp).
+const LOWS_POOLED: vec2<f32> = vec2<f32>(5.0, 0.2);
+const LOWS_RAGGED: f32 = 0.16;
+const LOWS_FILM: vec3<f32> = vec3<f32>(0.04, 0.4, 0.45);
+const LOWS_SHORE: f32 = 0.05;
+const LOWS_STANDING: vec2<f32> = vec2<f32>(0.3, 0.1);
+const LOWS_FEATHER: f32 = 0.035;
+fn water_on_lows(place: vec2<f32>, up: f32, wetness: f32, lows: f32) -> vec2<f32> {
+    let rising = smoothstep(WET_GATHER.x, WET_GATHER.y, wetness);
+    let level = smoothstep(0.75, 0.95, up);
+    if rising <= 0.0 || level <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    // Stretched along x and z alike: a road may run any way.
+    let stretch = 0.7 * cloud_noise2(place / LOWS_POOLED.x + 61.0)
+        + 0.3 * cloud_noise2(place / (0.4 * LOWS_POOLED.x) + 23.0);
+    let pooled = mix(LOWS_POOLED.y, 1.35, smoothstep(0.3, 0.7, stretch));
+    let ragged = 0.6 * cloud_noise2(place * 0.8 + 13.0)
+        + 0.4 * mix(cloud_noise2(place * 2.6 + 71.0), 0.5, weather_puddle_blur) - 0.5;
+    let low = max(lows * pooled + 2.0 * LOWS_RAGGED * ragged * smoothstep(0.0, 0.15, lows), 0.0);
+    let film = level * rising * LOWS_FILM.z * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low);
+    let needed = mix(LOWS_STANDING.x, LOWS_STANDING.y, smoothstep(PUDDLE_START, 1.0, wetness));
+    let depth = puddle_depth(place, LOWS_DEEPEST * low);
+    let wet_enough = smoothstep(PUDDLE_START, 0.5, wetness);
+    let feather = LOWS_FEATHER + 0.5 * PUDDLE_BLUR * weather_puddle_blur;
+    let standing = smoothstep(0.93, 0.995, up) * wet_enough
+        * smoothstep(needed - feather, needed + feather, depth);
+    // (Only round a low spot: never over the crown, whatever its noise.)
+    let shore = level * wet_enough * smoothstep(LOWS_FILM.x, LOWS_FILM.y, low)
+        * smoothstep(needed - LOWS_FEATHER - LOWS_SHORE, needed - LOWS_FEATHER, depth);
+    return vec2<f32>(standing, max(max(film, mix(film, 1.0, 0.45 * shore)), standing));
 }
 
 // The water standing on a surface at `place` facing `up`, for the ground's
@@ -3487,6 +3786,34 @@ const WET_MUD_SHARE: f32 = 0.45;
 const MURKY_WATER: vec3<f32> = vec3<f32>(0.05, 0.042, 0.03);
 const MURKY_SHARE: f32 = 0.55;
 const PUDDLE_ROUGHEST: f32 = 0.2;
+// How smooth a puddle's calmest water is, and where it thins out at its
+// edge, how rough it gets, up to `PUDDLE_SHALLOW`, over the shallowest
+// `PUDDLE_SHALLOW_SHARE` of it. Until 2026-12-25 a puddle was as smooth as
+// `WET_ROUGHNESS` edge to edge, and only the scene pass knew its rough
+// patches, so screen-space and traced reflections stood in it as in a
+// mirror (Paul: "super reflective like a mirror ... might need to be
+// toned down a bit"); now they blur with them, and the wind ripples it
+// (`puddle_ripple`). A rougher calm (0.13) spread a sun high overhead into
+// a white glare over the whole puddle.
+const PUDDLE_STILLEST: f32 = 0.08;
+const PUDDLE_SHALLOW: f32 = 0.32;
+const PUDDLE_SHALLOW_SHARE: f32 = 0.6;
+
+// How rough the water standing on a surface of `roughness` is at `place`,
+// where `pooled` (0 to 1) of it is under water: a puddle is no pane of
+// glass. On the ground breaths of wind and silt roughen it in patches up
+// to `PUDDLE_ROUGHEST`, and anywhere it's rougher where it thins out at
+// its edge. The prepass marks the same, so screen-space and traced
+// reflections blur with it.
+fn puddle_roughness(place: vec2<f32>, roughness: f32, ground: bool, pooled: f32) -> f32 {
+    var still = min(roughness, PUDDLE_STILLEST);
+    if ground {
+        still = mix(PUDDLE_STILLEST, PUDDLE_ROUGHEST,
+            smoothstep(0.35, 0.75, cloud_noise2(place * 0.8 + 61.0)));
+    }
+    return mix(max(still, min(roughness, PUDDLE_SHALLOW)), still,
+        smoothstep(0.0, PUDDLE_SHALLOW_SHARE, pooled));
+}
 const PUDDLE_DEBRIS: f32 = 0.74;
 const PUDDLE_DEBRIS_ROUGHNESS: f32 = 0.8;
 // How deep a hollow in the ground is (units) where gathered water is
@@ -3516,21 +3843,55 @@ fn ground_film(roughness: f32, away: f32) -> f32 {
     return mix(film, roughness, smoothstep(WET_SHEEN_REACH.x, WET_SHEEN_REACH.y, away));
 }
 
-// How falling rain tips the water on a surface at `world_position` facing
-// `up`, `wet` and `pooled` as `weather_wet` gives them (x and z, the
-// tangent of the slope). Nothing while no rain falls, on slopes or far away.
+// How falling rain and the wind tip the water on a surface at
+// `world_position` facing `up`, `wet` and `pooled` as `weather_wet` gives
+// them (x and z, the tangent of the slope). Nothing on slopes; the rain's
+// rings only while it falls and near (`DIMPLE_REACH`), the wind's ripple
+// on standing water (`puddle_ripple`) whatever the weather.
 fn weather_dimples(world_position: vec3<f32>, up: f32, wet: f32, pooled: f32) -> vec2<f32> {
-    let rain = frame.precipitation.x;
-    if rain <= 0.0 || wet <= 0.0 || up < 0.6 {
+    if wet <= 0.0 || up < 0.6 {
         return vec2<f32>(0.0);
     }
     let away = distance(frame.camera_position.xyz, world_position);
-    if away >= DIMPLE_REACH.y {
+    let level = smoothstep(0.6, 0.9, up) * wet;
+    let ripple = puddle_ripple(world_position.xz, away) * level * pooled;
+    let rain = frame.precipitation.x;
+    if rain <= 0.0 || away >= DIMPLE_REACH.y {
+        return ripple;
+    }
+    let shown = level * mix(DIMPLE_FILM, 1.0, pooled)
+        * (1.0 - smoothstep(DIMPLE_REACH.x, DIMPLE_REACH.y, away));
+    return ripple + rain_dimples(world_position.xz, rain) * shown;
+}
+
+// The wind on standing water: ripples a unit or so across drifting with
+// it, tipping the water by up to about `PUDDLE_RIPPLE` (the tangent of the
+// slope) in a wind of `PUDDLE_RIPPLE_WIND` units a second or more (the
+// Workspace's `GlobalWind`, `Frame::clock.yzw`), less in a lighter one,
+// so what a puddle reflects wavers instead of standing in it as in a
+// mirror. They fade out between `PUDDLE_RIPPLE_REACH` units from the
+// camera, where they'd be a pixel or two and only shimmer; past that the
+// puddle's roughness stands for them. Until 2026-12-25 a puddle was still
+// in any wind. With no wind it still is.
+const PUDDLE_RIPPLE: f32 = 0.03;
+const PUDDLE_RIPPLE_WIND: f32 = 6.0;
+const PUDDLE_RIPPLE_REACH: vec2<f32> = vec2<f32>(25.0, 70.0);
+fn puddle_ripple(place: vec2<f32>, away: f32) -> vec2<f32> {
+    let wind = frame.clock.yzw.xz;
+    let shown = (1.0 - smoothstep(PUDDLE_RIPPLE_REACH.x, PUDDLE_RIPPLE_REACH.y, away))
+        * smoothstep(0.0, PUDDLE_RIPPLE_WIND, length(wind));
+    if shown <= 0.0 {
         return vec2<f32>(0.0);
     }
-    let shown = smoothstep(0.6, 0.9, up) * wet * mix(DIMPLE_FILM, 1.0, pooled)
-        * (1.0 - smoothstep(DIMPLE_REACH.x, DIMPLE_REACH.y, away));
-    return rain_dimples(world_position.xz, rain) * shown;
+    let time = frame.clock.x;
+    let a = place * 1.4 - wind * (0.07 * time);
+    let b = place * 3.3 - vec2<f32>(wind.x - 0.4 * wind.y, wind.y + 0.4 * wind.x) * (0.12 * time);
+    let nudge = 0.15;
+    let here = cloud_noise2(a) + 0.5 * cloud_noise2(b);
+    let east = cloud_noise2(a + vec2<f32>(nudge, 0.0)) + 0.5 * cloud_noise2(b + vec2<f32>(nudge, 0.0));
+    let north = cloud_noise2(a + vec2<f32>(0.0, nudge)) + 0.5 * cloud_noise2(b + vec2<f32>(0.0, nudge));
+    // The noise's slope over `nudge` of its own units, about 1 at most.
+    return vec2<f32>(east - here, north - here) / nudge * PUDDLE_RIPPLE * shown;
 }
 
 // What the depth and normal prepass keeps of a weathered surface, for ray
@@ -3576,7 +3937,7 @@ fn weathered_prepass_on(world_position: vec3<f32>, geometric: vec3<f32>, roughne
         film = ground_film(roughness, away);
     }
     film = gathered_roughness(roughness, film, water.z);
-    let soaked = mix(film, min(roughness, WET_ROUGHNESS), water.y);
+    let soaked = mix(film, puddle_roughness(world_position.xz, roughness, ground, water.y), water.y);
     out.roughness = mix(mix(roughness, soaked, water.x), max(roughness, SNOW_ROUGHNESS), snow);
     let tilt = weather_dimples(world_position, up, water.x, water.y) * (1.0 - snow);
     out.normal = normalize(geometric + vec3<f32>(tilt.x, 0.0, tilt.y));
@@ -3888,7 +4249,9 @@ fn weathered_lying(
     let wet = max(water.x, melt);
     let pooled = water.y;
     let porous = (1.0 - metalness) * mix(WET_SEALED, 1.0, smoothstep(0.25, 0.7, roughness));
-    let soaked = wet * porous;
+    // Ground a wet shore has soaked already (`shore_soaked`) darkens no
+    // further for rain where it's soaked through.
+    let soaked = wet * porous * (1.0 - shore_soaked);
     let darker = base_color * mix(1.0, WET_DARKENING, soaked)
         * mix(1.0, WET_GATHERED_DARKENING, water.z * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -3898,21 +4261,29 @@ fn weathered_lying(
     if ground {
         film = ground_film(roughness, away);
     }
+    // A road that marks its low spots is damp, not glossy, away from its
+    // water (`weather_lows`): darker, but as rough as it is dry. A film
+    // between the pools (even one as rough as `WET_DAMP_ROUGHNESS`) mirrored
+    // the bright sky low over the street, so the damp road looked lighter
+    // than the dry road, where wet asphalt is darker.
+    if !ground && weather_lows.x >= 0.0 {
+        film = mix(roughness, film, smoothstep(0.0, 0.3, water.z));
+    }
     // Gathered water in the low spots, then puddles.
     film = gathered_roughness(roughness, film, water.z);
-    var still = min(roughness, WET_ROUGHNESS);
+    var still = puddle_roughness(place, roughness, ground, pooled);
     var debris = 0.0;
     if ground && (pooled > 0.0 || water.z > 0.0) {
         // The ground round the water is churned to mud, and the water in a
         // puddle is murky with it: darker and browner than the ground.
         out.base_color = mix(out.base_color, WET_MUD, water.z * WET_MUD_SHARE * (1.0 - pooled));
         out.base_color = mix(out.base_color, MURKY_WATER, pooled * MURKY_SHARE);
-        // A puddle is no pane of glass: breaths of wind and silt roughen
-        // it in patches, and bits of leaf and grass float on it.
-        still = mix(WET_ROUGHNESS, PUDDLE_ROUGHEST,
-            smoothstep(0.35, 0.75, cloud_noise2(place * 0.8 + 61.0)));
+        // Bits of leaf and grass float on a puddle.
         let bits = 0.7 * cloud_noise2(place * 3.1 + 13.0) + 0.3 * cloud_noise2(place * 12.0 + 3.0);
-        debris = smoothstep(PUDDLE_DEBRIS, PUDDLE_DEBRIS + 0.06, bits) * pooled;
+        // (Fading as the puddles blur far off, where bits smaller than a
+        // pixel only glitter.)
+        debris = smoothstep(PUDDLE_DEBRIS, PUDDLE_DEBRIS + 0.06, bits) * pooled
+            * (1.0 - weather_puddle_blur);
         out.base_color = mix(out.base_color,
             WINTER_LITTER * (0.6 + 0.8 * cloud_noise2(place * 12.0 + 8.0)), debris);
     }
@@ -4649,6 +5020,57 @@ fn coated(color: vec3<f32>, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: 
     return color * coat.y + coat.x * radiance;
 }
 
+// How retroreflective the surface being lit is, 0 to 1: sign sheeting,
+// lane studs and reflectors, whose glass beads or prisms send light back
+// the way it came. The item shader sets it for a standard material that
+// is (`maps.levels.z`); 0 everywhere else.
+var<private> retroreflection: f32 = 0.0;
+
+// How many times brighter than a white matte surface a fully
+// retroreflective one looks from right beside the light (high-intensity
+// sheeting is hundreds of times at a fraction of a degree; this is the
+// game's view, a camera a little behind and above the headlights).
+const RETRO_GAIN: f32 = 120.0;
+// The angle between the light and the eye, seen from the surface, at
+// which it's dimmed to a third (exp(-1)): about 3 degrees, in radians.
+const RETRO_SPREAD: f32 = 0.052;
+// The sun's share of it. The sun is rarely right behind the eye, and a
+// sign blazing in daylight when it is looks wrong in a game, so by day
+// sheeting looks almost ordinary.
+const RETRO_SUN: f32 = 0.1;
+
+// How much of a light arriving from `l` a retroreflective surface facing
+// `n` sends back to the eye at `v`, as a factor of a white matte
+// surface's (times its colour, its radiance and n·l, as `shade` takes
+// them): a narrow lobe straight back along `l`, fading as the light
+// comes in more slanting (sheeting works to about 40-50 degrees).
+fn retro_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> f32 {
+    if retroreflection <= 0.0 {
+        return 0.0;
+    }
+    let back = dot(v, l);
+    // Past four spreads it's nothing.
+    if back < 0.978 {
+        return 0.0;
+    }
+    // The angle between them, small: sqrt(2 (1 - cos)).
+    let apart = sqrt(max(2.0 * (1.0 - back), 0.0)) / RETRO_SPREAD;
+    let entrance = max(dot(n, l), 0.0);
+    return retroreflection * RETRO_GAIN * exp(-apart * apart) * sqrt(entrance) / PI;
+}
+
+// The light a retroreflective surface of `base_color` sends back to the
+// eye of one arriving from `l` with `radiance` (times how much of it is
+// `visible`): nothing on any other surface.
+fn retroreflected(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, base_color: vec3<f32>,
+    radiance: vec3<f32>) -> vec3<f32> {
+    let lobe = retro_lobe(n, v, l);
+    if lobe <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    return base_color * radiance * lobe;
+}
+
 fn shade_surface(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -4672,6 +5094,8 @@ fn shade_surface(
     let sun = coated(shade(n, v, sun_light.l, base_color, metalness, roughness, f0)
         * sun_light.radiance * sun_light.visible * bumps(bumped, geometric, n, sun_light.l)
         * micro_shadow(dot(n, sun_light.l)), geometric, v, sun_light.l,
+        sun_light.radiance * sun_light.visible)
+        + RETRO_SUN * retroreflected(geometric, v, sun_light.l, base_color,
         sun_light.radiance * sun_light.visible);
 
     // Point and spot lights: only the ones listed for this pixel's tile.
@@ -4699,6 +5123,8 @@ fn shade_surface(
                 * lamp.radiance * lamp.visible * bumps(bumped, geometric, n, lamp.l)
                 * micro_shadow(dot(n, lamp.l)), geometric, v, lamp.l, lamp.radiance * lamp.visible);
         }
+        // Sheeting sends a lamp by the eye (a car's headlights) back to it.
+        lit += retroreflected(geometric, v, lamp.l, base_color, lamp.radiance * lamp.visible);
     }
     let flash = lightning_arrival(world_position, sun_light.l, sun_parts.shadow);
     if flash.radiance.b > 0.0 {

@@ -545,6 +545,7 @@ pub enum EnumType {
     FractureDamageMode,
     CollisionFidelity,
     ProximityPromptExclusivity,
+    PromptPlacement,
     HumanoidStateType,
     ReverbType,
     RollOffMode,
@@ -653,6 +654,7 @@ impl EnumType {
         EnumType::FractureDamageMode,
         EnumType::CollisionFidelity,
         EnumType::ProximityPromptExclusivity,
+        EnumType::PromptPlacement,
         EnumType::HumanoidStateType,
         EnumType::ReverbType,
         EnumType::RollOffMode,
@@ -758,6 +760,7 @@ impl EnumType {
             EnumType::FractureDamageMode => "FractureDamageMode",
             EnumType::CollisionFidelity => "CollisionFidelity",
             EnumType::ProximityPromptExclusivity => "ProximityPromptExclusivity",
+            EnumType::PromptPlacement => "PromptPlacement",
             EnumType::HumanoidStateType => "HumanoidStateType",
             EnumType::ReverbType => "ReverbType",
             EnumType::RollOffMode => "RollOffMode",
@@ -898,11 +901,10 @@ impl EnumType {
             | EnumType::ParticleEmitterEmitOn
             | EnumType::ParticleFlipbookLayout
             | EnumType::ParticleFlipbookMode
-            | EnumType::ProximityPromptExclusivity => {
-                axcenity_core::schema::enum_items(self.name())
-                    .expect("a property enum is in core::schema")
-                    .to_vec()
-            }
+            | EnumType::ProximityPromptExclusivity
+            | EnumType::PromptPlacement => axcenity_core::schema::enum_items(self.name())
+                .expect("a property enum is in core::schema")
+                .to_vec(),
             // What a Humanoid's character is doing (Phase 46).
             EnumType::HumanoidStateType => crate::system::HUMANOID_STATES.to_vec(),
         }
@@ -1046,6 +1048,7 @@ impl LuaEnumItem {
             | EnumType::FractureDamageMode
             | EnumType::CollisionFidelity
             | EnumType::ProximityPromptExclusivity
+            | EnumType::PromptPlacement
             | EnumType::HumanoidStateType
             | EnumType::ReverbType
             | EnumType::RollOffMode

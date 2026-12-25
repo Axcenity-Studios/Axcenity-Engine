@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Hair shows thin locks and stray hairs at playing distance"
+details = "At the distance a game's camera usually shows a character, single hairs are far thinner than a pixel, so hairstyles with strands now draw them as about 1,400 thin locks of hair and a few stray hairs, each its own shade with its own highlight, over the hairstyle. Every single strand is drawn only in close-ups. This is cheaper than drawing every strand and reads as real hair instead of a painted cap."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

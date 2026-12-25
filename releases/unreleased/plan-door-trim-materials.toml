@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan doors and trims in any material"
+details = "The Floor Plan panel has a Door row in Doors & Windows and a Trim row in Finishes: pick stained oak, walnut, brushed brass or any material for the selected doors or for the plan's frames, casings, sills, baseboards and crowns, with the grain along each piece. Paint goes back to their color."
+features = ["editor.building-tools"]
+prs = []

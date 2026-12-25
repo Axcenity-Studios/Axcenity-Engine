@@ -99,13 +99,11 @@ fn row_ui(
             label.on_hover_text(hint);
             let shown = current.unwrap_or_else(|| default.clone());
             let value = match (shown, min, max) {
-                (Value::Number(mut number), Some(min), Some(max)) => ui
-                    .add(
-                        egui::Slider::new(&mut number, *min..=*max)
-                            .clamping(egui::SliderClamping::Always),
-                    )
-                    .changed()
-                    .then_some(Value::Number(number)),
+                (Value::Number(mut number), Some(min), Some(max)) => {
+                    axcenity_editor_kit::numeric::slider(ui, name, &mut number, *min..=*max, "")
+                        .changed()
+                        .then_some(Value::Number(number))
+                }
                 (shown, ..) => value_edit(ui, name, shown).map(|value| match value {
                     Value::Number(number) => {
                         let number = min.map_or(number, |min| number.max(min));

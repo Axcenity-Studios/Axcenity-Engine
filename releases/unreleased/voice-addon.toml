@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Characters speak their lines out loud with optional Qwen3 and ZONOS3 voices"
+details = "Settings ▸ Voices installs Qwen3 (a voice you describe in words, or nine preset speakers) and ZONOS3 (ten preset voices) on request: each downloads from Hugging Face at a pinned version, runs in a Python of its own (with PyTorch for the graphics card) or, for ZONOS3, is built on the computer. Nothing is added to the engine's download, projects or games. In Character Studio a character keeps its voice in its file; Speak a line says the line in that voice, in the mood of the expression shown and with the *starred* words stressed, and the face's lip sync follows it. New take says it another way and Save line writes the sound with its lip sync for Face:PlayLipSync."
+features = ["editor.voices", "animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

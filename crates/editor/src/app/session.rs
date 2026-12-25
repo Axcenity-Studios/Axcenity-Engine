@@ -350,6 +350,11 @@ impl EditorApp {
         for file in super::terrain::refresh_old_ground_textures(&project.folder) {
             assets.reload(&file);
         }
+        // So do a road's asphalt (today's has finer stones) and its worn
+        // paint (today's is matte).
+        for file in super::roads::refresh_old_road_maps(&project.folder) {
+            assets.reload(&file);
+        }
 
         // The last project's cooking stops when it's dropped here.
         self.cooker = self

@@ -252,6 +252,7 @@ fn trousers(assets: &Assets, bend: f32) -> crate::garment_cloth::Worn {
             radius: 0.1,
         }],
         skin: None,
+        tie: 1.0,
     }
 }
 
@@ -348,13 +349,7 @@ fn a_garment_far_from_the_viewer_is_drawn_skinned() {
 /// The game's default shirt on the human base in `pose` (bone name, turn),
 /// in the file's space (metres), with its body capsules.
 fn shirt_on_body(assets: &Assets, pose: &[(&str, glam::Quat)]) -> crate::garment_cloth::Worn {
-    let shirt = assets
-        .model_blocking(
-            "assets/characters/human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb",
-        )
-        .expect("the shirt loads");
-    let body = assets.model_blocking(BODY).expect("the body loads");
-    let posed_rig = |rig: &axcenity_assets::Rig| {
+    worn_on_body(assets, SHIRT, &|rig: &axcenity_assets::Rig| {
         let mut bones = rig.rest_pose();
         for (name, turn) in pose {
             if let Some(bone) = rig.bone(name) {
@@ -362,23 +357,41 @@ fn shirt_on_body(assets: &Assets, pose: &[(&str, glam::Quat)]) -> crate::garment
             }
         }
         bones
-    };
-    let shirt_rig = shirt.rig.clone().expect("a skeleton");
-    let posed = shirt.pose(&posed_rig(&shirt_rig)).expect("posed");
+    })
+}
+
+const SHIRT: &str =
+    "assets/characters/human/wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb";
+const JEANS: &str =
+    "assets/characters/human/wardrobe/male-casualsuit01-jeans/MaleCasualsuit01Jeans.glb";
+
+/// The garment at `path` on the human base, both posed by `pose`, in the
+/// file's space (metres), with the body's capsules and skin.
+fn worn_on_body(
+    assets: &Assets,
+    path: &str,
+    pose: &dyn Fn(&axcenity_assets::Rig) -> Vec<axcenity_assets::BoneTransform>,
+) -> crate::garment_cloth::Worn {
+    let garment = assets.model_blocking(path).expect("the garment loads");
+    let body = assets.model_blocking(BODY).expect("the body loads");
+    let garment_rig = garment.rig.clone().expect("a skeleton");
+    let posed = garment.pose(&pose(&garment_rig)).expect("posed");
     let body_rig = body.rig.clone().expect("a skeleton");
+    let body_pose = pose(&body_rig);
     let places: Vec<Vec3> = body_rig
-        .world(&posed_rig(&body_rig))
+        .world(&body_pose)
         .iter()
         .map(|m| m.w_axis.truncate())
         .collect();
     let capsules = crate::body_capsules::BodyCapsules::of(&body)
         .expect("capsules")
         .place(&places, glam::Mat4::IDENTITY);
-    let body_posed = body.pose(&posed_rig(&body_rig)).expect("posed");
+    let body_posed = body.pose(&body_pose).expect("posed");
     let skin = crate::garment_cloth::Skin {
         model: body.clone(),
         posed: std::sync::Arc::new(body_posed),
         place: body_rig.fit.inverse(),
+        whole: None,
     };
     crate::garment_cloth::Worn {
         garment: InstanceId::from_bits(1),
@@ -390,12 +403,32 @@ fn shirt_on_body(assets: &Assets, pose: &[(&str, glam::Quat)]) -> crate::garment
             wind_affected: false,
             folds: 1.0,
         },
-        model: shirt,
+        model: garment,
         posed: std::sync::Arc::new(posed),
-        place: shirt_rig.fit.inverse(),
+        place: garment_rig.fit.inverse(),
         body: capsules,
         skin: Some(skin),
+        tie: 1.0,
     }
+}
+
+/// The starter animations' take `name` at `time` seconds, as a pose of
+/// `rig`.
+fn take_pose(
+    name: &str,
+    time: f32,
+    rig: &axcenity_assets::Rig,
+) -> Vec<axcenity_assets::BoneTransform> {
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/characters/human/HumanoidAnimations.glb"),
+    )
+    .unwrap();
+    let takes = axcenity_assets::load_takes(&bytes, axcenity_assets::ModelFormat::Gltf).unwrap();
+    let take = takes.iter().find(|t| t.name == name).expect("the take");
+    let mut pose = rig.rest_pose();
+    take.sample(time % take.duration, &take.bind(rig), rig, &mut pose);
+    pose
 }
 
 /// How far the shirt's cloth ends up from where skinning puts it after a
@@ -466,5 +499,381 @@ fn a_fitted_shirt_hangs_off_the_skin_and_only_folds() {
     assert!(
         most < 0.015,
         "folds no deeper than a centimetre or so: {most}"
+    );
+}
+
+/// The cloth goes with the body where it can't follow it (Paul's engine
+/// check, 2026-12-24: the jeans threw spikes a leg long when the capture
+/// set a running pose with no time passing, and stretched back to their
+/// old place): with no time passing, after a cut to another pose and after
+/// a long frame, every corner is within its swing of where the body has
+/// it.
+#[test]
+fn cloth_goes_with_the_body_where_it_cannot_follow_it() {
+    let assets = assets();
+    let within = |sim: &crate::garment_cloth::Sim, targets: &[Vec3]| {
+        sim.x
+            .iter()
+            .zip(targets)
+            .zip(&sim.radius)
+            .map(|((x, t), r)| x.distance(*t) - r)
+            .fold(f32::MIN, f32::max)
+    };
+    let gravity = Vec3::new(0.0, -9.81, 0.0);
+    for dt in [0.0, 1.0 / 60.0, 0.5] {
+        let rest = worn_on_body(&assets, JEANS, &|rig| rig.rest_pose());
+        let mut sim = crate::garment_cloth::Sim::new(&rest).expect("simulated");
+        for _ in 0..30 {
+            let targets = sim.targets(&rest);
+            sim.step(&targets, &rest, gravity, Vec3::ZERO, 1.0 / 60.0);
+        }
+        // At once the run, a third of a second in, three times over.
+        for time in [0.3, 0.45, 0.6] {
+            let run = worn_on_body(&assets, JEANS, &|rig| take_pose("Run", time, rig));
+            let targets = sim.targets(&run);
+            sim.step(&targets, &run, gravity, Vec3::ZERO, dt);
+            let out = within(&sim, &targets);
+            assert!(out < 1e-4, "{dt} s: a corner {out} past its swing");
+        }
+    }
+}
+
+/// Running folds are rounded ridges, not bumps a corner wide (Paul's
+/// engine check, 2026-12-24: the sleeves looked lumpy when running). How
+/// far each corner's push off the skin differs from its neighbours'
+/// average, against the push: 0.63 when a fold's wave was three edges.
+#[test]
+fn running_folds_are_rounded_ridges() {
+    let assets = assets();
+    for path in [SHIRT, JEANS] {
+        let first = worn_on_body(&assets, path, &|rig| take_pose("Run", 0.0, rig));
+        let mut sim = crate::garment_cloth::Sim::new(&first).expect("simulated");
+        let (mut bumps, mut frames) = (0.0f32, 0.0f32);
+        for frame in 0..60 {
+            let worn = worn_on_body(&assets, path, &|rig| {
+                take_pose("Run", frame as f32 / 60.0, rig)
+            });
+            let skinned = sim.targets(&worn);
+            let mut targets = skinned.clone();
+            sim.fold(&mut targets, &worn, 1.0 / 60.0);
+            sim.step(
+                &targets,
+                &worn,
+                Vec3::new(0.0, -9.81, 0.0),
+                Vec3::ZERO,
+                1.0 / 60.0,
+            );
+            if frame < 20 {
+                continue;
+            }
+            let push: Vec<f32> = sim
+                .x
+                .iter()
+                .zip(&skinned)
+                .map(|(x, t)| x.distance(*t))
+                .collect();
+            let mut around = vec![(0.0f32, 0.0f32); push.len()];
+            for &[a, b] in sim.side_pairs() {
+                let (a, b) = (a as usize, b as usize);
+                around[a].0 += push[b];
+                around[a].1 += 1.0;
+                around[b].0 += push[a];
+                around[b].1 += 1.0;
+            }
+            let bump: f32 = push
+                .iter()
+                .zip(&around)
+                .filter(|(_, (_, count))| *count > 0.0)
+                .map(|(p, (sum, count))| (p - sum / count).abs())
+                .sum();
+            bumps += bump / push.iter().sum::<f32>().max(1e-9);
+            frames += 1.0;
+        }
+        let bumps = bumps / frames;
+        assert!(bumps < 0.52, "{path}: folds {bumps} bumpy");
+    }
+}
+
+/// The default shirt's corners at the back of its upper body (between the
+/// shoulder blades, standing as at rest), by where `worn` puts them.
+fn upper_back(targets: &[Vec3]) -> Vec<usize> {
+    let middle = {
+        let mut z: Vec<f32> = targets
+            .iter()
+            .filter(|t| (1.15..1.45).contains(&t.y))
+            .map(|t| t.z)
+            .collect();
+        z.sort_by(f32::total_cmp);
+        z[z.len() / 2]
+    };
+    (0..targets.len())
+        .filter(|&i| {
+            let t = targets[i];
+            (1.15..1.45).contains(&t.y) && t.z < middle - 0.03 && t.x.abs() < 0.17
+        })
+        .collect()
+}
+
+/// How far each of `points` is from the nearest corner of `worn`'s body.
+fn off_skin(worn: &crate::garment_cloth::Worn, points: &[Vec3]) -> Vec<f32> {
+    let skin = worn.skin.as_ref().expect("a skin");
+    let body: Vec<Vec3> = (0..skin.model.primitives.len())
+        .flat_map(|i| skin.posed.primitive(&skin.model, i, 0).positions.clone())
+        .map(|p| skin.place.transform_point3(Vec3::from_array(p)))
+        .collect();
+    points
+        .iter()
+        .map(|p| {
+            body.iter()
+                .map(|b| b.distance_squared(*p))
+                .fold(f32::INFINITY, f32::min)
+                .sqrt()
+        })
+        .collect()
+}
+
+fn median(mut values: Vec<f32>) -> f32 {
+    values.sort_by(f32::total_cmp);
+    values[values.len() / 2]
+}
+
+/// Cloth the body's moves stretch is pulled taut over the skin (Paul,
+/// 2026-12-24: from the third-person camera the default shirt's back
+/// looked lumpy in a sprint and a landing, with a bulge between the
+/// shoulder blades). The shirt hangs 2 to 5 cm off the back at rest; in
+/// the landing crouch its own skinning stretched its back by a twentieth
+/// (a third in places) and left it standing as far off in lumps and a
+/// diagonal ridge. Standing as at rest, the cloth goes where its own
+/// skinning puts it.
+#[test]
+fn cloth_far_from_the_viewer_is_left_untied() {
+    let assets = assets();
+    let mut far = worn_on_body(&assets, SHIRT, &|rig| rig.rest_pose());
+    far.tie = crate::garment_cloth::tie_for(40.0);
+    assert_eq!(far.tie, 0.0);
+    assert_eq!(crate::garment_cloth::tie_for(12.0), 1.0);
+    let halfway = crate::garment_cloth::tie_for(20.0);
+    assert!(halfway > 0.3 && halfway < 0.7, "{halfway} tied halfway out");
+    let mut sim = crate::garment_cloth::Sim::new(&far).expect("simulated");
+    let landing = |tie| {
+        let mut worn = worn_on_body(&assets, SHIRT, &|rig| take_pose("Land", 0.35, rig));
+        worn.tie = tie;
+        worn
+    };
+    let away = landing(0.0);
+    assert_eq!(
+        sim.targets(&away),
+        sim.skinned(&away),
+        "a far garment is drawn as skinned"
+    );
+    let near = landing(1.0);
+    sim.tie(&near);
+    let moved = sim
+        .targets(&near)
+        .iter()
+        .zip(sim.skinned(&near))
+        .map(|(t, s)| t.distance(s))
+        .fold(0.0, f32::max);
+    assert!(moved > 0.005, "tied once it comes near: moved {moved} m");
+}
+
+#[test]
+fn stretched_cloth_is_pulled_taut_over_the_skin() {
+    let assets = assets();
+    let rest = worn_on_body(&assets, SHIRT, &|rig| rig.rest_pose());
+    let sim = crate::garment_cloth::Sim::new(&rest).expect("simulated");
+    let skinned = sim.skinned(&rest);
+    let back = upper_back(&skinned);
+    assert!(back.len() > 200, "{} corners on the upper back", back.len());
+    let moved = |sim: &crate::garment_cloth::Sim, worn| {
+        let mut moved: Vec<f32> = sim
+            .targets(worn)
+            .iter()
+            .zip(sim.skinned(worn))
+            .map(|(t, s)| t.distance(s))
+            .collect();
+        moved.sort_by(f32::total_cmp);
+        (moved[moved.len() / 2], moved[moved.len() * 99 / 100])
+    };
+    let (_, most) = moved(&sim, &rest);
+    assert!(
+        most < 0.002,
+        "at rest the cloth moved {most} m off its skinning"
+    );
+    let idle = worn_on_body(&assets, SHIRT, &|rig| take_pose("Idle", 0.0, rig));
+    let (middle, most) = moved(&sim, &idle);
+    eprintln!("idle: moved {middle} m (99th percentile {most} m)");
+    assert!(
+        middle < 0.002 && most < 0.02,
+        "standing, the cloth moved {middle} m, {most} m"
+    );
+    let landing = worn_on_body(&assets, SHIRT, &|rig| take_pose("Land", 0.35, rig));
+    let at = |targets: Vec<Vec3>| back.iter().map(|&i| targets[i]).collect::<Vec<_>>();
+    let own = median(off_skin(&landing, &at(sim.skinned(&landing))));
+    let taut = off_skin(&landing, &at(sim.targets(&landing)));
+    let nearest = taut.iter().copied().fold(f32::INFINITY, f32::min);
+    let taut = median(taut);
+    eprintln!("landing: the back {own} m off the skin skinned, {taut} m taut, nearest {nearest} m");
+    assert!(
+        taut < own * 0.85,
+        "the back stood {taut} m off the skin, skinned {own} m"
+    );
+    assert!(nearest > 0.004, "a corner went {nearest} m from the skin");
+}
+
+/// What the ties cost on the game's default outfit (shirt and jeans) in
+/// a sprint, an update, with and without.
+#[test]
+#[ignore]
+fn ties_cost() {
+    let assets = assets();
+    let gravity = Vec3::new(0.0, -9.81, 0.0);
+    for path in [SHIRT, JEANS] {
+        let frames: Vec<_> = (0..60)
+            .map(|f| {
+                worn_on_body(&assets, path, &|rig| {
+                    take_pose("Sprint", f as f32 / 60.0, rig)
+                })
+            })
+            .collect();
+        let mut times = Vec::new();
+        for tie in [1.0, 0.0] {
+            let mut worn = worn_on_body(&assets, path, &|rig| take_pose("Sprint", 0.0, rig));
+            worn.tie = tie;
+            let start = std::time::Instant::now();
+            let _ = crate::garment_cloth::Sim::new(&worn);
+            eprintln!("{path}: starting, tie {tie}: {:?}", start.elapsed());
+        }
+        for tied in [true, false, true, false] {
+            let mut sim = crate::garment_cloth::Sim::new(&frames[0]).expect("simulated");
+            if !tied {
+                sim.untie();
+            }
+            let start = std::time::Instant::now();
+            for round in 0..5 {
+                for worn in &frames {
+                    let mut t = sim.targets(worn);
+                    sim.fold(&mut t, worn, 1.0 / 60.0);
+                    sim.step(&t, worn, gravity, Vec3::ZERO, 1.0 / 60.0);
+                    let _ = round;
+                }
+            }
+            times.push((tied, start.elapsed().as_secs_f64() * 1000.0 / 300.0));
+        }
+        eprintln!("{path}: {times:?} ms an update (tied, ms)");
+    }
+}
+
+/// How many pairs of `worn`'s triangles that share a side face more
+/// than about a quarter turn past opposite ways, with its corners at
+/// `points` (one per particle): cloth folded over on itself.
+fn folded_over(
+    sim: &crate::garment_cloth::Sim,
+    worn: &crate::garment_cloth::Worn,
+    points: &[Vec3],
+) -> usize {
+    let particle_of = sim.particle_of();
+    let mut first = 0;
+    let mut faces: std::collections::HashMap<[u32; 2], Vec<Vec3>> =
+        std::collections::HashMap::new();
+    for primitive in &worn.model.primitives {
+        for triangle in primitive.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| particle_of[first + triangle[k] as usize]);
+            let [pa, pb, pc] = [a, b, c].map(|p| points[p as usize]);
+            let Some(normal) = (pb - pa).cross(pc - pa).try_normalize() else {
+                continue;
+            };
+            for (x, y) in [(a, b), (b, c), (c, a)] {
+                faces.entry([x.min(y), x.max(y)]).or_default().push(normal);
+            }
+        }
+        first += primitive.positions.len();
+    }
+    faces
+        .values()
+        .filter(|normals| normals.len() == 2 && normals[0].dot(normals[1]) < -0.2)
+        .count()
+}
+
+/// Where its own skinning squeezes a garment, it folds over on itself:
+/// in the jog, as the left arm swings back, the default shirt folded
+/// into sharp flaps behind the armpit (Paul, 2026-12-24, "the left rear
+/// shoulder seam still pinches"). The squeezed cloth is smoothed.
+#[test]
+fn squeezed_cloth_is_smoothed_where_it_would_fold_over_itself() {
+    let assets = assets();
+    for (take, time) in [("Run", 1.0 / 6.0), ("Run", 0.25), ("Sprint", 0.4)] {
+        let worn = worn_on_body(&assets, SHIRT, &|rig| take_pose(take, time, rig));
+        let mut sim = crate::garment_cloth::Sim::new(&worn).expect("simulated");
+        sim.tie(&worn);
+        let skinned = folded_over(&sim, &worn, &sim.skinned(&worn));
+        let placed = folded_over(&sim, &worn, &sim.targets(&worn));
+        // Tied without smoothing, 142 of the jog's sides were folded over
+        // (107 skinned alone); smoothed, 60.
+        assert!(
+            placed * 4 < skinned * 3,
+            "{take} at {time} s: {placed} sides folded over, {skinned} as skinned"
+        );
+    }
+}
+
+/// The engine draws the body without the skin its clothes cover
+/// (`Assets::hide_regions`), so the ties find the skin under the cloth on
+/// the same body whole (`Skin::whole`). Tied to the drawn body alone, the
+/// shirt found almost none of the skin under it and was left as its
+/// skinning put it (the engine film of 2026-12-24 showed no change).
+#[test]
+fn cloth_is_tied_to_the_skin_its_body_hides_under_it() {
+    let assets = assets();
+    // The body as a game's character wears it (the human base's own).
+    const PARTS_BODY: &str = "assets/characters/human/HumanParts.glb#AxcenityHuman/Body";
+    let body = assets.model_blocking(PARTS_BODY).expect("the body loads");
+    let rig = body.rig.clone().expect("a skeleton");
+    let mut hiding = axcenity_assets::RegionHiding::regions(String::new(), Vec::new());
+    hiding.covers = [SHIRT, JEANS]
+        .map(|path| path.replace(".glb", ".cover.png"))
+        .to_vec();
+    let id = assets.hide_regions(PARTS_BODY, &std::sync::Arc::new(hiding));
+    let hidden = assets.model_blocking(&id).expect("the covered body loads");
+    let drawn = |a: usize| hidden.primitives[a].indices.len();
+    assert!(
+        drawn(0) < body.primitives[0].indices.len() * 9 / 10,
+        "the clothes hide the skin under them: {} of {} left",
+        drawn(0),
+        body.primitives[0].indices.len()
+    );
+    let on_drawn_body =
+        |pose: &dyn Fn(&axcenity_assets::Rig) -> Vec<axcenity_assets::BoneTransform>,
+         whole: bool| {
+            let mut worn = worn_on_body(&assets, SHIRT, pose);
+            worn.skin = Some(crate::garment_cloth::Skin {
+                model: hidden.clone(),
+                posed: std::sync::Arc::new(hidden.pose(&pose(&rig)).expect("posed")),
+                place: rig.fit.inverse(),
+                whole: whole.then(|| body.clone()),
+            });
+            worn
+        };
+    let landing_on = |whole: bool| {
+        let rest = on_drawn_body(&|rig| rig.rest_pose(), whole);
+        let sim = crate::garment_cloth::Sim::new(&rest).expect("simulated");
+        let back = upper_back(&sim.skinned(&rest));
+        let landing = on_drawn_body(&|rig| take_pose("Land", 0.35, rig), whole);
+        let at = |targets: Vec<Vec3>| back.iter().map(|&i| targets[i]).collect::<Vec<_>>();
+        let own = median(off_skin(&landing, &at(sim.skinned(&landing))));
+        let taut = median(off_skin(&landing, &at(sim.targets(&landing))));
+        (own, taut)
+    };
+    let (own, taut) = landing_on(true);
+    eprintln!("hidden body, tied whole: the back {own} m off the skin skinned, {taut} m taut");
+    assert!(
+        taut < own * 0.85,
+        "the back stood {taut} m off the skin, skinned {own} m"
+    );
+    let (own, untied) = landing_on(false);
+    eprintln!("hidden body, tied to what's drawn: {own} m skinned, {untied} m");
+    assert!(
+        untied > taut,
+        "the drawn body alone ties less: {untied} m against {taut} m"
     );
 }

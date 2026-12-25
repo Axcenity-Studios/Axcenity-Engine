@@ -4,7 +4,7 @@
 
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector2, World};
 
-use crate::floor_plan_tests::{floor_plan, make, parts, volume, wall};
+use crate::floor_plan_tests::{floor_plan, make, parts, wall};
 
 fn house(world: &mut World) -> (InstanceId, InstanceId) {
     let plan = floor_plan(world);
@@ -41,11 +41,16 @@ fn skylight(world: &mut World, plan: InstanceId, at: (f32, f32)) -> InstanceId {
 }
 
 fn roof_volume(world: &World, roof: InstanceId) -> f32 {
-    let made: Vec<_> = parts(world, &[roof])
-        .into_iter()
-        .filter(|(n, ..)| n == "Roof")
-        .collect();
-    volume(&made)
+    // Its slabs as they're made (some mitred where slopes meet, models).
+    let plan = world.get(roof).unwrap().parent().unwrap();
+    let read = crate::floor_plan::Plan::of(world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == roof).unwrap();
+    crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+        .iter()
+        .filter(|b| b.name == "Roof")
+        .map(crate::floor_plan::roof_slabs::volume)
+        .sum()
 }
 
 #[test]
@@ -135,4 +140,3 @@ fn a_skylight_cuts_its_hole_in_the_slope_and_sits_in_it_with_a_curb_and_glass() 
         assert!((roof_volume(&world, roof) - whole).abs() < 1e-2);
     }
 }
-

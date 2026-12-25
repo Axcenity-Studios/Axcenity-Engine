@@ -174,6 +174,22 @@ TerrainLayer.MacroVariation: number
 
 0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 
+#### ShoreWetness
+
+```luau
+TerrainLayer.ShoreWetness: number
+```
+
+How many units above the terrain's water (its flood and painted water) the layer stays wet, 0 by default. At 0 (with a white SubmergedColor) it is wet just at and under the water as the terrain's wettest layer is (a band of at most 0.15 units); a terrain with no layer set stays dry. Toward the water it darkens as it soaks, then turns shiny wet mud at the waterline; the edge is uneven and its hollows stay wet longest. It follows the ground and the water's level, the same from every camera.
+
+#### SubmergedColor
+
+```luau
+TerrainLayer.SubmergedColor: Color
+```
+
+A tint the layer takes under the terrain's water, more of it deeper (algae, silt). White (the default) leaves it as it is.
+
 #### HeightBlend
 
 ```luau
@@ -189,6 +205,54 @@ TerrainLayer.ParallaxDepth: number
 ```
 
 Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
+
+#### RippleStrength
+
+```luau
+TerrainLayer.RippleStrength: number
+```
+
+How deep the wind ripples drawn over the layer are, 0 to 1 (0, the default, draws none). Small crests across the way the wind blew, gentle on its side and steeper away from it, at three sizes, bent, forking and broken up; none on faces steeper than RippleMaxSlope or sheltered from the wind. They fade out smoothly as they get too small to see. Suits sand, snow and beaches; about 0.3 to 0.5 for dry sand.
+
+#### RippleScale
+
+```luau
+TerrainLayer.RippleScale: number
+```
+
+Units from one ripple crest to the next (0.02 to 50; 0.4, about 14 cm, by default). Finer ripples ride on them and broad swells under them.
+
+#### RippleDirection
+
+```luau
+TerrainLayer.RippleDirection: number
+```
+
+The way the wind that made the ripples blew, in degrees around the up axis: 0 toward +X, 90 toward +Z (as the landscape generator's dune direction). The crests run across it. While the Workspace's GlobalWind blows and RippleFollowWind is on, the wind's own direction is used instead.
+
+#### RippleFollowWind
+
+```luau
+TerrainLayer.RippleFollowWind: boolean
+```
+
+Whether the ripples turn to the way the Workspace's GlobalWind blows (on by default). Off, or in still air, RippleDirection sets their way.
+
+#### RippleBreakup
+
+```luau
+TerrainLayer.RippleBreakup: number
+```
+
+How irregular the ripples are, 0 to 1: at 0 they run in even rows; higher, their crests wander, fork and end, and they fade away in patches.
+
+#### RippleMaxSlope
+
+```luau
+TerrainLayer.RippleMaxSlope: number
+```
+
+Degrees from flat past which the ground holds no ripples (they thin out over the last 10 degrees): sand on a slip face slides instead.
 
 #### AutoEnabled
 

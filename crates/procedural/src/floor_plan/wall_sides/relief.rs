@@ -22,6 +22,7 @@ use super::Finish;
 
 mod units;
 use crate::building::{Block, Look, Swept, TILE_SIZE};
+use crate::floor_plan::cladding::SkinEnd;
 use crate::floor_plan::finish::Face;
 pub use units::Units;
 
@@ -59,6 +60,16 @@ impl Relief {
     /// do; masonry's units are cut flush at the corner).
     pub fn wants_corner_boards(self) -> bool {
         matches!(self, Relief::Courses { .. } | Relief::Strips { .. })
+    }
+
+    /// How far its furthest point stands out of its skin's face.
+    pub fn out(self) -> f32 {
+        let furthest = |section: &[[f32; 2]]| section.iter().map(|p| p[1]).fold(0.0, f32::max);
+        match self {
+            Relief::Courses { butt, thin, .. } => butt.max(thin),
+            Relief::Strips { section, .. } | Relief::Rail { section } => furthest(section),
+            Relief::Units { out, .. } => out,
+        }
     }
 }
 
@@ -188,6 +199,8 @@ pub(in crate::floor_plan) fn relief_block(
     // Not on a corner's post (`cladding::skin`), too narrow to carry any.
     for piece in pieces
         .iter()
+        // Boxes only: a shaped hole's fill is a mesh (`openings::shaped`).
+        .filter(|block| matches!(block.look, Look::Part { .. }))
         .map(Piece::of)
         .filter(|piece| piece.to - piece.from >= 0.05)
     {
@@ -271,6 +284,7 @@ pub(in crate::floor_plan) fn sloped_top(
     low: f32,
     tops: (f32, f32),
     (near, far): (f32, f32),
+    ends: (SkinEnd, SkinEnd),
     look: &Look,
 ) -> Option<Block> {
     let Look::Part {
@@ -292,9 +306,9 @@ pub(in crate::floor_plan) fn sloped_top(
         Vec3::new(p.x, 0.0, p.y)
     });
     let origin = Vec3::new(face.a.x, 0.0, face.a.y);
-    // Stopping at the corners, as `cladding::skin` does, with its post
-    // closing an outside corner at the start carried on up.
-    let (start, end) = (0.0, length);
+    // Stopping at the corners as `cladding::skin` does (`ends`), with its
+    // post closing an outside corner at the start carried on up.
+    let (start, end) = (ends.0.at(low), length - ends.1.at(low));
     let top = |s: f32| (tops.0 + (tops.1 - tops.0) * s / length).max(low);
     let whole = vec![
         Vec2::new(start, low),
@@ -326,7 +340,7 @@ pub(in crate::floor_plan) fn sloped_top(
         out: 0.0,
     };
     let mut body = Body::default();
-    if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 {
+    if face.reflex.0 && far > 0.0 && tops.0 > low + 0.01 && start == 0.0 {
         let post = [
             Vec2::new(-far, low),
             Vec2::new(0.0, low),
@@ -492,6 +506,7 @@ fn of_body(
             material,
             color,
             variant,
+            transparency: 0.0,
         })),
     })
 }
@@ -648,5 +663,16 @@ mod tests {
         // Finishes without depth have none.
         assert!(Finish::Stucco.relief().is_none());
         assert!(Finish::FloralWallpaper.relief().is_none());
+    }
+
+    #[test]
+    fn each_relief_says_how_far_it_stands_out_of_its_skin() {
+        let out = |finish: Finish| finish.relief().unwrap().out();
+        assert_eq!(out(Finish::LapSiding), 0.085);
+        assert_eq!(out(Finish::BoardAndBatten), 0.07);
+        assert_eq!(out(Finish::MetalCladding), 0.06);
+        assert_eq!(out(Finish::Brick), 0.03);
+        assert_eq!(out(Finish::Fieldstone), 0.07);
+        assert_eq!(out(Finish::Wainscoting), 0.085);
     }
 }

@@ -1,8 +1,15 @@
 use super::*;
 use crate::{ModelMaterial, ModelShading};
 
-/// A groom file of `strands` (each its points), every point 0.1 mm wide.
+/// A groom file of `strands` (each its points), every point 0.1 mm wide,
+/// each strand a clump of its own.
 fn groom_file(strands: &[Vec<[f32; 3]>]) -> Vec<u8> {
+    let clumps: Vec<u16> = (0..strands.len()).map(|index| index as u16).collect();
+    clumped_groom_file(strands, &clumps)
+}
+
+/// A groom file of `strands`, each in the clump `clumps` gives it.
+fn clumped_groom_file(strands: &[Vec<[f32; 3]>], clumps: &[u16]) -> Vec<u8> {
     let points: Vec<[f32; 3]> = strands.iter().flatten().copied().collect();
     let mut bytes = MAGIC.to_vec();
     for value in [
@@ -31,8 +38,8 @@ fn groom_file(strands: &[Vec<[f32; 3]>]) -> Vec<u8> {
         bytes.extend(u32::MAX.to_le_bytes());
         bytes.extend([0u8; 8]);
     }
-    for (index, _) in strands.iter().enumerate() {
-        bytes.extend((index as u16).to_le_bytes());
+    for &clump in clumps {
+        bytes.extend(clump.to_le_bytes());
         bytes.extend(0u16.to_le_bytes());
         bytes.extend(0.05f32.to_le_bytes());
     }
@@ -126,7 +133,7 @@ fn strands_grow_on_the_hair_and_keep_its_mesh_for_far_away() {
     let hair = &model.primitives[0];
     assert_eq!(hair.indices, shell_triangles);
     assert!(!is_strands(hair));
-    assert_eq!(hair.strands.len(), 2);
+    assert_eq!(hair.strands.len(), 3);
     let strands = &hair.strands[0];
     // The shell's 4 corners, then 2 a point. The shell's own triangles
     // first (drawn under the strands), then 2 a segment.
@@ -161,13 +168,18 @@ fn strands_grow_on_the_hair_and_keep_its_mesh_for_far_away() {
     assert!(strands.tangents[4][1] < 0.0);
     let (_, tip) = decode_strand(strands.tangents[8][3]).unwrap();
     assert!(tip > 0.99);
-    // Farther: fewer strands drawn wider.
-    let sparse = &hair.strands[1];
-    assert!(is_strands(sparse));
-    assert_eq!(sparse.positions.len(), 4 + 2 * 3);
+    // Farther: each strand, a clump of one, drawn as a lock of its own;
+    // then every other one as a wider lock.
     let (full_width, _) = decode_strand(strands.tangents[4][3]).unwrap();
-    let (sparse_width, _) = decode_strand(sparse.tangents[4][3]).unwrap();
-    assert!(sparse_width > 3.0 * full_width);
+    let style = LOCK_STYLES[0];
+    let far = LONE_LOCK_WIDEN * style.far_fill / style.fill;
+    for (level, points, widen) in [(1, 5, LONE_LOCK_WIDEN), (2, 3, far)] {
+        let locks = &hair.strands[level];
+        assert!(is_strands(locks));
+        assert_eq!(locks.positions.len(), 4 + 2 * points);
+        let (width, _) = decode_strand(locks.tangents[4][3]).unwrap();
+        assert!((width / full_width - widen).abs() < 0.01 * widen, "{width}");
+    }
     // Grown once only.
     assert!(!attach(&mut model, &groom));
 }
@@ -226,4 +238,133 @@ fn strands_laid_under_the_shell_are_lifted_onto_it_past_their_roots() {
         assert!(over < (height(10) - height(0)).abs(), "and not far over");
     }
     assert_eq!(strands.positions[..4], hair.positions[..]);
+}
+
+#[test]
+fn farther_copies_draw_a_lock_a_clump_and_loose_hairs() {
+    let material = ModelMaterial {
+        shading: ModelShading::Hair,
+        ..ModelMaterial::default()
+    };
+    let shell = Primitive::new(
+        vec![
+            [-0.5, 1.0, -0.5],
+            [0.5, 1.0, -0.5],
+            [0.5, 1.0, 0.5],
+            [-0.5, 1.0, 0.5],
+        ],
+        vec![[0.0, 1.0, 0.0]; 4],
+        vec![[0.1, 0.1]; 4],
+        vec![0, 1, 2, 0, 2, 3],
+        material,
+    );
+    let mut model = Model::from_primitives(vec![shell]).unwrap();
+    // 300 strands a third of a millimetre apart, in clumps of 24 (the last
+    // of 12): 13 clumps.
+    let place = |k: usize| k as f32 / 3000.0 - 0.05;
+    let strands: Vec<Vec<[f32; 3]>> = (0..300)
+        .map(|k| vec![[place(k), 1.0, 0.0], [place(k), 0.99, 0.01]])
+        .collect();
+    let clumps: Vec<u16> = (0..300).map(|k| (k / 24) as u16).collect();
+    assert!(attach(
+        &mut model,
+        &read(&clumped_groom_file(&strands, &clumps)).unwrap()
+    ));
+    let hair = &model.primitives[0];
+    let width_of = |level: usize, strand: usize| {
+        decode_strand(hair.strands[level].tangents[4 + 4 * strand][3])
+            .unwrap()
+            .0
+    };
+    let full = width_of(0, 0);
+    // A lock a clump (13), then every other one (7); and 1% as strays and
+    // 2% as loose hairs (9) at both.
+    let style = LOCK_STYLES[0];
+    assert_eq!(hair.strands[0].positions.len(), 4 + 4 * 300);
+    assert_eq!(hair.strands[1].positions.len(), 4 + 4 * (13 + 9));
+    assert_eq!(hair.strands[2].positions.len(), 4 + 4 * (7 + 9));
+    // The first clump's lock follows its middle strand (the 12th, rooted
+    // nearest the middle of its roots), as wide as `fill` of twice their
+    // spread about it.
+    assert_eq!(
+        hair.strands[1].positions[4],
+        hair.strands[0].positions[4 + 4 * 11]
+    );
+    let spread = ((0..24).map(|k| (place(k) - place(11)).powi(2)).sum::<f32>() / 24.0).sqrt();
+    let widen = 2.0 * spread / 1.0e-4;
+    let near = |a: f32, b: f32| (a / b - 1.0).abs() < 0.01;
+    assert!(
+        near(width_of(1, 0), full * widen * style.fill),
+        "{}",
+        width_of(1, 0) / full
+    );
+    assert!(near(width_of(1, 13), full * STRAY_WIDEN));
+    assert!(near(width_of(2, 0), full * widen * style.far_fill));
+    assert!(near(width_of(2, 7), full * STRAY_WIDEN));
+    // The same locks as the nearer copy's, so they hand over: its first
+    // and third as the farther copy's first and second.
+    let level =
+        |level: usize, lock: usize| &hair.strands[level].positions[4 + 4 * lock..8 + 4 * lock];
+    assert_eq!(level(2, 0), level(1, 0));
+    assert_eq!(level(2, 1), level(1, 2));
+    // Its tip narrower than its root, past the strand's own taper.
+    let tip = decode_strand(hair.strands[1].tangents[4 + 2][3]).unwrap().0;
+    assert!(tip < width_of(1, 0) * 0.5, "{tip}");
+    // The mesh under the locks is marked darker; not under every strand.
+    assert_eq!(hair.strands[0].tangents[0][3].abs(), 1.0);
+    assert!((hair.strands[1].tangents[0][3].abs() - under_code(style.under)).abs() < 1e-6);
+}
+
+/// Every shipped hairstyle's strand file grows its strands from their own
+/// places on the scalp, and its clumps make locks a few millimetres wide:
+/// about 5 pixels at Paul's game camera (a head about 170 pixels across,
+/// some 0.9 pixels a millimetre) and 11 at 400. Until 2026-12-24 the
+/// grower put each root on the skin's nearest corner: short02's 24,000
+/// strands started from 470 places, its clumps held 2 to 567 strands, and
+/// most locks were drawn a third of a millimetre wide, under a pixel.
+#[test]
+fn shipped_strand_files_have_their_own_roots_and_locks_a_few_millimetres_wide() {
+    let hair =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human/hair");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&hair).unwrap() {
+        let folder = entry.unwrap().path();
+        if !folder.is_dir() {
+            continue;
+        }
+        let Some(file) = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.extension().is_some_and(|ext| ext == "groom"))
+        else {
+            continue;
+        };
+        let groom = read(&std::fs::read(&file).unwrap()).unwrap();
+        let count = groom.strand_count();
+        let roots: std::collections::HashSet<[i32; 3]> = (0..count)
+            .map(|strand| {
+                let root = groom.strand(strand).0[0];
+                root.map(|value| (value * 1.0e5).round() as i32)
+            })
+            .collect();
+        assert!(
+            roots.len() * 10 >= count * 9,
+            "{}: {} roots for {count} strands",
+            file.display(),
+            roots.len()
+        );
+        let mut widths: Vec<f32> = clump_locks(&groom, LOCK_STYLES[0].fill)
+            .iter()
+            .map(|&(strand, widen)| groom.strand(strand).1[0] * widen)
+            .collect();
+        widths.sort_by(f32::total_cmp);
+        let middle = widths[widths.len() / 2];
+        assert!(
+            (0.003..0.009).contains(&middle),
+            "{}: locks {middle} m wide in the middle",
+            file.display()
+        );
+        checked += 1;
+    }
+    assert!(checked >= 2, "found {checked} strand files");
 }

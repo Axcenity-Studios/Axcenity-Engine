@@ -4,26 +4,31 @@ Copies of crates.io releases with small Axcenity fixes, used through
 `[patch.crates-io]` in the workspace `Cargo.toml`. They are left out of the
 workspace (`exclude = ["vendor"]`), so they aren't linted or formatted as ours.
 Each keeps its own license, in its folder (rapier: Apache-2.0, `LICENSE`,
-https://github.com/dimforge/rapier; egui-wgpu: MIT OR Apache-2.0,
+https://github.com/dimforge/rapier; egui and egui-wgpu: MIT OR Apache-2.0,
 `LICENSE-MIT` and `LICENSE-APACHE`, https://github.com/emilk/egui;
 wgpu-hal: MIT OR Apache-2.0, `LICENSE.MIT` and `LICENSE.APACHE`,
-https://github.com/gfx-rs/wgpu). rapier's and egui-wgpu's crates.io
-releases ship no license file, so theirs are their repositories' at the
+https://github.com/gfx-rs/wgpu; accesskit_macos: MIT OR Apache-2.0,
+`LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium`,
+https://github.com/AccessKit/accesskit). rapier's, egui's, egui-wgpu's and accesskit_macos's
+crates.io releases ship no license file, so theirs are their repositories' at the
 commit `.cargo_vcs_info.json` names. Every change is marked
 `AXCENITY PATCH` in the code (Apache-2.0 asks that changed files say so),
-and `NOTICE` names the three copies.
+and `NOTICE` names the copies.
 
 ## rapier3d 0.36.1
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
-upstream commit), with four changes:
+upstream commit), with five changes:
 
 - `src/geometry/narrow_phase/pair_update.rs`: contact recycling (reusing a
   pair's contact points while the pair has barely moved) skipped every pair
   with an active hook. Pairs whose only hook is `MODIFY_SOLVER_CONTACTS` are
   now recycled too, keeping what the hook last set. Axcenity's hook
-  (`physics/src/material.rs`) only sets friction and restitution, which
-  depend on the two colliders and not on where they are. Without this, parts
+  (`physics/src/material.rs`) mostly sets friction and restitution, which
+  depend on the two colliders and not on where they are; the one part that
+  depends on where they are (`physics/src/joints.rs` `Apart`, contacts near
+  a ball socket dropped) gives what it gave while the pair barely moved.
+  Without this, parts
   with friction or elasticity weights other than 1 (Ice, Rubber, custom
   `PhysicalProperties`) never kept their contacts, and a stack of ten of them
   toppled where Plastic stood (`physics` test
@@ -58,6 +63,17 @@ upstream commit), with four changes:
   only X limited, or no twist, the reading is upstream's. The multibody
   path (`generic_joint_constraint_builder.rs`, `limit_angular_generic`) is
   unchanged; Axcenity's joints don't use it.
+- The same file, `limit_angular` and `limit_angular_coupled`: an angle past
+  its limit is pushed back at up to `ANGULAR_MAX_CORRECTIVE_VELOCITY` (30)
+  radians a second, where upstream capped it at
+  `max_corrective_velocity()`, a speed in length units a second (3 at the
+  default scale) read as radians. At our gravity (20 times Earth's) a
+  fallen ragdoll's weight pushed a limb on faster than 3 radians a second
+  pushed it back: in 15 of 36 hard falls a hip, wrist or elbow was left up
+  to 74° past its limit, and joints were more than 10° past one in over a
+  third of the frames; now none is left past one and it's under 1% of the
+  frames (`player` test
+  `hard_falls_end_with_the_arms_out_of_the_chest_and_every_joint_within_its_limits`).
 
 ### Upgrading rapier
 
@@ -83,9 +99,28 @@ upstream commit), with one change:
   (`EditorApp::pace_display`, `axcenity_render::FramePacer`, ADR-0052).
   On Windows, macOS and X11 the call does nothing either way.
 
+## egui 0.36.2
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit), with one change:
+
+- `src/widgets/button.rs`: a button drawn without its frame while idle (an
+  unselected `Button::selectable`, or `frame_when_inactive(false)`) kept
+  the inner margin `button_style` gives, which is the button padding less
+  the outline's width, but dropped the outline, so it was 2 points narrower
+  and shorter than the same button hovered, pressed or selected. A row of
+  them that just fit its window wrapped when the pointer came onto one,
+  the window changed height, the pointer left the button and the row
+  unwrapped again, over and over (Paul's Phases window, 2026-12-25). The
+  idle frame now has an invisible outline of the same width. Test:
+  `editor-kit` `widgets::button_tests`.
+
 ### Upgrading egui
 
-Copy the new release from `~/.cargo/registry/src/*/egui-wgpu-<version>`
+Copy the new release from `~/.cargo/registry/src/*/egui-<version>` and
+carry the change over (search for `AXCENITY PATCH`), unless upstream has
+fixed it (`button_tests` passes without it). Then the same for egui-wgpu:
+copy the new release from `~/.cargo/registry/src/*/egui-wgpu-<version>`
 (the same version as `eframe`'s), carry the change over (search for
 `pre_present_notify`), and run the editor with `AXCENITY_FRAME_LOG=1` on a
 heavy project, with and without `AXCENITY_FRAME_CALLBACKS=on`
@@ -139,3 +174,29 @@ its benches, examples, tests and docs, with one change:
   (the web player links wasi-libc's), so the release doesn't build there.
   `heap_dump.rs` and `src/luau/json.rs`, which only heap dumps use, allow
   their unused imports and code on that target.
+
+## accesskit_macos 0.26.3 (macOS)
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit), with one change:
+
+- `src/subclass.rs` is upstream's from accesskit_macos 0.27.2 (0.26.3's was
+  0.27.1's, unchanged), which fixes AccessKit issue #823 (PR #835). The
+  adapter gives each window's view a subclass of its own for screen
+  readers, and set the view's class back when it was dropped, as eframe
+  does when a window closes. AppKit's Touch Bar code watches the first
+  responder with key-value observing, which subclasses the view again;
+  setting the class back threw those watchers away, and AppKit's next
+  `removeObserver` raised an `NSRangeException` that aborted the editor
+  (`Cannot remove an observer <_NSTouchBarFinderObservation> for the key
+  path "nextResponder" from <WinitView>`, Paul's MacBook, 2026-12-25). It now
+  leaves the class alone while key-value observing sits on top of it.
+  eframe 0.36 builds on accesskit 0.24, so the fixed 0.27.2 (accesskit 0.25)
+  can't be used as it is.
+
+### Upgrading egui
+
+Drop this copy once `eframe` builds on accesskit_macos 0.27.2 or later
+(egui 0.37 builds on accesskit_winit 0.34, which takes 0.27). Until then,
+compare `src/subclass.rs` with the newest 0.27 release's, and check that it
+still builds: `cargo check -p accesskit_macos --target aarch64-apple-darwin`.

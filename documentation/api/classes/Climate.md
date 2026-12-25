@@ -44,7 +44,7 @@ Game days since the first spring began; the fraction is the time of day (0.25 is
 Climate.DayLength: number
 ```
 
-How many real seconds a game day takes (1200, twenty minutes, by default).
+How many real seconds a full 24-hour game day takes at an even pace (1200, twenty minutes, by default). Daytime and night each take their share of it (a summer day with 15 hours of sun spends 15/24 of it in daylight); DaytimeScale and NightScale stretch them.
 
 #### ClockRunning
 
@@ -53,6 +53,54 @@ Climate.ClockRunning: boolean
 ```
 
 Whether Day moves on by itself during Play (true by default). When false, the time stands still but the climate still drives the Weather and Season for that moment.
+
+#### DaysPerYear
+
+```luau
+Climate.DaysPerYear: number
+```
+
+Game days in a year (28, four weeks, by default). The biome's seasons stretch to fit; a ClimateSeason's Length counts as it is.
+
+#### DaytimeScale
+
+```luau
+Climate.DaytimeScale: number
+```
+
+How many times longer daytime lasts than at DayLength's even pace (1 by default): 2 makes daytime twice as long, 0.5 half as long. Only the hours the sun is up change pace.
+
+#### NightScale
+
+```luau
+Climate.NightScale: number
+```
+
+How many times longer the night lasts than at DayLength's even pace (1 by default): 0.5 makes nights pass twice as fast.
+
+#### EndlessDay
+
+```luau
+Climate.EndlessDay: boolean
+```
+
+If true, the clock runs on to noon and stops there, so the day never ends (false by default). The temperature, seasons and weather still follow Day.
+
+#### EndlessNight
+
+```luau
+Climate.EndlessNight: boolean
+```
+
+If true, the clock runs on to midnight and stops there, so the night never ends (false by default).
+
+#### SeasonalDaylight
+
+```luau
+Climate.SeasonalDaylight: boolean
+```
+
+If true (the default), the sun follows the seasons as on Earth, from Lighting's GeographicLatitude: short days with a low sun in winter, long days with a high one in summer. The Climate sets Lighting's SunDeclination (SunMode Simple) or Date (Geographic) as the year goes. Only while DrivesClock is on.
 
 #### LengthUnit
 
@@ -125,6 +173,14 @@ Climate.DrivesClock: boolean
 ```
 
 Whether it sets Lighting's ClockTime from the time of day in Day (true by default).
+
+#### DrivesWeather
+
+```luau
+Climate.DrivesWeather: boolean
+```
+
+Whether its storms happen and it sets the Weather (true by default). When false, the climate runs day and night, the seasons, the temperature and the leaves only, and the Weather (and Clouds) stay as they are set.
 
 #### DrivesClouds
 
@@ -278,6 +334,62 @@ Climate.Storming: boolean
 
 Read-only: whether rain, sleet or snow is falling now.
 
+#### Year
+
+```luau
+Climate.Year: number
+```
+
+Read-only: the year, counted from 1 (Day 0 is the first day of spring in year 1).
+
+#### DayOfYear
+
+```luau
+Climate.DayOfYear: number
+```
+
+Read-only: the day of the year, from 1 to DaysPerYear.
+
+#### DayOfSeason
+
+```luau
+Climate.DayOfSeason: number
+```
+
+Read-only: the day of the season, from 1.
+
+#### IsDaytime
+
+```luau
+Climate.IsDaytime: boolean
+```
+
+Read-only: whether the sun is up now.
+
+#### SunriseTime
+
+```luau
+Climate.SunriseTime: number
+```
+
+Read-only: the clock hour the sun rises today (6 on an equinox day). With the midnight sun or in the polar night, DaylightHours is 24 or 0.
+
+#### SunsetTime
+
+```luau
+Climate.SunsetTime: number
+```
+
+Read-only: the clock hour the sun sets today (18 on an equinox day).
+
+#### DaylightHours
+
+```luau
+Climate.DaylightHours: number
+```
+
+Read-only: how many hours the sun is up today, from 0 to 24.
+
 #### SnowDepth
 
 ```luau
@@ -317,6 +429,67 @@ Climate.LeafLitter: number
 ```
 
 Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
+
+### Events
+
+#### DayStarted
+
+```luau
+Climate.DayStarted: Signal
+```
+
+Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).
+
+#### Sunrise
+
+```luau
+Climate.Sunrise: Signal
+```
+
+Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.
+
+#### Sunset
+
+```luau
+Climate.Sunset: Signal
+```
+
+Fires when the clock passes today's sunset (SunsetTime).
+
+```lua
+local climate = game.Lighting.Climate
+climate.Sunset:Connect(function()
+	world.StreetLamp.PointLight.Enabled = true
+end)
+climate.Sunrise:Connect(function()
+	world.StreetLamp.PointLight.Enabled = false
+end)
+```
+
+#### SeasonChanged
+
+```luau
+Climate.SeasonChanged: Signal
+```
+
+Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).
+
+```lua
+local climate = game.Lighting.Climate
+climate.SeasonChanged:Connect(function(season)
+	if season == Enum.Season.Winter then
+		world.Pond.Material = Enum.Material.Ice
+	end
+end)
+```
+
+#### YearStarted
+
+```luau
+Climate.YearStarted: Signal
+```
+
+Fires when a new year starts (the first day of spring). The handler gets the new Year.
 
 ### Functions
 
@@ -367,4 +540,61 @@ Climate:GetGroundAt(day: number?): { SnowDepth: number, CanopySnowDepth: number,
 ```
 
 What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
+
+#### GetDate
+
+```luau
+Climate:GetDate(day: number?): { Year: number, Season: EnumItem, DayOfSeason: number, DayOfYear: number, Hour: number, Minute: number, ClockTime: number, Text: string }
+```
+
+The calendar date and clock at game day `day` (nil for now): Year, Season (Enum.Season), DayOfSeason and DayOfYear (each from 1), Hour and Minute (whole numbers), ClockTime (hours, with the fraction) and Text, such as "Spring 3, Year 1, 06:30", ready to show players.
+
+```lua
+local climate = game.Lighting.Climate
+local date = climate:GetDate()
+print(date.Text) -- Summer 3, Year 1, 18:30
+if date.Season == Enum.Season.Summer and date.Hour >= 18 then
+	print("A long summer evening")
+end
+```
+
+#### GetSunTimes
+
+```luau
+Climate:GetSunTimes(day: number?): (number, number, number)
+```
+
+When the sun rises and sets at game day `day` (nil for today), as clock hours, and how many hours it's up. With SeasonalDaylight, summer days are longer and winter days shorter, by Lighting's GeographicLatitude.
+
+#### SetTime
+
+```luau
+Climate:SetTime(hour: number): ()
+```
+
+Moves the clock to `hour` (0 to 24, such as 18.5 for half past six in the evening) on the same day, by setting Day. To change the day too, set Day: whole days since the first spring, plus the hour as a fraction.
+
+#### GetTimeSignal
+
+```luau
+Climate:GetTimeSignal(hour: number): Signal
+```
+
+A signal that fires each day when the clock passes `hour` (0 to 24, to the minute), with the hour. Not when a script jumps Day more than a day, and not while the clock stands still.
+
+#### AtTime
+
+```luau
+Climate:AtTime(hour: number, handler: (hour: number) -> ()): Connection
+```
+
+Calls `handler` each day when the clock passes `hour` (0 to 24, such as 18 for six in the evening), with the hour, and returns the connection: call its Disconnect to stop. The same as GetTimeSignal(hour):Connect(handler).
+
+```lua
+local climate = game.Lighting.Climate
+climate:AtTime(18, function()
+	print("Six o'clock: the shop closes")
+	world.ShopDoor.Transparency = 0
+end)
+```
 

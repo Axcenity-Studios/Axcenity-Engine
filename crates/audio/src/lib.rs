@@ -35,6 +35,7 @@ pub use axcenity_core::sound::SoundAction;
 
 mod built_in;
 mod effects;
+mod rain_beds;
 mod weather;
 
 pub use weather::{Strike, WeatherLayers};
@@ -45,6 +46,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axcenity_assets::Assets;
+use axcenity_core::sound::rain::RainSurface;
 use axcenity_core::{ClassName, Instance, InstanceId, Value, Vector3, World};
 use kira::backend::Backend;
 use kira::effect::filter::{FilterBuilder, FilterHandle, FilterMode};
@@ -599,6 +601,24 @@ const OUTSIDE_FROM: f32 = 0.5;
 /// What a shut room is like for the outdoors: this many plain walls in the
 /// way ([`mix::muffle`]).
 const INDOOR_WALLS: f32 = 2.0;
+/// The same for the weather (`Outside::weather_walls`): one wall, half as
+/// loud and under 2 kHz.
+const WEATHER_INDOOR_WALLS: f32 = 0.85;
+/// How many walls a window pane counts as for the rain beyond it (as
+/// `mix::wall_weight` has glass), and how much of the rain heard on glass
+/// (`sim::RainSurfaces`' windows, under a roof) makes it all heard
+/// through the panes.
+const WINDOW_WALLS: f32 = 0.5;
+const ALL_THROUGH_WINDOWS: f32 = 0.25;
+
+/// The walls the weather is heard through shut in (`walls`), less where
+/// windows the rain beats on (`glass`, its share of the rain heard) let
+/// it in through a pane: rain on the glass of a room's window isn't heard
+/// as through brick.
+fn through_windows(walls: f32, glass: f32) -> f32 {
+    let through = (glass / ALL_THROUGH_WINDOWS).clamp(0.0, 1.0);
+    walls - (walls - WINDOW_WALLS).max(0.0) * through
+}
 /// How far from the listener an outdoor bed is heard from, in units: just
 /// overhead out of doors, out toward the openings inside.
 const OUTDOOR_NEAR: f32 = 1.0;
@@ -644,6 +664,14 @@ impl Outside {
     /// The walls the outdoors is heard through ([`mix::muffle`]).
     fn walls(self) -> f32 {
         INDOOR_WALLS * (1.0 - self.openness())
+    }
+
+    /// The walls the weather is heard through ([`mix::muffle`]): fewer
+    /// than an outdoor bed's, as the rain beats on the room's own roof and
+    /// walls, which drum with it (Paul, 2026-12-25: through two walls'
+    /// 1 kHz low-pass the rain indoors was nearly silent, a rumble).
+    fn weather_walls(self) -> f32 {
+        WEATHER_INDOOR_WALLS * (1.0 - self.openness())
     }
 
     /// Where an outdoor bed is heard from, by the listener at `listener`.
@@ -1099,7 +1127,8 @@ where
             }
         }
         let outdoor_at = mint_vec(self.outside.position(self.listener_position));
-        let (gain, cutoff) = mix::muffle(self.outside.walls());
+        let glass = self.weather.surfaces.share(RainSurface::Glass);
+        let (gain, cutoff) = mix::muffle(through_windows(self.outside.weather_walls(), glass));
         let Some(bed) = &mut self.weather_bed else {
             return;
         };
@@ -1880,6 +1909,15 @@ mod render_tests;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rain_on_a_window_is_heard_through_the_pane_not_the_walls() {
+        assert_eq!(super::through_windows(2.0, 0.0), 2.0);
+        assert_eq!(super::through_windows(2.0, 0.5), 0.5);
+        assert!((super::through_windows(2.0, 0.125) - 1.25).abs() < 1e-6);
+        // Out of doors there's nothing to lift.
+        assert_eq!(super::through_windows(0.0, 1.0), 0.0);
+    }
+
     use axcenity_core::Value;
 
     use super::*;

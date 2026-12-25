@@ -65,6 +65,7 @@ mod carry;
 mod cloths;
 mod debug;
 mod drag;
+mod faces;
 mod fracture;
 mod gears;
 mod held;
@@ -75,6 +76,7 @@ mod mass;
 mod material;
 mod memory;
 mod movers;
+mod overlaps;
 mod owners;
 mod ploughs;
 mod progressive;
@@ -94,11 +96,13 @@ pub use blend::{Blend, interpolates};
 pub use debug::{
     DebugBody, DebugContact, DebugFloat, DebugView, MAX_DEBUG_CONTACTS, MAX_DEBUG_FLOATS,
 };
+pub use faces::{FaceHit, raycast_faces};
 pub use fracture::{
     BROKE_FROM_COLOR, BROKE_FROM_MATERIAL, FractureConnections, fracture_connections,
 };
 pub use hulls::{ConvexMesh, MAX_PIECES, convex_hull_mesh, convex_pieces};
 pub use mass::Mass;
+pub use overlaps::{Overlap, overlaps};
 pub use query::{
     CastShape, ColliderOutline, Column, PastPose, QueryParams, RayHit, Solid, cast_ray,
     cast_ray_excluding, debug_colliders, inside_solids, part_solids, parts_in_box, parts_in_part,
@@ -188,6 +192,8 @@ pub struct Physics {
     cloths: BTreeMap<InstanceId, cloths::Cloth>,
     /// Each rope with the bodies at its ends, which it doesn't collide with.
     rope_ends: ropes::EndBodies,
+    /// Jointed bodies that collide only away from their joint.
+    apart: joints::Apart,
     /// The enabled gears, read again every frame, and where each one's
     /// joints have got to since it started.
     gears: Vec<gears::Gear>,
@@ -641,6 +647,7 @@ impl Physics {
             ropes: BTreeMap::new(),
             cloths: BTreeMap::new(),
             rope_ends: ropes::EndBodies::default(),
+            apart: joints::Apart::default(),
             gears: Vec::new(),
             gear_tracks: BTreeMap::new(),
             movers: Vec::new(),
@@ -767,6 +774,7 @@ impl Physics {
         self.blending.start_frame();
         self.sync_from_world(world);
         self.riders.apply(&self.parts, &mut self.rapier.colliders);
+        self.apart.refresh(&mut self.rapier, &self.joints);
         self.sleep_far_bodies();
         let wind = global_wind(world);
         let gravity = Vec3::new(0.0, -gravity(world), 0.0);
@@ -899,6 +907,7 @@ impl Physics {
             riders: &self.riders,
             ploughs: &self.ploughs,
             ropes: &self.rope_ends,
+            apart: &self.apart,
         };
         let mut step = || rapier.step_with_events(&hooks, &());
         #[cfg(feature = "parallel")]

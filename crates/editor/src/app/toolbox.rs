@@ -187,6 +187,9 @@ impl EditorApp {
                     engine.stop_file();
                 }
             }
+            ToolboxAction::LookAt { file, name } => {
+                self.asset_browser.quick_look_file(&file, &name)
+            }
         }
     }
 

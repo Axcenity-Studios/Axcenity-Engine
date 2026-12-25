@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Applying roads that meet no longer buries their corners"
+details = "Applying a road with curbs to the terrain where it meets another road used to raise grass over the rounded corners and the other road's edge. The ground there now stays under the road."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

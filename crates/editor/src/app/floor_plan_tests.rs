@@ -199,7 +199,7 @@ fn the_door_tool_makes_the_preset_picked_in_the_panel() {
     let door = app.selected.unwrap();
     let instance = app.world.get(door).unwrap();
     assert_eq!(instance.property("Leaves"), Some(&Value::Number(2.0)));
-    assert_eq!(instance.property("Width"), Some(&Value::Number(6.0)));
+    assert_eq!(instance.property("Width"), Some(&Value::Number(5.6)));
     // A window tool keeps its own preset.
     assert_eq!(app.viewport.plan.preset(OpeningKind::Window).name, "Single");
 }
@@ -908,8 +908,9 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
     assert_eq!(app.history.undo_label(), Some("Add Skylight"));
     let light = children_of(&app, plan, ClassName::PlanSkylight)[0];
     assert_eq!(app.selected, Some(light));
-    // A curb of four sides and its glass.
-    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    // A curb of four sides, its glass and the eight flashing sheets
+    // round it.
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
     app.plan_action(PlanAction::SetStairPoints(vec![(
         (light, true),
         Vec2::new(10.0, 16.0),
@@ -920,7 +921,7 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
         app.world.get(light).unwrap().property("Point"),
         Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
     );
-    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    assert_eq!(app.world.get(light).unwrap().children().len(), 13);
 }
 
 #[test]
@@ -1009,6 +1010,26 @@ fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under
         .fold(f32::MAX, f32::min);
     assert!(near(lowest, floor - 2.5), "{lowest}");
 
+    // Drawn on round a turn, a ramp carries on from the first's top as
+    // wide as it, and climbs only what's left to the floor.
+    app.world
+        .set_property(ramp, "Width", Value::Number(5.0))
+        .unwrap();
+    app.plan_action(PlanAction::AddRamp {
+        plan,
+        start: Vec2::new(25.0, 35.0),
+        end: Vec2::new(55.0, 35.0),
+    });
+    let on = children_of(&app, plan, ClassName::PlanRamp)[1];
+    assert!(near(number(&app, on, "Width"), 5.0));
+    let drawn = Plan::of(&app.world, plan).unwrap();
+    let pieces = axcenity_procedural::floor_plan::ramp_pieces(&drawn.ramps);
+    assert_eq!(pieces[1].before, Some(0));
+    assert!(near(pieces[1].top(), 0.0), "{:?}", pieces[1]);
+    // Backspace's step takes it away again.
+    app.plan_action(PlanAction::RemoveRamp(on));
+    assert_eq!(children_of(&app, plan, ClassName::PlanRamp).len(), 1);
+
     // Inside the walls a new column stands on the floor.
     app.plan_action(PlanAction::AddColumn {
         plan,
@@ -1025,6 +1046,8 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     square(&mut app, plan);
     app.add_plan_roof(plan);
     app.history.seal();
+    // The formal porch (the tool draws a patio first).
+    app.viewport.plan.porch_kind = 3;
     app.plan_action(PlanAction::AddPorch {
         plan,
         start: Vec2::new(4.0, 0.0),
@@ -1044,7 +1067,8 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
             .collect()
     };
     let made = names(&app);
-    for name in ["Deck", "Column", "Beam", "Roof", "Gutter"] {
+    // No Gutter: under Automatic a porch's eave this short drips off.
+    for name in ["Deck", "Column", "Beam", "Roof"] {
         assert!(made.iter().any(|n| n == name), "{name}: {made:?}");
     }
     app.plan_action(PlanAction::SetStairPoints(vec![(
@@ -1061,4 +1085,185 @@ fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     app.undo();
     app.undo();
     assert!(children_of(&app, plan, ClassName::PlanPorch).is_empty());
+}
+
+#[test]
+fn fewer_gutters_lays_out_every_older_roof_in_the_house_in_one_step() {
+    use axcenity_core::EnumItem;
+    let layout = |item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: "PlanRoofGutterLayout".to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let roof = app.selected.unwrap();
+    // A new roof is already Automatic: nothing to offer.
+    assert!(app.roofs_with_every_gutter(plan).is_empty());
+    // As a house saved before the setting loads: its roof and a level
+    // above's.
+    app.add_level_above(plan);
+    app.history.seal();
+    let level = children_of(&app, plan, ClassName::FloorPlan)[0];
+    app.add_plan_roof(level);
+    app.history.seal();
+    let upper = app.selected.unwrap();
+    for id in [roof, upper] {
+        app.world
+            .set_property(id, "GutterLayout", layout("AtEveryEnd"))
+            .unwrap();
+    }
+    // Asked from either level, it's the whole house.
+    assert_eq!(app.roofs_with_every_gutter(level).len(), 2);
+    app.use_fewer_gutters(level);
+    app.history.seal();
+    let name = app.world.get(plan).unwrap().name().to_owned();
+    assert_eq!(
+        app.history.undo_label(),
+        Some(format!("Fewer Gutters on {name}").as_str())
+    );
+    for id in [roof, upper] {
+        let got = app.world.get(id).unwrap().property("GutterLayout");
+        assert_eq!(got, Some(&layout("Automatic")));
+    }
+    assert!(app.roofs_with_every_gutter(plan).is_empty());
+    app.undo();
+    assert_eq!(app.roofs_with_every_gutter(plan).len(), 2);
+}
+
+#[test]
+fn gutters_by_hand_start_from_the_roofs_and_the_tools_hang_take_off_and_move_them() {
+    use super::plan_gutters::GutterChoice;
+    use axcenity_scene::Ray;
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![
+            Vec2::new(0.0, 0.0),
+            Vec2::new(30.0, 0.0),
+            Vec2::new(30.0, 20.0),
+            Vec2::new(0.0, 20.0),
+        ],
+        closed: true,
+    });
+    app.history.seal();
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let roof = app.selected.unwrap();
+    // Straight down at `(x, y)` on the plan.
+    let down = |app: &EditorApp, x: f32, y: f32| {
+        let read = Plan::of(&app.world, plan).unwrap();
+        Ray {
+            origin: read.to_world(Vec2::new(x, y), 100.0),
+            direction: axcenity_render::glam::Vec3::NEG_Y,
+        }
+    };
+    let marks = |app: &EditorApp| {
+        (
+            children_of(app, plan, ClassName::PlanGutter).len(),
+            children_of(app, plan, ClassName::PlanDownspout).len(),
+        )
+    };
+    let made = |app: &EditorApp, name: &str| {
+        app.world
+            .get(roof)
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| app.world.get(id).unwrap().name() == name)
+            .count()
+    };
+    let layout = |app: &EditorApp| {
+        let read = Plan::of(&app.world, plan).unwrap();
+        (read.roofs[0].gutter_layout, read.roofs[0].gutters)
+    };
+    use axcenity_procedural::floor_plan::GutterLayout;
+
+    // By Hand starts from what Automatic hangs: a gutter along each long
+    // eave, a downspout at its far end; the roof makes the same.
+    app.choose_gutters(plan, roof, GutterChoice::ByHand);
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Gutters by Hand on Roof"));
+    assert_eq!(layout(&app), (GutterLayout::ByHand, true));
+    assert_eq!(marks(&app), (2, 2));
+    assert_eq!(app.viewport.plan.tool, PlanTool::Gutter);
+    app.generate_frame();
+    assert_eq!(
+        (made(&app, "Gutter"), made(&app, "Downspout") > 0),
+        (2, true)
+    );
+
+    // The Gutter tool on the front eave takes its gutter and downspout
+    // off, and again hangs one with a downspout at the end nearer.
+    app.gutter_click(plan, down(&app, 3.0, -1.0));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Remove Gutter"));
+    assert_eq!(marks(&app), (1, 1));
+    app.generate_frame();
+    assert_eq!(made(&app, "Gutter"), 1);
+    app.gutter_click(plan, down(&app, 3.0, -1.0));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Gutter"));
+    assert_eq!(marks(&app), (2, 2));
+    // Nowhere near an eave: nothing.
+    app.gutter_click(plan, down(&app, 15.0, 10.0));
+    assert_eq!(app.history.undo_label(), Some("Add Gutter"));
+
+    // The Downspout tool: a click on a gutter adds one, a click on it
+    // takes it off, a drag moves one along.
+    let middle = down(&app, 15.0, -1.0);
+    app.downspout_click(plan, middle, middle);
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Downspout"));
+    assert_eq!(marks(&app), (2, 3));
+    app.downspout_click(plan, middle, middle);
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Remove Downspout"));
+    assert_eq!(marks(&app), (2, 2));
+    let spout = children_of(&app, plan, ClassName::PlanDownspout)
+        .into_iter()
+        .find(|&id| {
+            matches!(app.world.get(id).unwrap().property("Point"),
+                Some(Value::Vector2(p)) if p.y < 0.0)
+        })
+        .unwrap();
+    let Some(Value::Vector2(was)) = app.world.get(spout).unwrap().property("Point").cloned() else {
+        panic!()
+    };
+    app.downspout_click(plan, down(&app, was.x, was.y), down(&app, 20.0, -1.0));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Downspout"));
+    let Some(Value::Vector2(now)) = app.world.get(spout).unwrap().property("Point").cloned() else {
+        panic!()
+    };
+    assert!((now.x - 20.0).abs() < 0.6, "{now:?}");
+
+    // None, then Automatic: the marks stay for going back to By Hand.
+    app.choose_gutters(plan, roof, GutterChoice::None);
+    app.history.seal();
+    assert!(!layout(&app).1);
+    app.generate_frame();
+    assert_eq!(made(&app, "Gutter"), 0);
+    app.choose_gutters(plan, roof, GutterChoice::Automatic);
+    app.history.seal();
+    assert_eq!(layout(&app), (GutterLayout::Automatic, true));
+    app.choose_gutters(plan, roof, GutterChoice::ByHand);
+    app.history.seal();
+    assert_eq!(marks(&app), (2, 2), "the ones placed before, none new");
+    // Each step undoes as one.
+    for _ in 0..3 {
+        app.undo();
+    }
+    assert_eq!(layout(&app), (GutterLayout::ByHand, true));
+    app.undo();
+    let Some(Value::Vector2(back)) = app.world.get(spout).unwrap().property("Point").cloned()
+    else {
+        panic!()
+    };
+    assert_eq!(back, was);
 }

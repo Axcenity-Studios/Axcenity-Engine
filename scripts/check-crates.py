@@ -45,11 +45,14 @@ RULES = [
     ("server", ("never", {"render", "wgpu", "egui", "winit", "kira", "cpal"}),
      "the server has no GPU, audio or window (M8)"),
     ("mesh_edit", ("never", {"render", "physics"}), "pure CPU geometry"),
-    ("terrain", ("only", {"bench", "core"}), "algorithms only"),
+    # `platform` is std-only files and clocks (web player groundwork), which
+    # every crate the player links uses instead of `std::fs`.
+    ("terrain", ("only", {"bench", "core", "platform"}), "algorithms only"),
     ("blocks-runtime", ("only", set()), "must stay safe for the player"),
     ("platform", ("only", set()), "render reads it and must not reach core"),
     ("save", ("only", {"bench", "core", "platform"}), "saves live in the data folder"),
-    ("avatar", ("only", {"assets", "bench", "core"}), "ADR-0033"),
+    # `render-types` is plain data (no GPU) that `assets` builds models with.
+    ("avatar", ("only", {"assets", "bench", "core", "platform", "render-types"}), "ADR-0033"),
 ]
 
 

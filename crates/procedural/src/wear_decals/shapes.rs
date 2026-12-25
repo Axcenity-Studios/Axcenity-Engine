@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Vec2, Vec3};
 
-use super::canvas::{Canvas, along_path, around, smooth, srgb, wander_path};
+use super::canvas::{Canvas, GroundKind, Grounds, along_path, around, smooth, srgb, wander_path};
 use crate::rng::Rng;
 
 /// A ragged outline: how far out it reaches at `angle`, as a share of its
@@ -87,9 +87,19 @@ pub(super) fn stone(canvas: &mut Canvas, rng: &mut Rng, s: &Stone) {
                 (1.0 - t * t).max(0.0).powf(0.6)
             };
             let speckle = Canvas::noise_at(grain, local, s.radius * 0.35, 3);
-            let color = s.color * (0.72 + 0.56 * speckle);
+            // A broken piece of asphalt shows its stones in its top.
+            let stones = if s.flat {
+                Canvas::noise_at(grain ^ 0x5a, local, 0.004, 2) - 0.5
+            } else {
+                0.0
+            };
+            let color =
+                (s.color * (0.72 + 0.56 * speckle) + Vec3::splat(0.08 * stones)).max(Vec3::ZERO);
             canvas.paint(i, smooth(1.0, 0.85, t), color, s.rough);
-            canvas.raise(i, s.height * profile * (0.85 + 0.3 * speckle));
+            canvas.raise(
+                i,
+                s.height * profile * (0.85 + 0.3 * speckle) + 0.003 * stones * profile,
+            );
             canvas.sink[i] *= t * t;
         } else if s.shadow > 0.0 {
             // Where it sits, the ground round it in its shade.
@@ -139,6 +149,59 @@ pub(super) fn scatter_stones(
     }
 }
 
+/// Loose stones, up to `count` of them where `density(p)` (0 to 1) is
+/// high, `size` metres across at most, drawn and kept on the canvas as
+/// real stones ([`super::canvas::Pebble`]) that don't overlap.
+pub(super) fn lay_pebbles(
+    canvas: &mut Canvas,
+    rng: &mut Rng,
+    count: usize,
+    size: (f32, f32),
+    palette: &[Vec3],
+    density: impl Fn(Vec2) -> f32,
+) {
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let mut tries = 0;
+    while canvas.pebbles.len() < count && tries < count * 20 {
+        tries += 1;
+        let p = Vec2::new(rng.range(0.1, w - 0.1), rng.range(0.1, h - 0.1));
+        if rng.unit() > density(p) {
+            continue;
+        }
+        let radius = (size.0 + (size.1 - size.0) * rng.unit().powi(2)) / 2.0;
+        let stretch = rng.range(1.0, 1.5);
+        let reach = radius * stretch * 1.25;
+        let crowded = canvas
+            .pebbles
+            .iter()
+            .any(|other| other.centre.distance(p) < reach + other.radius * other.stretch * 1.25);
+        if crowded {
+            continue;
+        }
+        let s = Stone {
+            centre: p,
+            radius,
+            angle: rng.range(0.0, TAU),
+            stretch,
+            height: radius * rng.range(0.55, 0.85),
+            color: palette[rng.below(palette.len())] * rng.range(0.85, 1.15),
+            rough: rng.range(0.6, 0.85),
+            flat: false,
+            shadow: 0.7,
+        };
+        stone(canvas, rng, &s);
+        let seed = rng.next();
+        canvas.pebbles.push(super::canvas::Pebble {
+            centre: s.centre,
+            radius: s.radius,
+            stretch: s.stretch,
+            angle: s.angle,
+            height: s.height,
+            seed,
+        });
+    }
+}
+
 /// The stones of gravel and road grit, linear.
 pub(super) fn stone_palette() -> [Vec3; 6] {
     [
@@ -151,9 +214,47 @@ pub(super) fn stone_palette() -> [Vec3; 6] {
     ]
 }
 
+/// Six stone colours taken from `kind`'s ground photo (where its stones
+/// stand highest, so their tops rather than the gaps between), each a
+/// little lighter or darker: so gravel carried off a dirt road is that
+/// road's own stones. A plain grey stone palette without a photo.
+pub(super) fn stones_from(grounds: &Grounds, kind: GroundKind, rng: &mut Rng) -> [Vec3; 6] {
+    let ground = grounds.get(kind);
+    let mut samples: Vec<(f32, Vec3)> = (0..96)
+        .map(|_| {
+            let at = Vec2::new(rng.range(0.0, 2.0), rng.range(0.0, 2.0));
+            let g = ground.read(at);
+            (g.height, g.color)
+        })
+        .collect();
+    samples.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let tops: Vec<Vec3> = samples.iter().take(24).map(|s| s.1).collect();
+    let spread = tops
+        .iter()
+        .map(|c| c.max_element() - c.min_element())
+        .sum::<f32>();
+    if tops.is_empty() || (spread == 0.0 && tops.iter().all(|c| *c == tops[0])) {
+        return stone_palette();
+    }
+    std::array::from_fn(|k| tops[(k * 4) % tops.len()] * rng.range(0.8, 1.1))
+}
+
 /// A fallen leaf, `length` metres from stalk to tip.
 pub(super) fn leaf(canvas: &mut Canvas, rng: &mut Rng, centre: Vec2, length: f32, color: Vec3) {
     let angle = rng.range(0.0, TAU);
+    turned_leaf(canvas, rng, centre, angle, length, color);
+}
+
+/// A leaf as [`leaf`], its stalk to tip turned `angle` radians from the
+/// picture's x (0: pointing right).
+pub(super) fn turned_leaf(
+    canvas: &mut Canvas,
+    rng: &mut Rng,
+    centre: Vec2,
+    angle: f32,
+    length: f32,
+    color: Vec3,
+) {
     let half_width = length * rng.range(0.22, 0.38);
     let curl = length * rng.range(0.03, 0.12);
     // Broad leaves come in, now and then, with a few lobes.
@@ -206,8 +307,8 @@ pub(super) fn leaf(canvas: &mut Canvas, rng: &mut Rng, centre: Vec2, length: f32
             browned * shade,
             0.55 + 0.3 * dry,
         );
-        // Its edges curl up off the ground.
-        canvas.raise(i, 0.0015 + curl * across * across);
+        // Its edges curl up off the ground, its veins stand out.
+        canvas.raise(i, 0.0015 + curl * across * across + 0.0004 * vein);
         canvas.sink[i] = 0.0;
     }
 }

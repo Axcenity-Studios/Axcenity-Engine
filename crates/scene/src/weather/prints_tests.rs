@@ -631,7 +631,7 @@ fn the_field_holds_the_average_and_the_map_changes_only_when_something_presses()
             (x - field.origin[0]) as usize,
             (z - field.origin[1]) as usize,
         );
-        field.cells[gz * field.size as usize + gx][2]
+        super::pressed_of(field.cells[gz * field.size as usize + gx][2])
     };
     // A unit wholly under the slab is pressed through; one its edge
     // crosses, partly; open snow, not at all.

@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Measurements: a size or a scale must be more than 0.": "Maße: Eine Größe oder ein Maßstab muss größer als 0 sein.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Maße: Gib eine Zahl ein, etwa 2.5, 3m oder 12ft 6in, oder 45 für einen Winkel.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Gib beim Ziehen eine Zahl für einen genauen Wert ein und drücke dann Enter oder lass los.",
+    "Type an exact amount and press Enter to change the last drag.": "Gib einen genauen Wert ein und drücke Enter, um das letzte Ziehen zu ändern."
+  },
+  "es": {
+    "Measurements: a size or a scale must be more than 0.": "Medidas: un tamaño o una escala debe ser mayor que 0.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Medidas: escribe un número, como 2.5, 3m o 12ft 6in, o 45 para un ángulo.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Escribe un número mientras arrastras para una cantidad exacta y luego pulsa Intro o suelta.",
+    "Type an exact amount and press Enter to change the last drag.": "Escribe una cantidad exacta y pulsa Intro para cambiar el último arrastre."
+  },
+  "fr": {
+    "Measurements: a size or a scale must be more than 0.": "Mesures : une taille ou une échelle doit être supérieure à 0.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Mesures : tapez un nombre, comme 2.5, 3m ou 12ft 6in, ou 45 pour un angle.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Tapez un nombre pendant le glissement pour une valeur exacte, puis appuyez sur Entrée ou relâchez.",
+    "Type an exact amount and press Enter to change the last drag.": "Tapez une valeur exacte et appuyez sur Entrée pour modifier le dernier glissement."
+  },
+  "it": {
+    "Measurements: a size or a scale must be more than 0.": "Misure: una dimensione o una scala deve essere maggiore di 0.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Misure: digita un numero, come 2.5, 3m o 12ft 6in, o 45 per un angolo.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Digita un numero mentre trascini per un valore esatto, poi premi Invio o rilascia.",
+    "Type an exact amount and press Enter to change the last drag.": "Digita un valore esatto e premi Invio per cambiare l'ultimo trascinamento."
+  },
+  "ja": {
+    "Measurements: a size or a scale must be more than 0.": "寸法: サイズや倍率は 0 より大きくする必要があります。",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "寸法: 2.5、3m、12ft 6in などの数値、角度なら 45 のように入力してください。",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "ドラッグ中に数値を入力すると正確な量になります。Enter を押すか、ボタンを離して確定します。",
+    "Type an exact amount and press Enter to change the last drag.": "正確な量を入力して Enter を押すと、直前のドラッグを変更します。"
+  },
+  "ko": {
+    "Measurements: a size or a scale must be more than 0.": "치수: 크기나 배율은 0보다 커야 합니다.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "치수: 2.5, 3m, 12ft 6in 같은 숫자를 입력하거나 각도는 45처럼 입력하세요.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "드래그하는 동안 숫자를 입력하면 정확한 값이 됩니다. Enter를 누르거나 버튼을 놓으세요.",
+    "Type an exact amount and press Enter to change the last drag.": "정확한 값을 입력하고 Enter를 누르면 마지막 드래그가 바뀝니다."
+  },
+  "pl": {
+    "Measurements: a size or a scale must be more than 0.": "Wymiary: rozmiar lub skala musi być większa niż 0.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Wymiary: wpisz liczbę, np. 2.5, 3m lub 12ft 6in, albo 45 dla kąta.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Wpisz liczbę podczas przeciągania, aby uzyskać dokładną wartość, potem naciśnij Enter lub puść.",
+    "Type an exact amount and press Enter to change the last drag.": "Wpisz dokładną wartość i naciśnij Enter, aby zmienić ostatnie przeciągnięcie."
+  },
+  "pt-BR": {
+    "Measurements: a size or a scale must be more than 0.": "Medidas: um tamanho ou uma escala deve ser maior que 0.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Medidas: digite um número, como 2.5, 3m ou 12ft 6in, ou 45 para um ângulo.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Digite um número enquanto arrasta para um valor exato e depois pressione Enter ou solte.",
+    "Type an exact amount and press Enter to change the last drag.": "Digite um valor exato e pressione Enter para mudar o último arraste."
+  },
+  "ru": {
+    "Measurements: a size or a scale must be more than 0.": "Размеры: размер или масштаб должен быть больше 0.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Размеры: введите число, например 2.5, 3m или 12ft 6in, или 45 для угла.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Введите число во время перетаскивания для точного значения, затем нажмите Enter или отпустите.",
+    "Type an exact amount and press Enter to change the last drag.": "Введите точное значение и нажмите Enter, чтобы изменить последнее перетаскивание."
+  },
+  "tr": {
+    "Measurements: a size or a scale must be more than 0.": "Ölçüler: bir boyut ya da ölçek 0'dan büyük olmalıdır.",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "Ölçüler: 2.5, 3m ya da 12ft 6in gibi bir sayı, açı için 45 gibi bir sayı yazın.",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "Tam bir değer için sürüklerken bir sayı yazın, sonra Enter'a basın ya da bırakın.",
+    "Type an exact amount and press Enter to change the last drag.": "Son sürüklemeyi değiştirmek için tam bir değer yazıp Enter'a basın."
+  },
+  "zh-Hans": {
+    "Measurements: a size or a scale must be more than 0.": "尺寸：大小或缩放必须大于 0。",
+    "Measurements: type a number, such as 2.5, 3m or 12ft 6in, or 45 for an angle.": "尺寸：请输入数字，例如 2.5、3m 或 12ft 6in，角度则输入 45 之类。",
+    "Type a number while dragging for an exact amount, then press Enter or let go.": "拖动时输入数字可得到精确的量，然后按 Enter 或松开。",
+    "Type an exact amount and press Enter to change the last drag.": "输入精确的量并按 Enter，可更改上一次拖动。"
+  }
+}

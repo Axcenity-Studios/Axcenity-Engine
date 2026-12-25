@@ -511,6 +511,14 @@ impl AssetBrowser {
                     ""
                 }))])
         });
+        // Space over an imported model's folder looks at its model.
+        if !package.character
+            && response.hovered()
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Space))
+        {
+            self.quick_look(&package.model);
+        }
         let mut menu = None;
         let local = self.is_local(&package.model.path);
         let paths: Vec<String> = package
@@ -577,6 +585,12 @@ impl AssetBrowser {
             (picture, picture_side)
         };
         let color = AssetKind::Model.color(ui.visuals());
+        // An imported model's folder shows its model, drawn in 3D
+        // (`pictures.rs`), with a folder in the corner.
+        let drawn = (!package.character && ui.is_rect_visible(picture))
+            .then(|| self.picture_of(ui.ctx(), &package.model))
+            .flatten();
+        let painter = ui.painter();
         painter.rect(
             picture,
             5.0,
@@ -584,26 +598,42 @@ impl AssetBrowser {
             egui::Stroke::new(1.0_f32, palette.border),
             egui::StrokeKind::Inside,
         );
-        painter.text(
-            picture.center(),
-            egui::Align2::CENTER_CENTER,
-            icons::FOLDER_SIMPLE,
-            egui::FontId::proportional(side * 0.6),
-            color,
-        );
-        // The model's icon on the folder, so it reads as "a model's files"
-        // (a person's for a character's).
-        painter.text(
-            picture.center() + egui::vec2(0.0, side * 0.06),
-            egui::Align2::CENTER_CENTER,
-            if package.character {
-                icons::PERSON
-            } else {
-                icons::CUBE_TRANSPARENT
-            },
-            egui::FontId::proportional(side * 0.26),
-            color,
-        );
+        if let Some(texture) = &drawn {
+            painter.image(
+                texture.id(),
+                picture.shrink(1.0),
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
+            painter.text(
+                picture.left_bottom() + egui::vec2(4.0, -3.0),
+                egui::Align2::LEFT_BOTTOM,
+                icons::FOLDER_SIMPLE,
+                egui::FontId::proportional((side * 0.26).max(11.0)),
+                color,
+            );
+        } else {
+            painter.text(
+                picture.center(),
+                egui::Align2::CENTER_CENTER,
+                icons::FOLDER_SIMPLE,
+                egui::FontId::proportional(side * 0.6),
+                color,
+            );
+            // The model's icon on the folder, so it reads as "a model's
+            // files" (a person's for a character's).
+            painter.text(
+                picture.center() + egui::vec2(0.0, side * 0.06),
+                egui::Align2::CENTER_CENTER,
+                if package.character {
+                    icons::PERSON
+                } else {
+                    icons::CUBE_TRANSPARENT
+                },
+                egui::FontId::proportional(side * 0.26),
+                color,
+            );
+        }
         if global {
             global_badge(ui, picture);
         }

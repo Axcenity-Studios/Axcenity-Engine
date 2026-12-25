@@ -85,7 +85,10 @@ impl EditorApp {
         if let Some(session) = &mut self.play {
             reloaded |= session.asset_changed(path, &mut self.output);
         }
-        if reloaded {
+        // (Not for a file the editor wrote itself, such as a built-in
+        // material a new road brought, which it has already read.)
+        let own = crate::app::project_materials::was_own_write(path);
+        if reloaded && !own {
             self.output.info(format!("Reloaded `{path}`."));
         }
         // A file that failed to reload says so now, once.
@@ -201,7 +204,7 @@ impl EditorApp {
     }
 
     /// The world file changed: load it, unless the world has unsaved changes.
-    pub(super) fn world_file_changed(&mut self) {
+    pub(in crate::app) fn world_file_changed(&mut self) {
         let Some(project) = &mut self.project else {
             return;
         };

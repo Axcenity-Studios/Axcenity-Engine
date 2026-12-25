@@ -262,9 +262,13 @@ impl ScenePipeline {
         let auto_exposure = capabilities
             .compute_shaders
             .then(|| auto_exposure::AutoExposureMeter::new(&device));
-        let mut terrain =
-            terrain::TerrainPass::new(&device, &frame_layout, texture_bytes.clone(), samples);
-        terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
+        let mut terrain = terrain::TerrainPass::new(
+            (&device, &queue),
+            &frame_layout,
+            texture_bytes.clone(),
+            samples,
+        );
+        terrain.set_texture_quality(graphics.texture_quality);
         let sprites = sprites::SpritePass::new(&device, &white_texture.srgb, samples);
         let grid_pass = grid::GridPass::new(&device, samples);
         let decal_pass = decals::DecalPass::new(&device, &frame_layout, &white_texture, samples);
@@ -368,6 +372,7 @@ impl ScenePipeline {
             sprites,
             decal_pass,
             grid_pass,
+            grid_shown: false,
             post,
             frame_targets,
             occlusion,
@@ -490,6 +495,8 @@ impl ScenePipeline {
             soft_scene: None,
             #[cfg(feature = "debug-views")]
             debug_views: None,
+            #[cfg(feature = "debug-views")]
+            sketch_style: Default::default(),
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
@@ -728,7 +735,7 @@ impl ScenePipeline {
             self.sprites.forget(|_| false);
             self.decal_pass.forget(|_| false);
             self.terrain
-                .set_skipped_levels(self.graphics.texture_quality.skipped_levels());
+                .set_texture_quality(self.graphics.texture_quality);
         }
     }
 
@@ -1040,6 +1047,7 @@ impl ScenePipeline {
         viewport_size: (u32, u32),
     ) -> Result<()> {
         let mut cpu = cpu_timer::CpuTimer::start();
+        self.grid_shown = list.grid.is_some();
         self.follow_wetness(list.weather.wetness);
         self.fit_targets_to(list);
         // Lights are planned in the scene's pixels, which the render scale
@@ -1386,15 +1394,12 @@ impl ScenePipeline {
         } else {
             self.screen_gi_previous = None;
         }
-        // The field goes up while there's weather to show, shelter from
-        // the wind for plants to sway by, or roofs to keep the sky's light
-        // off what's under them (`sky_open` in lighting.wgsl).
-        if let Some(field) = list.weather_field.as_ref().filter(|field| {
-            (!list.weather.is_clear()
-                || field.shelter.is_some()
-                || list.ambient.sky_occlusion > 0.0)
-                && field.is_valid()
-        }) {
+        // The field goes up whenever there is one: for weather to show,
+        // shelter from the wind for plants to sway by, and roofs to keep
+        // the sky's light off what's under them and to tell ray traced GI
+        // what's open (`sky_open` in lighting.wgsl), `SkyOcclusion` on or
+        // off.
+        if let Some(field) = list.weather_field.as_ref().filter(|field| field.is_valid()) {
             // The snow's print map goes after the field's cells, four of
             // its cells to an entry.
             let prints = field
@@ -3271,7 +3276,7 @@ impl ScenePipeline {
         let commands = encoder.finish();
         counts.command_buffers = commands.len() as u32;
         cpu.lap(CpuSection::Encode);
-        let submitted = self.queue.submit(commands);
+        let submitted = crate::gpu_lock::submit(&self.queue, commands);
         if let Some(latency) = &mut self.latency {
             latency.submitted(&self.queue);
         }
@@ -4385,6 +4390,14 @@ impl ScenePipeline {
         for &shader in &uses.surface_shaders {
             self.prepare_surface_shader(shader);
         }
+        // The ground under each terrain's grass, before its chunks bind it.
+        self.terrain.grass.prepare(
+            (&self.device, &self.queue),
+            &list.grass,
+            self.graphics.grass_detail.reach(),
+            list.season.uniform(list.weather.snow),
+            frame,
+        );
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
                 for weights in &surface.weights {
@@ -4662,6 +4675,12 @@ impl ScenePipeline {
         }
     }
 
+    /// The automatic exposure it last drew with (a multiplier), once it
+    /// has metered the scene; `None` while the world's exposure is fixed.
+    pub(super) fn auto_exposure_now(&self) -> Option<f32> {
+        self.auto_exposure.as_ref()?.current()
+    }
+
     /// How many background uploads are still on their way.
     pub(super) fn pending_uploads(&self) -> usize {
         self.uploader
@@ -4933,40 +4952,43 @@ fn scene_pipelines(
         whole,
         whole_double,
         capped,
-    ] = gpu::in_parallel([
-        &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
-        &|| pipeline(false, false),
-        &|| pipeline(true, false),
-        &|| pipeline(false, true),
-        &|| pipeline(true, true),
-        &|| {
-            create_pipeline(
-                device,
-                &shader,
-                ("vs_outline", "fs_outline"),
-                &layouts,
-                (HDR_FORMAT, samples),
-                (false, true),
-            )
-        },
-        &|| prefill(depth_fill, false, DepthUse::Fill),
-        &|| prefill(depth_fill, true, DepthUse::Fill),
-        &|| prefill("fs_prefilled", false, DepthUse::Filled),
-        &|| prefill("fs_prefilled", true, DepthUse::Filled),
-        &|| prefill("fs_prefilled", false, DepthUse::Plain),
-        &|| prefill("fs_prefilled", true, DepthUse::Plain),
-        // Drawn from both sides, so the cut shows the back faces inside.
-        &|| {
-            create_pipeline(
-                device,
-                &shader,
-                ("vs_main", "fs_capped"),
-                &layouts,
-                (HDR_FORMAT, samples),
-                (false, true),
-            )
-        },
-    ]);
+    ] = gpu::in_parallel(
+        gpu::is_software(device),
+        [
+            &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
+            &|| pipeline(false, false),
+            &|| pipeline(true, false),
+            &|| pipeline(false, true),
+            &|| pipeline(true, true),
+            &|| {
+                create_pipeline(
+                    device,
+                    &shader,
+                    ("vs_outline", "fs_outline"),
+                    &layouts,
+                    (HDR_FORMAT, samples),
+                    (false, true),
+                )
+            },
+            &|| prefill(depth_fill, false, DepthUse::Fill),
+            &|| prefill(depth_fill, true, DepthUse::Fill),
+            &|| prefill("fs_prefilled", false, DepthUse::Filled),
+            &|| prefill("fs_prefilled", true, DepthUse::Filled),
+            &|| prefill("fs_prefilled", false, DepthUse::Plain),
+            &|| prefill("fs_prefilled", true, DepthUse::Plain),
+            // Drawn from both sides, so the cut shows the back faces inside.
+            &|| {
+                create_pipeline(
+                    device,
+                    &shader,
+                    ("vs_main", "fs_capped"),
+                    &layouts,
+                    (HDR_FORMAT, samples),
+                    (false, true),
+                )
+            },
+        ],
+    );
     (
         sky,
         ItemPipelines {

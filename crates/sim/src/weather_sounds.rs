@@ -8,10 +8,15 @@
 //! audio crate turns these into sound (`audio::GameAudio::set_weather`).
 //! `SoundService` says whether and how loud: `WeatherSounds`,
 //! `WeatherVolume`, and `RainVolume`, `SnowVolume`, `WindVolume` and
-//! `ThunderVolume` for each layer.
+//! `ThunderVolume` for each layer. While it rains, [`RainSurfaces`] finds
+//! what the rain round the listener falls on, which the rain sounds like.
 
+use axcenity_assets::Assets;
+use axcenity_core::sound::rain::RainMix;
 use axcenity_core::weather::{WeatherTarget, lightning_flashes, weather_at};
 use axcenity_core::{Value, Vector3, World};
+
+use crate::rain_surfaces::RainSurfaces;
 
 /// Wind speed, in units a second, that sounds as loud as wind gets: a gale
 /// (the wind dial's "Gale" is about this).
@@ -49,6 +54,9 @@ pub struct WeatherHeard {
     pub wind: f32,
     /// Thunder from the flashes since the last step.
     pub thunder: Vec<Thunder>,
+    /// What the rain round the listener falls on (all hard ground while it
+    /// doesn't rain).
+    pub surfaces: RainMix,
 }
 
 impl WeatherHeard {
@@ -63,12 +71,13 @@ impl WeatherHeard {
 pub struct WeatherSounds {
     weather: Option<WeatherTarget>,
     clock: Option<f64>,
+    surfaces: RainSurfaces,
 }
 
 impl WeatherSounds {
     /// What the weather sounds like at `listener` now, with the thunder of
-    /// the flashes since the last step.
-    pub fn step(&mut self, world: &World, listener: Vector3) -> WeatherHeard {
+    /// the flashes since the last step and what the rain falls on.
+    pub fn step(&mut self, world: &World, assets: &Assets, listener: Vector3) -> WeatherHeard {
         let clock = world.game_clock();
         let since = self.clock.map_or(0.0, |last| (clock - last).max(0.0));
         let last = self.clock.replace(clock);
@@ -119,11 +128,20 @@ impl WeatherSounds {
             }
             _ => Vec::new(),
         };
+        let rain = here.rain * all * volume("RainVolume");
+        // The rays only while there's rain to hear (the weather's own,
+        // not a WeatherVolume's rain somewhere else).
+        let surfaces = if rain > 0.0 {
+            self.surfaces.step(world, assets, listener)
+        } else {
+            RainMix::default()
+        };
         WeatherHeard {
-            rain: here.rain * all * volume("RainVolume"),
+            rain,
             snow: here.snowfall * all * volume("SnowVolume"),
             wind: wind * all * volume("WindVolume"),
             thunder,
+            surfaces,
         }
     }
 
@@ -211,7 +229,7 @@ mod tests {
     }
 
     fn at_origin(sounds: &mut WeatherSounds, world: &World) -> WeatherHeard {
-        sounds.step(world, Vector3::new(0.0, 0.0, 0.0))
+        sounds.step(world, &Assets::default(), Vector3::new(0.0, 0.0, 0.0))
     }
 
     /// Paul's Overgrown Street feedback (2026-12-07): rain, snow and wind

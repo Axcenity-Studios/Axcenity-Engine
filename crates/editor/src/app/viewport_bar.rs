@@ -13,7 +13,7 @@ use eframe::egui;
 use super::EditorApp;
 use crate::profiler::RenderCost;
 use crate::theme::{self, icons};
-use crate::viewport::ViewMode;
+use crate::viewport::{ViewMode, paper};
 use axcenity_render::{CpuSection, DebugView, FramePass, SHADOW_CASCADE_COUNT};
 
 /// How tall the bar is, in points; the legend and tool panels under it start below.
@@ -497,7 +497,7 @@ impl EditorApp {
         }
         divider(ui);
 
-        // Shaded or Wireframe; the other modes are in Viewport > View Mode.
+        // Shaded, Wireframe or Sketch; the other modes are in Viewport > View Mode.
         let wireframe = ViewMode::Debug(DebugView::Wireframe);
         let shaded = crate::widgets::icon_button(
             ui,
@@ -520,6 +520,39 @@ impl EditorApp {
             } else {
                 wireframe
             };
+        }
+        // Sketch: the scene as an architect's hand drawing.
+        let sketch = ViewMode::Debug(DebugView::Sketch);
+        let drawn = crate::widgets::icon_button(
+            ui,
+            icons::PENCIL_LINE,
+            tr("Sketch: clay and pen lines on paper, like an architect's drawing"),
+            self.view_mode == sketch,
+        );
+        if drawn.clicked() {
+            self.view_mode = if self.view_mode == sketch {
+                ViewMode::Lit
+            } else {
+                sketch
+            };
+        }
+        // Its paper, beside it while it's on.
+        if self.view_mode == sketch {
+            paper::menu(ui, &mut self.viewport.sketch_paper);
+        }
+        // Straight verticals: two-point perspective, as an architect's
+        // camera shifts its lens rather than tilting.
+        let upright = crate::widgets::icon_button(
+            ui,
+            icons::PERSPECTIVE,
+            tr(
+                "Straight verticals: upright lines stay upright as you look up or down \
+                (two-point perspective). Looking steeply down, the view tilts as usual.",
+            ),
+            self.viewport.straight_verticals,
+        );
+        if upright.clicked() {
+            self.viewport.straight_verticals = !self.viewport.straight_verticals;
         }
         divider(ui);
 

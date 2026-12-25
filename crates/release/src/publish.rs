@@ -44,6 +44,10 @@ pub enum PublishError {
     UnknownPackage(String),
     #[error("no packages for {0} in `{1}`")]
     NoPackages(Version, String),
+    #[error(
+        "the release notes for {version} are {length} characters even with only the breaking changes described; GitHub takes at most {GITHUB_NOTES_LIMIT}"
+    )]
+    NotesTooLong { version: Version, length: usize },
     #[error("could not read `{}`", path.display())]
     Io {
         path: PathBuf,
@@ -317,13 +321,46 @@ pub fn package_kind(file: &str, version: &Version) -> Option<(&'static str, &'st
     })
 }
 
+/// The most characters GitHub takes in a release's description; a longer
+/// one makes `gh release create` fail, at the end of a release run.
+pub const GITHUB_NOTES_LIMIT: usize = 125_000;
+
 /// Release notes in Markdown for the GitHub release: the summary, the
 /// public changes by kind, known issues and corrections, then `install`
 /// (the install table, with `__VERSION__` filled in).
+///
+/// A release with too many changes to describe within
+/// [`GITHUB_NOTES_LIMIT`] lists every change by its title and describes
+/// only the breaking ones, with a link to the release record, which keeps
+/// every description (as does the editor's Version Explorer).
 pub fn release_notes(
     history: &History,
     version: &Version,
     install: &str,
+) -> Result<String, PublishError> {
+    let full = notes_text(history, version, install, true)?;
+    if full.chars().count() <= GITHUB_NOTES_LIMIT {
+        return Ok(full);
+    }
+    let short = notes_text(history, version, install, false)?;
+    let length = short.chars().count();
+    if length <= GITHUB_NOTES_LIMIT {
+        Ok(short)
+    } else {
+        Err(PublishError::NotesTooLong {
+            version: version.clone(),
+            length,
+        })
+    }
+}
+
+/// The notes, with every change's details or (`all_details` false) only
+/// the breaking changes'.
+fn notes_text(
+    history: &History,
+    version: &Version,
+    install: &str,
+    all_details: bool,
 ) -> Result<String, PublishError> {
     let record = written_record(history, version)?;
     let public = history.public();
@@ -340,11 +377,19 @@ pub fn release_notes(
         }
         Channel::Stable => "This is a **Stable** release.\n\n",
     });
+    if !all_details {
+        out.push_str(&format!(
+            "This release has too many changes to describe on one page, so only the breaking changes are described here. \
+             Every change's description is in the editor's Help > Version Explorer and in \
+             [releases/history/{version}.toml](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/v{version}/releases/history/{version}.toml).\n\n"
+        ));
+    }
     let notes = Notes::of(record);
     for (heading, list) in notes.sections() {
         if list.is_empty() {
             continue;
         }
+        let describe = all_details || std::ptr::eq(list, notes.breaking.as_slice());
         out.push_str(&format!("## {heading}\n\n"));
         for note in list {
             out.push_str(&format!(
@@ -357,8 +402,10 @@ pub fn release_notes(
                 out.push_str(&format!(" ({})", prs.join(", ")));
             }
             out.push('\n');
-            for line in note.details.trim().lines() {
-                out.push_str(&format!("  {line}\n"));
+            if describe {
+                for line in note.details.trim().lines() {
+                    out.push_str(&format!("  {line}\n"));
+                }
             }
         }
         out.push('\n');

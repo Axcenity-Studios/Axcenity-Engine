@@ -258,7 +258,16 @@ fn every_shader_fits_a_small_gpus_limits() {
                 (
                     "storage buffers",
                     uses.storage_buffers,
-                    limits.max_storage_buffers_per_shader_stage,
+                    // A shader that traces hardware rays runs only on a
+                    // device opened with ray queries, which asks for more
+                    // (`adapters::with_ray_queries`).
+                    if uses.acceleration_structures > 0 {
+                        limits
+                            .max_storage_buffers_per_shader_stage
+                            .max(crate::adapters::RAY_TRACED_STORAGE_BUFFERS)
+                    } else {
+                        limits.max_storage_buffers_per_shader_stage
+                    },
                 ),
                 (
                     "uniform buffers",
@@ -306,12 +315,13 @@ fn every_shader_fits_a_small_gpus_limits() {
 }
 
 /// The shaders only the editor builds (the `debug-views` feature).
-const EDITOR_ONLY: [&str; 5] = [
+const EDITOR_ONLY: [&str; 6] = [
     "debug_views.wgsl",
     "path_tracer.wgsl",
     "path_traced_view.wgsl",
     "path_tracer_normals.wgsl",
     "ray_hits.wgsl",
+    "sketch.wgsl",
 ];
 
 /// Every WGSL file is in a shader [`shaders`] checks, so a new shader isn't

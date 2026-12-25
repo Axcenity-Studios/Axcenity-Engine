@@ -63,6 +63,7 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
         }
         PlanTool::Opening => draw_openings(painter, rect),
         PlanTool::Stairs => draw_stairs(painter, rect, accent, StairShape::Straight, false),
+        PlanTool::Roof => draw_drawn_roof(painter, rect, accent),
         tool => {
             let mut scene = house_view();
             match tool {
@@ -79,6 +80,32 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
             scene.paint(painter, rect);
         }
     }
+}
+
+/// A hip roof over the dashed outline it was drawn on, in the accent.
+fn draw_drawn_roof(painter: &Painter, rect: Rect, accent: Color32) {
+    let outline = Rect::from_min_max(
+        pos2(rect.min.x + 1.0, rect.center().y + 2.0),
+        pos2(rect.max.x - 1.0, rect.max.y - 1.0),
+    );
+    let corners = [
+        outline.left_top(),
+        outline.right_top(),
+        outline.right_bottom(),
+        outline.left_bottom(),
+        outline.left_top(),
+    ];
+    painter.extend(Shape::dashed_line(
+        &corners,
+        Stroke::new(1.2, accent),
+        2.5,
+        1.5,
+    ));
+    super::option_pictures::draw_roof(
+        painter,
+        rect.shrink2(vec2(4.0, 3.0)).translate(vec2(0.0, -2.0)),
+        RoofShape::Hip,
+    );
 }
 
 /// Seen as the roof pictures are: from the front right, lit from the
@@ -387,32 +414,6 @@ fn skylight(scene: &mut Scene) {
 
 // ---------------------------------------------------- the row's other buttons
 
-/// Looks straight down at the plan.
-pub(crate) fn top_button(ui: &mut egui::Ui) -> egui::Response {
-    card(
-        ui,
-        false,
-        "Top",
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, accent| {
-            let sheet = Rect::from_min_max(
-                rect.min + vec2(rect.width() * 0.08, rect.height() * 0.3),
-                rect.max - vec2(rect.width() * 0.3, 0.0),
-            );
-            plan_view(painter, sheet, false);
-            // An eye's arrow coming straight down onto it.
-            let x = rect.max.x - rect.width() * 0.14;
-            super::option_pictures::arrow(
-                painter,
-                pos2(x, rect.min.y + 1.0),
-                pos2(x, rect.max.y - 3.0),
-                Stroke::new(1.6, accent),
-            );
-        },
-    )
-}
-
 /// A new floor plan on top of this one ("Add Level": the card has room
 /// for two lines).
 pub(crate) fn level_button(ui: &mut egui::Ui) -> egui::Response {
@@ -494,63 +495,6 @@ pub(crate) fn style_button(ui: &mut egui::Ui) -> egui::Response {
             painter.circle_filled(pivot - vec2(0.0, 3.0), 1.6, INK);
         },
     )
-}
-
-/// The plan as a drawing: on a sheet of paper.
-pub(crate) fn drawing_card(ui: &mut egui::Ui, on: bool) -> egui::Response {
-    card(
-        ui,
-        on,
-        "Drawing",
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, _| {
-            let sheet = rect.shrink2(vec2(3.0, 1.0));
-            painter.rect_filled(sheet, 1.5, Color32::from_rgb(246, 244, 238));
-            painter.rect_stroke(sheet, 1.5, Stroke::new(0.8, INK), egui::StrokeKind::Middle);
-            plan_view(painter, sheet.shrink(3.5), true);
-        },
-    )
-}
-
-/// A two-room floor plan drawn in `rect`: dark walls, a door's swing,
-/// and, `labelled`, a name line and a dimension over the top.
-fn plan_view(painter: &Painter, rect: Rect, labelled: bool) {
-    let paper = Color32::from_rgb(246, 244, 238);
-    let inner = if labelled {
-        rect.with_min_y(rect.min.y + rect.height() * 0.22)
-    } else {
-        painter.rect_filled(rect, 1.0, paper);
-        rect
-    };
-    let wall = Stroke::new(2.0, INK);
-    painter.rect_stroke(inner, 0.0, wall, egui::StrokeKind::Middle);
-    let split = inner.min.x + inner.width() * 0.58;
-    painter.line_segment([pos2(split, inner.min.y), pos2(split, inner.max.y)], wall);
-    // A door in the dividing wall, swung open.
-    let gap = inner.height() * 0.4;
-    let hinge = pos2(split, inner.max.y - inner.height() * 0.12);
-    painter.line_segment([hinge - vec2(0.0, gap), hinge], Stroke::new(2.4, paper));
-    let thin = Stroke::new(0.7, INK);
-    painter.line_segment([hinge, hinge - vec2(gap, 0.0)], thin);
-    let arc: Vec<Pos2> = (0..=8)
-        .map(|i| {
-            let a = std::f32::consts::FRAC_PI_2 * i as f32 / 8.0;
-            hinge + vec2(-a.cos(), -a.sin()) * gap
-        })
-        .collect();
-    painter.add(Shape::line(arc, Stroke::new(0.6, INK.gamma_multiply(0.7))));
-    if labelled {
-        // A room's name, and a dimension line over the top wall.
-        let y = inner.center().y - inner.height() * 0.12;
-        let x = inner.min.x + inner.width() * 0.12;
-        painter.line_segment([pos2(x, y), pos2(x + inner.width() * 0.3, y)], thin);
-        let dim = rect.min.y + rect.height() * 0.08;
-        painter.line_segment([pos2(inner.min.x, dim), pos2(inner.max.x, dim)], thin);
-        for end in [inner.min.x, inner.max.x] {
-            painter.line_segment([pos2(end, dim - 1.5), pos2(end, dim + 1.5)], thin);
-        }
-    }
 }
 
 /// A plus in an accent circle at the picture's top right: it adds one.

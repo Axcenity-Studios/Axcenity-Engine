@@ -56,13 +56,14 @@ mod outlines;
 mod painted;
 mod parallax;
 mod point_and_contact_shadows;
+mod queue_lock;
 mod ray_reflections;
 mod ray_scene_bench;
 mod ray_still_cache;
 mod ray_tracing;
 mod realtime_gi;
-mod soft_shadow_copies;
 mod reflection_probes;
+mod retroreflection;
 mod screen_reflections;
 mod screen_space_gi;
 mod seasons;
@@ -74,6 +75,7 @@ mod skin;
 mod skin_layers;
 mod skin_pores;
 mod skinning;
+mod soft_shadow_copies;
 mod specular_energy;
 mod stereo;
 mod streaming;
@@ -82,6 +84,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain_blend;
 mod terrain_colour;
+mod terrain_ripples;
 mod texture_budget;
 mod texture_levels;
 mod ui;
@@ -89,8 +92,10 @@ mod upscaling;
 mod virtual_geometry;
 mod water;
 mod water_sea;
+mod water_shore;
 mod weather;
 mod wind;
+mod wires;
 
 /// The default settings as these tests drew them before High and Ultra
 /// picked TAA (2026-12-06): MSAA 4×, so a frame compared with another
@@ -1746,6 +1751,7 @@ fn a_terrains_chunks_share_one_working_out_of_their_layers_key() {
             grid_cell: [1.0, 1.0],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         })
     };
     let chunk = |layers: &Arc<crate::TerrainLayers>, key| crate::TerrainSurface {
@@ -1800,6 +1806,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
         grid_cell: [1.0, 1.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let ground = |weights: [u8; 4], key| {
         let mut list = list_of(vec![DrawItem {
@@ -2262,6 +2269,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
         grid_cell: [1.0, 1.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let ground = DrawItem {
         lod_bias: 1.0,

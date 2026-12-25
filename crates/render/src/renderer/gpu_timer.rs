@@ -21,6 +21,12 @@
 //! GPU), since the stamps are written between draws: one where the part
 //! being drawn changes ([`GpuTimer::part`]). Solid items are sorted by
 //! distance band and then by part, so that is a few dozen stamps a pass.
+//!
+//! Metal writes no stamp for a compute pass with nothing in it, nor
+//! reliably at a pass's start, so every part read 0 ms on an iPhone (and
+//! would on a Mac). There each stamp's pass runs one workgroup of a shader
+//! that does nothing and stamps at its end ([`STAMPS_AT_END`]), as wgpu's
+//! own Metal backend does for blits.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -357,7 +363,14 @@ pub(super) struct GpuTimer {
     /// How many measurements have been read, so a reader can tell a new
     /// one from the last one again.
     readings: u64,
+    /// A shader that does nothing, run in each stamp's pass where an empty
+    /// one isn't stamped ([`STAMPS_AT_END`]).
+    nudge: Option<wgpu::ComputePipeline>,
 }
+
+/// Whether a stamp's pass must do some work and stamp at its end to be
+/// stamped at all: on Metal (macOS and iOS).
+const STAMPS_AT_END: bool = cfg!(any(target_os = "macos", target_os = "ios"));
 
 impl GpuTimer {
     /// A timer, or `None` if `device` can't take timestamps.
@@ -421,6 +434,7 @@ impl GpuTimer {
             split_ray_steps: std::env::var_os("AXCENITY_RAY_STEP_TIMES").is_some(),
             last_parts: PartTimes::default(),
             readings: 0,
+            nudge: STAMPS_AT_END.then(|| nudge_pipeline(device)),
         })
     }
 
@@ -641,13 +655,14 @@ impl GpuTimer {
     ) {
         let index = self.next_readback();
         let mapped = self.readbacks[index].mapped.clone();
-        self.readbacks[index]
-            .buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
+        crate::gpu_lock::map_async(
+            self.readbacks[index].buffer.slice(..),
+            wgpu::MapMode::Read,
+            move |result| {
                 let state = if result.is_ok() { MAPPED } else { FAILED };
                 mapped.store(state, Ordering::Release);
-            });
+            },
+        );
         // A frame that ran out of stamps gives no part times: some of its
         // parts would be missing from their sums.
         let parts = self.parts.as_ref().map_or_else(Vec::new, |parts| {
@@ -667,15 +682,37 @@ impl GpuTimer {
         self.in_flight += 1;
     }
 
-    /// An empty compute pass that only writes timestamp `index`.
+    /// A compute pass that only writes timestamp `index`: an empty one, or
+    /// on Metal one running [`Self::nudge`] and stamped at its end.
     fn stamp(&self, encoder: &mut wgpu::CommandEncoder, index: u32) {
-        encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        let at_end = self.nudge.is_some();
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("frame timestamp"),
             timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
                 query_set: &self.queries,
-                beginning_of_pass_write_index: Some(index),
-                end_of_pass_write_index: None,
+                beginning_of_pass_write_index: (!at_end).then_some(index),
+                end_of_pass_write_index: at_end.then_some(index),
             }),
         });
+        if let Some(nudge) = &self.nudge {
+            pass.set_pipeline(nudge);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
     }
+}
+
+/// [`GpuTimer::nudge`]'s pipeline: one invocation that does nothing.
+fn nudge_pipeline(device: &wgpu::Device) -> wgpu::ComputePipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("timestamp nudge"),
+        source: wgpu::ShaderSource::Wgsl("@compute @workgroup_size(1) fn main() {}".into()),
+    });
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("timestamp nudge"),
+        layout: None,
+        module: &module,
+        entry_point: Some("main"),
+        compilation_options: Default::default(),
+        cache: None,
+    })
 }

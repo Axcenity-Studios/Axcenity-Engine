@@ -141,6 +141,15 @@ pub(super) fn number_limits(name: &str) -> Option<(f64, std::ops::RangeInclusive
     })
 }
 
+/// A SoundService weather sound's volume: a share of the sound as built
+/// (100 %), up to 400 %.
+fn is_weather_volume(name: &str) -> bool {
+    matches!(
+        name,
+        "WeatherVolume" | "RainVolume" | "SnowVolume" | "WindVolume" | "ThunderVolume"
+    )
+}
+
 /// How a number row with no limits of its own is drawn as a scrub box
 /// (inspector overhaul, Paul 2026-12-24: every number in a column looks
 /// alike, its unit inside the box).
@@ -154,6 +163,9 @@ pub(super) struct ScrubRule {
     pub scale: numeric::Scale,
     /// Stored in units, shown in the unit chosen for lengths.
     pub length: bool,
+    /// How many of what's stored one shown is (60: seconds shown as
+    /// minutes), when it isn't a length.
+    pub per: f64,
 }
 
 const fn rule(range: [f64; 2], unit: &'static str, scale: numeric::Scale) -> ScrubRule {
@@ -162,12 +174,13 @@ const fn rule(range: [f64; 2], unit: &'static str, scale: numeric::Scale) -> Scr
         unit,
         scale,
         length: false,
+        per: 1.0,
     }
 }
 
 /// The scrub box for `class`'s `name`, where it has one.
 pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
-    use numeric::Scale::{Linear, Log};
+    use numeric::Scale::{Linear, Log, Open, Whole};
     Some(match (class, name) {
         // The sun in lux, from a dim overcast to beyond full noon sun.
         (ClassName::Lighting, "SunIlluminance") => rule([0.0, 150_000.0], "lux", Log),
@@ -235,7 +248,17 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         ) => rule([0.0, 1.0], "", Linear),
         // A Climate: days, degrees Celsius, snow in lengths and shares.
         (ClassName::Climate, "Day") => rule([0.0, 1_000.0], "days", Log),
-        (ClassName::Climate, "DayLength") => rule([0.0, 86_400.0], "s", Log),
+        // Stored in seconds, shown in minutes (Paul 2026-12-24: a day's
+        // length in minutes).
+        (ClassName::Climate, "DayLength") => ScrubRule {
+            per: 60.0,
+            ..rule([6.0, 86_400.0], "min", Log)
+        },
+        (ClassName::Climate, "DaysPerYear") => rule([1.0, 365.0], "days", Log),
+        (ClassName::Climate, "DaytimeScale" | "NightScale") => rule([0.1, 10.0], "×", Log),
+        (ClassName::Climate, "SunriseTime" | "SunsetTime" | "DaylightHours") => {
+            rule([0.0, 24.0], "h", Linear)
+        }
         (ClassName::Climate, "TransitionDays" | "FrontDays") => rule([0.0, 60.0], "days", Log),
         (ClassName::Climate, "FrontStrength") => rule([0.0, 20.0], "°C", Linear),
         (ClassName::Climate, "RainSnowTemperature") => rule([-10.0, 10.0], "°C", Linear),
@@ -248,18 +271,24 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             length: true,
             ..rule([0.0, 2.0], "", Linear)
         },
-        (ClassName::Climate, "MeltRate") => rule([0.0, 0.1], "", Log),
+        (ClassName::Climate, "MeltRate") => rule([0.0, 0.02], "units/°C·h", Open),
         (ClassName::Climate, "SunMelt") => rule([0.0, 5.0], "×", Linear),
+        // Snow laid an hour of full snowfall, and the ground's wetness
+        // dried an hour (rates, open-ended: no fill).
+        (ClassName::Climate, "SnowfallRate") => rule([0.0, 1.0], "units/h", Open),
+        (ClassName::Climate, "DryingRate") => ScrubRule {
+            per: 0.01,
+            ..rule([0.0, 1.0], "%/h", Open)
+        },
         (
             ClassName::Climate,
-            "SnowfallRate" | "StormVariance" | "CanopyMelt" | "DryingRate" | "LeafTurnRate"
-            | "LeafFallRate" | "LitterDecay" | "SeasonProgress" | "LeafColor" | "LeafFall"
-            | "LeafLitter",
+            "StormVariance" | "CanopyMelt" | "LeafTurnRate" | "LeafFallRate" | "LitterDecay"
+            | "SeasonProgress" | "LeafColor" | "LeafFall" | "LeafLitter",
         ) => rule([0.0, 1.0], "", Linear),
-        (ClassName::ClimateSeason, "Length") => rule([0.0, 365.0], "", Log),
+        (ClassName::ClimateSeason, "Length") => season_length(false),
         (ClassName::ClimateSeason, "PrecipitationChance") => rule([0.0, 1.0], "", Linear),
         // A lamp: how bright, how far and how wide.
-        (class, "Brightness") if class.is_light() => rule([0.0, 10.0], "", Linear),
+        (class, "Brightness") if class.is_light() => rule([0.0, 10.0], "", Open),
         (class, "Lumens") if class.is_light() => rule([0.0, 100_000.0], "lm", Log),
         (class, "Range") if class.is_light() => ScrubRule {
             length: true,
@@ -324,14 +353,22 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (ClassName::Terrain | ClassName::WaterVolume, "WaveVariation") => {
             rule([0.0, 1.0], "", Linear)
         }
+        (
+            ClassName::Terrain | ClassName::WaterVolume,
+            "WaterTurbidity" | "DepthTint" | "Disturbance",
+        ) => rule([0.0, 1.0], "", Linear),
+        (ClassName::TerrainLayer, "ShoreWetness") => ScrubRule {
+            length: true,
+            ..rule([0.0, 16.0], "", Linear)
+        },
         (ClassName::Terrain | ClassName::WaterVolume, "FluidDensity") => rule([0.0, 10.0], "", Log),
         (ClassName::Terrain | ClassName::WaterVolume, "FluidDrag" | "FluidAngularDrag") => {
             rule([0.0, 20.0], "", Log)
         }
-        (ClassName::WaterVolume, "Priority") => rule([-10.0, 10.0], "", Linear),
+        (ClassName::WaterVolume, "Priority") => rule([-10.0, 10.0], "", Whole),
         // An emitter: how many a second, how long, how fast and how wide,
         // and its particles' turn, spin and flipbook.
-        (ClassName::ParticleEmitter, "Rate") => rule([0.0, 1_000.0], "/s", Log),
+        (ClassName::ParticleEmitter, "Rate") => rule([0.0, 1_000.0], "/s", Open),
         (ClassName::ParticleEmitter, "EmitCount") => rule([0.0, 1_000.0], "", Log),
         (ClassName::ParticleEmitter, "Lifetime" | "Duration") => rule([0.0, 60.0], "s", Log),
         (ClassName::ParticleEmitter, "Speed") => rule([0.0, 500.0], "units/s", Log),
@@ -350,7 +387,7 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (ClassName::ParticleEmitter, "LightEmission" | "LightInfluence") => {
             rule([0.0, 1.0], "", Linear)
         }
-        (ClassName::ParticleEmitter, "Brightness") => rule([0.0, 10.0], "", Linear),
+        (ClassName::ParticleEmitter, "Brightness") => rule([0.0, 10.0], "", Open),
         // A joint's lengths, angles, speeds and strengths, and how the game
         // draws it; what breaks it (0 never).
         (
@@ -361,6 +398,11 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             ..rule([0.0, 1_000.0], "", Log)
         },
         (ClassName::BallSocketConstraint, "UpperAngle") => rule([0.0, 180.0], "°", Linear),
+        // How far from the joint its two parts start to collide (0 never).
+        (ClassName::BallSocketConstraint, "CollideBeyond") => ScrubRule {
+            length: true,
+            ..rule([0.0, 20.0], "", Linear)
+        },
         (
             ClassName::BallSocketConstraint,
             "SwingUpAngle" | "SwingDownAngle" | "SwingLeftAngle" | "SwingRightAngle",
@@ -402,6 +444,85 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             length: true,
             ..rule([0.0, 1_000.0], "", Log)
         },
+        // A VehicleSeat: speeds, pushes and brakes, engine speeds, and its
+        // steering in degrees and shares.
+        (ClassName::VehicleSeat, "MaxSpeed") => rule([0.0, 500.0], "units/s", Log),
+        (ClassName::VehicleSeat, "Torque" | "BrakeStrength") => {
+            rule([0.0, 1_000.0], "units/s²", Log)
+        }
+        (ClassName::VehicleSeat, "Gears") => rule([0.0, 10.0], "", Whole),
+        (ClassName::VehicleSeat, "SteerAngle") => rule([0.0, 90.0], "°", Linear),
+        (ClassName::VehicleSeat, "TurnSpeed") => rule([0.0, 720.0], "°/s", Log),
+        (ClassName::VehicleSeat, "Ackermann" | "SteerAtSpeed" | "BodyRoll") => {
+            rule([0.0, 1.0], "", Linear)
+        }
+        (ClassName::VehicleSeat, "AntiRoll") => rule([0.0, 1_000.0], "", Log),
+        (ClassName::VehicleSeat, "Throttle" | "Steer") => rule([-1.0, 1.0], "", Linear),
+        (ClassName::VehicleSeat, "Speed") => rule([-500.0, 500.0], "units/s", Linear),
+        (ClassName::VehicleSeat, "Gear") => rule([-1.0, 10.0], "", Whole),
+        (ClassName::VehicleSeat, "Rpm") => rule([0.0, 10_000.0], "rpm", Linear),
+        // A character controller: speeds, heights, times and shares.
+        (
+            class,
+            "WalkSpeed" | "RunSpeed" | "SwimSpeed" | "SwimVerticalSpeed" | "ClimbSpeed"
+            | "TerminalVelocity",
+        ) if class.is_character_controller() => rule([0.0, 200.0], "units/s", Log),
+        (class, "Acceleration" | "Deceleration") if class.is_character_controller() => {
+            rule([0.0, 1_000.0], "units/s²", Log)
+        }
+        (
+            class,
+            "JumpHeight" | "MaxStepHeight" | "CrouchHeight" | "MantleHeight" | "CameraDistance"
+            | "CameraHeight" | "EyeHeight",
+        ) if class.is_character_controller() => ScrubRule {
+            length: true,
+            ..rule([0.0, 100.0], "", Log)
+        },
+        (
+            class,
+            "AirControl" | "CrouchSpeedScale" | "SnowSpeedScale" | "SwimDepth" | "JumpCutoff",
+        ) if class.is_character_controller() => rule([0.0, 1.0], "", Linear),
+        (class, "CoyoteTime" | "JumpBuffer") if class.is_character_controller() => {
+            rule([0.0, 1.0], "s", Linear)
+        }
+        (class, "MaxJumps") if class.is_character_controller() => rule([0.0, 5.0], "", Whole),
+        (class, "MaxSlopeAngle") if class.is_character_controller() => {
+            rule([0.0, 90.0], "°", Linear)
+        }
+        (class, "TurnSpeed") if class.is_character_controller() => rule([0.0, 2_000.0], "°/s", Log),
+        (class, "GroundFriction") if class.is_character_controller() => {
+            rule([0.0, 10.0], "", Linear)
+        }
+        (class, "PushForce") if class.is_character_controller() => rule([0.0, 100_000.0], "", Log),
+        // A mover's caps and how quickly it gets there.
+        (
+            class,
+            "MaxForce" | "MaxTorque" | "MaxVelocity" | "MaxAngularVelocity" | "Responsiveness",
+        ) if class.is_mover() => rule([0.0, 1_000_000.0], "", Log),
+        // A wheel: its size and spring in lengths, its grip and dust.
+        (ClassName::VehicleWheel, "Radius" | "SuspensionRestLength") => ScrubRule {
+            length: true,
+            ..rule([0.0, 20.0], "", Log)
+        },
+        (ClassName::VehicleWheel, "SuspensionStiffness" | "SuspensionDamping") => {
+            rule([0.0, 1_000.0], "", Log)
+        }
+        (ClassName::VehicleWheel, "Friction") => rule([0.0, 5.0], "", Linear),
+        (ClassName::VehicleWheel, "DustIntensity") => rule([0.0, 3.0], "", Linear),
+        // A Clickable's reach.
+        (ClassName::ClickDetector, "MaxActivationDistance") => ScrubRule {
+            length: true,
+            ..rule([0.0, 500.0], "", Log)
+        },
+        // A Mechanism's swing or slide, its times, and how far open it is.
+        (ClassName::Mechanism, "OpenAmount") => rule([-180.0, 180.0], "", Linear),
+        (ClassName::Mechanism, "OpenTime" | "AutoCloseDelay") => rule([0.0, 10.0], "s", Log),
+        (ClassName::Mechanism, "Openness") => rule([0.0, 1.0], "", Linear),
+        // A UI element's text size and stacking.
+        (class, "TextSize") if crate::style_panel::is_styled(class) => {
+            rule([0.0, 200.0], "px", Log)
+        }
+        (class, "ZIndex") if crate::style_panel::is_styled(class) => rule([-10.0, 10.0], "", Whole),
         // A prompt's hold and reach.
         (ClassName::ProximityPrompt, "HoldDuration") => rule([0.0, 10.0], "s", Log),
         (ClassName::ProximityPrompt, "MaxActivationDistance") => ScrubRule {
@@ -505,6 +626,21 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
                 ..rule([0.0, 1_000.0], "", Log)
             },
         },
+        // A VehicleSeat's engine speed at rest and at its most.
+        (ClassName::VehicleSeat, "IdleRpm") => RangePair {
+            high: "RedlineRpm",
+            label: "Change Engine Speed",
+            rule: rule([0.0, 12_000.0], "rpm", Linear),
+        },
+        // How near and far a controller's camera zooms.
+        (class, "CameraMinZoomDistance") if class.is_character_controller() => RangePair {
+            high: "CameraMaxZoomDistance",
+            label: "Change Zoom",
+            rule: ScrubRule {
+                length: true,
+                ..rule([0.0, 1_000.0], "", Log)
+            },
+        },
         (ClassName::Lighting, "FogStart") | (ClassName::FogEffect, "Start") => RangePair {
             high: if class == ClassName::Lighting {
                 "FogEnd"
@@ -524,31 +660,33 @@ pub(super) fn range_pair(class: ClassName, low: &str) -> Option<RangePair> {
 /// Whether `class`'s `name` is the high end of a range row, so it has no
 /// row of its own.
 pub(super) fn is_range_high(class: ClassName, name: &str) -> bool {
-    matches!(
-        (class, name),
-        (ClassName::Lighting, "MaxExposure" | "FogEnd")
-            | (ClassName::FogEffect, "End")
-            | (
-                ClassName::ClimateSeason,
-                "MaxTemperature" | "StormMaxHours" | "DrySpellMaxHours" | "IntensityMax"
-            )
-            | (ClassName::Sound, "RollOffMaxDistance")
-            | (ClassName::Workspace, "StreamingTargetRadius")
-            | (
-                ClassName::HingeConstraint | ClassName::CylindricalConstraint,
-                "UpperAngle"
-            )
-            | (ClassName::BallSocketConstraint, "TwistUpperAngle")
-            | (
-                ClassName::PrismaticConstraint | ClassName::CylindricalConstraint,
-                "UpperLimit"
-            )
-            | (ClassName::SpringConstraint, "MaxLength")
-            | (
-                ClassName::ParticleEmitter,
-                "SizeEnd" | "ColorEnd" | "TransparencyEnd"
-            )
-    )
+    (class.is_character_controller() && name == "CameraMaxZoomDistance")
+        || matches!(
+            (class, name),
+            (ClassName::Lighting, "MaxExposure" | "FogEnd")
+                | (ClassName::FogEffect, "End")
+                | (
+                    ClassName::ClimateSeason,
+                    "MaxTemperature" | "StormMaxHours" | "DrySpellMaxHours" | "IntensityMax"
+                )
+                | (ClassName::Sound, "RollOffMaxDistance")
+                | (ClassName::Workspace, "StreamingTargetRadius")
+                | (
+                    ClassName::HingeConstraint | ClassName::CylindricalConstraint,
+                    "UpperAngle"
+                )
+                | (ClassName::BallSocketConstraint, "TwistUpperAngle")
+                | (
+                    ClassName::PrismaticConstraint | ClassName::CylindricalConstraint,
+                    "UpperLimit"
+                )
+                | (ClassName::SpringConstraint, "MaxLength")
+                | (ClassName::VehicleSeat, "RedlineRpm")
+                | (
+                    ClassName::ParticleEmitter,
+                    "SizeEnd" | "ColorEnd" | "TransparencyEnd"
+                )
+        )
 }
 
 /// The end value a ParticleEmitter's `start` blends to over each
@@ -648,13 +786,61 @@ fn length_unit() -> (f64, &'static str) {
 
 /// What's stored for `rule` as the box shows it: a length in the unit
 /// chosen for lengths, its range and unit with it.
-fn shown_as(rule: &ScrubRule) -> (f64, [f64; 2], &'static str) {
+pub(super) fn shown_as(rule: &ScrubRule) -> (f64, [f64; 2], &'static str) {
     if rule.length {
         let (per, word) = length_unit();
         (per, rule.range.map(|end| end / per), word)
+    } else if is_share(rule) {
+        (0.01, rule.range.map(|end| end * 100.0), "%")
     } else {
-        (1.0, rule.range, rule.unit)
+        (rule.per, rule.range.map(|end| end / rule.per), rule.unit)
     }
+}
+
+/// A ClimateSeason's Length: game days, or real minutes when its Climate's
+/// LengthUnit is RealMinutes.
+pub(super) fn season_length(in_minutes: bool) -> ScrubRule {
+    let unit = if in_minutes { "min" } else { "days" };
+    rule([0.0, 365.0], unit, numeric::Scale::Log)
+}
+
+/// `value` as plain muted text in the row's column, its unit after it as
+/// a box would show it (a [`groups::is_readout`] row).
+pub(super) fn readout(ui: &mut egui::Ui, class: ClassName, name: &str, value: &Value) {
+    let text = match value {
+        Value::Number(number) => match scrub_rule(class, name) {
+            Some(rule) => {
+                let (per, [low, high], unit) = shown_as(&rule);
+                let text = rule
+                    .scale
+                    .text((number / per) as f32, [low as f32, high as f32]);
+                if unit.is_empty() {
+                    text
+                } else {
+                    format!("{text} {unit}")
+                }
+            }
+            None => numeric::Scale::Linear.text(*number as f32, [0.0, 1.0]),
+        },
+        Value::Bool(true) => tr("Yes").to_owned(),
+        Value::Bool(false) => tr("No").to_owned(),
+        Value::EnumItem(item) => axcenity_editor_kit::label_text::humanize(&item.item, ""),
+        other => format!("{other:?}"),
+    };
+    let palette = crate::theme::palette(ui.ctx());
+    ui.label(egui::RichText::new(text).color(palette.text_secondary))
+        .on_hover_text(tr("Worked out while the game runs; scripts read it."));
+}
+
+/// Whether `rule` is a share from 0 to 1 with no unit of its own, shown
+/// as 0 to 100 % like a transparency (Paul's 2026-12-24 review: one way to
+/// show a ratio across the engine). What's stored stays 0 to 1.
+fn is_share(rule: &ScrubRule) -> bool {
+    rule.range == [0.0, 1.0]
+        && rule.unit.is_empty()
+        && !rule.length
+        && rule.per == 1.0
+        && matches!(rule.scale, numeric::Scale::Linear)
 }
 
 /// A number drawn by its [`ScrubRule`]; its new value when changed.
@@ -793,6 +979,12 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                 .changed()
                 .then_some(Value::Number(number))
         }
+        // The sun's declination: the solstices are about ±23.4°.
+        Value::Number(mut number) if name == "SunDeclination" => {
+            numeric::slider(ui, name, &mut number, -23.44..=23.44, "°")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         Value::Number(mut number) if name == "GeographicLongitude" => {
             numeric::slider(ui, name, &mut number, -180.0..=180.0, "°")
                 .changed()
@@ -852,7 +1044,7 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
         }
         // A UI element's three see-through parts, as percentages.
         Value::Number(number) if is_ui_transparency(name) => {
-            transparency_slider(ui, number).map(Value::Number)
+            transparency_slider(ui, name, number).map(Value::Number)
         }
         // A texture's turn: typed, or one of the common angles.
         Value::Number(mut number) if name == "TextureRotation" => {
@@ -869,7 +1061,7 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
         }
         // Limited at both ends: a scrub box (by orders of size over a wide
         // range from 0, such as a design width of 1 to 10,000).
-        Value::Number(mut number)
+        Value::Number(number)
             if !length
                 && let Some((_, range)) = number_limits(name)
                 && range.end().is_finite() =>
@@ -880,15 +1072,27 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             } else {
                 numeric::Scale::Linear
             };
+            // A share (0 to 1, or a weather sound's 0 to 4 times as built)
+            // as a percentage, as every other ratio is shown.
+            let rule = ScrubRule {
+                range: [low, high],
+                ..rule([0.0, 1.0], "", scale)
+            };
+            let per = if is_share(&rule) || is_weather_volume(name) {
+                0.01
+            } else {
+                1.0
+            };
+            let mut shown = number / per;
             let spec = numeric::Scrub {
-                range: [low as f32, high as f32],
-                unit: "",
+                range: [(low / per) as f32, (high / per) as f32],
+                unit: if per == 1.0 { "" } else { "%" },
                 default: None,
                 scale,
             };
-            numeric::scrub_with(ui, name, &mut number, &spec)
+            numeric::scrub_with(ui, name, &mut shown, &spec)
                 .changed()
-                .then_some(Value::Number(number))
+                .then_some(Value::Number(shown * per))
         }
         Value::Number(mut number) => {
             let current = number;
@@ -1116,33 +1320,40 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             changed.then_some(Value::Vector2(vector))
         }
         Value::UDim2(mut value) => {
+            // Two columns, Scale (a share of the parent's size) and Offset
+            // (pixels added), named over them, and a row each for X and Y
+            // (Paul 2026-12-24: "S" and "O" alone didn't say what they are).
             let mut changed = false;
-            // Each axis stays together; Y goes under X when narrow.
-            let layout = if ui.available_width() < UDIM2_ONE_ROW {
-                egui::Layout::top_down(egui::Align::Min)
-            } else {
-                egui::Layout::left_to_right(egui::Align::Center)
-            };
-            ui.with_layout(layout, |ui| {
-                for (prefix, component) in [("X", &mut value.x), ("Y", &mut value.y)] {
-                    ui.horizontal(|ui| {
-                        ui.label(prefix);
-                        changed |= ui
-                            .add(
-                                egui::DragValue::new(&mut component.scale)
-                                    .prefix("S ")
-                                    .speed(0.01)
-                                    .max_decimals(MAX_DECIMALS),
-                            )
-                            .changed();
-                        changed |= ui
-                            .add(
-                                egui::DragValue::new(&mut component.offset)
-                                    .prefix("O ")
-                                    .speed(1.0)
-                                    .max_decimals(MAX_DECIMALS),
-                            )
-                            .changed();
+            let palette = crate::theme::palette(ui.ctx());
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                axis_columns(ui, 2, |ui, index| {
+                    let (word, tip) = if index == 0 {
+                        (
+                            tr("Scale"),
+                            tr("A share of the parent's size: 1 is all of it."),
+                        )
+                    } else {
+                        (tr("Offset"), tr("Pixels added after the scale."))
+                    };
+                    ui.label(egui::RichText::new(word).small().color(palette.text_weak))
+                        .on_hover_text(tip);
+                });
+                for (axis, component) in [("X ", &mut value.x), ("Y ", &mut value.y)] {
+                    axis_columns(ui, 2, |ui, index| {
+                        let drag = if index == 0 {
+                            egui::DragValue::new(&mut component.scale)
+                                .prefix(axis)
+                                .speed(0.01)
+                                .custom_formatter(|v, _| numeric::trimmed(format!("{v:.3}")))
+                        } else {
+                            egui::DragValue::new(&mut component.offset)
+                                .prefix(axis)
+                                .suffix(" px")
+                                .speed(1.0)
+                                .max_decimals(MAX_DECIMALS)
+                        };
+                        changed |= ui.add(drag).changed();
                     });
                 }
             });

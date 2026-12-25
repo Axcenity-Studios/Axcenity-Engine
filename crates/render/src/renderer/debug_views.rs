@@ -1,6 +1,6 @@
 //! The editor's debug views: the scene drawn unlit, as a wireframe, as its
 //! normals, base color, metalness, roughness or ambient occlusion, as
-//! overdraw, or colored by level of detail
+//! overdraw, colored by level of detail, or as an architect's sketch
 //! ([`TextureRenderer::set_debug_view`](super::TextureRenderer::set_debug_view)).
 //! Only the `debug-views` feature builds this, which the editor turns on
 //! (and the player, for its console's `wireframe`), and nothing here
@@ -65,11 +65,17 @@ pub enum DebugView {
     /// screen-space GI, with their shadows), in lux on a log scale, colored
     /// by the shared heat ramp ([`Illuminance`]).
     Illuminance,
+    /// An architect's hand sketch: every surface white clay on paper, softly
+    /// shaded and darkened in corners by ambient occlusion, with pen lines
+    /// along its outlines and creases that run a few pixels past their
+    /// ends (`renderer/sketch.rs`).
+    Sketch,
 }
 
 impl DebugView {
     /// Every view, in menu order.
-    pub const ALL: [DebugView; 12] = [
+    pub const ALL: [DebugView; 13] = [
+        DebugView::Sketch,
         DebugView::Unlit,
         DebugView::Wireframe,
         DebugView::Normals,
@@ -134,6 +140,17 @@ struct DebugUniform {
     scale: [f32; 4],
     /// The way the camera looks, for the capture's depth; then unused.
     forward: [f32; 4],
+    /// The Sketch view's clay and glass, linear (`SketchStyle`); w unused.
+    sketch_clay: [f32; 4],
+    sketch_glass: [f32; 4],
+}
+
+/// The Sketch view's albedo for a surface `color` (sRGB) where it's fully
+/// lit: its clay light is about 0.9 there (`sketch_clay` in
+/// debug_views.wgsl).
+fn albedo(color: [f32; 3]) -> [f32; 4] {
+    let [r, g, b] = super::sketch::srgb_to_linear(color).map(|channel| channel / 0.9);
+    [r, g, b, 0.0]
 }
 
 /// The scene's shader with the debug views' entry points after it.
@@ -185,6 +202,11 @@ pub(super) struct DebugViews {
     pub(super) capture_wanted: bool,
     /// The labelled items' ids of the capture last drawn, until it's read.
     pub(super) captured_ids: Option<Vec<u64>>,
+    /// The Sketch view's ink, made when first shown.
+    sketch: Option<super::sketch::SketchPass>,
+    /// The editor's grid drawn into the Sketch view's picture, made when
+    /// first drawn there.
+    sketch_grid: Option<wgpu::RenderPipeline>,
 }
 
 fn labels_buffer(device: &wgpu::Device, count: usize) -> wgpu::Buffer {
@@ -449,6 +471,8 @@ impl DebugViews {
             ray_hits: None,
             path_tracer: None,
             illuminance: Illuminance::default(),
+            sketch: None,
+            sketch_grid: None,
         }
     }
 
@@ -548,6 +572,8 @@ impl DebugViews {
                 ],
                 scale,
                 forward: forward.normalize_or_zero().extend(0.0).to_array(),
+                sketch_clay: albedo(scene.sketch_style.clay()),
+                sketch_glass: albedo(scene.sketch_style.glass()),
             };
             slot[..size_of::<DebugUniform>()].copy_from_slice(bytemuck::bytes_of(&uniform));
         }
@@ -592,7 +618,14 @@ impl DebugViews {
         }
 
         let overdraw = self.view == DebugView::Overdraw;
-        let background = if overdraw { 0.0 } else { 0.02 };
+        let sketch = self.view == DebugView::Sketch;
+        let background = if overdraw {
+            [0.0; 3]
+        } else if sketch {
+            super::sketch::srgb_to_linear(scene.sketch_style.paper)
+        } else {
+            [0.02; 3]
+        };
         let Some((_, depth)) = &self.depth else {
             return;
         };
@@ -604,9 +637,9 @@ impl DebugViews {
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: background,
-                        g: background,
-                        b: background,
+                        r: f64::from(background[0]),
+                        g: f64::from(background[1]),
+                        b: f64::from(background[2]),
                         a: 1.0,
                     }),
                     store: wgpu::StoreOp::Store,
@@ -628,15 +661,44 @@ impl DebugViews {
             &self.solid
         };
         draw_batches(&mut pass, scene, (batches, &groups), pipelines, self.stride);
+        // The measuring grid is drawn on the clay too in the Sketch view,
+        // in the paper's ink (the editor gives its color), under the lines.
+        if sketch && scene.grid_shown {
+            let grid = self
+                .sketch_grid
+                .get_or_insert_with(|| scene.grid_pass.pipeline_for(device, scene.color_format));
+            scene.grid_pass.draw_with(&mut pass, grid);
+        }
         drop(pass);
+        if sketch {
+            // The ink's lines come from a capture of the same batches.
+            self.draw_capture(scene, encoder, batches, &groups);
+            if let Some(targets) = &self.capture {
+                let ink = self.sketch.get_or_insert_with(|| {
+                    super::sketch::SketchPass::new(device, scene.color_format)
+                });
+                ink.draw(
+                    (device, &scene.queue),
+                    encoder,
+                    target,
+                    targets,
+                    &scene.sketch_style,
+                );
+            }
+        }
         if self.capture_wanted {
             self.capture_wanted = false;
-            self.draw_capture(scene, encoder, batches, &groups);
+            if !sketch {
+                self.draw_capture(scene, encoder, batches, &groups);
+            }
+            if let Some(targets) = &self.capture {
+                targets.copy_out(encoder);
+            }
         }
     }
 
-    /// The capture's pass over the same batches, and its copy into the
-    /// read-back buffers.
+    /// The capture's pass over the same batches, into its targets (made at
+    /// the output's size).
     fn draw_capture(
         &mut self,
         scene: &ScenePipeline,
@@ -687,7 +749,6 @@ impl DebugViews {
             self.stride,
         );
         drop(pass);
-        targets.copy_out(encoder);
     }
 }
 

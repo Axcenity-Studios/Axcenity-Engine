@@ -4,7 +4,8 @@
 //! place; a sketch solid's top or bottom changes its Extrude's Distance
 //! and Start Offset; its side moves that side of the shape it's made from;
 //! a flat sketch shape gets an Extrude, and pushed into the part it's
-//! drawn on, cuts into it. With Ctrl the face stays and a new solid is
+//! drawn on, cuts into it. A floor plan wall's side moves the wall, its
+//! top changes its Height and a free end its length. With Ctrl the face stays and a new solid is
 //! made from it. Each pull is one undo step; a distance typed straight
 //! after a pull changes that pull instead of making another.
 
@@ -13,6 +14,8 @@ use axcenity_core::{Vector2, Vector3};
 use axcenity_editor_tools::pull as math;
 use axcenity_locale::tr;
 use axcenity_mesh_edit::profile::Shape;
+use axcenity_procedural::plan_faces::{self, WallFace};
+use axcenity_procedural::plan_sketches;
 use axcenity_procedural::sketch as sketches;
 use axcenity_render::glam::{DVec2, Vec3};
 
@@ -125,7 +128,9 @@ impl EditorApp {
                 return;
             }
         };
-        if let Some(sketch) = pulled.cut {
+        // A solid being made from the sketch cuts the parts it reaches
+        // once it's kept (`app/shaping.rs`), so its depth can change first.
+        if let Some(sketch) = pulled.cut.filter(|&sketch| !self.shaping(sketch)) {
             let tools = sketches::tools_of(&self.world, sketch);
             let folder = self.project.as_ref().map(|project| project.folder.clone());
             if let Some(folder) = folder {
@@ -373,13 +378,23 @@ impl EditorApp {
                 if length.abs() < math::THINNEST {
                     return Err(too_thin());
                 }
+                // On a floor plan's wall or floor, the sketch goes in it (if
+                // it isn't yet) to follow it, and a cut cuts it live:
+                // nothing is saved.
+                let plan_host =
+                    host.filter(|&host| plan_sketches::item_of(&self.world, host) == Some(host));
                 let cuts = host.is_some() && distance < 0.0 && !copy;
-                if cuts && self.project.is_none() {
+                if cuts && plan_host.is_none() && self.project.is_none() {
                     return Err("open or save a project first: the part with the hole is \
                                 saved in it."
                         .to_owned());
                 }
                 let name = self.world.get(sketch).ok_or_else(gone)?.name().to_owned();
+                if let Some(host) = plan_host
+                    && plan_sketches::host_of(&self.world, sketch) != Some(host)
+                {
+                    let _ = self.world.set_parent(sketch, Some(host));
+                }
                 let (into, made) = if copy {
                     self.copy_sketch_with_extrude(sketch, 0.0, length)?
                 } else {
@@ -404,8 +419,27 @@ impl EditorApp {
                         _ => format!("Pull {name}"),
                     },
                     select: Some(made),
-                    cut: cuts.then_some(into),
+                    // Parts are cut and saved; a plan item cuts itself.
+                    cut: (cuts && plan_host.is_none()).then_some(into),
                 })
+            }
+            Target::PlanWall { wall, face: which } => {
+                if copy {
+                    return Err("Ctrl makes a new solid from a part's face; a floor plan \
+                                wall's face only moves. Draw a new wall with the Floor Plan's \
+                                Wall tool."
+                        .to_owned());
+                }
+                let name = self.world.get(wall).ok_or_else(gone)?.name().to_owned();
+                for (id, property, value) in plan_faces::pulled(&self.world, wall, which, distance)?
+                {
+                    let _ = self.world.set_property(id, property, value);
+                }
+                Ok(Pulled::label(match which {
+                    WallFace::Top => format!("Pull {name} taller"),
+                    WallFace::Side(_) => format!("Move {name}"),
+                    WallFace::End(_) => format!("Pull {name} longer"),
+                }))
             }
         }
     }

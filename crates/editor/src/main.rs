@@ -79,7 +79,10 @@ mod mixer;
 mod movie;
 mod new_project;
 mod output;
+mod panorama;
 mod people_history;
+mod photo_match;
+mod phases;
 mod physics_drop;
 mod placing;
 mod play;
@@ -96,6 +99,7 @@ mod scatter_pane;
 mod script_completion;
 mod scripts;
 mod sequencer;
+mod sheets;
 mod side_warnings;
 mod spawning;
 mod splines;
@@ -114,6 +118,7 @@ mod tree_studio;
 mod ui_cost_tests;
 mod version_explorer;
 mod viewport;
+mod voices;
 mod watcher;
 mod watches;
 mod water_inspector;
@@ -207,6 +212,7 @@ fn usage() -> String {
          \x20      axcenity-editor {build} <project folder> <output folder> [--target windows|macos|linux[,...]|all] [--profile <name>]\n\
          \x20      axcenity-editor {cook} <project folder>\n\
          \x20      axcenity-editor {grow} <project folder> [<species> | <recipe> | <name>=<species>[,seed=..][,height=..][,detail=..][,bark=..][,girth=..][,spread=..]...]\n\
+         \x20      axcenity-editor {put_back} <project folder> [--apply]   (texture maps an earlier Organize moved)\n\
          \x20      {movie}\n\
          \x20      {synthetic}\n\
          \x20      axcenity-editor {mcp} <project folder>   (an MCP server for AI clients)\n\
@@ -220,6 +226,7 @@ fn usage() -> String {
         new = new_project::FLAG,
         cook = cooking::COOK_FLAG,
         grow = app::GROW_TREES_FLAG,
+        put_back = app::PUT_BACK_FLAG,
         movie = movie::cli::USAGE.trim_start_matches("usage: "),
         synthetic = movie::synthetic::USAGE.trim_start_matches("usage: "),
         mcp = app::mcp::FLAG,
@@ -322,6 +329,12 @@ fn main() -> eframe::Result {
         let grown = app::grow_trees_from_command_line(args);
         std::process::exit(if grown { 0 } else { 1 });
     }
+    if first.as_deref() == Some(app::PUT_BACK_FLAG.as_ref()) {
+        // Texture maps an earlier Organize moved, put back without a window
+        // (`app/organize.rs`).
+        let done = app::put_back_from_command_line(args);
+        std::process::exit(if done { 0 } else { 1 });
+    }
     if first.as_deref() == Some(new_project::FLAG.as_ref()) {
         // A project made as New Project makes one, without a window.
         let made = new_project::run_from_command_line(args);
@@ -421,8 +434,10 @@ fn main() -> eframe::Result {
             app.load_settings(ctx, creation_context.storage);
             app.set_global_assets(global_assets::default_folder());
             app.set_asset_libraries(asset_libraries::default_root());
+            app.set_voices(voices::default_layout());
             app.set_characters_folder(character_workspace::default_folder());
             app.set_templates_folder(EditorApp::default_templates_folder());
+            app.set_road_kinds_folder(EditorApp::default_road_kinds_folder());
             app.set_plugin_data(plugins::default_folder());
             app.cook_textures_in_background();
             // Read in the background, so the window shows at once.

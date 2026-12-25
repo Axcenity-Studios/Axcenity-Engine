@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 80] = [
+pub(super) const GROUPS: [(&str, &[&str]); 97] = [
     (
         tr_key("Appearance"),
         &[
@@ -154,6 +154,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Triplanar",
             "AntiTiling",
             "MacroVariation",
+            "ShoreWetness",
+            "SubmergedColor",
             "HeightBlend",
             "ParallaxDepth",
         ],
@@ -173,8 +175,11 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "NoiseScale",
         ],
     ),
+    // A UI element: where it sits and what it is, then how it looks, its
+    // words, and how it answers the pointer and the gamepad; a container's
+    // own settings stay with its layout.
     (
-        tr_key("UI"),
+        tr_key("Layout"),
         &[
             "Class",
             "Id",
@@ -182,46 +187,61 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Enabled",
             "Visible",
             "Interactable",
-            "Tooltip",
-            "Selectable",
-            "NextSelectionUp",
-            "NextSelectionDown",
-            "NextSelectionLeft",
-            "NextSelectionRight",
-            "AccessibleName",
-            "HoverSound",
-            "ClickSound",
             "Position",
             "Size",
             "Rotation",
-            "BackgroundColor",
-            "BackgroundTransparency",
-            "Text",
-            "TextKey",
-            "Placeholder",
-            "TextColor",
-            "TextTransparency",
-            "TextSize",
-            "TextScaled",
-            "RichText",
-            "MultiLine",
-            "Image",
-            "ImageTransparency",
+            "ZIndex",
+            "DisplayOrder",
             "CurrentPage",
             "Columns",
             "UnitsOffset",
             "MaxDistance",
-            "ScaleMode",
             "ScreenInsets",
             "DesignWidth",
             "DesignHeight",
-            "ZIndex",
-            "DisplayOrder",
             "CanvasSize",
             "CanvasPosition",
             "ScrollingDirection",
             "ScrollBarThickness",
             "AutomaticCanvasSize",
+        ],
+    ),
+    (
+        tr_key("Look"),
+        &[
+            "BackgroundColor",
+            "BackgroundTransparency",
+            "Image",
+            "ImageTransparency",
+            "ScaleMode",
+        ],
+    ),
+    (
+        tr_key("Text"),
+        &[
+            "Text",
+            "Placeholder",
+            "TextColor",
+            "TextTransparency",
+            "TextSize",
+            "TextScaled",
+            "MultiLine",
+            "TextKey",
+            "RichText",
+        ],
+    ),
+    (
+        tr_key("Interaction"),
+        &[
+            "Tooltip",
+            "HoverSound",
+            "ClickSound",
+            "AccessibleName",
+            "Selectable",
+            "NextSelectionUp",
+            "NextSelectionDown",
+            "NextSelectionLeft",
+            "NextSelectionRight",
         ],
     ),
     (
@@ -264,6 +284,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
         &[
             "SunMode",
             "ClockTime",
+            "SunDeclination",
             "Date",
             "GeographicLatitude",
             "GeographicLongitude",
@@ -396,14 +417,32 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Biome",
             "Day",
             "ClockRunning",
-            "DayLength",
+            "DaysPerYear",
             "LengthUnit",
             "Seed",
         ],
     ),
+    // How real time runs the day and the night, and the seasons' sun.
+    (
+        tr_key("Day and Night"),
+        &[
+            "DayLength",
+            "DaytimeScale",
+            "NightScale",
+            "EndlessDay",
+            "EndlessNight",
+            "SeasonalDaylight",
+        ],
+    ),
     (
         tr_key("Drives"),
-        &["DrivesClock", "DrivesClouds", "DrivesWind", "DrivesLeaves"],
+        &[
+            "DrivesClock",
+            "DrivesWeather",
+            "DrivesClouds",
+            "DrivesWind",
+            "DrivesLeaves",
+        ],
     ),
     (
         tr_key("Temperature"),
@@ -444,6 +483,13 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Temperature",
             "CurrentSeason",
             "SeasonProgress",
+            "Year",
+            "DayOfYear",
+            "DayOfSeason",
+            "IsDaytime",
+            "SunriseTime",
+            "SunsetTime",
+            "DaylightHours",
             "Storming",
             "SnowDepth",
             "CanopySnowDepth",
@@ -504,6 +550,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Length",
             "BreakForce",
             "BreakTorque",
+            "CollideBeyond",
         ],
     ),
     (
@@ -632,6 +679,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Dialogue",
             "Action",
             "Exclusivity",
+            "PromptStyle",
         ],
     ),
     (tr_key("Outlines"), &["Enabled", "Thickness"]),
@@ -679,10 +727,29 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Water",
             "WaterLevel",
             "WaterColor",
+            // A WaterVolume's tint over its water colour, and how see-through.
+            "Color",
+            "Transparency",
             "WaterClarity",
+            "WaterTurbidity",
+            "TurbidityColor",
+            "DepthTint",
             "WaterCurrent",
             "Swimmable",
             "Priority",
+            // A WaterVolume's part look settings that water doesn't use,
+            // folded under this section's Advanced (`WATER_UNUSED`).
+            "Material",
+            "MaterialVariant",
+            "BlueprintTexture",
+            "Metalness",
+            "Roughness",
+            "EmissiveColor",
+            "Emission",
+            "CastShadow",
+            "WeatherSurface",
+            "TerrainBlend",
+            "DetailScale",
         ],
     ),
     // A Terrain's or WaterVolume's waves, the long swell under them, and
@@ -695,6 +762,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "WaveSpeed",
             "WaveDirection",
             "WaveVariation",
+            "Disturbance",
         ],
     ),
     (
@@ -844,33 +912,40 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
         tr_key("Glow"),
         &["LightEmission", "LightInfluence", "Brightness"],
     ),
-    // A VehicleSeat's: how its car drives, then what it's told and shows.
-    // Only a VehicleSeat's panel shows it: Torque and Speed are other
-    // classes' too.
+    // A VehicleSeat's: how its car drives and steers, then what it's told
+    // and shows while driven. Only a VehicleSeat's panel shows them:
+    // Torque and Speed are other classes' too.
     (
         tr_key("Driving"),
         &[
             "VehiclePreset",
             "MaxSpeed",
             "Torque",
+            "BrakeStrength",
             "Gears",
             "IdleRpm",
             "RedlineRpm",
-            "BrakeStrength",
-            "SteerAngle",
-            "TurnSpeed",
-            "Ackermann",
-            "SteerAtSpeed",
-            "AntiRoll",
-            "BodyRoll",
-            "Throttle",
-            "Steer",
-            "HandBrake",
-            "Speed",
-            "Gear",
-            "Rpm",
         ],
     ),
+    (
+        tr_key("Steering"),
+        &[
+            "SteerAngle",
+            "TurnSpeed",
+            "SteerAtSpeed",
+            "Ackermann",
+            "AntiRoll",
+            "BodyRoll",
+        ],
+    ),
+    (
+        tr_key("While Driven"),
+        &["Throttle", "Steer", "HandBrake", "Speed", "Gear", "Rpm"],
+    ),
+    // Any seat's: who sits and where.
+    (tr_key("Seat"), &["Disabled", "Occupant", "SeatOffset"]),
+    // A character controller's: walking, jumping, crouching and swimming,
+    // climbing, and its camera.
     (
         tr_key("Movement"),
         &[
@@ -878,40 +953,136 @@ pub(super) const GROUPS: [(&str, &[&str]); 80] = [
             "Movement",
             "WalkSpeed",
             "RunSpeed",
-            "JumpHeight",
-            "Jump",
-            "MaxSlopeAngle",
-            "MaxStepHeight",
-            "Crouch",
-            "CrouchHeight",
-            "CrouchSpeedScale",
-            "SnowSpeedScale",
-            "SwimSpeed",
-            "SwimVerticalSpeed",
-            "SwimDepth",
-            "PushForce",
             "Acceleration",
             "Deceleration",
+            "AutoRotate",
+            "TurnSpeed",
+            "GroundFriction",
+            "PushForce",
+            "CollisionMode",
+            "FootPlacement",
+            "MoveDirection",
+            "PlatformStand",
+            "Sit",
+        ],
+    ),
+    (
+        tr_key("Jumping"),
+        &[
+            "JumpHeight",
+            "MaxJumps",
             "AirControl",
+            "WallJump",
+            "Jump",
+            "JumpCutoff",
             "CoyoteTime",
             "JumpBuffer",
-            "MaxJumps",
-            "JumpCutoff",
             "TerminalVelocity",
-            "GroundFriction",
-            "CollisionMode",
+        ],
+    ),
+    (
+        tr_key("Crouch and Swim"),
+        &[
+            "CrouchHeight",
+            "CrouchSpeedScale",
+            "SwimSpeed",
+            "Crouch",
+            "SwimVerticalSpeed",
+            "SwimDepth",
+            "SnowSpeedScale",
+        ],
+    ),
+    (
+        tr_key("Climbing"),
+        &[
             "ClimbSpeed",
             "WallClimb",
             "MantleHeight",
             "LedgeGrab",
-            "WallJump",
             "SlopeSlide",
-            "TurnSpeed",
+            "MaxSlopeAngle",
+            "MaxStepHeight",
+        ],
+    ),
+    (
+        tr_key("Camera"),
+        &[
             "CameraDistance",
-            "CameraMinZoomDistance",
-            "CameraMaxZoomDistance",
             "CameraHeight",
             "EyeHeight",
+            "CameraMinZoomDistance",
+            "CameraMaxZoomDistance",
+        ],
+    ),
+    // A mover's own push: what it moves toward or by, and how hard.
+    (
+        tr_key("Mover"),
+        &[
+            "Mode",
+            "RelativeTo",
+            "VectorVelocity",
+            "AngularVelocity",
+            "Force",
+            "Torque",
+            "Position",
+            "Transform",
+            "ApplyAtCenterOfMass",
+            "MaxForce",
+            "MaxTorque",
+            "MaxVelocity",
+            "MaxAngularVelocity",
+            "Responsiveness",
+            "RigidityEnabled",
+        ],
+    ),
+    // A wheel's place, its spring and its grip.
+    (
+        tr_key("Wheel"),
+        &[
+            "WheelPart",
+            "Position",
+            "Orientation",
+            "WheelPartOrientation",
+            "Radius",
+            "Driven",
+            "Steers",
+            "Brakes",
+            "Friction",
+            "DustIntensity",
+        ],
+    ),
+    (
+        tr_key("Suspension"),
+        &[
+            "SuspensionRestLength",
+            "SuspensionStiffness",
+            "SuspensionDamping",
+        ],
+    ),
+    // A Clickable's reach and cursor.
+    (tr_key("Click"), &["MaxActivationDistance", "CursorIcon"]),
+    // A Mechanism: how it moves, then how players use it.
+    (
+        tr_key("Mechanism"),
+        &[
+            "Motion",
+            "Pivot",
+            "OpenAmount",
+            "OpenTime",
+            "IsOpen",
+            "Openness",
+        ],
+    ),
+    (
+        tr_key("Use"),
+        &[
+            "Interactive",
+            "Prompt",
+            "AutoCloseDelay",
+            "IsLocked",
+            "KeyItem",
+            "NeedsPower",
+            "IsPowered",
         ],
     ),
 ];
@@ -951,7 +1122,9 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                     )
             }
             "Auto Material" => instance.class() == ClassName::TerrainLayer,
-            "UI" => crate::style_panel::is_styled(instance.class()),
+            "Layout" | "Look" | "Text" | "Interaction" => {
+                crate::style_panel::is_styled(instance.class())
+            }
             "Audio" => instance.class() == ClassName::Sound,
             "Time of Day" | "Shadows" | "Sky" | "Fog" | "Exposure" | "Tone & Bloom" => {
                 instance.class() == ClassName::Lighting
@@ -1019,8 +1192,15 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Prompt" => instance.class() == ClassName::ProximityPrompt,
             "Animation" => matches!(instance.class(), ClassName::Animator | ClassName::Animation),
             "Sequence" => instance.class() == ClassName::Sequence,
-            "Movement" => instance.class().is_character_controller(),
-            "Driving" => instance.class() == ClassName::VehicleSeat,
+            "Movement" | "Jumping" | "Crouch and Swim" | "Climbing" | "Camera" => {
+                instance.class().is_character_controller()
+            }
+            "Driving" | "Steering" | "While Driven" => instance.class() == ClassName::VehicleSeat,
+            "Seat" => instance.class().is_seat(),
+            "Mover" => instance.class().is_mover(),
+            "Wheel" | "Suspension" => instance.class() == ClassName::VehicleWheel,
+            "Click" => instance.class() == ClassName::ClickDetector,
+            "Mechanism" | "Use" => instance.class() == ClassName::Mechanism,
             // A lens effect's, an Atmosphere's, a light's and a joint's
             // Color are in their own sections, and a Terrain's two
             // switches are in its Terrain section.
@@ -1031,6 +1211,9 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                     && !instance.class().is_light()
                     && !instance.class().is_joint()
                     && instance.class() != ClassName::Terrain
+                    // A WaterVolume's tint and fade are in Water; the rest
+                    // of a part's look doesn't apply to it.
+                    && (*title != "Appearance" || instance.class() != ClassName::WaterVolume)
             }
             _ => true,
         })
@@ -1113,11 +1296,57 @@ fn laid_out(instance: &Instance, layout: &super::labels::Layout) -> Vec<Section>
 /// The title of the section that holds rare settings.
 pub(super) const ADVANCED: &str = tr_key("Advanced");
 
+/// A part's look rows that a WaterVolume, drawn as water, doesn't use.
+const WATER_UNUSED: &[&str] = &[
+    "Material",
+    "MaterialVariant",
+    "BlueprintTexture",
+    "Metalness",
+    "Roughness",
+    "EmissiveColor",
+    "Emission",
+    "CastShadow",
+    "WeatherSurface",
+    "TerrainBlend",
+    "DetailScale",
+];
+
+/// Whether `name` is something `class` works out while the game runs and
+/// scripts only read (a Climate's Now section: the temperature, season,
+/// day, snow on the ground): shown as text, not as a control to drag.
+pub fn is_readout(class: ClassName, name: &str) -> bool {
+    class == ClassName::Climate
+        && matches!(
+            name,
+            "Temperature"
+                | "CurrentSeason"
+                | "SeasonProgress"
+                | "Storming"
+                | "Year"
+                | "DayOfYear"
+                | "DayOfSeason"
+                | "IsDaytime"
+                | "SunriseTime"
+                | "SunsetTime"
+                | "DaylightHours"
+                | "SnowDepth"
+                | "CanopySnowDepth"
+                | "LeafColor"
+                | "LeafFall"
+                | "LeafLitter"
+        )
+}
+
 /// Whether `name` on a `class` is a rare setting, shown in the Advanced
 /// section instead of its group (the list Paul approved, 2026-11-10).
 pub fn is_advanced(class: ClassName, name: &str) -> bool {
     if let Some(rare) = super::labels::is_rare(class, name) {
         return rare;
+    }
+    // A WaterVolume is drawn as water: a part's look (material, shine,
+    // glow, shadow) doesn't change it, so those fold away under Other.
+    if class == ClassName::WaterVolume && WATER_UNUSED.contains(&name) {
+        return true;
     }
     let names: &[&str] = if class.is_base_part() {
         &[
@@ -1138,6 +1367,17 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             "TileSize",
             // A WaterVolume's.
             "FluidAngularDrag",
+            // A VehicleSeat's handling fine-tuning, and what it's told and
+            // shows while driven (the game sets those).
+            "Ackermann",
+            "AntiRoll",
+            "BodyRoll",
+            "Throttle",
+            "Steer",
+            "HandBrake",
+            "Speed",
+            "Gear",
+            "Rpm",
         ]
     } else if crate::style_panel::is_styled(class) {
         &[
@@ -1155,20 +1395,29 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
         ]
     } else if class.is_character_controller() {
         &[
-            "MaxSlopeAngle",
-            "MaxStepHeight",
-            "CrouchHeight",
-            "CrouchSpeedScale",
-            "SnowSpeedScale",
-            "SwimVerticalSpeed",
-            "SwimDepth",
-            "CameraMinZoomDistance",
-            "CameraMaxZoomDistance",
+            // Movement's fine-tuning and what scripts set while it plays.
+            "TurnSpeed",
+            "GroundFriction",
+            "PushForce",
+            "CollisionMode",
             "FootPlacement",
             "MoveDirection",
             "PlatformStand",
             "Sit",
-            "TurnSpeed",
+            // A jump's fine-tuning, and the switch scripts press.
+            "Jump",
+            "JumpCutoff",
+            "CoyoteTime",
+            "JumpBuffer",
+            "TerminalVelocity",
+            "Crouch",
+            "SwimVerticalSpeed",
+            "SwimDepth",
+            "SnowSpeedScale",
+            "MaxSlopeAngle",
+            "MaxStepHeight",
+            "CameraMinZoomDistance",
+            "CameraMaxZoomDistance",
         ]
     } else {
         match class {
@@ -1190,13 +1439,19 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
                 "LightInfluence",
                 "Brightness",
             ],
-            // What breaks a joint, how water slows a spin, and which input
-            // and how many prompts at once.
+            // What breaks a joint (and how far from a ball socket its two
+            // parts start to collide), how water slows a spin, and which
+            // input and how many prompts at once.
             class if class.is_joint() || class == ClassName::WeldConstraint => {
-                &["BreakForce", "BreakTorque"]
+                &["BreakForce", "BreakTorque", "CollideBeyond"]
             }
             ClassName::Terrain => &["FluidAngularDrag"],
             ClassName::ProximityPrompt => &["Action", "Exclusivity"],
+            // A mover's speed caps; a wheel's model turn and dust; a
+            // Mechanism's own prompt.
+            class if class.is_mover() => &["MaxVelocity", "MaxAngularVelocity"],
+            ClassName::VehicleWheel => &["WheelPartOrientation", "DustIntensity"],
+            ClassName::Mechanism => &["Prompt"],
             // How it fades, where it's at and what it plays through.
             ClassName::Sound => &["RollOffMode", "TimePosition", "TimeLength", "SoundGroup"],
             ClassName::Model => &[],
@@ -1305,6 +1560,10 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
                 .property("SunMode")
                 .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Simple"))
         }
+        // The geographic sun's declination comes from its Date.
+        (ClassName::Lighting, "SunDeclination") => instance
+            .property("SunMode")
+            .is_some_and(|mode| matches!(mode, Value::EnumItem(item) if item.item == "Geographic")),
         (
             ClassName::Lighting,
             "ExposureCompensation"
@@ -1333,7 +1592,14 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         }
         // A stopped clock has no day length; leaves it doesn't drive keep
         // their Season's own.
-        (ClassName::Climate, "DayLength") => off("ClockRunning"),
+        (ClassName::Climate, "DayLength" | "EndlessDay" | "EndlessNight") => off("ClockRunning"),
+        // An endless daytime or night has no pace.
+        (ClassName::Climate, "DaytimeScale") => off("ClockRunning") || !off("EndlessDay"),
+        (ClassName::Climate, "NightScale") => off("ClockRunning") || !off("EndlessNight"),
+        // The seasons' sun goes with the clock it drives.
+        (ClassName::Climate, "SeasonalDaylight") => off("DrivesClock"),
+        // Clouds follow the storms, which come with the weather.
+        (ClassName::Climate, "DrivesClouds") => off("DrivesWeather"),
         (
             ClassName::Climate,
             "LeafTurnTemperature"
@@ -1421,6 +1687,21 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::SpawnLocation, "TeamColor") => !off("Neutral"),
         (ClassName::Health, "RegenDelay") => zero("RegenRate"),
         (ClassName::Health, "FallDamageThreshold" | "FallDamageScale") => off("FallDamage"),
+        // A controller turns to face its way only while it auto-rotates,
+        // climbs walls only while it climbs at all; a gearbox's engine
+        // speeds need gears; a Mechanism's key needs a lock and its power
+        // state a need for power; a one-attachment mover's target is in the
+        // world, a two-attachment one follows Attachment B.
+        (class, "TurnSpeed") if class.is_character_controller() => off("AutoRotate"),
+        (class, "WallClimb") if class.is_character_controller() => zero("ClimbSpeed"),
+        (ClassName::Mechanism, "KeyItem") => off("IsLocked"),
+        (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
+        (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
+            item("Mode") == "TwoAttachment"
+        }
+        (ClassName::AlignPosition | ClassName::AlignOrientation, "Attachment1") => {
+            item("Mode") == "OneAttachment"
+        }
         // A lamp's strength is its Brightness in artistic light units and
         // its Lumens in physical ones (Lighting's Light Units).
         (class, "Brightness" | "Lumens") if class.is_light() => {
@@ -1438,6 +1719,15 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::Lighting, "ToneMapping" | "BloomEnabled") => off("PostProcessingEnabled"),
         (ClassName::Lighting, "BloomIntensity" | "BloomThreshold") => {
             off("PostProcessingEnabled") || off("BloomEnabled")
+        }
+        // A road's own record of the poles it stood (`procedural::road_poles`):
+        // which spot each stands on, and the spots whose pole was deleted.
+        (ClassName::StreetFixture, "RoadSpot") | (ClassName::TerrainPath, "PlacedPoles") => true,
+        // A road's pole settings while it has poles; the side flip only for
+        // separate poles, which pick their side themselves.
+        (ClassName::TerrainPath, "UtilityPolesSeparate") => item("UtilityPoles") == "None",
+        (ClassName::TerrainPath, "UtilityPolesOtherSide") => {
+            item("UtilityPoles") == "None" || off("UtilityPolesSeparate")
         }
         _ => false,
     }
@@ -1464,6 +1754,8 @@ fn drives(kind: &str, name: &str) -> bool {
 pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
     Some(match (class, name) {
         // One row for both ends of what automatic exposure may do.
+        (ClassName::WaterVolume, "Color") => tr_key("Tint"),
+        (class, "Disabled") if class.is_seat() => tr_key("Enabled"),
         (ClassName::Lighting, "MinExposure") => tr_key("EV Range"),
         (ClassName::Lighting, "Exposure") => tr_key("Fixed Exposure"),
         (ClassName::Lighting, "PostProcessingEnabled") => tr_key("Post-processing"),
@@ -1581,6 +1873,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         }
         (ClassName::CylindricalConstraint, "AngularLimitsEnabled") => tr_key("Turn Limited"),
         (ClassName::BallSocketConstraint, "LimitsEnabled") => tr_key("Cone Limit"),
+        (ClassName::BallSocketConstraint, "CollideBeyond") => tr_key("Parts Collide Past"),
         (ClassName::BallSocketConstraint, "UpperAngle") => tr_key("Cone Angle"),
         (ClassName::BallSocketConstraint, "TwistLimitsEnabled") => tr_key("Twist Limit"),
         (ClassName::BallSocketConstraint, "TwistLowerAngle") => tr_key("Twist"),
@@ -1628,6 +1921,38 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::ProximityPrompt, "MaxActivationDistance") => tr_key("Reach"),
         (ClassName::ProximityPrompt, "RequiresLineOfSight") => tr_key("Line of Sight"),
         (ClassName::ProximityPrompt, "Action") => tr_key("Input Action"),
+        (ClassName::ProximityPrompt, "PromptStyle") => tr_key("Look (Prompt Style)"),
+        // A character controller's rows by what they are in their sections.
+        (class, name) if class.is_character_controller() && controller_label(name).is_some() => {
+            controller_label(name)?
+        }
+        // A VehicleSeat's and a wheel's.
+        (ClassName::VehicleSeat, "IdleRpm") => tr_key("Engine Speed"),
+        (ClassName::VehicleSeat, "BrakeStrength") => tr_key("Brakes"),
+        (ClassName::VehicleSeat, "SteerAtSpeed") => tr_key("High-Speed Steer"),
+        (ClassName::VehicleWheel, "WheelPart") => tr_key("Part"),
+        (ClassName::VehicleWheel, "WheelPartOrientation") => tr_key("Part Turn"),
+        (ClassName::VehicleWheel, "SuspensionRestLength") => tr_key("Rest Length"),
+        (ClassName::VehicleWheel, "SuspensionStiffness") => tr_key("Stiffness"),
+        (ClassName::VehicleWheel, "SuspensionDamping") => tr_key("Damping"),
+        (ClassName::VehicleWheel, "DustIntensity") => tr_key("Dust"),
+        // A mover's target and push.
+        (class, "VectorVelocity") if class.is_mover() => tr_key("Velocity"),
+        (class, "ApplyAtCenterOfMass") if class.is_mover() => tr_key("At Center of Mass"),
+        (class, "RigidityEnabled") if class.is_mover() => tr_key("Rigid"),
+        (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
+            tr_key("Target")
+        }
+        (ClassName::ClickDetector, "MaxActivationDistance") => tr_key("Reach"),
+        // A Mechanism's switches by what they say.
+        (ClassName::Mechanism, "IsOpen") => tr_key("Open"),
+        (ClassName::Mechanism, "IsLocked") => tr_key("Locked"),
+        (ClassName::Mechanism, "IsPowered") => tr_key("Powered"),
+        (ClassName::Mechanism, "AutoCloseDelay") => tr_key("Auto Close"),
+        // A UI element's colors and transparencies in Look and Text.
+        (class, name) if crate::style_panel::is_styled(class) && ui_label(name).is_some() => {
+            ui_label(name)?
+        }
         _ => return None,
     })
 }
@@ -1638,6 +1963,8 @@ fn water_label(name: &str) -> Option<&'static str> {
     Some(match name {
         "WaterColor" => tr_key("Color"),
         "WaterClarity" => tr_key("Clarity"),
+        "WaterTurbidity" => tr_key("Turbidity"),
+        "TurbidityColor" => tr_key("Silt Color"),
         "WaterCurrent" => tr_key("Current"),
         "WaveHeight" | "SwellHeight" => tr_key("Height"),
         "WaveLength" | "SwellLength" => tr_key("Length"),
@@ -1663,6 +1990,41 @@ fn turn_label(name: &str) -> Option<&'static str> {
         "AngularStiffness" => tr_key("Stiffness"),
         "AngularDamping" => tr_key("Damping"),
         "AngularFriction" => tr_key("Friction"),
+        _ => return None,
+    })
+}
+
+/// A character controller's rows, in Movement, Jumping, Crouch and Swim,
+/// Climbing and Camera.
+fn controller_label(name: &str) -> Option<&'static str> {
+    Some(match name {
+        // The mode it's in now (Walk, Run, Crouch): "Movement" again under
+        // the Movement heading read twice.
+        "Movement" => tr_key("Mode"),
+        "CrouchSpeedScale" => tr_key("Crouch Speed"),
+        "SnowSpeedScale" => tr_key("Snow Slowdown"),
+        "SwimVerticalSpeed" => tr_key("Dive Speed"),
+        "JumpCutoff" => tr_key("Short Hop"),
+        "TerminalVelocity" => tr_key("Max Fall Speed"),
+        "MaxSlopeAngle" => tr_key("Max Slope"),
+        "MaxStepHeight" => tr_key("Max Step"),
+        "CameraMinZoomDistance" => tr_key("Zoom"),
+        "CameraDistance" => tr_key("Distance"),
+        "CameraHeight" => tr_key("Height"),
+        _ => return None,
+    })
+}
+
+/// A UI element's rows in its Look and Text sections.
+fn ui_label(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "BackgroundColor" => tr_key("Background"),
+        "BackgroundTransparency" => tr_key("Transparency"),
+        "ImageTransparency" => tr_key("Image Fade"),
+        "TextColor" => tr_key("Color"),
+        "TextTransparency" => tr_key("Transparency"),
+        "TextSize" => tr_key("Size"),
+        "TextScaled" => tr_key("Scale to Fit"),
         _ => return None,
     })
 }

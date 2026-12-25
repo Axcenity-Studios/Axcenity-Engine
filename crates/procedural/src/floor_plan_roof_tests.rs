@@ -3,7 +3,7 @@
 //! slope is as high as it is far in from its own wall, and the slopes
 //! cover the whole outline once.
 
-use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
+use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::Vec2;
 
 use crate::floor_plan::{Slope, gable_ends, slopes};
@@ -287,19 +287,33 @@ fn a_gable_roof_runs_on_past_its_ends_as_far_as_its_eaves() {
     let made = parts(&world, &[id]);
     let named = |name: &str| -> Vec<_> { made.iter().filter(|(n, ..)| n == name).collect() };
     // 21 across outside and an overhang of 1 all round: its slopes and
-    // eaves cover 23 x 23 on the plan, 0.5 thick along the slope.
-    let roof: f32 = named("Roof")
-        .iter()
-        .map(|(_, _, s, _)| s.x * s.y * s.z / 2.0)
-        .sum();
-    let expected = 0.5 * 23.0 * 23.0 / 30f32.to_radians().cos();
+    // eaves cover 23 x 23 on the plan, 0.5 thick along the slope, but for
+    // the sliver each slope's slab gives up along the ridge to end on its
+    // upright plane (half of 0.5 by 0.5 tan 30° each, 23 long).
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made_roof = read.roofs.iter().find(|r| r.id == id).unwrap();
+    let roof: f32 =
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made_roof), made_roof)
+            .iter()
+            .filter(|b| b.name == "Roof")
+            .map(crate::floor_plan::roof_slabs::volume)
+            .sum();
+    let pitch = 30f32.to_radians();
+    let expected = 0.5 * 23.0 * 23.0 / pitch.cos() - 2.0 * 0.5 * 0.5 * 0.5 * pitch.tan() * 23.0;
     assert!((roof - expected).abs() < 0.5, "{roof} of {expected}");
-    // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20).
-    for (_, center, ..) in named("Gable") {
-        assert!(
-            center.z.abs() < 0.01 || (center.z - 20.0).abs() < 0.01,
-            "{center}"
-        );
+    // The walled-up ends stay over the walls (edges 0 and 2: z 0 and 20),
+    // in two halves a wall's quarter out and in from its middle: the
+    // outside finish outside, the room's inside.
+    for (name, out) in [("Gable", 0.25), ("GableInside", -0.25)] {
+        let halves = named(name);
+        assert!(!halves.is_empty(), "{name}");
+        for (_, center, ..) in halves {
+            assert!(
+                (center.z + out).abs() < 0.01 || (center.z - 20.0 - out).abs() < 0.01,
+                "{name} {center}"
+            );
+        }
     }
 }
 
@@ -414,6 +428,16 @@ fn swept_named(
         .collect()
 }
 
+/// Sets `roof`'s GutterLayout to AtEveryEnd: a gutter on every eave and a
+/// downspout at each end and corner, as houses saved before it keep.
+pub(crate) fn at_every_end(world: &mut World, roof: InstanceId) {
+    let layout = Value::EnumItem(EnumItem {
+        enum_name: "PlanRoofGutterLayout".to_owned(),
+        item: "AtEveryEnd".to_owned(),
+    });
+    world.set_property(roof, "GutterLayout", layout).unwrap();
+}
+
 #[test]
 fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     // 20 x 20 to the walls' middles, 1 thick: the walls' outer faces are
@@ -426,6 +450,8 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     let plan = floor_plan(&mut world);
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
+    // A downspout by every corner, as before the layout was a choice.
+    at_every_end(&mut world, hip);
     let fascia = swept_named(&world, plan, hip, "Fascia");
     assert_eq!(fascia.len(), 1);
     let (points, path, closed) = &fascia[0];
@@ -557,6 +583,7 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
     // Gable: no eaves over the gable ends, so a fascia and gutter along
     // each of the two long sides, a downspout at each end of each.
     let gable = roof(&mut world, plan, "Gable");
+    at_every_end(&mut world, gable);
     world.destroy(hip).unwrap();
     let fascia = swept_named(&world, plan, gable, "Fascia");
     assert_eq!(fascia.len(), 2);
@@ -816,6 +843,8 @@ fn over_falling_terrain_downspouts_reach_the_ground_under_them() {
     let plan = floor_plan(&mut world);
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
+    // A downspout by every corner, as before the layout was a choice.
+    at_every_end(&mut world, hip);
     // Ground at world Y -1 - 0.4 x: under the floor everywhere round it.
     terrain(&mut world, terrain_data(|x| -1.0 - 0.4 * x));
     let mut read = crate::floor_plan::Plan::of(&world, plan).unwrap();
@@ -948,6 +977,74 @@ fn a_gable_takes_the_finish_of_the_wall_under_it() {
     }
 }
 
+/// A gable half's material, colour and material file.
+type Half = (axcenity_core::Material, Color3, Option<String>);
+
+#[test]
+fn a_gables_inside_face_looks_like_the_room_under_it_not_the_siding() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let gable = roof(&mut world, plan, "Gable");
+    let finish = |item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: "PlanWallFinish".to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    world
+        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .unwrap();
+    // (material, colour, material file) of each half.
+    let halves = |world: &World, name: &str| -> Vec<_> {
+        let read = crate::floor_plan::Plan::of(world, plan).unwrap();
+        let layout = crate::floor_plan::Layout::of(&read);
+        let made = read.roofs.iter().find(|r| r.id == gable).unwrap();
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .into_iter()
+            .filter(|b| b.name == name)
+            .map(|b| match b.look {
+                crate::building::Look::Part {
+                    material,
+                    color,
+                    variant,
+                    ..
+                } => (material, color, variant),
+                other => panic!("a gable is a part: {other:?}"),
+            })
+            .collect()
+    };
+    let all =
+        |made: &[Half], want: &dyn Fn(&Half) -> bool| !made.is_empty() && made.iter().all(want);
+    // No room: the wall's own material inside, brick outside.
+    let brick = |h: &Half| h.0 == axcenity_core::Material::Brick;
+    assert!(all(&halves(&world, "Gable"), &brick));
+    let plain = |h: &Half| h.0 == axcenity_core::Material::Plastic && h.2.is_none();
+    assert!(all(&halves(&world, "GableInside"), &plain));
+    // A room painted: its paint, on the wall's material.
+    let room = crate::floor_plan_tests::room(&mut world, plan, (10.0, 10.0));
+    let blue = Color3::new(0.2, 0.4, 0.6);
+    world
+        .set_property(room, "PaintWalls", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(room, "WallPaint", Value::Color3(blue))
+        .unwrap();
+    let painted = |h: &Half| h.0 == axcenity_core::Material::Plastic && h.1 == blue;
+    assert!(all(&halves(&world, "GableInside"), &painted));
+    // A room finished in drywall: the drywall, still brick outside.
+    world
+        .set_property(room, "WallFinish", finish("Drywall"))
+        .unwrap();
+    let drywall = |h: &Half| {
+        h.2.as_deref()
+            .is_some_and(|file| file.contains("drywall") || file.contains("Drywall"))
+    };
+    let inside = halves(&world, "GableInside");
+    assert!(all(&inside, &drywall), "{inside:?}");
+    assert!(all(&halves(&world, "Gable"), &brick));
+}
+
 #[test]
 fn a_painted_lining_covers_the_underside_of_every_slope_so_no_shingles_show_from_below() {
     for shape in ["Gable", "Hip", "Flat", "Shed"] {
@@ -963,10 +1060,34 @@ fn a_painted_lining_covers_the_underside_of_every_slope_so_no_shingles_show_from
         let slabs: Vec<_> = blocks.iter().filter(|b| b.name == "Roof").collect();
         let linings: Vec<_> = blocks.iter().filter(|b| b.name == "RoofLining").collect();
         assert!(!slabs.is_empty(), "{shape}");
-        // One under each slab, the same shape, a little below it and in
-        // painted boards.
-        assert_eq!(slabs.len(), linings.len(), "{shape}");
-        for (slab, lining) in slabs.iter().zip(&linings) {
+        // Under each slab in painted boards: one the same shape a little
+        // below a plain slab, two wedges under a mitred one's underside.
+        let mut linings = linings.into_iter();
+        for slab in &slabs {
+            if let Some((_, under)) = crate::floor_plan::roof_slabs::model_slab(slab) {
+                let down = -crate::floor_plan::roof_slabs::upward(under);
+                for lining in linings.by_ref().take(2) {
+                    assert!(matches!(
+                        lining.look,
+                        crate::building::Look::Part {
+                            wedge: true,
+                            material: axcenity_core::Material::WoodPlanks,
+                            ..
+                        }
+                    ));
+                    // Its middle just under the underside, by half its own
+                    // thickness and a hair.
+                    let below = (lining.center - under[0]).dot(down);
+                    assert!(
+                        below > lining.size.x / 2.0 && below < lining.size.x / 2.0 + 0.02,
+                        "{shape}: {below}"
+                    );
+                }
+                continue;
+            }
+            let lining = linings
+                .next()
+                .unwrap_or_else(|| panic!("{shape}: no lining under {slab:?}"));
             assert!(
                 lining.center.y < slab.center.y,
                 "{shape}: {lining:?} under {slab:?}"
@@ -994,6 +1115,7 @@ fn a_painted_lining_covers_the_underside_of_every_slope_so_no_shingles_show_from
                 "{shape}: {gap}"
             );
         }
+        assert!(linings.next().is_none(), "{shape}: a lining under no slab");
     }
 }
 
@@ -1076,6 +1198,8 @@ fn on_a_baseplate_downspouts_and_splash_blocks_reach_it_and_straps_hold_the_pipe
     world.set_parent(base, Some(world.workspace())).unwrap();
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
+    // A downspout by every corner, as before the layout was a choice.
+    at_every_end(&mut world, hip);
     make(&mut world);
     let made = parts(&world, &[hip]);
     let named = |name: &str| -> Vec<_> { made.iter().filter(|m| m.0 == name).collect() };

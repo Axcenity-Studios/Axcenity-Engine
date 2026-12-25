@@ -558,8 +558,23 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
 /// averaged over the middle rows.
 const WETNESS: f32 = 0.6;
 fn rain_over_far_hollows(renderer: &mut TextureRenderer, near_hollows: f32) -> Vec<f32> {
+    rain_over_far_hollows_from(renderer, near_hollows, 30.0)
+}
+
+/// [`rain_over_far_hollows`] from `height` units up, the same 16 units
+/// across.
+fn rain_over_far_hollows_from(
+    renderer: &mut TextureRenderer,
+    near_hollows: f32,
+    height: f32,
+) -> Vec<f32> {
     // Hollows are the ground's: terrain's.
     let mut list = terrain_ground_with(|_| [-1.0e9, 0.0, 0.0, 0.0]);
+    list.camera = Camera {
+        position: Vec3::new(0.0, height, 0.01),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: (2.0 * (8.0 / height).atan()).to_degrees(),
+    };
     list.weather = Weather {
         wetness: WETNESS,
         ..Weather::default()
@@ -567,10 +582,12 @@ fn rain_over_far_hollows(renderer: &mut TextureRenderer, near_hollows: f32) -> V
     // The hollow's steps (0 to 63 of the deepest) in a cell's w, over 256.
     let deep = 63.0 * 256.0;
     let size = 16u32;
-    let far_size = 64u32;
+    // Wide enough that the middle is past where the hollows hand over to
+    // noise patches toward its edge.
+    let far_size = 128u32;
     let far_cells = (0..far_size * far_size)
         .map(|i| {
-            let x = -64.0 + ((i % far_size) as f32 + 0.5) * 2.0;
+            let x = -128.0 + ((i % far_size) as f32 + 0.5) * 2.0;
             [-1.0e9, 0.0, 0.0, if x < 0.0 { deep } else { 0.0 }]
         })
         .collect();
@@ -581,7 +598,7 @@ fn rain_over_far_hollows(renderer: &mut TextureRenderer, near_hollows: f32) -> V
         cells: vec![[-1.0e9, 0.0, 0.0, near_hollows * 256.0]; (size * size) as usize],
         prints: None,
         far: Some(crate::WeatherFar {
-            origin: [-64.0, -64.0],
+            origin: [-128.0, -128.0],
             cell_size: 2.0,
             size: far_size,
             cells: std::sync::Arc::new(far_cells),
@@ -645,6 +662,39 @@ fn rain_water_stands_in_the_same_hollows_wherever_the_camera_is() {
     assert!(
         most < 1.0,
         "the near field's hollows change nothing: {most} ({flat:?} against {deep:?})"
+    );
+}
+
+/// Paul, 2026-12-25: "the edge is further back its barely noticeable now
+/// but at certain angles it can be noticed if the camera is zoomed out".
+/// Puddles and gathered water faded out between 80 and 150 units from the
+/// camera, so from high up they ended in a ring round it, and a zoomed-out
+/// camera saw none. Now they stand as far as the wet film shines, only
+/// their edges softer far off: from 260 units up the hollows still hold
+/// water and the ground beside them doesn't.
+#[test]
+fn rain_puddles_stand_however_far_off_the_camera_is() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let side = |columns: &[f32], range: std::ops::Range<usize>| {
+        range.clone().map(|x| columns[x]).sum::<f32>() / range.len() as f32
+    };
+    let near = rain_over_far_hollows_from(&mut renderer, 0.0, 30.0);
+    let far = rain_over_far_hollows_from(&mut renderer, 0.0, 260.0);
+    let (near_west, near_east) = (side(&near, 2..20), side(&near, 44..62));
+    let (far_west, far_east) = (side(&far, 2..20), side(&far, 44..62));
+    assert!(
+        (near_west - near_east).abs() > 8.0,
+        "close up, the hollows hold water: west {near_west}, east {near_east}"
+    );
+    assert!(
+        (far_west - far_east).abs() > 0.5 * (near_west - near_east).abs(),
+        "from high up they still do: west {far_west}, east {far_east} \
+         (close up {near_west}, {near_east})"
     );
 }
 
@@ -819,6 +869,7 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         grid_cell: [100.0, 100.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let mut list = list_of(vec![DrawItem {
         shape: Shape::Mesh(std::sync::Arc::new(super::Ground)),
@@ -851,9 +902,12 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         .map(|i| cell((i % size) as f32 - 32.0 + 0.5))
         .collect();
     // The far field holds the same, as the scene's does: the ground's
-    // water stands in its hollows alone (`weather_hollows`).
-    let far_cells = (0..size * size)
-        .map(|i| cell(((i % size) as f32 + 0.5) * 2.0 - 64.0))
+    // water stands in its hollows alone (`weather_hollows`). It reaches
+    // far enough that the middle is past where they hand over to noise
+    // patches toward its edge (`HOLLOW_HANDOVER`).
+    let far_size = 128u32;
+    let far_cells = (0..far_size * far_size)
+        .map(|i| cell(((i % far_size) as f32 + 0.5) * 2.0 - 128.0))
         .collect();
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
         origin: [-32.0, -32.0],
@@ -862,9 +916,9 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         cells,
         prints: None,
         far: Some(crate::WeatherFar {
-            origin: [-64.0, -64.0],
+            origin: [-128.0, -128.0],
             cell_size: 2.0,
-            size,
+            size: far_size,
             cells: std::sync::Arc::new(far_cells),
             key: 2,
             version: 1,
@@ -1944,10 +1998,14 @@ fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
     renderer.render(&list).unwrap();
     assert_eq!(renderer.stats().triangles, clear_triangles);
 
-    // A roof over everything at y 30: the block's top is under it.
-    let size = 8;
+    // A roof over everything at y 30: the block's top is under it. The
+    // field is 16 cells across so the block is more than 6 cells in from
+    // its edge, where the near field fades into the far one (open here, as
+    // there is none). Until 2026-12-25 it was 8 across, all of it that
+    // edge: the block stood 45% in the open and took a slab.
+    let size = 16;
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
-        origin: [-40.0, -40.0],
+        origin: [-80.0, -80.0],
         cell_size: 10.0,
         size,
         cells: vec![[30.0, 0.0, 0.0, 0.0]; (size * size) as usize],
@@ -2220,10 +2278,17 @@ fn where_weather_boxes_overlap_the_later_one_wins() {
 
     let (bare, snowy) = (box_over_the_block(0.0, 0.0), box_over_the_block(1.0, 1.0));
     list.weather_boxes = vec![bare, snowy];
-    assert_eq!(
-        pixel_at(&mut renderer, &list, TOP),
-        snowy_top,
-        "the later box's snow lies, as in the open"
+    // Within a rounding step: the box sets a whole share of snow, while the
+    // open's share is worked out from the sky (`weather_open_shares`), so
+    // it can land a hair off 1 (as in
+    // `the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather`).
+    let boxed_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        boxed_top
+            .iter()
+            .zip(snowy_top)
+            .all(|(&got, want)| got.abs_diff(want) <= 1),
+        "the later box's snow lies, as in the open: {boxed_top:?} against {snowy_top:?}"
     );
     list.weather_boxes = vec![snowy, bare];
     assert_eq!(
@@ -3400,6 +3465,7 @@ fn split_terrain_is_pressed_into_the_prints_shape() {
             grid_cell: [8.0, 8.0],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         });
         DrawItem {
             shape: Shape::Mesh(Arc::new(FineGround::new(
@@ -4285,5 +4351,245 @@ fn leaf_decals_on_the_ground_are_buried_by_the_snow() {
     assert!(
         buried < 40,
         "{buried} pixels of the leaves show through the snow lying over them"
+    );
+}
+
+/// A flat 1 × 1 sheet in its own space (y 0, x and z from -0.5 to 0.5) cut
+/// into a grid, whose corners mark where water gathers as a road's do
+/// (`MeshSource::lowness`): low (1) on the west half and the crown (0) on
+/// the east, or no marks at all.
+struct RoadSheet {
+    key: u64,
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    indices: Vec<u32>,
+    lowness: Vec<[f32; 4]>,
+}
+
+impl RoadSheet {
+    fn new(key: u64, marked: bool) -> Self {
+        const CELLS: u32 = 16;
+        let mut sheet = RoadSheet {
+            key,
+            positions: Vec::new(),
+            normals: Vec::new(),
+            indices: Vec::new(),
+            lowness: Vec::new(),
+        };
+        for row in 0..=CELLS {
+            for column in 0..=CELLS {
+                let x = column as f32 / CELLS as f32 - 0.5;
+                let z = row as f32 / CELLS as f32 - 0.5;
+                sheet.positions.push([x, 0.0, z]);
+                sheet.normals.push([0.0, 1.0, 0.0]);
+                if marked {
+                    let low = if x < -0.01 { 1.0 } else { 0.0 };
+                    sheet.lowness.push([low, 0.0, 0.0, 0.0]);
+                }
+            }
+        }
+        let at = |row: u32, column: u32| row * (CELLS + 1) + column;
+        for row in 0..CELLS {
+            for column in 0..CELLS {
+                let (a, b) = (at(row, column), at(row, column + 1));
+                let (c, d) = (at(row + 1, column), at(row + 1, column + 1));
+                // Counter-clockwise seen from above.
+                sheet.indices.extend([a, c, b, b, c, d]);
+            }
+        }
+        sheet
+    }
+
+    /// The same sheet with every corner `low` (a wide wheel path's).
+    fn even(key: u64, low: f32) -> Self {
+        let mut sheet = RoadSheet::new(key, true);
+        sheet.lowness.fill([low, 0.0, 0.0, 0.0]);
+        sheet
+    }
+}
+
+impl MeshSource for RoadSheet {
+    fn key(&self) -> u64 {
+        self.key
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn tangents(&self) -> &[[f32; 4]] {
+        &[]
+    }
+    fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+    fn lowness(&self) -> &[[f32; 4]] {
+        &self.lowness
+    }
+}
+
+/// A road whose mesh marks its low spots (a gutter, wheel paths, the dip
+/// round a manhole: `MeshSource::lowness`, its model's `COLOR_0` marked
+/// `axcenity_lowness`) holds rain there, not in noise patches over the
+/// whole surface, crown and all (Paul, 2026-12-24: puddles "in the lower
+/// gutter pans along curbs, shallow tire ruts, and flat manhole
+/// depressions" instead of "random noise across the crown of the road").
+/// So its low half and its crown look unalike, where a sheet without marks
+/// looks alike on both halves.
+#[test]
+fn rain_gathers_where_a_road_marks_it_low_and_not_on_its_crown() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // As `floor_with_a_crack`: a black road seen at a slant under a dark
+    // sky with a bright horizon, so standing water shows by what it mirrors.
+    let road = |marked: bool| {
+        let mut list = list_of(vec![DrawItem {
+            transform: Mat4::from_scale(Vec3::new(40.0, 1.0, 40.0)),
+            material: Material {
+                base_color: [0.0; 3],
+                roughness: 0.85,
+                ..Material::default()
+            },
+            ..item(
+                Shape::Mesh(std::sync::Arc::new(RoadSheet::new(
+                    0x60_77e5 + u64::from(marked),
+                    marked,
+                ))),
+                Vec3::ZERO,
+                1.0,
+            )
+        }]);
+        list.sky = Sky {
+            top_color: [0.05; 3],
+            horizon_color: [1.0; 3],
+            ground_color: [0.05; 3],
+            environment_intensity: 1.0,
+            image: None,
+            ..Sky::default()
+        };
+        list.camera = Camera {
+            position: Vec3::new(0.0, 5.0, 12.0),
+            look_at: Vec3::ZERO,
+            fov_y_degrees: 70.0,
+        };
+        list.sun.intensity = 0.0;
+        list.ambient.intensity = 0.0;
+        list.weather = Weather {
+            wetness: 0.75,
+            ..Weather::default()
+        };
+        list
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let side = SIZE as usize;
+    // The two halves' median brightness, leaving out the middle columns.
+    let halves = |renderer: &mut TextureRenderer, list: &DrawList| {
+        renderer.render(list).unwrap();
+        let pixels = renderer.read_pixels();
+        let half = |west: bool| {
+            median(
+                (0..side * side)
+                    .filter(|i| {
+                        let x = i % side;
+                        if west {
+                            x < side / 2 - 6
+                        } else {
+                            x > side / 2 + 6
+                        }
+                    })
+                    .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+                    .collect(),
+            )
+        };
+        (half(true), half(false))
+    };
+    let (marked_low, marked_crown) = halves(&mut renderer, &road(true));
+    let (plain_west, plain_east) = halves(&mut renderer, &road(false));
+    eprintln!("marked: low {marked_low}, crown {marked_crown}; plain: {plain_west}, {plain_east}");
+    // Measured 2026-12-24 on lavapipe: marked, low 171 and crown 51 (damp
+    // and as rough as dry, so darker); without marks, 171 and 171.
+    assert!(
+        plain_west.abs_diff(plain_east) * 10 < plain_east.max(1),
+        "without marks both halves puddle alike: {plain_west} against {plain_east}"
+    );
+    assert!(
+        marked_low.abs_diff(marked_crown) * 5 > marked_crown.max(1),
+        "with them the low half holds water and the crown doesn't: {marked_low} against \
+         {marked_crown}"
+    );
+}
+
+/// Marks change only across a road, so water standing wherever they pass a
+/// threshold would lie in even strips with straight edges the length of
+/// it (on a generated street every wheel path was one; the coordinator,
+/// 2026-12-24: "no straight line is visible from eye level"). Instead it
+/// pools in stretches with damp road between them: a sheet marked all
+/// alike, as low as a wheel path, is neither all under water nor all dry.
+#[test]
+fn a_wheel_paths_water_pools_in_stretches_not_one_even_strip() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = list_of(vec![DrawItem {
+        transform: Mat4::from_scale(Vec3::new(40.0, 1.0, 40.0)),
+        material: Material {
+            base_color: [0.0; 3],
+            roughness: 0.85,
+            ..Material::default()
+        },
+        ..item(
+            Shape::Mesh(std::sync::Arc::new(RoadSheet::even(0x60_77f0, 0.3))),
+            Vec3::ZERO,
+            1.0,
+        )
+    }]);
+    list.sky = Sky {
+        top_color: [0.05; 3],
+        horizon_color: [1.0; 3],
+        ground_color: [0.05; 3],
+        environment_intensity: 1.0,
+        image: None,
+        ..Sky::default()
+    };
+    list.camera = Camera {
+        position: Vec3::new(0.0, 5.0, 12.0),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 70.0,
+    };
+    list.sun.intensity = 0.0;
+    list.ambient.intensity = 0.0;
+    list.weather = Weather {
+        wetness: 0.9,
+        ..Weather::default()
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    let side = SIZE as usize;
+    // The sheet's pixels: the lower half of the frame, under the horizon.
+    let seen: Vec<u32> = (side * side / 2..side * side)
+        .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+        .collect();
+    let (least, most) = (*seen.iter().min().unwrap(), *seen.iter().max().unwrap());
+    let pooled = seen.iter().filter(|&&b| b * 2 > least + most).count() as f32 / seen.len() as f32;
+    eprintln!("brightness {least} to {most}; {pooled} of the sheet under water");
+    // Measured 2026-12-24 on lavapipe: 42 to 204, 0.10 under water (the
+    // deepest stretches of a wheel path).
+    assert!(
+        most > least + 40,
+        "pools and damp road look alike: {least} to {most}"
+    );
+    assert!(
+        (0.05..0.85).contains(&pooled),
+        "the water lies in pools with damp road between them: {pooled} of the sheet"
     );
 }

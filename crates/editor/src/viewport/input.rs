@@ -606,14 +606,41 @@ impl Viewport {
             (None, _) => {}
         }
         if let Some(dragging) = &mut self.drag {
-            if press.cancel {
+            // A number typed over a move, a resize or a turn makes it exact
+            // (`exact.rs`); Enter keeps it and ends the drag.
+            let measure = match dragging {
+                Dragging::Handle(drag) => Some(drag.handle.measure()),
+                Dragging::Body(..) | Dragging::Icon(..) => Some(gizmo::Measure::Distance),
+                Dragging::Pivot(_) | Dragging::Ui(_) => None,
+            };
+            let mut enter = false;
+            if let Some(measure) = measure
+                && press.focused
+            {
+                exact::take_typing(ui, measure, &mut self.exact.typed);
+                if !self.exact.typed.is_empty() {
+                    enter = ui.input_mut(|input| {
+                        input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                    });
+                }
+            }
+            let typed = measure.and_then(|measure| exact::amount_of(measure, &self.exact.typed));
+            // Escape forgets the typing first; a second one stops the drag.
+            let forget = press.cancel && !self.exact.typed.is_empty();
+            if forget {
+                self.exact.typed.clear();
+            }
+            if press.cancel && !forget {
                 // Escape puts everything back where the drag found it.
                 self.drag = None;
+                self.exact.typed.clear();
                 input.cancelled = true;
-            } else if !down || !press.focused {
+            } else if (!down || !press.focused) && !enter {
                 // Leaving the window mid-drag can lose the button's let-go,
                 // so the drag ends there rather than following the mouse
                 // back in.
+                self.exact.last = exact::finished(dragging);
+                self.exact.typed.clear();
                 self.drag = None;
                 input.released = true;
             } else if let Some(pointer) = pointer {
@@ -632,7 +659,13 @@ impl Viewport {
                     Dragging::Handle(drag) => {
                         // Shift turns a ring finely.
                         let at = gizmo::Pointer::on(screen, pointer, shift);
-                        drag.update_all(at, &snap).map(|mut parts| {
+                        // The mouse still says which way a typed amount goes.
+                        let values = drag.update_all(at, &snap);
+                        match typed {
+                            Some(amount) => drag.exact(amount),
+                            None => values,
+                        }
+                        .map(|mut parts| {
                             // An Attachment is placed by its offset on its part.
                             crate::constraints::localize(world, &mut parts);
                             drop_free_sizes(world, &mut parts);
@@ -645,18 +678,25 @@ impl Viewport {
                     Dragging::Body(place, others) => {
                         place.update(world, ray, &snap).map(|position| {
                             let start = place.start;
-                            let moved = position
+                            let mut moved = position
                                 .as_vector3()
                                 .map_or(Vec3::ZERO, |p| Vec3::new(p.x, p.y, p.z) - start);
+                            if let Some(amount) = typed {
+                                moved = exact::along(moved, amount);
+                                if let Some(report) = place.report.as_deref_mut() {
+                                    report.moved = moved;
+                                    report.link = None;
+                                    report.guides.clear();
+                                }
+                            }
+                            let vector = |at: Vec3| {
+                                Value::Vector3(axcenity_core::Vector3::new(at.x, at.y, at.z))
+                            };
                             let mut parts: PartValues = others
                                 .iter()
-                                .map(|&(id, at)| {
-                                    let at = at + moved;
-                                    let value = axcenity_core::Vector3::new(at.x, at.y, at.z);
-                                    (id, vec![("Position", Value::Vector3(value))])
-                                })
+                                .map(|&(id, at)| (id, vec![("Position", vector(at + moved))]))
                                 .collect();
-                            parts.push((place.part, vec![("Position", position)]));
+                            parts.push((place.part, vec![("Position", vector(start + moved))]));
                             crate::constraints::localize(world, &mut parts);
                             DragEdit {
                                 kind: DragKind::Move,
@@ -665,7 +705,11 @@ impl Viewport {
                         })
                     }
                     Dragging::Icon(drag, others) => drag.update(ray, &snap).map(|at| {
-                        let moved = at - drag.start;
+                        let mut moved = at - drag.start;
+                        if let Some(amount) = typed {
+                            moved = exact::along(moved, amount);
+                        }
+                        let at = drag.start + moved;
                         drag.report = Some(Box::new(snapping::points::DragReport::new(
                             drag.start,
                             moved,
@@ -698,6 +742,15 @@ impl Viewport {
                         None
                     }
                 };
+                if enter {
+                    // Kept as typed: this frame's change is the last.
+                    if let Some(dragging) = &self.drag {
+                        self.exact.last = exact::finished(dragging);
+                    }
+                    self.exact.typed.clear();
+                    self.drag = None;
+                    input.released = true;
+                }
             }
         }
         input.shapes = shapes;
@@ -755,8 +808,13 @@ impl Viewport {
                 .hit(pointer)
                 .or_else(|| light_at(lights, pointer).filter(|id| !self.unpickable(world, *id)))
                 .or_else(|| {
-                    self.pick_unlocked(world, screen.ray(pointer))
-                        .map(|hit| hit.part)
+                    let ray = screen.ray(pointer);
+                    let hit = self.pick_unlocked(world, ray);
+                    // A flat sketch's shape, on or in front of what's hit.
+                    let sketch = super::pull::flat_sketch_under(world, ray)
+                        .filter(|(d, _)| hit.is_none_or(|hit| *d <= hit.distance + 0.01))
+                        .map(|(_, sketch)| sketch);
+                    sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
                 .map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id))

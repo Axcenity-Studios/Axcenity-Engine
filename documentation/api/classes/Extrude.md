@@ -142,6 +142,14 @@ Extrude.ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
 
 Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
 
+#### Shapes
+
+```luau
+Extrude.Shapes: string
+```
+
+The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); "" uses every shape.
+
 #### Pattern
 
 ```luau
@@ -197,4 +205,12 @@ Extrude.Formulas: string
 ```
 
 Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+
+#### Enabled
+
+```luau
+Extrude.Enabled: boolean
+```
+
+Off, it's as if it weren't there: its solid, or what it cuts goes until it's turned on again, and its settings are kept.
 

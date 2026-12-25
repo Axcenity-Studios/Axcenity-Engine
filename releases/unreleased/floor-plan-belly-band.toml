@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan gables get a belly band"
+details = "A trim board under a small drip cap now runs across the foot of each gable end, where the gable's siding meets the wall's. It sits on the face of the siding, brick or stone, runs out to the corner boards and is painted the plan's trim colour. Turn it off with the roof's Belly band setting (Properties ▸ Gable trim)."
+features = ["editor.floor-plans"]
+prs = [1385]

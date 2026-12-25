@@ -30,7 +30,7 @@ mod sweep;
 mod turned;
 pub use axcenity_mesh_edit::profile::Moulding;
 pub(crate) use sweep::{make_sweep, sweep_inputs};
-pub use sweep::{sweep_model, sweep_path};
+pub use sweep::{path_up, sweep_model, sweep_path};
 pub use turned::{loft_model, revolve_model};
 pub(crate) use turned::{make_turned, turned_inputs};
 
@@ -168,6 +168,56 @@ pub fn outlines(world: &World, sketch: InstanceId) -> Vec<(InstanceId, Vec<DVec2
         .collect()
 }
 
+/// The names a sketch feature's `Shapes` setting lists (one a line),
+/// empty when it uses every shape.
+pub fn chosen_names(instance: &axcenity_core::Instance) -> Vec<String> {
+    instance
+        .property("Shapes")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .lines()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The outline of each of `sketch`'s shapes the feature `feature` is made
+/// from: the ones its `Shapes` names, with every shape inside one of them
+/// (their holes), or every shape when it names none of the sketch's.
+pub fn feature_outlines(
+    world: &World,
+    sketch: InstanceId,
+    feature: InstanceId,
+) -> Vec<(InstanceId, Vec<DVec2>)> {
+    let all = outlines(world, sketch);
+    let names = world.get(feature).map(chosen_names).unwrap_or_default();
+    if names.is_empty() {
+        return all;
+    }
+    let named = |id: InstanceId| {
+        world
+            .get(id)
+            .is_some_and(|p| names.iter().any(|name| name == p.name()))
+    };
+    let chosen: Vec<&Vec<DVec2>> = all
+        .iter()
+        .filter(|(id, o)| named(*id) && o.len() >= 3)
+        .map(|(_, o)| o)
+        .collect();
+    if chosen.is_empty() {
+        return all;
+    }
+    all.iter()
+        .filter(|(id, o)| {
+            named(*id)
+                || o.first()
+                    .is_some_and(|&p| chosen.iter().any(|c| profile::contains(c, p)))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Feeds what an Extrude makes its solid from into `hasher`: its own
 /// properties, its Sketch's, every profile and point in the sketch, and
 /// (for a NewBody one) every cut in the world that could cut it: each
@@ -235,9 +285,47 @@ fn feed_sketch(world: &World, sketch: InstanceId, hasher: &mut DefaultHasher) {
     }
 }
 
+/// Feeds what `sketch` cuts with into `hasher`: the sketch, its shapes,
+/// and each of its Cut Extrudes and SketchHoles.
+pub(crate) fn feed_cuts(world: &World, sketch: InstanceId, hasher: &mut DefaultHasher) {
+    feed_sketch(world, sketch, hasher);
+    for &child in world.get(sketch).map_or(&[][..], |s| s.children()) {
+        let Some(instance) = world.get(child) else {
+            continue;
+        };
+        let cuts = match instance.class() {
+            ClassName::Extrude => is_cut(instance),
+            ClassName::SketchHole => true,
+            _ => false,
+        };
+        if cuts {
+            child.hash(hasher);
+            feed(instance, hasher);
+        }
+    }
+}
+
 /// Whether the Extrude `instance` cuts rather than makes a solid.
 pub fn is_cut(instance: &axcenity_core::Instance) -> bool {
     item(instance, "Operation") == "Cut"
+}
+
+/// Whether `class` is a sketch feature or hole: what can be turned off.
+pub fn is_feature(class: ClassName) -> bool {
+    matches!(
+        class,
+        ClassName::Extrude
+            | ClassName::SketchHole
+            | ClassName::Sweep
+            | ClassName::Revolve
+            | ClassName::Loft
+    )
+}
+
+/// Whether the sketch feature or hole `instance` is on (`Enabled`, tool
+/// comparison stage 9): off, it makes and cuts nothing.
+pub fn is_on(instance: &axcenity_core::Instance) -> bool {
+    !matches!(instance.property("Enabled"), Some(Value::Bool(false)))
 }
 
 /// The solid the Extrude `extrude`'s shapes make pushed as it says, in
@@ -245,9 +333,9 @@ pub fn is_cut(instance: &axcenity_core::Instance) -> bool {
 fn pushed(world: &World, extrude: InstanceId) -> Result<profile::Body, String> {
     let instance = world.get(extrude).ok_or("it's gone")?;
     let sketch = sketch_of(world, extrude).ok_or("it isn't in a Sketch")?;
-    let shapes: Vec<Vec<DVec2>> = profiles(world, sketch)
-        .iter()
-        .map(|(_, shape)| profile::outline(shape))
+    let shapes: Vec<Vec<DVec2>> = feature_outlines(world, sketch, extrude)
+        .into_iter()
+        .map(|(_, outline)| outline)
         .collect();
     if shapes.iter().all(Vec::is_empty) {
         return Err("its Sketch has no closed shape yet".to_owned());
@@ -339,6 +427,7 @@ pub fn cut_tools(world: &World) -> Vec<Mesh> {
         .all_of(ClassName::Extrude)
         .filter(|&id| world.get(id).is_some_and(is_cut))
         .chain(world.all_of(ClassName::SketchHole))
+        .filter(|&id| world.get(id).is_some_and(is_on))
         .filter_map(|id| sketch_of(world, id))
         .collect();
     sketches.sort();
@@ -399,7 +488,7 @@ pub fn extrude_model(world: &World, extrude: InstanceId) -> Result<Model, String
     }
     let look = look_of(instance);
     let primitive = Primitive::new(body.positions, body.normals, body.uvs, body.indices, look);
-    Model::from_primitives_with_collision(vec![primitive], body.pieces)
+    Model::from_primitives_with_copies(vec![primitive], body.pieces)
         .map_err(|err| format!("its solid can't be made: {err:?}"))
 }
 
@@ -452,8 +541,9 @@ pub(crate) fn make_extrude(world: &mut World, assets: &Assets, extrude: Instance
         .into_iter()
         .filter_map(|key| Some((key, instance.property(key)?.clone())))
         .collect();
-    // A Cut makes nothing of its own: it cuts the solids it reaches.
-    if is_cut(instance) {
+    // A Cut makes nothing of its own: it cuts the solids it reaches. One
+    // that's off makes nothing at all.
+    if is_cut(instance) || !is_on(instance) {
         return (Vec::new(), Vec::new(), None);
     }
     let model = match extrude_model(world, extrude) {
@@ -559,7 +649,7 @@ pub fn tools_of(world: &World, sketch: InstanceId) -> Vec<Mesh> {
     let (origin, turn) = frame(world, sketch);
     let mut tools = Vec::new();
     for id in children {
-        let Some(instance) = world.get(id) else {
+        let Some(instance) = world.get(id).filter(|i| is_on(i)) else {
             continue;
         };
         match instance.class() {

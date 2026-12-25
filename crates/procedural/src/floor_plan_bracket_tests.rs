@@ -5,8 +5,8 @@ use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
 use glam::Vec3;
 
-use crate::floor_plan_tests::{assets, floor_plan, parts, square};
 use crate::Generators;
+use crate::floor_plan_tests::{assets, floor_plan, parts, square};
 
 const MODEL: &str = "assets/models/corbel.glb";
 
@@ -237,11 +237,7 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
                 } else {
                     (c.x, s.x)
                 };
-                if out < 10.0 {
-                    c - s / 2.0
-                } else {
-                    c + s / 2.0
-                }
+                if out < 10.0 { c - s / 2.0 } else { c + s / 2.0 }
             })
             .min_by(|a, b| (a - front).abs().total_cmp(&(b - front).abs()))
             .unwrap();
@@ -269,16 +265,23 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
     // width (0.4 each side) so the cap's edges stay clear beside it, its
     // slim cap 0.14 of its width thick and 0.1 out all round; together
     // standing clear over the cap's crown (0.08 over the roof's top, the
-    // boards' top, 0.8 over their underside), the foot down in both slopes,
-    // and the finial standing on the cap.
+    // boards' top, 0.8 over their underside), and the finial standing on
+    // the cap. Its body stands on the roof's top at the ridge, its front
+    // out to the accent's, and a wedge each side carries it down the slope
+    // to the boards' top (0.01 into it), so no corner stands clear of
+    // them.
     let piece = |name: &str| -> Vec<(Vec3, Vec3)> {
         made.iter()
             .filter(|(n, ..)| n == name)
             .map(|(_, c, s, _)| (*c, *s))
             .collect()
     };
-    let (bases, caps) = (piece("FinialBase"), piece("FinialCap"));
-    assert_eq!((bases.len(), caps.len()), (2, 2));
+    let (bases, caps, feet) = (piece("FinialBase"), piece("FinialCap"), piece("FinialFoot"));
+    let saddles = piece("FinialSaddle");
+    assert_eq!(
+        (bases.len(), caps.len(), feet.len(), saddles.len()),
+        (2, 2, 4, 4)
+    );
     let top = under + 0.8 / pitch.cos();
     let side = 0.3 * 0.75;
     for (((center, size), (cap, cap_size)), (_, finial, finial_size, _)) in
@@ -286,8 +289,10 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
     {
         assert!((size.x - side).abs() < 1e-3, "{size}");
         assert!(size.x < 0.4 * 2.0 * 0.7 + 1e-3);
-        let foot = center.y - size.y / 2.0;
-        assert!(foot < top - side / 2.0 * pitch.tan(), "{foot}");
+        assert!(
+            (center.y - size.y / 2.0 - top).abs() < 1e-3,
+            "{center} {size}"
+        );
         let high = top + 0.08 + side * 0.14 + 0.03;
         assert!(
             (cap.y + cap_size.y / 2.0 - high).abs() < 1e-3,
@@ -299,6 +304,56 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
             (finial.y - finial_size.y / 2.0 - high).abs() < 1e-3,
             "{finial} vs {high}"
         );
+        let (along, out) = if (center.x - 10.0).abs() < 1e-3 {
+            (center.x, center.z)
+        } else {
+            (center.z, center.x)
+        };
+        assert!((along - 10.0).abs() < 1e-3, "{center}");
+        let reach = if out < 10.0 {
+            out - size.z / 2.0 - (-1.5 - 0.13)
+        } else {
+            out + size.z / 2.0 - (21.5 + 0.13)
+        };
+        assert!(reach.abs() < 1e-3, "front {reach} off the accent's");
+        // Its two feet, one under each side, from the ridge's top down
+        // half its width's fall along the slope.
+        let fall = side / 2.0 * pitch.tan() + 0.01;
+        let under_it: Vec<_> = feet
+            .iter()
+            .filter(|(c, _)| c.distance(*center) < side + size.z)
+            .collect();
+        assert_eq!(under_it.len(), 2, "{center}");
+        for (foot, foot_size) in under_it {
+            assert!((foot.y - (top - fall / 2.0)).abs() < 1e-3, "{foot}");
+            assert!((foot_size.y - fall).abs() < 1e-3, "{foot_size}");
+            assert!((foot_size.z - side / 2.0).abs() < 1e-3, "{foot_size}");
+            assert!((foot_size.x - size.z).abs() < 1e-3, "{foot_size}");
+            let across = (*foot - *center).with_y(0.0).length();
+            assert!((across - side / 4.0).abs() < 1e-3, "{foot} {center}");
+        }
+        // And over the ridge cap's end, a saddle down each slope: on past
+        // the cap's edge (0.4 out, level) by 0.06 and over its top (0.08
+        // upright) by 0.03, 0.01 into the slope.
+        let (cos, sin) = (pitch.cos(), pitch.sin());
+        let (length, thick) = (0.4 / cos + 0.06, 0.08 * cos + 0.03);
+        let lift = thick / 2.0 - 0.01;
+        let beside: Vec<_> = saddles
+            .iter()
+            .filter(|(c, _)| c.distance(*center) < 1.0 + size.z)
+            .collect();
+        assert_eq!(beside.len(), 2, "{center}");
+        for (saddle, saddle_size) in beside {
+            let want = Vec3::new(length, thick, size.z);
+            assert!((*saddle_size - want).length() < 1e-3, "{saddle_size}");
+            let across = (*saddle - *center).with_y(0.0).length();
+            assert!(
+                (across - (cos * length / 2.0 + sin * lift)).abs() < 1e-3,
+                "{saddle}"
+            );
+            let y = top - sin * length / 2.0 + cos * lift;
+            assert!((saddle.y - y).abs() < 1e-3, "{saddle} vs {y}");
+        }
     }
     // Off again: none.
     world
@@ -308,7 +363,7 @@ fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch(
     let made = parts(&world, &[roof]);
     assert!(made.iter().all(|(n, ..)| !matches!(
         n.as_str(),
-        "GableAccent" | "Finial" | "FinialBase" | "FinialCap"
+        "GableAccent" | "Finial" | "FinialBase" | "FinialCap" | "FinialFoot" | "FinialSaddle"
     )));
 }
 

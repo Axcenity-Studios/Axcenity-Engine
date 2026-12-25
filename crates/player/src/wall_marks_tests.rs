@@ -301,11 +301,12 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
         eprintln!("skipped: no graphics adapter");
         return;
     };
+    let (plain_device, plain_queue) = super::tests::test_gpu().expect("a graphics adapter");
     let out = std::env::var_os("AXCENITY_MARKS_OUT")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
     std::fs::create_dir_all(&out).unwrap();
-    let variants: [Variant; 11] = [
+    let variants: [Variant; 12] = [
         ("all", |_, _, _| {}),
         ("no-rt-reflections", |s, _, _| {
             s.ray_traced_reflections = Some(RayTracedReflections::Off)
@@ -325,11 +326,33 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
             w.set_property(w.lighting(), "SkyOcclusion", Value::Bool(false))
                 .unwrap();
         }),
+        // The engine's sky: its air scatters light into every view, the
+        // haze between the camera and what it sees.
+        ("no-atmosphere", |_, w, _| {
+            let lighting = w.lighting();
+            let atmospheres: Vec<_> = w
+                .get(lighting)
+                .unwrap()
+                .children()
+                .iter()
+                .copied()
+                .filter(|&id| {
+                    w.get(id)
+                        .is_some_and(|i| i.class() == ClassName::Atmosphere)
+                })
+                .collect();
+            for id in atmospheres {
+                w.destroy(id).unwrap();
+            }
+        }),
         ("matte-walls", |_, _, r| *r = 0.85),
-        ("plastic-walls", |_, _, r| *r = 0.5),
+        // SmoothPlastic, the plain walls' finish until 2026-12-24.
+        ("glossy-walls", |_, _, r| *r = 0.2),
+        // Drawn on a device opened without ray queries (below): the
+        // setting alone is read only when the GPU is opened.
         ("no-ray-tracing", |s, _, _| s.ray_tracing = Some(false)),
     ];
-    let scenes: [Scene; 7] = [
+    let scenes: [Scene; 8] = [
         ("open-room", open_room),
         ("closed-room", || {
             let camera =
@@ -341,6 +364,26 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
         ("two-windows", || house(true)),
         ("room", || room(false)),
         ("room-ceiling", || room(true)),
+        // The character sample's LowCeiling (Paul's headset check,
+        // 2026-12-24): a slab 6 by 8, its underside 3.5 up, open all round.
+        ("open-slab", || {
+            let mut world = template_world();
+            block(
+                &mut world,
+                Vector3::new(400.0, 1.0, 400.0),
+                Vector3::new(0.0, -0.5, 0.0),
+                [0.2, 0.35, 0.12],
+            );
+            block(
+                &mut world,
+                Vector3::new(6.0, 3.0, 8.0),
+                Vector3::new(30.0, 5.0, -10.0),
+                [0.8, 0.8, 0.8],
+            );
+            let camera =
+                FlyCamera::looking_at(Vec3::new(27.0, 1.7, -2.0), Vec3::new(30.0, 0.5, -10.0));
+            (world, camera)
+        }),
     ];
     let assets = Assets::new(std::env::temp_dir());
     // `AXCENITY_MARKS_ONLY=yard` (or `yard-all`) draws only what starts so.
@@ -360,8 +403,13 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
             let mut settings = everything_on();
             let mut wall_roughness = -1.0;
             change(&mut settings, &mut world, &mut wall_roughness);
+            let (device, queue) = if name == "no-ray-tracing" {
+                (&plain_device, &plain_queue)
+            } else {
+                (&device, &queue)
+            };
             let mut renderer =
-                TextureRenderer::with_graphics(&device, &queue, (WIDTH, HEIGHT), settings);
+                TextureRenderer::with_graphics(device, queue, (WIDTH, HEIGHT), settings);
             let mut particles = Particles::new();
             let mut pixels = Vec::new();
             for _ in 0..frames {
@@ -369,8 +417,8 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
                     axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
                 if wall_roughness >= 0.0 {
                     for item in &mut list.items {
-                        // The plain walls' SmoothPlastic.
-                        if (item.material.roughness - 0.2).abs() < 1e-3 {
+                        // The plain walls' Plastic.
+                        if (item.material.roughness - 0.5).abs() < 1e-3 {
                             item.material.roughness = wall_roughness;
                         }
                     }
@@ -408,6 +456,17 @@ fn plain_walls_drawn_with_each_effect_off_in_turn() {
 /// `gi` (traced in software: the test GPU has no ray queries), the weather
 /// field filled for the sky's light under roofs.
 fn lit_pixels(world: &World, camera: &FlyCamera, gi: RayTracedGlobalIllumination) -> Vec<u32> {
+    lit_pixels_with_walls(world, camera, gi, None)
+}
+
+/// `lit_pixels`, with the plain walls' Plastic (roughness 0.5) drawn at
+/// `wall_roughness` when given.
+fn lit_pixels_with_walls(
+    world: &World,
+    camera: &FlyCamera,
+    gi: RayTracedGlobalIllumination,
+    wall_roughness: Option<f32>,
+) -> Vec<u32> {
     let (device, queue) = super::tests::test_gpu().expect("a graphics adapter");
     let assets = Assets::new(std::env::temp_dir());
     let settings = GraphicsSettings {
@@ -419,6 +478,13 @@ fn lit_pixels(world: &World, camera: &FlyCamera, gi: RayTracedGlobalIllumination
     let mut particles = Particles::new();
     for _ in 0..48 {
         let mut list = axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera());
+        if let Some(roughness) = wall_roughness {
+            for item in &mut list.items {
+                if (item.material.roughness - 0.5).abs() < 1e-3 {
+                    item.material.roughness = roughness;
+                }
+            }
+        }
         particles.add_weather(&mut list);
         particles.update_against(world, 1.0 / 60.0, &mut |skip, paths| {
             axcenity_physics::surface_hits(world, &assets, skip, paths)
@@ -451,11 +517,26 @@ fn lit_pixels(world: &World, camera: &FlyCamera, gi: RayTracedGlobalIllumination
 /// sky's where the weather field's roofs say nothing is over it.
 #[test]
 fn a_small_open_rooms_shade_isnt_black_with_ray_traced_gi() {
+    open_room_shade(true);
+}
+
+/// The same with Lighting's `SkyOcclusion` off: the roofs ray traced GI
+/// asks are kept anyway (until 2026-12-24 they went with it, and the black
+/// wedge came back: Paul's ablation audit).
+#[test]
+fn a_small_open_rooms_shade_isnt_black_with_ray_traced_gi_and_sky_occlusion_off() {
+    open_room_shade(false);
+}
+
+fn open_room_shade(sky_occlusion: bool) {
     if super::tests::test_gpu().is_none() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     }
     let (mut world, _) = open_room();
+    world
+        .set_property(world.lighting(), "SkyOcclusion", Value::Bool(sky_occlusion))
+        .unwrap();
     axcenity_procedural::Generators::default()
         .update(&mut world, &Assets::new(std::env::temp_dir()));
     let camera = FlyCamera::looking_at(Vec3::new(0.0, 14.0, 5.0), Vec3::new(0.0, 3.0, -4.0));
@@ -518,13 +599,14 @@ fn closed_room() -> World {
     world
 }
 
-/// A closed room (no window, no door, a ceiling) stays dark inside with
-/// ray traced GI on: none of the sunlit yard's light bleeds through its
-/// walls or ceiling, and it's no brighter than with GI off, which lights
-/// it with the sky under a roof alone (`SKY_UNDER_ROOF`). The light the
-/// probes doubt goes to the sky only where nothing is over the spot
-/// (Paul, 2026-12-24: "test it in a closed room to make sure there is no
-/// bleed").
+/// A closed room (no window, no door, a ceiling) in the sunlit yard is
+/// dark inside, with ray traced GI on and off: no light gets in through
+/// its walls or ceiling, and GI makes it no brighter. Paul, 2026-12-24:
+/// "test it in a closed room to make sure there is no bleed", and then his
+/// audit: with GI off it glowed sky blue (a flat 15% of the sky under any
+/// roof, and a stripe down each corner where the field's sky rays started
+/// inside the walls), and with GI on its probes took the sky's light from
+/// the walls their rays hit.
 #[test]
 fn a_closed_room_takes_no_light_through_its_walls_with_ray_traced_gi() {
     if super::tests::test_gpu().is_none() {
@@ -545,23 +627,131 @@ fn a_closed_room_takes_no_light_through_its_walls_with_ray_traced_gi() {
         brightest(&off)
     );
     // Values are the sum of a pixel's three channels (0 to 765). In the
-    // software GI path this was 64 on against 68 off, brightest 119
-    // against 131 (2026-12-24); the open room's shade is about 230.
+    // software GI path this is 0 on and off (2026-12-24; before the
+    // audit's fixes 64 on against 68 off, brightest 119 against 131); the
+    // open room's shade is about 220.
+    for (gi, pixels) in [("on", &on), ("off", &off)] {
+        assert!(
+            mean(pixels) < 30.0 && brightest(pixels) < 60,
+            "the closed room isn't dark with GI {gi}: mean {}, brightest {}",
+            mean(pixels),
+            brightest(pixels)
+        );
+    }
     assert!(
-        mean(&on) <= mean(&off) * 1.1,
+        mean(&on) <= mean(&off) * 1.1 + 2.0,
         "GI brightened the closed room: mean {} against {} off",
         mean(&on),
         mean(&off)
     );
     assert!(
-        brightest(&on) as f32 <= brightest(&off) as f32 * 1.15,
+        brightest(&on) as f32 <= brightest(&off) as f32 * 1.15 + 4.0,
         "a spot in the closed room is lit through its walls: {} against {} off",
         brightest(&on),
         brightest(&off)
     );
+}
+
+/// The closed room stays dark with glossy walls, and with Lighting's
+/// `SkyOcclusion` off (Paul's ablation matrix on the PC, 2026-12-24: a
+/// smooth wall's reflection took the whole sky, mean 2 of 255 with a blue
+/// tint, and with `SkyOcclusion` off the air's haze lit the room, 8 of
+/// 255). GI on, as in the matrix.
+#[test]
+fn a_closed_room_stays_dark_with_glossy_walls_or_sky_occlusion_off() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let camera = FlyCamera::looking_at(Vec3::new(-3.5, 6.0, 3.0), Vec3::new(3.0, 3.0, -3.5));
+    let mut world = closed_room();
+    let glossy = lit_pixels_with_walls(
+        &world,
+        &camera,
+        RayTracedGlobalIllumination::High,
+        Some(0.2),
+    );
+    world
+        .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
+        .unwrap();
+    let unoccluded = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
+    let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
+    for (what, pixels) in [
+        ("glossy walls", &glossy),
+        ("sky occlusion off", &unoccluded),
+    ] {
+        let brightest = *pixels.iter().max().unwrap();
+        eprintln!("{what}: mean {}, brightest {brightest}", mean(pixels));
+        assert!(
+            mean(pixels) < 3.0 && brightest < 30,
+            "the closed room isn't dark with {what}: mean {}, brightest {brightest}",
+            mean(pixels)
+        );
+    }
+}
+
+/// Under a closed house's gable roof, the attic room with no openings is
+/// dark with ray traced GI on and off (Paul's ablation audit, 2026-12-24:
+/// with GI off it glowed sky blue).
+#[test]
+fn a_closed_attic_is_dark_with_ray_traced_gi_on_and_off() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let (mut world, camera) = house(false);
+    axcenity_procedural::Generators::default()
+        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
+    let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
+    let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
+    eprintln!(
+        "inside the attic: mean {} with GI on against {} off",
+        mean(&on),
+        mean(&off)
+    );
+    for (gi, pixels) in [("on", &on), ("off", &off)] {
+        assert!(
+            mean(pixels) < 30.0,
+            "the attic isn't dark with GI {gi}: mean {}",
+            mean(pixels)
+        );
+    }
+}
+
+/// A room with two windows is lit by what comes in through them, and with
+/// ray traced GI off it's no brighter than with it on: GI adds the light
+/// that comes in a window and bounces round the room, and nothing stands
+/// in for it (Paul's ablation audit, 2026-12-24: with GI off it was
+/// brighter everywhere, a flat 15% of the sky under any roof). Runs out of
+/// memory in the cloud container's software renderer (about 14 GB); run
+/// it on a desktop GPU.
+#[test]
+fn a_two_window_room_is_no_brighter_with_ray_traced_gi_off() {
+    if super::tests::test_gpu().is_none() {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    }
+    let (mut world, camera) = house(true);
+    axcenity_procedural::Generators::default()
+        .update(&mut world, &Assets::new(std::env::temp_dir()));
+    let off = lit_pixels(&world, &camera, RayTracedGlobalIllumination::Off);
+    let on = lit_pixels(&world, &camera, RayTracedGlobalIllumination::High);
+    let mean = |pixels: &[u32]| pixels.iter().sum::<u32>() as f32 / pixels.len() as f32;
+    eprintln!(
+        "inside the two-window room: mean {} with GI on against {} off",
+        mean(&on),
+        mean(&off)
+    );
     assert!(
-        mean(&on) < 120.0,
-        "the closed room isn't dark: mean {}",
+        mean(&off) <= mean(&on) * 1.05 + 2.0,
+        "brighter with GI off: {} against {} on",
+        mean(&off),
+        mean(&on)
+    );
+    assert!(
+        mean(&on) > 20.0,
+        "lit through its windows: mean {}",
         mean(&on)
     );
 }

@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Inspector batch (d): UI, VehicleSeat, controllers, movers, wheels, Clickable, Mechanism** (`editor` `properties/groups.rs`: UI split into Layout/Look/Text/Interaction; Driving/Steering/While Driven/Seat; Movement/Jumping/Crouch and Swim/Climbing/Camera; Mover, Wheel, Suspension, Click, Mechanism, Use; `hidden_by` for auto-rotate, climbing, Mechanism key and power, Align mode; `values.rs` vehicle, controller, mover, wheel, Mechanism and UI scrub rules, Engine Speed and Zoom range pairs; `editor-kit` `widgets::transparency_slider(ui, salt, value)` is a % scrub box, `numeric::Scale::text` drops decimals of whole numbers over ranges ≥ 100; `properties/mechanism.rs` openness scrub box). Paul's 2026-12-24 brief and gallery review (round-thumb slider). `docs/editor/selection.md`.

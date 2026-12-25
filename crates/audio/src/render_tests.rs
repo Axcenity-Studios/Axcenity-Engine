@@ -41,6 +41,9 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        // The rain's recordings, which the game decodes on a thread of
+        // their own, here before anything plays.
+        crate::rain_beds::RainBeds::wait();
         let mut engine = AudioEngine::<Capture>::with_backend(()).unwrap();
         engine.decoded.insert(NOISE.to_owned(), noise());
         engine.decoded.insert(STEPS.to_owned(), steps());
@@ -882,7 +885,16 @@ fn clear_weather_plays_nothing() {
 fn rain_is_a_bright_hiss_that_grows_and_wind_is_a_low_rush() {
     let mut rig = Rig::new();
     let mut hear = |rain: f32, snow: f32, wind: f32| {
-        let samples = weather_heard(&mut rig, WeatherLayers { rain, snow, wind }, 1.0);
+        let samples = weather_heard(
+            &mut rig,
+            WeatherLayers {
+                rain,
+                snow,
+                wind,
+                ..WeatherLayers::default()
+            },
+            1.0,
+        );
         (rms(&samples), brightness(&samples))
     };
     let (drizzle, _) = hear(0.2, 0.0, 0.0);
@@ -975,17 +987,22 @@ fn weather_is_dulled_indoors_like_an_outdoor_bed() {
         rms(&open),
         rms(&shut)
     );
-    assert!(rms(&shut) < rms(&open) / 2.0, "quieter shut in");
-    assert!(shut_bright < open_bright / 3.0, "duller shut in");
-    // But still heard: indoors a downpour is the roof drumming, a low
-    // rumble (2026-12-24: with the hiss alone the walls let almost
-    // nothing through, 0.0015).
+    assert!(rms(&shut) < rms(&open) / 1.6, "quieter shut in");
+    assert!(shut_bright < open_bright / 4.0, "duller shut in");
+    // But clearly heard: indoors a downpour is the roof and walls drumming
+    // (2026-12-24: with the hiss alone the walls let almost nothing
+    // through, 0.0015; 2026-12-25, Paul: through two walls it was still
+    // "not really" heard, a rumble of 0.008 with almost no mids, 0.0003).
     assert!(
-        rms(&shut) > rms(&open) / 6.0,
+        rms(&shut) > rms(&open) / 3.0,
         "the roof drums: {}",
         rms(&shut)
     );
-    assert!(lows(&shut) > 0.7, "as a rumble: {}", lows(&shut));
+    assert!(
+        shut_bright > open_bright / 20.0,
+        "not only a rumble: {shut_bright}"
+    );
+    assert!(lows(&shut) > 0.5, "muffled: {}", lows(&shut));
 }
 
 /// How much of `samples` is low rumble, under about 250 Hz: the share of

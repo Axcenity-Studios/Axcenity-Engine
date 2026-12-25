@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Assets panel: 3D pictures of models, a live turning view on hover, and Quick Look"
+details = "Model, prefab, prop and model folder tiles in the Assets panel now show a picture of the asset drawn in 3D instead of a cube icon (drawn in the background and kept between sessions). Hovering a model, prefab, prop or material shows it live, slowly turning, and Space (or Quick Look in its right-click menu) opens a window you can drag it round, pan and zoom in. In the Depot, Look in 3D shows a model result the same way without importing it."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

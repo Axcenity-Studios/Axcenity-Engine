@@ -160,6 +160,7 @@ impl EditorApp {
                 self.surface_brush_action(action);
                 ui.ctx().request_repaint();
             }
+            self.stop_if_asked(ui.ctx());
             return;
         }
         let mut style_edit = None;
@@ -243,10 +244,11 @@ impl EditorApp {
                     instance.class() == ClassName::Lighting,
                 );
             }
-            if editing && let Some(climate) = crate::climate_inspector::climate_for(world, selected)
-            {
-                climate_action = crate::climate_inspector::show(ui, world, climate)
-                    .map(|action| (climate, action));
+            // The clock and date show in Play too, as they run.
+            if let Some(shown) = crate::climate_inspector::shown_for(world, selected) {
+                climate_action = crate::climate_inspector::show(ui, world, shown, editing)
+                    .filter(|_| editing)
+                    .map(|action| (shown.climate, action));
             }
             if editing && let Some(water) = crate::water_inspector::water_for(world, selected) {
                 water_preset = crate::water_inspector::show(ui).map(|preset| (water, preset));
@@ -284,7 +286,11 @@ impl EditorApp {
         }
         if let Some((climate, action)) = climate_action {
             let before = self.world.clone();
-            if crate::climate_inspector::apply_action(&mut self.world, climate, action) {
+            if action == crate::climate_inspector::ClimateInspectorAction::SelectClimate {
+                if let Some(id) = climate {
+                    self.select_from_viewport(Some(id));
+                }
+            } else if crate::climate_inspector::apply_action(&mut self.world, climate, action) {
                 self.history
                     .record_world(&mut self.world, "Change Climate".to_owned(), before);
             }
@@ -361,6 +367,15 @@ impl EditorApp {
         if let (Some(id), Some(action)) = (selected, row_action) {
             self.plugin_row_action(id, action);
             ui.ctx().request_repaint();
+        }
+        self.stop_if_asked(ui.ctx());
+    }
+
+    /// Stops the game when Stop was clicked on Properties' Play line.
+    fn stop_if_asked(&mut self, ctx: &egui::Context) {
+        if properties::take_stop(ctx) && self.playing() {
+            self.stop();
+            ctx.request_repaint();
         }
     }
 
@@ -447,6 +462,7 @@ impl EditorApp {
             } else {
                 self.plugins.asset_actions()
             };
+            self.check_put_back();
             self.asset_browser
                 .show(ui, !self.playing(), can_save, picking.as_ref())
         };
@@ -508,6 +524,7 @@ impl EditorApp {
             Some(BrowserAction::RenamePrefab { path, name }) => self.rename_prefab(&path, &name),
             Some(BrowserAction::DuplicatePrefab { path }) => self.duplicate_prefab(&path),
             Some(BrowserAction::NewVariant { path }) => self.new_variant(&path),
+            Some(BrowserAction::PrefabFits { path, fits }) => self.set_prefab_fits(&path, fits),
             Some(BrowserAction::DeleteAssets { name, files }) => self.delete_assets(&name, &files),
             Some(BrowserAction::ExportPackage { name, paths }) => {
                 self.export_package_with_dialog(&name, paths)
@@ -525,6 +542,7 @@ impl EditorApp {
             }) => self.plugin_asset_action(plugin, action, &path),
             Some(BrowserAction::RenameAsset { from, to }) => self.rename_asset(&from, &to),
             Some(BrowserAction::OrganizeTexturePacks) => self.organize_texture_packs(),
+            Some(BrowserAction::PutBackTextureMaps) => self.put_back_texture_maps(),
             Some(BrowserAction::FindUnused(paths)) => self.find_unused_assets(&paths),
             Some(BrowserAction::SetImportPreset { path, preset }) => {
                 self.set_import_preset(&path, preset.as_deref());
@@ -1660,13 +1678,15 @@ impl EditorApp {
             }
             if !has_sequence {
                 self.surface_brush_viewport(&ctx, rect);
+                self.material_dropper_viewport(&ctx, rect);
+                self.photo_match_viewport(&ctx, rect);
             }
             if !self.playing()
                 && !has_sequence
                 && let Some(stroke) = crate::weather_inspector::viewport_paint_and_overlay(
                     &ctx,
                     rect,
-                    self.viewport.render_camera(),
+                    self.viewport.editing_view(rect),
                     &self.world,
                     &self.assets,
                     &self.weather_ui.brush,

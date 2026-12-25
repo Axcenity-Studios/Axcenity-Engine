@@ -27,8 +27,6 @@ pub use crate::gizmo::MIN_SIZE;
 /// Numbers show at most this many decimals, so a typed 0.3 doesn't show up
 /// as 0.30000001 (the closest a 32-bit float gets).
 const MAX_DECIMALS: usize = 3;
-/// The width a UDim2's two axes need side by side.
-const UDIM2_ONE_ROW: f32 = 270.0;
 
 /// Whether the Properties panel lets you rename this Instance. Services keep
 /// their names, and a Script is named after its file, so renaming it here
@@ -173,12 +171,14 @@ pub fn show(
 ) -> Option<Edit> {
     let palette = theme::palette(ui.ctx());
     if playing {
-        notice(
+        play_notice(
             ui,
-            icons::INFO,
-            "Changes made during Play are undone at Stop, unless you keep them: click the pin \
-             beside a value you changed, or right-click the object in the Explorer and pick \
-             Keep changes.",
+            tr(
+                "Changes here are undone at Stop unless you keep them: click the pin beside a \
+                value you changed. Presets and the Day and Night, Climate, Weather, Water and \
+                Camera tools change the project, so they're greyed out or hidden until you \
+                stop.",
+            ),
         );
     }
     let pin = |field: Field| {
@@ -311,14 +311,23 @@ pub fn show(
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
+                    | ClassName::PlanGutter
+                    | ClassName::PlanDownspout
                     | ClassName::PlanPorch
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint
             );
             let generator = axcenity_core::spline::is_generator(instance.class()) || plan;
+            // A road sign or signal is made on every device as it is:
+            // nothing to bake.
             if !playing
                 && generator
+                && instance.class() != ClassName::RoadSign
+                && instance.class() != ClassName::TrafficSignal
+                && instance.class() != ClassName::PedestrianSignal
+                && instance.class() != ClassName::SignalCabinet
+                && instance.class() != ClassName::WorkZoneDevice
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(
@@ -346,7 +355,9 @@ pub fn show(
                 && ((generator
                     && !matches!(
                         instance.class(),
-                        ClassName::BuildingGenerator | ClassName::TerrainPath
+                        ClassName::BuildingGenerator
+                            | ClassName::TerrainPath
+                            | ClassName::StreetFixture
                     )
                     && !plan)
                     || instance.class() == ClassName::Spline)
@@ -398,6 +409,27 @@ pub fn show(
                         edit = Some(Edit::RouteTerrainPath);
                     }
                 });
+                // An older road's poles are drawn as part of it; one click
+                // makes them poles of their own (`procedural::road_poles`).
+                let poles = matches!(
+                    instance.property("UtilityPoles"),
+                    Some(Value::EnumItem(item)) if item.item != "None"
+                );
+                if poles
+                    && instance.property("UtilityPolesSeparate") == Some(&Value::Bool(false))
+                    && ui
+                        .button(theme::with_icon(icons::LIGHTNING, tr("Make poles separate")))
+                        .tip(tr(
+                            "Stand this road's utility poles as poles of their own: each can be selected, moved, turned, copied or deleted, and the lines follow. They keep following the road, a moved one where you put it beside it. One undo step.",
+                        ))
+                        .clicked()
+                {
+                    edit = Some(Edit::Properties {
+                        label: "Make poles separate",
+                        values: vec![("UtilityPolesSeparate", Value::Bool(true))],
+                        whole: true,
+                    });
+                }
             }
             let has_mesh = instance
                 .property("MeshId")
@@ -475,9 +507,11 @@ pub fn show(
             ui.push_id(id, |ui| {
                 let class = instance.class();
                 // The header already says the class, so its own row only
-                // shows when the filter asks for it.
+                // shows when the filter asks for it; a service's name can't
+                // change and the header says it, so a service has no Data
+                // section (Paul's 2026-12-24 review).
                 let data = [
-                    shows("Data", "Name"),
+                    shows("Data", "Name") && !class.is_service(),
                     filtering && shows("Data", "ClassName"),
                 ];
                 shown_any |= data.contains(&true);
@@ -525,23 +559,37 @@ pub fn show(
                 let defaults: HashMap<&str, Value> = if playing {
                     HashMap::new()
                 } else {
-                    instance.class().default_properties().into_iter().collect()
+                    normal_values(world, instance)
+                };
+                // What ↺ on `name`'s row sets back: it, and the other end
+                // of a range or start-and-end row it draws, each that
+                // differs from what it starts with.
+                let resets_for = |name: &'static str| -> Vec<(&'static str, Value)> {
+                    if locked && name != "Locked" {
+                        return Vec::new();
+                    }
+                    std::iter::once(name)
+                        .chain(row_partner(instance.class(), name))
+                        .filter_map(|name| {
+                            let default = defaults.get(name)?;
+                            (resettable(default) && instance.property(name) != Some(default))
+                                .then(|| (name, default.clone()))
+                        })
+                        .collect()
                 };
                 // One property's row: its name (with ↺, the prefab's ↺ or
                 // Play's pin) and its control.
                 let mut row = |ui: &mut egui::Ui, section: &str, name: &'static str, value: Value| {
                     let field = Field::Property(name);
-                    let reset = defaults
-                        .get(name)
-                        .filter(|default| resettable(default) && **default != value)
-                        .filter(|_| !locked || name == "Locked");
+                    let resets = resets_for(name);
                     if overridden.contains(name) {
                         if let Some(made) = override_name(ui, name) {
                             edit = Some(made);
                         }
-                    } else if let Some(default) = reset {
+                    } else if let Some(default) = defaults.get(name).filter(|_| !resets.is_empty())
+                    {
                         if field_name_with_reset(ui, class, section, name, default) {
-                            edit = Some(Edit::Property(name, default.clone()));
+                            edit = Some(reset_edit(resets));
                         }
                     } else if let Some(keep) =
                         field_name_with_pin(ui, class, section, name, pin(field))
@@ -560,6 +608,12 @@ pub fn show(
                             });
                     let enabled = (!locked || name == "Locked") && !replaced;
                     let made = ui.add_enabled_ui(enabled, |ui| match value {
+                        // What the game works out (a Climate's Now): read,
+                        // never set, so drawn as plain text, not a control.
+                        ref shown if groups::is_readout(instance.class(), name) => {
+                            values::readout(ui, instance.class(), name, shown);
+                            None
+                        }
                         // Who sits there is up to the game, not the editor.
                         Value::Instance(target)
                             if name == "Occupant"
@@ -609,6 +663,32 @@ pub fn show(
                         {
                             values::fixed_exposure(ui, multiplier)
                                 .map(|multiplier| Edit::Property(name, Value::Number(multiplier)))
+                        }
+                        // A seat's Disabled, shown the way round every other
+                        // switch is: Enabled, on while it can be sat in.
+                        Value::Bool(disabled)
+                            if instance.class().is_seat() && name == "Disabled" =>
+                        {
+                            let mut on = !disabled;
+                            crate::widgets::toggle(ui, &mut on)
+                                .changed()
+                                .then_some(Edit::Property(name, Value::Bool(!on)))
+                        }
+                        // A season's length, in its Climate's unit: game
+                        // days, or real minutes.
+                        Value::Number(number)
+                            if instance.class() == ClassName::ClimateSeason && name == "Length" =>
+                        {
+                            let in_minutes = instance
+                                .parent()
+                                .and_then(|climate| world.get(climate))
+                                .and_then(|climate| climate.property("LengthUnit"))
+                                .is_some_and(|unit| {
+                                    matches!(unit, Value::EnumItem(item) if item.item == "RealMinutes")
+                                });
+                            let rule = values::season_length(in_minutes);
+                            values::scrub_row(ui, name, number, &rule)
+                                .map(|number| Edit::Property(name, Value::Number(number)))
                         }
                         // A number with no limits of its own, as a scrub box.
                         Value::Number(number)
@@ -695,13 +775,27 @@ pub fn show(
                     }
                     shown_any = true;
                     let title = group.title;
+                    // Every setting in it that isn't as it starts, for the
+                    // header's ↺ (not during Play or on a prefab copy's
+                    // overrides, which have their own ↺).
+                    let mut section_resets: Vec<(&'static str, Value)> = Vec::new();
+                    for (name, _) in common.iter().chain(&rare) {
+                        if overridden.contains(*name) {
+                            continue;
+                        }
+                        for reset in resets_for(name) {
+                            if !section_resets.iter().any(|(had, _)| *had == reset.0) {
+                                section_resets.push(reset);
+                            }
+                        }
+                    }
                     let changed = rare
                         .iter()
                         .filter(|(name, value)| {
                             defaults.get(name).is_some_and(|default| default != value)
                         })
                         .count();
-                    section_with_header(ui, title, open, preset_header(instance), |ui| {
+                    section_with_header(ui, title, open, preset_header(instance), section_resets, |ui| {
                         // A section of only rare settings is just its fold.
                         if !common.is_empty() {
                             crate::responsive::form(ui, title, |ui| {
@@ -1062,6 +1156,7 @@ fn section_with_header(
     title: &str,
     open: Option<bool>,
     header: impl Fn(&str) -> Option<PresetHeader>,
+    resets: Vec<(&'static str, Value)>,
     rows: impl FnOnce(&mut egui::Ui),
 ) {
     let picked = std::cell::RefCell::new(None);
@@ -1069,35 +1164,85 @@ fn section_with_header(
         .id_salt(title)
         .default_open(true)
         .forced(open);
-    if let Some(preset) = header(title) {
+    let preset = header(title);
+    let width = preset.as_ref().map_or(0.0, |_| 120.0) + if resets.is_empty() { 0.0 } else { 26.0 };
+    if width > 0.0 {
         let picked = &picked;
-        built = built.header_extra(120.0, move |ui| {
-            let id = ui.id().with(("preset", preset.current));
-            egui::ComboBox::from_id_salt(id)
-                .selected_text(egui::RichText::new(tr(preset.current)).small())
-                .width(110.0)
-                .show_ui(ui, |ui| {
-                    for (choice, about) in &preset.choices {
-                        if ui
-                            .selectable_label(preset.current == *choice, tr(choice))
-                            .on_hover_text(tr(about))
-                            .clicked()
-                            && preset.current != *choice
-                        {
-                            *picked.borrow_mut() = (preset.pick)(choice);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(tr(
-                    "A preset sets this section's settings together. Change any of them and it says Custom.",
-                ));
+        built = built.header_extra(width, move |ui| {
+            // Drawn right to left: the preset's dropdown, then ↺ before it.
+            if let Some(preset) = preset {
+                preset_dropdown(ui, preset, picked);
+            }
+            if !resets.is_empty() {
+                let tooltip = tr_args(
+                    "Reset this section: sets its {count} changed settings back to how they start",
+                    &[("count", &resets.len())],
+                );
+                if crate::widgets::reset_button(ui, &tooltip) {
+                    *picked.borrow_mut() = Some(Edit::Properties {
+                        label: "Reset Section",
+                        values: resets,
+                        whole: true,
+                    });
+                }
+            }
         });
     }
     built.show(ui, rows);
     if let Some(made) = picked.into_inner() {
         ui.ctx()
-            .data_mut(|data| data.insert_temp(preset_pick_id(), made));
+            .data_mut(|data| data.insert_temp(preset_pick_id(), Some(made)));
+    }
+}
+
+/// A section header's preset dropdown; a pick goes in `picked`.
+fn preset_dropdown(
+    ui: &mut egui::Ui,
+    preset: PresetHeader,
+    picked: &std::cell::RefCell<Option<Edit>>,
+) {
+    let id = ui.id().with(("preset", preset.current));
+    egui::ComboBox::from_id_salt(id)
+            .selected_text(egui::RichText::new(tr(preset.current)).small())
+            .width(110.0)
+            .show_ui(ui, |ui| {
+                for (choice, about) in &preset.choices {
+                    if ui
+                        .selectable_label(preset.current == *choice, tr(choice))
+                        .on_hover_text(tr(about))
+                        .clicked()
+                        && preset.current != *choice
+                    {
+                        *picked.borrow_mut() = (preset.pick)(choice);
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tr(
+                "A preset sets this section's settings together. Change any of them and it says Custom.",
+            ));
+}
+
+/// The property drawn on the same row as `name`, if any: a range's high
+/// end or a particle's end-of-life value, which has no row of its own.
+fn row_partner(class: ClassName, name: &str) -> Option<&'static str> {
+    values::range_pair(class, name)
+        .map(|pair| pair.high)
+        .or_else(|| values::life_end(class, name))
+}
+
+/// The edit ↺ makes for `resets`: one property set back, or several (a
+/// range's two ends) as one step.
+fn reset_edit(mut resets: Vec<(&'static str, Value)>) -> Edit {
+    if resets.len() == 1 {
+        let (name, value) = resets.remove(0);
+        Edit::Property(name, value)
+    } else {
+        Edit::Properties {
+            label: "Reset",
+            values: resets,
+            whole: true,
+        }
     }
 }
 
@@ -1218,7 +1363,24 @@ fn section_icon(title: &str) -> &'static str {
         "Terrain" => icons::MOUNTAINS,
         "Tiling" => icons::GRID_FOUR,
         "Auto Material" => icons::MAGIC_WAND,
-        "UI" => icons::LAYOUT,
+        "UI" | "Layout" => icons::LAYOUT,
+        "Look" => icons::PALETTE,
+        "Text" => icons::TEXT_T,
+        "Interaction" | "Click" => icons::CURSOR_CLICK,
+        "Driving" => icons::CAR,
+        "Steering" => icons::STEERING_WHEEL,
+        "While Driven" => icons::GAUGE,
+        "Seat" => icons::ARMCHAIR,
+        "Movement" => icons::PERSON_SIMPLE_WALK,
+        "Jumping" => icons::ARROW_FAT_UP,
+        "Crouch and Swim" => icons::SWIMMING_POOL,
+        "Climbing" => icons::LADDER,
+        "Camera" => icons::VIDEO_CAMERA,
+        "Mover" => icons::ARROWS_OUT_CARDINAL,
+        "Wheel" => icons::TIRE,
+        "Suspension" => icons::ARROWS_DOWN_UP,
+        "Mechanism" => icons::DOOR_OPEN,
+        "Use" => icons::HAND_POINTING,
         "Audio" => icons::SPEAKER_HIGH,
         "Shadows" => icons::SUN,
         "Time of Day" => icons::CLOCK,
@@ -1341,6 +1503,31 @@ fn field_name_with_pin(
     clicked
 }
 
+/// What `instance` starts with, what ↺ sets each property back to: its
+/// class's defaults, with what a new project sets where `instance` is one
+/// of the project's own (a service such as Lighting, or the sky's Clouds
+/// and Atmosphere in Lighting), so a new project's Lighting reads as
+/// unchanged and ↺ puts Auto Exposure back on, not off (Paul 2026-12-25:
+/// "go back to normal").
+pub(crate) fn normal_values(world: &World, instance: &Instance) -> HashMap<&'static str, Value> {
+    let mut values: HashMap<&'static str, Value> =
+        instance.class().default_properties().into_iter().collect();
+    let parent = instance.parent();
+    let service = parent == Some(world.root());
+    let in_lighting = parent == Some(world.lighting());
+    if service || in_lighting {
+        for (name, value) in axcenity_project::new_project_values(instance.class(), in_lighting) {
+            values.insert(name, value.clone());
+        }
+    }
+    values
+}
+
+/// [`normal_values`]' value for one property, if it has one.
+pub(crate) fn normal_value(world: &World, instance: &Instance, name: &str) -> Option<Value> {
+    normal_values(world, instance).remove(name)
+}
+
 /// Whether a property holding `default` gets ↺ when it's changed: not one
 /// that points at another Instance, which the game or a picker sets.
 fn resettable(default: &Value) -> bool {
@@ -1372,7 +1559,7 @@ pub(crate) fn field_name_with_reset(
 }
 
 /// A default short enough to say in a tooltip.
-fn default_text(value: &Value) -> Option<String> {
+pub(crate) fn default_text(value: &Value) -> Option<String> {
     let number = |n: f64| {
         let text = format!("{n:.3}");
         text.trim_end_matches('0').trim_end_matches('.').to_owned()
@@ -1551,6 +1738,59 @@ fn notice(ui: &mut egui::Ui, icon: &str, text: &str) {
     ui.add_space(4.0);
 }
 
+/// The line at the top of Properties during Play: it says that the game
+/// is running (so what the panel shows is the game, and what can't change
+/// until Stop), with a Stop button beside it. A click is picked up by
+/// [`take_stop`].
+pub(crate) fn play_notice(ui: &mut egui::Ui, text: &str) {
+    let palette = theme::palette(ui.ctx());
+    let mut stop = false;
+    egui::Frame::new()
+        .fill(palette.surface)
+        .stroke(egui::Stroke::new(1.0_f32, palette.warning))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(8, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(icons::PLAY).color(palette.warning));
+                ui.label(
+                    egui::RichText::new(tr("You're playing"))
+                        .strong()
+                        .color(palette.text_strong),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    stop = ui
+                        .button(theme::with_icon(icons::STOP, tr("Stop")))
+                        .on_hover_text(tr("Stop the game and go back to editing."))
+                        .clicked();
+                });
+            });
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(text)
+                        .size(theme::type_scale::SMALL)
+                        .color(palette.text_secondary),
+                )
+                .wrap(),
+            );
+        });
+    ui.add_space(4.0);
+    if stop {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(egui::Id::new(STOP_ASKED), true));
+    }
+}
+
+/// Where [`play_notice`] keeps a click on Stop until [`take_stop`].
+const STOP_ASKED: &str = "properties play notice stop";
+
+/// Whether Stop was clicked on [`play_notice`] since the last call.
+pub fn take_stop(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|data| data.remove_temp::<bool>(egui::Id::new(STOP_ASKED)))
+        .unwrap_or(false)
+}
+
 /// Rows for the properties of `instance` named in `names` (those it has),
 /// drawn as Properties draws them (a name that says on hover what it does,
 /// ↺ back to the default, and the same controls), in a form keyed by
@@ -1613,15 +1853,11 @@ pub fn property_rows(
 
 /// The slider for a WeatherVolume's `Snow` or `Wetness`: the share of the
 /// world's it has inside, from 0 (none) through 1 (as outside) to 2.
-fn weather_share_control(ui: &mut egui::Ui, mut share: f64) -> Option<f64> {
+fn weather_share_control(ui: &mut egui::Ui, name: &str, mut share: f64) -> Option<f64> {
     // `Edits`, not `Always`, which writes the value back every frame.
-    ui.add(
-        egui::Slider::new(&mut share, 0.0..=2.0)
-            .clamping(egui::SliderClamping::Edits)
-            .max_decimals(2),
-    )
-    .changed()
-    .then_some(share)
+    axcenity_editor_kit::numeric::slider(ui, name, &mut share, 0.0..=2.0, "")
+        .changed()
+        .then_some(share)
 }
 
 /// Draws the control for one property of a `class` and returns the edit
@@ -1639,7 +1875,8 @@ fn value_control(
         Value::Number(share)
             if class == ClassName::WeatherVolume && matches!(name, "Snow" | "Wetness") =>
         {
-            weather_share_control(ui, share).map(|share| Edit::Property(name, Value::Number(share)))
+            weather_share_control(ui, name, share)
+                .map(|share| Edit::Property(name, Value::Number(share)))
         }
         // A door's leaves, by what they make rather than a count.
         Value::Number(leaves) if class == ClassName::PlanOpening && name == "Leaves" => {

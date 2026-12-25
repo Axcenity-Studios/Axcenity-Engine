@@ -27,7 +27,7 @@ type KnownLooks = (std::path::PathBuf, Vec<(WearDecal, u32)>);
 
 /// The asphalt photographs (`assets/roads/textures/README.md`), by the
 /// path they're written to in a project.
-const ASPHALT_MAPS: [(&str, &[u8]); 3] = [
+pub(in crate::app) const ASPHALT_MAPS: [(&str, &[u8]); 3] = [
     (
         "assets/roads/textures/asphalt_color.jpg",
         include_bytes!("../../../../assets/roads/textures/asphalt_color.jpg"),
@@ -103,9 +103,130 @@ fn photographed_material(
     }
 }
 
-/// The asphalt material file: the photograph covers 2.1 m (6 units).
+/// The asphalt material file: the photograph (fine stones a few
+/// millimetres across) covers about 1.2 m (3.4 units).
 fn asphalt_material() -> axcenity_assets::MaterialFile {
-    photographed_material(&ASPHALT_MAPS, 6.0, None)
+    photographed_material(&ASPHALT_MAPS, ASPHALT_COVERS, None)
+}
+
+/// Units one copy of the asphalt photograph covers.
+pub(in crate::app) const ASPHALT_COVERS: f32 = 1.2 / 0.35;
+
+/// The asphalt maps older engines wrote into a project: each one's file,
+/// length and FNV-1a hash, so an unchanged copy is replaced by today's.
+pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 6] = [
+    // The smoother Clean Asphalt photo, before 2026-12-24.
+    (
+        "assets/roads/textures/asphalt_color.jpg",
+        311_310,
+        0x46b8_d4cc_761f_c9ec,
+    ),
+    (
+        "assets/roads/textures/asphalt_normal.jpg",
+        275_596,
+        0xcee2_9f40_b286_58b4,
+    ),
+    (
+        "assets/roads/textures/asphalt_rough_ao.jpg",
+        244_493,
+        0xf0f4_fcdc_4a4c_db82,
+    ),
+    // Asphalt 015 at its stones' full contrast (its normal map is
+    // unchanged since).
+    (
+        "assets/roads/textures/asphalt_color.jpg",
+        478_751,
+        0x4a7e_f239_85ef_7403,
+    ),
+    (
+        "assets/roads/textures/asphalt_rough_ao.jpg",
+        404_208,
+        0x2412_9fbd_895f_4602,
+    ),
+    // Its pale stones toned down, in the photo's darker grey (its other
+    // maps are unchanged since).
+    (
+        "assets/roads/textures/asphalt_color.jpg",
+        457_871,
+        0x4492_7859_eca5_e91c,
+    ),
+];
+
+/// The worn road paint maps older engines wrote into a project, as
+/// [`OLD_ASPHALT_MAPS`] are for the asphalt.
+pub(in crate::app) const OLD_ROAD_PAINT_MAPS: [(&str, usize, u64); 1] = [
+    // Glossier paint (roughness from 0.55), before 2026-12-25: a green
+    // lane glared almost white looking into a low sun.
+    (
+        "assets/roads/textures/road_paint_rough_ao.jpg",
+        396_317,
+        0x457c_1ac2_4da3_7a75,
+    ),
+];
+
+/// The asphalt's material file as older engines wrote it: the smoother
+/// photo every 6 units.
+pub(in crate::app) fn old_asphalt_json() -> String {
+    axcenity_assets::material_json(&photographed_material(&ASPHALT_MAPS, 6.0, None))
+}
+
+pub(in crate::app) fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Replaces the asphalt and road paint an older engine wrote into the
+/// project in `folder` with today's where it's unchanged (its maps as
+/// written, the asphalt's material file as written): a project's own
+/// edits are kept. Returns the project paths it replaced (they need
+/// reading again).
+pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
+    let mut replaced = Vec::new();
+    refresh_maps(folder, &ASPHALT_MAPS, &OLD_ASPHALT_MAPS, &mut replaced);
+    refresh_maps(
+        folder,
+        &ROAD_PAINT_MAPS,
+        &OLD_ROAD_PAINT_MAPS,
+        &mut replaced,
+    );
+    let path = folder.join(ASPHALT_MATERIAL);
+    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_asphalt_json())
+        && std::fs::write(&path, axcenity_assets::material_json(&asphalt_material())).is_ok()
+    {
+        replaced.push(ASPHALT_MATERIAL.to_owned());
+    }
+    replaced
+}
+
+/// Writes today's `maps` over each one in the project in `folder` that's
+/// byte for byte one of the `old` versions, adding its path to `replaced`.
+fn refresh_maps(
+    folder: &Path,
+    maps: &[(&str, &[u8])],
+    old: &[(&str, usize, u64)],
+    replaced: &mut Vec<String>,
+) {
+    for &(file, bytes) in maps {
+        let path = folder.join(file);
+        let Ok(length) = std::fs::metadata(&path).map(|meta| meta.len()) else {
+            continue;
+        };
+        let mut versions = old
+            .iter()
+            .filter(|(old, old_length, _)| *old == file && *old_length as u64 == length)
+            .peekable();
+        if versions.peek().is_none() {
+            continue;
+        }
+        let Ok(read) = std::fs::read(&path) else {
+            continue;
+        };
+        let hash = fnv1a(&read);
+        if versions.any(|(_, _, old)| *old == hash) && std::fs::write(&path, bytes).is_ok() {
+            replaced.push(file.to_owned());
+        }
+    }
 }
 
 /// The cobblestone material file: the photograph covers 2.4 m (6.9
@@ -115,13 +236,138 @@ fn cobblestone_material() -> axcenity_assets::MaterialFile {
     photographed_material(&COBBLESTONE_MAPS, 2.4 / 0.35, Some(90.0))
 }
 
+/// The broom-finished concrete a sidewalk's slabs are drawn with
+/// (`assets/roads/textures/sidewalk.py` makes it), by the path each map
+/// is written to in a project.
+const SIDEWALK_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/sidewalk_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/sidewalk_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/sidewalk_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/sidewalk_rough_ao.jpg"),
+    ),
+];
+
+/// The sidewalk concrete's material file: its maps cover a slab, 1.5 m
+/// (4.3 units), each way, the broom's strokes running across the walk.
+fn sidewalk_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&SIDEWALK_MAPS, 1.5 / 0.35, None)
+}
+
+/// The curb's formed concrete (`assets/roads/textures/curb.py` makes it),
+/// by the path each map is written to in a project.
+const CURB_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/curb_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/curb_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/curb_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/curb_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/curb_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/curb_rough_ao.jpg"),
+    ),
+];
+
+/// The curb concrete's material file: its maps cover 1.5 m (4.3 units)
+/// each way, the float's strokes along the curb.
+fn curb_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&CURB_MAPS, 1.5 / 0.35, None)
+}
+
+/// The brick pavers of a planting strip (`assets/roads/textures/pavers.py`
+/// makes them), by the path each map is written to in a project.
+const PAVER_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/pavers_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/pavers_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/pavers_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/pavers_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/pavers_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/pavers_rough_ao.jpg"),
+    ),
+];
+
+/// The brick pavers' material file: its maps cover 1.2 m (3.4 units)
+/// each way, six pavers along and twelve courses across. Their joints
+/// must line up, so only lighter and darker patches hide its repeats.
+fn paver_material() -> axcenity_assets::MaterialFile {
+    axcenity_assets::MaterialFile {
+        keep_joints_lined_up: Some(true),
+        ..photographed_material(&PAVER_MAPS, 1.2 / 0.35, None)
+    }
+}
+
+/// The worn road paint of bike lane markings
+/// (`assets/roads/textures/road_paint.py` makes it), by the path each map
+/// is written to in a project.
+pub(in crate::app) const ROAD_PAINT_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/road_paint_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/road_paint_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/road_paint_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/road_paint_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/road_paint_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/road_paint_rough_ao.jpg"),
+    ),
+];
+
+/// The worn road paint's material file: its maps cover 1.2 m (3.4 units)
+/// each way.
+fn road_paint_material() -> axcenity_assets::MaterialFile {
+    photographed_material(&ROAD_PAINT_MAPS, 1.2 / 0.35, None)
+}
+
+/// The street materials a road's pieces can be drawn in, written into a
+/// project when they're first used: each one's material file, maps and
+/// material.
+fn street_materials() -> [Photographed; 4] {
+    use axcenity_procedural::bikeways::PAINT_MATERIAL;
+    use axcenity_procedural::streetscape::{CURB_MATERIAL, PAVER_MATERIAL, SIDEWALK_MATERIAL};
+    [
+        (&SIDEWALK_MAPS, SIDEWALK_MATERIAL, sidewalk_material()),
+        (&CURB_MAPS, CURB_MATERIAL, curb_material()),
+        (&PAVER_MAPS, PAVER_MATERIAL, paver_material()),
+        (&ROAD_PAINT_MAPS, PAINT_MATERIAL, road_paint_material()),
+    ]
+}
+
 /// A photographed surface: its maps (by the path they're written to), its
 /// material file's path and the material file.
-type Photographed = (
+pub(super) type Photographed = (
     &'static [(&'static str, &'static [u8]); 3],
     &'static str,
     axcenity_assets::MaterialFile,
 );
+
+/// The road's material whose file is `file` (a street material, asphalt or
+/// cobblestones), if it's one of them.
+pub(super) fn built_in(file: &str) -> Option<Photographed> {
+    street_materials()
+        .into_iter()
+        .chain(
+            [Surface::Asphalt, Surface::Cobblestone]
+                .into_iter()
+                .filter_map(photographed),
+        )
+        .find(|(_, path, _)| *path == file)
+}
 
 /// The photographed surface `surface`, if it is one.
 fn photographed(surface: Surface) -> Option<Photographed> {
@@ -139,7 +385,7 @@ fn photographed(surface: Surface) -> Option<Photographed> {
 /// Writes a photographed surface's maps and material file (`material`,
 /// at `material_path`) into the project in `folder` where they aren't
 /// there (a project's own edit is kept).
-fn write_photographed(
+pub(super) fn write_photographed(
     folder: &Path,
     maps: &[(&str, &[u8]); 3],
     material_path: &str,
@@ -152,6 +398,7 @@ fn write_photographed(
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&path, bytes)?;
+            super::project_materials::wrote(file);
         }
     }
     let path = folder.join(material_path);
@@ -160,6 +407,7 @@ fn write_photographed(
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&path, axcenity_assets::material_json(material))?;
+        super::project_materials::wrote(material_path);
     }
     Ok(())
 }
@@ -228,7 +476,7 @@ impl EditorApp {
     /// surface `surface` (asphalt, cobblestones), written there the first
     /// time. `None` without a project (the road is then drawn in the
     /// built-in look: dark concrete, grey stone) or for another surface.
-    fn surface_variant(&mut self, surface: Surface) -> Option<String> {
+    pub(super) fn surface_variant(&mut self, surface: Surface) -> Option<String> {
         let (maps, path, material) = photographed(surface)?;
         let folder = self.project.as_ref()?.folder.clone();
         match write_photographed(&folder, maps, path, &material) {
@@ -249,7 +497,7 @@ impl EditorApp {
     /// Sets the TerrainPath `path` up as `preset` in `world` (no undo step):
     /// its settings, the asphalt material, and the ground layers it paints
     /// added to each terrain that hasn't got them.
-    fn set_up_path(&mut self, path: InstanceId, preset: PathPreset) {
+    pub(super) fn set_up_path(&mut self, path: InstanceId, preset: PathPreset) {
         for (name, value) in preset.properties() {
             let _ = self.world.set_property(path, name, value);
         }
@@ -261,14 +509,21 @@ impl EditorApp {
     }
 
     /// Adds the ground layers `preset` paints (Dirt, Gravel) to every
-    /// terrain in the Workspace that hasn't got a layer of that name.
-    fn add_path_layers(&mut self, preset: PathPreset) {
+    /// terrain in the Workspace that hasn't got a layer of that name. They
+    /// show only where a path's Apply paints them: the built-in Gravel and
+    /// Dirt grow by themselves across the whole terrain (in patches, on
+    /// slopes), so a road added them all over it until 2026-12-24.
+    pub(super) fn add_path_layers(&mut self, preset: PathPreset) {
         let folder = self.project.as_ref().map(|project| project.folder.clone());
         for wanted in preset.layers() {
             let layer_preset = match *wanted {
                 "Dirt" => crate::terrain_studio::DIRT,
                 "Gravel" => crate::terrain_studio::GRAVEL,
                 _ => continue,
+            };
+            let layer_preset = crate::terrain_studio::LayerPreset {
+                rule: crate::terrain_studio::LayerRule::None,
+                ..layer_preset
             };
             for (terrain, _) in self.terrains() {
                 let layers = axcenity_terrain::materials::layers(&self.world, terrain);
@@ -320,22 +575,25 @@ impl EditorApp {
     /// off when it's on for it already.
     pub(super) fn toggle_road_tool(&mut self, preset: PathPreset) {
         self.viewport.road_tool.stop();
+        self.laying_road = None;
         if self.road_tool == Some(preset) {
             self.road_tool = None;
             return;
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
-        if self.road_options.kind != preset {
+        // Another kind than one of the user's own (`app/road_kinds.rs`).
+        if self.road_kind.take().is_some() || self.road_options.kind != preset {
             self.road_options = super::road_panel::RoadOptions::of(preset);
         }
         if !self.layout.is_open(Pane::Roads) {
             self.layout.open(Pane::Roads);
         }
         self.output.info(tr_args(
-            "Draw {kind}: click points on the ground, then press Enter or double-click the last \
-             one. Turns snap to whole angles (Shift draws freely); type a length for an exact \
-             leg. Backspace takes a point back, Esc stops.",
+            "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
+             (Lay as you go, in the Roads panel); a click on another road joins it, and \
+             double-click, Enter or Esc ends the road. Turns snap to whole angles (Shift draws \
+             freely); type a length for an exact leg. Backspace takes a point back.",
             &[("kind", &preset_label(preset))],
         ));
     }
@@ -345,19 +603,71 @@ impl EditorApp {
         match action {
             RoadAction::Stop => {
                 self.road_tool = None;
+                self.laying_road = None;
                 self.viewport.road_tool.stop();
+            }
+            RoadAction::Lay(points) => {
+                if let Some(preset) = self.road_tool {
+                    self.lay_more(preset, &points);
+                }
             }
             RoadAction::Finish(points) => {
                 if let Some(preset) = self.road_tool {
-                    self.draw_road(preset, &points);
+                    self.lay_more(preset, &points);
                 }
+                self.laying_road = None;
             }
             RoadAction::Grid(lines) => {
                 if let Some(preset) = self.road_tool {
                     self.draw_road_grid(preset, &lines);
                 }
             }
+            RoadAction::Roundabout(ring) => {
+                if let Some(preset) = self.road_tool {
+                    self.draw_roundabout(preset, &ring);
+                }
+            }
         }
+    }
+
+    /// A roundabout's ring of `preset` road through `ring` (round to its
+    /// first point again), as one undo step: one way, so no centre line,
+    /// no crossings of its own, and every road meeting it gives way.
+    /// Selects it.
+    pub(super) fn draw_roundabout(
+        &mut self,
+        preset: PathPreset,
+        ring: &[Vec3],
+    ) -> Option<InstanceId> {
+        if self.playing() || ring.len() < 3 {
+            return None;
+        }
+        let before = self.world.clone();
+        let (path, spline_name, _) = self.lay_road(preset, ring, true, false)?;
+        let none = Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathLine".to_owned(),
+            item: "None".to_owned(),
+        });
+        for (name, value) in [
+            ("Roundabout", Value::Bool(true)),
+            ("CenterLine", none),
+            ("Crosswalks", Value::Bool(false)),
+        ] {
+            let _ = self.world.set_property(path, name, value);
+        }
+        self.history.record_world(
+            &mut self.world,
+            format!("Draw {} Roundabout", preset.name()),
+            before,
+        );
+        self.generate_frame();
+        self.select_from_viewport(Some(path));
+        self.output.info(tr_args(
+            "Drew {name}, a roundabout. Roads you draw to its ring give way to it; drag its \
+             points to change it.",
+            &[("name", &spline_name)],
+        ));
+        Some(path)
     }
 
     /// A road set up as `preset` through `points`: a Spline, its points and
@@ -390,6 +700,60 @@ impl EditorApp {
             template,
             &[("name", &spline_name), ("length", &length)],
         ));
+        Some(path)
+    }
+
+    /// Laying as it's drawn: the road being laid now runs through
+    /// `points` (each leg its own undo step, "Extend {kind}"), or, when
+    /// none is, a new one does ([`Self::draw_road`]).
+    pub(super) fn lay_more(&mut self, preset: PathPreset, points: &[Vec3]) -> Option<InstanceId> {
+        if self.playing() || points.len() < 2 {
+            return None;
+        }
+        let laying = self.laying_road.filter(|&path| {
+            self.world.get(path).is_some_and(|p| {
+                p.class() == ClassName::TerrainPath
+                    && p.parent().is_some_and(|spline| {
+                        self.world
+                            .get(spline)
+                            .is_some_and(|s| s.class() == ClassName::Spline)
+                    })
+            })
+        });
+        let Some(path) = laying else {
+            let path = self.draw_road(preset, points);
+            self.laying_road = path;
+            return path;
+        };
+        let spline = self.world.get(path)?.parent()?;
+        let old = crate::splines::points(&self.world, spline);
+        let now: Vec<Vec3> = old
+            .iter()
+            .filter_map(|&point| match self.world.get(point)?.property("Position") {
+                Some(Value::Vector3(at)) => Some(Vec3::new(at.x, at.y, at.z)),
+                _ => None,
+            })
+            .collect();
+        // A double-click or Escape after the last leg: nothing new.
+        if now.len() == points.len() && now.iter().zip(points).all(|(a, b)| a.distance(*b) < 1e-2) {
+            return Some(path);
+        }
+        let before = self.world.clone();
+        for point in old {
+            let _ = self.world.destroy(point);
+        }
+        self.put_road_points(preset, spline, points, false, true);
+        if let Some(settings) = self.world.get(path).and_then(PathSettings::of) {
+            let name = self
+                .world
+                .get(spline)
+                .map(|s| s.name().to_owned())
+                .unwrap_or_default();
+            self.apply_path_to_terrains(path, &settings, &name);
+        }
+        self.history
+            .record_world(&mut self.world, format!("Extend {}", preset.name()), before);
+        self.generate_frame();
         Some(path)
     }
 
@@ -451,10 +815,45 @@ impl EditorApp {
         if closed {
             let _ = self.world.set_property(spline, "Closed", Value::Bool(true));
         }
-        // Off the ground, raised (or lowered) as the Roads panel says,
-        // ramping at its ends; each point off the ground is held up so.
+        self.put_road_points(preset, spline, points, closed, ramps);
         let lift = self.road_draw.lift(preset);
-        let points = match lift {
+        let path = self.world.create(ClassName::TerrainPath).ok()?;
+        let _ = self.world.set_name(path, preset.name());
+        let _ = self.world.set_parent(path, Some(spline));
+        let _ = self.world.set_parent(spline, Some(workspace));
+        self.set_up_path(path, preset);
+        // The Roads panel's options, where they're this kind's.
+        if self.road_options.kind == preset {
+            for (name, value) in self.road_options.properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+            self.finish_road_options(path, preset);
+        }
+        // What holds it up off the ground: its bridges' or tunnels' kind.
+        if lift.is_some() {
+            for (name, value) in self.road_draw.structure_properties() {
+                let _ = self.world.set_property(path, name, value);
+            }
+        }
+        let shaped = PathSettings::of(self.world.get(path)?)
+            .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
+            .is_some_and(|applied| applied.samples > 0);
+        Some((path, spline_name, shaped))
+    }
+
+    /// Puts SplinePoints on `spline` through `points` (round to the first
+    /// again when `closed`): off the ground, raised (or lowered) as the
+    /// Roads panel says for `preset`, ramping at its ends with `ramps`;
+    /// each point off the ground is held up so.
+    fn put_road_points(
+        &mut self,
+        preset: PathPreset,
+        spline: InstanceId,
+        points: &[Vec3],
+        closed: bool,
+        ramps: bool,
+    ) {
+        let points = match self.road_draw.lift(preset) {
             Some((height, ramp)) => {
                 crate::viewport::road_draw::lifted(points, height, ramp.filter(|_| ramps), closed)
             }
@@ -477,21 +876,66 @@ impl EditorApp {
             }
             let _ = self.world.set_parent(id, Some(spline));
         }
-        let path = self.world.create(ClassName::TerrainPath).ok()?;
-        let _ = self.world.set_name(path, preset.name());
-        let _ = self.world.set_parent(path, Some(spline));
-        let _ = self.world.set_parent(spline, Some(workspace));
-        self.set_up_path(path, preset);
-        // The Roads panel's options, where they're this kind's.
-        if self.road_options.kind == preset {
-            for (name, value) in self.road_options.properties() {
-                let _ = self.world.set_property(path, name, value);
+    }
+
+    /// Writes into the project the recipe and model of each kind of street
+    /// tree a road's planting strip stands (`StreetTree`), the first time
+    /// one is used and it isn't there (a recipe edited in the Tree Studio
+    /// is kept, and its model grown again when it's newer). Run after the
+    /// generators, so the trees are drawn as soon as they're written.
+    pub(super) fn install_used_street_trees(&mut self) {
+        use axcenity_procedural::strip_furniture::StreetTree;
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        // The kinds already looked for in a project, so each is looked
+        // for once.
+        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Vec<StreetTree>)>> =
+            std::sync::Mutex::new(None);
+        let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
+        if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
+            *there = Some((project.clone(), Vec::new()));
+        }
+        let Some((_, known)) = there.as_mut() else {
+            return;
+        };
+        if known.len() == StreetTree::ALL.len() {
+            return;
+        }
+        let mut used = Vec::new();
+        for path in self.world.all_below(self.world.workspace(), |class| {
+            class == ClassName::TerrainPath
+        }) {
+            let Some(path) = self.world.get(path) else {
+                continue;
+            };
+            for &child in path.children() {
+                let mesh = self
+                    .world
+                    .get(child)
+                    .and_then(|part| part.property("MeshId"))
+                    .and_then(Value::as_str);
+                if let Some(kind) = StreetTree::ALL
+                    .into_iter()
+                    .find(|kind| Some(kind.mesh_id().as_str()) == mesh)
+                    && !known.contains(&kind)
+                    && !used.contains(&kind)
+                {
+                    used.push(kind);
+                }
             }
         }
-        let shaped = PathSettings::of(self.world.get(path)?)
-            .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
-            .is_some_and(|applied| applied.samples > 0);
-        Some((path, spline_name, shaped))
+        for kind in used {
+            // Not tried again, whether it's written or not.
+            known.push(kind);
+            match super::trees::tree_files_named(&project, &kind.file_stem(), || kind.recipe()) {
+                Ok(files) => self.assets.forget(&files.mesh_id),
+                Err(error) => self.output.warning(format!(
+                    "The street trees' model {} couldn't be written: {error}.",
+                    kind.mesh_id()
+                )),
+            }
+        }
     }
 
     /// Writes into the project the pictures of the wear decals roads have
@@ -536,7 +980,15 @@ impl EditorApp {
                 if known.contains(&look) || looks.contains(&look) {
                     continue;
                 }
-                if project.join(texture).is_file() {
+                // Its mesh too: a look written before patches had one
+                // (2026-12-24) is written again, for the road's RaisedPatch.
+                let files = look.0.files(look.1);
+                let there = files
+                    .all()
+                    .into_iter()
+                    .chain(files.bank.as_deref())
+                    .all(|file| project.join(file).is_file());
+                if there {
                     known.push(look);
                 } else {
                     looks.push(look);

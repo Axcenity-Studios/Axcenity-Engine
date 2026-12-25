@@ -10,12 +10,15 @@
 //! Faces it pulls: the flat faces of a Part (a block's six, a cylinder's
 //! two ends, a wedge's bottom, back and sides), a sketch solid's top and
 //! bottom and the sides of its rectangles, circles, polygons and straight
-//! path edges, and a sketch's flat shape that isn't a solid yet. Other
-//! made pieces (floor plan walls, sweeps) keep their own handles: they
-//! block the mouse but don't light up.
+//! path edges, a sketch's flat shape that isn't a solid yet, and a floor
+//! plan wall's long sides, top and free ends (`procedural::plan_faces`).
+//! Other made pieces (sweeps, roofs) keep their own handles: they block
+//! the mouse but don't light up.
 
 use axcenity_core::{ClassName, InstanceId, PartType, Value, World};
 use axcenity_editor_tools::pull::{self, PrismFace};
+use axcenity_procedural::plan_faces::{self, WallFace};
+use axcenity_procedural::plan_sketches;
 use axcenity_procedural::sketch as sketches;
 use axcenity_render::glam::{DVec2, Quat, Vec3};
 use eframe::egui::{self, Color32, Stroke};
@@ -56,11 +59,15 @@ pub enum Target {
         normal: DVec2,
     },
     /// The flat shapes of a sketch that makes no solid yet, drawn on the
-    /// part `host`'s face if it is.
+    /// part `host`'s face if it is, or on a floor plan item (a wall, a
+    /// room's floor) `host` (`procedural::plan_sketches`).
     Shape {
         sketch: InstanceId,
         host: Option<InstanceId>,
     },
+    /// A floor plan wall's side, top or free end: pulling it changes the
+    /// wall's plan numbers.
+    PlanWall { wall: InstanceId, face: WallFace },
 }
 
 /// A face the Pull tool can take.
@@ -324,7 +331,7 @@ pub fn turns_into_cut(world: &World, id: InstanceId, distance: f64) -> bool {
     let Some(sketch) = sketches::sketch_of(world, id) else {
         return false;
     };
-    let Some(outline) = sketches::outlines(world, sketch)
+    let Some(outline) = sketches::feature_outlines(world, sketch, id)
         .into_iter()
         .map(|(_, outline)| outline)
         .find(|outline| outline.len() >= 3)
@@ -358,14 +365,15 @@ pub fn turns_into_cut(world: &World, id: InstanceId, distance: f64) -> bool {
 
 /// The cap of Extrude `id` that its Distance reaches (a Symmetric one's
 /// upper cap), as a face to pull: its anchor in the middle of its shapes.
-/// `None` for a Cut or an Extrude whose sketch has no closed shape.
+/// A Cut's is the bottom of the hole it cuts. `None` for an Extrude whose
+/// sketch has no closed shape.
 pub fn far_cap(world: &World, id: InstanceId) -> Option<Face> {
     let instance = world.get(id)?;
-    if instance.class() != ClassName::Extrude || sketches::is_cut(instance) {
+    if instance.class() != ClassName::Extrude {
         return None;
     }
     let sketch = sketches::sketch_of(world, id)?;
-    let outlines: Vec<Vec<DVec2>> = sketches::outlines(world, sketch)
+    let outlines: Vec<Vec<DVec2>> = sketches::feature_outlines(world, sketch, id)
         .into_iter()
         .map(|(_, outline)| outline)
         .filter(|outline| outline.len() >= 3)
@@ -491,7 +499,9 @@ pub fn face_under(
     if let Some(hit) = part_hit
         && best.as_ref().is_none_or(|(near, _)| hit.distance < *near)
     {
-        return part_face(world, hit.part, ray.at(hit.distance), hit.normal);
+        let at = ray.at(hit.distance);
+        return part_face(world, hit.part, at, hit.normal)
+            .or_else(|| plan_wall_face(world, hit.part, at, hit.normal));
     }
     let (distance, face) = best?;
     // Nothing hidden by the section cut.
@@ -503,6 +513,41 @@ pub fn face_under(
         }
     }
     Some(face)
+}
+
+/// The face of the floor plan wall that made the piece `part`, hit at
+/// `at` facing `normal`, if the Pull tool takes it.
+fn plan_wall_face(world: &World, part: InstanceId, at: Vec3, normal: Vec3) -> Option<Face> {
+    let wall = plan_sketches::item_of(world, part)?;
+    // A solid pulled out of the wall is its sketch's, not the wall's.
+    if axcenity_core::spline::generator_of(world, part) != Some(wall) {
+        return None;
+    }
+    let found = plan_faces::wall_face(world, wall, at, normal)?;
+    Some(Face {
+        target: Target::PlanWall {
+            wall,
+            face: found.face,
+        },
+        anchor: at,
+        normal: found.normal,
+        loops: vec![found.outline],
+    })
+}
+
+/// The floor plan item (a wall, a room's floor) `face` is on, if any: what
+/// a sketch made from it goes in, to follow it (`procedural::plan_sketches`).
+pub fn plan_host(world: &World, face: &Face) -> Option<InstanceId> {
+    match face.target {
+        Target::PlanWall { wall, .. } => Some(wall),
+        Target::Shape { sketch, host } => host
+            .filter(|&host| plan_sketches::item_of(world, host) == Some(host))
+            .or_else(|| plan_sketches::host_of(world, sketch)),
+        Target::Cap { extrude, .. } | Target::Side { extrude, .. } => {
+            sketches::sketch_of(world, extrude).and_then(|s| plan_sketches::host_of(world, s))
+        }
+        Target::Part { .. } => None,
+    }
 }
 
 /// Whether `id` is the solid an Extrude made.
@@ -590,7 +635,7 @@ fn extrude_face(world: &World, id: InstanceId, ray: axcenity_scene::Ray) -> Opti
         return None;
     }
     let sketch = sketches::sketch_of(world, id)?;
-    let shapes: Vec<(InstanceId, Vec<DVec2>)> = sketches::outlines(world, sketch)
+    let shapes: Vec<(InstanceId, Vec<DVec2>)> = sketches::feature_outlines(world, sketch, id)
         .into_iter()
         .filter(|(_, outline)| outline.len() >= 3)
         .collect();
@@ -696,6 +741,17 @@ pub fn is_flat_sketch(world: &World, sketch: InstanceId) -> bool {
     !makes && !lofted_to
 }
 
+/// The flat sketch whose shape `ray` meets first (holes left out), and how
+/// far along it: a click there picks the sketch, to draw in it again or
+/// make a solid from it.
+pub fn flat_sketch_under(world: &World, ray: axcenity_scene::Ray) -> Option<(f32, InstanceId)> {
+    world
+        .all_below(world.workspace(), |c| c == ClassName::Sketch)
+        .into_iter()
+        .filter_map(|sketch| shape_face(world, sketch, ray, None).map(|(d, _)| (d, sketch)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 /// Where `ray` meets one of a flat sketch's shapes (holes left out), and
 /// the part it's drawn on, if `part_hit` is the face right under it.
 fn shape_face(
@@ -735,14 +791,24 @@ fn shape_face(
         .filter(|hit| (hit.distance - distance).abs() <= 0.01 + distance * 1e-4)
         .filter(|hit| hit.normal.dot(normal) > 0.99)
         .map(|hit| hit.part)
-        .filter(|&part| {
-            world.get(part).is_some_and(|p| {
-                matches!(
-                    p.class(),
-                    ClassName::Part | ClassName::MeshPart | ClassName::UnionOperation
-                )
-            }) && !axcenity_core::spline::is_generated(world, part)
-        });
+        .and_then(|part| {
+            // A floor plan's wall or floor: the item, which a cut cuts live.
+            if let Some(item) = plan_sketches::item_of(world, part) {
+                return Some(item);
+            }
+            world
+                .get(part)
+                .is_some_and(|p| {
+                    matches!(
+                        p.class(),
+                        ClassName::Part | ClassName::MeshPart | ClassName::UnionOperation
+                    )
+                })
+                .then_some(part)
+                .filter(|&part| !axcenity_core::spline::is_generated(world, part))
+        })
+        // A sketch already drawn on a wall or floor is on it.
+        .or_else(|| plan_sketches::host_of(world, sketch));
     let loops = outlines
         .iter()
         .map(|o| {
@@ -760,6 +826,80 @@ fn shape_face(
             loops,
         },
     ))
+}
+
+/// What `sketch` lies on at `at` on its plane: the part or floor plan item
+/// (a wall, a room's floor) right under the plane there, else the item the
+/// sketch is kept in. Also where `at` is in the world, and the sketch's up.
+pub fn host_under(
+    world: &World,
+    sketch: InstanceId,
+    at: DVec2,
+) -> (Option<InstanceId>, Vec3, Vec3) {
+    let (_, turn): (Vec3, Quat) = sketches::frame(world, sketch);
+    let up = (turn * Vec3::Y).normalize();
+    let anchor = sketches::to_world(world, sketch, at, 0.0);
+    let own: Vec<InstanceId> = world.descendants_iter(sketch).collect();
+    let ray = axcenity_scene::Ray {
+        origin: anchor + up * 0.05,
+        direction: -up,
+    };
+    let host = axcenity_scene::pick_hit_skipping(world, ray, &own)
+        .filter(|hit| hit.distance < 0.1)
+        .and_then(|hit| {
+            if let Some(item) = plan_sketches::item_of(world, hit.part) {
+                return Some(item);
+            }
+            world
+                .get(hit.part)
+                .is_some_and(|p| {
+                    matches!(
+                        p.class(),
+                        ClassName::Part | ClassName::MeshPart | ClassName::UnionOperation
+                    )
+                })
+                .then_some(hit.part)
+                .filter(|&part| !axcenity_core::spline::is_generated(world, part))
+        })
+        .or_else(|| plan_sketches::host_of(world, sketch));
+    (host, anchor, up)
+}
+
+/// The flat shape `profile` of `sketch` (with the shapes inside it, its
+/// holes) as a face to pull up off the sketch into a solid, or push into
+/// the part or floor plan item the sketch lies on, the sketch's arrow
+/// standing in its middle. `None` for a shape with no area.
+pub fn shape_cap(world: &World, sketch: InstanceId, profile: InstanceId) -> Option<Face> {
+    let all = sketches::outlines(world, sketch);
+    let outline = all
+        .iter()
+        .find(|(id, o)| *id == profile && o.len() >= 3)
+        .map(|(_, o)| o.clone())?;
+    let mut loops = vec![outline.clone()];
+    loops.extend(
+        all.iter()
+            .filter(|(id, o)| {
+                *id != profile
+                    && o.first()
+                        .is_some_and(|&p| axcenity_mesh_edit::profile::contains(&outline, p))
+            })
+            .map(|(_, o)| o.clone()),
+    );
+    let middle = outline.iter().copied().sum::<DVec2>() / outline.len() as f64;
+    let (host, anchor, up) = host_under(world, sketch, middle);
+    Some(Face {
+        target: Target::Shape { sketch, host },
+        anchor,
+        normal: up,
+        loops: loops
+            .iter()
+            .map(|o| {
+                o.iter()
+                    .map(|p| sketches::to_world(world, sketch, *p, 0.0))
+                    .collect()
+            })
+            .collect(),
+    })
 }
 
 /// The cap `normal` points off its sketch: 1 up, -1 down.

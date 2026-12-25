@@ -23,7 +23,10 @@ use axcenity_terrain::brush::{Operation, PaintMode, paint_sample};
 use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
-use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
+use crate::bikeways::BikeLane;
+use crate::elevation::{Held, Shape, held_along, nearest_on, skirt};
+use crate::streetscape::{GrateShape, VergeSurface};
+use crate::strip_furniture::StreetTree;
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
@@ -76,14 +79,55 @@ pub struct PathSettings {
     pub curb_height: f32,
     /// Units of sidewalk behind each curb (or each edge), 0 for none.
     pub sidewalk: f32,
+    /// A roundabout's ring (`Roundabout`): every road meeting it gives
+    /// way to it ([`junctions`](crate::junctions)) at a dashed line.
+    pub roundabout: bool,
+    /// Manhole covers down its lanes, on a paved road with curbs
+    /// (`Manholes`, [`manholes`](crate::manholes)).
+    pub manholes: bool,
+    /// Units of planting strip between the curb (or the edge) and the
+    /// sidewalk, and what it is ([`streetscape`](crate::streetscape));
+    /// only with a sidewalk.
+    pub verge: f32,
+    pub verge_surface: VergeSurface,
+    /// Units between the street trees in the planting strip, 0 for none
+    /// ([`strip_furniture`](crate::strip_furniture)), the shape of their
+    /// grates in a paver strip, their kind, and whether a paver strip
+    /// holds benches.
+    pub tree_grates: f32,
+    pub grate_shape: GrateShape,
+    pub street_tree: StreetTree,
+    pub strip_benches: bool,
+    /// A boardwalk's edges ([`Railing`]), units between their posts, and
+    /// units between its boards.
+    pub railing: Railing,
+    pub railing_posts: f32,
+    pub plank_gap: f32,
+    /// Curb ramps with tactile pads at its curbed corners.
+    pub curb_ramps: bool,
+    /// Bike lanes along each edge ([`bikeways`](crate::bikeways)), and
+    /// whether they're painted green.
+    pub bike_lanes: BikeLane,
+    pub bike_lane_green: bool,
+    /// Whether the bike lanes carry on through junctions, dotted (and
+    /// dashed green with `bike_lane_green`).
+    pub bike_lane_junctions: bool,
+    /// What stands in a buffered bike lane's buffer.
+    pub bike_separator: crate::bikeways::Separator,
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
     /// 0 to 1: the share of places along it that get a wear decal
     /// ([`roads`](crate::roads), `wear_decals::wear_along`).
     pub wear: f32,
+    /// 0 to 1: how much of its wear on asphalt is tyres' (worn wheel
+    /// paths, skid marks), so they get `wear` × this.
+    pub tire_wear: f32,
     /// Units the middle sinks below the edges when Apply flattens it.
     pub dip: f32,
+    /// Percent its surface falls from the crown down to each edge, so rain
+    /// runs off ([`roads`](crate::roads) `Crown`). 2 by default.
+    pub camber: f32,
     /// A concrete barrier down its middle (`MedianBarrier`,
     /// [`road_props`](crate::road_props)): the centre line is then painted
     /// each side of it, and the lanes between it and the edges.
@@ -104,6 +148,275 @@ pub struct PathSettings {
     /// span where less. Not read from the path by [`of`](Self::of): who
     /// applies the road sets it.
     pub shelf: [f32; 2],
+    /// What other roads pave beside it where they meet it, which Apply
+    /// keeps at road level rather than raising to its curbs' top
+    /// ([`junctions::paved_beside`](crate::junctions::paved_beside)). Not
+    /// read from the path by [`of`](Self::of): who applies the road sets
+    /// it.
+    pub beside: PavedBeside,
+}
+
+/// What other roads pave beside a road where they meet it, seen from
+/// above (X, Z): their paved widths, and the corners rounded between it
+/// and them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PavedBeside {
+    /// Each road's line and half its width.
+    pub roads: Vec<(Vec<Vec2>, f32)>,
+    /// Each corner rounded between it and them.
+    pub corners: Vec<PavedCorner>,
+    /// The bigger roads it meets, whose surface its Apply leaves to them
+    /// (their own Apply lays the ground there at their height, which this
+    /// road's own height near its end would otherwise pull to a step), and
+    /// whose slope it bends to near them ([`grade`](Self::grade)).
+    pub bigger: Vec<Bigger>,
+    /// The smaller roads that come out of it (each stretch of one's line
+    /// outside this road's surface, and how far out its Apply levels the
+    /// ground, [`PathSettings::level_span`]), and the corners they lay:
+    /// their Apply lays the ground across their own strip and over the
+    /// corners, bent to this road's slope, and this road's Apply leaves it
+    /// to them, so applying either road again changes neither.
+    pub smaller: Vec<(Vec<Vec2>, f32)>,
+    pub smaller_corners: Vec<PavedCorner>,
+}
+
+/// Units lower Apply lays the ground under a curbed side road's surface,
+/// curbs and sidewalks near a bigger road ([`PavedBeside::near_bigger`]).
+pub const JUNCTION_SINK: f32 = 0.15;
+
+/// Units either side of its middle that keep their height: further than
+/// the ground's cells its height is read from there.
+const SINK_CLEAR: f32 = 3.0;
+
+/// A corner rounded between two roads, seen from above (X, Z). Its
+/// surface is beyond the arc from the middle, between its ends, out to
+/// where the two roads' edges meet; its curb and sidewalk wrap inside the
+/// arc.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PavedCorner {
+    /// The middle of its arc.
+    pub middle: Vec2,
+    pub radius: f32,
+    /// Where the arc starts and ends.
+    pub from: Vec2,
+    pub to: Vec2,
+    /// How far from the middle the two roads' edges meet.
+    pub reach: f32,
+    /// How far inside the arc its curb and sidewalk reach (0 without
+    /// curbs).
+    pub behind: f32,
+}
+
+impl PavedCorner {
+    /// Whether `at` is between the arc's ends, seen from its middle, and
+    /// how far from the middle it is.
+    fn sector(&self, at: Vec2) -> Option<f32> {
+        let (from, to, v) = (
+            self.from - self.middle,
+            self.to - self.middle,
+            at - self.middle,
+        );
+        let turn = from.perp_dot(to);
+        let between = from.perp_dot(v) * turn >= 0.0 && v.perp_dot(to) * turn >= 0.0;
+        between.then(|| v.length())
+    }
+
+    /// Whether `at` is on its surface.
+    fn covers(&self, at: Vec2) -> bool {
+        self.sector(at)
+            .is_some_and(|away| away > self.radius && away <= self.reach + 0.5)
+    }
+
+    /// Whether `at` is anywhere it lays: its surface, and the curb,
+    /// sidewalk and ground inside its arc that the curb return wraps.
+    fn holds(&self, at: Vec2) -> bool {
+        self.sector(at).is_some_and(|away| away <= self.reach + 0.5)
+    }
+
+    /// Whether `at` is under its curb or sidewalk.
+    pub fn under_walk(&self, at: Vec2) -> bool {
+        self.behind > 0.0
+            && self.sector(at).is_some_and(|away| {
+                away <= self.radius + 0.01 && away >= self.radius - self.behind - 0.01
+            })
+    }
+}
+
+/// A bigger road a road meets, seen from the smaller one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bigger {
+    /// Its line ([`road_line`], every
+    /// [`SPACING`](crate::roads::SPACING)), round to its first point again
+    /// for a ring.
+    pub line: Vec<Vec3>,
+    /// Half its width.
+    pub half: f32,
+    /// How far out its Apply levels the ground
+    /// ([`PathSettings::level_span`]): past its own strip and corners, the
+    /// smaller road leaves that to it.
+    pub span: f32,
+    /// Units from its line the smaller road's height blends back to its
+    /// own ([`junctions::meet_majors`](crate::junctions::meet_majors)).
+    pub reach: f32,
+}
+
+impl Bigger {
+    /// How much of the way to its height a smaller road is brought
+    /// `away` units from its line, as
+    /// [`junctions::meet_majors`](crate::junctions::meet_majors) brings
+    /// it: all of it on its surface, easing to none at its reach.
+    pub fn weight(&self, away: f32) -> f32 {
+        if away <= self.half {
+            1.0
+        } else {
+            1.0 - smoothstep(self.half, self.reach, away)
+        }
+    }
+}
+
+impl PavedBeside {
+    /// Whether world `at` (X, Z) is on another road's surface (or gutter)
+    /// or a corner's.
+    pub fn covers(&self, at: Vec2) -> bool {
+        let on_road = self
+            .roads
+            .iter()
+            .any(|(line, half)| on_line(line, *half, at));
+        on_road || self.corners.iter().any(|corner| corner.covers(at))
+    }
+
+    /// Whether world `at` (X, Z) is where a smaller road coming out of it
+    /// lays the ground (outside this road's own surface, `half` of it).
+    pub fn left_to_smaller(&self, at: Vec2, away: f32, half: f32) -> bool {
+        away > half
+            && (self
+                .smaller
+                .iter()
+                .any(|(line, span)| on_band(line, *span, at))
+                || self.smaller_corners.iter().any(|corner| corner.holds(at)))
+    }
+
+    /// Whether world `at` (X, Z) is a bigger road's to lay, which this
+    /// road's Apply leaves to it: on its surface (or gutter), or within
+    /// how far out it levels the ground but off this road's own strip
+    /// (`own`, this road's line outside the bigger roads' surfaces from
+    /// [`own_strip`](Self::own_strip), out to `span`) and corners. Without
+    /// that, the ground in a circle round this road's end, which stops in
+    /// the bigger road's middle, took this road's height: over the bigger
+    /// road's curbs either side of the mouth and its sidewalk across the
+    /// way (0.37 units over one at a curbed junction on rolling ground).
+    pub fn under_bigger(&self, at: Vec2, own: &[Vec<Vec2>], span: f32) -> bool {
+        self.bigger.iter().any(|bigger| {
+            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| {
+                away <= bigger.half
+                    || (away <= bigger.span
+                        && !own.iter().any(|stretch| on_band(stretch, span, at))
+                        && !self.corners.iter().any(|corner| corner.holds(at)))
+            })
+        })
+    }
+
+    /// Whether world `at` (X, Z) is near enough a bigger road this one
+    /// comes out of for its height to read the ground that road shapes:
+    /// within twice how far that road's height blends into this one.
+    pub fn near_bigger(&self, at: Vec2) -> bool {
+        self.bigger.iter().any(|bigger| {
+            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| away <= 2.0 * bigger.reach)
+        })
+    }
+
+    /// The stretches of `line` (X, Z) outside the bigger roads' surfaces,
+    /// each with its first point inside one, so it reaches their edge.
+    pub fn own_strip(&self, line: &[Vec2]) -> Vec<Vec<Vec2>> {
+        strips_outside(line, |p| {
+            self.bigger.iter().any(|bigger| {
+                nearest_on(&bigger.line, p).is_some_and(|(away, ..)| away <= bigger.half)
+            })
+        })
+    }
+
+    /// Units to raise the road at world `at` (X, Z), whose own line's
+    /// nearest point is `on_line` at height `line_y`, so it follows the
+    /// slope of a bigger road it comes out of. Its line is brought to the
+    /// bigger road's height where it is, all the way inside it and less
+    /// further out ([`junctions::meet_majors`](crate::junctions::meet_majors));
+    /// each point beside it is brought the same way to the bigger road's
+    /// height where that point is, from the line's own height before it
+    /// was. Without it, a mouth onto a road on a slope was level across,
+    /// a step either side of where the line meets it (0.7 units at a
+    /// corner 16 out on an 8% slope).
+    pub fn grade(&self, at: Vec2, on_line: Vec2, line_y: f32) -> f32 {
+        self.bigger
+            .iter()
+            .filter_map(|bigger| {
+                let (away, there, ..) = nearest_on(&bigger.line, at)?;
+                let (line_away, line_there, ..) = nearest_on(&bigger.line, on_line)?;
+                let (weight, line_weight) = (bigger.weight(away), bigger.weight(line_away));
+                if weight == 0.0 && line_weight == 0.0 {
+                    return None;
+                }
+                // The line's height before it met the bigger road.
+                let own = if line_weight < 0.999 {
+                    (line_y - line_weight * line_there) / (1.0 - line_weight)
+                } else {
+                    line_y
+                };
+                Some(own + (there - own) * weight - line_y)
+            })
+            .sum()
+    }
+}
+
+/// The stretches of `line` whose points aren't `inside`, each with the
+/// point inside next to it on either end, so it reaches the edge.
+pub(crate) fn strips_outside(line: &[Vec2], inside: impl Fn(Vec2) -> bool) -> Vec<Vec<Vec2>> {
+    let out: Vec<bool> = line.iter().map(|&p| !inside(p)).collect();
+    let keep =
+        |i: usize| out[i] || (i > 0 && out[i - 1]) || out.get(i + 1).copied().unwrap_or(false);
+    let mut strips: Vec<Vec<Vec2>> = Vec::new();
+    let mut open = false;
+    for (i, &p) in line.iter().enumerate() {
+        // A stretch goes on while it's outside, or steps in or out.
+        let joined = i > 0 && (out[i] || out[i - 1]);
+        if keep(i) {
+            if open && joined {
+                strips.last_mut().unwrap().push(p);
+            } else {
+                strips.push(vec![p]);
+            }
+            open = true;
+        } else {
+            open = false;
+        }
+    }
+    strips.retain(|strip| strip.len() > 1);
+    strips
+}
+
+/// Whether `at` is within `half` of `line` (X, Z) across it: beside its
+/// stretches, or round a bend between two, but not round its ends.
+fn on_band(line: &[Vec2], half: f32, at: Vec2) -> bool {
+    let beside = line.windows(2).any(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        let ab = b - a;
+        let t = (at - a).dot(ab) / ab.length_squared().max(1e-9);
+        (0.0..=1.0).contains(&t) && (a + ab * t).distance(at) <= half
+    });
+    beside
+        || line.len() > 2
+            && line[1..line.len() - 1]
+                .iter()
+                .any(|&bend| bend.distance(at) <= half)
+}
+
+/// Whether `at` is within `half` of `line` (X, Z), seen from above.
+pub(crate) fn on_line(line: &[Vec2], half: f32, at: Vec2) -> bool {
+    line.windows(2).any(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        let ab = b - a;
+        let t = ((at - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        (a + ab * t).distance(at) <= half
+    })
 }
 
 /// What a TerrainPath lays on the ground.
@@ -134,14 +447,33 @@ pub enum Line {
 
 /// Units across a curb's top (about 15 cm).
 pub const CURB_WIDTH: f32 = 0.45;
-/// Units of concrete gutter in front of a curb, inside the road's width.
-pub const GUTTER: f32 = 1.5;
+/// Units of concrete gutter pan in front of a curb, inside the road's
+/// width: about 450 mm, the wide end of a street's 300 to 450 mm pan, so
+/// a catch basin's grate fits in it.
+pub const GUTTER: f32 = 1.3;
+/// Units the gutter pan's edge at the curb sinks below its lip at the
+/// surface, so water runs to the curb: 35 mm over its 450 mm, about 1 in
+/// 12 as a pan is laid. It's deeper than [`SURFACE_RISE`], so Apply sinks
+/// the ground under the pan to keep it out of sight.
+pub const GUTTER_FALL: f32 = 0.1;
+/// Units a mulch planting strip's top lies under the curb's
+/// ([`streetscape::verge_sink`](crate::streetscape)).
+pub const MULCH_SINK: f32 = 0.08;
 /// Units a road's surface stands above its line (and the ground Apply
 /// lays under it), so the two never draw on top of each other.
 pub const SURFACE_RISE: f32 = 0.06;
 /// Units beside the strip and its falloff where [`road_line`] reads the
-/// ground, so what Apply changes doesn't change the line.
-const GROUND_READ: f32 = 1.0;
+/// ground, so what Apply changes doesn't change the line: past the
+/// diagonal of an ordinary terrain's 2-unit cell, as the ground at a spot
+/// is read from its cell's corners.
+const GROUND_READ: f32 = 3.0;
+
+/// Units past a road's [`span`](PathSettings::span) Apply keeps the
+/// ground level (at the sidewalk's or the edge's height) before it falls
+/// off: a little over the diagonal of an ordinary terrain's 2-unit cell,
+/// so no cell has a corner under the road and another on the ground
+/// rising or falling beside it.
+pub const LEVEL_MARGIN: f32 = 3.0;
 /// Units the line's heights are smoothed over with `FollowGround`.
 const GROUND_SMOOTHING: f32 = 24.0;
 
@@ -210,14 +542,69 @@ impl PathSettings {
             curbs: on("Curbs"),
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
+            roundabout: on("Roundabout"),
+            manholes: on("Manholes"),
+            verge: number("Verge", 0.0).clamp(0.0, 100.0),
+            verge_surface: VergeSurface::from_name(item("VergeSurface")),
+            tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
+            grate_shape: GrateShape::from_name(item("TreeGrateShape")),
+            street_tree: StreetTree::from_name(item("StreetTree")),
+            strip_benches: instance.property("StripBenches") != Some(&Value::Bool(false)),
+            railing: Railing::from_name(item("BoardwalkRailing")),
+            railing_posts: number("RailingPostSpacing", 5.0).clamp(2.0, 60.0),
+            plank_gap: number("PlankGap", 0.05).clamp(0.0, 0.3),
+            curb_ramps: instance.property("CurbRamps") != Some(&Value::Bool(false)),
+            bike_lanes: BikeLane::from_name(item("BikeLanes")),
+            bike_lane_green: on("BikeLaneGreen"),
+            bike_lane_junctions: instance.property("BikeLaneJunctions")
+                != Some(&Value::Bool(false)),
+            bike_separator: crate::bikeways::Separator::from_name(item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
+            tire_wear: number("TireWear", 0.5).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
+            camber: number("Camber", 2.0).clamp(0.0, 8.0),
             follow_ground: on("FollowGround"),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
+            beside: PavedBeside::default(),
         })
+    }
+}
+
+/// What stands along a boardwalk's edges (only on a [`Surface::Planks`]
+/// path): nothing, low posts over an edge board, or a railing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Railing {
+    /// Bare edges.
+    #[default]
+    None,
+    /// Posts 600 mm high along each edge over a board on edge (a wheel
+    /// stop), as on a boardwalk through a marsh.
+    Posts,
+    /// A guard 1.07 m high: posts, a flat cap rail on them, two rails
+    /// between and the edge board.
+    Railing,
+}
+
+impl Railing {
+    pub const NAMES: [&'static str; 3] = ["None", "Posts", "Railing"];
+
+    pub fn from_name(name: &str) -> Railing {
+        match name {
+            "Posts" => Railing::Posts,
+            "Railing" => Railing::Railing,
+            _ => Railing::None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Railing::None => "None",
+            Railing::Posts => "Posts",
+            Railing::Railing => "Railing",
+        }
     }
 }
 
@@ -226,7 +613,43 @@ impl PathSettings {
     /// half its width, then its curb and sidewalk.
     pub fn span(&self) -> f32 {
         let curb = if self.curbs { CURB_WIDTH } else { 0.0 };
-        self.width / 2.0 + curb + self.sidewalk
+        self.width / 2.0 + curb + self.walk_width()
+    }
+
+    /// Units from the curve Apply keeps the ground level out to: its
+    /// [`span`](Self::span), and for a road that lays anything,
+    /// [`LEVEL_MARGIN`] more, so the terrain's cells that cross the road's
+    /// edge don't rise up through it.
+    pub fn level_span(&self) -> f32 {
+        self.span() + if self.builds() { LEVEL_MARGIN } else { 0.0 }
+    }
+
+    /// Units from the curve to where the solid pieces behind a curb end
+    /// (all of them reach down under the ground): the curb, then a
+    /// paved or mulched planting strip and the sidewalk behind it. A
+    /// grass strip is the ground itself, so only the curb counts.
+    fn solid_behind_curb(&self) -> f32 {
+        let curb = self.width / 2.0 + CURB_WIDTH;
+        if self.sidewalk <= 0.0 {
+            return curb;
+        }
+        let paved_verge =
+            self.verge <= 0.0 || crate::streetscape::verge_look(self.verge_surface).is_some();
+        if paved_verge {
+            curb + self.verge + self.sidewalk
+        } else {
+            curb
+        }
+    }
+
+    /// Units behind each curb (or edge) to the sidewalk's back: its
+    /// planting strip and its sidewalk, 0 without a sidewalk.
+    pub fn walk_width(&self) -> f32 {
+        if self.sidewalk > 0.0 {
+            self.verge + self.sidewalk
+        } else {
+            0.0
+        }
     }
 
     /// Whether it lays anything on the ground ([`roads`](crate::roads)).
@@ -236,13 +659,32 @@ impl PathSettings {
 
     /// Units above its line the ground goes `away` units from it when
     /// Apply flattens: level under its surface, sunk by `Dip` towards the
-    /// middle, and up at the curbs' top behind them, so a verge or a
-    /// sidewalk meets the ground.
+    /// middle, a little below the gutter pan in front of each curb and on
+    /// under the solid pieces behind it ([`Self::solid_behind_curb`]: were
+    /// it up at their top there, the terrain's cells crossing the curb's
+    /// face would stand up in front of it in wedges), and up at the curbs'
+    /// top past them, so a grass strip or the ground meets them.
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
+        if self.curbs && away > half && away < self.solid_behind_curb() - 0.01 {
+            return SURFACE_RISE - GUTTER_FALL - 0.02;
+        }
         if self.curbs && away > half {
+            // Under a mulch planting strip, below the mulch.
+            let verge = half + CURB_WIDTH;
+            if self.sidewalk > 0.0
+                && self.verge_surface == VergeSurface::Mulch
+                && away > verge
+                && away < verge + self.verge
+            {
+                return SURFACE_RISE + self.curb_height - MULCH_SINK - 0.02;
+            }
             // A hair under the curb's top, so it shows its edge.
             return SURFACE_RISE + self.curb_height - 0.04;
+        }
+        if self.curbs && away > half - GUTTER.min(half) {
+            // Under the gutter pan, a little below its foot at the curb.
+            return SURFACE_RISE - GUTTER_FALL - 0.02;
         }
         if self.dip > 0.0 && half > 0.0 {
             return -self.dip * (1.0 - smoothstep(0.0, half, away));
@@ -431,8 +873,9 @@ fn segment_distance_squared(a: Vec2, b: Vec2, at: Vec2) -> f32 {
 /// The points the TerrainPath `path`'s road runs through, about `spacing`
 /// units apart along its Spline's curve. With `FollowGround` each point's
 /// height is the ground's beside the road (on both sides, just past its
-/// span and falloff, where Apply doesn't change it), smoothed along the
-/// road over [`GROUND_SMOOTHING`] units; elsewhere, and off any terrain,
+/// span and falloff, where Apply doesn't change it), or where another
+/// road's Apply shapes that, the ground under it; smoothed along the road
+/// over [`GROUND_SMOOTHING`] units; elsewhere, and off any terrain,
 /// it's the curve's. Stretches off the ground (each point's `Elevation`,
 /// [`elevation`](crate::elevation)) are at the curve's height, easing to
 /// it along a ramp from the ground. `None` without a curve or when it's
@@ -454,13 +897,50 @@ pub fn road_line_held(
     let held = held_along(world, spline, &curve, line.len());
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
-        let read = settings.span() + settings.falloff + GROUND_READ;
+        let read = settings.level_span() + settings.falloff + GROUND_READ;
         let shelf = crate::road_props::shelf_sides(world.get(path)?);
+        let others = shaped_by_others(world, path);
+        // Each side's ground, and whether another road's Apply shapes
+        // either (so it would move this road when that one is applied).
+        let mut shaped = vec![false; line.len()];
+        let mut beside: Vec<[Option<f32>; 2]> = vec![[None, None]; line.len()];
+        for i in 0..line.len() {
+            if held[i].lift > 0.0 {
+                continue;
+            }
+            let here = line[i];
+            let before = line[i.saturating_sub(1)];
+            let after = line[(i + 1).min(line.len() - 1)];
+            let along = Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
+            let right = Vec2::new(-along.y, along.x);
+            let at = Vec2::new(here.x, here.z);
+            for (side, out) in [right, -right].into_iter().enumerate() {
+                let spot = at + out * read;
+                shaped[i] |= others.iter().any(|other| other.shapes(spot));
+                beside[i][side] = ground_at(&terrains, spot);
+            }
+        }
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
                 if held[i].lift >= 1.0 {
                     // At the curve's own height: no need of the ground.
                     return None;
+                }
+                if held[i].lift <= 0.0 && shaped[i] {
+                    // Beside it another road shapes the ground: the ground
+                    // under it instead, which its own Apply lays at its
+                    // height (and a smaller road's leaves alone,
+                    // [`PavedBeside::under_bigger`]), so it keeps that.
+                    let at = Vec2::new(line[i].x, line[i].z);
+                    return ground_at(&terrains, at).map(|g| g - settings.ground_offset(0.0));
+                }
+                if held[i].lift <= 0.0 {
+                    let sides: Vec<f32> = beside[i].iter().flatten().copied().collect();
+                    return if sides.is_empty() {
+                        ground_at(&terrains, Vec2::new(line[i].x, line[i].z))
+                    } else {
+                        Some(sides.iter().sum::<f32>() / sides.len() as f32)
+                    };
                 }
                 let here = line[i];
                 let before = line[i.saturating_sub(1)];
@@ -471,9 +951,6 @@ pub fn road_line_held(
                 let sides: Vec<f32> = [(right, shelf[0]), (-right, shelf[1])]
                     .into_iter()
                     .filter_map(|(out, shelf)| {
-                        if held[i].lift <= 0.0 {
-                            return ground_at(&terrains, at + out * read);
-                        }
                         ramp_ground(
                             &terrains,
                             at,
@@ -503,6 +980,58 @@ pub fn road_line_held(
         road_line(world, major, spacing)
     });
     Some((line, held))
+}
+
+/// Another TerrainPath's line seen from above, and how far either side of
+/// it its Apply sets the ground's height.
+struct Shaped {
+    plan: Vec<Vec2>,
+    reach: f32,
+    low: Vec2,
+    high: Vec2,
+}
+
+impl Shaped {
+    /// Whether its Apply may change the ground at `spot`.
+    fn shapes(&self, spot: Vec2) -> bool {
+        if spot.cmplt(self.low - self.reach).any() || spot.cmpgt(self.high + self.reach).any() {
+            return false;
+        }
+        on_line(&self.plan, self.reach, spot)
+    }
+}
+
+/// Every TerrainPath but `path` whose Apply levels the ground: where it
+/// does, the ground isn't the land's own any more, and a road that read it
+/// would move when the other was applied (a side road levelling its
+/// corridor lowered the road it joins by up to a unit, leaving the ground
+/// standing over its asphalt; road check scene, 2026-12-24).
+fn shaped_by_others(world: &World, path: InstanceId) -> Vec<Shaped> {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .filter(|&other| other != path)
+        .filter_map(|other| {
+            let settings = PathSettings::of(world.get(other)?)?;
+            if !settings.flatten {
+                return None;
+            }
+            let curve = SplineCurve::of(world, spline_of(world, other)?)?;
+            let plan: Vec<Vec2> = curve_points(&curve, 2.0)
+                .into_iter()
+                .map(|p| Vec2::new(p.x, p.z))
+                .collect();
+            let low = plan.iter().copied().reduce(Vec2::min)?;
+            let high = plan.iter().copied().reduce(Vec2::max)?;
+            Some(Shaped {
+                plan,
+                // What it levels and falls off over, and a cell's diagonal.
+                reach: settings.level_span() + settings.falloff + GROUND_READ,
+                low,
+                high,
+            })
+        })
+        .collect()
 }
 
 /// The ground beside a point of a road part way up a ramp (`lift`, 0 to
@@ -567,8 +1096,27 @@ pub(crate) fn ground_at(
 ) -> Option<f32> {
     terrains
         .iter()
-        .filter_map(|(placement, data)| placement.ground_y(data, at.x, at.y))
+        .filter_map(|(placement, data)| solid_ground_y(placement, data, at.x, at.y))
         .reduce(f32::max)
+}
+
+/// The ground's height on `data` (placed by `placement`) at world (`x`,
+/// `z`), if it's over the terrain, holes or not: a road reads the hill
+/// its tunnel's mouth is holed in as still there, so the hole changes
+/// nothing about the road or what Apply does next time.
+pub(crate) fn solid_ground_y(
+    placement: &Placement,
+    data: &TerrainData,
+    x: f32,
+    z: f32,
+) -> Option<f32> {
+    let grid = placement.to_grid(data, x, z);
+    let (size_x, size_z) = data.size();
+    let inside = grid.x >= 0.0
+        && grid.y >= 0.0
+        && grid.x <= (size_x - 1) as f32
+        && grid.y <= (size_z - 1) as f32;
+    inside.then(|| placement.world_y(data.height_at(grid.x, grid.y)))
 }
 
 /// `line` with each point's height `heights`' (where it has one),
@@ -647,7 +1195,7 @@ pub fn keep_offs(world: &World) -> Vec<KeepOff> {
 /// What [`apply_path`] changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Applied {
-    /// Terrain samples flattened or painted.
+    /// Terrain samples flattened or painted, and cells holed.
     pub samples: usize,
     /// Painted foliage taken away.
     pub foliage: usize,
@@ -722,7 +1270,6 @@ pub fn apply_line_held(
     layer: Option<usize>,
     shoulder: Option<usize>,
 ) -> Applied {
-    let held_at = |i: usize| held.get(i).copied().unwrap_or_default();
     let paints = layer.is_some() || shoulder.is_some();
     let clears = path.clear_scatter && !data.foliage().is_empty();
     if !path.flatten && !paints && !clears {
@@ -736,25 +1283,32 @@ pub fn apply_line_held(
     if !path.flatten && !paints {
         return applied;
     }
-    let half = path.span();
+    let half = path.level_span();
     // The ground under each point of the line, and how Apply shapes it
     // there.
-    let shapes: Vec<Shape> = line
+    let under: Vec<Option<f32>> = line
         .iter()
-        .enumerate()
-        .map(|(i, p)| shape(held_at(i), p.y, placement.ground_y(data, p.x, p.z)))
+        .map(|p| solid_ground_y(placement, data, p.x, p.z))
         .collect();
+    let shapes = crate::elevation::shapes(&line, held, &under);
     // Sloped sides reach as far out as the most the road stands off the
     // ground.
     let skirts = line
         .iter()
         .zip(&shapes)
         .filter(|(_, shape)| **shape == Shape::Skirted)
-        .filter_map(|(p, _)| Some((p.y - placement.ground_y(data, p.x, p.z)?).abs()))
+        .filter_map(|(p, _)| Some((p.y - solid_ground_y(placement, data, p.x, p.z)?).abs()))
         .fold(0.0_f32, f32::max);
     let skirt_reach =
         (skirts * crate::elevation::SKIRT_RUN + 1.0).min(crate::elevation::LONGEST_SKIRT);
     let level_reach = half + path.falloff;
+    // This road's own strip, where it comes out of a bigger road.
+    let own_strip = if path.beside.bigger.is_empty() {
+        Vec::new()
+    } else {
+        let flat: Vec<Vec2> = line.iter().map(|p| Vec2::new(p.x, p.z)).collect();
+        path.beside.own_strip(&flat)
+    };
     let reach = if paints {
         level_reach.max(path.paint_reach())
     } else {
@@ -762,7 +1316,7 @@ pub fn apply_line_held(
     };
     let base_reach = reach;
     let reach = if skirts > 0.0 {
-        let shelf = path.shelf[0].max(path.shelf[1]).max(half);
+        let shelf = path.shelf[0].max(path.shelf[1]).max(path.span());
         reach.max(shelf + skirt_reach)
     } else {
         reach
@@ -788,6 +1342,15 @@ pub fn apply_line_held(
             if away > reach {
                 continue;
             }
+            // Bent to a bigger road's slope near where it comes out of it,
+            // as its pieces are.
+            let y = if path.beside.bigger.is_empty() {
+                y
+            } else {
+                let (a, b) = (line[segment], line[(segment + 1).min(line.len() - 1)]);
+                let on_line = Vec2::new(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+                y + path.beside.grade(at, on_line, y)
+            };
             let shape = shapes[if t < 0.5 {
                 segment
             } else {
@@ -808,20 +1371,61 @@ pub fn apply_line_held(
                 if path.flatten {
                     // Level out past what stands beside the road, then
                     // sloping.
-                    let shelf = path.shelf[side_of(&line, segment, at)].max(half);
-                    let edge = y + path.ground_offset(away.min(half));
+                    // Raised earth's sides start at the road's own span:
+                    // the level margin is for the ground's cells.
+                    let span = path.span();
+                    let shelf = path.shelf[side_of(&line, segment, at)].max(span);
+                    let edge = y + path.ground_offset(away.min(span));
                     let ground = placement.world_y(height);
                     height = placement.height_of(skirt(edge, away - shelf, ground));
                 }
             } else if away > level_reach {
                 // Only paint reaches out here.
+            } else if path.beside.under_bigger(at, &own_strip, half) {
+                // A bigger road's own Apply lays the ground under it.
+            } else if path.beside.left_to_smaller(at, away, path.width / 2.0) {
+                // So does a smaller road's, bent to this one's slope.
             } else if path.flatten {
                 let amount = if away <= half {
                     1.0
                 } else {
                     1.0 - smoothstep(half, level_reach, away)
                 };
-                let target = y + path.ground_offset(away.min(half));
+                // Where another road or a junction's corner is paved, at
+                // road level (under its gutter pan too) rather than this
+                // road's curbs' top or verge.
+                let offset = if away > path.width / 2.0
+                    && (path.beside.covers(at)
+                        || path
+                            .beside
+                            .corners
+                            .iter()
+                            .any(|corner| corner.under_walk(at)))
+                {
+                    // (Under a corner's curb and sidewalk too, which reach
+                    // down: by how far this is from the side road, it was
+                    // the verge's height, over them.)
+                    SURFACE_RISE - GUTTER_FALL - 0.02
+                } else {
+                    path.ground_offset(away.min(half))
+                };
+                // Near a bigger road, a little lower under its surface,
+                // curbs and sidewalks (they reach down 0.8 units): its
+                // height there reads the ground other roads shape, and
+                // moves a little once its own Apply has laid it (up to 0.1
+                // at a curbed junction on rolling ground), which shouldn't
+                // stand over them. Not round its middle, where it reads the
+                // ground under itself ([`road_line`]).
+                let offset = if path.curbs
+                    && away > SINK_CLEAR
+                    && away < path.solid_behind_curb() - 0.01
+                    && path.beside.near_bigger(at)
+                {
+                    offset - JUNCTION_SINK
+                } else {
+                    offset
+                };
+                let target = y + offset;
                 height += (placement.height_of(target) - height) * amount;
             }
             let mut weights = was.1;
@@ -846,16 +1450,19 @@ pub fn apply_line_held(
             }
         }
     }
-    if set.is_empty() {
-        return applied;
+    if !set.is_empty() {
+        let (heights, paints) = data.both_mut_in(rect);
+        for &(index, height, weights) in &set {
+            heights[index] = height;
+            paints[index] = weights;
+        }
+        data.clamp_heights_in(rect);
     }
-    let (heights, paints) = data.both_mut_in(rect);
-    for &(index, height, weights) in &set {
-        heights[index] = height;
-        paints[index] = weights;
-    }
-    data.clamp_heights_in(rect);
     applied.samples = set.len();
+    if path.flatten {
+        // A tunnel's mouth is holed, so the hill doesn't close it.
+        applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);
+    }
     applied
 }
 

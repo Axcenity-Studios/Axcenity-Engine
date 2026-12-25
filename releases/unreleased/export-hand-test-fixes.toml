@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Exported models keep every material in Blender; Export as Model opens in front of the Floor Plan panel"
+details = "An .obj export could give two different looks the same material name, so Blender merged them (a house's windows came out white); every material now has its own name in .obj, USD and .glb, a texture with a colour on it is saved with that colour in an .obj export, so Blender doesn't show it untinted, and built-in materials are called Wood or Slate instead of :built-in/Wood. The Export as Model window opens in front of the Floor Plan panel instead of under it. Importing a DXF says '1 text was left out' instead of '1 texts were left out'."
+features = ["editor.floor-plans", "assets.model-import"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

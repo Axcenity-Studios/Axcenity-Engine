@@ -163,6 +163,7 @@ fn graphics_settings_survive_a_restart() {
         ray_traced_reflections: Some(axcenity_render::RayTracedReflections::Medium),
         ray_tracing: Some(true),
         headset: false,
+        pixels_per_point: None,
     };
     let mut storage = MemoryStorage::default();
     eframe::App::save(&mut app, &mut storage);
@@ -715,10 +716,15 @@ fn the_layout_page_lists_ribbon_tabs_and_has_no_panel_checkboxes() {
         .into_iter()
         .map(|(label, _)| label)
         .collect();
-    // The status bar's switch (V22) is the page's own, not a panel's.
+    // The status bar's switches (V22 and what to do next) are the page's
+    // own, not a panel's.
     assert_eq!(
         checkboxes,
-        ["Show the status bar", "Fold the sidebar to its icons"]
+        [
+            "Show the status bar",
+            "Say what to do next",
+            "Fold the sidebar to its icons"
+        ]
     );
     let edit = labelled(Role::Button)
         .into_iter()
@@ -786,10 +792,18 @@ fn the_layout_page_draws_in_both_themes() {
 /// every language, since translations run longer than English, and with
 /// the assistant's model form open.
 ///
-/// It switches the interface language, which is one setting for the whole
-/// program: run it in its own process, as `cargo nextest` does.
+/// It switches the interface language on its own thread only
+/// (`axcenity_locale::on_this_thread`): the language is one setting for the
+/// whole program, and under `cargo test`, which runs tests side by side in
+/// one process, other tests saw this one's Chinese or German (the state
+/// machine tests missed the words they look for, the texture memory row
+/// read "自动（4096 MB）").
 #[test]
 fn settings_window_fits_its_top_bar_on_every_page_in_every_language() {
+    axcenity_locale::on_this_thread(settings_window_fits_in_every_language);
+}
+
+fn settings_window_fits_in_every_language() {
     let ctx = theme::test_context();
     let mut app = EditorApp::new(None);
     app.settings.open = true;
@@ -1251,4 +1265,34 @@ fn the_security_page_shows_the_policy_and_plays_evidence() {
         "{text}"
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn the_graphics_page_counts_the_settings_set_by_hand_that_a_preset_leaves() {
+    // Paul's MacBook: Medium picked over Reflections on Ultra and three
+    // ray traced effects on High (2026-12-25).
+    let settings = GraphicsSettings {
+        reflection_quality: Some(axcenity_render::ReflectionQuality::Ultra),
+        ray_traced_shadows: Some(RayTracedShadows::High),
+        ray_traced_ambient_occlusion: Some(axcenity_render::RayTracedAmbientOcclusion::High),
+        ray_traced_global_illumination: Some(axcenity_render::RayTracedGlobalIllumination::High),
+        ray_tracing: Some(true),
+        pixels_per_point: Some(2.0),
+        ..GraphicsSettings::preset(Quality::Medium)
+    };
+    let mut hand_set = graphics::hand_set(&settings);
+    hand_set.sort();
+    assert_eq!(
+        hand_set,
+        [
+            "ray_traced_ambient_occlusion",
+            "ray_traced_global_illumination",
+            "ray_traced_shadows",
+            "reflection_quality"
+        ]
+    );
+    // A preset on its own, chosen or automatic, has none.
+    assert!(graphics::hand_set(&GraphicsSettings::preset(Quality::Low)).is_empty());
+    let automatic = GraphicsSettings::automatic(&axcenity_render::Capabilities::default());
+    assert!(graphics::hand_set(&automatic).is_empty());
 }

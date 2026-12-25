@@ -166,6 +166,14 @@ pub struct Model {
     pub(crate) identity_pose: Vec<BoneDelta>,
 }
 
+/// The most triangles a model made at runtime gets simpler copies for
+/// ([`Model::from_primitives_with_copies`]). Simplifying takes about 1.5 µs
+/// a triangle (release build, the cloud box): a causeway's 192,000
+/// triangles of riprap stones took 317 ms against 24 ms without copies,
+/// each time the road was made again. At this many, about 50 ms. A bigger
+/// one needs copies of its own (riprap: from its stones' simpler copies).
+pub const RUNTIME_COPIES_MOST: usize = 32_768;
+
 impl Model {
     /// Whether it's a plant with leaves ([`ModelMaterial::is_leaf`]): a
     /// tree's or a bush's crown, which rain and snow fall partly through.
@@ -179,7 +187,7 @@ impl Model {
     /// 1×1×1 cube as a loaded one is, without simpler copies: one being
     /// edited changes too often to simplify.
     pub fn from_primitives(primitives: Vec<Primitive>) -> Result<Model, ModelError> {
-        fit_with(primitives, Vec::new(), None)
+        fit_with(primitives, Vec::new(), None, false)
     }
 
     /// [`Model::from_primitives`] with convex collision `pieces` (each its
@@ -189,7 +197,24 @@ impl Model {
         primitives: Vec<Primitive>,
         pieces: Vec<Vec<[f32; 3]>>,
     ) -> Result<Model, ModelError> {
-        fit_with(primitives, pieces, None)
+        fit_with(primitives, pieces, None, false)
+    }
+
+    /// [`Model::from_primitives_with_collision`] with simpler copies to
+    /// draw far away, simplified as a loaded model's are ([`lod`]): for
+    /// models made while the game or the editor runs (a floor plan's trims
+    /// and swept pieces, a sketch's solids, road pieces), so a street of
+    /// them doesn't draw every triangle far away. No clusters, which take
+    /// longer to make than a model rebuilt as it's edited can wait, and
+    /// nothing kept on disk. Nor copies for one of more than
+    /// [`RUNTIME_COPIES_MOST`] triangles, which would hold up each rebuild.
+    pub fn from_primitives_with_copies(
+        primitives: Vec<Primitive>,
+        pieces: Vec<Vec<[f32; 3]>>,
+    ) -> Result<Model, ModelError> {
+        let triangles: usize = primitives.iter().map(|p| p.indices.len() / 3).sum();
+        let simplify = (triangles <= RUNTIME_COPIES_MOST).then_some(None);
+        fit_with(primitives, pieces, simplify, false)
     }
 
     /// A new model of the same triangles with each primitive drawn by
@@ -349,7 +374,8 @@ pub struct Primitive {
     /// grew over, which is in the primitive too but drawn by no triangle.
     pub anchors: Vec<u32>,
     /// A hairstyle's strands ([`groom`]), drawn in its place up close: the
-    /// whole groom, then a share of it. Each is a primitive with
+    /// whole groom, then thin locks and stray hairs, then fewer, wider
+    /// locks (`groom::attach`). Each is a primitive with
     /// [`anchors`](Self::anchors) and no simpler copies; empty for any
     /// other primitive. Only drawing uses them: picking, posing on the CPU
     /// and everything else that reads a model's corners reads the
@@ -500,6 +526,10 @@ impl Primitive {
 /// renderer keeps it in the fraction of a number, so it stays below 1.
 pub const MAX_FLUTTER: f32 = 0.95;
 
+/// The farthest a model's `axcenity_draw_distance` keeps it drawn, in
+/// units: as far as a painted model is ever drawn.
+pub const MAX_DRAW_DISTANCE: f32 = 1500.0;
+
 /// How much light a leaf lets through when the file doesn't say.
 pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 
@@ -516,6 +546,11 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// and `axcenity_evergreen` that it keeps its leaves all year
 /// ([`ModelMaterial::evergreen`]); `axcenity_season_shift` (-1 to 1) how
 /// much later or earlier its species turns ([`ModelMaterial::season_shift`]).
+/// `axcenity_draw_distance` (units) keeps what's painted with it on a
+/// terrain drawn at least that far ([`ModelMaterial::draw_distance`]).
+/// `axcenity_lowness` says its `COLOR_0` marks where water gathers on it
+/// ([`ModelMaterial::lowness_data`]: a road's gutters, wheel paths and the
+/// dip round a manhole).
 fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
     // Each on its own, so one of the wrong kind doesn't lose the others.
     #[derive(serde::Deserialize)]
@@ -528,6 +563,8 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         axcenity_foliage: Option<serde_json::Value>,
         axcenity_evergreen: Option<serde_json::Value>,
         axcenity_season_shift: Option<serde_json::Value>,
+        axcenity_draw_distance: Option<serde_json::Value>,
+        axcenity_lowness: Option<serde_json::Value>,
     }
     let wind = extras
         .as_ref()
@@ -547,6 +584,14 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         .and_then(|wind| number(&wind.axcenity_season_shift))
         .filter(|v| v.is_finite())
         .map_or(0.0, |v| v.clamp(-1.0, 1.0));
+    let draw_distance = wind
+        .as_ref()
+        .and_then(|wind| number(&wind.axcenity_draw_distance))
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map_or(0.0, |v| v.min(MAX_DRAW_DISTANCE));
+    let lowness_data = wind
+        .as_ref()
+        .is_some_and(|wind| yes(&wind.axcenity_lowness));
     let (sway, flutter, translucency, (hangs, glossy_leaf, foliage_data, evergreen)) =
         wind.map_or((None, None, None, (false, false, false, false)), |wind| {
             (
@@ -574,8 +619,10 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         hangs,
         glossy_leaf,
         foliage_data,
+        lowness_data: lowness_data && !foliage_data,
         evergreen,
         season_shift,
+        draw_distance,
         translucency: translucency
             .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or(leaf)
@@ -656,6 +703,23 @@ fn hair_shell_of(extras: &gltf::json::Extras) -> bool {
             .and_then(|raw| serde_json::from_str::<Shell>(raw.get()).ok())
             .and_then(|shell| shell.axcenity_hair_shell)
             .unwrap_or(false)
+}
+
+/// How retroreflective a material's `extras` say it is
+/// (`axcenity_retroreflection`, 0 to 1); 0 when they don't say, or say
+/// something that isn't a number. See [`ModelMaterial::retroreflection`].
+fn retroreflection_of(extras: &gltf::json::Extras) -> f32 {
+    #[derive(serde::Deserialize)]
+    struct Retro {
+        axcenity_retroreflection: Option<serde_json::Value>,
+    }
+    extras
+        .as_ref()
+        .and_then(|raw| serde_json::from_str::<Retro>(raw.get()).ok())
+        .and_then(|retro| retro.axcenity_retroreflection?.as_f64())
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite())
+        .map_or(0.0, |v| v.clamp(0.0, 1.0))
 }
 
 /// A material's built-in look and how its coordinates are scaled, from its
@@ -896,6 +960,14 @@ pub struct ModelMaterial {
     /// writes them), which the renderer bends and shades it by, and not
     /// colours. From glTF `extras`: `axcenity_foliage: true`.
     pub foliage_data: bool,
+    /// Whether its primitives' [`Primitive::colors`] mark where water
+    /// gathers on it, not colours: red how low a corner lies (1 at a curb's
+    /// foot and in the dip round a manhole, about 0.3 in the wheel paths, 0
+    /// on the crown) and green how worn it is by wheels. Rain stands in
+    /// puddles where it's lowest first. From glTF `extras`:
+    /// `axcenity_lowness: true` (a road's surface and curbs). Never with
+    /// [`foliage_data`](Self::foliage_data).
+    pub lowness_data: bool,
     /// A leaf that stays on its plant all year (needles, holly): the
     /// Season neither turns it nor drops it. From glTF `extras`:
     /// `axcenity_evergreen: true`.
@@ -905,6 +977,17 @@ pub struct ModelMaterial {
     /// early, an oak's -0.5 late. From glTF `extras`:
     /// `axcenity_season_shift`. Kept to sixteenths in a cooked model.
     pub season_shift: f32,
+    /// How far, in units, what's painted with it on a terrain is drawn at
+    /// least, past the distance its size gives (0: by its size alone): a
+    /// small tuft that should still dot the far dunes. From glTF `extras`:
+    /// `axcenity_draw_distance`, up to [`MAX_DRAW_DISTANCE`].
+    pub draw_distance: f32,
+    /// For a wire's tube (power and phone lines), its radius in units, 0
+    /// for anything else: far away it's drawn a pixel wide and faded, not
+    /// broken into dots (the renderer's `Material::wire_radius`). Set by
+    /// what makes the model (`procedural`'s street kit); not read from
+    /// files or kept in a cooked model yet.
+    pub wire_radius: f32,
     /// How much light passes through it from behind, 0 for none: leaves.
     /// From glTF `extras`: `axcenity_translucency`, or a leaf's default.
     pub translucency: f32,
@@ -955,6 +1038,12 @@ pub struct ModelMaterial {
     /// From glTF `extras`: `axcenity_surface`, with `axcenity_uv_scale`
     /// multiplying its coordinates.
     pub surface: String,
+    /// How brightly it shines straight back at a light near the eye, 0
+    /// (not at all, the default) to 1 (high-grade sign sheeting): road
+    /// signs, lane studs and reflectors light up in headlights at night
+    /// and look ordinary by day (`docs/rendering/retroreflection.md`).
+    /// From glTF `extras`: `axcenity_retroreflection`.
+    pub retroreflection: f32,
 }
 
 /// glTF `KHR_materials_sheen`: the sheen's colour (linear) and roughness,
@@ -1029,8 +1118,11 @@ impl Default for ModelMaterial {
             hangs: false,
             glossy_leaf: false,
             foliage_data: false,
+            lowness_data: false,
             evergreen: false,
             season_shift: 0.0,
+            draw_distance: 0.0,
+            wire_radius: 0.0,
             translucency: 0.0,
             shading: ModelShading::Standard,
             defined_normal_texture: None,
@@ -1042,6 +1134,7 @@ impl Default for ModelMaterial {
             clear_coat: None,
             hair_shell: false,
             surface: String::new(),
+            retroreflection: 0.0,
         }
     }
 }
@@ -2684,6 +2777,7 @@ impl Reader<'_> {
             anisotropy: extensions.anisotropy,
             clear_coat: extensions.clear_coat,
             hair_shell: hair_shell_of(material.extras()),
+            retroreflection: retroreflection_of(material.extras()),
             ..wind_of(material.extras())
         };
         let material = match look {
@@ -3111,14 +3205,16 @@ fn fit(
     pieces: Vec<Vec<[f32; 3]>>,
     in_project: Option<InProject<'_>>,
 ) -> Result<Model, ModelError> {
-    fit_with(primitives, pieces, Some(in_project))
+    fit_with(primitives, pieces, Some(in_project), clusters::on())
 }
 
-/// [`fit`], with simpler copies only if `simplify` (`Some`).
+/// [`fit`], with simpler copies only if `simplify` (`Some`), and clusters
+/// only if `to_clusters` too.
 fn fit_with(
     mut primitives: Vec<Primitive>,
     pieces: Vec<Vec<[f32; 3]>>,
     simplify: Option<Option<InProject<'_>>>,
+    to_clusters: bool,
 ) -> Result<Model, ModelError> {
     // A file with only `_LOD1` objects has them as its full model.
     if primitives
@@ -3217,11 +3313,11 @@ fn fit_with(
         center: center.to_array(),
         primitives: {
             let mut primitives = match simplify {
-                Some(in_project) => lod::attach_leaving(primitives, in_project, clusters::on()),
+                Some(in_project) => lod::attach_leaving(primitives, in_project, to_clusters),
                 None => primitives,
             };
             vertex_order::order(&mut primitives);
-            if let Some(in_project) = simplify {
+            if let Some(in_project) = simplify.filter(|_| to_clusters) {
                 clusters::attach(&mut primitives, in_project);
             }
             primitives

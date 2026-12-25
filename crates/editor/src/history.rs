@@ -1134,6 +1134,59 @@ impl History {
         Some(restored)
     }
 
+    /// The newest undo step's number (0 with none).
+    pub fn top_step(&self) -> u64 {
+        self.top_number()
+    }
+
+    /// Takes back every step newer than step `number`, newest first, as if
+    /// they had never been made (Escape on a shape being made): their
+    /// "before" values go back and they can't be redone. Returns what each
+    /// undo restored, as [`History::undo`] does.
+    pub fn take_back_above(&mut self, world: &mut World, number: u64) -> Vec<Restored> {
+        let mut restored = Vec::new();
+        while self.top_number() > number {
+            let Some(undone) = self.undo(world) else {
+                break;
+            };
+            restored.push(undone);
+            if let Some(step) = self.redo.pop() {
+                forget(world, step);
+            }
+        }
+        restored
+    }
+
+    /// Drops every step newer than step `number` without undoing them, so
+    /// their changes stay, for a caller that records them again as one
+    /// step (a shape adjusted several times, then confirmed).
+    pub fn drop_above(&mut self, world: &mut World, number: u64) {
+        self.seal();
+        while self.top_number() > number {
+            // Not `forget`: what these steps made is still in the world.
+            if self.undo.pop().is_none() {
+                break;
+            }
+        }
+        // Undo after this goes back past them in one step, so nothing can
+        // be redone onto them.
+        for step in self.redo.drain(..) {
+            forget(world, step);
+        }
+    }
+
+    /// Lets step `number` take more changes again, as if its gesture had
+    /// never ended, if it's still the newest: a number typed after a drag
+    /// (`viewport/exact.rs`) changes that drag's step instead of adding one.
+    /// False if another step is on top.
+    pub fn reopen(&mut self, number: u64) -> bool {
+        if number == 0 || self.top_number() != number {
+            return false;
+        }
+        self.open = Some(number);
+        true
+    }
+
     /// True while a gesture (a drag, typing a name) is still adding to the
     /// newest step.
     pub fn is_open(&self) -> bool {
