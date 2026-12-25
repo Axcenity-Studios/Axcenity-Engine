@@ -179,7 +179,7 @@ def lady_fern_maps(out: Path):
 
         pinnae = 21
         for i in range(pinnae):
-            f = 0.17 + 0.8 * (i + 0.5) / pinnae
+            f = 0.24 + 0.73 * (i + 0.5) / pinnae
             for side in (-1, 1):
                 g = f + (0.012 if side > 0 else 0.0)
                 reach = half_width(g) * rng.uniform(0.9, 1.0)
@@ -213,14 +213,15 @@ def lady_fern_maps(out: Path):
                 end = (mid + dx * length, y0 + dy * length)
                 paint.line([(mid, y0), end], fill=tuple(int(c * 1.18) for c in base_colour), width=over * 2)
                 mask.line([(mid, y0), end], fill=255, width=over * 2)
-        stalk = tuple(int(c * 1.2) for c in base_colour)
+        # The bare stalk green-brown, as a lady fern's stipe.
+        stalk = (int(base_colour[0] * 1.25 + 26), int(base_colour[1] * 1.0 + 6), int(base_colour[2] * 0.9 + 4))
         paint.line([(mid, foot), (mid, tip + h * 0.02)], fill=stalk, width=over * 4)
         mask.line([(mid, foot), (mid, tip + h * 0.02)], fill=255, width=over * 4)
         c = np.asarray(colour.resize((width, height), Image.LANCZOS), np.float32) / 255.0
         a = np.asarray(cut.resize((width, height), Image.LANCZOS), np.float32) / 255.0
         # Darker toward the foot, where the crown shades it.
         t = np.linspace(0, 1, height)[::-1][:, None, None]
-        c = c * (0.6 + 0.4 * np.clip(t / 0.35, 0, 1))
+        c = c * (0.78 + 0.22 * np.clip(t / 0.35, 0, 1))
         atlas[:, cell * width : (cell + 1) * width] = c
         alpha[:, cell * width : (cell + 1) * width] = np.where(a > 0.5, 1.0, 0.0)
     save_png(out / "fern_color.png", bleed(atlas, alpha, 8), alpha)
@@ -714,10 +715,13 @@ def image_node(tree, path: Path, non_color: bool):
     return node
 
 
-def material(name: str, maps: Path, stem: str, extras: dict, cut_out: bool = True):
+def material(name: str, maps: Path, stem: str, extras: dict, cut_out: bool = True, two_sided: bool = True):
     """A glTF-ready material from `<stem>_color.png`, `_normal.jpg` and
     `_orm.jpg`, its `extras` (the engine's wind and leaf keys) kept as
-    custom properties, which the exporter writes."""
+    custom properties, which the exporter writes. A one-sided material
+    (`two_sided` False) is for cards built facing both ways, each lit by
+    its own normals: a two-sided card's back is lit with its normals
+    turned round."""
     bpy = blender()
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -750,7 +754,7 @@ def material(name: str, maps: Path, stem: str, extras: dict, cut_out: bool = Tru
     settings = tree.nodes.new("ShaderNodeGroup")
     settings.node_tree = group
     tree.links.new(split.outputs["Red"], settings.inputs["Occlusion"])
-    mat.use_backface_culling = False
+    mat.use_backface_culling = not two_sided
     for key, value in extras.items():
         mat[key] = value
     return mat
@@ -796,9 +800,11 @@ class Builder:
         # Optional shading normals, one per vertex (`None`: the faces').
         self.normals = None
 
-    def grid(self, rows, uv_of):
+    def grid(self, rows, uv_of, flip=False):
         """A strip of quads from `rows` (lists of points, the same length),
-        `uv_of(row, column)` giving each corner's UV."""
+        `uv_of(row, column)` giving each corner's UV; `flip` turns the
+        faces the other way (rows running outward round a centre face
+        down otherwise)."""
         base = len(self.vertices)
         width = len(rows[0])
         for r, row in enumerate(rows):
@@ -807,10 +813,11 @@ class Builder:
             for c in range(width - 1):
                 a = base + r * width + c
                 quad = [a, a + 1, a + width + 1, a + width]
+                corners = [(0, 0), (0, 1), (1, 1), (1, 0)]
+                if flip:
+                    quad, corners = quad[::-1], corners[::-1]
                 self.faces.append(quad)
-                self.uvs.extend(
-                    uv_of(r + dr, c + dc) for dr, dc in ((0, 0), (0, 1), (1, 1), (1, 0))
-                )
+                self.uvs.extend(uv_of(r + dr, c + dc) for dr, dc in corners)
 
     def add_object(self, name, mat, smooth=True):
         return mesh_object(name, self.vertices, self.faces, self.uvs, mat, smooth, self.normals)
@@ -1140,7 +1147,7 @@ def cushion_maps(src: Path, out: Path):
     for k in range(7):
         a = math.radians(-38 + 76 * (k + rng.uniform(0.2, 0.8)) / 7)
         length = big * rng.uniform(0.7, 0.95)
-        width = big * 0.045
+        width = big * 0.062
         x0, y0 = big / 2 + rng.uniform(-0.08, 0.08) * big, big
         steps = 12
         for i in range(steps):
@@ -1170,7 +1177,7 @@ def cushion(name, maps, radius, height, seed):
     inside = material("MossCushion", maps, "cushion", {}, cut_out=False)
     tips = material("MossCushionTips", maps, "cushiontips", {})
     fuzz = material("MossCushionFuzz", maps, "cushionfuzz", {})
-    shoots = material("MossCushionShoots", maps, "cushionshoots", {})
+    shoots = material("MossCushionShoots", maps, "cushionshoots", {}, two_sided=False)
     rng = random.Random(seed)
     # The rim wanders, and a few broad swells keep the dome from a bowl.
     waves = [(k, rng.uniform(-0.07, 0.07), rng.uniform(0, math.tau)) for k in range(2, 7)]
@@ -1239,7 +1246,8 @@ def cushion(name, maps, radius, height, seed):
             return uv
 
         builder = Builder()
-        builder.grid(base, planar(base, (0.0, 0.0)))
+        # Faces up and out: the dome's rows run outward round its middle.
+        builder.grid(base, planar(base, (0.0, 0.0)), flip=True)
         suffix = "" if level == 0 else f"_LOD{level}"
         cushion_object = builder.add_object(f"{name}{suffix}", inside)
         layers = [(0.005, tips), (0.011, tips), (0.017, fuzz), (0.023, fuzz)]
@@ -1250,22 +1258,22 @@ def cushion(name, maps, radius, height, seed):
         for k, (lift, mat) in enumerate(layers):
             shell = rows(lift * metre)
             layer = Builder()
-            layer.grid(shell, planar(shell, (rng.uniform(0, 1), rng.uniform(0, 1))))
+            layer.grid(shell, planar(shell, (rng.uniform(0, 1), rng.uniform(0, 1))), flip=True)
             joined(cushion_object, layer.add_object(f"{name}Shell{k}{suffix}", mat))
         # Tufts of shoots standing out of the pile, two crossed cards each,
         # leaning out along the dome: they give it its spiky outline.
         tufts = Builder()
         tufts.normals = []
         place = random.Random(seed + 1)
-        count = [430, 160, 0][level]
+        count = [380, 150, 0][level]
         for _ in range(count):
-            t = math.sqrt(place.uniform(0.0, 0.94))
+            t = math.sqrt(place.uniform(0.0, 0.97))
             a = place.uniform(0, math.tau)
             p, n = point(t, a), normal(t, a)
             lean = (place.uniform(-0.35, 0.35), place.uniform(-0.35, 0.35), 0.0)
             up = scale(add(n, lean), 1.0 / math.sqrt(sum(c * c for c in add(n, lean))))
-            tall = place.uniform(0.02, 0.034) * metre * (1.5 if level else 1.0)
-            wide = tall * 1.1
+            tall = place.uniform(0.032, 0.05) * metre * (1.4 if level else 1.0)
+            wide = tall * 1.15
             foot = add(p, scale(up, 0.004 * metre))
             turn = place.uniform(0, math.pi)
             for cross in (0.0, math.pi / 2):
@@ -1277,10 +1285,22 @@ def cushion(name, maps, radius, height, seed):
                 ax = scale(ax, wide / 2 / length)
                 top = add(foot, scale(up, tall))
                 rows = [[add(foot, scale(ax, -1)), add(foot, ax)], [add(top, scale(ax, -1)), add(top, ax)]]
-                tufts.grid(rows, lambda r, c: (c, r))
-                # Lit as the dome under them, so a tuft seen from behind
-                # isn't black (the coordinator's look at round 1).
-                tufts.normals.extend([n] * 4)
+                # Built facing both ways, each side lit mostly as the dome
+                # under it, leant toward its own face so it's never lit
+                # from behind the way it's seen: a two-sided card's back
+                # is lit with its normal turned into the dome, and one
+                # lit only as the dome went black where it faced away.
+                face = (
+                    ax[1] * up[2] - ax[2] * up[1],
+                    ax[2] * up[0] - ax[0] * up[2],
+                    ax[0] * up[1] - ax[1] * up[0],
+                )
+                face = scale(face, 1.0 / (math.sqrt(sum(c * c for c in face)) or 1.0))
+                for flip, side in ((False, 1.0), (True, -1.0)):
+                    lit = add(n, scale(face, 0.5 * side))
+                    lit = scale(lit, 1.0 / (math.sqrt(sum(c * c for c in lit)) or 1.0))
+                    tufts.grid(rows, lambda r, c: (c, r), flip=flip)
+                    tufts.normals.extend([lit] * 4)
         if count:
             joined(cushion_object, tufts.add_object(f"{name}Tufts{suffix}", shoots))
         objects.append(cushion_object)
@@ -1589,7 +1609,9 @@ def wood_sorrel(name, maps, plants, radius, seed, flowers):
                 creep = rng.uniform(0.01, 0.06) * metre
                 foot = add(base, (creep * math.cos(yaw), creep * math.sin(yaw), 0.0))
                 lean = math.radians(rng.uniform(0, 14))
-                tall = rng.uniform(0.035, 0.05) * metre * (1.3 if is_flower else 1.0)
+                # Lower toward the patch's edge, so its rim leaves sit near the ground.
+                edge = distance / radius
+                tall = rng.uniform(0.035, 0.05) * metre * (1.3 if is_flower else 1.0) * (1.0 - 0.45 * edge * edge)
                 points = []
                 for i in range(5):
                     t = i / 4
