@@ -746,46 +746,19 @@ pub fn road_line_held(
                 beside[i][side] = ground_at(&terrains, spot);
             }
         }
-        // Where another road shapes a point's sides, it reads the ground
-        // under itself instead, which its own Apply lays at its height:
-        // adding or applying any other road then leaves it where it is.
-        // How meeting bigger roads changes each point's height (`a + b *
-        // y`, as `meet_majors` brings it to theirs), to read the ground
-        // under it as it was before.
-        let met = shaped.iter().any(|&s| s).then(|| {
-            let probe = |y: f32| {
-                let mut probe: Vec<Vec3> = line.iter().map(|p| Vec3::new(p.x, y, p.z)).collect();
-                crate::junctions::meet_majors(world, path, &mut probe, spacing, |major| {
-                    road_line(world, major, spacing)
-                });
-                probe
-            };
-            let (zero, one) = (probe(0.0), probe(1.0));
-            zero.iter()
-                .zip(&one)
-                .map(|(z, o)| (z.y, o.y - z.y))
-                .collect::<Vec<_>>()
-        });
-        let unmet = |i: usize, y: f32| match &met {
-            Some(met) if met[i].1 > 1e-3 => (y - met[i].0) / met[i].1,
-            _ => y,
-        };
-        let own: Vec<Option<f32>> = (0..line.len())
-            .map(|i| {
-                (shaped[i] && held[i].lift <= 0.0)
-                    .then(|| ground_at(&terrains, Vec2::new(line[i].x, line[i].z)))
-                    .flatten()
-                    .map(|g| unmet(i, g - settings.ground_offset(0.0)))
-            })
-            .collect();
         let heights: Vec<Option<f32>> = (0..line.len())
             .map(|i| {
                 if held[i].lift >= 1.0 {
                     // At the curve's own height: no need of the ground.
                     return None;
                 }
-                if let Some(own) = own[i] {
-                    return Some(own);
+                if held[i].lift <= 0.0 && shaped[i] {
+                    // Beside it another road shapes the ground: the ground
+                    // under it instead, which its own Apply lays at its
+                    // height (and a smaller road's leaves alone,
+                    // [`PavedBeside::under_bigger`]), so it keeps that.
+                    let at = Vec2::new(line[i].x, line[i].z);
+                    return ground_at(&terrains, at).map(|g| g - settings.ground_offset(0.0));
                 }
                 if held[i].lift <= 0.0 {
                     let sides: Vec<f32> = beside[i].iter().flatten().copied().collect();
@@ -822,19 +795,7 @@ pub fn road_line_held(
                 }
             })
             .collect();
-        let mut grounded = smoothed(&line, &heights);
-        // Not smoothed where it reads its own ground, so applying it again
-        // lays about the same (within a tenth of a unit by a junction,
-        // less each time).
-        // Near a bigger road, where its height takes over, only as much
-        // as its own height still counts: there the reading is undone by
-        // that much less, and the ground under it may be the bigger road's.
-        for (i, (point, own)) in grounded.iter_mut().zip(&own).enumerate() {
-            if let Some(own) = own {
-                let counts = met.as_ref().map_or(1.0, |met| met[i].1.clamp(0.0, 1.0));
-                point.y += (own - point.y) * counts;
-            }
-        }
+        let grounded = smoothed(&line, &heights);
         for ((point, ground), held) in line.iter_mut().zip(&grounded).zip(&held) {
             // Off the ground (or part way up a ramp), towards the curve's.
             point.y = ground.y + (point.y - ground.y) * held.lift;
