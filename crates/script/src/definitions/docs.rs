@@ -9354,13 +9354,13 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Camera,
-        "Shake",
+        "ShakeStyle",
         "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
     ),
     (
         ClassName::Camera,
         "ShakeAmount",
-        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+        "How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.",
     ),
     (
         ClassName::Camera,

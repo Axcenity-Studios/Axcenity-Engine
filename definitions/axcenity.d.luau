@@ -7057,8 +7057,8 @@ declare extern type Camera extends Instance with
 	--- An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
 	LookAtTarget: Instance?
 	--- How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
-	Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
-	--- How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+	ShakeStyle: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+	--- How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.
 	ShakeAmount: number
 	--- Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.
 	ShakeSeed: number
