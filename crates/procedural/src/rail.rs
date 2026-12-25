@@ -67,8 +67,10 @@ const RAIL_SIDE: Color3 = Color3::new(0.29, 0.23, 0.19);
 const RUSTY_SIDE: Color3 = Color3::new(0.36, 0.22, 0.14);
 const RAIL_HEAD: Color3 = Color3::new(0.8, 0.8, 0.79);
 const RUSTY_HEAD: Color3 = Color3::new(0.44, 0.3, 0.21);
-/// Precast concrete ties, a little dirtier than new concrete.
-const CONCRETE_TIE: Color3 = Color3::new(0.6, 0.59, 0.56);
+/// Precast concrete ties: pale when new, standing out from the stones,
+/// greyer and dirtier on an old line.
+const CONCRETE_TIE: Color3 = Color3::new(0.76, 0.75, 0.72);
+const OLD_CONCRETE_TIE: Color3 = Color3::new(0.6, 0.58, 0.54);
 /// Creosoted wood ties: dark brown, some newer and darker, some old and
 /// faded to grey-brown.
 const WOOD_TIE: Color3 = Color3::new(0.3, 0.23, 0.17);
@@ -77,7 +79,9 @@ const WOOD_TIE_OLD: Color3 = Color3::new(0.42, 0.37, 0.32);
 /// The rubber pads under the rails, the clips holding them, and the
 /// steel tie plates and spikes on wood ties.
 const PAD: Color3 = Color3::new(0.05, 0.05, 0.05);
-const CLIP: Color3 = Color3::new(0.32, 0.32, 0.31);
+const CLIP: Color3 = Color3::new(0.5, 0.49, 0.47);
+/// The cast iron shoulders cast into a concrete tie that hold the clips.
+const SHOULDER_IRON: Color3 = Color3::new(0.24, 0.23, 0.22);
 const PLATE: Color3 = Color3::new(0.3, 0.25, 0.2);
 
 /// What a railway's ties are.
@@ -155,11 +159,9 @@ pub fn rail_top(path: &PathSettings) -> f64 {
 /// ground where the path's `Width` ends (or further, when the path is
 /// too narrow for the bed), and on under the ground.
 pub fn bed(path: &PathSettings) -> Vec<DVec2> {
-    let middles = track_middles(path);
-    let outmost = middles.iter().fold(0.0_f64, |a, m| a.max(m.abs()));
     let top = u(tie_top(path) - CRIB_DROP);
-    let crest = outmost + u(path.ties.size().0 / 2.0 + SHOULDER);
-    let toe = (f64::from(path.width) / 2.0).max(crest + top * SIDE_SLOPE);
+    let crest = bed_crest(path);
+    let toe = bed_toe(path);
     let slope = (toe - crest) / top;
     // The right half from under the ground up its side, over the rounded
     // edge onto the top: two points on the curve between them.
@@ -181,6 +183,20 @@ pub fn bed(path: &PathSettings) -> Vec<DVec2> {
     outline
 }
 
+/// Units from the line to the edge of the bed's flat top, each side.
+fn bed_crest(path: &PathSettings) -> f64 {
+    let middles = track_middles(path);
+    let outmost = middles.iter().fold(0.0_f64, |a, m| a.max(m.abs()));
+    outmost + u(path.ties.size().0 / 2.0 + SHOULDER)
+}
+
+/// Units from the line to the foot of the bed's side, each side: where
+/// the path's `Width` ends, or further when it's too narrow for the bed.
+fn bed_toe(path: &PathSettings) -> f64 {
+    let top = u(tie_top(path) - CRIB_DROP);
+    (f64::from(path.width) / 2.0).max(bed_crest(path) + top * SIDE_SLOPE)
+}
+
 /// The bed's look: photographed ballast, browner on an old siding.
 pub(crate) fn bed_look(path: &PathSettings) -> (Material, Color3, String) {
     let t = path.rail_rust;
@@ -191,6 +207,11 @@ pub(crate) fn bed_look(path: &PathSettings) -> (Material, Color3, String) {
         path.surface_variant.clone()
     };
     (Material::Granite, color, variant)
+}
+
+fn bed_look_pair(path: &PathSettings) -> (Material, Color3) {
+    let (material, color, _) = bed_look(path);
+    (material, color)
 }
 
 fn mix(a: Color3, b: Color3, t: f32) -> Color3 {
@@ -247,6 +268,196 @@ fn frame_at(line: &[DVec3], along: f64) -> Option<(DVec3, DVec3, DVec3, DVec3)> 
         walked += length;
     }
     None
+}
+
+/// The path of a spring clip's rod (metres: along the rail, out from its
+/// middle, up from the rail seat), as a Pandrol-style clip lies: its
+/// straight leg driven into the shoulder along the rail, a loop round
+/// outside the shoulder, and its toe back over the shoulder's end, down
+/// onto the rail's foot.
+const CLIP_ROD: [(f64, f64, f64); 13] = [
+    (-0.035, 0.105, 0.030),
+    (0.030, 0.105, 0.030),
+    (0.050, 0.115, 0.034),
+    (0.058, 0.132, 0.040),
+    (0.050, 0.150, 0.046),
+    (0.030, 0.157, 0.050),
+    (-0.020, 0.157, 0.052),
+    (-0.045, 0.150, 0.052),
+    (-0.058, 0.132, 0.050),
+    (-0.058, 0.110, 0.045),
+    (-0.055, 0.090, 0.034),
+    (-0.050, 0.075, 0.022),
+    (-0.045, 0.066, 0.019),
+];
+/// The clip's rod: 19 mm round, drawn with five sides.
+const CLIP_RADIUS: f64 = 0.0095;
+
+/// One clip on `side` of the rail whose foot's middle is `rail`, in the
+/// tie's `axes` (along, up, right), the seat `seat` m over the line. The
+/// clips either side of a rail are turned half round from each other.
+fn clip(
+    body: &mut Body,
+    rail: DVec3,
+    axes: [DVec3; 3],
+    side: f64,
+    seat: f64,
+) -> Result<(), String> {
+    let [way, up, right] = axes;
+    let rod: Vec<DVec3> = CLIP_ROD
+        .iter()
+        .map(|&(a, c, h)| rail + way * u(side * a) + right * u(side * c) + up * u(seat + h))
+        .collect();
+    let ring: Vec<DVec2> = (0..5)
+        .map(|k| {
+            let t = k as f64 / 5.0 * std::f64::consts::TAU;
+            DVec2::new(t.cos(), t.sin()) * u(CLIP_RADIUS)
+        })
+        .collect();
+    let how = Sweep {
+        tile: TILE,
+        ..Sweep::default()
+    };
+    let mut part = profile::sweep(&ring, &rod, &how)?;
+    part.pieces.clear();
+    crate::street_kit::shapes::add(body, part);
+    Ok(())
+}
+
+/// Ballast spilled past the bed's foot, so it doesn't end in a ruled line
+/// on the ground: a thin sheet out from under its side, its outer edge
+/// wandering 0.15 to 0.75 m out along it, and loose stones scattered
+/// further, fewer the further out. Along `open` where `stretches` keep
+/// the bed; drawn in the bed's look and never colliding.
+fn spill(path: &PathSettings, open: &[DVec3], stretches: &[(f64, f64)]) -> Body {
+    let toe = bed_toe(path);
+    let mut body = Body::default();
+    let step = u(0.5);
+    // A smooth wander along the line from two waves with their own
+    // phases each side.
+    let wander = |along: f64, side: usize| {
+        let phase = |salt| noise(side, 0, salt) * std::f64::consts::TAU;
+        let m = along * 0.35;
+        0.5 + 0.3 * (m / 1.7 + phase(11)).sin() + 0.2 * (m / 0.6 + phase(12)).sin()
+    };
+    let uv = |p: DVec3| [(p.x / 8.0) as f32, (p.z / 8.0) as f32];
+    let push = |body: &mut Body, p: DVec3, normal: DVec3| {
+        body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+        body.normals
+            .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+        body.uvs.push(uv(p));
+    };
+    let mut stone = 0;
+    for &(a, b) in stretches {
+        let count = ((b - a) / step).ceil().max(1.0) as usize;
+        for (side, sign) in [(0usize, 1.0f64), (1, -1.0)] {
+            // The sheet: three corners across at each step, under the
+            // side's foot, at its middle and at its wandering edge.
+            let mut rows = Vec::new();
+            for i in 0..=count {
+                let along = (a + (b - a) * i as f64 / count as f64).min(b);
+                let Some((at, _, right, _)) = frame_at(open, along) else {
+                    continue;
+                };
+                // Ragged from one step to the next, too.
+                let jag = 0.14 * (noise(side + 4, i, 13) - 0.5);
+                let reach = u(0.15 + 0.6 * wander(along, side) + jag);
+                let out = right * sign;
+                rows.push([
+                    at + out * (toe - u(0.15)) + DVec3::Y * u(0.02),
+                    at + out * (toe + reach * 0.5) + DVec3::Y * u(0.012),
+                    at + out * (toe + reach) - DVec3::Y * u(0.01),
+                ]);
+            }
+            for pair in rows.windows(2) {
+                for k in 0..2 {
+                    let quad = [pair[0][k], pair[0][k + 1], pair[1][k + 1], pair[1][k]];
+                    let start = body.positions.len() as u32;
+                    for &p in &quad {
+                        push(&mut body, p, DVec3::Y);
+                    }
+                    // Facing up, whichever way round the corners run.
+                    let n = (quad[1] - quad[0]).cross(quad[2] - quad[0]);
+                    if n.y >= 0.0 {
+                        body.indices.extend([
+                            start,
+                            start + 1,
+                            start + 2,
+                            start,
+                            start + 2,
+                            start + 3,
+                        ]);
+                    } else {
+                        body.indices.extend([
+                            start,
+                            start + 2,
+                            start + 1,
+                            start,
+                            start + 3,
+                            start + 2,
+                        ]);
+                    }
+                }
+            }
+            // Loose stones round the sheet's edge: about twenty a metre
+            // each side, most right at it, a few further out.
+            let stones = ((b - a) * 0.35 * 20.0) as usize;
+            for _ in 0..stones {
+                stone += 1;
+                let r = |salt| noise(side + 2, stone, salt);
+                let along = a + (b - a) * r(1);
+                let Some((at, way, right, _)) = frame_at(open, along) else {
+                    continue;
+                };
+                let reach = u(0.15 + 0.6 * wander(along, side));
+                let out = toe + reach - u(0.12) + u(0.8) * r(2) * r(2) * r(2);
+                let size = u(0.025 + 0.03 * r(3));
+                let middle = at + right * (sign * out) + DVec3::Y * (size * 0.25);
+                let turn = r(4) * std::f64::consts::TAU;
+                let (x, z) = (
+                    way * turn.cos() + right * turn.sin(),
+                    right * turn.cos() - way * turn.sin(),
+                );
+                // A rough octahedron, each point pulled in or out.
+                let point = |dir: DVec3, salt: u64| middle + dir * size * (0.7 + 0.6 * r(salt));
+                let tips = [
+                    point(x, 5),
+                    point(-x, 6),
+                    point(DVec3::Y * 0.8, 7),
+                    point(-DVec3::Y * 0.6, 8),
+                    point(z, 9),
+                    point(-z, 10),
+                ];
+                for (i, j, k) in [
+                    (0, 2, 4),
+                    (4, 2, 1),
+                    (1, 2, 5),
+                    (5, 2, 0),
+                    (0, 4, 3),
+                    (4, 1, 3),
+                    (1, 5, 3),
+                    (5, 0, 3),
+                ] {
+                    let (p, q, w) = (tips[i], tips[j], tips[k]);
+                    let mut n = (q - p).cross(w - p);
+                    let outwards = (p + q + w) / 3.0 - middle;
+                    let start = body.positions.len() as u32;
+                    if n.dot(outwards) < 0.0 {
+                        n = -n;
+                        for c in [p, w, q] {
+                            push(&mut body, c, n.normalize_or_zero());
+                        }
+                    } else {
+                        for c in [p, q, w] {
+                            push(&mut body, c, n.normalize_or_zero());
+                        }
+                    }
+                    body.indices.extend([start, start + 1, start + 2]);
+                }
+            }
+        }
+    }
+    body
 }
 
 /// A box in `frame`'s axes (along, up, right), its middle `at`, half its
@@ -329,6 +540,10 @@ pub(crate) fn dress(name: &str, rust: f32, look: &mut axcenity_assets::ModelMate
             look.metalness = 0.5;
             look.roughness = 0.6;
         }
+        "RailShoulders" => {
+            look.metalness = 0.2;
+            look.roughness = 0.8;
+        }
         _ => {}
     }
 }
@@ -375,6 +590,13 @@ pub(crate) fn lay(
     } else {
         kept(length, &[keep])
     };
+    // Its spilled stones join the bed's surface, in its look.
+    put(
+        pieces,
+        "Surface",
+        spill(path, open, &stretches),
+        bed_look_pair(path),
+    );
     let rail_shape = rail_outline();
     for (track, middle) in track_middles(path).into_iter().enumerate() {
         let rails = [
@@ -435,6 +657,7 @@ pub(crate) fn lay(
         let mut wood = [Body::default(), Body::default(), Body::default()];
         let mut pads = Body::default();
         let mut clips = Body::default();
+        let mut shoulders = Body::default();
         let mut plates = Body::default();
         let mut k = 0;
         for &(a, b) in &stretches {
@@ -516,21 +739,18 @@ pub(crate) fn lay(
                                 [way, up, right],
                                 [u(0.09), u(0.005), u(0.08)],
                             );
-                            // A clip each side of the foot, and the cast
-                            // shoulder it springs from.
+                            // A cast shoulder each side of the foot, and
+                            // the spring steel clip driven into it.
                             for side in [-1.0, 1.0] {
+                                let low = top - 0.03;
+                                let high = seat + 0.024;
                                 brick(
-                                    &mut clips,
-                                    rail + right * (side * u(0.1)) + up * u(top + 0.03),
+                                    &mut shoulders,
+                                    rail + right * (side * u(0.105)) + up * u((low + high) / 2.0),
                                     [way, up, right],
-                                    [u(0.035), u(0.03), u(0.025)],
+                                    [u(0.036), u((high - low) / 2.0), u(0.02)],
                                 );
-                                brick(
-                                    &mut clips,
-                                    rail + right * (side * u(0.083)) + up * u(seat + 0.014),
-                                    [way, up, right],
-                                    [u(0.012), u(0.006), u(0.012)],
-                                );
+                                clip(&mut clips, rail, [way, up, right], side, seat)?;
                             }
                         }
                         Ties::Wood => {
@@ -558,7 +778,15 @@ pub(crate) fn lay(
                 }
             }
         }
-        put(pieces, "Ties", concrete, (Material::Concrete, CONCRETE_TIE));
+        put(
+            pieces,
+            "Ties",
+            concrete,
+            (
+                Material::Concrete,
+                mix(CONCRETE_TIE, OLD_CONCRETE_TIE, rust),
+            ),
+        );
         let [plain, dark, old] = wood;
         put(pieces, "WoodTies", plain, (Material::Wood, WOOD_TIE));
         put(
@@ -570,6 +798,12 @@ pub(crate) fn lay(
         put(pieces, "WoodTiesOld", old, (Material::Wood, WOOD_TIE_OLD));
         put(pieces, "RailPads", pads, (Material::Rubber, PAD));
         put(pieces, "RailClips", clips, (Material::Metal, CLIP));
+        put(
+            pieces,
+            "RailShoulders",
+            shoulders,
+            (Material::Metal, SHOULDER_IRON),
+        );
         put(
             pieces,
             "TiePlates",

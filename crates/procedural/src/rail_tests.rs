@@ -186,7 +186,8 @@ fn a_railway_lays_two_rails_at_standard_gauge_on_concrete_ties() {
             "RailHeads",
             "Ties",
             "RailPads",
-            "RailClips"
+            "RailClips",
+            "RailShoulders"
         ]
     );
     let property = |name: &str, property: &str| {
@@ -213,6 +214,12 @@ fn a_railway_lays_two_rails_at_standard_gauge_on_concrete_ties() {
     // Each tie's two rails get a pad.
     let pads = corners(&world, &assets, piece(&pieces, "RailPads")).len() / 24;
     assert_eq!(pads, ties * 2);
+    // And a clip each side of each rail: a bent rod, not a block.
+    let clips = corners(&world, &assets, piece(&pieces, "RailClips")).len();
+    assert!(
+        clips > ties * 4 * 24 * 2,
+        "{clips} corners of clips for {ties} ties"
+    );
 }
 
 #[test]
@@ -277,4 +284,40 @@ fn a_siding_is_rustier_than_a_main_line() {
     assert!(siding.rail_rust > main.rail_rust);
     assert_eq!(siding.ties, rail::Ties::Wood);
     assert_eq!(main.ties, rail::Ties::Concrete);
+}
+
+#[test]
+fn the_ballast_spills_past_the_beds_foot_in_a_wandering_edge() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world, PathPreset::Railway);
+    let mut generators = Generators::default();
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let toe = rail::bed(&settings)
+        .iter()
+        .filter(|p| p.y == 0.0)
+        .fold(0.0_f64, |a, p| a.max(p.x)) as f32;
+    // The Surface's corners on the ground past its foot (the line runs
+    // along X, so across is Z), by how far out each one reaches.
+    let surface = piece(&pieces, "Surface");
+    let middle = world
+        .get(surface)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let outside: Vec<f32> = corners(&world, &assets, surface)
+        .iter()
+        .map(|c| (c[2] + middle.z).abs() - toe)
+        .filter(|&out| out > 0.05)
+        .collect();
+    assert!(!outside.is_empty(), "nothing past the foot");
+    let furthest = outside.iter().fold(0.0_f32, |a, &b| a.max(b)) * 0.35;
+    assert!((0.7..1.8).contains(&furthest), "{furthest} m");
+    // The sheet's edge wanders: its corners lie at many distances out.
+    let mut reaches: Vec<i32> = outside.iter().map(|o| (o * 10.0).round() as i32).collect();
+    reaches.sort_unstable();
+    reaches.dedup();
+    assert!(reaches.len() > 8, "{reaches:?}");
 }
