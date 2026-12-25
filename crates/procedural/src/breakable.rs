@@ -41,9 +41,8 @@ impl Kind {
             "Leaf" | "Panel" | "Handle" | "Hinge" | "Astragal" | "Deadbolt" | "Kickplate" => {
                 Some(Kind::Leaf)
             }
-            "Handrail" | "BottomRail" | "MidRail" | "Cable" | "Support" | "Baluster" | "Post" => {
-                Some(Kind::Railing)
-            }
+            "Handrail" | "BottomRail" | "MidRail" | "Cable" | "RailSupport" | "Baluster"
+            | "Post" => Some(Kind::Railing),
             _ => None,
         }
     }

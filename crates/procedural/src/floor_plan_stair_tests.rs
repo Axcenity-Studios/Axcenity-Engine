@@ -782,7 +782,7 @@ fn a_railing_sloping_up_to_its_end_keeps_its_balusters_upright_under_the_rail() 
     // enough to need a block holding the bottom rail up.
     assert_eq!(named(&made, "BottomRail").len(), 1);
     assert_eq!(named(&made, "Post").len(), 3);
-    assert_eq!(named(&made, "Support").len(), 0);
+    assert_eq!(named(&made, "RailSupport").len(), 0);
     // Its End's post stands 5 up.
     let posts = named(&made, "Post");
     let end = posts.iter().find(|(_, at, ..)| at.x > 5.0).unwrap();
@@ -1301,7 +1301,7 @@ fn every_railing_post_and_baluster_stands_on_something() {
             ],
         );
         let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
-        let blocks = crate::floor_plan::ramp_blocks(&read.ramps[0]);
+        let blocks = crate::floor_plan::ramp_blocks(&read, &read.ramps[0]);
         let floating = floating_feet(&blocks, 0.0);
         assert!(floating.is_empty(), "ramp {style:?}: {floating:?}");
         let blocks = crate::floor_plan::railing_blocks(&read, &read.railings[0]);

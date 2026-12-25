@@ -19,6 +19,7 @@ mod code;
 mod fx;
 mod gameplay;
 mod interface;
+mod panels;
 mod parts;
 mod places;
 mod snapping;
@@ -31,6 +32,7 @@ pub(crate) use code::{CodePicture, draw_code};
 pub(crate) use interface::{
     draw_assets, draw_console, draw_explorer, draw_properties, draw_scene_panels,
 };
+pub(crate) use panels::{PanelPicture, draw_panel, draw_pivot_heading, draw_tool_heading};
 pub(crate) use parts::draw_part;
 pub(crate) use places::{
     draw_character_studio, draw_effect, draw_face_studio, draw_light, draw_road, draw_street_kit,

@@ -532,7 +532,7 @@ impl<'a> Rails<'a> {
                 let t = x / length;
                 let at = a + d * x;
                 self.out.push(Block {
-                    name: "Support",
+                    name: "RailSupport",
                     center: Vec3::new(at.x, floor(t) + gap / 2.0, at.y),
                     rotation: turn(d),
                     size: Vec3::new(rail.size.0, gap + 0.01, rail.size.0 * 0.8),

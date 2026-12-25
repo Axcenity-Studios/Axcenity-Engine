@@ -74,7 +74,7 @@ fn every_railing_style_builds_its_own_parts() {
             RailingStyle::Porch | RailingStyle::Turned | RailingStyle::Modern
         );
         assert_eq!(frame == Material::Wood, wood, "{style:?}");
-        assert_eq!(count("Support"), 0, "{style:?}: bays of 5");
+        assert_eq!(count("RailSupport"), 0, "{style:?}: bays of 5");
         match style {
             RailingStyle::Modern => {
                 // Slim black pickets under a wood cap.

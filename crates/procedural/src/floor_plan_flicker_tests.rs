@@ -421,6 +421,11 @@ fn bare(world: &World, plan: InstanceId, at_least: f32) -> Vec<String> {
             blocks.push((i, block));
         }
     }
+    for opening in &plan.openings {
+        for block in floor_plan::opening_blocks(&plan, &layout, opening) {
+            blocks.push((usize::MAX, block));
+        }
+    }
     let mut out = Vec::new();
     for (i, block) in blocks.iter().filter(|(_, b)| b.name == "Wall") {
         let top = block.center.y + block.size.y / 2.0;
@@ -428,16 +433,27 @@ fn bare(world: &World, plan: InstanceId, at_least: f32) -> Vec<String> {
             if way.y.abs() > 0.5 {
                 continue;
             }
-            let (low, high) = corners
-                .iter()
-                .fold((Vec3::MAX, Vec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+            // Over the face from its first corner along its two edges
+            // from there (a rectangle, or the half of one a triangle is).
+            let (c, u, v) = (
+                corners[0],
+                corners[1] - corners[0],
+                corners[corners.len() - 1] - corners[0],
+            );
+            let triangle = corners.len() == 3;
+            let size = u.cross(v).length() * if triangle { 0.5 } else { 1.0 };
             let steps = 60;
-            let mut open = 0;
+            let (mut open, mut total) = (0, 0);
             for gx in 0..steps {
                 for gy in 0..steps {
-                    let at = (Vec2::new(gx as f32, gy as f32) + 0.5) / steps as f32;
-                    let across = Vec3::new(high.x - low.x, 0.0, high.z - low.z);
-                    let p = low + across * at.x + Vec3::Y * (high.y - low.y) * at.y;
+                    // Off the round numbers walls end at, so no sample
+                    // lies on an edge between two blocks.
+                    let at = (Vec2::new(gx as f32, gy as f32) + 0.5371) / steps as f32;
+                    if triangle && at.x + at.y > 1.0 {
+                        continue;
+                    }
+                    total += 1;
+                    let p = c + u * at.x + v * at.y;
                     if p.y < 0.02 || p.y > top - 0.02 {
                         continue;
                     }
@@ -447,11 +463,10 @@ fn bare(world: &World, plan: InstanceId, at_least: f32) -> Vec<String> {
                     }
                 }
             }
-            let size = Vec3::new(high.x - low.x, 0.0, high.z - low.z).length() * (high.y - low.y);
-            let shows = size * open as f32 / (steps * steps) as f32;
+            let shows = size * open as f32 / total.max(1) as f32;
             if shows > at_least {
                 out.push(format!(
-                    "wall {i} facing {way:.2} at {low:.2}..{high:.2}: {shows:.3} bare"
+                    "wall {i} facing {way:.2} at {c:.2}: {shows:.3} bare"
                 ));
             }
         }
@@ -525,4 +540,198 @@ fn a_wall_s_end_over_a_lower_or_thinner_wall_carries_its_finish() {
         let found = bare(&world, plan, 0.01);
         assert!(found.is_empty(), "{case}:\n{}", found.join("\n"));
     }
+}
+
+/// A small random number source for the random layouts, the same on
+/// every run (xorshift).
+struct Dice(u64);
+
+impl Dice {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    /// A whole number from `low` to `high`, both included.
+    fn between(&mut self, low: i32, high: i32) -> i32 {
+        low + (self.next() % (high - low + 1) as u64) as i32
+    }
+
+    fn pick<T: Copy>(&mut self, from: &[T]) -> T {
+        from[self.next() as usize % from.len()]
+    }
+}
+
+/// A random house on `plan`: a rectangle, maybe with a corner cut out
+/// (an L), its sides maybe split where a wall of another thickness or
+/// height runs on, and inside walls meeting the outside ones and each
+/// other at T-junctions; every wall of a random thickness and height.
+/// What it made, for a failure's message.
+fn random_house(world: &mut World, plan: InstanceId, dice: &mut Dice) -> String {
+    let (w, d) = (dice.between(14, 26) as f32, dice.between(12, 22) as f32);
+    // An L: the corner at (w, d) cut back to (cx, cy).
+    let notch = (dice.between(0, 2) == 0)
+        .then(|| (w - dice.between(5, 8) as f32, d - dice.between(5, 8) as f32));
+    let mut corners = vec![Vec2::new(0.0, 0.0), Vec2::new(w, 0.0)];
+    match notch {
+        Some((cx, cy)) => corners.extend([Vec2::new(w, cy), Vec2::new(cx, cy), Vec2::new(cx, d)]),
+        None => corners.push(Vec2::new(w, d)),
+    }
+    corners.push(Vec2::new(0.0, d));
+    let mut lines = Vec::new();
+    for k in 0..corners.len() {
+        let (a, b) = (corners[k], corners[(k + 1) % corners.len()]);
+        // Maybe two walls along this side, meeting on it.
+        let length = a.distance(b) as i32;
+        if length >= 8 && dice.between(0, 2) == 0 {
+            let cut = a + (b - a).normalize() * dice.between(3, length - 3) as f32;
+            lines.push((a, cut));
+            lines.push((cut, b));
+        } else {
+            lines.push((a, b));
+        }
+    }
+    // Inside walls: one across the house's width (clear of the notch),
+    // and maybe one from a side to it.
+    let reach = notch.map_or(w, |(cx, _)| cx);
+    // Not where a side is split: a T-junction on a joint of two walls of
+    // other thicknesses is still filled with a hub (not covered yet).
+    let cuts: Vec<Vec2> = lines.iter().map(|&(a, _)| a).collect();
+    let clear_of = |dice: &mut Dice, low: i32, high: i32, at: &dyn Fn(f32) -> Vec2| {
+        (0..6)
+            .map(|_| dice.between(low, high) as f32)
+            .find(|&v| cuts.iter().all(|c| c.distance(at(v)) > 0.5))
+    };
+    if reach >= 9.0 && dice.between(0, 3) > 0 {
+        let across = clear_of(dice, 4, reach as i32 - 4, &|x| Vec2::new(x, 0.0))
+            .filter(|&x| cuts.iter().all(|c| c.distance(Vec2::new(x, d)) > 0.5));
+        if let Some(across) = across {
+            lines.push((Vec2::new(across, 0.0), Vec2::new(across, d)));
+            if dice.between(0, 1) == 0
+                && let Some(y) = clear_of(dice, 3, d as i32 - 3, &|y| Vec2::new(0.0, y))
+            {
+                lines.push((Vec2::new(0.0, y), Vec2::new(across, y)));
+            }
+        }
+    }
+    // Maybe the whole plan turned (not near 45 degrees, where neither
+    // wall at a corner runs more along X than the other).
+    let turn = dice.pick(&[0.0, 0.0, 0.3, -0.5]);
+    let turned = |p: Vec2| Vec2::from_angle(turn).rotate(p);
+    let mut made = vec![format!("turned {turn}")];
+    // Where other walls meet each one between its ends (a T-junction):
+    // no opening goes over those.
+    let meets: Vec<Vec<f32>> = lines
+        .iter()
+        .map(|&(a, b)| {
+            let d = (b - a).normalize();
+            lines
+                .iter()
+                .flat_map(|&(p, q)| [p, q])
+                .filter(|&p| (p - a).perp_dot(d).abs() < 1e-3)
+                .map(|p| (p - a).dot(d))
+                .filter(|&s| s > 0.01 && s < a.distance(b) - 0.01)
+                .collect()
+        })
+        .collect();
+    let mut ids = Vec::new();
+    for (a, b) in lines {
+        let (a, b) = (turned(a), turned(b));
+        let id = wall(world, plan, (a.x, a.y), (b.x, b.y));
+        ids.push((id, a.distance(b)));
+        let thickness = dice.pick(&[0.5, 1.0, 1.0, 1.5]);
+        let height = dice.pick(&[6.0, 8.0, 10.0, 10.0]);
+        set(world, id, "Thickness", Value::Number(thickness));
+        set(world, id, "Height", Value::Number(height));
+        made.push(format!(
+            "({}, {}) to ({}, {}) {thickness} thick {height} high",
+            a.x, a.y, b.x, b.y
+        ));
+    }
+    // A door or a window in a few of the longer ones, clear of their
+    // ends.
+    for (k, &(id, length)) in ids.iter().enumerate() {
+        let kind = dice.pick(&["", "", "", "Door", "Window"]);
+        // Its first clear stretch of 10 between its ends and the walls
+        // meeting it, the opening in its middle.
+        let mut stops = meets[k].clone();
+        stops.extend([0.0, length]);
+        stops.sort_by(f32::total_cmp);
+        let clear = stops.windows(2).find(|w| w[1] - w[0] >= 10.0);
+        if let (false, Some(w)) = (kind.is_empty(), clear) {
+            let at = opening(world, plan, id, kind);
+            set(
+                world,
+                at,
+                "Offset",
+                Value::Number(f64::from(w[0] + w[1]) / 2.0 - 2.0),
+            );
+            made.push(format!("a {kind} in wall {k}"));
+        }
+    }
+    made.join("; ")
+}
+
+#[test]
+fn random_houses_never_flicker_or_show_bare_wall() {
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+    let mut failures = Vec::new();
+    for round in 0..120 {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let made = random_house(&mut world, plan, &mut dice);
+        set(&mut world, plan, "OutsideFinish", finish("Brick"));
+        set(&mut world, plan, "InsideFinish", finish("Drywall"));
+        make(&mut world);
+        let found: Vec<String> = flickering(&world, plan)
+            .into_iter()
+            // A skin stops 0.005 short of each hole's sides, which its
+            // frame covers only where it stands: allow for that.
+            .chain(bare(&world, plan, 0.05))
+            .collect();
+        if !found.is_empty() {
+            failures.push(format!("house {round}: {made}\n  {}", found.join("\n  ")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn random_houses_with_mixed_finishes_never_flicker() {
+    // Each wall its own outside and inside finish, some plain, some with
+    // the plan's cladding and plinth under them.
+    let mut dice = Dice(0x2545_f491_4f6c_dd1d);
+    let mut failures = Vec::new();
+    for round in 0..80 {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let mut made = random_house(&mut world, plan, &mut dice);
+        if dice.between(0, 1) == 0 {
+            set(&mut world, plan, "Cladding", Value::Bool(true));
+            made.push_str("; cladding");
+        }
+        if dice.between(0, 1) == 0 {
+            set(&mut world, plan, "PlinthHeight", Value::Number(2.0));
+            made.push_str("; plinth");
+        }
+        let walls: Vec<InstanceId> = world.get(plan).unwrap().children().to_vec();
+        for id in walls {
+            if world.get(id).unwrap().class() != axcenity_core::ClassName::PlanWall {
+                continue;
+            }
+            let outside = dice.pick(&["Default", "Plain", "Brick", "LapSiding", "Stucco"]);
+            let inside = dice.pick(&["Default", "Plain", "Drywall", "Wainscoting", "SubwayTile"]);
+            set(&mut world, id, "OutsideFinish", finish(outside));
+            set(&mut world, id, "InsideFinish", finish(inside));
+            made.push_str(&format!("; {outside}/{inside}"));
+        }
+        make(&mut world);
+        let found = flickering(&world, plan);
+        if !found.is_empty() {
+            failures.push(format!("house {round}: {made}\n  {}", found.join("\n  ")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

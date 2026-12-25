@@ -350,11 +350,24 @@ fn street_materials() -> [Photographed; 4] {
 
 /// A photographed surface: its maps (by the path they're written to), its
 /// material file's path and the material file.
-type Photographed = (
+pub(super) type Photographed = (
     &'static [(&'static str, &'static [u8]); 3],
     &'static str,
     axcenity_assets::MaterialFile,
 );
+
+/// The road's material whose file is `file` (a street material, asphalt or
+/// cobblestones), if it's one of them.
+pub(super) fn built_in(file: &str) -> Option<Photographed> {
+    street_materials()
+        .into_iter()
+        .chain(
+            [Surface::Asphalt, Surface::Cobblestone]
+                .into_iter()
+                .filter_map(photographed),
+        )
+        .find(|(_, path, _)| *path == file)
+}
 
 /// The photographed surface `surface`, if it is one.
 fn photographed(surface: Surface) -> Option<Photographed> {
@@ -372,7 +385,7 @@ fn photographed(surface: Surface) -> Option<Photographed> {
 /// Writes a photographed surface's maps and material file (`material`,
 /// at `material_path`) into the project in `folder` where they aren't
 /// there (a project's own edit is kept).
-fn write_photographed(
+pub(super) fn write_photographed(
     folder: &Path,
     maps: &[(&str, &[u8]); 3],
     material_path: &str,
@@ -385,6 +398,7 @@ fn write_photographed(
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&path, bytes)?;
+            super::project_materials::wrote(file);
         }
     }
     let path = folder.join(material_path);
@@ -393,6 +407,7 @@ fn write_photographed(
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&path, axcenity_assets::material_json(material))?;
+        super::project_materials::wrote(material_path);
     }
     Ok(())
 }
@@ -858,67 +873,6 @@ impl EditorApp {
                 );
             }
             let _ = self.world.set_parent(id, Some(spline));
-        }
-    }
-
-    /// Writes the street materials ([`street_materials`]: the sidewalk's
-    /// broom-finished concrete, the curbs' formed concrete, a planting
-    /// strip's brick pavers) into the project, each once, when a road's
-    /// pieces first use it and it isn't there (a project's own edit is
-    /// kept). Run after the generators.
-    pub(super) fn install_used_street_materials(&mut self) {
-        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
-            return;
-        };
-        // The material files known to be in a project, so each is looked
-        // for once.
-        static THERE: std::sync::Mutex<Option<(std::path::PathBuf, Vec<&'static str>)>> =
-            std::sync::Mutex::new(None);
-        let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
-        if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
-            *there = Some((project.clone(), Vec::new()));
-        }
-        let Some((_, known)) = there.as_mut() else {
-            return;
-        };
-        let materials = street_materials();
-        if known.len() == materials.len() {
-            return;
-        }
-        let mut used: Vec<&'static str> = Vec::new();
-        for path in self.world.all_below(self.world.workspace(), |class| {
-            class == ClassName::TerrainPath
-        }) {
-            let Some(path) = self.world.get(path) else {
-                continue;
-            };
-            for &child in path.children() {
-                let variant = self
-                    .world
-                    .get(child)
-                    .and_then(|part| part.property("MaterialVariant"))
-                    .and_then(Value::as_str);
-                if let Some((_, file, _)) = materials
-                    .iter()
-                    .find(|(_, file, _)| Some(*file) == variant && !known.contains(file))
-                    && !used.contains(file)
-                {
-                    used.push(file);
-                }
-            }
-        }
-        for (maps, file, material) in &materials {
-            if !used.contains(file) {
-                continue;
-            }
-            // Not tried again every frame, whether it's written or not.
-            known.push(file);
-            match write_photographed(&project, maps, file, material) {
-                Ok(()) => self.assets.forget(file),
-                Err(error) => self.output.warning(format!(
-                    "The street's material {file} couldn't be written: {error}."
-                )),
-            }
         }
     }
 
