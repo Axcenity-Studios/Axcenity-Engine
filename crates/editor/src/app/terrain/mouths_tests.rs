@@ -79,10 +79,32 @@ fn a_click_at_the_foot_of_a_slope_cuts_a_mouth_shown_first_and_undone_as_one_ste
     assert!(data.has_holes(), "the opening is holed");
     assert_eq!(app.history.undo_label(), Some("Cut Tunnel Mouth"));
     assert_eq!(app.terrain.tool, Some(TerrainTool::Mouth), "still armed");
+    // A lined bore behind the opening, so it isn't a hole to the sky.
+    let bore = |world: &axcenity_core::World| {
+        world
+            .descendants_iter(world.workspace())
+            .find(|&id| world.get(id).is_some_and(|i| i.name() == "Tunnel Mouth"))
+    };
+    let model = bore(&app.world).expect("the bore's model");
+    let names: Vec<String> = app
+        .world
+        .get(model)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    for wanted in ["TunnelLining", "TunnelFloor", "TunnelEnd", "TunnelPortal"] {
+        assert!(names.iter().any(|n| n == wanted), "{wanted} in {names:?}");
+    }
     app.undo();
     let data = app.world.terrain(terrain).unwrap();
     assert!(!data.has_holes());
     assert_eq!(data.heights(), before.heights());
+    assert!(
+        bore(&app.world).is_none(),
+        "the bore goes with the same undo"
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -97,5 +119,48 @@ fn on_flat_ground_it_shows_red_and_cuts_nothing() {
     app.terrain_pointer(pointer(click, true));
     assert!(!app.world.terrain(terrain).unwrap().has_holes());
     assert_ne!(app.history.undo_label(), Some("Cut Tunnel Mouth"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_bore_lines_the_opening_and_its_portal_covers_every_holed_cell() {
+    let (app, terrain, folder) = app_with_hill("bore");
+    let click = ground_point(&app, terrain, -4.0, 0.0);
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain(terrain).unwrap();
+    let face = mouth_from(&app.terrain.mouth, click, data, &placement).unwrap();
+    let cut = mouth::plan(data, &placement, &face, OPENING_CLEAR);
+    let pieces = bore_pieces(&face, &cut, data, &placement);
+    // Facing +X out of the hill: turned 90°, running into -X.
+    assert!(
+        pieces.iter().all(|p| (p.turn - 90.0).abs() < 1e-6),
+        "{pieces:?}"
+    );
+    let end = pieces.iter().find(|p| p.name == "TunnelEnd").unwrap();
+    assert!((end.middle.x - (face.at.x - BORE_DEPTH - 0.25)).abs() < 1e-6);
+    // Seen from the front, nothing but lining or portal round the opening:
+    // every holed cell's middle is behind some piece from the floor's
+    // bury to over the ground there.
+    let inside = |p: &BorePiece, x: f64, z: f64, y: f64| {
+        // Turned 90°: the box's Z runs along X, its X along Z.
+        (x - p.middle.x).abs() <= p.size.z / 2.0 + 1e-6
+            && (z - p.middle.z).abs() <= p.size.x / 2.0 + 1e-6
+            && (y - p.middle.y).abs() <= p.size.y / 2.0 + 1e-6
+    };
+    for &(cx, cz) in &cut.holed {
+        let at = placement.to_world_xz(data, Vec2::new(cx as f32 + 0.5, cz as f32 + 0.5));
+        let ground = placement.world_y(data.height(cx as isize, cz as isize)) as f64;
+        let (x, z) = (at.x as f64, at.y as f64);
+        let opening = (z - face.at.z).abs() < face.width / 2.0 - 1e-3;
+        for y in [face.at.y + face.height + 0.5, ground] {
+            assert!(
+                pieces.iter().any(|p| inside(p, x, z, y)),
+                "cell ({cx}, {cz}) open at y {y}"
+            );
+        }
+        if !opening {
+            assert!(pieces.iter().any(|p| inside(p, x, z, face.at.y + 1.0)));
+        }
+    }
     std::fs::remove_dir_all(folder).unwrap();
 }
