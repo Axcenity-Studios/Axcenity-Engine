@@ -1,46 +1,68 @@
 {
   "de": {
     "Closed lanes": "Gesperrte Fahrstreifen",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Fahrstreifen, deren Signale ein rotes X zeigen. Fahrstreifen 1 liegt neben der Straßenmitte."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Fahrstreifen, deren Signale ein rotes X zeigen. Fahrstreifen 1 liegt neben der Straßenmitte.",
+    "Other way": "Andere Richtung",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "Was die Tafeln über dem Verkehr in der Gegenrichtung zeigen. Leer zeigt dieselbe Meldung."
   },
   "es": {
     "Closed lanes": "Carriles cerrados",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Carriles cuyas señales muestran una X roja. El carril 1 es el más cercano al centro de la vía."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Carriles cuyas señales muestran una X roja. El carril 1 es el más cercano al centro de la vía.",
+    "Other way": "Otro sentido",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "Lo que muestran los paneles sobre el tráfico del sentido contrario. Vacío muestra el mismo mensaje."
   },
   "fr": {
     "Closed lanes": "Voies fermées",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Voies dont les signaux affichent une croix rouge. La voie 1 est celle qui longe le milieu de la route."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Voies dont les signaux affichent une croix rouge. La voie 1 est celle qui longe le milieu de la route.",
+    "Other way": "Autre sens",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "Ce qu'affichent les panneaux au-dessus de la circulation en sens inverse. Vide affiche le même message."
   },
   "it": {
     "Closed lanes": "Corsie chiuse",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Corsie i cui segnali mostrano una X rossa. La corsia 1 è quella accanto al centro della strada."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Corsie i cui segnali mostrano una X rossa. La corsia 1 è quella accanto al centro della strada.",
+    "Other way": "Altro senso",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "Cosa mostrano i pannelli sopra il traffico nel senso opposto. Vuoto mostra lo stesso messaggio."
   },
   "ja": {
     "Closed lanes": "閉鎖車線",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "信号に赤い×を表示する車線。車線1は道路の中央寄りの車線です。"
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "信号に赤い×を表示する車線。車線1は道路の中央寄りの車線です。",
+    "Other way": "反対方向",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "反対方向の交通の上にある表示板に表示する内容。空欄なら同じメッセージを表示します。"
   },
   "ko": {
     "Closed lanes": "폐쇄 차로",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "신호에 빨간 X가 표시되는 차로입니다. 1차로는 도로 중앙 쪽 차로입니다."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "신호에 빨간 X가 표시되는 차로입니다. 1차로는 도로 중앙 쪽 차로입니다.",
+    "Other way": "반대 방향",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "반대 방향 차량 위의 전광판에 표시할 내용입니다. 비워 두면 같은 메시지를 표시합니다."
   },
   "pl": {
     "Closed lanes": "Zamknięte pasy",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Pasy, których sygnalizatory pokazują czerwony X. Pas 1 leży przy środku drogi."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Pasy, których sygnalizatory pokazują czerwony X. Pas 1 leży przy środku drogi.",
+    "Other way": "Drugi kierunek",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "Co pokazują tablice nad ruchem w przeciwnym kierunku. Puste pokazuje ten sam komunikat."
   },
   "pt-BR": {
     "Closed lanes": "Faixas fechadas",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Faixas cujos sinais mostram um X vermelho. A faixa 1 é a mais próxima do meio da via."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Faixas cujos sinais mostram um X vermelho. A faixa 1 é a mais próxima do meio da via.",
+    "Other way": "Outro sentido",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "O que os painéis sobre o tráfego no sentido contrário mostram. Vazio mostra a mesma mensagem."
   },
   "ru": {
     "Closed lanes": "Закрытые полосы",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Полосы, сигналы над которыми показывают красный крест. Полоса 1 ближе всех к середине дороги."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Полосы, сигналы над которыми показывают красный крест. Полоса 1 ближе всех к середине дороги.",
+    "Other way": "Встречное направление",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "Что показывают табло над встречным потоком. Если пусто, показывается то же сообщение."
   },
   "tr": {
     "Closed lanes": "Kapalı şeritler",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Sinyalleri kırmızı X gösteren şeritler. 1. şerit yolun ortasına en yakın şerittir."
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Sinyalleri kırmızı X gösteren şeritler. 1. şerit yolun ortasına en yakın şerittir.",
+    "Other way": "Diğer yön",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "Karşı yönden gelen trafiğin üstündeki panoların gösterdiği. Boş bırakılırsa aynı mesaj gösterilir."
   },
   "zh-Hans": {
     "Closed lanes": "关闭的车道",
-    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "信号显示红色叉号的车道。1 号车道靠近道路中间。"
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "信号显示红色叉号的车道。1 号车道靠近道路中间。",
+    "Other way": "另一方向",
+    "What the boards over the traffic coming the other way show. Empty shows the same message.": "另一方向车流上方的显示牌显示的内容。留空则显示相同的信息。"
   }
 }

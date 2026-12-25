@@ -118,6 +118,8 @@ pub(crate) struct RoadOptions {
     pub gantry_lane_signals: bool,
     pub gantry_message_board: bool,
     pub gantry_message: String,
+    /// The other way's boards' message; empty shows `gantry_message`.
+    pub gantry_message_back: String,
     /// The lanes whose signals show a red X, as (way, index): see
     /// `procedural::road_props::closed_lanes`.
     pub gantry_closed_lanes: Vec<(usize, usize)>,
@@ -284,6 +286,10 @@ impl RoadOptions {
             gantry_message: match get("GantryMessage") {
                 Some(Value::String(text)) => text,
                 _ => axcenity_procedural::road_props::DEFAULT_GANTRY_MESSAGE.to_owned(),
+            },
+            gantry_message_back: match get("GantryMessageBack") {
+                Some(Value::String(text)) => text,
+                _ => String::new(),
             },
             gantry_closed_lanes: match get("GantryClosedLanes") {
                 Some(Value::String(text)) => axcenity_procedural::road_props::closed_lanes(&text),
@@ -470,6 +476,10 @@ impl RoadOptions {
             ("GantryLaneSignals", Value::Bool(self.gantry_lane_signals)),
             ("GantryMessageBoard", Value::Bool(self.gantry_message_board)),
             ("GantryMessage", Value::String(self.gantry_message.clone())),
+            (
+                "GantryMessageBack",
+                Value::String(self.gantry_message_back.clone()),
+            ),
             (
                 "GantryClosedLanes",
                 Value::String(axcenity_procedural::road_props::closed_lanes_text(
@@ -2707,6 +2717,16 @@ fn gantry_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 ));
                 ui.add(
                     egui::TextEdit::singleline(&mut options.gantry_message).desired_width(240.0),
+                );
+            });
+            ui.horizontal(|ui| {
+                ui.label(tr("Other way")).on_hover_text(scripted(
+                    tr("What the boards over the traffic coming the other way show. Empty shows the same message."),
+                    "GantryMessageBack",
+                ));
+                ui.add(
+                    egui::TextEdit::singleline(&mut options.gantry_message_back)
+                        .desired_width(240.0),
                 );
             });
         }

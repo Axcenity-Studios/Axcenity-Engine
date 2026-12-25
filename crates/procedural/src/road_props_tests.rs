@@ -1284,9 +1284,9 @@ fn gantry_signs_hang_over_each_lane_and_boards_read_left_to_right() {
 
 /// A closed lane's signals show a red X instead of the green arrow, on
 /// every gantry, and the rest stay open; the lanes are written and read
-/// as `R1`, `L2` and so on.
+/// as `R1`, `L2` and so on. Each way's boards show its own message.
 #[test]
-fn a_closed_lanes_signals_show_a_red_x() {
+fn a_closed_lanes_signals_show_a_red_x_and_each_way_has_its_message() {
     assert_eq!(
         road_props::closed_lanes("R2, l1,x3,R0,L"),
         vec![(0, 1), (1, 0)]
@@ -1314,7 +1314,25 @@ fn a_closed_lanes_signals_show_a_red_x() {
         "GantryClosedLanes",
         Value::String("R2".into()),
     );
+    // Each way's boards can say their own thing; the way back says the
+    // first's when it has nothing of its own.
+    set(
+        &mut world,
+        path,
+        "GantryMessage",
+        Value::String("RIGHT LANE CLOSED".into()),
+    );
+    let (_, props) = settings(&world, path);
+    assert_eq!(props.gantry_message_for(1), "RIGHT LANE CLOSED");
+    set(
+        &mut world,
+        path,
+        "GantryMessageBack",
+        Value::String("LEFT LANE CLOSED".into()),
+    );
     let (path_settings, props) = settings(&world, path);
+    assert_eq!(props.gantry_message_for(0), "RIGHT LANE CLOSED");
+    assert_eq!(props.gantry_message_for(1), "LEFT LANE CLOSED");
     let line = straight(-100.0, 100.0);
     let mounts = road_props::gantry_mounts(&path_settings, &props, &line, false, &Cuts::default());
     let copies = road_props::own_copies(&path_settings, &props, &line, false, &Cuts::default());

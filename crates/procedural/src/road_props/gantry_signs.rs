@@ -82,7 +82,9 @@ const CABINET: Color3 = Color3::new(0.5, 0.51, 0.52);
 const STEEL_TINT: Color3 = Color3::new(0.8, 0.81, 0.82);
 const GREEN: Color3 = Color3::new(0.25, 1.0, 0.55);
 const AMBER: Color3 = Color3::new(1.0, 0.66, 0.12);
-const RED: Color3 = Color3::new(1.0, 0.12, 0.08);
+/// Pure red, as bright as the arrows: any green or blue in it, or a
+/// dimmer red, reads pink through the haze far off.
+const RED: Color3 = Color3::new(1.0, 0.0, 0.0);
 
 /// The message a board shows when `GantryMessage` isn't set.
 pub const DEFAULT_MESSAGE: &str = "ROAD WORK AHEAD/EXPECT DELAYS";
@@ -390,13 +392,23 @@ pub(super) fn pieces(
             let mut group: Vec<&GantryMount> = Vec::new();
             for &mount in &gantry {
                 if mount.lane.index == 0 && !group.is_empty() {
-                    board(&group, &props.gantry_message, out, &mut glow);
+                    board(
+                        &group,
+                        props.gantry_message_for(group[0].lane.way),
+                        out,
+                        &mut glow,
+                    );
                     group.clear();
                 }
                 group.push(mount);
             }
             if !group.is_empty() {
-                board(&group, &props.gantry_message, out, &mut glow);
+                board(
+                    &group,
+                    props.gantry_message_for(group[0].lane.way),
+                    out,
+                    &mut glow,
+                );
             }
         }
         glow.into(copied);

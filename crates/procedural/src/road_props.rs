@@ -224,6 +224,9 @@ pub struct PropSettings {
     pub gantry_lane_signals: bool,
     pub gantry_message_board: bool,
     pub gantry_message: String,
+    /// What the boards over the traffic coming back show, or empty for
+    /// `gantry_message` ([`Self::gantry_message_for`]).
+    pub gantry_message_back: String,
     /// The lanes whose signals show a red X, as (way, index) from
     /// `GantryClosedLanes` ([`gantry_signs::closed_lanes`]).
     pub gantry_closed_lanes: Vec<(usize, usize)>,
@@ -259,6 +262,17 @@ pub struct PropSettings {
 }
 
 impl PropSettings {
+    /// What the message boards over `way`'s lanes show (0 the traffic
+    /// going along the line, 1 coming back): the way back's own message,
+    /// or the first when it has none.
+    pub fn gantry_message_for(&self, way: usize) -> &str {
+        if way == 1 && !self.gantry_message_back.trim().is_empty() {
+            &self.gantry_message_back
+        } else {
+            &self.gantry_message
+        }
+    }
+
     /// `instance`'s roadside settings, or `None` when it isn't a
     /// TerrainPath that's on.
     pub fn of(instance: &Instance) -> Option<PropSettings> {
@@ -340,6 +354,11 @@ impl PropSettings {
                 .property("GantryMessage")
                 .and_then(Value::as_str)
                 .unwrap_or(gantry_signs::DEFAULT_MESSAGE)
+                .to_owned(),
+            gantry_message_back: instance
+                .property("GantryMessageBack")
+                .and_then(Value::as_str)
+                .unwrap_or("")
                 .to_owned(),
             gantry_closed_lanes: gantry_signs::closed_lanes(
                 instance
