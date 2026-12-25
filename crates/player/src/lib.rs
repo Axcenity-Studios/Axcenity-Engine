@@ -2697,6 +2697,8 @@ mod spawn_tests;
 #[cfg(test)]
 mod spline_tests;
 #[cfg(test)]
+mod train_tests;
+#[cfg(test)]
 mod template_tests;
 #[cfg(test)]
 mod tool_tests;

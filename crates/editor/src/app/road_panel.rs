@@ -19,7 +19,7 @@ use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::lane_lines;
 use axcenity_procedural::paths::{Line, Railing, Surface};
-use axcenity_procedural::rail::{self, Ties};
+use axcenity_procedural::rail::{self, Canopy, Platforms, Ties};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
@@ -151,6 +151,19 @@ pub(crate) struct RoadOptions {
     pub track_spacing: f64,
     pub ties: Ties,
     pub rail_rust: f64,
+    /// The speed (km/h) a railway is laid for: its curves' cant and the
+    /// tightest one the Draw Road tool draws (`procedural::rail::cant`).
+    /// And whether a buffer stop ends each end of its track.
+    pub line_speed: f64,
+    pub buffer_stops: bool,
+    /// A station on it: which side its platforms stand, how long they are
+    /// (units), where along the line their middle is (0 to 1) and its
+    /// name on their boards (`procedural::rail::platforms`).
+    pub platforms: Platforms,
+    pub platform_length: f64,
+    pub platform_at: f64,
+    pub station_name: String,
+    pub platform_canopy: Canopy,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
@@ -336,6 +349,22 @@ impl RoadOptions {
                 .clamp(rail::TIGHTEST_SPACING, 100.0),
             ties: Ties::from_name(&item("Ties")),
             rail_rust: number("RailRust").clamp(0.0, 1.0),
+            line_speed: get("LineSpeed")
+                .and_then(|v| v.as_number())
+                .unwrap_or(rail::LINE_SPEED)
+                .clamp(0.0, 400.0),
+            buffer_stops: get("BufferStops") != Some(Value::Bool(false)),
+            platforms: Platforms::from_name(&item("Platforms")),
+            platform_length: get("PlatformLength")
+                .and_then(|v| v.as_number())
+                .unwrap_or(rail::PLATFORM_LENGTH)
+                .clamp(rail::SHORTEST_PLATFORM, 2000.0),
+            platform_at: get("PlatformAt")
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.5)
+                .clamp(0.0, 1.0),
+            station_name: text("StationName"),
+            platform_canopy: Canopy::from_name(&item("PlatformCanopy")),
             wear: number("Wear").clamp(0.0, 1.0),
             tire_wear: get("TireWear")
                 .and_then(|v| v.as_number())
@@ -522,6 +551,19 @@ impl RoadOptions {
             ("TrackSpacing", Value::Number(self.track_spacing)),
             ("Ties", enum_value("TerrainPathTies", self.ties.name())),
             ("RailRust", Value::Number(self.rail_rust)),
+            ("LineSpeed", Value::Number(self.line_speed)),
+            ("BufferStops", Value::Bool(self.buffer_stops)),
+            (
+                "Platforms",
+                enum_value("TerrainPathPlatforms", self.platforms.name()),
+            ),
+            ("PlatformLength", Value::Number(self.platform_length)),
+            ("PlatformAt", Value::Number(self.platform_at)),
+            ("StationName", Value::String(self.station_name.clone())),
+            (
+                "PlatformCanopy",
+                enum_value("TerrainPathPlatformCanopy", self.platform_canopy.name()),
+            ),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
         ]
@@ -562,6 +604,11 @@ impl RoadOptions {
         RoadLimits {
             width: self.overall_width(),
             steepest: steepest(self.kind),
+            tightest: if self.rail() {
+                (rail::tightest_radius(self.line_speed) / 0.35) as f32
+            } else {
+                0.0
+            },
         }
     }
 }
@@ -1917,6 +1964,182 @@ fn track_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOptio
     if changed {
         options.rail_rust = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
     }
+    ui.end_row();
+    setting(
+        ui,
+        tr("Line speed"),
+        "LineSpeed",
+        tr(
+            "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.",
+        ),
+        &mut options.line_speed,
+        &start.line_speed,
+    );
+    let mut speed = options.line_speed.round() as i32;
+    let own = start.line_speed.round() as i32;
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(
+                ui,
+                "line speed",
+                &mut speed,
+                0..=300,
+                " km/h",
+                Some(own),
+            )
+            .changed()
+        })
+        .inner;
+    if changed {
+        options.line_speed = f64::from(speed.clamp(0, 300));
+    }
+    ui.end_row();
+    setting(
+        ui,
+        tr("Buffer stops"),
+        "BufferStops",
+        tr(
+            "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.",
+        ),
+        &mut options.buffer_stops,
+        &start.buffer_stops,
+    );
+    ui.checkbox(&mut options.buffer_stops, "");
+    ui.end_row();
+    station_options(ui, options, start);
+}
+
+/// A railway's station: which sides its platforms stand on, how long
+/// they are, where along the line and its name.
+fn station_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOptions) {
+    setting(
+        ui,
+        tr("Station"),
+        "Platforms",
+        tr("Platforms beside the track for trains to stop at, on one side or both."),
+        &mut options.platforms,
+        &start.platforms,
+    );
+    choices_cell(
+        ui,
+        &mut options.platforms,
+        &[
+            (Platforms::None, tr("None"), tr("No station on this track.")),
+            (
+                Platforms::Right,
+                tr("Right"),
+                tr("A platform on the right, seen from where the track starts."),
+            ),
+            (
+                Platforms::Left,
+                tr("Left"),
+                tr("A platform on the left, seen from where the track starts."),
+            ),
+            (
+                Platforms::Both,
+                tr("Both"),
+                tr("A platform on each side of the tracks."),
+            ),
+        ],
+    );
+    if options.platforms == Platforms::None {
+        return;
+    }
+    setting(
+        ui,
+        tr("Platform length"),
+        "PlatformLength",
+        tr(
+            "How long the platforms are, ramps and all: 100 m takes a train of four or five coaches.",
+        ),
+        &mut options.platform_length,
+        &start.platform_length,
+    );
+    ui.horizontal(|ui| {
+        length_box(
+            ui,
+            &mut options.platform_length,
+            rail::SHORTEST_PLATFORM,
+            2000.0,
+        );
+        real_size(ui, options.platform_length);
+    });
+    ui.end_row();
+    setting(
+        ui,
+        tr("Where along"),
+        "PlatformAt",
+        tr("Where along the track the middle of the station is: 0% at its start, 100% at its end."),
+        &mut options.platform_at,
+        &start.platform_at,
+    );
+    let mut percent = (options.platform_at * 100.0).round() as i32;
+    let size = vec2(COMPACT_BOX, ui.spacing().interact_size.y);
+    let changed = ui
+        .allocate_ui(size, |ui| {
+            ui.set_max_width(COMPACT_BOX);
+            axcenity_editor_kit::numeric::scrub(
+                ui,
+                "station along",
+                &mut percent,
+                0..=100,
+                "%",
+                Some(50),
+            )
+            .changed()
+        })
+        .inner;
+    if changed {
+        options.platform_at = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
+    }
+    ui.end_row();
+    setting(
+        ui,
+        tr("Canopy"),
+        "PlatformCanopy",
+        tr("The roof over the middle of each platform 40 m or longer."),
+        &mut options.platform_canopy,
+        &start.platform_canopy,
+    );
+    choices_cell(
+        ui,
+        &mut options.platform_canopy,
+        &[
+            (
+                Canopy::None,
+                tr("None"),
+                tr("No canopy: a waiting shelter stands on each platform instead."),
+            ),
+            (
+                Canopy::Modern,
+                tr("Modern"),
+                tr(
+                    "Steel columns and arms under a profiled steel roof, with a deep fascia and light battens.",
+                ),
+            ),
+            (
+                Canopy::Traditional,
+                tr("Traditional"),
+                tr(
+                    "Cast-iron columns and brackets under a slate roof, with a valance of pointed boards and hanging lanterns.",
+                ),
+            ),
+        ],
+    );
+    setting(
+        ui,
+        tr("Station name"),
+        "StationName",
+        tr("The name on the station's boards. Leave it empty for none."),
+        &mut options.station_name,
+        &start.station_name,
+    );
+    ui.add(
+        egui::TextEdit::singleline(&mut options.station_name)
+            .desired_width(COMPACT_BOX * 2.0)
+            .char_limit(40),
+    );
     ui.end_row();
 }
 
