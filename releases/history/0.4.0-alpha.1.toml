@@ -22,6 +22,10 @@ version, and it can't play online with older versions (network protocol 44).
 evidence = "verified"
 published = true
 
+[verification]
+linux = "Cloud (Ubuntu, no GPU) and a Fedora desktop (Radeon RX 9070 XT) on the release branch: format, build, player without editor code, clippy, every test outside the graphics crates (5,048 pass), doc tests, the character game test, the release crate's checks, asset credits, tar.gz/deb/rpm/pkg.tar.zst/AppImage, Build Game for Linux and the built game drawing frames all pass. Five GPU test failures were out-of-date tests; main's test-only fixes for them are picked and pass in the cloud. 30 still fail on the GPU: 27 fail on main at dc6c7c89a too (picture comparisons that differ on this card, three garment checks and two example runs that time out, and the snow layer under a roof, AX-0005); the ragdoll one is AX-0004; the Render Movie dissolve test's first frame after a cut has no TAA history (fixed on main by an engine change after the cut); and the genre templates' Tests panel test times out (the templates are gone on main). Five luau-lsp tests fail only with luau-lsp 1.71.0 (AX-0003) and pass with the packaged 1.70.1. scripts/check-crates.py reports 15 errors, all already at the cut: crates.md lacks rows for cloud, player-mobile and shield and doesn't name editor's cloud and fetch, five editor crates' locale, net's shield, server's fetch and hub, and sim's terrain; avatar reaches render-types."
+windows = "A Windows 11 virtual machine with a Radeon 610M on the release branch: format, build, player without editor code, doc tests and the character game test pass; the package check builds the editor and player, stages the payload, makes the NSIS installer and runs Build Game for Windows. Not checked yet: the built Windows game drawing frames (the check needs a signed-in desktop), clippy and the test reruns on the final branch head. Windows-only lint and test fixes found there are on the branch. scripts/check-crates.py gives the same 15 errors as on Linux."
+
 [formats]
 animation_clips = 2
 asset_ids = 1
