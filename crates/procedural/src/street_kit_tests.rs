@@ -77,6 +77,40 @@ fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
 }
 
 #[test]
+fn curbside_pieces_stand_on_the_ground_at_their_real_heights() {
+    // Each piece's top, in metres, as the real one stands.
+    for (name, low, high) in [
+        ("BikeRack", 0.9, 0.95),
+        ("ParkingMeter", 1.48, 1.54),
+        ("DoubleParkingMeter", 1.48, 1.54),
+        ("RemovableBollard", 0.9, 0.97),
+        ("RuralMailbox", 1.28, 1.33),
+        ("GalvanizedRuralMailbox", 1.28, 1.33),
+        ("NewspaperBox", 1.18, 1.22),
+        ("NewspaperBoxes", 1.18, 1.22),
+    ] {
+        let piece = KIT.iter().find(|p| p.name == name).unwrap();
+        assert_eq!(piece.group, "Curbside");
+        let fixture = (piece.build)();
+        let all: Vec<DVec3> = fixture
+            .parts
+            .iter()
+            .flat_map(|p| corners(&p.body))
+            .collect();
+        let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+        let bottom = all.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        assert!(bottom > -1e-6, "{name} goes {bottom} under the ground");
+        assert!(top > m(low) && top < m(high), "{name} top {}", top * 0.35);
+        // Something solid to bump into, and nothing loose: every part
+        // that collides has its pieces.
+        assert!(fixture.parts.iter().any(|p| p.collides), "{name}");
+        for part in fixture.parts.iter().filter(|p| p.collides) {
+            assert!(!part.body.pieces.is_empty(), "{name} {}", part.name);
+        }
+    }
+}
+
+#[test]
 fn a_pole_faces_out_and_collides_as_its_shaft() {
     for kind in [PoleKind::Wood, PoleKind::Concrete] {
         let pole = poles::pole(kind, true);
@@ -535,6 +569,65 @@ fn a_street_fixture_fills_its_box_and_strings_lines_that_follow_either_pole() {
     world.destroy(second).unwrap();
     generators.update(&mut world, &assets);
     assert!(made_named(&world, first, "Lines").is_none());
+}
+
+#[test]
+fn standing_poles_are_guyed_at_the_ends_of_their_line_and_where_it_turns() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let pole = |world: &mut World, x: f32, z: f32| {
+        standing(world, "WoodUtilityPole", Vector3::new(x, 14.0, z))
+    };
+    let (a, b, c) = (
+        pole(&mut world, 0.0, 0.0),
+        pole(&mut world, 0.0, 100.0),
+        pole(&mut world, 0.0, 200.0),
+    );
+    set(&mut world, b, "LinesTo", Value::Instance(Some(a)));
+    set(&mut world, c, "LinesTo", Value::Instance(Some(b)));
+    let mut generators = crate::Generators::default();
+    generators.update(&mut world, &assets);
+    let guy = |world: &World, id| made_named(world, id, "Guy");
+    // A straight line: guyed at its two ends, pulling back against it.
+    let (ga, gc) = (guy(&world, a).expect("a"), guy(&world, c).expect("c"));
+    assert!(guy(&world, b).is_none(), "the middle of a straight line");
+    let low = |world: &World, id| {
+        let (at, size) = (vector(world, id, "Position"), vector(world, id, "Size"));
+        (
+            at.z - size.z / 2.0,
+            at.z + size.z / 2.0,
+            at.y - size.y / 2.0,
+        )
+    };
+    let (from, _, bottom) = low(&world, ga);
+    assert!(from < -5.0, "the first pole's guy reaches back to {from}");
+    // Its anchor rod in the ground at the foot's level.
+    assert!(
+        bottom > -3.0 && bottom < 0.0,
+        "its anchor in the ground, {bottom}"
+    );
+    let (_, to, _) = low(&world, gc);
+    assert!(to > 205.0, "the last pole's guy reaches on to {to}");
+    assert_eq!(
+        world.get(ga).and_then(|g| g.property("CanCollide")),
+        Some(&Value::Bool(false))
+    );
+    // The line turns a corner at the middle pole: moving the last one
+    // guys it there.
+    set(
+        &mut world,
+        c,
+        "Position",
+        Value::Vector3(Vector3::new(100.0, 14.0, 100.0)),
+    );
+    generators.update(&mut world, &assets);
+    assert!(guy(&world, b).is_some(), "a corner is guyed");
+    // The last pole taken out of the line: the middle one is its end now,
+    // and a pole strung to nothing isn't guyed.
+    set(&mut world, c, "LinesTo", Value::Instance(None));
+    generators.update(&mut world, &assets);
+    assert!(guy(&world, b).is_some());
+    assert!(guy(&world, c).is_none(), "a pole on its own");
 }
 
 fn lines_of(world: &World, fixture: InstanceId) -> InstanceId {

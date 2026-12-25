@@ -20,6 +20,8 @@ use crate::elevation::SKIRT_RUN;
 use crate::paths::PathSettings;
 use crate::road_props::PropSettings;
 use crate::roads::Piece;
+use crate::structures::RoadBelow;
+use axcenity_core::units::METRES_PER_UNIT;
 
 mod abutments;
 mod deck;
@@ -95,8 +97,9 @@ pub(crate) fn deck_half(path: &PathSettings, props: Option<&PropSettings>) -> [f
 }
 
 /// Lays the bridge of `kind` over the span `run` (frames along the road,
-/// in order; `road` all of the road's), with abutments at its ends, into
-/// `out`.
+/// in order; `road` all of the road's), with abutments at its ends and
+/// its piers off the roads `below` it, into `out`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn bridge(
     path: &PathSettings,
     kind: BridgeKind,
@@ -104,6 +107,7 @@ pub(super) fn bridge(
     run: &[Frame],
     road: &[Frame],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    below: &[RoadBelow],
     out: &mut Vec<Piece>,
 ) {
     if run.len() < 2 {
@@ -124,6 +128,7 @@ pub(super) fn bridge(
         top,
         start,
         end,
+        below,
     };
     let kind = if kind == BridgeKind::Suspension && end - start < 40.0 {
         BridgeKind::Girder
@@ -220,6 +225,8 @@ struct Span<'a> {
     /// Units along the road the span starts and ends.
     start: f64,
     end: f64,
+    /// The other roads under it, which its piers keep off.
+    below: &'a [RoadBelow],
 }
 
 impl Span<'_> {
@@ -239,6 +246,63 @@ fn supports(start: f64, end: f64, most: f64) -> Vec<f64> {
     (1..count)
         .map(|k| start + (end - start) * k as f64 / count as f64)
         .collect()
+}
+
+/// How far a pier's footing reaches along the road from where it stands
+/// (a hammerhead's: half its column, its pedestal and its footing).
+const PIER_REACH: f64 = 2.5 / METRES_PER_UNIT;
+
+/// How far a blocked pier is tried along the road at a time.
+const PIER_STEP: f64 = 1.0;
+
+/// `at` (where `span`'s piers would stand) moved off the roads under it:
+/// a pier on one (its footing across the deck, and [`PIER_REACH`] past
+/// it, within one's [`keep`](RoadBelow::keep)) moves to the nearest
+/// clear place under half the way to the piers either side, and one
+/// with none is left out, so the span over that road is longer.
+fn clear_of_roads(span: &Span, at: Vec<f64>) -> Vec<f64> {
+    if span.below.is_empty() {
+        return at;
+    }
+    let between = span.length() / (at.len() + 1) as f64;
+    let steps = (between * 0.45 / PIER_STEP) as usize;
+    at.into_iter()
+        .filter_map(|a| {
+            (0..=steps)
+                .flat_map(|k| [a - k as f64 * PIER_STEP, a + k as f64 * PIER_STEP])
+                .find(|&b| {
+                    b > span.start + PIER_REACH
+                        && b < span.end - PIER_REACH
+                        && !on_road_below(span, b)
+                })
+        })
+        .collect()
+}
+
+/// Whether a pier `along` the span would stand on a road under it.
+fn on_road_below(span: &Span, along: f64) -> bool {
+    let f = span.frame(along);
+    let (r, l) = (span.half[0] + PIER_REACH, span.half[1] + PIER_REACH);
+    let across = ((r + l) / 2.0).ceil().max(1.0) as usize;
+    (0..=across).any(|i| {
+        let x = -l + (r + l) * i as f64 / across as f64;
+        [-PIER_REACH, 0.0, PIER_REACH].iter().any(|&y| {
+            let p = f.point(x, 0.0) + f.way * y;
+            let p = DVec2::new(p.x, p.z);
+            span.below.iter().any(|road| road.reaches(p))
+        })
+    })
+}
+
+/// The longest stretch between `span`'s ends and its supports `at`.
+fn longest(span: &Span, at: &[f64]) -> f64 {
+    std::iter::once(span.start)
+        .chain(at.iter().copied())
+        .chain(std::iter::once(span.end))
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .fold(0.0, f64::max)
 }
 
 /// The same section at every one of `frames`.
@@ -323,8 +387,8 @@ fn plan_rect(center: DVec3, right: DVec3, way: DVec3, half_x: f64, half_z: f64) 
 
 /// A concrete box deck on single tall columns with flared heads.
 fn viaduct(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
-    let at = supports(span.start, span.end, 110.0);
-    let between = span.length() / (at.len() + 1) as f64;
+    let at = clear_of_roads(span, supports(span.start, span.end, 110.0));
+    let between = longest(span, &at);
     let depth = (between / 18.0).clamp(4.0, 9.0);
     let bottom = span.top - SLAB;
     let (r, l) = (span.half[0], span.half[1]);
@@ -382,12 +446,18 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
     let count = (span.length() / PITCH).ceil().max(1.0) as usize;
     let pitch = span.length() / count as f64;
     let pier = (pitch * 0.16).clamp(3.0, 8.0);
+    // Its piers, off any road under it, between its ends.
+    let piers = clear_of_roads(span, supports(span.start, span.end, pitch * 1.001));
+    let ends: Vec<f64> = std::iter::once(span.start)
+        .chain(piers)
+        .chain(std::iter::once(span.end))
+        .collect();
     // Each opening: its ends along the road, springing height and rise
     // (world), if it's tall enough to open.
     let mut openings: Vec<(f64, f64, f64, f64)> = Vec::new();
-    for k in 0..count {
-        let a = span.start + pitch * k as f64 + if k > 0 { pier / 2.0 } else { 0.0 };
-        let b = span.start + pitch * (k + 1) as f64 - if k + 1 < count { pier / 2.0 } else { 0.0 };
+    for (k, pair) in ends.windows(2).enumerate() {
+        let a = pair[0] + if k > 0 { pier / 2.0 } else { 0.0 };
+        let b = pair[1] - if k + 2 < ends.len() { pier / 2.0 } else { 0.0 };
         let lowest = (0..=8)
             .filter_map(|s| {
                 let f = span.frame(a + (b - a) * s as f64 / 8.0);
@@ -572,7 +642,7 @@ fn arch_ring(span: &Span, opening: (f64, f64, f64, f64), side: f64, out: &mut Ve
 /// concrete wall piers.
 fn truss(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
     girders(span, 1.6, out);
-    let at = supports(span.start, span.end, 160.0);
+    let at = clear_of_roads(span, supports(span.start, span.end, 160.0));
     let bottom = span.top - SLAB * 0.5;
     for &a in &at {
         let f = span.frame(a);

@@ -54,11 +54,59 @@ pub struct PaletteEntry {
     pub palette: ScatterPalette,
 }
 
+/// What a click with the armed brush does (the plan's step 11).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScatterMode {
+    /// A drag paints the palette's mix under the brush.
+    #[default]
+    Paint,
+    /// A click places one item there, standing on the ground.
+    Single,
+    /// Clicks draw an outline; closing it fills it at the palette's density.
+    Fill,
+}
+
+impl ScatterMode {
+    pub const ALL: [ScatterMode; 3] = [ScatterMode::Paint, ScatterMode::Single, ScatterMode::Fill];
+
+    /// Its button's name, in the editor's language.
+    pub fn label(self) -> &'static str {
+        match self {
+            ScatterMode::Paint => tr("Paint"),
+            ScatterMode::Single => tr("Single"),
+            ScatterMode::Fill => tr("Fill"),
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            ScatterMode::Paint => icons::PAINT_BRUSH,
+            ScatterMode::Single => icons::CURSOR_CLICK,
+            ScatterMode::Fill => icons::POLYGON,
+        }
+    }
+
+    /// What its button does, in the editor's language.
+    fn tip(self) -> &'static str {
+        match self {
+            ScatterMode::Paint => tr("Drag on the terrain to scatter the palette. Escape stops."),
+            ScatterMode::Single => {
+                tr("Click on the terrain to place one item there. Escape stops.")
+            }
+            ScatterMode::Fill => tr(
+                "Click around an area of the terrain, then close it to fill it with the palette. Escape stops.",
+            ),
+        }
+    }
+}
+
 /// What the app should do, from the pane.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScatterAction {
     /// Arm (true) or put down the brush.
     Paint(bool),
+    /// Arm the brush to paint, place single items or fill outlines.
+    Arm(ScatterMode),
     /// Arm (true) or put down the brush, laying the palette's decals.
     PaintDecals(bool),
     /// Start or stop adding what's clicked in Assets.
@@ -137,6 +185,13 @@ pub struct ScatterPane {
     pub keep_off_parts: bool,
     /// The brush is armed in the viewport.
     pub painting: bool,
+    /// What a click with it does: paint, place one item, or fill.
+    pub mode: ScatterMode,
+    /// Fill's outline so far, on the ground (world), while it's drawn.
+    pub outline: Vec<axcenity_render::glam::Vec3>,
+    /// The ground under the mouse last frame, while the brush is armed:
+    /// where Single's ghost stands and Fill's outline reaches to.
+    pub hover: Option<axcenity_render::glam::Vec3>,
     /// A click on a prop or model in Assets adds it to the palette.
     pub picking: bool,
     /// The armed brush lays the palette's decals, not its items.
@@ -174,6 +229,9 @@ impl Default for ScatterPane {
             erase_everything: false,
             keep_off_parts: true,
             painting: false,
+            mode: ScatterMode::Paint,
+            outline: Vec::new(),
+            hover: None,
             picking: false,
             decals: false,
             picking_decals: false,
@@ -451,38 +509,55 @@ impl ScatterPane {
             .is_some_and(|palette| palette.items.iter().any(ScatterItem::places));
         let can_paint = cx.terrain.is_some();
         responsive::toolbar(ui, |ui| {
-            let items = self.painting && !self.decals;
-            let role = if items {
-                Role::Secondary
-            } else {
-                Role::Primary
-            };
-            let label = if items {
-                tr("Stop painting")
-            } else {
-                tr("Paint")
-            };
-            let button = ui
-                .add_enabled(
-                    can_paint,
-                    widgets::button(role, Some(icons::PAINT_BRUSH), label, &colors).selected(items),
-                )
-                .on_hover_text(tr(
-                    "Drag on the terrain to scatter the palette. Escape stops.",
-                ))
-                .on_disabled_hover_text(tr("Scatter paints onto Terrain: make one first."));
-            if button.clicked() {
-                actions.push(ScatterAction::Paint(!items));
+            for mode in ScatterMode::ALL {
+                let on = self.painting && !self.decals && self.mode == mode;
+                let label = match mode {
+                    ScatterMode::Paint if on => tr("Stop painting"),
+                    _ => mode.label(),
+                };
+                let role = if mode == ScatterMode::Paint && !on {
+                    Role::Primary
+                } else {
+                    Role::Secondary
+                };
+                let button = ui
+                    .add_enabled(
+                        can_paint,
+                        widgets::button(role, Some(mode.icon()), label, &colors).selected(on),
+                    )
+                    .on_hover_text(mode.tip())
+                    .on_disabled_hover_text(tr("Scatter paints onto Terrain: make one first."));
+                if button.clicked() {
+                    actions.push(match (on, mode) {
+                        (true, _) => ScatterAction::Paint(false),
+                        (false, ScatterMode::Paint) => ScatterAction::Paint(true),
+                        (false, mode) => ScatterAction::Arm(mode),
+                    });
+                }
             }
         });
         if self.painting && !self.decals {
-            let text = match &cx.terrain {
-                Some(name) if placing => format!(
+            let text = match (&cx.terrain, self.mode) {
+                (None, _) => String::new(),
+                (Some(_), _) if !placing => {
+                    tr("Add an item, or turn one on, to scatter. Shift+drag still erases.")
+                        .to_owned()
+                }
+                (Some(name), ScatterMode::Paint) => format!(
                     "Drag on {name} to scatter. Shift+drag erases. Alt+click picks up a painted item. [ and ] change the size."
                 ),
-                Some(_) => tr("Add an item, or turn one on, to scatter. Shift+drag still erases.")
-                    .to_owned(),
-                None => String::new(),
+                (Some(name), ScatterMode::Single) => tr_args(
+                    "Click on {name} to place one item. Each click places another.",
+                    &[("name", name)],
+                ),
+                (Some(name), ScatterMode::Fill) if self.outline.is_empty() => tr_args(
+                    "Click on {name} around the area to fill.",
+                    &[("name", name)],
+                ),
+                (Some(_), ScatterMode::Fill) => tr(
+                    "Click the first point or press Enter to fill. Backspace takes back a point, Escape starts again.",
+                )
+                .to_owned(),
             };
             hint(ui, &text);
         }

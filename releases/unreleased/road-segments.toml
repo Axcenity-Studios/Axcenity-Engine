@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Select a road's segments to make them straight, curved or break them"
+details = "While a road's points are shown, clicking its curve between two points selects that segment, and Shift or Ctrl adds more or takes one away. A small bar under it makes the segments Straight (a straight line that the curves either side leave smoothly) or Curve, or breaks them out with Break segment, which splits the road into two roads that keep its settings. Each is one undo step, and a change that would make a road that can't be built is refused with the reason. Spline points have a new Straight property for scripts."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

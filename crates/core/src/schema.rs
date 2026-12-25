@@ -304,6 +304,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanOpeningTop",
         items: &["Flat", "Segmental", "Round", "Pointed", "Circle", "Free"],
     },
+    // What crowns a PlanOpening outside (world building): Auto goes by
+    // its wall's outside (brick, stone or neither).
+    PropertyEnum {
+        name: "PlanOpeningHead",
+        items: &[
+            "Auto", "None", "Soldier", "FlatArch", "Lintel", "Keystone", "Crown", "Pediment",
+        ],
+    },
+    // What a PlanOpening's window stands on outside (world building).
+    PropertyEnum {
+        name: "PlanOpeningSill",
+        items: &["Auto", "Ledge", "Stone", "Brick", "None"],
+    },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.
     PropertyEnum {
@@ -687,6 +700,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PedestrianSignalLight",
         items: &["Walk", "FlashingDontWalk", "DontWalk"],
+    },
+    PropertyEnum {
+        name: "IntersectionChoice",
+        items: &["Automatic", "On", "Off"],
+    },
+    PropertyEnum {
+        name: "IntersectionControl",
+        items: &[
+            "Automatic",
+            "None",
+            "Yield",
+            "Stop",
+            "AllWayStop",
+            "Signals",
+        ],
     },
     PropertyEnum {
         name: "SignalCabinetKind",
