@@ -218,13 +218,26 @@ impl MaterialRules {
             .any(|b| b.is_some_and(|b| b.ground.is_some()))
         {
             let covers = self.auto_biome_weights(height, slope, at);
-            for (biome, cover) in self.biomes.iter().zip(covers) {
-                if let Some(ground) = biome.and_then(|b| b.ground)
+            for (index, (biome, cover)) in self.biomes.iter().zip(covers).enumerate() {
+                let Some(biome) = biome else {
+                    continue;
+                };
+                if let Some(ground) = biome.ground
                     && ground < self.rules.len()
                     && cover > 0.0
                 {
+                    // Its patches take their share of its ground.
+                    let patched = match biome.patch {
+                        Some(patch) if patch < self.rules.len() => {
+                            cover * biome.patch_cover(index, at)
+                        }
+                        _ => 0.0,
+                    };
                     weights[0] -= cover;
-                    weights[ground] += cover;
+                    weights[ground] += cover - patched;
+                    if let Some(patch) = biome.patch.filter(|_| patched > 0.0) {
+                        weights[patch] += patched;
+                    }
                 }
             }
             weights[0] = weights[0].max(0.0);

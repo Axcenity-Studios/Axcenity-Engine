@@ -408,7 +408,9 @@ fn an_expression_shows_on_top_of_a_walk() {
 /// share of half the picture's height (1 is the top edge).
 fn in_picture(workspace: &CharacterWorkspace) -> axcenity_render::glam::Vec2 {
     let camera = workspace.orbit.camera();
-    let head = workspace.head().unwrap();
+    // The face: the Face view looks at the eyes (since 2026-12-24; the
+    // head bone, under them, before).
+    let head = workspace.eyes().unwrap();
     let forward = (camera.look_at - camera.position).normalize();
     let right = forward.cross(Vec3::Y).normalize();
     let up = right.cross(forward);
@@ -441,14 +443,18 @@ fn the_camera_keeps_framing_a_moving_character() {
             seen.push(in_picture(&workspace));
         }
         let mean = seen.iter().copied().sum::<axcenity_render::glam::Vec2>() / seen.len() as f32;
-        let worst = seen.iter().map(|at| at.length()).fold(0.0, f32::max);
+        // How far a step's bob takes it from where it was framed.
+        let worst = seen
+            .iter()
+            .map(|at| (*at - resting).length())
+            .fold(0.0, f32::max);
         eprintln!(
             "{motion:?}: head at rest {:.3} off the middle; moving, on average {:.3}, at worst {worst:.3}",
             resting.length(),
             mean.length()
         );
-        // (Where the view framed it at rest: the Face view aims at the
-        // face, above the head's joint.)
+        // (Where the view framed it at rest: the Face view looks at the
+        // eyes' height, a little in front of them.)
         assert!(
             (mean - resting).length() < 0.1,
             "{motion:?}: on average the head is where it was framed ({:.3} from it)",
@@ -456,7 +462,9 @@ fn the_camera_keeps_framing_a_moving_character() {
         );
         // The library's sprint leans and bobs more than the keyed run
         // did: the head comes half of the way to the edge at worst
-        // (0.49, measured 2026-11-25 on the human base; ADR-0049).
+        // (0.49, measured 2026-11-25 on the human base; ADR-0049). Since
+        // 2026-12-24 this is the eyes' bob from where they were framed
+        // (0.43 in the run), not the head bone's place in the picture.
         assert!(
             worst < 0.6,
             "{motion:?}: and never near the edge ({worst:.3})"

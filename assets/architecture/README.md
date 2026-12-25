@@ -1,6 +1,6 @@
 # Architectural materials
 
-Materials for the insides and outsides of buildings, built into the editor (`crates/editor/src/app/architectural_materials.rs`): the material picker shows them in groups of their own (Floors so far), and picking one writes its maps (`assets/textures/architecture/`) and a material file (`assets/materials/architecture/<Name>.material.json`) into the project, so projects stay self-contained.
+Materials for the insides and outsides of buildings, built into the editor (`crates/editor/src/app/architectural_materials.rs`): the material picker shows them in groups of their own (Floors, Trim & doors, Counters & wet areas, and Porch & site), and picking one writes its maps (`assets/textures/architecture/`) and a material file (`assets/materials/architecture/<Name>.material.json`) into the project, so projects stay self-contained.
 
 The conventions, so the set stays small and alike:
 
@@ -23,14 +23,25 @@ The conventions, so the set stays small and alike:
 | Polished concrete | `polished_concrete` | drawn by `bake.py` (soft clouds, faint cut aggregate, satin) | 2 m |
 | Garage epoxy | `garage_epoxy` | Poly Haven garage_floor, levelled under a glossy coat, with fine chips drawn in it | 1.89 m |
 | Vinyl sheet | `vinyl_sheet` | Poly Haven linoleum_brown, brought to light grey | 2 m |
-| Painted wood | `painted_satin_wood` | Poly Haven white_maple_veneer, painted off-white: its grain only in the normal map, faintly | 1 m |
-| Stained oak | `stained_oak` | Poly Haven oak_veneer_01, turned so its grain runs across | 1.83 m |
-| Dark walnut | `dark_walnut` | Poly Haven american_walnut_veneer, brought to walnut brown | 1 m |
+| Painted wood | `painted_satin_wood` | Poly Haven white_maple_veneer, painted off-white: its grain only in the normal map, faintly, turned to run up | 1 m |
+| Stained oak | `stained_oak` | Poly Haven oak_veneer_01 | 1.83 m |
+| Dark walnut | `dark_walnut` | Poly Haven american_walnut_veneer, brought to walnut brown, turned to run up | 1 m |
 | Matte black metal | `matte_black_metal` | drawn by `bake.py` (powder coat, faint orange peel) | 0.5 m |
-| Brushed brass | `brushed_brass` | drawn by `bake.py` (scratches across, metal) | 0.5 m |
-| Brushed stainless | `brushed_stainless` | drawn by `bake.py` (scratches across, metal) | 0.5 m |
+| Brushed brass | `brushed_brass` | drawn by `bake.py` (scratches up the map, metal) | 0.5 m |
+| Brushed stainless | `brushed_stainless` | drawn by `bake.py` (scratches up the map, metal) | 0.5 m |
 | Clear glass | `clear_glass` | drawn by `bake.py`; its material file makes it 15% opaque | 1 m |
 | Frosted glass | `frosted_glass` | drawn by `bake.py` (fine etched grain); 85% opaque, since the renderer draws what is behind see-through parts sharp, not blurred | 1 m |
+| Honed quartz | `honed_quartz` | ambientCG Marble021 | 1.2 m (estimated) |
+| Soapstone | `soapstone` | ambientCG Marble016, brought to soapstone's grey-green | 1.2 m (estimated) |
+| Terrazzo | `terrazzo` | ambientCG Terrazzo005 | 0.6 m (estimated) |
+| Butcher block | `butcher_block` | Poly Haven white_maple_veneer, cut by `bake.py` into oiled maple strips 35 to 45 mm wide, each its own tone, with glue lines and staggered end joints | 0.6 m |
+| Subway tile | `subway_tile` | drawn by `bake.py` (glossy 75 × 150 mm tiles in running bond, 2 mm joints) | 0.6 m |
+| Deck boards | `deck_boards` | Poly Haven wood_floor_deck, brought to a mid brown, each board slid along itself and given its own tone and joint, turned to run up | 1.8 m |
+| Stamped concrete | `stamped_concrete` | Poly Haven stone_pathway's pattern, in one warm grey, pressed shallower | 1.95 m |
+| Bluestone flagstone | `bluestone_flagstone` | Poly Haven slate_driveway, its mortar brought to grey | 2.09 m |
+| Brick pavers | `brick_pavers` | Poly Haven brick_floor_02, brought to clay red | 1.87 m |
+| Pea gravel | `pea_gravel` | Poly Haven gravel_floor_02 | 2 m |
+| Poured concrete | `poured_concrete` | Poly Haven concrete_wall_006, evened, lightened to a warm neutral grey, its occlusion lifted | 2 m |
 
 Licence of every set: CC0 1.0 Universal (see `LICENSE.txt`). Remake them all with
 

@@ -51,6 +51,13 @@ pub struct BiomeRule {
     /// 0 to 1: how much noise moves its edges.
     pub edge_noise: f32,
     pub noise_scale: f32,
+    /// A second TerrainLayer (by its place) laid in patches through its
+    /// automatic ground, such as moss or bare soil through needles.
+    pub patch: Option<usize>,
+    /// 0 to 1: the share of its ground the patches cover.
+    pub patch_amount: f32,
+    /// Units across one patch.
+    pub patch_scale: f32,
 }
 
 impl BiomeRule {
@@ -70,15 +77,22 @@ impl BiomeRule {
                 .filter(|n| n.is_finite())
                 .unwrap_or(default)
         };
-        let ground_name = instance
-            .property("GroundLayer")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim();
-        let ground = (!ground_name.is_empty())
-            .then(|| layers.iter().position(|name| name == ground_name))
-            .flatten()
-            .filter(|&index| index < MAX_TERRAIN_LAYERS);
+        let layer = |property| {
+            let name = instance
+                .property(property)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .trim();
+            (!name.is_empty())
+                .then(|| layers.iter().position(|layer| layer == name))
+                .flatten()
+                .filter(|&index| index < MAX_TERRAIN_LAYERS)
+        };
+        let ground = layer("GroundLayer");
+        let patch_amount = number("PatchAmount", 0.0).clamp(0.0, 1.0);
+        // A patch of its own ground, or none at all, is no patch.
+        let patch =
+            layer("PatchLayer").filter(|&patch| patch_amount > 0.0 && Some(patch) != ground);
         Some(BiomeRule {
             ground,
             auto: instance.property("AutoEnabled") != Some(&Value::Bool(false)),
@@ -94,6 +108,9 @@ impl BiomeRule {
             moisture_scale: number("MoistureScale", 400.0).max(1.0),
             edge_noise: number("EdgeNoise", 0.3).clamp(0.0, 1.0),
             noise_scale: number("NoiseScale", 48.0).max(0.1),
+            patch,
+            patch_amount: if patch.is_some() { patch_amount } else { 0.0 },
+            patch_scale: number("PatchScale", 10.0).max(0.5),
         })
     }
 
@@ -101,6 +118,7 @@ impl BiomeRule {
     pub(crate) fn hash_into(&self, hasher: &mut impl Hasher) {
         self.ground.hash(hasher);
         self.auto.hash(hasher);
+        self.patch.hash(hasher);
         for value in [
             self.min_height,
             self.max_height,
@@ -114,6 +132,8 @@ impl BiomeRule {
             self.moisture_scale,
             self.edge_noise,
             self.noise_scale,
+            self.patch_amount,
+            self.patch_scale,
         ] {
             value.to_bits().hash(hasher);
         }
@@ -165,6 +185,57 @@ impl BiomeRule {
             1.0,
         )
     }
+}
+
+impl BiomeRule {
+    /// 0 to 1: how much of its ground its patch layer covers at `at` units
+    /// (X, Z) from the terrain's corner, `index` being its place among the
+    /// terrain's biomes. Over a wide area the patches cover about
+    /// `patch_amount` of it, in blobs about `patch_scale` units across with
+    /// soft, ragged edges; the same everywhere for the same settings.
+    pub fn patch_cover(&self, index: usize, at: Vec2) -> f32 {
+        if self.patch.is_none() || self.patch_amount <= 0.0 {
+            return 0.0;
+        }
+        if self.patch_amount >= 1.0 {
+            return 1.0;
+        }
+        let noise = Noise::new(0x9A7C ^ index as u64);
+        let n = noise.fbm(
+            at.x / self.patch_scale,
+            at.y / self.patch_scale,
+            4,
+            0.5,
+            2.0,
+        );
+        // fbm's values spread about evenly round 0 (a standard deviation
+        // of about PATCH_SPREAD): turned into a share of the ground below
+        // them, a cut at 1 - amount leaves `amount` above it.
+        let below = normal_share(n / PATCH_SPREAD);
+        let cut = 1.0 - self.patch_amount;
+        let soft = PATCH_SOFTNESS.min(cut).min(self.patch_amount);
+        smoothstep(cut - soft, cut + soft, below)
+    }
+}
+
+/// About how widely 4-octave fbm spreads round 0 (its standard deviation),
+/// measured over many samples (`patches_cover_about_their_amount`).
+const PATCH_SPREAD: f32 = 0.2;
+
+/// How much of the ground a patch's edge fades over, either side of it.
+const PATCH_SOFTNESS: f32 = 0.06;
+
+/// The share of a normal distribution below `z` standard deviations (an
+/// approximation good to about 0.001).
+fn normal_share(z: f32) -> f32 {
+    // Abramowitz and Stegun 7.1.26, through the error function.
+    let x = z.abs() / std::f32::consts::SQRT_2;
+    let t = 1.0 / (1.0 + 0.327_591_1 * x);
+    let poly = t
+        * (0.254_829_6
+            + t * (-0.284_496_7 + t * (1.421_413_8 + t * (-1.453_152 + t * 1.061_405_4))));
+    let erf = 1.0 - poly * (-x * x).exp();
+    0.5 * (1.0 + erf.copysign(z))
 }
 
 /// 0 (dry) to 1 (wet) at `at` units from the terrain's corner: noise with

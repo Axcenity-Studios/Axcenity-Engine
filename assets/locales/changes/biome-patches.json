@@ -1,0 +1,90 @@
+{
+  "de": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Eine zweite Schicht, fleckenweise im Boden dieses Bioms verteilt, etwa Moos oder nackte Erde zwischen Nadeln",
+    "How much of the biome's ground the patches cover": "Wie viel vom Boden des Bioms die Flecken bedecken",
+    "Patch cover": "Fleckenanteil",
+    "Patch size": "Fleckengröße",
+    "Patches": "Flecken",
+    "Units across one patch": "Einheiten über einen Fleck"
+  },
+  "es": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Una segunda capa repartida en manchas por el suelo de este bioma, como musgo o tierra desnuda entre las agujas",
+    "How much of the biome's ground the patches cover": "Cuánto del suelo del bioma cubren las manchas",
+    "Patch cover": "Cobertura de manchas",
+    "Patch size": "Tamaño de mancha",
+    "Patches": "Manchas",
+    "Units across one patch": "Unidades de ancho de una mancha"
+  },
+  "fr": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Une deuxième couche posée par taches dans le sol de ce biome, comme de la mousse ou de la terre nue entre les aiguilles",
+    "How much of the biome's ground the patches cover": "La part du sol du biome que couvrent les taches",
+    "Patch cover": "Couverture des taches",
+    "Patch size": "Taille des taches",
+    "Patches": "Taches",
+    "Units across one patch": "Unités de large pour une tache"
+  },
+  "it": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Un secondo strato steso a chiazze nel terreno di questo bioma, come muschio o terra nuda tra gli aghi",
+    "How much of the biome's ground the patches cover": "Quanta parte del terreno del bioma coprono le chiazze",
+    "Patch cover": "Copertura delle chiazze",
+    "Patch size": "Dimensione delle chiazze",
+    "Patches": "Chiazze",
+    "Units across one patch": "Unità di larghezza di una chiazza"
+  },
+  "ja": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "このバイオームの地面にまだらに敷く2つ目のレイヤー（針葉の間の苔やむき出しの土など）",
+    "How much of the biome's ground the patches cover": "パッチがバイオームの地面をどれだけ覆うか",
+    "Patch cover": "パッチの割合",
+    "Patch size": "パッチの大きさ",
+    "Patches": "パッチ",
+    "Units across one patch": "1つのパッチの幅（単位）"
+  },
+  "ko": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "이 바이옴의 지면에 군데군데 까는 두 번째 레이어(솔잎 사이의 이끼나 맨흙 등)",
+    "How much of the biome's ground the patches cover": "패치가 바이옴의 지면을 얼마나 덮는지",
+    "Patch cover": "패치 비율",
+    "Patch size": "패치 크기",
+    "Patches": "패치",
+    "Units across one patch": "패치 하나의 너비(단위)"
+  },
+  "pl": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Druga warstwa kładziona płatami w podłożu tego biomu, np. mech lub goła ziemia między igłami",
+    "How much of the biome's ground the patches cover": "Ile podłoża biomu pokrywają płaty",
+    "Patch cover": "Pokrycie płatów",
+    "Patch size": "Rozmiar płatów",
+    "Patches": "Płaty",
+    "Units across one patch": "Jednostki szerokości jednego płatu"
+  },
+  "pt-BR": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Uma segunda camada espalhada em manchas pelo chão deste bioma, como musgo ou terra nua entre as agulhas",
+    "How much of the biome's ground the patches cover": "Quanto do chão do bioma as manchas cobrem",
+    "Patch cover": "Cobertura das manchas",
+    "Patch size": "Tamanho da mancha",
+    "Patches": "Manchas",
+    "Units across one patch": "Unidades de largura de uma mancha"
+  },
+  "ru": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Второй слой, лежащий пятнами на земле этого биома, например мох или голая почва среди хвои",
+    "How much of the biome's ground the patches cover": "Какую часть земли биома покрывают пятна",
+    "Patch cover": "Доля пятен",
+    "Patch size": "Размер пятен",
+    "Patches": "Пятна",
+    "Units across one patch": "Ширина одного пятна в единицах"
+  },
+  "tr": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "Bu biyomun zeminine lekeler halinde serilen ikinci katman; iğne yapraklar arasında yosun ya da çıplak toprak gibi",
+    "How much of the biome's ground the patches cover": "Lekelerin biyom zemininin ne kadarını örttüğü",
+    "Patch cover": "Leke örtüsü",
+    "Patch size": "Leke boyutu",
+    "Patches": "Lekeler",
+    "Units across one patch": "Bir lekenin genişliği (birim)"
+  },
+  "zh-Hans": {
+    "A second layer laid in patches through this biome's ground, such as moss or bare soil through needles": "在此生物群系地面上成片铺开的第二层，例如针叶间的苔藓或裸土",
+    "How much of the biome's ground the patches cover": "斑块覆盖生物群系地面的多少",
+    "Patch cover": "斑块覆盖",
+    "Patch size": "斑块大小",
+    "Patches": "斑块",
+    "Units across one patch": "一个斑块的宽度（单位）"
+  }
+}

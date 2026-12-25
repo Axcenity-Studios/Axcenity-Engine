@@ -408,6 +408,10 @@ pub(crate) fn fit_canvas(window: &Window, size: winit::dpi::PhysicalSize<u32>) {
     let _ = (window, size);
 }
 
+/// Whether the window's surface lasts while the app is in the background
+/// (iOS), rather than being given up and made again (Android).
+const KEEPS_SURFACE_IN_BACKGROUND: bool = cfg!(target_os = "ios");
+
 pub(crate) fn drawn_size(window: &Window) -> winit::dpi::PhysicalSize<u32> {
     if cfg!(target_os = "ios") {
         window.outer_size()
@@ -416,22 +420,19 @@ pub(crate) fn drawn_size(window: &Window) -> winit::dpi::PhysicalSize<u32> {
     }
 }
 
-/// On iOS, how far the safe area winit reports (`inner_position`,
-/// `inner_size`) is in from each edge of the screen (`outer_size`): left,
-/// top, right, bottom in physical pixels. `None` elsewhere.
+/// On iOS, what the notch or Dynamic Island and the home bar cover of the
+/// window: left, top, right, bottom in physical pixels, from the view's
+/// own safe area (`ios_scene::safe_area`; winit's `inner_position` and
+/// `inner_size` gave an iPhone held sideways the upright insets). `None`
+/// elsewhere.
 fn ios_safe_area(window: &Window) -> Option<[f32; 4]> {
-    if !cfg!(target_os = "ios") {
-        return None;
+    #[cfg(target_os = "ios")]
+    return crate::ios_scene::safe_area(window);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = window;
+        None
     }
-    let at = window.inner_position().ok()?;
-    let (inside, whole) = (window.inner_size(), window.outer_size());
-    let (left, top) = (at.x.max(0) as f32, at.y.max(0) as f32);
-    Some([
-        left,
-        top,
-        (whole.width as f32 - left - inside.width as f32).max(0.0),
-        (whole.height as f32 - top - inside.height as f32).max(0.0),
-    ])
 }
 
 /// Keeps `fingers` (the fingers on the screen and where) up to date with
@@ -464,11 +465,19 @@ fn phone_key(code: KeyCode) -> KeyCode {
 }
 
 impl ApplicationHandler for App {
-    /// Android and iOS: the app went to the background and its window's
-    /// surface is going away. The game keeps its GPU device and everything
-    /// on it, and draws nothing until `resumed`; it also stands still and
-    /// silent meanwhile (`go_to_background`).
+    /// Android and iOS: the app went to the background. The game draws
+    /// nothing until `resumed`, and stands still and silent meanwhile
+    /// (`go_to_background`). On Android the window's surface is going
+    /// away: the game keeps its GPU device and everything on it, and takes
+    /// the new surface when it's back.
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        // iOS keeps the view and its Metal layer, so the surface stays: a
+        // new one for the same view stacks another layer on it, and the
+        // game came back from the background at 3.5 frames a second.
+        if KEEPS_SURFACE_IN_BACKGROUND {
+            self.go_to_background();
+            return;
+        }
         if let Some(renderer) = &mut self.renderer {
             renderer.release_surface();
         }
@@ -508,8 +517,13 @@ impl ApplicationHandler for App {
 
         let mut attributes = Window::default_attributes()
             .with_title(&self.title)
-            .with_inner_size(DEFAULT_WINDOW_SIZE)
             .with_window_icon(icon::game_icon(self.icon.as_deref()));
+        // A phone's window is the screen. (winit 0.30 on iOS makes the
+        // window the size asked for, in points: 1280 x 720 of them was
+        // three screens wide on an iPhone, and showed its corner.)
+        if !cfg!(any(target_os = "android", target_os = "ios")) {
+            attributes = attributes.with_inner_size(DEFAULT_WINDOW_SIZE);
+        }
         // `--size`, else `AXCENITY_WINDOW_SIZE=1920x1080` (physical pixels),
         // for benchmarks that need the same window every run, in every engine.
         let size = self.window_size.or_else(|| {
@@ -856,6 +870,22 @@ impl ApplicationHandler for App {
 
     /// Called once all pending events are handled: ask for the next frame.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // iOS shows the window only once it's in the app's scene, which
+        // UIKit connects a moment after launching (`ios_scene.rs`).
+        #[cfg(target_os = "ios")]
+        if !self.in_scene
+            && let Some(window) = &self.window
+        {
+            self.in_scene = crate::ios_scene::place(window);
+        }
+        // UIKit settles the safe area after the window's layout, and turns
+        // it with the phone without a `Resized` every time, so it's read
+        // each turn (a few cheap UIKit calls) once the window is in its
+        // scene, where it means something.
+        #[cfg(target_os = "ios")]
+        if self.in_scene {
+            self.update_safe_area();
+        }
         if !self.take_started(event_loop) {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + STARTING_CHECK));
             return;
@@ -1037,7 +1067,8 @@ impl App {
 
     /// Asks the phone host what its system bars and notch cover
     /// ([`Launch::safe_area`]; on iOS winit says, `ios_safe_area`) and
-    /// keeps the touch controls clear of it.
+    /// keeps the touch controls, and game GUIs whose `ScreenInsets` is
+    /// `DeviceSafeInsets`, clear of it.
     pub(crate) fn update_safe_area(&mut self) {
         let insets = match &mut self.safe_area {
             Some(ask) => ask(),
@@ -1045,6 +1076,20 @@ impl App {
         };
         if let Some(insets) = insets {
             self.input.touch.set_safe_area(insets);
+            // Game GUIs with `DeviceSafeInsets` keep inside them too.
+            let ui_insets = self.ui_safe_insets();
+            self.ui.set_safe_insets(ui_insets);
+        }
+        #[cfg(target_os = "ios")]
+        if insets != self.logged_safe_area
+            && let Some(window) = &self.window
+        {
+            self.logged_safe_area = insets;
+            log::info!(
+                "window {:?} at scale {}, safe area {insets:?} (left, top, right, bottom)",
+                window.outer_size(),
+                window.scale_factor()
+            );
         }
     }
 
@@ -1243,11 +1288,19 @@ impl App {
                 None => "this card doesn't say how much memory it has".to_owned(),
             },
         );
-        // A web page's canvas has its size only once the page has laid it
-        // out, which may be after the renderer was started at 1 × 1; the
-        // `Resized` that said so came while there was no renderer.
-        if cfg!(target_arch = "wasm32") {
-            let size = drawn_size(&window);
+        // The window may have changed size while the renderer was made,
+        // and the `Resized` that said so came while there was none: a web
+        // page's canvas has its size only once the page has laid it out
+        // (the renderer started at 1 × 1), and an iOS window takes its
+        // scene's size half a second in, while the pipelines are built.
+        let size = drawn_size(&window);
+        if cfg!(target_arch = "wasm32") || renderer.size() != (size.width, size.height) {
+            log::info!(
+                "the window is {} x {} now (the renderer started at {:?})",
+                size.width,
+                size.height,
+                renderer.size()
+            );
             fit_canvas(&window, size);
             renderer.resize(size.width, size.height);
         }

@@ -9,6 +9,7 @@
         "DesignWidth": 1280,
         "DesignHeight": 720,
         "DisplayOrder": 10,
+        "ScreenInsets": "DeviceSafeInsets",
         "Id": "game-menu"
       },
       "children": [
