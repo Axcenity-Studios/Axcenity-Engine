@@ -1110,7 +1110,9 @@ fn rule_settings(
                 tr("How far each one strays from an even grid: 1 leaves no rows to see."),
             ),
         ] {
-            field(ui, label);
+            if let Some(start) = field_property(ui, label, instance, name) {
+                set(name, start);
+            }
             let mut value = number(name, otherwise);
             if numeric::slider(ui, name, &mut value, range, suffix)
                 .on_hover_text(tip)
@@ -1120,7 +1122,11 @@ fn rule_settings(
             }
             ui.end_row();
         }
-        field(ui, tr("Heights"));
+        for (property, start) in
+            field_properties(ui, tr("Heights"), instance, &["MinHeight", "MaxHeight"])
+        {
+            set(property, start);
+        }
         ui.horizontal(|ui| {
             let mut low = number("MinHeight", 0.0);
             let mut high = number("MaxHeight", 10000.0).min(top);
@@ -1153,7 +1159,9 @@ fn rule_settings(
             }
         });
         ui.end_row();
-        field(ui, tr("On layer"));
+        if let Some(start) = field_property(ui, tr("On layer"), instance, "Layer") {
+            set("Layer", start);
+        }
         let current = instance
             .property("Layer")
             .and_then(Value::as_str)
@@ -1210,7 +1218,9 @@ fn rule_settings(
                 ),
             ),
         ] {
-            field(ui, label);
+            if let Some(start) = field_property(ui, label, instance, property) {
+                set(property, start);
+            }
             let current = instance
                 .property(property)
                 .and_then(Value::as_str)
@@ -1258,7 +1268,9 @@ fn rule_settings(
             }
         });
         ui.end_row();
-        field(ui, tr("Solid"));
+        if let Some(start) = field_property(ui, tr("Solid"), instance, "CanCollide") {
+            set("CanCollide", start);
+        }
         let mut solid = instance.property("CanCollide").and_then(Value::as_bool) == Some(true);
         if ui
             .checkbox(&mut solid, tr("Parts and characters bump into them"))

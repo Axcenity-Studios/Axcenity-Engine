@@ -535,6 +535,10 @@ impl EditorApp {
         // A count typed for a copy array (x5, /5) takes digits, Enter and
         // Escape straight after a copy is moved.
         let array_typing = !typing && !playing && scene && self.copy_array_keys(ctx);
+        // Enter keeps and Escape takes back a solid being made from a
+        // sketch (`app/shaping.rs`); while one is, number keys are its.
+        let shaping_keys = !typing && !playing && scene && self.shaping_keys(ctx);
+        let shaping = shaping_keys || self.shaping.is_some();
         // A drag under way takes a typed number (`viewport/exact.rs`).
         let dragging = self.viewport.is_dragging();
         let pulling = dragging
@@ -544,6 +548,7 @@ impl EditorApp {
             || self.road_tool.is_some()
             || self.viewport.sketch.drawing()
             || self.viewport.sketch.arrow_busy()
+            || shaping
             || array_typing;
         let pull_typing = (dragging && !self.viewport.exact.typed.is_empty())
             || (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
@@ -555,6 +560,7 @@ impl EditorApp {
             || self.viewport.sketch.typing()
             || self.viewport.sketch.drawing()
             || self.viewport.sketch.arrow_busy()
+            || shaping_keys
             || array_typing;
         // Escape steps back one layer a press (shared rule 3): the tools
         // above take a typed number and the line being drawn, then the
@@ -590,7 +596,12 @@ impl EditorApp {
                 undo: history == Some(Action::Undo),
                 tool,
                 clear,
-                // The Anchor or Angular tool's Enter, else the Explorer's
+                anchor: !playing
+                    && !animating
+                    && scene
+                    && !pulling
+                    && shortcuts::consume(input, Action::Anchor),
+                // The Angular tool's Enter, else the Explorer's
                 // rename (see below).
                 toggle: !playing
                     && !studio
@@ -617,6 +628,9 @@ impl EditorApp {
         if keys.clear {
             self.select_many(Vec::new());
         }
+        if keys.anchor {
+            self.toggle_anchored();
+        }
         if let Some(tool) = keys.tool {
             if tool == Tool::Select {
                 self.tool = Tool::Select;
@@ -627,18 +641,6 @@ impl EditorApp {
         }
         if keys.toggle && self.tool == Tool::Angular {
             self.extend_angular();
-        } else if keys.toggle && self.tool == Tool::Anchor {
-            let property = "Anchored";
-            let parts = self.tool_parts();
-            let all_on = parts.iter().all(|&id| {
-                self.world
-                    .get(id)
-                    .and_then(|i| i.property(property))
-                    .and_then(Value::as_bool)
-                    != Some(false)
-            });
-            self.set_on_parts(&parts, property, Value::Bool(!all_on));
-            self.history.seal();
         } else if keys.toggle
             && explorer_keys
             && let Some(id) = self.selected

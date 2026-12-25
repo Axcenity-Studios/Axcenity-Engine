@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Diesen Abschnitt zurücksetzen: setzt seine {count} geänderten Einstellungen auf ihren Anfangswert zurück"
+  },
+  "es": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Restablecer esta sección: devuelve sus {count} ajustes cambiados a como empiezan"
+  },
+  "fr": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Réinitialiser cette section : remet ses {count} réglages modifiés à leur valeur de départ"
+  },
+  "it": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Reimposta questa sezione: riporta le sue {count} impostazioni modificate al valore iniziale"
+  },
+  "ja": {
+    "Reset this section: sets its {count} changed settings back to how they start": "このセクションをリセット: 変更した {count} 個の設定を最初の値に戻します"
+  },
+  "ko": {
+    "Reset this section: sets its {count} changed settings back to how they start": "이 섹션 초기화: 바뀐 설정 {count}개를 처음 값으로 되돌립니다"
+  },
+  "pl": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Resetuj tę sekcję: przywraca jej {count} zmienionych ustawień do wartości początkowych"
+  },
+  "pt-BR": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Redefinir esta seção: volta as {count} configurações alteradas para como começam"
+  },
+  "ru": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Сбросить раздел: возвращает его изменённые настройки ({count}) к исходным значениям"
+  },
+  "tr": {
+    "Reset this section: sets its {count} changed settings back to how they start": "Bu bölümü sıfırla: değiştirilen {count} ayarını başlangıç değerine döndürür"
+  },
+  "zh-Hans": {
+    "Reset this section: sets its {count} changed settings back to how they start": "重置此部分：将其 {count} 项已更改的设置恢复为初始值"
+  }
+}
