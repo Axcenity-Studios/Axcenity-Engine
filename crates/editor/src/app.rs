@@ -120,6 +120,7 @@ mod project_materials;
 mod project_upgrade;
 mod road_ground;
 mod road_reshape;
+mod road_segments;
 mod pull;
 mod quantities;
 mod review_kit;
@@ -604,6 +605,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// A road point being dragged, held as one step with its ground.
     road_drag: Option<road_ground::RoadDrag>,
+    /// The selected stretches of the Spline being edited, by their start
+    /// points (`road_segments.rs`).
+    spline_segments: Vec<InstanceId>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
     /// A solid being made or changed from a sketch, until it's kept or
@@ -1544,6 +1548,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             road_drag: None,
+            spline_segments: Vec::new(),
             pull_tool: None,
             shaping: None,
             face_tool: None,
@@ -3250,6 +3255,8 @@ mod ribbon_editor_tests;
 mod ribbon_picture_tests;
 #[cfg(test)]
 mod road_ground_tests;
+#[cfg(test)]
+mod road_segments_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

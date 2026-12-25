@@ -219,13 +219,14 @@ impl Viewport {
         world: &World,
         editing: Option<InstanceId>,
     ) -> (Option<SplineAction>, bool, bool) {
-        let (pressed, down, pointer, origin, alt) = ui.input(|input| {
+        let (pressed, down, pointer, origin, alt, adding) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
                 input.pointer.latest_pos(),
                 input.pointer.press_origin(),
                 input.modifiers.alt,
+                input.modifiers.shift || input.modifiers.command,
             )
         });
         if let Some(drag) = self.spline_drag.as_mut() {
@@ -297,6 +298,21 @@ impl Viewport {
             return (None, false, false);
         }
         match crate::splines::hit_curve(screen, world, pointer) {
+            // The curve of the Spline being edited: one of its stretches,
+            // to make straight or curved, or break (shared rule 7: Shift
+            // or Ctrl adds to the selection or takes from it).
+            Some(spline)
+                if Some(spline) == editing
+                    && let Some(start) =
+                        crate::splines::hit_stretch(screen, world, spline, pointer) =>
+            {
+                self.spline_press = true;
+                (
+                    Some(SplineAction::Segment { start, add: adding }),
+                    true,
+                    false,
+                )
+            }
             Some(spline) => {
                 self.spline_press = true;
                 (Some(SplineAction::Edit(spline)), true, false)

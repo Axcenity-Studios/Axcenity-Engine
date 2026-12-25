@@ -99,6 +99,7 @@ pub use plugin_handles::HandleMove;
 pub mod paper;
 mod view_cube;
 mod view_mode;
+mod segment_bar;
 mod wind_dial;
 use overlays::*;
 pub(crate) use overlays::{paint_agent_paths, paint_physics};
@@ -336,6 +337,16 @@ pub enum SplineAction {
     Add { after: InstanceId, at: Vec3 },
     /// A drag of `point` was let go after it moved.
     Moved(InstanceId),
+    /// The stretch of the Spline being edited from `start` to the next
+    /// point was clicked: select it, or with Shift or Ctrl (`add`) add it
+    /// to the stretches selected or take it away.
+    Segment { start: InstanceId, add: bool },
+    /// The segment bar's Straight (true) or Curve (false): the selected
+    /// stretches run straight, or bend through their points.
+    Straighten(bool),
+    /// The segment bar's Break segment: the selected stretches are taken
+    /// out, a road splitting into two there.
+    Break,
 }
 
 /// A Spline point held with the left button.
@@ -1009,6 +1020,10 @@ pub struct Viewport {
     /// or red with why it can't be built (`road::Reshaping`). The app sets
     /// it while the drag lasts.
     pub road_reshaping: Option<road::Reshaping>,
+    /// The selected stretches of the Spline being edited, each by the point
+    /// it starts at: drawn picked out, with the segment bar by the last.
+    /// The app sets it.
+    pub spline_segments: Vec<InstanceId>,
     /// The camera swinging round after a click on the view cube.
     swing: Option<view_cube::Swing>,
     /// Where the camera swings to from the next frame ([`Viewport::swing_to`]).
@@ -1236,6 +1251,7 @@ impl Viewport {
             rays_hidden: false,
             lod_preview: None,
             road_reshaping: None,
+            spline_segments: Vec::new(),
             swing: None,
             swing_next: None,
             grid_labels: Default::default(),
@@ -2372,6 +2388,12 @@ impl Viewport {
                 selection,
                 adding,
             );
+            crate::splines::paint_segments(
+                &ui.painter_at(rect),
+                &screen,
+                world,
+                &self.spline_segments,
+            );
             if let Some(reshaping) = &self.road_reshaping {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
             }
@@ -2632,6 +2654,10 @@ impl Viewport {
                 wind_dial::show(ui, rect, self.camera.forward(), now, cube)
             })
             .flatten();
+        // The selected stretches' bar: Curve, Straight, Break segment.
+        let segment_bar = (editing && spline_editing.is_some())
+            .then(|| segment_bar::show(ui, rect, &screen, world, &self.spline_segments))
+            .flatten();
         if let Some(area) = self.box_being_dragged(ui) {
             box_select::paint(&ui.painter_at(rect), area);
         }
@@ -2747,7 +2773,7 @@ impl Viewport {
             face_tool: face_action,
             guide_tool: guide_action,
             road_tool: road_action,
-            spline,
+            spline: spline.or(segment_bar),
             plan,
             sketch,
             plugin_mouse,

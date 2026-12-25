@@ -1495,6 +1495,7 @@ impl EditorApp {
             _ => None,
         };
         let spline_editing = self.spline_editing();
+        self.viewport.spline_segments = self.live_segments(spline_editing);
         let floor_plan = self.floor_plan_editing();
         let sketch = self.sketch_editing();
         let others = self.team_selections();
