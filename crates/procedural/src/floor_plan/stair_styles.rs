@@ -1064,6 +1064,8 @@ fn prism(
             color: *color,
             variant: variant.clone(),
             transparency: *transparency,
+            wire: None,
+            dull: false,
         })),
     })
 }
