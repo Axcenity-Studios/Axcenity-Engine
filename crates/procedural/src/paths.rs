@@ -826,9 +826,13 @@ pub fn road_line_held(
         // Not smoothed where it reads its own ground, so applying it again
         // lays about the same (within a tenth of a unit by a junction,
         // less each time).
-        for (point, own) in grounded.iter_mut().zip(&own) {
+        // Near a bigger road, where its height takes over, only as much
+        // as its own height still counts: there the reading is undone by
+        // that much less, and the ground under it may be the bigger road's.
+        for (i, (point, own)) in grounded.iter_mut().zip(&own).enumerate() {
             if let Some(own) = own {
-                point.y = *own;
+                let counts = met.as_ref().map_or(1.0, |met| met[i].1.clamp(0.0, 1.0));
+                point.y += (own - point.y) * counts;
             }
         }
         for ((point, ground), held) in line.iter_mut().zip(&grounded).zip(&held) {
