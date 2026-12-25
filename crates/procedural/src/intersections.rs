@@ -126,6 +126,31 @@ pub struct Junction {
     pub intersection: Option<InstanceId>,
     /// Why it can't be laid as it should.
     pub problems: Vec<String>,
+    /// Its rounded corners, one between each two neighbouring arms.
+    pub corners: Vec<JunctionCorner>,
+}
+
+/// One of a junction's rounded corners, seen from above.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JunctionCorner {
+    /// Where the two roads' edges would meet without it.
+    pub point: DVec2,
+    /// The middle of its arc, nearest that point.
+    pub arc_middle: DVec2,
+    /// Its arc's centre and radius.
+    pub center: DVec2,
+    pub radius: f64,
+}
+
+impl JunctionCorner {
+    /// The radius that puts the middle of its arc `reach` units in from
+    /// its `point` (towards its centre), its edges staying where they are:
+    /// a corner's centre stands `radius × k` from its point, so its arc's
+    /// middle `radius × (k - 1)`.
+    pub fn radius_for(&self, reach: f64) -> Option<f64> {
+        let k = self.point.distance(self.center) / self.radius;
+        (self.radius > 0.0 && k > 1.0 + 1e-6).then(|| reach.max(0.0) / (k - 1.0))
+    }
 }
 
 /// Every junction of paved roads in the Workspace.
@@ -163,6 +188,20 @@ pub fn junctions(world: &World) -> Vec<Junction> {
                 outline: crossing.outline,
                 intersection: crossing.intersection.map(|i| i.id),
                 problems: crossing.problems,
+                corners: crossing
+                    .corners
+                    .iter()
+                    .map(|c| {
+                        let corner = &c.corner;
+                        let toward = (corner.point - corner.center).normalize_or_zero();
+                        JunctionCorner {
+                            point: corner.point,
+                            arc_middle: corner.center + toward * corner.radius,
+                            center: corner.center,
+                            radius: corner.radius,
+                        }
+                    })
+                    .collect(),
             }
         })
         .collect()

@@ -218,3 +218,52 @@ fn the_intersection_card_shows_first_in_the_roads_panel_and_in_properties() {
         }
     }
 }
+
+#[test]
+fn dragging_a_corner_handle_sizes_the_junctions_corners_in_one_undo_step() {
+    let (mut app, _, first, _) = two_tees();
+    assert!(click(&mut app, first, 2.0, 3.0));
+    let before = app.shown_junction().unwrap();
+    let handles = app.junction_corner_handles();
+    assert_eq!(handles.len(), 2, "one on each corner of the T");
+    let handle = &handles[0];
+    let corner = before.corners[handle.id as usize].clone();
+    let axis = handle.axis.unwrap();
+    // Drag it 4 units in, towards the corner's centre, in two moves.
+    let moved = |step: f32, ended: bool| crate::viewport::HandleMove {
+        plugin: super::intersections::CORNER_HANDLES,
+        id: handle.id,
+        position: Vector3::new(
+            handle.position.x + axis.x * step,
+            handle.position.y,
+            handle.position.z + axis.z * step,
+        ),
+        ended,
+    };
+    app.drag_junction_corner(moved(2.0, false));
+    app.drag_junction_corner(moved(4.0, false));
+    app.drag_junction_corner(moved(4.0, true));
+    let made = intersections(&app);
+    assert_eq!(made.len(), 1);
+    assert_eq!(app.selected, Some(made[0]));
+    let radius = match app.world.get(made[0]).unwrap().property("CornerRadius") {
+        Some(Value::Number(radius)) => *radius,
+        other => panic!("CornerRadius {other:?}"),
+    };
+    let k = corner.point.distance(corner.center) / corner.radius;
+    let wanted = corner.radius + 4.0 / (k - 1.0);
+    assert!(
+        radius > corner.radius + 1.0,
+        "{radius} from {}",
+        corner.radius
+    );
+    assert!((radius - wanted).abs() <= 0.26, "{radius} vs {wanted}");
+    // Both corners of the junction take it.
+    let after = app.shown_junction().unwrap();
+    for c in &after.corners {
+        assert!((c.radius - radius).abs() < 0.5, "{} vs {radius}", c.radius);
+    }
+    // One undo puts the corners back.
+    app.undo();
+    assert!(intersections(&app).is_empty());
+}

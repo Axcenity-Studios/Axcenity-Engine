@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "terrain"
 title = "Click an intersection to choose its crosswalks, stop lines and signs"
-details = "With the Select tool, clicking where roads meet picks the intersection and shows a few plain choices in Properties and the Roads panel: crosswalks, stop lines, and signs or signals, each Automatic until you change it. More options sets the corner size and which road has the way. Changes show at once, stay with the intersection when its roads move, and can be reset, copied and pasted. Each road also gets a Stop lines setting, and a junction with YIELD signs now paints a dashed yield line instead of a solid stop line."
+details = "With the Select tool, clicking where roads meet picks the intersection and shows a few plain choices in Properties and the Roads panel: crosswalks, stop lines, and signs or signals, each Automatic until you change it. More options sets the corner size and which road has the way, and handles on the corners size them by dragging. Changes show at once, stay with the intersection when its roads move, and can be reset, copied and pasted. Each road also gets a Stop lines setting, and a junction with YIELD signs now paints a dashed yield line instead of a solid stop line."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

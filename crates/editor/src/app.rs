@@ -628,6 +628,10 @@ pub struct EditorApp {
     copied_intersection: Option<Vec<(&'static str, Value)>>,
     /// The junction last shown, by the world's revision and the
     /// Intersection selected, as working it out reads every road.
+    /// A junction's corner handle being dragged (`app/intersections.rs`).
+    corner_drag: Option<intersections::CornerDrag>,
+    /// The handles on the shown junction's corners, this frame.
+    corner_handles: Vec<axcenity_plugins::Handle>,
     junction_cache: Option<(
         u64,
         Option<InstanceId>,
@@ -1562,6 +1566,8 @@ impl EditorApp {
             picked_junction: None,
             copied_intersection: None,
             junction_cache: None,
+            corner_drag: None,
+            corner_handles: Vec::new(),
             road_kinds: road_kinds::RoadKinds::default(),
             road_kind: None,
             road_kind_draft: None,
@@ -2914,7 +2920,11 @@ impl EditorApp {
             self.plugin_mouse(mouse);
         }
         if let Some(moved) = output.plugin_handle.take() {
-            self.drag_plugin_handle(moved);
+            if moved.plugin == intersections::CORNER_HANDLES {
+                self.drag_junction_corner(moved);
+            } else {
+                self.drag_plugin_handle(moved);
+            }
             ctx.request_repaint();
         }
         if let Some(action) = output.wind.take() {

@@ -339,6 +339,7 @@ impl EditorApp {
                         outline: Vec::new(),
                         intersection: Some(id),
                         problems: Vec::new(),
+                        corners: Vec::new(),
                     }))
             }
             // The roads may have changed since it was picked.
@@ -352,6 +353,131 @@ impl EditorApp {
         }
         self.junction_cache = Some((revision, selected, shown.clone()));
         shown
+    }
+
+    /// A handle on each rounded corner of the junction shown, at the
+    /// middle of its arc, sliding in and out along the corner (towards its
+    /// centre), to size the corners by dragging (`drag_junction_corner`).
+    pub(super) fn junction_corner_handles(&mut self) -> Vec<axcenity_plugins::Handle> {
+        let Some(junction) = self.shown_junction() else {
+            return Vec::new();
+        };
+        let y = junction.height + 0.2;
+        let accent = crate::theme::overlay::SELECTED;
+        let color = axcenity_core::Color3::new(
+            f32::from(accent.r()) / 255.0,
+            f32::from(accent.g()) / 255.0,
+            f32::from(accent.b()) / 255.0,
+        );
+        junction
+            .corners
+            .iter()
+            .enumerate()
+            .filter(|(_, corner)| corner.radius_for(1.0).is_some())
+            .map(|(k, corner)| {
+                let toward = (corner.center - corner.point).normalize_or_zero();
+                axcenity_plugins::Handle {
+                    id: k as u64,
+                    position: Vector3::new(
+                        corner.arc_middle.x as f32,
+                        y,
+                        corner.arc_middle.y as f32,
+                    ),
+                    color,
+                    size: 6.0,
+                    axis: Some(Vector3::new(toward.x as f32, 0.0, toward.y as f32)),
+                }
+            })
+            .collect()
+    }
+
+    /// A corner handle was dragged: every corner of the junction takes the
+    /// radius that puts that corner's arc where the handle is, live while
+    /// dragging and as one undo step when let go.
+    pub(super) fn drag_junction_corner(&mut self, moved: crate::viewport::HandleMove) {
+        if self.corner_drag.is_none() {
+            let Some(junction) = self.shown_junction() else {
+                return;
+            };
+            let Some(corner) = junction.corners.get(moved.id as usize).cloned() else {
+                return;
+            };
+            self.corner_drag = Some(CornerDrag {
+                before: self.world.clone(),
+                junction,
+                corner,
+                intersection: None,
+            });
+        }
+        let Some(drag) = self.corner_drag.as_ref() else {
+            return;
+        };
+        let at = DVec2::new(f64::from(moved.position.x), f64::from(moved.position.z));
+        let toward = (drag.corner.center - drag.corner.point).normalize_or_zero();
+        let reach = (at - drag.corner.point).dot(toward);
+        let radius = drag
+            .corner
+            .radius_for(reach)
+            .map(|r| ((r * 2.0).round() / 2.0).clamp(MIN_CORNER, MAX_CORNER));
+        if let Some(radius) = radius {
+            let junction = drag.junction.clone();
+            let id = self.intersection_for(&junction);
+            if let Some(id) = id {
+                let _ = self
+                    .world
+                    .set_property(id, "CornerRadius", Value::Number(radius));
+            }
+            if let Some(drag) = self.corner_drag.as_mut() {
+                drag.intersection = drag.intersection.or(id);
+            }
+        }
+        if moved.ended
+            && let Some(drag) = self.corner_drag.take()
+            && let Some(id) = drag.intersection
+        {
+            self.history.record_world(
+                &mut self.world,
+                tr("Size Intersection corners").to_owned(),
+                drag.before,
+            );
+            self.history.seal();
+            self.picked_junction = None;
+            self.select_from_viewport(Some(id));
+        }
+    }
+
+    /// The Intersection at `junction`, made (inside its biggest road, at
+    /// its middle, outside history) if it has none yet.
+    fn intersection_for(&mut self, junction: &Junction) -> Option<InstanceId> {
+        if let Some(id) = junction
+            .intersection
+            .filter(|&id| self.world.get(id).is_some())
+            .or_else(|| self.intersection_at(junction))
+        {
+            return Some(id);
+        }
+        let id = self.world.create(ClassName::Intersection).ok()?;
+        let at = Vector3::new(
+            junction.middle.x as f32,
+            junction.height,
+            junction.middle.y as f32,
+        );
+        let _ = self.world.set_property(id, "Position", Value::Vector3(at));
+        if self.world.set_parent(id, Some(junction.biggest)).is_err() {
+            let _ = self.world.destroy(id);
+            return None;
+        }
+        Some(id)
+    }
+
+    /// The Intersection a child of `junction`'s biggest road made for it,
+    /// if one stands at its middle.
+    fn intersection_at(&self, junction: &Junction) -> Option<InstanceId> {
+        let road = self.world.get(junction.biggest)?;
+        road.children().iter().copied().find(|&id| {
+            intersections::Intersection::of(&self.world, id)
+                .is_some_and(|held| held.at.distance(junction.middle) < 0.5)
+        })
     }
 
     /// The outline the Scene view draws round the junction shown, a
@@ -526,4 +652,22 @@ fn road_name(world: &axcenity_core::World, id: InstanceId) -> String {
         .and_then(|road| road.parent())
         .and_then(|spline| world.get(spline))
         .map_or_else(|| tr("Road").to_owned(), |spline| spline.name().to_owned())
+}
+
+/// The plugin number the junction's corner handles go by among the Scene
+/// view's handles (no plugin has it).
+pub(crate) const CORNER_HANDLES: usize = usize::MAX;
+
+/// The smallest and biggest corner a drag gives, in units.
+const MIN_CORNER: f64 = 1.0;
+const MAX_CORNER: f64 = 60.0;
+
+/// A corner handle being dragged: the world before, for its one undo step,
+/// and the junction and corner as they were when the drag began.
+pub(super) struct CornerDrag {
+    before: axcenity_core::World,
+    junction: Junction,
+    corner: intersections::JunctionCorner,
+    /// The Intersection it sizes, once the first move found or made it.
+    intersection: Option<InstanceId>,
 }

@@ -1438,6 +1438,11 @@ impl EditorApp {
         } else {
             self.junction_outline()
         };
+        self.corner_handles = if self.playing() || self.tool != Tool::Select {
+            Vec::new()
+        } else {
+            self.junction_corner_handles()
+        };
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()
@@ -1503,6 +1508,12 @@ impl EditorApp {
                 .enumerate()
                 .filter(|(_, entry)| entry.running.is_some())
                 .flat_map(|(index, entry)| entry.handles.iter().map(move |h| (index, h)))
+                // The picked junction's corners (`app/intersections.rs`).
+                .chain(
+                    self.corner_handles
+                        .iter()
+                        .map(|h| (crate::app::intersections::CORNER_HANDLES, h)),
+                )
                 .collect()
         };
         let mut console = self.dev_console_items();
