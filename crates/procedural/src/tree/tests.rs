@@ -1394,8 +1394,13 @@ fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
                 .flat_map(|stem| &stem.points)
                 .map(|point| point.y)
                 .fold(0.0, f32::max);
-            let leader = stems[0].points.last().unwrap().y;
-            assert!(leader > top * 0.85, "{}: {leader} of {top}", recipe.name);
+            // (The Scots pine, grown without tiers, parts into crooked
+            // limbs as an old one does, so only a tiered crown's trunk
+            // leads it to the top.)
+            if recipe.growth.tiers > 0 {
+                let leader = stems[0].points.last().unwrap().y;
+                assert!(leader > top * 0.85, "{}: {leader} of {top}", recipe.name);
+            }
             // As many stubs as asked for: snapped, bare, with nothing on
             // them, and under every needle.
             let stubs: Vec<usize> = (0..stems.len()).filter(|&i| stems[i].broken).collect();
@@ -1684,7 +1689,18 @@ fn a_grove_of_one_kind_differs_in_build_from_seed_to_seed() {
 
 #[test]
 fn a_pines_lower_boughs_lie_flat_and_only_its_top_sweeps_up() {
+    // A young pine in tiers (as the Pine grew before it became a Scots
+    // pine's crooked umbrella, 2026-12-25): the tiers' sweep is the
+    // generator's, whichever species uses it.
     let mut recipe = TreeRecipe::preset(Preset::Pine);
+    let growth = &mut recipe.growth;
+    (growth.tiers, growth.scaffolds, growth.sprouting) = (6, 0, 0);
+    (growth.crown_base, growth.crown_width, growth.widest) = (0.58, 0.3, 0.55);
+    (growth.lobes, growth.lobe_size, growth.gaps) = (0.8, 0.15, 0.35);
+    (growth.buds, growth.leader, growth.crooked) = (2200, 0.6, 0.5);
+    growth.leafy_below = super::recipe::Growth::default().leafy_below;
+    recipe.trunk.lean = 1.5;
+    recipe.trunk.wobble = 0.2;
     recipe.growth.variety = 0.0;
     let skeleton = grow::grow(&recipe, 0);
     let bottom = recipe.growth.crown_base * recipe.trunk.length;

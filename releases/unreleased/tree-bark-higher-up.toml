@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
-title = "Trees: a Scots pine's bark turns orange part way up, and oak bark is browner"
-details = "Tree recipes can give the bark higher up its own look, starting along a ragged line round the trunk. The Pine now has dark grey-brown plated bark low on its trunk and thin orange bark from about half way up, as a Scots pine does, and the birch is white above a dark, rough foot. Oak and willow bark is browner instead of blue-grey, and spruce bark greyer. Trees from a species card or Reset grow with the new bark; saved trees keep theirs until regrown."
+title = "Trees: a Scots pine with orange upper bark and a crooked open crown, and browner oak bark"
+details = "Tree recipes can give the bark higher up its own look, starting along a ragged line round the trunk. The Pine now has dark grey-brown plated bark low on its trunk and thin orange bark from about half way up, as a Scots pine does, and the birch is white above a dark, rough foot. The pine's crown is a crooked, open umbrella of needle clumps instead of flat, even tiers. Oak and willow bark is browner instead of blue-grey, and spruce bark greyer. Trees from a species card or Reset grow with the new bark; saved trees keep theirs until regrown."
 features = ["renderer.foliage"]
 fixes = []
 introduces_issues = []
