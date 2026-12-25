@@ -702,6 +702,7 @@ impl Controllers {
             || move_direction(world, id).is_some()
             || flag(world, id, "Jump")
             || slide::on(world, id)
+            || self.asks.moves(id)
     }
 
     /// One step of the character `id` drives: walk or run, jump and fall,
