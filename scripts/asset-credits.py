@@ -166,9 +166,6 @@ SURFACE_MAPS = {
 # model and what it is made from, Poly Haven models as (title, id,
 # authors) and ambientCG sets by id.
 PLANT_MODELS = {
-    "Fern": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
-    "FernSmall": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
-    "WoodSorrel": ([("Shrub Sorrel 01", "shrub_sorrel_01", "Rico Cilliers")], []),
     "OakSeedling": ([], ["LeafSet016"]),
     "LeafLitter": ([], ["LeafSet012"]),
     "LeafLitterWide": ([], ["LeafSet012"]),
@@ -179,7 +176,6 @@ PLANT_MODELS = {
     "DuneGrass": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "DuneScrub": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "Cattails": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
-    "Bilberry": ([], ["LeafSet024"]),
     "PineCones": ([], ["Bark014"]),
     # The needle sprays are drawn by the tree textures' script; the stem
     # is the twigs' bark.
@@ -190,6 +186,10 @@ PLANT_MODELS = {
     # Drawn by bake.py itself.
     "Duckweed": ([], []),
     "NeedleCarpet": ([], []),
+    "WoodSorrel": ([], []),
+    "Fern": ([], []),
+    "FernSmall": ([], []),
+    "Bilberry": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
