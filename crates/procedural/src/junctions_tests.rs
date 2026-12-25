@@ -1192,6 +1192,57 @@ fn two_equal_roads_crossing_stop_every_way() {
 }
 
 #[test]
+fn where_the_widest_road_ends_among_others_every_way_stops() {
+    // Paul's seven-way: the widest road ended there too, so it kept the
+    // way and had no stop line, though nobody could go on through it.
+    // Also with neighbours close together (25 and 30 degrees apart).
+    let layouts: [&[(f32, f32)]; 3] = [
+        &[
+            (10.0, 20.0),
+            (52.0, 16.0),
+            (95.0, 20.0),
+            (140.0, 24.0),
+            (190.0, 16.0),
+            (235.0, 20.0),
+            (300.0, 18.0),
+        ],
+        &[(0.0, 24.0), (25.0, 16.0), (55.0, 16.0), (180.0, 18.0)],
+        &[(90.0, 30.0), (200.0, 16.0), (230.0, 16.0), (340.0, 20.0)],
+    ];
+    for layout in layouts {
+        let mut world = World::new();
+        let roads: Vec<InstanceId> = layout
+            .iter()
+            .map(|&(d, width)| star(&mut world, &[d], width)[0])
+            .collect();
+        for (&id, (d, _)) in roads.iter().zip(layout) {
+            let stops = junctions::stop_lines(&world, id);
+            assert_eq!(stops.len(), 1, "road at {d} degrees: {stops:?}");
+            assert!(stops[0].gives_way, "road at {d} degrees: {stops:?}");
+        }
+    }
+}
+
+#[test]
+fn where_the_widest_road_ends_at_a_narrower_one_going_through_every_way_stops() {
+    let mut world = World::new();
+    let through = road(
+        &mut world,
+        &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+        16.0,
+        false,
+    );
+    let ending = road(
+        &mut world,
+        &[(0.0, 0.0, 100.0), (0.0, 0.0, 0.0)],
+        24.0,
+        false,
+    );
+    assert_eq!(junctions::stop_lines(&world, through).len(), 2);
+    assert_eq!(junctions::stop_lines(&world, ending).len(), 1);
+}
+
+#[test]
 fn arms_too_close_together_are_refused_with_a_reason() {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());

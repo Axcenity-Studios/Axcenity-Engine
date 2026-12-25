@@ -949,8 +949,8 @@ fn lay_crossing(
     let length = road.length();
     let ring = biggest.settings.roundabout;
     // Every way in stops where the roads are about the same (a crossing of
-    // equals), or where any road there asks for an all-way stop or
-    // signals.
+    // equals), where the biggest doesn't go on through, or where any road
+    // there asks for an all-way stop or signals.
     let second = crossing
         .roads
         .iter()
@@ -962,7 +962,11 @@ fn lay_crossing(
             && second.settings.curbs == biggest.settings.curbs
             && !ring
     });
+    // The biggest road has the way only where it goes on through: where
+    // it ends there among several others, nobody has it.
+    let ends_among_others = crossing.arms.len() >= 3 && crossing.arms_of(biggest.id).count() < 2;
     let every_way = equals
+        || ends_among_others
         || crossing.roads.iter().filter_map(|&id| by_id(id)).any(|r| {
             matches!(
                 r.control,
