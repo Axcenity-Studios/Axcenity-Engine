@@ -281,10 +281,17 @@ impl Gallery {
                             | Preset::Spruce
                             | Preset::BlueSpruce
                             | Preset::Juniper
-                            | Preset::PineSapling,
+                            | Preset::PineSapling
+                            | Preset::BaldCypress
+                            | Preset::MontereyCypress,
                         ) => icons::TREE_EVERGREEN,
                         Subject::Species(
-                            Preset::Bush | Preset::Boxwood | Preset::Bramble | Preset::BerryShrub,
+                            Preset::Bush
+                            | Preset::Boxwood
+                            | Preset::Bramble
+                            | Preset::BerryShrub
+                            | Preset::SeaGrape
+                            | Preset::Banksia,
                         ) => icons::PLANT,
                         _ => icons::TREE,
                     };

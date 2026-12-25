@@ -893,12 +893,22 @@ pub enum Preset {
     Bramble,
     /// A berry shrub (an elder): an open bush with bunches of dark berries.
     BerryShrub,
+    /// A swamp's bald cypress: a narrow, ragged crown of soft needles on a flared, fluted foot.
+    BaldCypress,
+    /// A swamp tupelo: a rounded crown on a trunk swollen at its foot.
+    SwampTupelo,
+    /// A coastal Monterey cypress: a windswept, flat-topped crown of dark needles.
+    MontereyCypress,
+    /// A sea grape: a rounded seaside shrub of big round leaves.
+    SeaGrape,
+    /// A coastal banksia: a stiff grey-green shrub with yellow flower spikes.
+    Banksia,
     /// A bare, broken tree.
     Dead,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 16] = [
+    pub const ALL: [Preset; 21] = [
         Preset::Oak,
         Preset::Maple,
         Preset::Birch,
@@ -914,6 +924,11 @@ impl Preset {
         Preset::PineSapling,
         Preset::Bramble,
         Preset::BerryShrub,
+        Preset::BaldCypress,
+        Preset::SwampTupelo,
+        Preset::MontereyCypress,
+        Preset::SeaGrape,
+        Preset::Banksia,
         Preset::Dead,
     ];
 
@@ -934,6 +949,11 @@ impl Preset {
             Preset::PineSapling => "Pine Sapling",
             Preset::Bramble => "Bramble",
             Preset::BerryShrub => "Berry Shrub",
+            Preset::BaldCypress => "Bald Cypress",
+            Preset::SwampTupelo => "Swamp Tupelo",
+            Preset::MontereyCypress => "Monterey Cypress",
+            Preset::SeaGrape => "Sea Grape",
+            Preset::Banksia => "Banksia",
             Preset::Dead => "Dead Tree",
         }
     }
@@ -958,6 +978,19 @@ impl Preset {
             Preset::PineSapling => "A young pine, a few units tall, in whorls of needles.",
             Preset::Bramble => "A wild bramble: arching canes in pink-white flower.",
             Preset::BerryShrub => "A berry shrub: an open bush with bunches of dark berries.",
+            Preset::BaldCypress => {
+                "A bald cypress: a narrow crown of feathery needles over a flared, fluted foot."
+            }
+            Preset::SwampTupelo => {
+                "A swamp tupelo: a rounded crown on a trunk swollen at its foot."
+            }
+            Preset::MontereyCypress => {
+                "A Monterey cypress: a windswept, flat-topped crown of dark needles."
+            }
+            Preset::SeaGrape => "A sea grape: a rounded seaside shrub of big round leaves.",
+            Preset::Banksia => {
+                "A coastal banksia: a stiff grey-green shrub with yellow flower spikes."
+            }
             Preset::Dead => "A bare, broken, weathered tree.",
         }
     }
@@ -1981,6 +2014,91 @@ impl TreeRecipe {
                 });
                 let growth = &mut recipe.growth;
                 (growth.crown_width, growth.gaps, growth.lobes) = (0.5, 0.4, 0.8);
+                recipe
+            }
+            // A bald cypress (Paul's swamp sheet): the spruce's leader,
+            // in a few ragged tiers, on a flared, fluted foot, its soft
+            // needles light green and hanging.
+            Preset::BaldCypress => {
+                let mut recipe = TreeRecipe::preset(Preset::Spruce);
+                recipe.name = preset.name().to_owned();
+                let trunk = &mut recipe.trunk;
+                (trunk.length, trunk.radius, trunk.flare, trunk.buttress) = (30.0, 0.7, 1.2, 0.9);
+                recipe.bark = Bark {
+                    color: [0.85, 0.68, 0.58],
+                    ..BarkLook::named("Smooth").bark()
+                };
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.droop, leaves.clusters) = (0.9, 0.55, 1.9);
+                (leaves.pockets, leaves.pocket_size) = (0.45, 3.0);
+                leaves.color = [0.85, 1.0, 0.65];
+                let growth = &mut recipe.growth;
+                (growth.tiers, growth.crown_base, growth.crown_width) = (8, 0.3, 0.24);
+                (growth.widest, growth.fullness, growth.gaps, growth.lobes) = (0.3, 1.6, 0.4, 0.9);
+                (growth.crooked, growth.twig_droop) = (0.4, 1.8);
+                recipe
+            }
+            // A swamp tupelo (the swamp sheet): the maple's crown, rounder
+            // and higher, on a trunk swollen where it stands in water.
+            Preset::SwampTupelo => {
+                let mut recipe = TreeRecipe::preset(Preset::Maple);
+                recipe.name = preset.name().to_owned();
+                let trunk = &mut recipe.trunk;
+                (trunk.flare, trunk.buttress) = (1.0, 0.6);
+                recipe.leaves.size = 1.0;
+                let growth = &mut recipe.growth;
+                (growth.crown_base, growth.crown_width, growth.widest) = (0.38, 0.42, 0.5);
+                recipe
+            }
+            // A Monterey cypress (the coastal sheet): the oak's spreading
+            // limbs, low and leaning off the wind, under a flat top of
+            // dark scale-needle sprays.
+            Preset::MontereyCypress => {
+                let mut recipe = TreeRecipe::preset(Preset::Oak);
+                recipe.name = preset.name().to_owned();
+                recipe.set_height(16.0);
+                recipe.trunk.lean = 9.0;
+                LeafLook::named("Spruce needles").apply(&mut recipe.leaves);
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.droop, leaves.pockets) = (1.0, 0.05, 0.6);
+                leaves.color = [0.55, 0.72, 0.5];
+                let growth = &mut recipe.growth;
+                (growth.crown_base, growth.crown_width, growth.widest) = (0.4, 0.75, 0.8);
+                (growth.fullness, growth.up, growth.gaps) = (2.0, 0.05, 0.55);
+                recipe
+            }
+            // A sea grape (the coastal sheet): a rounded shrub of big,
+            // round, yellow-green leaves.
+            Preset::SeaGrape => {
+                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                recipe.name = preset.name().to_owned();
+                LeafLook::named("Broad (any color)").apply(&mut recipe.leaves);
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.per_cluster, leaves.clusters) = (0.75, 3, 1.0);
+                (leaves.pockets, leaves.pocket_size) = (0.4, 1.0);
+                leaves.color = [0.16, 0.24, 0.05];
+                recipe.growth.crown_width = 0.55;
+                recipe
+            }
+            // A coastal banksia (the coastal sheet): a stiff, open shrub
+            // of narrow grey-green leaves with yellow flower spikes.
+            Preset::Banksia => {
+                let mut recipe = TreeRecipe::preset(Preset::Bush);
+                recipe.name = preset.name().to_owned();
+                LeafLook::named("Narrow (willow)").apply(&mut recipe.leaves);
+                let leaves = &mut recipe.leaves;
+                (leaves.size, leaves.droop, leaves.spread) = (0.45, 0.05, 50.0);
+                leaves.color = [0.6, 0.7, 0.55];
+                leaves.blossoms = Some(Blossoms {
+                    kind: BlossomKind::Flowers,
+                    share: 0.12,
+                    count: 1,
+                    size: 0.3,
+                    color: [1.0, 0.78, 0.25],
+                    roughness: 0.8,
+                });
+                let growth = &mut recipe.growth;
+                (growth.crown_width, growth.gaps, growth.crooked) = (0.45, 0.45, 0.8);
                 recipe
             }
             Preset::Dead => TreeRecipe {
