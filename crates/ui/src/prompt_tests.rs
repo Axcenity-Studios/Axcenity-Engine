@@ -239,3 +239,172 @@ fn the_dialogue_box_is_as_wide_as_its_width_but_no_wider_than_its_max_width() {
     let sheets = css("DialogueBox { width: 50%; }");
     assert_eq!(wide(&sheets, 1000), 500.0);
 }
+
+/// A PromptStyle in the workspace with `properties`.
+fn prompt_style(world: &mut World, properties: &[(&str, Value)]) -> InstanceId {
+    let style = world.create(ClassName::PromptStyle).unwrap();
+    world.set_parent(style, Some(world.workspace())).unwrap();
+    for (name, value) in properties {
+        world.set_property(style, name, value.clone()).unwrap();
+    }
+    style
+}
+
+fn placement(item: &str) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "PromptPlacement".to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+/// The prompt's box: the first rectangle drawn.
+fn box_of(items: &[UiDrawItem]) -> UiRectangle {
+    *rectangles(items)[0]
+}
+
+#[test]
+fn the_standard_prompt_is_small() {
+    let mut world = World::new();
+    let prompt = door(&mut world);
+    let items = prompt_items(&world, &[view(prompt, 0.0, "E")], &[], &camera(), 800, 600);
+    let background = box_of(&items);
+    // "E  Close · Door" fits a box about 40 pixels tall and 140 wide.
+    assert!(background.size[1] <= 40.0, "{:?}", background.size);
+    assert!(background.size[0] <= 140.0, "{:?}", background.size);
+    assert_eq!(texts(&items)[1].font_size, 13.0);
+}
+
+#[test]
+fn the_games_prompt_style_sizes_and_colours_every_prompt_and_can_hide_the_object_text() {
+    let mut world = World::new();
+    let prompt = door(&mut world);
+    let standard = box_of(&prompt_items(
+        &world,
+        &[view(prompt, 0.0, "E")],
+        &[],
+        &camera(),
+        800,
+        600,
+    ));
+    prompt_style(
+        &mut world,
+        &[
+            ("Size", Value::Number(2.0)),
+            ("BackgroundColor", Value::Color3(Color3::new(1.0, 0.0, 0.0))),
+            ("BackgroundTransparency", Value::Number(0.0)),
+            ("TextColor", Value::Color3(Color3::new(0.0, 1.0, 0.0))),
+            ("KeyColor", Value::Color3(Color3::new(0.0, 0.0, 1.0))),
+        ],
+    );
+    let items = prompt_items(&world, &[view(prompt, 0.0, "E")], &[], &camera(), 800, 600);
+    let background = box_of(&items);
+    assert!((background.size[1] - standard.size[1] * 2.0).abs() < 1.0);
+    assert_eq!(background.color, [1.0, 0.0, 0.0, 1.0]);
+    assert!(
+        rectangles(&items)
+            .iter()
+            .any(|r| r.color[..3] == [0.0, 0.0, 1.0]),
+        "the key cap"
+    );
+    let texts = texts(&items);
+    assert_eq!(texts[1].text, "Open · Door");
+    assert_eq!(texts[1].color[..3], [0.0, 1.0, 0.0]);
+    assert_eq!(texts[1].font_size, 26.0);
+
+    // A style that leaves the object's name out.
+    let style = world.all_of(ClassName::PromptStyle).next().unwrap();
+    world
+        .set_property(style, "ShowObjectText", Value::Bool(false))
+        .unwrap();
+    assert_eq!(prompt_text(&world, prompt), "Open");
+}
+
+#[test]
+fn a_prompts_own_style_wins_over_the_games_and_css_wins_over_both() {
+    let mut world = World::new();
+    let prompt = door(&mut world);
+    prompt_style(&mut world, &[("Size", Value::Number(2.0))]);
+    let own = prompt_style(&mut world, &[("Size", Value::Number(0.5))]);
+    world
+        .set_property(prompt, "PromptStyle", Value::Instance(Some(own)))
+        .unwrap();
+    let items = prompt_items(&world, &[view(prompt, 0.0, "E")], &[], &camera(), 800, 600);
+    assert_eq!(texts(&items)[1].font_size, 6.5);
+
+    let sheets = css("InteractPrompt { font-size: 20px; background-color: #00ff00; }");
+    let items = prompt_items(
+        &world,
+        &[view(prompt, 0.0, "E")],
+        &sheets,
+        &camera(),
+        800,
+        600,
+    );
+    assert_eq!(texts(&items)[1].font_size, 20.0);
+    assert_eq!(box_of(&items).color[..3], [0.0, 1.0, 0.0]);
+}
+
+#[test]
+fn a_style_without_a_background_draws_the_key_and_text_alone() {
+    let mut world = World::new();
+    let prompt = door(&mut world);
+    prompt_style(&mut world, &[("ShowBackground", Value::Bool(false))]);
+    let items = prompt_items(&world, &[view(prompt, 0.0, "E")], &[], &camera(), 800, 600);
+    // No box shows: the first rectangle is see-through, or the ring's.
+    let first = box_of(&items);
+    assert!(first.color[3] == 0.0 || first.size[1] < 10.0, "{first:?}");
+    assert_eq!(texts(&items).len(), 2);
+}
+
+#[test]
+fn prompts_placed_under_the_middle_of_the_screen_stack_downwards_and_offset_moves_them() {
+    let mut world = World::new();
+    let first = door(&mut world);
+    let second = door(&mut world);
+    let style = prompt_style(&mut world, &[("Placement", placement("BelowCenter"))]);
+    // Behind the camera still shows: it's on the screen, not the part.
+    let views = [
+        PromptView {
+            position: [0.0, 0.0, 20.0],
+            ..view(first, 0.0, "E")
+        },
+        view(second, 0.0, "F"),
+    ];
+    let boxes = |world: &World| {
+        let items = prompt_items(world, &views, &[], &camera(), 800, 600);
+        let texts = texts(&items);
+        // Each prompt's key, then its text.
+        assert_eq!(texts.len(), 4);
+        [texts[1].position, texts[3].position]
+    };
+    let [a, b] = boxes(&world);
+    assert!(a[1] > 300.0 + 40.0 && a[1] < 300.0 + 70.0, "{a:?}");
+    assert!(b[1] > a[1] + 30.0, "{a:?} {b:?}");
+
+    world
+        .set_property(
+            style,
+            "Offset",
+            Value::Vector2(axcenity_core::Vector2::new(100.0, 20.0)),
+        )
+        .unwrap();
+    let [moved, _] = boxes(&world);
+    assert!((moved[0] - a[0] - 100.0).abs() < 0.5 && (moved[1] - a[1] - 20.0).abs() < 0.5);
+
+    // At the bottom, the first is lowest and the next above it.
+    world
+        .set_property(style, "Placement", placement("Bottom"))
+        .unwrap();
+    world
+        .set_property(
+            style,
+            "Offset",
+            Value::Vector2(axcenity_core::Vector2::new(0.0, 0.0)),
+        )
+        .unwrap();
+    let [low, high] = boxes(&world);
+    assert!(
+        low[1] > 400.0 && high[1] < low[1] - 30.0,
+        "{low:?} {high:?}"
+    );
+}

@@ -10032,6 +10032,7 @@ Apache License 2.0
 ================================================================================
 
 Used by:
+- egui 0.36.2 (https://github.com/emilk/egui)
 - egui-wgpu 0.36.2 (https://github.com/emilk/egui/tree/main/crates/egui-wgpu)
 - bit-set 0.10.0 (https://github.com/contain-rs/bit-set)
 - bit-set 0.11.1 (https://github.com/contain-rs/bit-vec)
@@ -14192,7 +14193,6 @@ Used by:
 - ecolor 0.36.2 (https://github.com/emilk/egui)
 - eframe 0.36.2 (https://github.com/emilk/egui/tree/main/crates/eframe)
 - egui-winit 0.36.2 (https://github.com/emilk/egui/tree/main/crates/egui-winit)
-- egui 0.36.2 (https://github.com/emilk/egui)
 - emath 0.36.2 (https://github.com/emilk/egui/tree/main/crates/emath)
 - enumn 0.1.14 (https://github.com/dtolnay/enumn)
 - epaint 0.36.2 (https://github.com/emilk/egui/tree/main/crates/epaint)

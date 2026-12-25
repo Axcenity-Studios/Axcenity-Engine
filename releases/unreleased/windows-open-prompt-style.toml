@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Floor plan windows open in Play, and prompts get an adjustable Prompt Style"
+details = "Floor plan windows that open in real life now open and close in Play like doors, with a prompt that says Open Window: casement and awning windows swing their sashes out, double-hung windows slide the lower sash up and sliding windows slide one sash across. Fixed glass, circle and free-shape windows stay shut. Interact prompts are smaller by default, and a new Prompt Style (Insert > Prompt Style) sets how every prompt in the game looks from the Properties panel: its size, whether it shows over the object or under the middle or at the bottom of the screen, how far it's moved, its background, colours and whether it names the object."
+features = ["gameplay.mechanisms", "ui.game-ui", "editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

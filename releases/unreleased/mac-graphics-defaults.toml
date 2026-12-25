@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "Laptops with built-in graphics draw a Retina screen faster, and the Graphics page says what a preset leaves alone"
+details = "On a computer whose graphics are built into the processor, like a MacBook, a sharp screen (Retina, or 150% scaling and up on Windows) now draws the scene at about as many pixels as a standard screen and upscales it, so the editor's viewport and games no longer pay four times the pixels. Set Render scale (or pick Native) to draw every pixel. Settings > Graphics now says how many settings are set by hand, which picking another preset doesn't change, with a button to set them all back to the preset's."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
