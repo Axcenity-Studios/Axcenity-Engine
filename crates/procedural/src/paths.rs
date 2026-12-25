@@ -112,6 +112,8 @@ pub struct PathSettings {
     /// Whether the bike lanes carry on through junctions, dotted (and
     /// dashed green with `bike_lane_green`).
     pub bike_lane_junctions: bool,
+    /// What stands in a buffered bike lane's buffer.
+    pub bike_separator: crate::bikeways::Separator,
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
@@ -331,6 +333,7 @@ impl PathSettings {
             bike_lane_green: on("BikeLaneGreen"),
             bike_lane_junctions: instance.property("BikeLaneJunctions")
                 != Some(&Value::Bool(false)),
+            bike_separator: crate::bikeways::Separator::from_name(item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             tire_wear: number("TireWear", 0.5).clamp(0.0, 1.0),
