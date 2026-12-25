@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Angled wall corners and uneven T-junctions keep their finish"
+details = "Walls meeting at sharp or wide angles, and T-junctions where the walls running through differ in thickness, no longer flicker or show bare wall at the corner: brick, siding and room finishes meet cleanly there, also where one wall is lower than the other."
+features = ["editor.floor-plans"]
+prs = []

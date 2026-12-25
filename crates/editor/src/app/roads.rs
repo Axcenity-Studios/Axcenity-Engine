@@ -348,6 +348,59 @@ fn street_materials() -> [Photographed; 4] {
     ]
 }
 
+/// The terrain's own gravel and earth maps (`assets/terrain/textures`,
+/// the files a Gravel or Dirt layer uses, so a project holds one copy):
+/// a painted path's strip is laid in them where there's no terrain to
+/// paint (`procedural::bare_paths`).
+fn ground_maps(name: &str) -> [(&'static str, &'static [u8]); 3] {
+    crate::terrain_studio::ground_texture_files(name).map(|file| {
+        let bytes = super::terrain::ground_texture_bytes(&file).unwrap_or_default();
+        (&*String::leak(file), bytes)
+    })
+}
+
+static GRAVEL_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("gravel"));
+static DIRT_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("dirt"));
+
+/// A ground texture's material file: its maps (height in red, roughness in
+/// green, occlusion in blue) cover `covers` units each way, as its terrain
+/// layer's do.
+fn ground_material(maps: &[(&str, &[u8]); 3], covers: f32) -> axcenity_assets::MaterialFile {
+    use axcenity_assets::{Channel, MapFile, MaterialMaps};
+    let mut material = photographed_material(maps, covers, None);
+    let channel = |channel| MapFile {
+        path: Some(maps[2].0.to_owned()),
+        channel: Some(channel),
+        ..MapFile::default()
+    };
+    material.maps = MaterialMaps {
+        roughness: Some(channel(Channel::Green)),
+        occlusion: Some(channel(Channel::Blue)),
+        ..material.maps
+    };
+    material
+}
+
+/// The gravel and earth a painted path lays where there's no terrain.
+fn ground_materials() -> [Photographed; 2] {
+    use crate::terrain_studio::{DIRT, GRAVEL};
+    use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+    [
+        (
+            &GRAVEL_GROUND_MAPS,
+            GRAVEL_PATH_MATERIAL,
+            ground_material(&GRAVEL_GROUND_MAPS, GRAVEL.tile as f32),
+        ),
+        (
+            &DIRT_GROUND_MAPS,
+            DIRT_PATH_MATERIAL,
+            ground_material(&DIRT_GROUND_MAPS, DIRT.tile as f32),
+        ),
+    ]
+}
+
 /// A photographed surface: its maps (by the path they're written to), its
 /// material file's path and the material file.
 pub(super) type Photographed = (
@@ -361,6 +414,7 @@ pub(super) type Photographed = (
 pub(super) fn built_in(file: &str) -> Option<Photographed> {
     street_materials()
         .into_iter()
+        .chain(ground_materials())
         .chain(
             [Surface::Asphalt, Surface::Cobblestone]
                 .into_iter()
@@ -783,9 +837,15 @@ impl EditorApp {
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
-        // Another kind than one of the user's own (`app/road_kinds.rs`).
-        if self.road_kind.take().is_some() || self.road_options.kind != preset {
-            self.road_options = super::road_panel::RoadOptions::of(preset);
+        // Another kind than one of the user's own (`app/road_kinds.rs`),
+        // keeping the options changed for the last one when asked.
+        let was_own = self.road_kind.take().is_some();
+        if was_own || self.road_options.kind != preset {
+            self.road_options = if self.road_draw.keep_options && !was_own {
+                self.road_options.carried_to(preset)
+            } else {
+                super::road_panel::RoadOptions::of(preset)
+            };
         }
         if !self.layout.is_open(Pane::Roads) {
             self.layout.open(Pane::Roads);

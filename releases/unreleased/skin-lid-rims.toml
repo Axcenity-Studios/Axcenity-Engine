@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "No orange rim round the characters' eyes"
+details = "The photographed skins painted a red-brown rim round each eye, which showed as an orange-red edge along the eyelids and at the outer corners, most on the female skins. It now takes the colour of the skin round the eye, with a soft shadow kept along the lash line. The bodysuit skins, which paint eye make-up there, are unchanged."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

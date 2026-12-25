@@ -30,9 +30,10 @@ use axcenity_locale::{tr, tr_args};
 
 use super::*;
 use crate::viewport::road::{RoadDrawing, RoadLimits};
-use crate::viewport::road_draw::{DrawMode, NearbyRoad, RoadSnaps};
+use crate::viewport::road_draw::{self, DrawMode, NearbyRoad, RoadSnaps};
 use crate::widgets::Tip;
 use axcenity_procedural::road_props::Delineators;
+use axcenity_render::glam::{Vec2, Vec3};
 
 /// Points across a kind's card and its picture's size: three cards
 /// fit across the panel at its usual width, two at its narrowest.
@@ -288,6 +289,31 @@ impl RoadOptions {
         }
     }
 
+    /// These options carried over to `kind` (the Roads panel's Keep my
+    /// options, Paul 2026-12-25): each one changed from this kind's own
+    /// stays as it was set, the rest are `kind`'s own. What makes a kind
+    /// what it is (its surface and its ground layer) is always `kind`'s.
+    pub fn carried_to(&self, kind: PathPreset) -> Self {
+        const ITS_OWN: [&str; 2] = ["Surface", "Layer"];
+        let was = Self::of(self.kind).properties();
+        let changed: Vec<(&str, Value)> = self
+            .properties()
+            .into_iter()
+            .filter(|(name, value)| {
+                !ITS_OWN.contains(name)
+                    && was.iter().find(|(n, _)| n == name).map(|(_, v)| v) != Some(value)
+            })
+            .collect();
+        let theirs = Self::of(kind).properties();
+        Self::from_values(kind, |name| {
+            changed
+                .iter()
+                .chain(&theirs)
+                .find(|(n, _)| *n == name)
+                .map(|(_, value)| value.clone())
+        })
+    }
+
     /// The TerrainPath settings these set, over the kind's own.
     pub fn properties(&self) -> Vec<(&'static str, Value)> {
         // Two or more lanes each way are kept apart by a solid double
@@ -468,6 +494,9 @@ pub(crate) struct RoadDrawSettings {
     /// Lay each leg as soon as its end is clicked, carrying on from it,
     /// rather than the whole road on Enter.
     pub lay_as_you_go: bool,
+    /// Picking another kind keeps the options changed in the panel
+    /// ([`RoadOptions::carried_to`]) rather than starting from its own.
+    pub keep_options: bool,
     pub snaps: RoadSnaps,
     /// About how far apart a grid's streets are (units).
     pub block: f64,
@@ -489,6 +518,7 @@ impl Default for RoadDrawSettings {
         Self {
             mode: DrawMode::Line,
             lay_as_you_go: true,
+            keep_options: true,
             snaps: RoadSnaps::default(),
             block: 120.0,
             elevation: Elevation::Ground,
@@ -546,10 +576,11 @@ impl RoadDrawSettings {
 }
 
 /// The roads in the edited world, as the Draw Road tool snaps to them:
-/// made again only when the world changes.
+/// made again only when the world changes, or when another road is being
+/// laid.
 #[derive(Default)]
 pub(crate) struct RoadLines {
-    revision: Option<u64>,
+    revision: Option<(u64, Option<InstanceId>)>,
     pub roads: Vec<NearbyRoad>,
 }
 
@@ -557,28 +588,84 @@ pub(crate) struct RoadLines {
 const SNAP_SPACING: f32 = 4.0;
 
 impl RoadLines {
-    /// Every TerrainPath's road in `world`, unless they're up to date.
-    pub fn refresh(&mut self, world: &axcenity_core::World) {
-        if self.revision == Some(world.revision_version()) {
+    /// Every TerrainPath's road in `world` but `laying` (the road being
+    /// laid as it's drawn), unless they're up to date. The road being laid
+    /// isn't snapped to: its own end is under the mouse as the next leg
+    /// starts, and a click anywhere within its width joined it and ended
+    /// it, so no leg could be shorter than about the road's width (Paul's
+    /// "it has to be a certain length").
+    pub fn refresh(&mut self, world: &axcenity_core::World, laying: Option<InstanceId>) {
+        let key = (world.revision_version(), laying);
+        if self.revision == Some(key) {
             return;
         }
-        self.revision = Some(world.revision_version());
+        self.revision = Some(key);
+        // Each road and its Spline's own points.
+        let mut points = Vec::new();
         self.roads = world
             .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
             .into_iter()
+            .filter(|&path| Some(path) != laying)
             .filter_map(|path| {
                 let settings = axcenity_procedural::PathSettings::of(world.get(path)?)?;
                 let line = axcenity_procedural::paths::road_line(world, path, SNAP_SPACING)?;
                 let spline = world.get(path)?.parent()?;
                 let closed = world.get(spline)?.property("Closed") == Some(&Value::Bool(true));
-                (line.len() >= 2).then_some(NearbyRoad {
+                if line.len() < 2 {
+                    return None;
+                }
+                points.push(spline_points(world, spline));
+                Some(NearbyRoad {
                     line,
                     half: settings.span(),
                     closed,
+                    targets: Vec::new(),
                 })
             })
             .collect();
+        // Then what's on each: its points, the middles between them and
+        // where it crosses the others (those whose boxes overlap its own).
+        let boxes: Vec<_> = self.roads.iter().map(|road| plan_box(&road.line)).collect();
+        let targets: Vec<_> = self
+            .roads
+            .iter()
+            .enumerate()
+            .map(|(i, road)| {
+                let others: Vec<&[Vec3]> = self
+                    .roads
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, _)| j != i && overlap(boxes[i], boxes[j]))
+                    .map(|(_, other)| other.line.as_slice())
+                    .collect();
+                road_draw::targets_on(&road.line, &points[i], &others)
+            })
+            .collect();
+        for (road, targets) in self.roads.iter_mut().zip(targets) {
+            road.targets = targets;
+        }
     }
+}
+
+/// Where the points of the Spline `spline` are, in order.
+fn spline_points(world: &axcenity_core::World, spline: InstanceId) -> Vec<Vec3> {
+    crate::splines::points(world, spline)
+        .into_iter()
+        .filter_map(|point| world.get(point)?.property("Position")?.as_vector3())
+        .map(|at| Vec3::new(at.x, at.y, at.z))
+        .collect()
+}
+
+/// A line's box seen from above: its least and most X and Z.
+fn plan_box(line: &[Vec3]) -> (Vec2, Vec2) {
+    line.iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(low, high), p| (low.min(Vec2::new(p.x, p.z)), high.max(Vec2::new(p.x, p.z))),
+    )
+}
+
+fn overlap(a: (Vec2, Vec2), b: (Vec2, Vec2)) -> bool {
+    a.0.cmple(b.1).all() && b.0.cmple(a.1).all()
 }
 
 impl RoadDrawSettings {
@@ -623,6 +710,8 @@ impl EditorApp {
     /// The Roads tab: the kinds of road to draw and the next one's options.
     pub(super) fn road_pane(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
+            let right = ui.max_rect().right();
+            ui.data_mut(|data| data.insert_temp(egui::Id::new(PANEL_RIGHT), right));
             let playing = self.playing();
             crate::widgets::section_label(ui, tr("Draw"));
             match self.road_tool {
@@ -691,6 +780,15 @@ impl EditorApp {
                         picked = Some(kind);
                     }
                 }
+            });
+            let tip = tr(
+                "Picking another kind keeps the options you changed below, such as lanes, \
+                 lights or barriers, and takes the rest from the new kind. Off: each kind \
+                 starts with its own options.",
+            );
+            ui.horizontal(|ui| {
+                ui.label(tr("Keep my options")).on_hover_text(tip);
+                crate::widgets::toggle(ui, &mut self.road_draw.keep_options).on_hover_text(tip);
             });
             if let Some(kind) = picked {
                 self.pick_built_in_kind(kind);
@@ -771,7 +869,7 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
     ui.add_space(4.0);
     ui.label(tr("Snap to"));
     let snaps = &mut draw.snaps;
-    let rows: [(&mut bool, &str, &str); 4] = [
+    let rows: [(&mut bool, &str, &str); 5] = [
         (
             &mut snaps.roads,
             tr("Roads"),
@@ -781,6 +879,11 @@ fn draw_settings(ui: &mut egui::Ui, draw: &mut RoadDrawSettings) {
             &mut snaps.ends,
             tr("Road ends"),
             tr("A point near a road's end carries on from it."),
+        ),
+        (
+            &mut snaps.points,
+            tr("Road points"),
+            tr("A road's own points, the middle between two, and where roads cross."),
         ),
         (
             &mut snaps.angles,
@@ -1060,7 +1163,6 @@ fn road_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 ),
             );
             condition_choice(ui, options);
-            ui.end_row();
             row(
                 ui,
                 tr("Wear"),
@@ -1363,8 +1465,13 @@ fn real_size(ui: &mut egui::Ui, units: f64) {
 fn condition_choice(ui: &mut egui::Ui, options: &mut RoadOptions) {
     use axcenity_procedural::wear_decals::Condition;
     let now = Condition::of(options.wear);
-    ui.horizontal_wrapped(|ui| {
-        for (condition, name, tip) in [
+    let mut picked = now;
+    // A click on the condition it's in still sets its Wear and Tire wear,
+    // after either was changed by hand.
+    let clicked = choices_cell(
+        ui,
+        &mut picked,
+        &[
             (
                 Condition::New,
                 tr("New"),
@@ -1385,17 +1492,12 @@ fn condition_choice(ui: &mut egui::Ui, options: &mut RoadOptions) {
                 tr("Deteriorated"),
                 tr("Left to crumble: crazed, potholed and cold-patched."),
             ),
-        ] {
-            if ui
-                .selectable_label(now == condition, name)
-                .tip(tip)
-                .clicked()
-            {
-                options.wear = condition.wear();
-                options.tire_wear = condition.tire_wear();
-            }
-        }
-    });
+        ],
+    );
+    if clicked {
+        options.wear = picked.wear();
+        options.tire_wear = picked.tire_wear();
+    }
 }
 
 /// The rows for what lies beside a road's sidewalk: its planting strip,
@@ -1646,7 +1748,7 @@ fn bike_options(
     ];
     // Beside its name when the three fit there, else on one row of their
     // own under it.
-    let room = ui.clip_rect().right() - ui.cursor().left() - 2.0;
+    let room = panel_right(ui) - ui.cursor().left();
     if choices_width(ui, &choices) <= room {
         wrapped_in_cell(ui, |ui| {
             balanced_choices(ui, &mut options.bike_lanes, &choices)
@@ -1655,7 +1757,7 @@ fn bike_options(
     } else {
         ui.end_row();
         full_width_row(ui, |ui| {
-            balanced_choices(ui, &mut options.bike_lanes, &choices)
+            balanced_choices(ui, &mut options.bike_lanes, &choices);
         });
         ui.end_row();
     }
@@ -2484,20 +2586,25 @@ fn balanced_choices<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     value: &mut T,
     choices: &[(T, &str, &str)],
-) {
+) -> bool {
     let room = ui
         .available_width()
-        .min(ui.clip_rect().right() - ui.cursor().left() - 2.0);
+        .min(panel_right(ui) - ui.cursor().left());
     let per = choices_per_row(ui, choices, room);
+    let mut clicked = false;
     ui.vertical(|ui| {
         for row in choices.chunks(per) {
             ui.horizontal(|ui| {
                 for (choice, name, tip) in row {
-                    ui.selectable_value(value, *choice, *name).tip(*tip);
+                    clicked |= ui
+                        .selectable_value(value, *choice, *name)
+                        .tip(*tip)
+                        .clicked();
                 }
             });
         }
     });
+    clicked
 }
 
 /// How many of `choices` go on each of `balanced_choices`' even rows in
@@ -2524,17 +2631,34 @@ fn choices_cell<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     value: &mut T,
     choices: &[(T, &str, &str)],
-) {
-    let room = ui.clip_rect().right() - ui.cursor().left() - 2.0;
+) -> bool {
+    let room = panel_right(ui) - ui.cursor().left();
     let rows = choices.len().div_ceil(choices_per_row(ui, choices, room));
+    let mut clicked = false;
     if rows <= 2 {
-        wrapped_in_cell(ui, |ui| balanced_choices(ui, value, choices));
+        clicked = wrapped_in_cell(ui, |ui| balanced_choices(ui, value, choices));
     } else {
         ui.end_row();
-        full_width_row(ui, |ui| balanced_choices(ui, value, choices));
+        full_width_row(ui, |ui| clicked = balanced_choices(ui, value, choices));
     }
     ui.end_row();
+    clicked
 }
+
+/// Where the panel's room ends on the right, for rows in a grid cell
+/// (a cell's own width is last frame's widest in its column, so it
+/// can't be trusted). `road_pane` notes it each frame; the clip
+/// rectangle is the fallback, though it takes in the panel's margin.
+fn panel_right(ui: &egui::Ui) -> f32 {
+    let noted = ui.data(|data| data.get_temp::<f32>(egui::Id::new(PANEL_RIGHT)));
+    noted
+        .unwrap_or_else(|| ui.clip_rect().right())
+        .min(ui.clip_rect().right())
+        - 2.0
+}
+
+/// Where `road_pane` notes its room's right edge.
+const PANEL_RIGHT: &str = "roads panel right";
 
 /// A grid row spanning both columns, from the label column's left to the
 /// panel's edge, without widening the label column (its room is taken
@@ -2545,10 +2669,7 @@ fn full_width_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         .data(|data| data.get_temp::<f32>(id))
         .unwrap_or(ui.spacing().interact_size.y);
     let top_left = ui.cursor().left_top();
-    let rect = Rect::from_min_max(
-        top_left,
-        egui::pos2(ui.clip_rect().right() - 2.0, top_left.y + tall),
-    );
+    let rect = Rect::from_min_max(top_left, egui::pos2(panel_right(ui), top_left.y + tall));
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .id_salt(id)
@@ -2568,7 +2689,7 @@ fn wrapped_in_cell<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
     // To the panel's visible edge: a cell's own width is last frame's
     // widest in its column, so it can't be trusted. As tall as it was
     // last frame, so the grid makes its row room for every line.
-    let room = (ui.clip_rect().right() - ui.cursor().left() - 2.0).max(80.0);
+    let room = (panel_right(ui) - ui.cursor().left()).max(80.0);
     let id = ui.next_auto_id().with("wrapped cell");
     let tall = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(0.0);
     let layout = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
