@@ -310,12 +310,15 @@ ARC_FROM = 0.45
 ARC_DEPTH, ARC_FADE = 0.014, 0.008
 ARC_JAW = 0.3
 #: The controls whose moves hold the corner's skin together (`seal_corners`),
-#: how much and how far round the corner (metres).
+#: how much, how far round the corner it is held whole and over how much
+#: further it fades (metres). Held whole near the corner, the opening ends
+#: there round, as Paul's does; a plain fade from the corner itself closed
+#: the opening as the square of the distance, into a long thin point.
 SEALED = ("Mouth_Smile_Left", "Mouth_Smile_Right", "Lip_Corner_Pull_Left", "Lip_Corner_Pull_Right",
           "Mouth_Wide", "Upper_Lip_Raise", "Upper_Lip_Raise_Left", "Upper_Lip_Raise_Right",
           "Upper_Lip_Arc", "Lower_Lip_Arc", "Lower_Lip_Lower", "Upper_Lip_Thin", "Lower_Lip_Thin",
-          "Smile_Fold_Left", "Smile_Fold_Right")
-SEAL, SEAL_REACH = 0.9, 0.004
+          "Smile_Fold_Left", "Smile_Fold_Right", "Mouth_Open", "Jaw_Open")
+SEAL, SEAL_HELD, SEAL_REACH = 1.0, 0.003, 0.004
 #: Where the lips' seam ends (the mouth's corner as seen), from the smile's
 #: most moved corner (metres): that is skin 4.6 mm outside it.
 LIP_CORNER = np.array([-0.0046, -0.0014, -0.0005])
@@ -799,7 +802,7 @@ def lower_arc(body, shapes, corner):
 
 def seal_corners(body, shapes, corner):
     """The skin round each corner of the mouth moved as the corner itself
-    is, by `SEAL` (all of it at the corner, fading over `SEAL_REACH`), in
+    is, by `SEAL` (all of it within `SEAL_HELD`, fading over `SEAL_REACH`), in
     the controls that stretch the mouth: the lips' seam there opened a
     small dark tear into the mouth in every smile (Character Studio,
     2026-12-24)."""
@@ -811,7 +814,8 @@ def seal_corners(body, shapes, corner):
             continue
         moves = shapes[name]
         for at in corners:
-            near = np.exp(-(np.linalg.norm(rest - rest[at], axis=1) / SEAL_REACH) ** 2) * SEAL
+            away = np.linalg.norm(rest - rest[at], axis=1)
+            near = (1.0 - smooth((away - SEAL_HELD) / SEAL_REACH)) * SEAL
             moves[:] = moves * (1.0 - near[:, None]) + near[:, None] * moves[at]
 
 
@@ -1024,8 +1028,8 @@ def make(body, human, model):
             own[control] = made
     corner = body.rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", body.rest), axis=1).argmax()]
     lower_arc(body, shapes, corner)
-    seal_corners(body, shapes, corner)
     shapes["Jaw_Open"] = jaw_arc(body, corner)
+    seal_corners(body, shapes, corner)
     fold = smile_fold(body, shapes, corner)
     shapes["Smile_Fold_Left"], shapes["Smile_Fold_Right"] = fold, body.mirror(fold)
     nose_kept(body, shapes, corner)

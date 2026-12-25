@@ -110,13 +110,18 @@ ENAMEL_TINT = np.array([1.0, 0.99, 0.965])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.65, 0.016, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.8, 0.018, 0.016
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
 #: 12 mm), and in an open grin both rows read equally bright where the
 #: lower ones sit back in shadow.
 LOWER_LIGHT = 0.7
+#: The lower teeth darker toward the back than the upper ones (their
+#: darkest share, from how far out): with the upper row as even as Paul's,
+#: the lower side teeth stood bright and grey by the far corner in the
+#: three-quarter view of Excited and Laughing, where the cheek shades them.
+LOWER_BACK_DARKEST, LOWER_BACK_FROM = 0.45, 0.012
 #: The share of that darkening the gum takes: at all of it the gum above
 #: the upper back teeth, where a full smile lifts the lip off it, read as
 #: a dark strip between lip and teeth (the coordinator, 2026-12-24); at
@@ -128,6 +133,14 @@ GUM_SHARE = 0.5
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
 #: they read as flat blocks with a straight lower edge.
 ROUND, ROUND_HEIGHT = 0.0001, 0.35
+#: Each upper tooth's lowest `SQUARE_HEIGHT` share drawn down toward its
+#: edge by this power: MakeHuman's crowns end in a U, and the row read as
+#: a string of round lumps with dark notches between them where Paul's
+#: teeth end nearly straight across.
+SQUARE_HEIGHT, SQUARE_POWER = 0.4, 2.5
+#: Only the front teeth (their middle this near the middle): squared, the
+#: side teeth hung down past the corners of an open smile like fangs.
+SQUARE_TO = 0.012
 #: Each tooth's share of its width kept, and of its place along the arch
 #: from the middle: MakeHuman's teeth are wide for the mouth, so a smile
 #: as wide as Paul's showed eight big teeth where his shows ten to twelve,
@@ -156,7 +169,7 @@ SHADE_KEPT = 0.9
 ARCH_FROM, ARCH_BEND = 0.008, 0.001
 #: How far each upper tooth's sides are drawn back from its face's middle
 #: (metres), and how much wider it is at its biting edge than at its gum.
-CONVEX, EDGE_WIDER = 0.0007, 0.24
+CONVEX, EDGE_WIDER = 0.0004, 0.24
 #: The same for each lower tooth (its edge is its top): left square and
 #: apart, the lower row showed a dark outline round every tooth when bared.
 LOWER_CONVEX, LOWER_EDGE_WIDER = 0.0004, 0.2
@@ -171,7 +184,7 @@ BITE = 0.0012
 #: `EDGE_RISE` above the middle teeth's at `EDGE_AT` out from the middle,
 #: growing as the square, and the middle two (inside `MIDDLE_HALF`)
 #: `MIDDLE_DROP` lower than that. Only made longer, never shorter.
-EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.001, 0.016, 0.0003
+EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0007, 0.016, 0.0001
 #: Times each of the teeth's triangles is divided in four by Loop's rules
 #: (`refine.divide_mesh`), which round the surface between its corners:
 #: MakeHuman's teeth have 7,120 triangles for 32 teeth and their gums, and
@@ -272,6 +285,29 @@ def round_edges(model, teeth, moved, lower):
         low = (y - y.min()) / max(y.max() - y.min(), 1e-6)
         lift = ROUND * (side / half) ** 2 * (1.0 - smooth(low / ROUND_HEIGHT))
         moved[np.nonzero(at)[0], 1] += lift
+        done += 1
+    return done
+
+
+def square_edges(model, teeth, moved, lower):
+    """Each upper front tooth's (to `SQUARE_TO`) lowest share (`SQUARE_HEIGHT`) drawn down toward
+    its edge (`SQUARE_POWER`), so it ends straighter across; in place on
+    `moved`, returns how many teeth."""
+    piece = teeth_of(model, teeth)
+    sizes = np.bincount(piece)
+    gums = sizes.argmax()
+    done = 0
+    for tooth in np.unique(piece):
+        at = (piece == tooth) & ~lower
+        if tooth == gums or at.sum() != sizes[tooth] or abs(moved[at, 0].mean()) > SQUARE_TO:
+            continue
+        index = np.nonzero(at)[0]
+        y = moved[index, 1]
+        bottom, height = y.min(), max(y.max() - y.min(), 1e-6)
+        low = (y - bottom) / height
+        near = low < SQUARE_HEIGHT
+        low[near] = SQUARE_HEIGHT * (low[near] / SQUARE_HEIGHT) ** SQUARE_POWER
+        moved[index, 1] = bottom + low * height
         done += 1
     return done
 
@@ -418,7 +454,8 @@ def evened(rgb, enamel):
 def back_light(model, size=512):
     """The share of light each texel of the teeth keeps, by how far out
     from the middle its point is (`BACK_FROM`, over `BACK_OVER`) and, on
-    the lower teeth, `LOWER_LIGHT` of that: by its
+    the lower teeth, `LOWER_LIGHT` of that (and their own
+    `LOWER_BACK_DARKEST` from `LOWER_BACK_FROM`): by its
     depth behind the front, each tooth's outer face and its sides took
     different shares, and the back teeth showed hard-edged grey patches.
     Texels no triangle covers take their neighbours' (they bleed into
@@ -462,8 +499,11 @@ def back_light(model, size=512):
         out[grow] = total[grow] / count[grow][:, None]
         have |= grow
     out[~have] = 0.0
+    jaw = np.clip(out[..., 1], 0.0, 1.0)
     back = 1.0 - (1.0 - BACK_DARKEST) * smooth((out[..., 0] - BACK_FROM) / BACK_OVER)
-    return back * (1.0 - (1.0 - LOWER_LIGHT) * np.clip(out[..., 1], 0.0, 1.0))
+    lower_back = 1.0 - (1.0 - LOWER_BACK_DARKEST) * smooth((out[..., 0] - LOWER_BACK_FROM) / BACK_OVER)
+    back = back + (lower_back - back) * jaw
+    return back * (1.0 - (1.0 - LOWER_LIGHT) * jaw)
 
 
 def jaw_share(model, name):
@@ -510,6 +550,7 @@ def main():
     rounder_crowns(model, teeth, moved, lower, upper=False)
     moved[lower, 1] -= LOWER
     closed = closed_bite(model, teeth, moved, lower)
+    square_edges(model, teeth, moved, lower)
     evened_out = even_edges(model, teeth, moved, lower)
     forward = FORWARD * np.exp(-(teeth[:, 0] / FORWARD_SPREAD) ** 2)
     # Not into the skin over the upper gum.
