@@ -23,6 +23,7 @@ const PICTURE: egui::Vec2 = egui::vec2(34.0, 26.0);
 const CARD_WIDTH: f32 = 54.0;
 
 const CONCRETE: Color32 = Color32::from_rgb(196, 200, 206);
+const GRASS: Color32 = Color32::from_rgb(120, 156, 92);
 
 /// A tool's card, lit when `on`.
 pub(crate) fn tool_button(ui: &mut egui::Ui, on: bool, tool: PlanTool) -> egui::Response {
@@ -71,6 +72,7 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
                 PlanTool::Room => room(&mut scene),
                 PlanTool::Ramp => ramp(&mut scene, accent),
                 PlanTool::Railing => railing(&mut scene),
+                PlanTool::Fence => fence(&mut scene),
                 PlanTool::Column => column(&mut scene),
                 PlanTool::Beam => beam(&mut scene),
                 PlanTool::Porch => porch(&mut scene),
@@ -281,6 +283,44 @@ fn railing(scene: &mut Scene) {
         vec![Vec3::new(-0.04, high, z), Vec3::new(length + 0.04, high, z)],
         Stroke::new(1.8, WOOD_DARK),
     );
+}
+
+/// A white picket fence on the grass: posts, two rails and pointed
+/// pickets, stepping off to the right.
+fn fence(scene: &mut Scene) {
+    let length = 2.2;
+    scene.cuboid(
+        Vec3::new(-0.15, -0.06, -0.2),
+        Vec3::new(length + 0.15, 0.0, 0.4),
+        GRASS,
+    );
+    scene.layer = 1.0;
+    let z = 0.1;
+    for x in [0.0, length / 2.0, length] {
+        scene.line(
+            vec![Vec3::new(x, 0.0, z), Vec3::new(x, 0.8, z)],
+            Stroke::new(2.2, TRIM_SHADE),
+        );
+    }
+    for y in [0.2, 0.55] {
+        scene.line(
+            vec![Vec3::new(0.0, y, z), Vec3::new(length, y, z)],
+            Stroke::new(1.0, TRIM_SHADE),
+        );
+    }
+    scene.layer = 2.0;
+    let pickets = 12;
+    for i in 0..pickets {
+        let x = length * (i as f32 + 0.5) / pickets as f32;
+        scene.line(
+            vec![
+                Vec3::new(x, 0.06, z + 0.03),
+                Vec3::new(x, 0.68, z + 0.03),
+                Vec3::new(x, 0.74, z + 0.03),
+            ],
+            Stroke::new(1.4, TRIM),
+        );
+    }
 }
 
 /// A round white column on a square base, under a square cap.

@@ -576,6 +576,7 @@ pub(crate) fn materials_kept(world: &World) -> Vec<(InstanceId, PickedMaterial)>
                         | ClassName::PlanStair
                         | ClassName::PlanRoof
                         | ClassName::PlanRailing
+                        | ClassName::PlanFence
                         | ClassName::PlanRamp
                         | ClassName::PlanColumn
                         | ClassName::PlanBeam

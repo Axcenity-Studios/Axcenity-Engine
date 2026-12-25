@@ -1444,6 +1444,33 @@ impl Clouds {
     pub fn is_moving(&self) -> bool {
         self.is_drawn() && self.wind.is_finite() && (self.wind.x != 0.0 || self.wind.z != 0.0)
     }
+
+    /// These clouds while rain or snow falls `falling` hard (0 to 1): they
+    /// close up to an overcast as it falls harder, and thicken to at least
+    /// [`Clouds::FALLING_DENSITY`] times it, so the sun hardly gets through
+    /// and the light is the sky's, soft and from all round. Until
+    /// 2026-12-25 the rain fell from whatever clouds the world had: in
+    /// Paul's Overgrown Street (Cover 0.8, Density 0.28) the sun lit the
+    /// rainy street in bright patches and a character's shadow side was
+    /// near black. No clouds stay none (the world chose a clear sky).
+    pub fn under_falling(self, falling: f32) -> Self {
+        let falling = if falling.is_finite() {
+            falling.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if falling <= 0.0 || !self.is_drawn() {
+            return self;
+        }
+        Self {
+            cover: self.cover + (1.0 - self.cover.min(1.0)) * falling,
+            density: self.density.max(Self::FALLING_DENSITY * falling),
+            ..self
+        }
+    }
+
+    /// The least density of clouds rain or snow falls from, hardest.
+    pub const FALLING_DENSITY: f32 = 0.7;
 }
 
 impl Default for Clouds {
@@ -2272,8 +2299,13 @@ pub struct Cone {
     /// The way the beam points. Doesn't need to be normalized.
     pub direction: Vec3,
     /// The full width of the beam, in degrees, from 1 to 179. The edge
-    /// fades over the outer fifth of it.
+    /// fades over the outer `softness` of it.
     pub angle_degrees: f32,
+    /// How much of the beam's half angle, from its edge in, it fades over:
+    /// 0 a hard edge, 1 fading all the way from its middle. A SpotLight's
+    /// `ConeSoftness`; 0.2 (the outer fifth) is how every beam faded before
+    /// there was a choice. The inner edge is the editor's inner cone.
+    pub softness: f32,
     /// `Some` if the beam casts shadows (a SpotLight's `Shadows`). Only the
     /// nearest few to the camera do, as the graphics settings allow.
     pub shadows: Option<SpotShadows>,
