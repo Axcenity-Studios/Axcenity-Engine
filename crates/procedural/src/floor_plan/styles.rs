@@ -203,7 +203,15 @@ fn roof(
     ]
 }
 
-fn window(kind: &str, leaves: f64, panes: (f64, f64), glass: &str) -> Vec<(&'static str, Value)> {
+/// A window's settings; its head is `head` (a PlanOpeningHead), its sill
+/// by its wall.
+fn window(
+    kind: &str,
+    leaves: f64,
+    panes: (f64, f64),
+    glass: &str,
+    head: &str,
+) -> Vec<(&'static str, Value)> {
     vec![
         ("WindowType", item("PlanWindowType", kind)),
         ("Leaves", number(leaves)),
@@ -211,6 +219,8 @@ fn window(kind: &str, leaves: f64, panes: (f64, f64), glass: &str) -> Vec<(&'sta
         ("PanesUp", number(panes.1)),
         ("Glass", item("PlanGlass", glass)),
         ("Stool", Value::Bool(true)),
+        ("HeadStyle", item("PlanOpeningHead", head)),
+        ("SillStyle", item("PlanOpeningSill", "Auto")),
     ]
 }
 
@@ -280,7 +290,7 @@ pub const STYLES: &[Style] = &[
                 "Slate",
             )
         },
-        window: || window("DoubleHung", 1.0, (2.0, 1.0), "Clear"),
+        window: || window("DoubleHung", 1.0, (2.0, 1.0), "Clear", "Auto"),
         door: || door(Err(rgb(0.16, 0.28, 0.22))),
         porch: || {
             porch(
@@ -316,7 +326,7 @@ pub const STYLES: &[Style] = &[
                 "StandingSeam",
             )
         },
-        window: || window("DoubleHung", 1.0, (1.0, 1.0), "Clear"),
+        window: || window("DoubleHung", 1.0, (1.0, 1.0), "Clear", "Auto"),
         door: || door(Err(rgb(0.45, 0.13, 0.1))),
         porch: || {
             porch(
@@ -352,7 +362,7 @@ pub const STYLES: &[Style] = &[
                 "StandingSeam",
             )
         },
-        window: || window("Casement", 2.0, (1.0, 1.0), "Clear"),
+        window: || window("Casement", 2.0, (1.0, 1.0), "Clear", "Auto"),
         door: || door(Ok("Stained oak")),
         porch: || {
             porch(
@@ -383,7 +393,7 @@ pub const STYLES: &[Style] = &[
                 "Gravel",
             )
         },
-        window: || window("Fixed", 1.0, (1.0, 1.0), "Tinted"),
+        window: || window("Fixed", 1.0, (1.0, 1.0), "Tinted", "Auto"),
         door: || door(Ok("Dark walnut")),
         porch: || {
             porch(
@@ -414,7 +424,7 @@ pub const STYLES: &[Style] = &[
                 "CedarShakes",
             )
         },
-        window: || window("Casement", 2.0, (1.0, 2.0), "Clear"),
+        window: || window("Casement", 2.0, (1.0, 2.0), "Clear", "Auto"),
         door: || door(Ok("Dark walnut")),
         porch: || {
             porch(
@@ -426,7 +436,7 @@ pub const STYLES: &[Style] = &[
     },
     Style {
         name: "Classic",
-        tip: "Pale grey-blue painted lap siding on a brick plinth, white painted trim, a hipped shingle roof boxed under its eaves, double-hung windows three over three, a black front door, herringbone parquet floors and a brick porch.",
+        tip: "Pale grey-blue painted lap siding on a brick plinth, white painted trim, a hipped shingle roof boxed under its eaves, double-hung windows three over three, a crown over each, a black front door, herringbone parquet floors and a brick porch.",
         plan: || {
             walls(
                 (Material::Plastic, rgb(0.9, 0.88, 0.84)),
@@ -450,7 +460,7 @@ pub const STYLES: &[Style] = &[
                 "AsphaltShingles",
             )
         },
-        window: || window("DoubleHung", 1.0, (3.0, 1.0), "Clear"),
+        window: || window("DoubleHung", 1.0, (3.0, 1.0), "Clear", "Crown"),
         door: || door(Err(rgb(0.08, 0.08, 0.09))),
         porch: || {
             porch(

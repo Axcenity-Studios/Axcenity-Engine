@@ -976,6 +976,50 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
 }
 
 #[test]
+fn a_chimney_click_stands_one_through_the_roof_or_against_a_wall() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let names = |app: &EditorApp, id| -> Vec<String> {
+        app.world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|c| app.world.get(*c).unwrap().name().to_owned())
+            .collect()
+    };
+    // Inside the walls: up through the roof, no base or shoulders.
+    app.plan_action(PlanAction::AddChimney {
+        plan,
+        at: Vec2::new(10.0, 8.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Chimney"));
+    let chimney = children_of(&app, plan, ClassName::PlanChimney)[0];
+    assert_eq!(app.selected, Some(chimney));
+    let inside = names(&app, chimney);
+    assert!(inside.iter().any(|n| n == "ChimneyStack"), "{inside:?}");
+    assert!(inside.iter().any(|n| n == "ChimneyPot"), "{inside:?}");
+    assert!(!inside.iter().any(|n| n == "ChimneyBase"), "{inside:?}");
+    // Dragged outside a wall: it stands against it from the ground.
+    app.plan_action(PlanAction::SetStairPoints(vec![(
+        (chimney, true),
+        Vec2::new(-2.0, 8.0),
+    )]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Chimney"));
+    let outside = names(&app, chimney);
+    assert!(outside.iter().any(|n| n == "ChimneyBase"), "{outside:?}");
+    assert!(
+        outside.iter().any(|n| n == "ChimneyShoulder"),
+        "{outside:?}"
+    );
+}
+
+#[test]
 fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under_them() {
     let mut app = EditorApp::new(None);
     let plan = inserted(&mut app, Insertable::FloorPlan, None);

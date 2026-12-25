@@ -1094,6 +1094,92 @@ pub(crate) fn overhead_street_name(name: &str) -> Arc<Face> {
     })
 }
 
+/// A railway station's name board: white words 9 in tall on dark blue
+/// with a white border, 20 in high, as long as its name needs (4 to 20
+/// ft, in 6 in steps).
+pub(crate) fn station_name(name: &str) -> Arc<Face> {
+    const H: f32 = 20.0;
+    const NAVY: Rgb = [0.06, 0.13, 0.27];
+    let name = name.trim().to_owned();
+    kept(format!("station name|{name}"), move || {
+        let cap = 9.0;
+        let wide = ((text_width(&name, cap) + 4.0 * cap) / 6.0).ceil() * 6.0;
+        let size = Vec2::new(wide.clamp(48.0, 240.0), H);
+        let (outline, mut c) = panel(size, 1.0, NAVY, WHITE);
+        c.text(
+            &name,
+            Vec2::new(0.0, -cap / 2.0),
+            cap,
+            size.x - 3.0 * cap,
+            WHITE,
+        );
+        Drawn::new(outline, size, c, Vec::new())
+    })
+}
+
+/// A station clock's dial, 18 in across: black hour and minute marks and
+/// hands on white, a black rim, showing ten past ten as clocks are shown.
+/// Its outline is the dial's circle.
+pub(crate) fn station_clock() -> Arc<Face> {
+    kept("station clock".into(), || {
+        const R: f32 = 9.0;
+        let size = Vec2::splat(2.0 * R);
+        let outline = circle(Vec2::ZERO, R);
+        let mut c = canvas(size, WHITE);
+        c.fill(
+            &[circle(Vec2::ZERO, R)],
+            &[circle(Vec2::ZERO, R - 0.6)],
+            BLACK,
+        );
+        for k in 0..60 {
+            let a = k as f32 / 60.0 * std::f32::consts::TAU;
+            let along = Vec2::new(a.sin(), a.cos());
+            let (from, width) = if k % 5 == 0 {
+                (R - 2.6, 0.55)
+            } else {
+                (R - 1.4, 0.18)
+            };
+            c.stroke(&[along * from, along * (R - 0.9)], width, false, BLACK);
+        }
+        // Ten past ten: the hour hand a sixth past ten, the minute hand
+        // at two.
+        let hand = |turns: f32| {
+            let a = turns * std::f32::consts::TAU;
+            Vec2::new(a.sin(), a.cos())
+        };
+        let hour = hand((10.0 + 10.0 / 60.0) / 12.0);
+        let minute = hand(10.0 / 60.0);
+        c.stroke(&[-hour * 1.2, hour * (R * 0.52)], 0.9, false, BLACK);
+        c.stroke(&[-minute * 1.6, minute * (R * 0.82)], 0.6, false, BLACK);
+        c.fill(&[circle(Vec2::ZERO, 0.7)], &[], BLACK);
+        Drawn::new(outline, size, c, Vec::new())
+    })
+}
+
+/// A platform's hanging "Way out" sign, 40 by 12 in: white words and an
+/// arrow on dark blue, the arrow pointing on (`ahead`) or back.
+pub(crate) fn way_out(ahead: bool) -> Arc<Face> {
+    const NAVY: Rgb = [0.06, 0.13, 0.27];
+    kept(format!("way out|{ahead}"), move || {
+        let size = Vec2::new(40.0, 12.0);
+        let (outline, mut c) = panel(size, 1.0, NAVY, WHITE);
+        let cap = 4.6;
+        c.text("Way out", Vec2::new(-5.0, -cap / 2.0), cap, 26.0, WHITE);
+        // The arrow, at the sign's right end.
+        let x = 14.0;
+        let dir = if ahead { 1.0 } else { -1.0 };
+        let shaft = rect(Vec2::new(x - 0.8, -3.0), Vec2::new(x + 0.8, 3.0));
+        let shaft = moved(&shaft, Vec2::new(0.0, -dir * 1.2));
+        let head = super::canvas::anticlockwise(vec![
+            Vec2::new(x - 3.0, dir * 0.6),
+            Vec2::new(x + 3.0, dir * 0.6),
+            Vec2::new(x, dir * 4.4),
+        ]);
+        c.fill(&[shaft, head], &[], WHITE);
+        Drawn::new(outline, size, c, Vec::new())
+    })
+}
+
 /// R15-1: two white blades, RAILROAD and CROSSING, crossed at a right
 /// angle.
 fn crossbuck() -> Stack {

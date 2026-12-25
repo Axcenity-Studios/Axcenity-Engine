@@ -11,11 +11,11 @@ use crate::paths::{PathSettings, SURFACE_RISE, road_line};
 use crate::road_shape::ShapeReason;
 use crate::roads::SPACING;
 
-fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+pub(crate) fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
 }
 
-fn item(enum_name: &str, item: &str) -> Value {
+pub(crate) fn item(enum_name: &str, item: &str) -> Value {
     Value::EnumItem(axcenity_core::EnumItem {
         enum_name: enum_name.to_owned(),
         item: item.to_owned(),
@@ -24,7 +24,12 @@ fn item(enum_name: &str, item: &str) -> Value {
 
 /// A Spline through `points` with a paved TerrainPath in it, `width`
 /// across, with curbs and sidewalks if `curbs`.
-fn road(world: &mut World, points: &[(f32, f32, f32)], width: f32, curbs: bool) -> InstanceId {
+pub(crate) fn road(
+    world: &mut World,
+    points: &[(f32, f32, f32)],
+    width: f32,
+    curbs: bool,
+) -> InstanceId {
     let workspace = world.workspace();
     let spline = world.create(ClassName::Spline).unwrap();
     world.set_parent(spline, Some(workspace)).unwrap();
@@ -826,7 +831,12 @@ fn roads_coming_into_a_roundabout_give_way_to_it_at_a_dashed_line() {
 }
 
 /// Every corner of `path`'s pieces named `name`, in world units.
-fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<Vec3> {
+pub(crate) fn corners_of(
+    world: &World,
+    assets: &Assets,
+    path: InstanceId,
+    name: &str,
+) -> Vec<Vec3> {
     let mut out = Vec::new();
     for &child in world.get(path).unwrap().children() {
         let part = world.get(child).unwrap();

@@ -27,17 +27,13 @@ fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
 }
 
-// The smallest depth this writes: the smallest normal float, so a GPU that
-// rounds smaller ones to nothing can't make it 0, which nothing is nearer
-// than.
-const NEAREST: f32 = 1.1754944e-38;
-
 @fragment
 fn fs_main(@builtin(position) position: vec4<f32>) -> @builtin(frag_depth) f32 {
     let depth = textureLoad(prepass_depth, vec2<i32>(position.xy), 0);
-    // Nothing drawn there: the far plane, as a cleared depth has.
-    if depth >= 1.0 {
-        return 1.0;
+    // Nothing drawn there: the far plane, as a cleared depth has (depth is
+    // reversed, renderer/types.rs `DEPTH_CLEAR`: 0 is the far plane).
+    if depth <= 0.0 {
+        return 0.0;
     }
     // A cut-out's pixel keeps the prepass's depth exactly: the scene pass
     // lights cut-outs only where their depth equals what's there (as it did
@@ -48,7 +44,8 @@ fn fs_main(@builtin(position) position: vec4<f32>) -> @builtin(frag_depth) f32 {
         || abs(flag - PREPASS_CHARACTER_CUT_OUT) < 0.01 {
         return depth;
     }
-    // The next float up: a positive float's bits, read as a whole number,
-    // count the floats in order.
-    return max(bitcast<f32>(bitcast<u32>(depth) + 1u), NEAREST);
+    // The next float down, a step farther: a positive float's bits, read
+    // as a whole number, count the floats in order. (One that a GPU rounds
+    // to 0 is the far plane, which every surface is nearer than.)
+    return bitcast<f32>(bitcast<u32>(depth) - 1u);
 }

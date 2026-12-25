@@ -819,9 +819,14 @@ pub fn guy_parts(attach: DVec3, anchor: DVec3, parts: &mut Vec<Part>) {
     );
 }
 
+/// The name of a standing pole's point its guy wire is fixed to (no line
+/// is strung from it).
+pub const GUY_POINT: &str = "Guy";
+
 /// A pole placed on its own: its parts and its line points, named for
 /// their lines (`Primary1`… `Neutral`, `Secondary1`…, `Telecom1`…), for
-/// the editor to put an Attachment at each.
+/// the editor to put an Attachment at each, and where a guy wire is fixed
+/// to it ([`GUY_POINT`]).
 pub fn fixture(kind: PoleKind, transformer: bool) -> Fixture {
     let pole = pole(kind, transformer);
     let mut counts = [0usize; 4];
@@ -837,6 +842,7 @@ pub fn fixture(kind: PoleKind, transformer: bool) -> Fixture {
             };
             (name, point.at)
         })
+        .chain([(GUY_POINT.to_owned(), pole.guy)])
         .collect();
     Fixture {
         parts: pole.parts,

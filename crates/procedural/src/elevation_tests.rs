@@ -147,6 +147,78 @@ fn a_bridge_and_a_road_at_its_height_meet() {
 }
 
 #[test]
+fn automatic_points_lie_on_the_ground_or_hold_the_road_up_by_their_height() {
+    use axcenity_core::spline::Elevation::{Bridge, Ground, Tunnel};
+    let mut world = World::new();
+    let land = flat(&mut world);
+    // Two points raised 4 over flat ground 10 high: held up (on fill, as
+    // it isn't high enough for a span), the ends on the ground.
+    let path = road(
+        &mut world,
+        &[
+            (-120.0, 10.0, 0.0, "Automatic"),
+            (-60.0, 14.0, 0.0, "Automatic"),
+            (60.0, 14.0, 0.0, "Automatic"),
+            (120.0, 10.0, 0.0, "Automatic"),
+        ],
+        20.0,
+    );
+    set(&mut world, path, "Falloff", Value::Number(6.0));
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    let spline = world.get(path).unwrap().parent().unwrap();
+    let picked = |world: &World| {
+        let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        crate::paths::point_elevations(world, &settings, spline)
+    };
+    assert_eq!(picked(&world), [Ground, Bridge, Bridge, Ground]);
+    let middle = road_line(&world, path, 1.0).unwrap()[120];
+    assert!(middle.y > 13.5 && middle.y < 15.5, "{middle}");
+    // Apply fills the ground up under it, which doesn't bring it down to
+    // the ground: the line stays, and so does what holds it up.
+    let (moved, _) = moved_by_apply(&mut world, land, path);
+    assert!(moved < 0.05, "the line moved {moved} after Apply");
+    assert_eq!(picked(&world), [Ground, Bridge, Bridge, Ground]);
+
+    // All on the ground: the same line as a road on the ground's.
+    let mut lines = Vec::new();
+    for elevation in ["Automatic", "Ground"] {
+        let mut world = World::new();
+        flat(&mut world);
+        let path = road(
+            &mut world,
+            &[
+                (-100.0, 10.4, 60.0, elevation),
+                (0.0, 9.7, 60.0, elevation),
+                (100.0, 10.2, 60.0, elevation),
+            ],
+            20.0,
+        );
+        set(&mut world, path, "FollowGround", Value::Bool(true));
+        lines.push(road_line(&world, path, 1.0).unwrap());
+    }
+    assert_eq!(lines[0], lines[1]);
+
+    // Deep under the ground: a tunnel.
+    let mut world = World::new();
+    flat(&mut world);
+    let deep = road(
+        &mut world,
+        &[
+            (-100.0, 10.0, -60.0, "Automatic"),
+            (0.0, -15.0, -60.0, "Automatic"),
+            (100.0, 10.0, -60.0, "Automatic"),
+        ],
+        20.0,
+    );
+    let settings = PathSettings::of(world.get(deep).unwrap()).unwrap();
+    let spline = world.get(deep).unwrap().parent().unwrap();
+    assert_eq!(
+        crate::paths::point_elevations(&world, &settings, spline),
+        [Ground, Tunnel, Ground]
+    );
+}
+
+#[test]
 fn an_embankment_fills_the_ground_with_sloped_sides_and_a_bridge_leaves_it() {
     for (elevation, filled) in [("Embankment", true), ("Bridge", false)] {
         let mut world = World::new();

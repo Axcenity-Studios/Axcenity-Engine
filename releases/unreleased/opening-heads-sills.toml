@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Doors and windows get brick and stone heads and sills outside"
+details = "On a floor plan, a door or window now has a head over it outside that matches its wall: a row of bricks on end on brick, a stone lintel on stone. A window stands on a brick or stone sill to match. Pick another in the Floor Plan panel's new Head and Sill rows: a flat arch, a keystone, a crown or a pediment over it, or the wood ledge under it. Older files keep the plain look they had."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

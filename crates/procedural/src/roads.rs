@@ -46,8 +46,8 @@ use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{
-    PlacedWear, Wear, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans, stop_drips,
-    wear_along, wheel_paths,
+    PlacedWear, Wear, WearDecal, bend_skids, crack_lines, fewer_skids, ghost_lines, gravel_fans,
+    stop_drips, wear_along, wheel_paths,
 };
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
@@ -71,7 +71,7 @@ pub(crate) const MEDIAN_LINE: f64 = 2.4;
 /// Units the chamfer at the top of a curb's face cuts off (about 2 cm).
 const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
-const TILE: f64 = 8.0;
+pub(crate) const TILE: f64 = 8.0;
 /// Units across a stop line (about 30 cm), and a zebra crossing's stripes
 /// (about 50 cm) and the gaps between them.
 const STOP_WIDTH: f64 = 0.9;
@@ -1156,10 +1156,12 @@ fn arm_stop_pieces(
     if path.surface == Surface::None {
         return Ok(());
     }
+    let path = &stop.settings(path);
     let sign = if stop.forward { 1.0 } else { -1.0 };
     let own = |reach: f64| height_along(line, stop.along + sign * reach);
     let paint = match stop.paint {
         junctions::StopKind::GiveWay => StopPaint::GiveWay,
+        junctions::StopKind::Yield => StopPaint::Yield,
         junctions::StopKind::Stop => StopPaint::Stop,
         junctions::StopKind::None => {
             if !path.crosswalks {
@@ -1324,6 +1326,9 @@ enum StopPaint {
     /// Coming into a roundabout: two rows of dashes, painted on any road
     /// wide enough.
     GiveWay,
+    /// At a junction controlled by YIELD signs: the same dashes, where
+    /// the stop line would stand.
+    Yield,
 }
 
 /// Where `path` comes up to a junction at `point`, leaving it the way
@@ -1345,15 +1350,16 @@ fn give_way(
     let usable = f64::from(path.width) / 2.0 - if path.curbs { f64::from(GUTTER) } else { 0.0 };
     let paint = |from: f64, to: f64| rectangle(from, to, top - 0.05, top + LINE_RISE);
     let across = right(out);
-    let painted = match line {
-        StopPaint::Stop => path.center_line != Line::None,
-        StopPaint::GiveWay => true,
-    };
+    let painted = path.stop_lines
+        && match line {
+            StopPaint::Stop => path.center_line != Line::None,
+            StopPaint::GiveWay | StopPaint::Yield => true,
+        };
     let roundabout = line == StopPaint::GiveWay;
     if painted && let Some((reach, ends)) = stop_ends(path, point, out, clear, roundabout) {
         let strokes = match line {
             StopPaint::Stop => vec![(reach, ends, STOP_WIDTH)],
-            StopPaint::GiveWay => give_way_dashes(ends, out, reach),
+            StopPaint::GiveWay | StopPaint::Yield => give_way_dashes(ends, out, reach),
         };
         for (reach, ends, depth) in strokes {
             let part = profile::sweep(
@@ -1430,12 +1436,12 @@ pub(crate) fn stop_points(path: &PathSettings, line: &[DVec3], cuts: &Cuts) -> V
     if path.surface == Surface::None || path.center_line == Line::None || usable <= 1.0 {
         return Vec::new();
     }
-    let reach = junctions::stop_distance(path);
     cuts.laid
         .stops
         .iter()
-        .filter(|stop| stop.paint != junctions::StopKind::None || path.crosswalks)
+        .filter(|stop| stop.paint != junctions::StopKind::None || stop.crosswalks)
         .map(|stop| {
+            let reach = junctions::stop_distance(&stop.settings(path));
             let sign = if stop.forward { 1.0 } else { -1.0 };
             let height = |reach: f64| height_along(line, stop.along + sign * reach);
             let at = stop.point + stop.out * reach;
@@ -1637,10 +1643,12 @@ pub(crate) fn stop_lines(world: &World, id: InstanceId) -> Vec<StopLine> {
     let (cuts, _) = layout_of(world, id);
     let mut stops = Vec::new();
     for stop in &cuts.laid.stops {
+        let path = stop.settings(&path);
         let sign = if stop.forward { 1.0 } else { -1.0 };
         let height = |reach: f64| height_along(&open, stop.along + sign * reach);
         let paint = match stop.paint {
             junctions::StopKind::GiveWay => Some(StopPaint::GiveWay),
+            junctions::StopKind::Yield => Some(StopPaint::Yield),
             junctions::StopKind::Stop if stop.gives_way => Some(StopPaint::Stop),
             _ if path.crosswalks || stop.paint == junctions::StopKind::Stop => None,
             _ => continue,
@@ -1758,7 +1766,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         return (results, Vec::new(), None);
     }
     let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
-    let under = holds.then(|| road_props::ground_reader(world));
+    let under = holds.then(|| structures::ground_reader(world, &line));
     if let (Some(props), Some(ground)) = (&mut props, &under) {
         (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
     }
@@ -1770,6 +1778,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         .copied()
         .collect();
     wear.extend(stop_wear(&path, &open, &cuts, seed));
+    wear.extend(turn_arrows(&path, &open, &cuts, seed.rotate_left(29)));
     let lights = props.as_ref().map_or_else(Default::default, |props| {
         light_alongs(
             &line,
@@ -1800,6 +1809,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 pieces.extend(road_props::pieces(
                     &path, props, &line, closed, &cuts, ground,
                 )?);
+                copied.extend(road_props::own_copies(&path, props, &line, closed, &cuts));
             }
             // As laid: a ring as a line from its first point round to it again.
             let mut round = line.clone();
@@ -1828,6 +1838,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                     ground,
                     &road_props::cell_top_reader(world),
                     &road_props::hole_cell_reader(world),
+                    &structures::roads_below(world, id, &line),
                     &mut copied,
                 )?);
             }
@@ -1863,7 +1874,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         // A milepost's faces show their plates' picture.
         road_props::dress(piece.name, &mut look);
         // Rust is matte; a wheel-polished rail top isn't.
-        rail::dress(piece.name, path.rail_rust, &mut look);
+        rail::dress(piece.name, &path, &mut look);
         let colors = match &marks {
             Some(index) if matches!(piece.name, "Surface" | "Curbs") => {
                 look.lowness_data = true;
@@ -3182,6 +3193,132 @@ fn stop_wear(path: &PathSettings, line: &[DVec3], cuts: &Cuts, seed: u64) -> Vec
     }
     let (lanes, _) = lane_middles(path);
     stop_drips(&stop_points(path, line, cuts), &lanes, path.wear, seed)
+}
+
+/// Units from a stop line (or the crossing, where a way in doesn't stop)
+/// back to the near end of the turn arrows in its lanes: 6 m.
+const ARROW_BACK: f64 = 6.0 / 0.35;
+
+/// The arrow a lane coming into a crossing is painted with: lane `lane` of
+/// `lanes` coming in, counted from the middle of the road out (the
+/// driver's leftmost first), traffic able to go as `turns` says. The
+/// leftmost lane turns left, the rightmost right, and the ones between go
+/// straight on; with two lanes each outer one may also go straight on,
+/// and a lone lane shows every way it can go (none where it can go all
+/// three, which no single arrow says).
+fn lane_arrow_kind(lane: usize, lanes: usize, turns: junctions::Turns) -> Option<WearDecal> {
+    let junctions::Turns {
+        left,
+        through,
+        right,
+    } = turns;
+    let with_through = |plain: WearDecal, both: WearDecal| if through { both } else { plain };
+    if lanes <= 1 {
+        return match (left, through, right) {
+            (true, true, true) | (false, false, false) => None,
+            (true, false, true) => Some(WearDecal::LeftRightArrow),
+            (true, true, false) => Some(WearDecal::ThroughLeftArrow),
+            (false, true, true) => Some(WearDecal::ThroughRightArrow),
+            (true, false, false) => Some(WearDecal::LeftArrow),
+            (false, false, true) => Some(WearDecal::RightArrow),
+            (false, true, false) => Some(WearDecal::ThroughArrow),
+        };
+    }
+    let first = lane == 0;
+    let last = lane + 1 == lanes;
+    if first && left {
+        if lanes == 2 {
+            Some(with_through(
+                WearDecal::LeftArrow,
+                WearDecal::ThroughLeftArrow,
+            ))
+        } else {
+            Some(WearDecal::LeftArrow)
+        }
+    } else if last && right {
+        if lanes == 2 {
+            Some(with_through(
+                WearDecal::RightArrow,
+                WearDecal::ThroughRightArrow,
+            ))
+        } else {
+            Some(WearDecal::RightArrow)
+        }
+    } else if through {
+        Some(WearDecal::ThroughArrow)
+    } else if left && !right {
+        Some(WearDecal::LeftArrow)
+    } else if right && !left {
+        Some(WearDecal::RightArrow)
+    } else {
+        // A middle lane where the road can't go on: left or right, as
+        // the nearer side does.
+        Some(if lane < lanes / 2 {
+            WearDecal::LeftArrow
+        } else {
+            WearDecal::RightArrow
+        })
+    }
+}
+
+/// The turn arrows in `path`'s lanes coming into its crossings (its line
+/// `line`, open, laid out by `cuts`): an arrow in each lane saying where
+/// it can go, its near end `ARROW_BACK` behind the stop line.
+/// Painted where two or more lanes come in, or as an Intersection there
+/// says (`ArmStop::arrows`); only on a paved road with room for them.
+fn turn_arrows(path: &PathSettings, line: &[DVec3], cuts: &Cuts, seed: u64) -> Vec<PlacedWear> {
+    if path.surface == Surface::None || line.len() < 2 {
+        return Vec::new();
+    }
+    let (middles, wide) = lane_middles(path);
+    let mut lanes: Vec<f32> = middles.into_iter().filter(|&m| m > 0.0).collect();
+    lanes.sort_by(f32::total_cmp);
+    if lanes.is_empty() || wide < 1.0 {
+        return Vec::new();
+    }
+    let length: f64 = line.windows(2).map(|pair| flat(pair[0], pair[1])).sum();
+    let mut placed = Vec::new();
+    for (k, stop) in cuts.laid.stops.iter().enumerate() {
+        let wanted = stop.arrows.unwrap_or(lanes.len() >= 2);
+        if !wanted {
+            continue;
+        }
+        let here = stop.settings(path);
+        let stops = stop.paint != junctions::StopKind::None || stop.crosswalks;
+        let reach = if stops {
+            junctions::stop_distance(&here)
+        } else {
+            0.0
+        };
+        let sign = if stop.forward { 1.0 } else { -1.0 };
+        for (lane, &middle) in lanes.iter().enumerate() {
+            let Some(kind) = lane_arrow_kind(lane, lanes.len(), stop.turns) else {
+                continue;
+            };
+            let long = f64::from(kind.size()[0]);
+            let back = reach + ARROW_BACK + long / 2.0;
+            let along = stop.along + sign * back;
+            // Not off its end, nor where its arrow wouldn't fit.
+            if along - long / 2.0 < 0.0 || along + long / 2.0 > length {
+                continue;
+            }
+            let Some((point, way)) = plan_along(line, along) else {
+                continue;
+            };
+            let out = way * sign;
+            let y = height_along(line, along);
+            let rise = height_along(line, along + sign) - y;
+            let out3 = Vec3::new(out.x as f32, rise as f32, out.y as f32).normalize_or(Vec3::Z);
+            let across = out3.cross(Vec3::Y).normalize_or(Vec3::X);
+            let up = across.cross(out3).normalize_or(Vec3::Y);
+            let at = Vec3::new(point.x as f32, y as f32, point.y as f32) - across * middle;
+            let look = (seed ^ ((k * 16 + lane) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)) as u32;
+            placed.push(crate::wear_decals::lane_arrow(
+                kind, at, -out3, up, look, path.wear,
+            ));
+        }
+    }
+    placed
 }
 
 /// A wear decal and what comes with it: its look's own mesh standing up

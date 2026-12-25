@@ -28,6 +28,9 @@
 //! is one whose curve bends tighter than the road is wide, crosses the
 //! road's own line or runs along inside another road ([`shape_blocked`],
 //! by the shape check every road tool shares).
+//! A railway curving tighter than its line speed lets it is blocked too
+//! (`procedural::rail::cant`), measured on the smooth line its Spline
+//! will take through the last points and the mouse.
 //!
 //! The Roads panel picks how it draws (`road_draw.rs`): a line of clicks,
 //! curves (a click for where each stretch bends towards, then one for its
@@ -63,6 +66,9 @@ pub struct RoadLimits {
     pub width: f32,
     /// The steepest a leg may climb, rise over run (0.1 is 10%).
     pub steepest: f32,
+    /// The tightest a railway may curve (radius, units), from the speed
+    /// it's laid for; 0 for any other kind.
+    pub tightest: f32,
 }
 
 /// Why the next leg can't go where the mouse is.
@@ -82,6 +88,12 @@ pub enum Blocked {
     /// Meeting another road `angle` degrees from its heading, less than
     /// `least`: too shallow for a junction.
     SharpMeeting { angle: f32, least: f32 },
+    /// A railway curving round `radius` units, tighter than its line
+    /// speed lets it (`most`).
+    TightForSpeed { radius: f32, most: f32 },
+    /// Passing over or under another road (or itself) `have` units from
+    /// it: too far to join it, too close to pass with `need` between.
+    Clearance { have: f32, need: f32 },
 }
 
 impl Blocked {
@@ -97,6 +109,13 @@ impl Blocked {
                 &[
                     ("turn", &format!("{turn:.0}°")),
                     ("most", &format!("{most:.0}°")),
+                ],
+            ),
+            Blocked::TightForSpeed { radius, most } => axcenity_locale::tr_args(
+                "Too tight for its line speed: a {radius} curve, the tightest is {most}",
+                &[
+                    ("radius", &format!("{:.0} m", radius * 0.35)),
+                    ("most", &format!("{:.0} m", most * 0.35)),
                 ],
             ),
             Blocked::Tight { radius, least } => axcenity_locale::tr_args(
@@ -121,8 +140,22 @@ impl Blocked {
                     ("least", &format!("{least:.0}°")),
                 ],
             ),
+            Blocked::Clearance { have, need } => axcenity_locale::tr_args(
+                "Too close to another road: {have} apart, needs {need}",
+                &[
+                    ("have", &tenths(f64::from(have))),
+                    ("need", &tenths(f64::from(need))),
+                ],
+            ),
         }
     }
+}
+
+/// `units` (a length in world units) in the chosen unit, to a tenth of
+/// one: `2.8 m`, not `2.796 m`, as a card has no room for more.
+fn tenths(units: f64) -> String {
+    let unit = axcenity_editor_kit::lengths::shown().in_units();
+    axcenity_editor_kit::lengths::text((units / unit * 10.0).round() / 10.0 * unit)
 }
 
 impl Blocked {
@@ -136,6 +169,7 @@ impl Blocked {
             ShapeReason::CrossesItself => Blocked::CrossesItself,
             ShapeReason::RunsAlong => Blocked::RunsAlong,
             ShapeReason::SharpMeeting { angle, least } => Blocked::SharpMeeting { angle, least },
+            ShapeReason::Clearance { have, need } => Blocked::Clearance { have, need },
         }
     }
 }
@@ -194,7 +228,42 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
             }
         }
     }
+    if limits.tightest > 0.0
+        && let Some(radius) = tightest_curve(points, next)
+        && radius < limits.tightest * 0.98
+    {
+        return Some(Blocked::TightForSpeed {
+            radius,
+            most: limits.tightest,
+        });
+    }
     None
+}
+
+/// The tightest radius (units) the smooth line through the last few of
+/// `points` and on to `next` bends at, as a path's Spline curves through
+/// them, or `None` where it runs straight.
+fn tightest_curve(points: &[Vec3], next: Vec3) -> Option<f32> {
+    use axcenity_core::{
+        Vector3,
+        spline::{ControlPoint, SplineCurve},
+    };
+    let from = points.len().saturating_sub(3);
+    let controls: Vec<ControlPoint> = points[from..]
+        .iter()
+        .chain([&next])
+        .map(|p| ControlPoint::at(Vector3::new(p.x, p.y, p.z)))
+        .collect();
+    if controls.len() < 3 {
+        return None;
+    }
+    let curve = SplineCurve::new(&controls, false)?;
+    let line: Vec<axcenity_render::glam::DVec3> = curve
+        .polyline(1.0)
+        .into_iter()
+        .map(|p| axcenity_render::glam::DVec3::new(f64::from(p.x), f64::from(p.y), f64::from(p.z)))
+        .collect();
+    axcenity_procedural::rail::tightest_bend(&line).map(|r| r as f32)
 }
 
 /// Why the road through `points` and on through `ahead` can't be built
@@ -268,6 +337,9 @@ pub enum RoadAction {
     Roundabout(Vec<Vec3>),
     /// Escape with nothing drawn: put the tool away.
     Stop,
+    /// Page Up (more than 0) or Page Down pressed this many steps: raise
+    /// or lower the next point.
+    Raise(f64),
     /// Alt+click with nothing drawn: draw like the road here (shared
     /// rule 17).
     Pick(Vec3),
@@ -286,6 +358,10 @@ pub struct RoadDrawing<'a> {
     /// Lay each leg (or curve stretch) as soon as it's clicked, carrying
     /// on from its end, rather than all of it on Enter.
     pub lay_as_you_go: bool,
+    /// With an Automatic height, units the next point is raised over
+    /// what's under it (lowered, below 0), which Page Up and Page Down
+    /// change ([`RoadAction::Raise`]). `None`: always on the ground.
+    pub raise: Option<f32>,
 }
 
 /// How near on screen (points) the mouse must come to a road's end, point,
@@ -304,6 +380,8 @@ const FREE_STEP: f32 = 6.0;
 /// swing wide where a corner meets a side.
 const GRID_STEP: f32 = 30.0;
 const RING_STEP: f32 = 8.0;
+/// How many steps Page Up or Page Down moves with Shift held.
+pub(crate) const RAISE_SHIFT_STEPS: f64 = 5.0;
 
 /// The road being drawn and where the next point would go.
 #[derive(Default)]
@@ -358,8 +436,17 @@ impl RoadToolInput {
             return (spot, Some(kind));
         }
         self.caught = None;
+        // Raised or lowered, only a road at about the next point's height
+        // catches it: one well over or under is passed over or under.
+        let raise = drawing.raise.unwrap_or(0.0);
         if let Some((point, kind)) =
-            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach)
+            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach).filter(
+                |(point, _)| {
+                    raise == 0.0
+                        || (point.y - (at.y + raise)).abs()
+                            <= axcenity_procedural::elevation::MEET_HEIGHT
+                },
+            )
         {
             if kind != Snapped::Road {
                 self.caught = Some((point, kind));
@@ -396,9 +483,19 @@ impl RoadToolInput {
         let Some(&last) = self.points.last() else {
             return vec![at];
         };
-        let mut points: Vec<Vec3> = road_draw::curve_points(last, bend, at, CURVE_STEP)
+        // Each point as far over the ground as its share of the way from
+        // the last point's height over it to the end's.
+        let over = |p: Vec3| p.y - on_ground(world, Vec2::new(p.x, p.z), p.y).y;
+        let (from, to) = (over(last), over(at));
+        let curve = road_draw::curve_points(last, bend, at, CURVE_STEP);
+        let count = curve.len().max(1) as f32;
+        let mut points: Vec<Vec3> = curve
             .into_iter()
-            .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y))
+            .enumerate()
+            .map(|(i, p)| {
+                let t = (i + 1) as f32 / count;
+                on_ground(world, Vec2::new(p.x, p.z), p.y) + Vec3::Y * (from + (to - from) * t)
+            })
             .collect();
         if let Some(end) = points.last_mut() {
             *end = at;
@@ -457,7 +554,12 @@ impl RoadToolInput {
             let reach = CATCH * screen.studs_per_point(at);
             self.place(world, at, free, step, reach, &drawing)
         });
-        self.hover = placed.map(|(at, _)| at);
+        // Raised or lowered over what's under it, unless it's on a road.
+        let raise = drawing.raise.unwrap_or(0.0);
+        self.hover = placed.map(|(at, kind)| match kind {
+            Some(kind) if kind.joins() => at,
+            _ => at + Vec3::Y * raise,
+        });
         self.snapped = placed.and_then(|(_, kind)| kind);
         self.blocked = self
             .hover
@@ -469,6 +571,28 @@ impl RoadToolInput {
             typed_line::take_typing(ui, &mut self.typed);
             // Tab from the length on to the angle (shared tool rule 8).
             typed_line::take_tab(ui, &mut self.typed);
+        }
+        // Page Up and Page Down raise and lower the next point, five steps
+        // with Shift.
+        if drawing.raise.is_some() {
+            let steps = ui.input_mut(|input| {
+                let mut steps = 0.0;
+                for (key, way) in [(egui::Key::PageUp, 1.0), (egui::Key::PageDown, -1.0)] {
+                    for modifiers in [egui::Modifiers::NONE, egui::Modifiers::SHIFT] {
+                        while input.consume_key(modifiers, key) {
+                            steps += if modifiers.shift {
+                                way * RAISE_SHIFT_STEPS
+                            } else {
+                                way
+                            };
+                        }
+                    }
+                }
+                steps
+            });
+            if steps != 0.0 {
+                return Some(RoadAction::Raise(steps));
+            }
         }
         let mut typed = None;
         let mut finish = false;
@@ -524,7 +648,7 @@ impl RoadToolInput {
                 .map(|hover| Vec2::new(hover.x - last.x, hover.z - last.z));
             let way = line.direction(reference(&self.points), toward);
             let at = Vec2::new(last.x, last.z) + way * line.length;
-            let next = on_ground(world, at, last.y);
+            let next = on_ground(world, at, last.y) + Vec3::Y * raise;
             if self.why_not(world, next, &drawing).is_none() {
                 self.points.push(next);
             }
@@ -584,7 +708,9 @@ impl RoadToolInput {
                                     street.closed,
                                 )
                                 .into_iter()
-                                .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y))
+                                .map(|p| {
+                                    on_ground(world, Vec2::new(p.x, p.z), p.y) + Vec3::Y * raise
+                                })
                                 .collect(),
                                 closed: street.closed,
                             })
@@ -615,7 +741,7 @@ impl RoadToolInput {
                                 RING_STEP,
                             )
                             .into_iter()
-                            .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y))
+                            .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y) + Vec3::Y * raise)
                             .collect();
                             self.stop();
                             self.mode = drawing.mode;
@@ -811,9 +937,21 @@ pub fn paint(
             painter.circle_stroke(at, 5.0, Stroke::new(1.5, Color32::BLACK));
         }
     }
+    // How far the next point is off the ground, when it's raised.
+    let raise = match (input.hover, input.snapped) {
+        (Some(_), Some(kind)) if kind.joins() => 0.0,
+        (Some(_), _) => drawing.raise.unwrap_or(0.0),
+        _ => 0.0,
+    };
+    if let Some(hover) = input.hover {
+        paint_raise(painter, screen, hover, raise);
+    }
     let (Some(hover), Some(&last)) = (input.hover, input.points.last()) else {
         if let Some(at) = input.hover.and_then(|h| screen.point(h)) {
             painter.circle_stroke(at, 6.0, Stroke::new(2.0, LINE_COLOR));
+            if raise != 0.0 {
+                paint_card(painter, at, raise_text(f64::from(raise)), false);
+            }
         }
         return;
     };
@@ -824,7 +962,11 @@ pub fn paint(
         [.., a, b] => Some(flat(*a) - flat(*b)),
         _ => None,
     };
-    if input.bend.is_none() && input.mode != DrawMode::Free {
+    // (None where the road runs straight on: 180° tells nobody anything.)
+    if input.bend.is_none()
+        && input.mode != DrawMode::Free
+        && !straight_on(before, flat(hover) - flat(last))
+    {
         let corner = super::angle_arc::Corner {
             corner: flat(last),
             before,
@@ -848,8 +990,54 @@ pub fn paint(
     let Some(at) = screen.point(last.lerp(hover, 0.5)) else {
         return;
     };
-    let text = card_text(input, last, hover);
+    let mut text = card_text(input, last, hover);
+    if raise != 0.0 {
+        text.push('\n');
+        text.push_str(&raise_text(f64::from(raise)));
+    }
     paint_card(painter, at, text, input.blocked.is_some());
+}
+
+/// Whether the leg `way` from the last point runs straight on from the
+/// one `before` it (pointing back along that one), as its angle label
+/// would read: 180°.
+fn straight_on(before: Option<Vec2>, way: Vec2) -> bool {
+    before.is_some_and(|before| {
+        let degrees = before.angle_to(way).abs().to_degrees();
+        (degrees * 10.0).round() >= 1800.0
+    })
+}
+
+/// How high the next point is over the ground, in the user's unit: "+4
+/// m over the ground", "-2 m under the ground" or "On the ground".
+pub fn raise_text(raise: f64) -> String {
+    use axcenity_locale::{tr, tr_args};
+    if raise == 0.0 {
+        return tr("On the ground").to_owned();
+    }
+    let length = axcenity_editor_kit::lengths::text(raise.abs());
+    if raise > 0.0 {
+        tr_args("+{length} over the ground", &[("length", &length)])
+    } else {
+        tr_args("-{length} under the ground", &[("length", &length)])
+    }
+}
+
+/// With the next point raised or lowered by `raise`, a dashed line from
+/// `hover` down (or up) to the ground under it.
+fn paint_raise(painter: &egui::Painter, screen: &Screen, hover: Vec3, raise: f32) {
+    if raise == 0.0 {
+        return;
+    }
+    if let (Some(top), Some(foot)) = (screen.point(hover), screen.point(hover - Vec3::Y * raise)) {
+        painter.add(egui::Shape::dashed_line(
+            &[top, foot],
+            Stroke::new(1.5, EDGE_COLOR),
+            4.0,
+            3.0,
+        ));
+        painter.circle_stroke(foot, 3.0, Stroke::new(1.0, EDGE_COLOR));
+    }
 }
 
 /// A road being reshaped by dragging one of its points (`app/road_reshape.rs`):
@@ -864,18 +1052,16 @@ pub struct Reshaping {
     pub blocked: Option<Blocked>,
 }
 
-/// The road being reshaped fits.
-const RESHAPE_FITS: Color32 = Color32::from_rgb(90, 170, 255);
-const RESHAPE_FITS_EDGE: Color32 = Color32::from_rgba_premultiplied(50, 100, 160, 170);
-
-/// Draws `reshaping`: the strip its road will have, and why not.
+/// Draws `reshaping`: the strip its road will have, and why not, in the
+/// colours every ghost of what a tool would make shares (`ghost::FITS`
+/// and `ghost::BLOCKED`), its edges fainter.
 pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
-    let red = reshaping.blocked.is_some();
-    let (line_color, edge_color) = if red {
-        (BLOCKED_COLOR, BLOCKED_EDGE)
+    let line_color = if reshaping.blocked.is_some() {
+        super::ghost::BLOCKED
     } else {
-        (RESHAPE_FITS, RESHAPE_FITS_EDGE)
+        super::ghost::FITS
     };
+    let edge_color = line_color.gamma_multiply(0.65);
     for pair in reshaping.line.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let along = Vec2::new(b.x - a.x, b.z - a.z).normalize_or_zero();
@@ -1124,12 +1310,14 @@ mod tests {
             limits: RoadLimits {
                 width: 8.0,
                 steepest: 0.1,
+                tightest: 0.0,
             },
             mode: DrawMode::Line,
             snaps: RoadSnaps::default(),
             block: 100.0,
             roads: &roads,
             lay_as_you_go: true,
+            raise: None,
         };
         let mut input = RoadToolInput::default();
         let reach = 2.0;
@@ -1147,6 +1335,42 @@ mod tests {
             input.place(&world, at(3.5), true, 15.0, reach, &drawing),
             (at(3.5), None)
         );
+    }
+
+    #[test]
+    fn a_point_raised_well_over_a_road_passes_over_it_without_snapping() {
+        let world = World::new();
+        let mut road = NearbyRoad {
+            line: vec![Vec3::new(-50.0, 0.0, 0.0), Vec3::new(50.0, 0.0, 0.0)],
+            half: 4.0,
+            closed: false,
+            targets: Vec::new(),
+        };
+        road.targets = vec![(Vec3::new(0.0, 0.0, 0.0), Snapped::Point)];
+        let roads = [road];
+        let mut drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 8.0,
+                steepest: 0.1,
+                tightest: 0.0,
+            },
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &roads,
+            lay_as_you_go: true,
+            raise: Some(2.0),
+        };
+        let at = Vec3::new(0.5, 0.0, 0.5);
+        // A little up: it still joins the road.
+        let (_, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &drawing);
+        assert_eq!(kind, Some(Snapped::Point));
+        // Well over it: it passes over.
+        drawing.raise = Some(20.0);
+        let (spot, kind) = RoadToolInput::default().place(&world, at, false, 15.0, 2.0, &drawing);
+        assert_eq!(kind, None);
+        assert_eq!((spot.x, spot.z), (at.x, at.z));
+        assert_eq!(raise_text(0.0), "On the ground");
     }
 
     /// The turn at the end of the last leg towards `next`, in degrees (left
@@ -1190,6 +1414,7 @@ mod tests {
         let limits = RoadLimits {
             width: 12.0,
             steepest: 0.1,
+            tightest: 0.0,
         };
         let points = [Vec3::ZERO, Vec3::new(30.0, 0.0, 0.0)];
         // A short leg turning hard bends tighter than the road is wide.
@@ -1235,10 +1460,46 @@ mod tests {
     }
 
     #[test]
+    fn a_road_too_close_over_another_is_blocked_and_one_high_enough_passes() {
+        let limits = RoadLimits {
+            width: 12.0,
+            steepest: 0.2,
+            tightest: 0.0,
+        };
+        let other = [NearbyRoad {
+            line: (0..=100)
+                .map(|x| Vec3::new(x as f32 - 50.0, 0.0, 0.0))
+                .collect(),
+            half: 6.0,
+            ..NearbyRoad::default()
+        }];
+        // Crossing it level a little over its middle: too close to pass.
+        let near = [Vec3::new(0.0, 8.0, -60.0), Vec3::new(0.0, 8.0, -30.0)];
+        let blocked = shape_blocked(&near, &[Vec3::new(0.0, 8.0, 40.0)], limits, &other);
+        assert!(
+            matches!(blocked, Some(Blocked::Clearance { have, need }) if have == 8.0 && need > 18.0),
+            "{blocked:?}"
+        );
+        // Short, to a tenth of the unit shown.
+        let text =
+            axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Metres, || {
+                blocked.unwrap().text()
+            });
+        assert_eq!(text, "Too close to another road: 2.8 m apart, needs 6.4 m");
+        // Well over it: a bridge passing over, not a problem.
+        let high = [Vec3::new(0.0, 25.0, -60.0), Vec3::new(0.0, 25.0, -30.0)];
+        assert_eq!(
+            shape_blocked(&high, &[Vec3::new(0.0, 25.0, 40.0)], limits, &other),
+            None
+        );
+    }
+
+    #[test]
     fn a_leg_too_steep_or_too_sharp_is_blocked_and_the_card_says_why() {
         let limits = RoadLimits {
             width: 20.0,
             steepest: 0.1,
+            tightest: 0.0,
         };
         let points = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(20.0, 0.0, 0.0)];
         // 1 up in 20 is 5%: fine.
@@ -1272,5 +1533,52 @@ mod tests {
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }
         assert_eq!(slope_text(0.0), axcenity_locale::tr("Level"));
+    }
+
+    #[test]
+    fn a_railway_curving_tighter_than_its_line_speed_lets_it_is_blocked() {
+        // A main line at 100 km/h curves no tighter than 455 m round.
+        let tightest = (axcenity_procedural::rail::tightest_radius(100.0) / 0.35) as f32;
+        let limits = RoadLimits {
+            width: 20.0,
+            steepest: 0.025,
+            tightest,
+        };
+        let points = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(200.0, 0.0, 0.0)];
+        // A gentle bend is fine; a 17° one over 70 m legs is too tight.
+        assert_eq!(blocked(&points, Vec3::new(400.0, 0.0, 6.0), limits), None);
+        let tight = blocked(&points, Vec3::new(400.0, 0.0, 60.0), limits).unwrap();
+        let Blocked::TightForSpeed { radius, most } = tight else {
+            panic!("{tight:?}");
+        };
+        assert!(radius < most && most == tightest, "{radius} {most}");
+        assert!(
+            tight.text().starts_with("Too tight for its line speed: a "),
+            "{}",
+            tight.text()
+        );
+        assert!(
+            tight.text().ends_with("the tightest is 456 m"),
+            "{}",
+            tight.text()
+        );
+        // A road has no such limit.
+        let road = RoadLimits {
+            tightest: 0.0,
+            ..limits
+        };
+        assert_eq!(blocked(&points, Vec3::new(400.0, 0.0, 60.0), road), None);
+    }
+
+    #[test]
+    fn a_leg_running_straight_on_shows_no_angle_but_a_turn_does() {
+        let back = Some(Vec2::new(-10.0, 0.0));
+        assert!(straight_on(back, Vec2::new(25.0, 0.0)));
+        // Off by less than the label's tenth of a degree.
+        assert!(straight_on(back, Vec2::new(25.0, 0.01)));
+        assert!(!straight_on(back, Vec2::new(25.0, 1.0)));
+        assert!(!straight_on(back, Vec2::new(0.0, 25.0)));
+        // A first leg has no leg before it to run on from.
+        assert!(!straight_on(None, Vec2::new(25.0, 0.0)));
     }
 }

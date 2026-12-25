@@ -15,7 +15,7 @@ use super::*;
 use crate::viewport::floor_plan::length_text;
 use crate::viewport::ghost::{Ghost, Scratch, Verdict};
 use axcenity_procedural::floor_plan::{
-    Layout, OpeningKind, Plan, Wall, place_porch, skylight_hole, swings,
+    Layout, OpeningKind, Plan, Stair, StairShape, Wall, place_porch, skylight_hole, swings,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 
@@ -114,6 +114,7 @@ fn plan_ghost(
     let mut hides = Vec::new();
     let mut label = None;
     let mut lines = Vec::new();
+    let mut warning = None;
     for opening in data.openings.iter().filter(|o| ids.contains(&o.id)) {
         let Some(wall) = opening.wall else {
             continue;
@@ -166,6 +167,15 @@ fn plan_ghost(
         let run = (stair.start.distance(stair.end) - f.trim.0 - f.trim.1).max(1e-3);
         let text = if f.risers == 0 {
             "level: no steps".to_owned()
+        } else if let Some(tread) = straight_tread(stair) {
+            // Stair handles and railings at creation: how deep each step
+            // is, which says more than the angle when it's too steep.
+            format!(
+                "up {} · {} steps · treads {}",
+                length_text(climb),
+                f.risers,
+                length_text(tread)
+            )
         } else {
             format!(
                 "up {} · {} steps · {:.0}°",
@@ -175,6 +185,17 @@ fn plan_ghost(
             )
         };
         label = Some((data.to_world(middle, f.top() + 0.6), text));
+        // Stair handles and railings at creation: treads too shallow to
+        // walk are flagged, not refused.
+        if let Some(tread) = straight_tread(stair)
+            && tread < SHALLOWEST_TREAD - 1e-3
+        {
+            warning = Some(format!(
+                "Too steep: treads {}, at least {}",
+                length_text(tread),
+                length_text(SHALLOWEST_TREAD)
+            ));
+        }
     }
     scratch.make(assets, &ids);
     scratch.make(assets, &around);
@@ -187,6 +208,7 @@ fn plan_ghost(
         label,
         lines,
         anchor: None,
+        warning,
     };
     Some((ghost, scratch))
 }
@@ -271,6 +293,20 @@ fn verdict(world: &World, plan: &Plan, ids: &[InstanceId]) -> Verdict {
         }
     }
     Verdict::Fits
+}
+
+/// The shallowest tread the Code Checks pass, in units: 10 in.
+const SHALLOWEST_TREAD: f32 = 0.254 / 0.35;
+
+/// How deep each tread of a straight flight is (its going), if it has
+/// treads: its run shared among its risers but the top one.
+fn straight_tread(stair: &Stair) -> Option<f32> {
+    let f = &stair.flight;
+    if stair.shape != StairShape::Straight || f.risers < 2 {
+        return None;
+    }
+    let run = (stair.start.distance(stair.end) - f.trim.0 - f.trim.1).max(0.0);
+    Some(run / (f.risers - 1) as f32)
 }
 
 /// How far `p` is from the segment `a`–`b`.

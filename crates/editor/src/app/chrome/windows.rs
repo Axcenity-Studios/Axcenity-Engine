@@ -638,6 +638,51 @@ impl EditorApp {
                             && input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))),
             }
         });
+        // The arrow keys and Page Up and Down move the selected Spline
+        // points (`app/point_keys.rs`), with nothing being typed or drawn.
+        let nudge = if !typing
+            && !playing
+            && !animating
+            && !explorer_keys
+            && !menu_open
+            && !pulling
+            && scene
+            && self.has_points_to_nudge()
+        {
+            use crate::app::point_keys::Nudge;
+            ctx.input_mut(|input| {
+                let plain = [
+                    (egui::Key::ArrowUp, Nudge::Ahead),
+                    (egui::Key::ArrowDown, Nudge::Back),
+                    (egui::Key::ArrowLeft, Nudge::Left),
+                    (egui::Key::ArrowRight, Nudge::Right),
+                    (egui::Key::PageUp, Nudge::Up),
+                    (egui::Key::PageDown, Nudge::Down),
+                ]
+                .into_iter()
+                .find(|&(key, _)| input.consume_key(egui::Modifiers::NONE, key))
+                .map(|(_, nudge)| (nudge, false));
+                // Shift with Page Up or Down: five steps, as while drawing.
+                plain.or_else(|| {
+                    [
+                        (egui::Key::PageUp, Nudge::Up),
+                        (egui::Key::PageDown, Nudge::Down),
+                    ]
+                    .into_iter()
+                    .find(|&(key, _)| input.consume_key(egui::Modifiers::SHIFT, key))
+                    .map(|(_, nudge)| (nudge, true))
+                })
+            })
+        } else {
+            None
+        };
+        if keys.undo || keys.redo {
+            self.finish_point_nudge();
+        }
+        if let Some((nudge, shift)) = nudge {
+            self.nudge_points_by(nudge, shift);
+        }
+        self.settle_point_nudge(ctx);
         if keys.redo {
             self.redo();
         }

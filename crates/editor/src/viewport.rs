@@ -107,6 +107,7 @@ pub use plugin_handles::HandleMove;
 pub mod paper;
 mod view_cube;
 mod view_mode;
+mod segment_bar;
 mod wind_dial;
 use overlays::*;
 pub(crate) use overlays::{paint_agent_paths, paint_physics};
@@ -182,6 +183,9 @@ pub struct Clicked {
     /// True when a selected part was grabbed to drag the whole selection,
     /// which keeps the rest of the selection.
     pub keep_group: bool,
+    /// Where on the part the click landed (a road's, to find the junction
+    /// clicked), when a part was hit.
+    pub at: Option<Vec3>,
 }
 
 /// What's being dragged in the Scene view (see `Viewport::dragged`).
@@ -288,8 +292,8 @@ pub struct ViewportOutput {
     pub utility_line: Option<utility_line::UtilityLineAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
-    /// With a road selected: one of its painted lines picked, or changed
-    /// from the bar (`lane_lines.rs`).
+    /// With a road selected: one of its painted lines picked, or a picked
+    /// stretch's end dragged (`lane_lines.rs`).
     pub lane_line: Option<lane_lines::LaneAction>,
     /// What the Floor Plan tools did to the plan being edited.
     pub plan: Option<floor_plan::PlanAction>,
@@ -385,6 +389,16 @@ pub enum SplineAction {
     Add { after: InstanceId, at: Vec3 },
     /// A drag of `point` was let go after it moved.
     Moved(InstanceId),
+    /// The stretch of the Spline being edited from `start` to the next
+    /// point was clicked: select it, or with Shift or Ctrl (`add`) add it
+    /// to the stretches selected or take it away.
+    Segment { start: InstanceId, add: bool },
+    /// The segment bar's Straight (true) or Curve (false): the selected
+    /// stretches run straight, or bend through their points.
+    Straighten(bool),
+    /// The segment bar's Break segment: the selected stretches are taken
+    /// out, a road splitting into two there.
+    Break,
 }
 
 /// A Spline point held with the left button.
@@ -1074,6 +1088,10 @@ pub struct Viewport {
     /// or red with why it can't be built (`road::Reshaping`). The app sets
     /// it while the drag lasts.
     pub road_reshaping: Option<road::Reshaping>,
+    /// The selected stretches of the Spline being edited, each by the point
+    /// it starts at: drawn picked out, with the segment bar by the last.
+    /// The app sets it.
+    pub spline_segments: Vec<InstanceId>,
     /// The camera swinging round after a click on the view cube.
     swing: Option<view_cube::Swing>,
     /// Where the camera swings to from the next frame ([`Viewport::swing_to`]).
@@ -1104,6 +1122,9 @@ pub struct Viewport {
     /// What a click with the tool in use would make, see-through, as the
     /// app last worked it out (`ghost`, `app/plan_ghost.rs`).
     pub ghost: ghost::GhostCache,
+    /// The ray under the mouse while it's over the Scene view (last
+    /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
+    pub pointer_ray: Option<axcenity_scene::Ray>,
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
@@ -1120,8 +1141,10 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
-    /// The selected road's lines: a drag of a picked stretch's end, the
-    /// bar's More options.
+    /// The outline of the junction picked (`app/intersections.rs`), drawn
+    /// in the selection's blue.
+    pub junction_outline: Vec<Vec3>,
+    /// The selected road's lines: a drag of a picked stretch's end.
     pub lane_lines: lane_lines::LaneState,
     /// The Utility line tool: the road side pointed at, the drag's roads.
     pub utility_line: utility_line::UtilityLineInput,
@@ -1299,12 +1322,14 @@ impl Viewport {
             light_aim_at: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
+            pointer_ray: None,
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
             face_tool: face_tool::FaceToolInput::default(),
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
+            junction_outline: Vec::new(),
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
             box_drag: None,
@@ -1347,6 +1372,7 @@ impl Viewport {
             rays_hidden: false,
             lod_preview: None,
             road_reshaping: None,
+            spline_segments: Vec::new(),
             swing: None,
             swing_next: None,
             grid_labels: Default::default(),
@@ -1577,6 +1603,23 @@ impl Viewport {
             camera.look_at - camera.position,
             Some(&view),
         )
+    }
+
+    /// The spot on the ground under the mouse, while it's over the Scene
+    /// view (a shortcut or the command palette used there); `None` with
+    /// the mouse elsewhere (a menu, the ribbon), or over nothing to stand
+    /// on, which inserts in front of the camera instead.
+    pub fn spawn_spot_under_mouse(
+        &self,
+        world: &axcenity_core::World,
+    ) -> Option<crate::spawning::Spot> {
+        let ray = self.pointer_ray?;
+        let hit = axcenity_scene::pick_hit(world, ray, None)?;
+        (hit.normal.y >= 0.5).then(|| crate::spawning::Spot {
+            point: ray.at(hit.distance),
+            normal: hit.normal,
+            floating: false,
+        })
     }
 
     /// Where the camera is and which way it looks (degrees, like a Part's
@@ -1923,6 +1966,9 @@ impl Viewport {
             None => self.editing_view(rect),
         };
         let screen = Screen::with_view(camera, shown_view, rect);
+        self.pointer_ray = pointer
+            .filter(|_| response.contains_pointer() && play_camera.is_none())
+            .map(|at| screen.ray(at));
 
         // The texture is sized in physical pixels, so it stays sharp on
         // high-DPI screens where one point is several pixels.
@@ -2278,6 +2324,7 @@ impl Viewport {
                 part: Some(part),
                 modifiers,
                 keep_group: selection.contains(&part),
+                at: None,
             }),
             None if drag.in_use
                 || brush.is_some()
@@ -2606,7 +2653,17 @@ impl Viewport {
                 }
             }
         }
-        let mut lane_line_from_bar = None;
+        if tool.is_some() && self.junction_outline.len() > 2 {
+            let painter = ui.painter_at(rect);
+            let stroke = egui::Stroke::new(2.5_f32, crate::theme::overlay::SELECTED);
+            let n = self.junction_outline.len();
+            for i in 0..n {
+                let (a, b) = (self.junction_outline[i], self.junction_outline[(i + 1) % n]);
+                if let Some(segment) = screen.line(a, b) {
+                    painter.line_segment(segment, stroke);
+                }
+            }
+        }
         if tool.is_some() {
             let adding = self
                 .spline_drag
@@ -2620,15 +2677,17 @@ impl Viewport {
                 selection,
                 adding,
             );
+            crate::splines::paint_segments(
+                &ui.painter_at(rect),
+                &screen,
+                world,
+                &self.spline_segments,
+            );
             if let Some(reshaping) = &self.road_reshaping {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
             }
-            let lane_line_bar = lane_lines.as_ref().and_then(|view| {
+            if lane_lines.is_some() {
                 self.lane_lines.paint(&ui.painter_at(rect));
-                self.lane_lines.bar(ui, &screen, view, SELECTION_COLOR)
-            });
-            if lane_line_bar.is_some() {
-                lane_line_from_bar = lane_line_bar;
             }
             floor_plan::paint(
                 &ui.painter_at(rect),
@@ -2895,6 +2954,10 @@ impl Viewport {
                 wind_dial::show(ui, rect, self.camera.forward(), now, cube)
             })
             .flatten();
+        // The selected stretches' bar: Curve, Straight, Break segment.
+        let segment_bar = (editing && spline_editing.is_some())
+            .then(|| segment_bar::show(ui, rect, &screen, world, &self.spline_segments))
+            .flatten();
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);
@@ -3041,8 +3104,8 @@ impl Viewport {
             guide_tool: guide_action,
             road_tool: road_action,
             utility_line: utility_action,
-            spline,
-            lane_line: lane_line_from_bar.or(lane_line),
+            spline: spline.or(segment_bar),
+            lane_line,
             plan,
             sketch,
             plugin_mouse,
