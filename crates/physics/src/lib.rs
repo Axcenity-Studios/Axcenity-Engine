@@ -65,6 +65,7 @@ mod carry;
 mod cloths;
 mod debug;
 mod drag;
+mod faces;
 mod fracture;
 mod gears;
 mod held;
@@ -95,6 +96,7 @@ pub use blend::{Blend, interpolates};
 pub use debug::{
     DebugBody, DebugContact, DebugFloat, DebugView, MAX_DEBUG_CONTACTS, MAX_DEBUG_FLOATS,
 };
+pub use faces::{FaceHit, raycast_faces};
 pub use fracture::{
     BROKE_FROM_COLOR, BROKE_FROM_MATERIAL, FractureConnections, fracture_connections,
 };
