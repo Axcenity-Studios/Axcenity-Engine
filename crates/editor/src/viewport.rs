@@ -77,6 +77,7 @@ mod grid;
 pub mod guide_tool;
 mod headset;
 mod input;
+pub mod lane_lines;
 mod legend;
 mod light_handles;
 mod light_place;
@@ -287,6 +288,9 @@ pub struct ViewportOutput {
     pub utility_line: Option<utility_line::UtilityLineAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
+    /// With a road selected: one of its painted lines picked, or changed
+    /// from the bar (`lane_lines.rs`).
+    pub lane_line: Option<lane_lines::LaneAction>,
     /// What the Floor Plan tools did to the plan being edited.
     pub plan: Option<floor_plan::PlanAction>,
     /// What the Sketch tools did (sketch modeling).
@@ -343,6 +347,9 @@ pub struct TerrainGhost {
     pub fits: bool,
     /// The earth it digs and builds up (cubic units), for the tool's panel.
     pub earth: Option<(f32, f32)>,
+    /// The outline is convex, so it's filled faintly too (a winding
+    /// river's isn't).
+    pub convex: bool,
 }
 
 /// The mouse and left button over the terrain being brushed this frame.
@@ -579,6 +586,9 @@ pub struct ViewportScene<'a> {
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
+    /// The selected road's painted lines, to pick and change one by one
+    /// (`lane_lines.rs`).
+    pub lane_lines: Option<lane_lines::LaneView<'a>>,
     /// The FloorPlan the Floor Plan tools edit (`floor_plan::editing`).
     pub floor_plan: Option<InstanceId>,
     /// The Sketch the Sketch tools edit (`sketch::editing`).
@@ -1060,6 +1070,10 @@ pub struct Viewport {
     /// The LOD inspector's preview: this item (`scene::item_id`) drawn at
     /// this level whatever its size. Only what's drawn changes.
     pub lod_preview: Option<(u64, usize)>,
+    /// A road being reshaped by dragging one of its points, drawn blue,
+    /// or red with why it can't be built (`road::Reshaping`). The app sets
+    /// it while the drag lasts.
+    pub road_reshaping: Option<road::Reshaping>,
     /// The camera swinging round after a click on the view cube.
     swing: Option<view_cube::Swing>,
     /// Where the camera swings to from the next frame ([`Viewport::swing_to`]).
@@ -1106,6 +1120,9 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
+    /// The selected road's lines: a drag of a picked stretch's end, the
+    /// bar's More options.
+    pub lane_lines: lane_lines::LaneState,
     /// The Utility line tool: the road side pointed at, the drag's roads.
     pub utility_line: utility_line::UtilityLineInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag, or a plain drag
@@ -1288,6 +1305,7 @@ impl Viewport {
             face_tool: face_tool::FaceToolInput::default(),
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
+            lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
             box_drag: None,
             box_preview: None,
@@ -1328,6 +1346,7 @@ impl Viewport {
             restart_requested: false,
             rays_hidden: false,
             lod_preview: None,
+            road_reshaping: None,
             swing: None,
             swing_next: None,
             grid_labels: Default::default(),
@@ -1763,6 +1782,7 @@ impl Viewport {
             clearances,
             section: section_cut,
             spline_editing,
+            lane_lines,
             floor_plan,
             sketch: sketch_editing,
             plugin_mouse,
@@ -2178,6 +2198,31 @@ impl Viewport {
                 || self.sketch.anywhere
                 || self.sketch.placing);
         let handle_taken = handle_taken || sketch_taken;
+        // A selected road's painted lines take a press on them, after the
+        // road's own points.
+        let (lane_line, lane_taken) = match &lane_lines {
+            Some(view)
+                if editing
+                    && brush.is_none()
+                    && picking.is_none()
+                    && !plugin_button
+                    && !handle_taken
+                    && !box_taken =>
+            {
+                let road_handle = |pointer| {
+                    view.spline.is_some_and(|spline| {
+                        crate::splines::hit_point(&screen, world, spline, pointer).is_some()
+                    })
+                };
+                self.lane_lines
+                    .input(ui, &response, &screen, view, road_handle, SELECTION_COLOR)
+            }
+            _ => {
+                self.lane_lines.clear();
+                (None, false)
+            }
+        };
+        let handle_taken = handle_taken || lane_taken;
         // Splines take a press on their curve or points while editing.
         let (spline, spline_taken, spline_released) = if editing
             && brush.is_none()
@@ -2561,6 +2606,7 @@ impl Viewport {
                 }
             }
         }
+        let mut lane_line_from_bar = None;
         if tool.is_some() {
             let adding = self
                 .spline_drag
@@ -2574,6 +2620,16 @@ impl Viewport {
                 selection,
                 adding,
             );
+            if let Some(reshaping) = &self.road_reshaping {
+                road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
+            }
+            let lane_line_bar = lane_lines.as_ref().and_then(|view| {
+                self.lane_lines.paint(&ui.painter_at(rect));
+                self.lane_lines.bar(ui, &screen, view, SELECTION_COLOR)
+            });
+            if lane_line_bar.is_some() {
+                lane_line_from_bar = lane_line_bar;
+            }
             floor_plan::paint(
                 &ui.painter_at(rect),
                 &screen,
@@ -2986,6 +3042,7 @@ impl Viewport {
             road_tool: road_action,
             utility_line: utility_action,
             spline,
+            lane_line: lane_line_from_bar.or(lane_line),
             plan,
             sketch,
             plugin_mouse,

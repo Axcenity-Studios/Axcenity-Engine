@@ -82,6 +82,7 @@ mod guides;
 mod headset_play;
 pub(crate) mod import_presets;
 mod input_settings;
+mod lane_lines;
 mod layers;
 mod layouts;
 mod levels;
@@ -123,6 +124,7 @@ mod probes;
 mod project_materials;
 mod project_upgrade;
 mod road_ground;
+mod road_reshape;
 mod pull;
 mod quantities;
 mod review_kit;
@@ -185,7 +187,9 @@ mod plan_sheet;
 mod porch_options;
 mod road_kinds;
 mod road_panel;
+mod road_pick;
 mod road_pictures;
+mod road_preview;
 pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
@@ -648,12 +652,17 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// The Roads panel's 3D picture of the next road (`app/road_preview.rs`).
+    road_preview: road_preview::RoadPreview,
     /// The user's own road kinds and the project's (`app/road_kinds.rs`),
     /// the one the Roads panel's options are of, its Name and picture
     /// dialog while it's open, the one asked to be deleted, and the one
     /// whose roads may be updated after a change.
     road_kinds: road_kinds::RoadKinds,
     road_kind: Option<String>,
+    /// The surface look of the road whose options were copied (or picked
+    /// with Alt+click), for roads drawn while the options are still those.
+    road_variant: Option<(road_panel::RoadOptions, String)>,
     road_kind_draft: Option<road_kinds::KindDraft>,
     road_kind_deleting: Option<String>,
     road_kind_update: Option<String>,
@@ -661,6 +670,9 @@ pub struct EditorApp {
     road_draw: road_panel::RoadDrawSettings,
     /// The roads in the edited world that the Draw Road tool snaps to.
     road_lines: road_panel::RoadLines,
+    /// The selected road's painted lines, and the stretches of them picked
+    /// (`app/lane_lines.rs`).
+    lane_lines: lane_lines::LanePicker,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -820,6 +832,8 @@ pub struct EditorApp {
     terrain: TerrainStudio,
     /// The Grade tool's hover and preview (`app/terrain/grading.rs`).
     grade_view: terrain::GradeView,
+    /// The River tool's hover and preview (`app/terrain/rivers.rs`).
+    river_view: terrain::RiverView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1590,13 +1604,16 @@ impl EditorApp {
             utility_line: None,
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
+            road_preview: road_preview::RoadPreview::default(),
             road_kinds: road_kinds::RoadKinds::default(),
             road_kind: None,
+            road_variant: None,
             road_kind_draft: None,
             road_kind_deleting: None,
             road_kind_update: None,
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
+            lane_lines: lane_lines::LanePicker::default(),
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -1664,6 +1681,7 @@ impl EditorApp {
             ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
             grade_view: terrain::GradeView::default(),
+            river_view: terrain::RiverView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
@@ -2933,6 +2951,10 @@ impl EditorApp {
             self.road_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.lane_line.take() {
+            self.lane_line_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();
@@ -3330,7 +3352,11 @@ mod road_ground_tests;
 #[cfg(test)]
 mod road_structures_project_tests;
 #[cfg(test)]
+mod road_pick_tests;
+#[cfg(test)]
 mod roads_tests;
+#[cfg(test)]
+mod lane_lines_tests;
 #[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]

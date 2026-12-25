@@ -1965,10 +1965,7 @@ impl WeatherState {
             && grid.origin == origin
         {
             cells = if roofs_only {
-                grid.roof_y
-                    .iter()
-                    .map(|&roof| [roof, 0.0, 0.0, 0.0])
-                    .collect()
+                roof_cells(&grid.roof_y, &grid.canopy, (FIELD_SIZE, FIELD_SIZE))
             } else {
                 field_cells(
                     &grid.roof_y,
@@ -2500,6 +2497,18 @@ fn field_cells(
         cell[3] = pack_ground(bank, hollow);
     }
     cells
+}
+
+/// The cells [`field_cells`] packs in clear weather, for the sky's light
+/// alone: the roofs, and the crowns (spread as there) for the light the
+/// sun's bounce carries in under them (lighting.wgsl's `canopy_bounce`).
+/// The snow's banks and hollows are left out.
+pub(super) fn roof_cells(roof_y: &[f32], canopy: &[f32], size: (usize, usize)) -> Vec<[f32; 4]> {
+    roof_y
+        .iter()
+        .zip(spread(canopy, size))
+        .map(|(&roof, canopy)| [roof, canopy * CANOPY_CODE, 0.0, 0.0])
+        .collect()
 }
 
 /// How many cells away a cell's roof, crown or trunk can change what

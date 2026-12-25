@@ -36,11 +36,12 @@ use axcenity_core::InstanceId;
 use glam::DVec2;
 
 use crate::junctions::{Corner, Near, Paved, mouths, right};
+use crate::road_shape::ShapeReason;
 
 /// Degrees between two neighbouring arms below which they can't have a
 /// corner: their edges meet so far out that the two roads run side by
 /// side. Such a crossing is refused ([`Crossing::problems`]).
-pub const SHARPEST: f64 = 20.0;
+pub const SHARPEST: f64 = crate::road_shape::SHARPEST_MEETING as f64;
 /// Degrees off a straight line within which two neighbouring arms are
 /// taken as running on in line (their edges join straight).
 const IN_LINE: f64 = 10.0;
@@ -142,7 +143,43 @@ pub struct Crossing {
     /// far along each its stub is cut away from.
     pub stubs: Vec<(InstanceId, f64, bool)>,
     /// Why it can't be laid as it should, for its roads to report.
-    pub problems: Vec<String>,
+    pub problems: Vec<CrossingProblem>,
+}
+
+/// Something wrong with a crossing, in the road shape check's terms
+/// ([`ShapeReason::SharpMeeting`] or [`ShapeReason::RunsAlong`]), so a
+/// road being drawn can be refused for the same reasons its crossing would
+/// be. Shown as text (`to_string`), it names the roads.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrossingProblem {
+    pub reason: ShapeReason,
+    /// Where, seen from above: where the two edges would meet, or where
+    /// the road inside the others comes out of the crossing.
+    pub at: DVec2,
+    /// The roads it's about: for a sharp meeting the two that meet, for
+    /// running along the one inside first, then those it runs along in.
+    pub roads: Vec<InstanceId>,
+    names: Vec<String>,
+}
+
+impl std::fmt::Display for CrossingProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names = &self.names;
+        match self.reason {
+            ShapeReason::SharpMeeting { angle, least } => write!(
+                f,
+                "`{}` and `{}` meet at {angle:.0}°, too sharp for a corner (the least is {least:.0}°)",
+                names[0], names[1]
+            ),
+            ShapeReason::RunsAlong => write!(
+                f,
+                "`{}` runs along inside `{}`",
+                names[0],
+                names[1..].join("`, `")
+            ),
+            other => write!(f, "{other:?}"),
+        }
+    }
 }
 
 impl Crossing {
@@ -451,7 +488,7 @@ fn leaving_within(road: &Paved, at: f64, sign: f64, others: &[&Paved], reach: f6
 fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
     let mut arms: Vec<Arm> = Vec::new();
     let mut stubs = Vec::new();
-    let mut problems: Vec<String> = Vec::new();
+    let mut problems: Vec<CrossingProblem> = Vec::new();
     // How far from the middle any arm can be inside the others: past
     // that, two roads lie one along the other.
     let widest = ids
@@ -479,17 +516,27 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
                     continue;
                 }
                 Leaving::Along(past) => {
-                    let along: Vec<&str> = others
+                    let out_at = point_along(road, past).map(|(p, _)| p);
+                    let along: Vec<&&Paved> = others
                         .iter()
-                        .filter(|o| point_along(road, past).is_some_and(|(p, _)| on_any(p, &[o])))
-                        .map(|o| o.name())
+                        .filter(|o| out_at.is_some_and(|p| on_any(p, &[o])))
                         .collect();
-                    let problem = format!(
-                        "`{}` runs along inside `{}`",
-                        road.name(),
-                        along.join("`, `")
-                    );
-                    if !problems.contains(&problem) {
+                    let problem = CrossingProblem {
+                        reason: ShapeReason::RunsAlong,
+                        at: out_at.unwrap_or(middle),
+                        roads: std::iter::once(road.id)
+                            .chain(along.iter().map(|o| o.id))
+                            .collect(),
+                        names: std::iter::once(road.name())
+                            .chain(along.iter().map(|o| o.name()))
+                            .map(str::to_owned)
+                            .collect(),
+                    };
+                    // The same road may come out of both sides.
+                    if !problems
+                        .iter()
+                        .any(|p| p.to_string() == problem.to_string())
+                    {
                         problems.push(problem);
                     }
                     inside = true;
@@ -560,7 +607,7 @@ fn solve(roads: &[Paved], ids: &[usize], middle: DVec2) -> Option<Crossing> {
             continue;
         }
         let outline = outline(roads, &arms, &corners, &gaps);
-        sharp.retain(|p| !problems.contains(p));
+        sharp.retain(|p| !problems.iter().any(|q| q.to_string() == p.to_string()));
         problems.extend(sharp);
         return Some(Crossing {
             middle,
@@ -581,7 +628,7 @@ fn round(
     roads: &[Paved],
     arms: &mut [Arm],
     reach: f64,
-) -> (Vec<CrossCorner>, Vec<Gap>, Vec<String>) {
+) -> (Vec<CrossCorner>, Vec<Gap>, Vec<CrossingProblem>) {
     let n = arms.len();
     let mut corners = Vec::new();
     let mut gaps = Vec::new();
@@ -613,15 +660,18 @@ fn round(
         let kind = if (180.0 - gap).abs() <= IN_LINE {
             Gap::Straight
         } else if gap < SHARPEST {
-            let name = |r: &Paved| r.name().to_owned();
-            problems.push(format!(
-                "`{}` and `{}` meet at {gap:.0}°, too sharp for a corner (the least is {SHARPEST:.0}°)",
-                name(ra),
-                name(rb)
-            ));
-            meet_lines(edge_a, a.out, edge_b, b.out)
-                .filter(|p| p.distance(a.point) < reach)
-                .map_or(Gap::Straight, Gap::Point)
+            let meet =
+                meet_lines(edge_a, a.out, edge_b, b.out).filter(|p| p.distance(a.point) < reach);
+            problems.push(CrossingProblem {
+                reason: ShapeReason::SharpMeeting {
+                    angle: gap as f32,
+                    least: SHARPEST as f32,
+                },
+                at: meet.unwrap_or((a.point + b.point) / 2.0),
+                roads: vec![ra.id, rb.id],
+                names: vec![ra.name().to_owned(), rb.name().to_owned()],
+            });
+            meet.map_or(Gap::Straight, Gap::Point)
         } else if gap < 180.0 {
             match arm_corner(a, ra, b, rb, gap) {
                 Some(corner) => {
