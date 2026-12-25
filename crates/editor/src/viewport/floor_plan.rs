@@ -1243,7 +1243,8 @@ impl PlanInput {
                     }
                 }
             }
-        } else {
+        } else if self.roof_picked.is_none() {
+            // (A picked roof handle keeps what's typed for it.)
             self.typed.clear();
         }
         // Enter finishes a roof's outline, Escape forgets it.
