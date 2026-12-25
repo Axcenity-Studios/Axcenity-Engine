@@ -2131,7 +2131,10 @@ fn escape_steps_back_one_layer_a_press_tool_then_tool_down_then_selection() {
     assert_eq!(app.selection, [pad], "Measure goes first");
     app.measure_tool = None;
     escape(&mut app);
-    assert!(app.selection.is_empty(), "only then is the selection cleared");
+    assert!(
+        app.selection.is_empty(),
+        "only then is the selection cleared"
+    );
     assert_eq!(app.selected, None);
     // 1 (Select's own key) never clears it.
     app.select_many(vec![pad]);

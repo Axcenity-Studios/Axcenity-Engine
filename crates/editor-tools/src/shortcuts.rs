@@ -211,7 +211,8 @@ pub enum Action {
     Rename,
     Delete,
     Tool(Tool),
-    /// Escape: back to Select, and the Constraint tool put down.
+    /// Escape: one layer back a press (shared rule 3): the line being
+    /// drawn, then the tool picked (back to Select), then the selection.
     PutToolDown,
     /// Enter: the Anchor tool flips Anchored, the Angular tool extends.
     UseTool,
@@ -859,7 +860,7 @@ impl Action {
             Rename => "Rename",
             Delete => "Delete",
             Tool(tool) => return format!("{} tool", tool.label()),
-            PutToolDown => "Back to Select, or put the Constraint tool down",
+            PutToolDown => "Step back: the line drawn, then the tool, then the selection",
             UseTool => "Anchor tool: flip Anchored. Angular tool: extend",
             MoveFreely => "Move without snapping",
             JumpToBookmark => "Jump the view to bookmark 1 to 9",

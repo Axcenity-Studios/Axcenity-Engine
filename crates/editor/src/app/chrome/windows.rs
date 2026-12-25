@@ -559,9 +559,10 @@ impl EditorApp {
         // Escape steps back one layer a press (shared rule 3): the tools
         // above take a typed number and the line being drawn, then the
         // tool goes back to Select, and only then is the selection
-        // cleared. Not while a menu or a dialog takes the Escape.
+        // cleared. Not while a menu, a dialog or a rename takes the Escape.
         let clears = self.tool == Tool::Select
             && !self.tool_armed()
+            && self.explorer.renaming().is_none()
             && !egui::Popup::is_any_open(ctx)
             && ctx.memory(|memory| memory.top_modal_layer().is_none());
         let tool_key = |input: &mut egui::InputState| {
