@@ -4590,6 +4590,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "StormDrains",
+        "Whether a paved road with curbs has storm drains: a 1 m cast-iron curb box with a low opening in its face and an iron grate in the gutter in front of it, on each side at the low end of every stretch of curb between junctions, at dips, and at least every 90 m; none on a bridge or in a tunnel. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "CenterLine",
         "The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.",
     ),

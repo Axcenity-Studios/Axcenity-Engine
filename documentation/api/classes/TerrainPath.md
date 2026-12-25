@@ -142,6 +142,14 @@ TerrainPath.Manholes: boolean
 
 Whether a paved road with curbs has cast-iron manhole covers, flush with the road, in the middle of a lane about every 100 m, taking turns side to side and keeping clear of junctions and bridges. On by default.
 
+#### StormDrains
+
+```luau
+TerrainPath.StormDrains: boolean
+```
+
+Whether a paved road with curbs has storm drains: a 1 m cast-iron curb box with a low opening in its face and an iron grate in the gutter in front of it, on each side at the low end of every stretch of curb between junctions, at dips, and at least every 90 m; none on a bridge or in a tunnel. On by default.
+
 #### CenterLine
 
 ```luau

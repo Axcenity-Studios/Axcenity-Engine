@@ -40,6 +40,7 @@ use crate::paths::{
 use crate::rail;
 use crate::road_props;
 use crate::sketch::material_look;
+use crate::storm_drains;
 use crate::streetscape::{self, VergeSurface};
 use crate::strip_furniture::{self, TreeSpot};
 use crate::structures::{self, StructureSettings};
@@ -728,6 +729,9 @@ pub(crate) fn plank_noise(seed: u64) -> f64 {
 ///
 /// The street trees its planting strips hold go into `trees`, kept clear
 /// of the street lights at `lights` (along the line, right side first).
+/// Its curbs (right, then left) are left out over `drains`, where storm
+/// drains take their place ([`storm_drains::spans`]).
+#[allow(clippy::too_many_arguments)]
 fn pieces(
     path: &PathSettings,
     line: &[DVec3],
@@ -735,6 +739,7 @@ fn pieces(
     cuts: &Cuts,
     meetings: &[Meeting],
     lights: &[Vec<f64>; 2],
+    drains: &[Vec<(f64, f64)>; 2],
     trees: &mut Vec<TreeSpot>,
 ) -> Result<Vec<Piece>, String> {
     // Cut anywhere, a ring is laid as a line from its first point round
@@ -851,7 +856,13 @@ fn pieces(
             }
             continue;
         }
-        for run in runs(&[&cuts.kerb[side]]) {
+        let curb = name == "Curbs" && !closed;
+        let out: Vec<&[(f64, f64)]> = if curb {
+            vec![&cuts.kerb[side], &drains[side]]
+        } else {
+            vec![&cuts.kerb[side]]
+        };
+        for run in runs(&out) {
             if name == "Sidewalks" {
                 let tones = streetscape::slabs(&outline, &run, closed, &how(flip), None)?;
                 put_slabs(&mut pieces, path, tones);
@@ -1777,7 +1788,21 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         )
     });
     let mut trees = Vec::new();
-    let made = pieces(&path, &line, closed, &cuts, &meetings, &lights, &mut trees).and_then(
+    // Storm drains, where the curbs make way for them. A ring cut by no
+    // road is laid closed and has none.
+    let drains = storm_drains::places(&path, &open, closed && cuts.is_empty(), &cuts, &held);
+    let drain_spans = storm_drains::spans(&drains);
+    let made = pieces(
+        &path,
+        &line,
+        closed,
+        &cuts,
+        &meetings,
+        &lights,
+        &drain_spans,
+        &mut trees,
+    )
+    .and_then(
         |mut pieces| {
             pieces.extend(strip);
             if let Some(props) = &props {
@@ -1792,6 +1817,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                 round.push(first);
             }
             pieces.extend(crate::manholes::pieces(&path, &round, closed, &cuts, &held));
+            pieces.extend(storm_drains::pieces(&path, &open, &drains));
             if path.surface != Surface::None {
                 for core in &cuts.laid.cores {
                     let roads: Vec<CoreRoad> = core
@@ -2189,13 +2215,19 @@ impl<'a> Crown<'a> {
     ];
 
     /// The rest that lies on the surface and rises with it: manhole
-    /// covers, and a median barrier on the flat top (the same pieces at
+    /// covers, storm drain grates (where they reach into the lane), and a
+    /// median barrier on the flat top (the same pieces at
     /// the road's edges stand past it, where nothing rises).
-    const ON_SURFACE: [&'static str; 10] = [
+    const ON_SURFACE: [&'static str; 15] = [
         "Surface",
         "Manholes",
         "ManholeTops",
         "ManholeSeams",
+        "StormDrains",
+        "StormDrainTops",
+        "StormDrainThroats",
+        "StormDrainJoints",
+        "StormDrainDirt",
         "MedianBarrier",
         "ConcreteBarrierHoles",
         "ConcreteBarrierJoints",

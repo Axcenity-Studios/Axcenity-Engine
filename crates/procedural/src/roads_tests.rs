@@ -134,7 +134,14 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
             "Sidewalks",
             "SidewalksPale",
             "SidewalksDeep",
-            "CenterLine"
+            "CenterLine",
+            "StormDrainCurbBoxes",
+            "StormDrainBoxTops",
+            "StormDrains",
+            "StormDrainTops",
+            "StormDrainThroats",
+            "StormDrainJoints",
+            "StormDrainDirt"
         ]
     );
     let pieces = made(&world, path);
@@ -177,7 +184,11 @@ fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
     set(&mut world, path, "SidewalkWidth", Value::Number(0.0));
     generators.update(&mut world, &assets);
     let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["Surface", "Curbs", "CenterLine"]);
+    assert_eq!(names[..3], ["Surface", "Curbs", "CenterLine"]);
+    assert!(
+        names[3..].iter().all(|n| n.starts_with("StormDrain")),
+        "{names:?}"
+    );
 }
 
 #[test]
@@ -1098,7 +1109,7 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
         model.primitives[0].material.name.clone()
     };
     let names: Vec<String> = made(&world, cobbles).into_iter().map(|(n, _)| n).collect();
-    // Unpainted, with curbs and sidewalks.
+    // Unpainted, with curbs, sidewalks and storm drains.
     assert_eq!(
         names,
         [
@@ -1106,7 +1117,14 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
             "Curbs",
             "Sidewalks",
             "SidewalksPale",
-            "SidewalksDeep"
+            "SidewalksDeep",
+            "StormDrainCurbBoxes",
+            "StormDrainBoxTops",
+            "StormDrains",
+            "StormDrainTops",
+            "StormDrainThroats",
+            "StormDrainJoints",
+            "StormDrainDirt"
         ]
     );
     assert_eq!(

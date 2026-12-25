@@ -166,6 +166,9 @@ mod signs_tests;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+mod storm_drains;
+#[cfg(test)]
+mod storm_drains_tests;
 pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
