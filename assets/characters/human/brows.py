@@ -95,7 +95,7 @@ KEEP_LEAST, KEEP_MOST = 0.6, 1.5
 #: Paul asked for fuller, less patchy brows, 2026-12-24 04:59Z) and faded
 #: in over this share of the brow at the inner end, so the inner end is
 #: soft instead of a blunt dark edge.
-SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.85, 0.08
+SOFTEN, DENSER, INNER_FADE_IN = 0.0, 0.85, 0.16
 #: How far off the skin each card corner sits (metres): clear of the skin
 #: where the cards' brow shapes follow it less closely than the skin moves
 #: (up to 0.6 mm, `face_shapes.smooth_binding`); 0.25 mm showed the skin

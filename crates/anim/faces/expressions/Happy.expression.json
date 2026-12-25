@@ -5,7 +5,7 @@
   "controls": {
     "Cheek_Raise_Left": 1,
     "Cheek_Raise_Right": 1,
-    "Chin_Raise": 0.17,
+    "Chin_Raise": 0.25,
     "Lip_Corner_Pull_Left": 0.35,
     "Lip_Corner_Pull_Right": 0.35,
     "Mouth_Smile_Left": 0.9,
@@ -23,6 +23,8 @@
     "Lower_Lid_Raise_Left": 0.2,
     "Lower_Lid_Raise_Right": 0.2,
     "Eye_Squint_Left": 0.1,
-    "Eye_Squint_Right": 0.1
+    "Eye_Squint_Right": 0.1,
+    "Brow_Inward_Left": 0.1,
+    "Brow_Inward_Right": 0.1
   }
 }
