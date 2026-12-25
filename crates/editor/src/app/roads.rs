@@ -1020,7 +1020,9 @@ impl EditorApp {
             "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
              (Lay as you go, in the Roads panel); a click on another road joins it, and \
              double-click, Enter or Esc ends the road. Turns snap to whole angles (Shift draws \
-             freely); type a length for an exact leg. Backspace takes a point back.",
+             freely); type a length for an exact leg. Backspace takes a point back. Page Up \
+             and Page Down raise and lower the next point: high enough over a dip or a road it \
+             becomes a bridge, deep enough under the ground a tunnel.",
             &[("kind", &preset_label(preset))],
         ));
     }
@@ -1028,6 +1030,7 @@ impl EditorApp {
     /// What the Draw Road tool did in the viewport.
     pub(super) fn road_action(&mut self, action: RoadAction) {
         match action {
+            RoadAction::Raise(steps) => self.road_draw.raise_by(steps),
             RoadAction::Stop => {
                 self.road_tool = None;
                 self.laying_road = None;
@@ -1257,8 +1260,10 @@ impl EditorApp {
             }
             self.finish_road_options(path, preset);
         }
-        // What holds it up off the ground: its bridges' or tunnels' kind.
-        if lift.is_some() {
+        // What holds it up off the ground: its bridges' or tunnels' kind
+        // (any of them, Automatic).
+        if lift.is_some() || self.road_draw.elevation == axcenity_core::spline::Elevation::Automatic
+        {
             for (name, value) in self.road_draw.structure_properties() {
                 let _ = self.world.set_property(path, name, value);
             }
@@ -1291,7 +1296,10 @@ impl EditorApp {
             let tidy = |v: f32| (v * 1000.0).round() / 1000.0 + 0.0;
             let at = Vector3::new(tidy(point.x), tidy(point.y), tidy(point.z));
             let id = super::splines::new_point(&mut self.world, spline, at);
-            if share > 0.0 {
+            // Automatic, every point: each is on the ground, raised or
+            // lowered as its height over what's under it makes it.
+            let automatic = self.road_draw.elevation == axcenity_core::spline::Elevation::Automatic;
+            if share > 0.0 || automatic {
                 let elevation = self.road_draw.elevation;
                 let _ = self.world.set_property(
                     id,
