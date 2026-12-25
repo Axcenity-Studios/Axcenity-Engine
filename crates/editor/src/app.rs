@@ -3075,6 +3075,8 @@ mod block_undo_tests;
 #[cfg(test)]
 mod bookmark_tests;
 #[cfg(test)]
+mod box_select_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
