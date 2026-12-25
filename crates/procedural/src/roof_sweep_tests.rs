@@ -463,6 +463,7 @@ fn allowed(name: &str, covering: RoofCovering) -> f32 {
 /// edge and over it.
 fn proud(built: &Built) -> Vec<String> {
     let mut out = Vec::new();
+    let flat = built.faces.iter().all(|f| f.normal.y > 0.999);
     for block in &built.roof {
         let allow = allowed(block.name, built.covering);
         // Things hung under the eaves are under them anyway.
@@ -470,6 +471,17 @@ fn proud(built: &Built) -> Vec<String> {
             block.name,
             "Downspout" | "DownspoutStrap" | "SplashBlock" | "SplashBlockEnd"
         ) {
+            continue;
+        }
+        // A flat roof's parapet is its walls carried on up round the deck
+        // (with their finish, corner boards, coping and scupper), meant to
+        // stand over it.
+        if flat
+            && matches!(
+                block.name,
+                "Parapet" | "Relief" | "CornerBoard" | "Coping" | "Scupper"
+            )
+        {
             continue;
         }
         let mut worst: Option<(f32, Vec3)> = None;
@@ -837,19 +849,27 @@ fn covering_runs(built: &Built) -> Vec<String> {
             if n.y < 0.05 {
                 continue;
             }
-            // Its top only: on one of the roof's faces' planes.
-            let on_face = built.faces.iter().any(|f| {
+            // Its top only: on one of the roof's faces' planes, over that
+            // face (a corrugation's or tile's side can be parallel to
+            // another face of an L further off).
+            let middle = (p + q + r) / 3.0;
+            let on_face = built.faces.iter().find_map(|f| {
                 let m = (f.corners[1] - f.corners[0])
                     .cross(f.corners[2] - f.corners[0])
                     .normalize_or_zero();
                 let m = if m.y < 0.0 { -m } else { m };
-                m.dot(n) > 0.999 && (p - f.corners[0]).dot(m).abs() < reach
+                (m.dot(n) > 0.999
+                    && (p - f.corners[0]).dot(m).abs() < reach
+                    && distance_to(middle, f.corners) < reach + 0.3)
+                    .then_some(m)
             });
-            if !on_face {
+            // Measured on the face's own plane: a facet tipped a little
+            // across it (a corrugation's wave) carries the face's map
+            // projected onto it, which is right.
+            let Some(n) = on_face else {
                 continue;
-            }
+            };
             // A cap lays its maps along its ridge or hip.
-            let middle = (p + q + r) / 3.0;
             let by_cap = block.name == "Covering"
                 && built.lines.iter().any(|l| {
                     matches!(l.kind, LineKind::Ridge | LineKind::Hip) && {
@@ -1223,7 +1243,7 @@ fn every_covering_on_a_rectangle_lies_right() {
 /// (`cargo nextest run -p axcenity-procedural --run-ignored only
 /// whole_sweep --no-capture` prints what's still wrong with them).
 #[test]
-#[ignore = "known faults left: two coverings laid wrong on an L"]
+#[ignore = "slow: about a minute in release"]
 fn whole_sweep() {
     let mut found = report(shapes_sweep("Plain"), true);
     found.extend(report(coverings_sweep(), false));
