@@ -116,6 +116,107 @@ fn running_along_inside_another_road_is_marked_but_crossing_it_is_not() {
 }
 
 #[test]
+fn a_road_too_close_over_another_is_marked_but_one_high_enough_passes_over() {
+    use crate::road_shape::PASS_OVER;
+    let other = straight(Vec3::new(-50.0, 0.0, 0.0), Vec3::X, 100, 0.0);
+    let roads = [OtherRoad {
+        line: &other,
+        half: 6.0,
+    }];
+    // Across it 8 units up: too far to meet it, too close to pass over.
+    let low = straight(Vec3::new(0.0, 8.0, -30.0), Vec3::Z, 60, 0.0);
+    let problems = check(&low, &LIMITS, &roads);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(
+        problems[0].reason,
+        ShapeReason::Clearance {
+            have: 8.0,
+            need: PASS_OVER
+        }
+    );
+    assert!(problems[0].from < 30.0 && problems[0].to > 30.0);
+    // Along over it that low too, once.
+    let over = straight(Vec3::new(-20.0, 8.0, 2.0), Vec3::X, 40, 0.0);
+    let problems = check(&over, &LIMITS, &roads);
+    assert!(
+        problems
+            .iter()
+            .all(|p| matches!(p.reason, ShapeReason::Clearance { .. })),
+        "{problems:?}"
+    );
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    // High enough over it, across or along it (a road on top of
+    // another), it passes.
+    let high = PASS_OVER + 1.0;
+    let across = straight(Vec3::new(0.0, high, -30.0), Vec3::Z, 60, 0.0);
+    assert!(check(&across, &LIMITS, &roads).is_empty());
+    let along = straight(Vec3::new(-20.0, high, 2.0), Vec3::X, 40, 0.0);
+    assert!(check(&along, &LIMITS, &roads).is_empty());
+    // Slanting over it high up isn't a shallow meeting either.
+    let way = Vec3::new(1.0, 0.0, 0.2).normalize();
+    let slant = straight(Vec3::new(-40.0, high, -8.0), way, 80, 0.0);
+    assert!(check(&slant, &LIMITS, &roads).is_empty());
+}
+
+#[test]
+fn a_ramp_looping_over_itself_high_enough_does_not_cross_itself() {
+    use crate::road_shape::PASS_OVER;
+    // Out along X, round and back square across its first leg, climbing
+    // all the way (`climb` a unit along): 200 units on by the crossing.
+    let path = |climb: f32| -> Vec<Vec3> {
+        let corners = [
+            Vec3::new(-50.0, 0.0, 0.0),
+            Vec3::new(50.0, 0.0, 0.0),
+            Vec3::new(50.0, 0.0, 50.0),
+            Vec3::new(0.0, 0.0, 50.0),
+            Vec3::new(0.0, 0.0, -50.0),
+        ];
+        let mut along = 0.0;
+        let mut line = vec![corners[0]];
+        for pair in corners.windows(2) {
+            let length = pair[0].distance(pair[1]);
+            for k in 1..=length as usize {
+                let p = pair[0].lerp(pair[1], k as f32 / length);
+                line.push(p + Vec3::Y * climb * (along + k as f32));
+            }
+            along += length;
+        }
+        line
+    };
+    let limits = ShapeLimits {
+        steepest: 1.0,
+        half: 0.5,
+    };
+    let crossings = |line: &[Vec3]| -> Vec<ShapeReason> {
+        check(line, &limits, &[])
+            .into_iter()
+            .map(|p| p.reason)
+            .filter(|r| {
+                matches!(
+                    r,
+                    ShapeReason::CrossesItself | ShapeReason::Clearance { .. }
+                )
+            })
+            .collect()
+    };
+    // Flat, it runs into itself; a little over, too close; high enough
+    // over, it passes.
+    assert_eq!(
+        crossings(&path(0.0)),
+        [ShapeReason::CrossesItself, ShapeReason::CrossesItself]
+    );
+    let low = crossings(&path(8.0 / 200.0));
+    assert!(
+        !low.is_empty()
+            && low
+                .iter()
+                .all(|r| matches!(r, ShapeReason::Clearance { .. })),
+        "{low:?}"
+    );
+    assert!(crossings(&path((PASS_OVER + 1.0) / 200.0)).is_empty());
+}
+
+#[test]
 fn meeting_another_road_at_a_shallow_angle_is_marked_but_a_square_meeting_is_not() {
     let other = straight(Vec3::new(-50.0, 0.0, 0.0), Vec3::X, 100, 0.0);
     let roads = [OtherRoad {

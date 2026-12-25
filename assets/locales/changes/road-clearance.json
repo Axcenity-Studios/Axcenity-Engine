@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Zu nah über oder unter einer Straße: {have} Abstand, nötig sind {need}"
+  },
+  "es": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Demasiado cerca por encima o por debajo de una carretera: {have} de separación, necesita {need}"
+  },
+  "fr": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Trop près au-dessus ou au-dessous d’une route : {have} d’écart, il faut {need}"
+  },
+  "it": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Troppo vicina sopra o sotto una strada: {have} di distanza, ne servono {need}"
+  },
+  "ja": {
+    "Too close over or under a road: {have} apart, it needs {need}": "道路の上下に近すぎます: 間隔 {have}、{need} 必要です"
+  },
+  "ko": {
+    "Too close over or under a road: {have} apart, it needs {need}": "도로 위나 아래로 너무 가깝습니다: 간격 {have}, {need} 필요"
+  },
+  "pl": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Zbyt blisko nad lub pod drogą: {have} odstępu, potrzeba {need}"
+  },
+  "pt-BR": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Muito perto acima ou abaixo de uma estrada: {have} de distância, precisa de {need}"
+  },
+  "ru": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Слишком близко над или под дорогой: {have} между ними, нужно {need}"
+  },
+  "tr": {
+    "Too close over or under a road: {have} apart, it needs {need}": "Bir yolun üstünde veya altında çok yakın: aradaki mesafe {have}, gereken {need}"
+  },
+  "zh-Hans": {
+    "Too close over or under a road: {have} apart, it needs {need}": "在道路上方或下方过近：相距 {have}，需要 {need}"
+  }
+}

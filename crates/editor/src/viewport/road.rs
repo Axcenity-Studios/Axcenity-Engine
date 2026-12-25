@@ -82,6 +82,9 @@ pub enum Blocked {
     /// Meeting another road `angle` degrees from its heading, less than
     /// `least`: too shallow for a junction.
     SharpMeeting { angle: f32, least: f32 },
+    /// Passing over or under another road (or itself) `have` units from
+    /// it: too far to join it, too close to pass with `need` between.
+    Clearance { have: f32, need: f32 },
 }
 
 impl Blocked {
@@ -119,6 +122,19 @@ impl Blocked {
                 &[
                     ("angle", &format!("{angle:.0}°")),
                     ("least", &format!("{least:.0}°")),
+                ],
+            ),
+            Blocked::Clearance { have, need } => axcenity_locale::tr_args(
+                "Too close over or under a road: {have} apart, it needs {need}",
+                &[
+                    (
+                        "have",
+                        &axcenity_editor_kit::lengths::text(f64::from(have)),
+                    ),
+                    (
+                        "need",
+                        &axcenity_editor_kit::lengths::text(f64::from(need)),
+                    ),
                 ],
             ),
         }
@@ -240,6 +256,7 @@ pub fn shape_blocked(
             ShapeReason::SharpMeeting { angle, least } => {
                 Some(Blocked::SharpMeeting { angle, least })
             }
+            ShapeReason::Clearance { have, need } => Some(Blocked::Clearance { have, need }),
         })
 }
 
@@ -1307,6 +1324,35 @@ mod tests {
             None
         );
         assert_eq!(shape_blocked(&side, &[Vec3::ZERO], limits, &other), None);
+    }
+
+    #[test]
+    fn a_road_too_close_over_another_is_blocked_and_one_high_enough_passes() {
+        let limits = RoadLimits {
+            width: 12.0,
+            steepest: 0.2,
+        };
+        let other = [NearbyRoad {
+            line: (0..=100)
+                .map(|x| Vec3::new(x as f32 - 50.0, 0.0, 0.0))
+                .collect(),
+            half: 6.0,
+            ..NearbyRoad::default()
+        }];
+        // Crossing it level a little over its middle: too close to pass.
+        let near = [Vec3::new(0.0, 8.0, -60.0), Vec3::new(0.0, 8.0, -30.0)];
+        let blocked = shape_blocked(&near, &[Vec3::new(0.0, 8.0, 40.0)], limits, &other);
+        assert!(
+            matches!(blocked, Some(Blocked::Clearance { have, need }) if have == 8.0 && need > 18.0),
+            "{blocked:?}"
+        );
+        assert!(blocked.unwrap().text().contains("Too close"));
+        // Well over it: a bridge passing over, not a problem.
+        let high = [Vec3::new(0.0, 25.0, -60.0), Vec3::new(0.0, 25.0, -30.0)];
+        assert_eq!(
+            shape_blocked(&high, &[Vec3::new(0.0, 25.0, 40.0)], limits, &other),
+            None
+        );
     }
 
     #[test]

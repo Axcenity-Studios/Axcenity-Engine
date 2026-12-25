@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Roads can pass over other roads, with room underneath"
+details = "While drawing, a road raised well over another road (6.4 m or more, room for a truck and the bridge deck) passes over it instead of joining it, and a ramp can loop over itself. A road too close over or under another is drawn red with the reason and how far apart the two are."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
