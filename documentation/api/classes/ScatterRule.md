@@ -164,6 +164,22 @@ ScatterRule.GatherRadius: number
 
 Units round anything the ScatterRules before it (above it in the terrain) placed that it keeps within, so pebbles and twigs gather at the foot of grass tufts. 0 (the default) places anywhere.
 
+#### AvoidRule
+
+```luau
+ScatterRule.AvoidRule: string
+```
+
+The name of one ScatterRule before it whose placings AvoidRadius keeps clear of, such as saplings keeping out from under the trees but not from the moss. Empty (the default) keeps clear of every rule before it.
+
+#### GatherRule
+
+```luau
+ScatterRule.GatherRule: string
+```
+
+The name of one ScatterRule before it that GatherRadius keeps round, such as needles and cones under the trees of one rule. Empty (the default) gathers round every rule before it; a name no rule before it has gathers round nothing.
+
 #### Underwater
 
 ```luau

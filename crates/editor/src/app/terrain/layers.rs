@@ -14,7 +14,7 @@ macro_rules! ground_textures {
         )*]
     };
 }
-const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 33] = ground_textures!(
+const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 36] = ground_textures!(
     "grass",
     "dirt",
     "rock",
@@ -25,7 +25,8 @@ const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 33] = ground_textures!(
     "leaf_litter",
     "needle_litter",
     "swamp_mud",
-    "dune_sand"
+    "dune_sand",
+    "forest_moss"
 );
 
 /// The built-in maps an older engine wrote into projects, by file name

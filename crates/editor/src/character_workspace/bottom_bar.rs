@@ -11,6 +11,7 @@ use eframe::egui;
 
 use super::CharacterWorkspace;
 use super::intent::Intent;
+use super::life::Life;
 use super::motion::Motion;
 use super::stage::{Backdrop, Lighting, ViewPreset};
 use crate::theme::{self, icons};
@@ -60,6 +61,9 @@ struct Shape {
     views: bool,
     lighting: bool,
     backdrop: bool,
+    /// The Life menu says its choice; else only its heartbeat (the
+    /// narrowest bar), the choice in its tooltip.
+    life_words: bool,
 }
 
 /// The most chips that fit `ui`'s width: every choice a chip where there
@@ -84,7 +88,12 @@ fn shape(ui: &egui::Ui) -> Shape {
     // (The face preview's Neutral light is no chip, but the menu says it.)
     let lighting_menu = menu_width(ui, icons::SUN, lighting().chain(["Neutral"]));
     let backdrop_menu = menu_width(ui, icons::IMAGE, backdrop());
-    let left = view_chips + motion;
+    let life = menu_width(
+        ui,
+        icons::HEARTBEAT,
+        Life::ALL.iter().map(|life| life.label()),
+    );
+    let left = view_chips + motion + life;
     [
         (true, true, true),
         (true, true, false),
@@ -108,11 +117,13 @@ fn shape(ui: &egui::Ui) -> Shape {
             views: false,
             lighting: false,
             backdrop: false,
+            life_words: false,
         },
         |(views, lighting, backdrop)| Shape {
             views,
             lighting,
             backdrop,
+            life_words: true,
         },
     )
 }
@@ -160,6 +171,7 @@ pub(super) fn show(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Int
             intents.extend(picked.map(Intent::FocusView));
         }
         intents.extend(motion_menu(ui, workspace, &palette));
+        intents.extend(life_menu(ui, workspace, &palette, shape.life_words));
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if shape.backdrop {
@@ -251,6 +263,56 @@ fn choice_menu<T: Copy + PartialEq>(
         }
     });
     response.on_hover_text(tip);
+    out
+}
+
+/// How alive the preview is, as a compact menu (`life.rs`): the heartbeat
+/// and the choice, in the accent colour while the character is alive.
+fn life_menu(
+    ui: &mut egui::Ui,
+    workspace: &CharacterWorkspace,
+    palette: &theme::Palette,
+    words: bool,
+) -> Option<Intent> {
+    use egui::containers::menu;
+    let mut out = None;
+    let current = workspace.life();
+    let color = if current == Life::Still {
+        palette.text_secondary
+    } else {
+        palette.accent
+    };
+    let text = if words {
+        format!(
+            "{} {} {}",
+            icons::HEARTBEAT,
+            current.label(),
+            icons::CARET_DOWN
+        )
+    } else {
+        format!("{} {}", icons::HEARTBEAT, icons::CARET_DOWN)
+    };
+    let button = egui::Button::new(egui::RichText::new(text).color(color)).frame(false);
+    let (response, _) = menu::MenuButton::from_button(button).ui(ui, |ui| {
+        for life in Life::ALL {
+            let on = current == life;
+            if ui
+                .add(egui::Button::selectable(on, life.label()))
+                .on_hover_text(life.about())
+                .clicked()
+            {
+                if !on {
+                    out = Some(Intent::SetLife(life));
+                }
+                ui.close();
+            }
+        }
+    });
+    response.on_hover_text(format!(
+        "{} ({})",
+        tr("How alive the character is: blinking, glancing at you, breathing (a preview only, not saved with the character)"),
+        current.label()
+    ));
     out
 }
 

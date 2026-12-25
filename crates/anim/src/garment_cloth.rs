@@ -106,6 +106,13 @@ const TAUTEST: f32 = 0.2;
 /// A tied corner is never drawn nearer the skin than this (or than it
 /// was): what is worn under it stays under it.
 const TAUT_GAP: f32 = 0.006;
+/// Where a garment's own skinning squeezes it (its sides shorter than
+/// when tied, on average), it folds over itself: a corner is smoothed
+/// toward its neighbours by this much for each unit of squeeze.
+const SQUEEZE: f32 = 4.0;
+const SQUEEZE_ROUNDS: usize = 4;
+/// Corners smoothed less than this are left as they are.
+const LEAST_SMOOTHING: f32 = 0.02;
 /// Rounds of constraints each update.
 const ROUNDS: usize = 4;
 /// How far off a capsule's skin a particle is kept.
@@ -624,9 +631,10 @@ impl Tied {
             .collect()
     }
 
-    /// How much of its stand-off from the skin each particle keeps where
-    /// `targets` stretch the garment ([`TAUT`]).
-    fn taut(&self, targets: &[Vec3], sides: &[[u32; 2]]) -> Vec<f32> {
+    /// How much each particle's sides are stretched where `targets` put
+    /// them (below 0 squeezed), on average, smoothed over neighbours so it
+    /// eases off over a few corners.
+    fn stretch(&self, targets: &[Vec3], sides: &[[u32; 2]]) -> Vec<f32> {
         let count = targets.len();
         let mut stretch = vec![0.0f32; count];
         let mut around = vec![0.0f32; count];
@@ -646,14 +654,10 @@ impl Tied {
                 *stretch /= around;
             }
         }
-        // Smoothed over neighbours, so it eases off over a few corners.
         for _ in 0..TAUT_SMOOTHING {
             stretch = self.smoothed(&stretch, false);
         }
         stretch
-            .iter()
-            .map(|stretch| (1.0 - TAUT * stretch.max(0.0)).max(TAUTEST))
-            .collect()
     }
 
     /// Moves each tied target to its place on `skin` as posed now, drawn in
@@ -672,7 +676,12 @@ impl Tied {
             return;
         }
         let count = targets.len();
-        let taut = self.taut(targets, sides);
+        let stretch = self.stretch(targets, sides);
+        // How much of its stand-off from the skin each particle keeps.
+        let taut: Vec<f32> = stretch
+            .iter()
+            .map(|stretch| (1.0 - TAUT * stretch.max(0.0)).max(TAUTEST))
+            .collect();
         // The used body corners leaned toward the body's shapes as they
         // are now (a slider in Character Studio, a blink), then posed.
         let mut shaped = self.unshaped.clone();
@@ -746,6 +755,33 @@ impl Tied {
         for ((target, tied), share) in targets.iter_mut().zip(&tied).zip(&share) {
             if *share > 0.0 {
                 *target = target.lerp(*tied, *share);
+            }
+        }
+        self.unsqueeze(targets, &stretch, fade);
+    }
+
+    /// Smooths `targets` where the garment's skinning squeezes it
+    /// (`stretch` below 0: [`SQUEEZE`]).
+    fn unsqueeze(&self, targets: &mut [Vec3], stretch: &[f32], fade: f32) {
+        // The squeezed corners and how far each is smoothed.
+        let squeezed: Vec<(usize, f32)> = stretch
+            .iter()
+            .enumerate()
+            .map(|(i, stretch)| (i, fade * (-SQUEEZE * stretch).min(1.0)))
+            .filter(|&(i, amount)| {
+                amount > LEAST_SMOOTHING && self.first.get(i + 1) > self.first.get(i)
+            })
+            .collect();
+        let mut moved = vec![Vec3::ZERO; squeezed.len()];
+        for _ in 0..SQUEEZE_ROUNDS {
+            for (to, &(i, amount)) in moved.iter_mut().zip(&squeezed) {
+                let around = &self.next[self.first[i] as usize..self.first[i + 1] as usize];
+                let mean =
+                    around.iter().map(|&n| targets[n as usize]).sum::<Vec3>() / around.len() as f32;
+                *to = targets[i].lerp(mean, amount);
+            }
+            for (&(i, _), &to) in squeezed.iter().zip(&moved) {
+                targets[i] = to;
             }
         }
     }
@@ -1072,6 +1108,12 @@ impl Sim {
             .skin
             .as_ref()
             .and_then(|skin| Tied::new(skin, worn, &self.corner_of, &self.sides, self.scale));
+    }
+
+    /// Each corner's particle (the corners of each primitive in turn).
+    #[cfg(test)]
+    pub(crate) fn particle_of(&self) -> &[u32] {
+        &self.particle_of
     }
 
     /// Leaves the garment untied from the skin (to time it without).

@@ -62,6 +62,7 @@ axcenity-testing.workspace = true
 axcenity-toolbox.workspace = true
 # Downloading, staging and handing over updates (Settings > Updates).
 axcenity-updater = { workspace = true, features = ["http"] }
+axcenity-voice.workspace = true
 axcenity-ui.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
