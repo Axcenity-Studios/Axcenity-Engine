@@ -102,7 +102,12 @@ DOWN = -0.0015
 #: How far the upper and lower sets widen behind the canines (metres), from
 #: how far out it starts, over how far: MakeHuman's arch is narrow for a
 #: smile as wide as Paul's, whose teeth fill it nearly to the corners.
-WIDER, WIDER_FROM, WIDER_OVER = 0.005, 0.012, 0.01
+WIDER, WIDER_FROM, WIDER_OVER = 0.0025, 0.011, 0.02
+#: 2.5 mm over 2 cm since the evening of 2026-12-25 (5 mm over 1 cm): the
+#: widening moves each corner by its own place, so a tooth across the ramp
+#: was drawn out with it, and the canines and premolars stood 10 to 12 mm
+#: wide in front view with dark gaps between them (Paul: "weird strange
+#: gaps and separations").
 #: How far the front teeth come forward at the middle (metres), and how
 #: far to the side that fades (a Gaussian's width).
 FORWARD, FORWARD_SPREAD = 0.004, 0.025
@@ -142,7 +147,7 @@ LOWER_LIGHT = 0.85
 #: flat white strip with no gaps (the coordinator, 2026-12-25, on Disgusted
 #: and Wincing). At 0.42 the gaps read as dark lines between separate
 #: pegs, where his are faint (the coordinator, 2026-12-25): half as dark.
-GAP_DARKEST, GAP_FROM = 0.7, 0.6
+GAP_DARKEST, GAP_FROM = 0.8, 0.6
 #: The lower teeth darker toward the back than the upper ones (their
 #: darkest share, from how far out): with the upper row as even as Paul's,
 #: the lower side teeth stood bright and grey by the far corner in the
@@ -188,7 +193,10 @@ WIDTH_KEPT = 0.76
 #: showed 7.2 mm wide by 10 mm below the gum, as narrow as their
 #: neighbours. At 0.76 before the crowns were shortened they had read as
 #: wide flat blocks.
-MIDDLE_WIDTH_KEPT = 0.86
+MIDDLE_WIDTH_KEPT = 0.8
+#: 0.8 since the evening of 2026-12-25 (0.86): beside laterals 5.3 mm wide
+#: the 8.4 mm middle pair stood out as buck teeth (Paul); now about 7.8 and
+#: 5.9, nearer a real mouth's 0.78 between them.
 LATERAL_TO = 0.0135
 #: The side upper teeth's, reached over `SIDE_NARROWER_FROM` to twice
 #: that out from the middle (they read as one even band, where Paul's

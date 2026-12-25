@@ -9,7 +9,8 @@ drunk not awake or happy"). This moves the rest face `OPEN` of the way
 round it), and takes as much off every shape that closes the eye
 (`CLOSING`), so a blink, a held-closed eye, a sleepy or a crying face still
 close all the way; every other shape keeps its own move, so expressions
-start from the awake eye.
+start from the awake eye. It also sets the rest mouth back and the chin a
+little forward (`PROFILE`).
 
     python awake.py            (no Blender needed)
     python awake.py --check
@@ -33,7 +34,7 @@ from glb import Glb  # noqa: E402
 from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
-MARK, VERSION = "axcenity_awake", 1
+MARK, VERSION = "axcenity_awake", 2
 #: The share of `Eye_Wide_*`'s move the rest face takes: at 1 it opens the
 #: lids 10 % of the eye's width (about 3 mm), so 0.45 is the 1.3 mm ours
 #: was short of Paul's neutral. 0.33 since 2026-12-25: measured from the
@@ -43,9 +44,23 @@ OPEN = 0.16
 #: The rest lips (2026-12-25, beside Paul's Neutral and his smiles: our
 #: upper lip read thin and flat, the lower one heavy): the rest face takes
 #: these shares of the lip-thickness shapes, which keep their own moves.
-LIPS = (("Upper_Lip_Full", 0.35), ("Lower_Lip_Thin", 0.3))
+#: The upper lip's share 0.2 since the evening of 2026-12-25 (0.35): turned
+#: out, its border stood as a ledge over the skin (Paul: "not as seamless
+#: as it should").
+LIPS = (("Upper_Lip_Full", 0.2), ("Lower_Lip_Thin", 0.3))
+#: The rest mouth set back and the chin a little forward, with MakeHuman's
+#: own controls (version 2; Paul, 2026-12-25: "the mouth also looks like it
+#: is coming out rather than in"): the lips sat on the line from the nose's
+#: tip to the chin, where an adult's upper lip is 4 to 6 mm behind it and
+#: the lower lip 2 to 4 mm (Ricketts' E-line). Now 4.0 and 2.9 mm. The
+#: teeth and tongue carry the same mouth move, so they keep their place
+#: behind the lips.
+PROFILE = (("Face_Mouth_Trans_Backward", 0.35), ("Face_Mouth_Scale_Depth_Decr", 0.4),
+           ("Face_Chin_Prominent_Incr", 0.15))
 #: The meshes that move with the lids.
 MESHES = ("Body", "Lashes", "Brows")
+#: And with the mouth.
+MOUTH_MESHES = ("Body", "Teeth", "Tongue")
 #: The shapes that close each eye, which take the opening off their move.
 CLOSING = ("Blink_{Side}", "Eye_Closed_{Side}")
 
@@ -68,6 +83,20 @@ def opened(model, report):
         write_positions(model, primitive["attributes"]["POSITION"], rest + OPEN * (wide["Left"] + wide["Right"]) + lips)
         report[mesh["name"]] = round(float(np.linalg.norm(OPEN * (wide["Left"] + wide["Right"]), axis=1).max() * 1000), 2)
         writer_jobs.append((names, targets, wide))
+    for mesh in model.json["meshes"]:
+        if mesh.get("name") not in MOUTH_MESHES:
+            continue
+        names = (mesh.get("extras") or {}).get("targetNames") or []
+        primitive = mesh["primitives"][0]
+        moves = [(share, primitive["targets"][names.index(name)]["POSITION"])
+                 for name, share in PROFILE if name in names]
+        if not moves:
+            continue
+        rest = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+        moved = sum((share * read(model, target).astype(np.float64) for share, target in moves),
+                    np.zeros_like(rest))
+        write_positions(model, primitive["attributes"]["POSITION"], rest + moved)
+        report[mesh["name"] + " mouth"] = round(float(np.linalg.norm(moved, axis=1).max() * 1000), 2)
     writer = Writer(model)
     for names, targets, wide in writer_jobs:
         for side in ("Left", "Right"):
