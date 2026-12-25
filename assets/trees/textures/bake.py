@@ -591,8 +591,8 @@ def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every,
     card's foot with `sides` side shoots from a node part way up, each set
     all round with short needles pointing forward, a denser tuft at its tip;
     `clumping` is the share of needle pairs followed by a gap.
-    The needles are `needle_len` of the main shoot: on a card about 0.5 m
-    high, 5 to 7 cm, as a Scots pine's are. Each shoot is a narrow bottle
+    The needles are `needle_len` of the main shoot: on a card about 40 cm
+    high, 6 to 7 cm, as a Scots pine's are. Each shoot is a narrow bottle
     brush, so the card stays spiky in the smaller copies drawn farther
     away, where a wide fan of needles melted into a solid, leaf-shaped blob
     (2026-12-25 engine checks)."""
@@ -878,8 +878,8 @@ def bake_leaves(root: Path):
 def bake_needles():
     # Top row a shoot with two or three side shoots, bottom row with one.
     def pine(c, rng, i):
-        sides = int(rng.integers(2, 4)) if i < COLUMNS else 1
-        pine_shoots(c, rng, PINE, sides=sides, needle_len=0.13, width=9, every=0.0035, clumping=0.3)
+        sides = int(rng.integers(3, 5)) if i < COLUMNS else 2
+        pine_shoots(c, rng, PINE, sides=sides, needle_len=0.15, width=9, every=0.0026, clumping=0.3)
     write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True)
     write_atlas("needles_spruce", cells(lambda c, rng, i: spruce_spray(c, rng, SPRUCE), 41), (0.35, 0.6),
                 paint=True)

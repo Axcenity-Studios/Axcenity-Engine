@@ -182,6 +182,8 @@ def main():
         "}",
         "",
         "#[rustfmt::skip]",
+        "// Measured shares, not constants: one can land near 1/π.",
+        "#[allow(clippy::approx_constant)]",
         "pub(super) const OUTLINES: &[Outlines] = &[",
     ]
     for name in PICTURES:

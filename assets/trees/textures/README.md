@@ -32,7 +32,7 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 | `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs); `_paint.png` in greys |
 | `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves; `_paint.png` in greys |
 | `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
-| `needles_pine*` | Drawn in 3D | Scots pine shoots: a shoot with two or three side shoots (top row) or one (bottom row), each a bottle brush of short needles (5 to 7 cm on a card about half a metre high), fanned round a twig on the tree; `_paint.png` in greys |
+| `needles_pine*` | Drawn in 3D | Scots pine shoots: a shoot with three or four side shoots (top row) or two (bottom row), each a bottle brush of close-set short needles (6 to 7 cm on a card about 40 cm high), fanned round a twig on the tree; `_paint.png` in greys |
 | `needles_spruce*` | Drawn | Flat branching spruce sprays of short needles; `_paint.png` in greys |
 
 Most of a cell is clear. `card_outlines.py` reads each picture's alpha and writes `crates/procedural/src/tree/outlines.rs`: for each cell, four corners round its leaves, which the generator makes the card instead of the whole cell. Run it again after `bake.py` makes a picture again.

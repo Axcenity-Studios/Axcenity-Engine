@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 30;
+pub const TREE_GENERATOR_VERSION: u32 = 31;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -183,6 +183,10 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     }
 }
 
+/// From how far along its trunk (0 to 1) a tree of limbs and twigs has
+/// leaves on its leader's tip.
+const TRUNK_TIP_LEAVES: f32 = 0.97;
+
 fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec<LeafAnchor> {
     let deepest = skeleton.stems.iter().map(|s| s.level).max().unwrap_or(0);
     let mut anchors = Vec::new();
@@ -225,8 +229,11 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
         }
         return anchors;
     }
+    // The trunk's own tip, on a tree of limbs and twigs, ends inside a
+    // tuft, so its leader never pokes out of the crown bare.
+    let trunk_tip = |level: usize| (level == 0 && deepest >= 2).then_some(TRUNK_TIP_LEAVES);
     for (index, stem) in skeleton.stems.iter().enumerate() {
-        let Some(from) = from(stem.level) else {
+        let Some(from) = from(stem.level).or_else(|| trunk_tip(stem.level)) else {
             continue;
         };
         // A dead limb has no leaves.

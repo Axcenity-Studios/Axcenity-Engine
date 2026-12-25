@@ -851,7 +851,7 @@ pub struct UpperBark {
     pub from: f32,
     pub ragged: f32,
     /// How far either side of that line, a share of the tree's height,
-    /// the two barks mix in small flakes (a Scots pine's orange showing
+    /// the two barks mix in narrow tongues (a Scots pine's orange showing
     /// through patches of grey plates): 0 a clean line.
     pub blend: f32,
 }
@@ -1315,7 +1315,7 @@ impl TreeRecipe {
                         end: 1.06,
                         angle: 80.0,
                         angle_spread: 15.0,
-                        length: 0.3,
+                        length: 0.33,
                         length_along: Curve::new(&[
                             [0.0, 0.65],
                             [0.4, 0.85],
@@ -1352,7 +1352,7 @@ impl TreeRecipe {
                     // A Scots pine: dark grey-brown plates low on the trunk, thin
                     // flaking orange bark from about half way up (Paul's
                     // reference sheet).
-                    color: [0.8, 0.68, 0.56],
+                    color: [0.85, 0.8, 0.76],
                     upper: Some(UpperBark {
                         // Above 1 in green and red: the smooth bark's
                         // picture is pale grey, a Scots pine's top is orange.
@@ -1361,10 +1361,12 @@ impl TreeRecipe {
                         texture: textures::SMOOTH_BARK.to_owned(),
                         normal_map: textures::SMOOTH_BARK_NORMAL.to_owned(),
                         orm_map: textures::SMOOTH_BARK_ORM.to_owned(),
-                        from: 0.3,
-                        ragged: 0.8,
-                        // Mixed in tongues and flakes over about two metres.
-                        blend: 0.07,
+                        from: 0.22,
+                        ragged: 0.3,
+                        // Mixed in tongues a hand wide over about four metres,
+                        // ever more orange going up, so the bare trunk turns
+                        // from grey-brown to orange gradually.
+                        blend: 0.15,
                     }),
                     ..BarkLook::named("Plated (pine)").bark()
                 },
@@ -1379,7 +1381,7 @@ impl TreeRecipe {
                     clusters: 5.5,
                     per_cluster: 4,
                     size: 1.2,
-                    size_jitter: 0.35,
+                    size_jitter: 0.2,
                     spread: 60.0,
                     droop: 0.0,
                     fold: 0.0,

@@ -1255,9 +1255,14 @@ pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLeve
                     .sum::<Vec3>()
                     / 3.0;
                 let noise = super::leaves::value_noise(middle / scale, recipe.seed ^ 0xBA4C);
-                // Flakes about a triangle wide, either side of the line.
-                let flake =
-                    super::leaves::value_noise(middle / (scale * 0.12), recipe.seed ^ 0xF1A4);
+                // Tongues about a triangle wide, each reaching down its own
+                // way either side of the line (slow up the trunk, quick
+                // round it), so the share of upper bark grows gradually
+                // going up instead of in blocks a few triangles across.
+                let flake = super::leaves::value_noise(
+                    middle / (Vec3::new(0.12, 4.0, 0.12) * scale),
+                    recipe.seed ^ 0xF1A4,
+                );
                 middle.y > line + wander * (noise * 2.0 - 1.0) + blend * (flake * 2.0 - 1.0)
             })
             .collect()

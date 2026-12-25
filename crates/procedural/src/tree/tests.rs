@@ -2110,3 +2110,24 @@ fn a_shrubs_stems_fan_out_from_the_ground() {
         );
     }
 }
+
+#[test]
+fn a_pines_leader_ends_inside_a_tuft() {
+    // Its top boughs are short, so without leaves of its own the trunk's
+    // tip poked out of the crown bare (2026-12-25 review).
+    let tree = generate(&TreeRecipe::preset(Preset::Pine), 0);
+    let trunk = tree
+        .skeleton
+        .stems
+        .iter()
+        .find(|s| s.level == 0)
+        .expect("a trunk");
+    let tip = *trunk.points.last().expect("points");
+    let size = TreeRecipe::preset(Preset::Pine).leaves.size;
+    assert!(
+        tree.leaf_anchors
+            .iter()
+            .any(|a| a.position.distance(tip) < size * 0.5),
+        "no tuft at the leader's tip {tip}"
+    );
+}

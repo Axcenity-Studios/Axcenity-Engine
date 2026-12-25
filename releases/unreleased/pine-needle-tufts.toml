@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
 title = "Trees: pine needles that stay needles at a distance"
-details = "The pine's needles are drawn as real Scots pine shoots with needles 5 to 7 cm long, and each tuft on the tree is several of them fanned round its twig, so from a few metres away the pine reads as needles instead of broad leaves. The pine's boughs grow in eight whorls, dipping and curving up, carrying flat, ragged pads of many small tufts with sky between, its dead lower stubs short and uneven, and its dark lower bark gives way to orange in tongues instead of a hard line."
+details = "The pine's needles are drawn as real Scots pine shoots with needles 5 to 7 cm long, and each tuft on the tree is several of them fanned round its twig, so from a few metres away the pine reads as needles instead of broad leaves. The pine's boughs grow in eight whorls, dipping and curving up, carrying flat, ragged pads of many small tufts with sky between, its dead lower stubs short and uneven, and its grey-brown lower bark turns orange gradually in narrow tongues, and its leader ends inside a tuft."
 features = ["renderer.foliage"]
 fixes = []
 introduces_issues = []
