@@ -6,10 +6,15 @@
 //! Every size is in units (0.35 m), across the road from its line (X,
 //! right) and up from it (Y), as the road's own profiles are.
 
+use std::f64::consts::PI;
+
 use axcenity_core::{Color3, Material};
+use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::shapes::{Frame, block, frame_at, loft, member, mirrored, prism, rect, resample};
+use super::shapes::{
+    Frame, add, block, frame_at, hexahedron, loft, member, mirrored, prism, rect, resample,
+};
 use super::{BridgeKind, ground_beside, piece, put, top_of};
 use crate::elevation::SKIRT_RUN;
 use crate::paths::PathSettings;
@@ -374,7 +379,6 @@ fn viaduct(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Pi
 fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece>) {
     const PITCH: f64 = 40.0;
     const CROWN_COVER: f64 = 2.5;
-    const RING: f64 = 1.6;
     let count = (span.length() / PITCH).ceil().max(1.0) as usize;
     let pitch = span.length() / count as f64;
     let pier = (pitch * 0.16).clamp(3.0, 8.0);
@@ -443,38 +447,121 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
             STONE,
         ),
     );
-    // A ring of lighter stone round each opening, a little proud of the
-    // walls.
-    for &(a, b, _, _) in &openings {
-        let inside: Vec<Frame> = frames
-            .iter()
-            .copied()
-            .filter(|f| f.along >= a && f.along <= b)
-            .collect();
-        for side in 0..2 {
-            let sections: Vec<Vec<DVec2>> = inside
-                .iter()
-                .map(|f| {
-                    let y = soffit(f.along).unwrap_or(f.at.y) - f.at.y;
-                    let ring = rect(r - 0.2, r + 0.25, y, y + RING);
-                    if side == 0 {
-                        ring
-                    } else {
-                        mirrored(&rect(l - 0.2, l + 0.25, y, y + RING))
-                    }
-                })
-                .collect();
-            put(
-                out,
-                piece(
-                    "ArchRings",
-                    loft(&inside, &sections, 0.0),
-                    Material::Granite,
-                    RING_STONE,
-                ),
-            );
+    // A ring of wedge stones (voussoirs) round each opening, a little
+    // proud of the walls, their joints pointing at the arch's middle, a
+    // larger keystone at its crown; mortar behind their joints. Where
+    // two arches spring from a pier, a projecting course (the impost).
+    for &(a, b, spring, rise) in &openings {
+        for side in [0.0, 1.0] {
+            arch_ring(span, (a, b, spring, rise), side, out);
         }
     }
+    for pair in openings.windows(2) {
+        let (from, to) = (pair[0].1, pair[1].0);
+        let spring = pair[0].2.max(pair[1].2);
+        let middle = span.frame((from + to) / 2.0);
+        let length = to - from + 2.0 * IMPOST_OVER;
+        let center = middle.point((r - l) / 2.0, spring - IMPOST_DEEP / 2.0 - middle.at.y);
+        let body = block(
+            center,
+            middle.right,
+            [
+                (r + l) / 2.0 + IMPOST_OUT,
+                IMPOST_DEEP / 2.0,
+                length / 2.0,
+            ],
+        );
+        put(out, piece("ArchRings", body, Material::Granite, RING_STONE));
+    }
+}
+
+/// Units an arch's voussoir is across, at its inner face (about 0.55 m).
+const VOUSSOIR: f64 = 0.55 / 0.35;
+/// Units deep (out from the opening) its voussoirs are.
+const RING_DEEP: f64 = 1.6;
+/// Units of mortar between two voussoirs (about 15 mm).
+const VOUSSOIR_JOINT: f64 = 0.015 / 0.35;
+/// Units the mortar behind the voussoirs stands back from their faces.
+const MORTAR_BACK: f64 = 0.03;
+/// Units the impost course is deep, and stands out past the wall and
+/// past each arch's springing.
+const IMPOST_DEEP: f64 = 0.9;
+const IMPOST_OUT: f64 = 0.18;
+const IMPOST_OVER: f64 = 0.3;
+/// A light grey-beige lime mortar.
+const MORTAR: Color3 = Color3::new(0.68, 0.65, 0.58);
+
+/// The ring of voussoirs round one opening (`a` to `b` along the span,
+/// springing at `spring`, `rise` high) on its right side (`side` 0) or
+/// left (1), and the mortar behind its joints.
+fn arch_ring(span: &Span, opening: (f64, f64, f64, f64), side: f64, out: &mut Vec<Piece>) {
+    let (a, b, spring, rise) = opening;
+    let (r, l) = (span.half[0], span.half[1]);
+    let half = (b - a) / 2.0;
+    let middle = (a + b) / 2.0;
+    // Across the road: from inside the wall to a little proud of it.
+    let (inner, outer) = if side == 0.0 {
+        (r - 0.2, r + 0.25)
+    } else {
+        (-(l - 0.2), -(l + 0.25))
+    };
+    // The arch's inner curve, and the way out from its middle, at angle
+    // `t` (0 at the far springing, PI at the near one).
+    let curve = |t: f64| (middle + half * t.cos(), spring + rise * t.sin());
+    let way = |t: f64| {
+        let (x, y) = curve(t);
+        DVec2::new(x - middle, y - spring).normalize_or(DVec2::Y)
+    };
+    let at = |along: f64, across: f64, y: f64| {
+        let f = span.frame(along);
+        f.point(across, y - f.at.y)
+    };
+    // How many voussoirs, an odd number so one is the keystone, by the
+    // inner curve's length.
+    let length = (0..32)
+        .map(|k| {
+            let (p, q) = (curve(PI * k as f64 / 32.0), curve(PI * (k + 1) as f64 / 32.0));
+            DVec2::new(q.0 - p.0, q.1 - p.1).length()
+        })
+        .sum::<f64>();
+    let count = ((length / VOUSSOIR).round() as usize).max(5) | 1;
+    // The keystone takes a third more of the curve than the others.
+    let key = count / 2;
+    let shares: Vec<f64> = (0..count).map(|k| if k == key { 1.35 } else { 1.0 }).collect();
+    let whole: f64 = shares.iter().sum();
+    let mut stones = Body::default();
+    let mut mortar = Body::default();
+    let mut from = 0.0;
+    for (k, share) in shares.iter().enumerate() {
+        let to = from + PI * share / whole;
+        // The joint's half width as an angle at the inner curve.
+        let gap = VOUSSOIR_JOINT / 2.0 / length * PI;
+        let deep = if k == key { RING_DEEP * 1.2 } else { RING_DEEP };
+        let proud = if k == key { 0.05 } else { 0.0 };
+        let stone = |t0: f64, t1: f64, deep: f64, inner: f64, outer: f64| {
+            let end = |t: f64| {
+                let (x, y) = curve(t);
+                let out = way(t) * deep;
+                [
+                    at(x, inner, y),
+                    at(x, outer, y),
+                    at(x + out.x, outer, y + out.y),
+                    at(x + out.x, inner, y + out.y),
+                ]
+            };
+            hexahedron([end(t0), end(t1)])
+        };
+        let (near, far) = if side == 0.0 {
+            (outer + proud, outer - MORTAR_BACK)
+        } else {
+            (outer - proud, outer + MORTAR_BACK)
+        };
+        add(&mut stones, stone(from + gap, to - gap, deep, inner, near));
+        add(&mut mortar, stone(from, to, RING_DEEP - 0.05, inner, far));
+        from = to;
+    }
+    put(out, piece("ArchRings", stones, Material::Granite, RING_STONE));
+    put(out, piece("ArchMortar", mortar, Material::Concrete, MORTAR));
 }
 
 /// A steel truss each side of the deck over each stretch between

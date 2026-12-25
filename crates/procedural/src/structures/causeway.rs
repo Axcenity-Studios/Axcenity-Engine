@@ -99,12 +99,13 @@ const STONES: Color3 = Color3::new(0.55, 0.54, 0.51);
 /// written into a project by the editor once a road lays riprap. Without
 /// it they're drawn in grey Granite.
 pub const RIPRAP_STONE_MATERIAL: &str = "assets/materials/RiprapStone.material.json";
-/// The stones' three tones: the granite as photographed, greyer, and
-/// darker (one stone in two, three in ten and one in five).
+/// The stones' three tones: light grey, mid grey (quarry granite is
+/// mostly grey), and the granite's warm brown as photographed (one stone
+/// in two, three in ten and one in five).
 pub const RIPRAP_STONE_TONES: [&str; 3] = [
     RIPRAP_STONE_MATERIAL,
     "assets/materials/RiprapStone Grey.material.json",
-    "assets/materials/RiprapStone Dark.material.json",
+    "assets/materials/RiprapStone Brown.material.json",
 ];
 /// The material file the bedding under the stones is drawn in: the
 /// architecture library's pea gravel, darkened, written into a project by
@@ -621,8 +622,7 @@ pub(super) fn riprap(
 }
 
 /// Which of [`RIPRAP_STONE_TONES`] a stone whose roll is `roll` is drawn
-/// in: one in two as photographed, three in ten greyer, one in five
-/// darker.
+/// in: one in two light grey, three in ten mid grey, one in five brown.
 fn tone_of(roll: f64) -> usize {
     if roll < 0.5 {
         0

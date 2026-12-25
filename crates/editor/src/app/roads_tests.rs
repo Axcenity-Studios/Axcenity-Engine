@@ -678,12 +678,19 @@ fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
         let variant = variant.and_then(Value::as_str).unwrap_or_default();
         assert!(RIPRAP_STONE_TONES.contains(&variant), "{variant}");
     }
-    // Each of its three tones in the granite's maps, a shade apart.
+    // Each of its three tones in the granite's maps, a shade apart: the
+    // light and mid grey ones in the granite turned grey, the fewest in
+    // its warm brown as photographed.
     let mut shades = Vec::new();
-    for tone in RIPRAP_STONE_TONES {
+    for (k, tone) in RIPRAP_STONE_TONES.into_iter().enumerate() {
         let material = std::fs::read_to_string(folder.join(tone)).unwrap();
+        let color = if k < 2 {
+            "gabion_stone_color.jpg"
+        } else {
+            "riprap_granite_color.jpg"
+        };
         for map in [
-            "riprap_granite_color.jpg",
+            color,
             "riprap_granite_normal.jpg",
             "riprap_granite_height_rough_ao.jpg",
         ] {
@@ -1175,19 +1182,25 @@ fn a_stone_arch_bridge_writes_its_dressed_stone_into_the_project() {
             Some((child.name().to_owned(), variant.to_owned()))
         })
         .collect();
-    for (name, file) in [
-        ("BridgeArches", BRIDGE_STONE_MATERIAL),
-        ("ArchRings", BRIDGE_RING_STONE_MATERIAL),
+    // (the voussoirs each cut on their own: plain dressed faces)
+    for (name, file, maps) in [
+        ("BridgeArches", BRIDGE_STONE_MATERIAL, "ashlar"),
+        ("ArchRings", BRIDGE_RING_STONE_MATERIAL, "ashlar_plain"),
     ] {
         assert!(
             variants.iter().any(|(n, v)| n == name && v == file),
             "{name} {variants:?}"
         );
         let material = std::fs::read_to_string(folder.join(file)).unwrap();
-        // (its joints kept lined up where its repeats are hidden)
-        assert!(material.contains("keepJointsLinedUp"), "{material}");
+        // (the walls' joints kept lined up where its repeats are hidden;
+        // the voussoirs' plain faces have none to keep)
+        assert_eq!(
+            material.contains("keepJointsLinedUp"),
+            maps == "ashlar",
+            "{material}"
+        );
         for map in ["color", "normal", "rough_ao"] {
-            let map = format!("ashlar_{map}.jpg");
+            let map = format!("{maps}_{map}.jpg");
             assert!(material.contains(&map), "{material}");
             assert!(
                 folder.join("assets/roads/textures").join(&map).is_file(),

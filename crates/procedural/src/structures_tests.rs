@@ -408,6 +408,14 @@ fn every_bridge_kind_lays_its_own_structure() {
             let (low, high) =
                 points(rings).fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
             assert!(low > 5.0 && high < 30.0 && high - low > 8.0, "{low} {high}");
+            // The ring is cut into wedge stones (each its own convex
+            // piece), five or more an opening each side, with mortar set
+            // back behind their joints.
+            let stones = rings.body.pieces.len();
+            assert!(stones >= 20, "{stones} stones");
+            let mortar = named(&pieces, "ArchMortar");
+            assert_eq!(mortar.variant, "");
+            assert!(mortar.body.pieces.len() * 10 > stones * 8);
             let walls = named(&pieces, "BridgeArches");
             let foot = points(walls).map(|p| p.y).fold(f64::MAX, f64::min);
             assert!(foot < 0.0, "{foot}");
