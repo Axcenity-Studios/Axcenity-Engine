@@ -4384,6 +4384,17 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+                // Stair styles and undersides: how its treads, risers and
+                // sides are built (Basic is the plain look of stairs from
+                // before styles), and what's under it. Material, Color and
+                // MaterialVariant are its treads'; its risers and sides
+                // have their own (a file "" for paint in their color).
+                ("Style", enum_item("PlanStairStyle", "Basic")),
+                ("Underside", enum_item("PlanUnderside", "Solid")),
+                ("RiserColor", Value::Color3(Color3::new(0.95, 0.94, 0.91))),
+                ("RiserMaterialVariant", Value::String(String::new())),
+                ("SideColor", Value::Color3(Color3::new(0.95, 0.94, 0.91))),
+                ("SideMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRailing => vec![
                 // Its ends, on the plan.
@@ -4431,6 +4442,8 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
+                // Stair styles and undersides: what's under it.
+                ("Underside", enum_item("PlanUnderside", "Solid")),
             ],
             ClassName::PlanColumn => vec![
                 // The middle of its foot, on the plan.
