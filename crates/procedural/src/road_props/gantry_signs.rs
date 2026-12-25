@@ -41,7 +41,7 @@ const HANG: f64 = 120.0;
 const CLEAR_OF_WALK: f64 = 150.0;
 /// How much bigger than their pitch a far copy's LEDs are, so they run
 /// together into solid strokes.
-const FAR_GROW: f64 = 1.25;
+const FAR_GROW: f64 = 1.5;
 /// How far in front of the LEDs' panel a far copy's lights stand, mm:
 /// far away the depth buffer can't tell a millimetre or two apart, and
 /// the panel would show through them.
