@@ -976,7 +976,7 @@ mod tests {
             side: 1,
         };
         let (_, at) = handle_at(&world, plan, low, width, &screen);
-        let mut frame = |input: &mut PlanInput, events: Vec<egui::Event>| {
+        let frame = |input: &mut PlanInput, events: Vec<egui::Event>| {
             frame_on(&ctx, (&screen, &[low]), input, &world, plan, events).0
         };
         frame(&mut input, vec![egui::Event::PointerMoved(at)]);
