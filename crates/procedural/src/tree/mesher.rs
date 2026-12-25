@@ -154,6 +154,9 @@ pub struct TreeLevel {
     /// Flowers or berries among the leaves ([`super::Leaves::blossoms`]);
     /// empty when it has none.
     pub blossoms: TreeMesh,
+    /// A palm's crown of fronds ([`super::TreeRecipe::fronds`]); empty
+    /// when it has none.
+    pub fronds: TreeMesh,
 }
 
 impl TreeLevel {
@@ -163,6 +166,7 @@ impl TreeLevel {
             + self.upper.triangles()
             + self.leaves.triangles()
             + self.blossoms.triangles()
+            + self.fronds.triangles()
     }
 }
 

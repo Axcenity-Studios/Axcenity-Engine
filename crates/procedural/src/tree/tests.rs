@@ -72,7 +72,8 @@ fn a_curve_runs_through_its_points_and_holds_its_ends() {
 
 #[test]
 fn every_branch_starts_inside_the_limb_it_grows_on() {
-    for recipe in every_preset() {
+    // A palm has no branches.
+    for recipe in every_preset().filter(|recipe| recipe.fronds.is_none()) {
         let tree = generate(&recipe, 2);
         let stems = &tree.skeleton.stems;
         assert!(
@@ -238,6 +239,14 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
         let names = match names.split_last() {
             Some((&"Blossoms", rest)) if recipe.leaves.blossoms.is_some() => rest.to_vec(),
             _ => names,
+        };
+        // A palm's fronds come last.
+        let names = match names.split_last() {
+            Some((&"Fronds", rest)) if recipe.fronds.is_some() => rest.to_vec(),
+            _ => {
+                assert!(recipe.fronds.is_none(), "{} has no fronds", recipe.name);
+                names
+            }
         };
         if recipe.leaves.enabled {
             assert_eq!(names[..names.len() - 1], *bark);
@@ -1373,7 +1382,8 @@ fn grown_presets() -> impl Iterator<Item = TreeRecipe> {
 
 #[test]
 fn every_species_is_grown_and_an_older_recipe_keeps_its_levels() {
-    for recipe in every_preset() {
+    // Palms are one unbranched trunk under their fronds.
+    for recipe in every_preset().filter(|recipe| recipe.fronds.is_none()) {
         assert!(recipe.growth.grown(), "{}", recipe.name);
     }
     // A recipe saved before trees were grown says nothing of it, and
@@ -1884,4 +1894,63 @@ fn flowers_and_berries_grow_on_the_leaves_in_their_own_material() {
             .iter()
             .all(|level| level.blossoms.indices.is_empty())
     );
+}
+
+#[test]
+fn a_palms_fronds_crown_its_trunk_in_their_own_material() {
+    for preset in [Preset::CoconutPalm, Preset::FanPalm, Preset::TreeFern] {
+        let recipe = TreeRecipe::preset(preset);
+        let tree = generate(&recipe, 0);
+        let trunk = &tree.skeleton.stems[0];
+        let top = *trunk.points.last().unwrap();
+        // One trunk, no leaf clusters: its leaves are its fronds.
+        assert_eq!(tree.skeleton.stems.len(), 1, "{}", recipe.name);
+        assert!(tree.leaf_anchors.is_empty());
+        let full = tree.full();
+        assert!(full.leaves.indices.is_empty());
+        let fronds = &full.fronds;
+        assert!(
+            fronds.triangles() > 500,
+            "{} {}",
+            recipe.name,
+            fronds.triangles()
+        );
+        // Every frond starts at the top and reaches out round it.
+        let reach = recipe.fronds.as_ref().unwrap().length;
+        let mut sides = [false; 4];
+        for p in &fronds.positions {
+            let p = glam::Vec3::from(*p);
+            assert!((p - top).length() < reach * 1.5, "{} {p} {top}", recipe.name);
+            let out = p - top;
+            if out.x.abs().max(out.z.abs()) > reach * 0.3 {
+                let side = if out.x.abs() > out.z.abs() {
+                    usize::from(out.x > 0.0)
+                } else {
+                    2 + usize::from(out.z > 0.0)
+                };
+                sides[side] = true;
+            }
+        }
+        assert_eq!(sides, [true; 4], "{}", recipe.name);
+        // Some hang below the top, some stand above it.
+        assert!(fronds.positions.iter().any(|p| p[1] < top.y - reach * 0.2));
+        assert!(fronds.positions.iter().any(|p| p[1] > top.y + reach * 0.2));
+        assert_eq!(fronds.colors.len(), fronds.positions.len());
+        // Simpler copies have fewer leaflets, never none.
+        let counts: Vec<usize> = tree.levels.iter().map(|l| l.fronds.triangles()).collect();
+        assert!(
+            counts.windows(2).all(|w| w[1] <= w[0] && w[1] > 0),
+            "{counts:?}"
+        );
+        assert!(counts.last() < counts.first());
+        // Another of the same species has another crown.
+        assert_ne!(
+            generate(&recipe, 1).full().fronds.positions,
+            fronds.positions
+        );
+        let model = tree.to_model(&recipe).unwrap();
+        let last = &model.primitives.last().unwrap().material;
+        assert_eq!(last.name, "Fronds");
+        assert!(last.double_sided && last.evergreen && last.foliage_data);
+    }
 }

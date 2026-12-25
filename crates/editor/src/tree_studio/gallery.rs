@@ -293,6 +293,9 @@ impl Gallery {
                             | Preset::SeaGrape
                             | Preset::Banksia,
                         ) => icons::PLANT,
+                        Subject::Species(
+                            Preset::CoconutPalm | Preset::FanPalm | Preset::TreeFern,
+                        ) => icons::TREE_PALM,
                         _ => icons::TREE,
                     };
                     painter.text(

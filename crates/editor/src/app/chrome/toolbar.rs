@@ -215,6 +215,9 @@ impl EditorApp {
                     | axcenity_procedural::tree::Preset::BerryShrub
                     | axcenity_procedural::tree::Preset::SeaGrape
                     | axcenity_procedural::tree::Preset::Banksia => icons::PLANT,
+                    axcenity_procedural::tree::Preset::CoconutPalm
+                    | axcenity_procedural::tree::Preset::FanPalm
+                    | axcenity_procedural::tree::Preset::TreeFern => icons::TREE_PALM,
                     _ => icons::TREE,
                 };
                 if ui

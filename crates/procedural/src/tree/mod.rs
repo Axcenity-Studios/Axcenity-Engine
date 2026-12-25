@@ -13,6 +13,7 @@
 //! Deterministic: the same recipe and variant give the same mesh on every
 //! machine ([`TREE_GENERATOR_VERSION`] changes when the output does).
 
+mod fronds;
 mod grow;
 pub mod leaves;
 pub mod looks;
@@ -32,14 +33,14 @@ pub use leaves::Crown;
 pub use looks::{BARK_LOOKS, BarkLook, HEIGHT_RANGE, LEAF_LOOKS, LeafLook};
 pub use mesher::{TreeLevel, TreeMesh};
 pub use recipe::{
-    Bark, BlossomKind, Blossoms, BranchLevel, Curve, Growth, GrowthMethod, Leaves, LodDetail,
-    MeshDetail, Preset, TreeRecipe, Trunk, UpperBark, textures,
+    Bark, BlossomKind, Blossoms, BranchLevel, Curve, FrondKind, Fronds, Growth, GrowthMethod,
+    Leaves, LodDetail, MeshDetail, Preset, TreeRecipe, Trunk, UpperBark, textures,
 };
 pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 19;
+pub const TREE_GENERATOR_VERSION: u32 = 20;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -109,7 +110,13 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     let recipe = &*grow::varied(recipe, variant);
     let skeleton = skeleton::grow(recipe, variant);
     let sway = paint::Sway::new(&skeleton);
-    let leaf_anchors = leaf_anchors(&skeleton, &recipe.leaves, &sway);
+    // A palm's leaves are its fronds, at the trunk's top.
+    let leaf_anchors = if recipe.fronds.is_some() {
+        Vec::new()
+    } else {
+        leaf_anchors(&skeleton, &recipe.leaves, &sway)
+    };
+    let top_sway = sway.at(&skeleton.stems, 0, 1.0);
     let (clusters, crown) = leaves::clusters(recipe, &leaf_anchors);
     // A leafy tree's bark keeps room for its leaves: a big tree's many
     // limbs would otherwise take the whole budget and leave it bare.
@@ -118,6 +125,7 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     // The stand-in: its bark, and a few big cards on the crown's shell.
     let mut proxy = mesher::proxy_level(recipe, &skeleton);
     if let (Some(level), Some(detail)) = (&mut proxy, &recipe.mesh.proxy) {
+        level.fronds = fronds::mesh(recipe, variant, &skeleton, top_sway, 0.15);
         let room = (detail.triangles as usize).saturating_sub(level.triangles());
         let copy = leaves::CopyLeaves::proxy(detail.leaves, detail.shell, room);
         level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
@@ -147,6 +155,10 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
                 .get(index - 1)
                 .map_or((0, 0.0, 0.0), |lod| (lod.triangles, lod.leaves, lod.shell)),
         };
+        // A palm's fronds, simpler on each copy (as many leaflets as its
+        // leaves' share).
+        let detail = if index == 0 { 1.0 } else { keep };
+        level.fronds = fronds::mesh(recipe, variant, &skeleton, top_sway, detail);
         let room = (budget as usize).saturating_sub(level.triangles());
         // Flowers or berries first, at most a tenth of the room: few, but
         // what the plant is known by.
@@ -308,6 +320,7 @@ impl Tree {
         let has_upper = !full.upper.indices.is_empty();
         let has_leaves = !full.leaves.indices.is_empty();
         let has_blossoms = !full.blossoms.indices.is_empty();
+        let has_fronds = !full.fronds.indices.is_empty();
         let mut upper = &full.upper;
         let mut leaves = &full.leaves;
         let mut blossoms = &full.blossoms;
@@ -323,6 +336,8 @@ impl Tree {
                 if !level.blossoms.indices.is_empty() {
                     blossoms = &level.blossoms;
                 }
+                let fronds =
+                    (has_fronds && !level.fronds.indices.is_empty()).then_some(&level.fronds);
                 parts(
                     recipe,
                     level,
@@ -330,6 +345,7 @@ impl Tree {
                     has_upper.then_some(upper),
                     has_leaves.then_some(leaves),
                     has_blossoms.then_some(blossoms),
+                    fronds,
                 )
             })
             .collect()
@@ -349,7 +365,8 @@ impl Tree {
             ..TreeLevel::default()
         };
         let leaves = (!proxy.leaves.indices.is_empty()).then_some(&proxy.leaves);
-        parts(recipe, &joined, false, None, leaves, None)
+        let fronds = (!proxy.fronds.indices.is_empty()).then_some(&proxy.fronds);
+        parts(recipe, &joined, false, None, leaves, None, fronds)
     }
 }
 
@@ -362,6 +379,7 @@ fn parts(
     upper: Option<&TreeMesh>,
     leaves: Option<&TreeMesh>,
     blossoms: Option<&TreeMesh>,
+    fronds: Option<&TreeMesh>,
 ) -> Vec<Primitive> {
     let bark = &recipe.bark;
     let material = |name: &str| ModelMaterial {
@@ -434,6 +452,18 @@ fn parts(
             base_color: [look.color[0], look.color[1], look.color[2], 1.0],
             roughness: look.roughness.clamp(0.0, 1.0),
             translucency: 0.2,
+            ..leaf_material.clone()
+        };
+        primitives.push(primitive(mesh, material));
+    }
+    if let Some(mesh) = fronds {
+        // Solid leaves of real triangles in the leaves' colour, seen
+        // from either side; evergreen, as palms are.
+        let material = ModelMaterial {
+            name: "Fronds".to_owned(),
+            alpha_mode: AlphaMode::Opaque,
+            evergreen: true,
+            season_shift: 0.0,
             ..leaf_material
         };
         primitives.push(primitive(mesh, material));

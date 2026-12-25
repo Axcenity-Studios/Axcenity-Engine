@@ -42,6 +42,55 @@ pub struct TreeRecipe {
     pub mesh: MeshDetail,
     pub bark: Bark,
     pub leaves: Leaves,
+    /// A palm's or a tree fern's great leaves, in a crown at the trunk's
+    /// top (its own `Fronds` material); none when `None`.
+    pub fronds: Option<Fronds>,
+}
+
+/// The shape of a palm's leaves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FrondKind {
+    /// Feather-shaped (a coconut palm's, a tree fern's): leaflets in two
+    /// rows along an arching midrib.
+    Feather,
+    /// Fan-shaped (a fan palm's): a stalk ending in a pleated fan.
+    Fan,
+}
+
+/// A crown of fronds at the top of the trunk ([`TreeRecipe::fronds`]),
+/// made of real triangles (no texture), coloured as
+/// [`Leaves::color`] says.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fronds {
+    pub kind: FrondKind,
+    pub count: u32,
+    /// The longest frond's length, in units (the youngest, at the top,
+    /// are shorter).
+    pub length: f32,
+    /// Degrees above level the youngest fronds, at the top, stand.
+    pub rise: f32,
+    /// 0 to 1: how far the old, low fronds hang and every frond's tip
+    /// arches down.
+    pub droop: f32,
+    /// A leaflet's length, or a fan's radius, as a share of the frond's.
+    pub width: f32,
+    /// Leaflets along each side of a feather frond, or segments in a fan.
+    pub leaflets: u32,
+}
+
+impl Default for Fronds {
+    fn default() -> Self {
+        Self {
+            kind: FrondKind::Feather,
+            count: 18,
+            length: 6.0,
+            rise: 65.0,
+            droop: 0.6,
+            width: 0.18,
+            leaflets: 40,
+        }
+    }
 }
 
 impl Default for TreeRecipe {
@@ -903,12 +952,20 @@ pub enum Preset {
     SeaGrape,
     /// A coastal banksia: a small, stiff grey-green tree with yellow flowers.
     Banksia,
+    /// A coconut palm: a slender, curving trunk under a crown of long,
+    /// arching feather fronds.
+    CoconutPalm,
+    /// A fan palm: a stout trunk under a round crown of stiff fans.
+    FanPalm,
+    /// A tree fern: a short, thick trunk under a wide, flat crown of lacy
+    /// fronds.
+    TreeFern,
     /// A bare, broken tree.
     Dead,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 21] = [
+    pub const ALL: [Preset; 24] = [
         Preset::Oak,
         Preset::Maple,
         Preset::Birch,
@@ -929,6 +986,9 @@ impl Preset {
         Preset::MontereyCypress,
         Preset::SeaGrape,
         Preset::Banksia,
+        Preset::CoconutPalm,
+        Preset::FanPalm,
+        Preset::TreeFern,
         Preset::Dead,
     ];
 
@@ -954,6 +1014,9 @@ impl Preset {
             Preset::MontereyCypress => "Monterey Cypress",
             Preset::SeaGrape => "Sea Grape",
             Preset::Banksia => "Banksia",
+            Preset::CoconutPalm => "Coconut Palm",
+            Preset::FanPalm => "Fan Palm",
+            Preset::TreeFern => "Tree Fern",
             Preset::Dead => "Dead Tree",
         }
     }
@@ -991,6 +1054,11 @@ impl Preset {
             Preset::Banksia => {
                 "A coastal banksia: a small, stiff grey-green tree with yellow flowers."
             }
+            Preset::CoconutPalm => {
+                "A coconut palm: a slender, curving trunk under long, arching fronds."
+            }
+            Preset::FanPalm => "A fan palm: a stout trunk under a round crown of stiff fans.",
+            Preset::TreeFern => "A tree fern: a short, thick trunk under wide, lacy fronds.",
             Preset::Dead => "A bare, broken, weathered tree.",
         }
     }
@@ -1002,6 +1070,32 @@ impl Preset {
 }
 
 impl TreeRecipe {
+    /// A palm or tree fern of `preset`: an unbranched `trunk` of smooth
+    /// `bark` colour under a crown of `fronds` of `color`. Its leaves are
+    /// its fronds, so it has no leaf clusters.
+    fn palm(preset: Preset, trunk: Trunk, bark: [f32; 3], fronds: Fronds, color: [f32; 3]) -> Self {
+        let mut recipe = TreeRecipe::preset(Preset::Dead);
+        recipe.name = preset.name().to_owned();
+        recipe.levels.clear();
+        recipe.growth = Growth::default();
+        recipe.trunk = Trunk {
+            buttress: 0.0,
+            relief: 0.03,
+            relief_ridges: 16,
+            root_spread: 0.4,
+            ..trunk
+        };
+        recipe.bark = Bark {
+            color: bark,
+            ..BarkLook::named("Smooth").bark()
+        };
+        LeafLook::named("Plain blades").apply(&mut recipe.leaves);
+        recipe.leaves.enabled = false;
+        recipe.leaves.color = color;
+        recipe.fronds = Some(fronds);
+        recipe
+    }
+
     pub fn preset(preset: Preset) -> Self {
         let level = BranchLevel::default();
         let twigs = BranchLevel {
@@ -1031,6 +1125,7 @@ impl TreeRecipe {
             mesh: MeshDetail::default(),
             bark: Bark::default(),
             leaves: Leaves::default(),
+            fronds: None,
         };
         match preset {
             Preset::Oak => TreeRecipe {
@@ -2113,6 +2208,81 @@ impl TreeRecipe {
                 (growth.crown_base, growth.crown_width, growth.gaps) = (0.35, 0.45, 0.45);
                 recipe
             }
+            // The tropical sheet's palms and tree fern: one unbranched
+            // trunk and a crown of fronds at its top.
+            Preset::CoconutPalm => TreeRecipe::palm(
+                preset,
+                Trunk {
+                    length: 20.0,
+                    radius: 0.36,
+                    tip_radius: 0.7,
+                    flare: 0.7,
+                    lean: 12.0,
+                    wobble: 1.6,
+                    wobble_length: 40.0,
+                    // Shallow enough that its leant foot stays at the
+                    // depth it was sunk to.
+                    sink: 0.4,
+                    ..Trunk::default()
+                },
+                [0.42, 0.36, 0.3],
+                Fronds {
+                    kind: FrondKind::Feather,
+                    count: 22,
+                    length: 5.5,
+                    rise: 65.0,
+                    droop: 0.75,
+                    width: 0.16,
+                    leaflets: 44,
+                },
+                [0.13, 0.19, 0.04],
+            ),
+            Preset::FanPalm => TreeRecipe::palm(
+                preset,
+                Trunk {
+                    length: 9.0,
+                    radius: 0.5,
+                    tip_radius: 0.85,
+                    flare: 0.5,
+                    lean: 3.0,
+                    wobble: 0.3,
+                    ..Trunk::default()
+                },
+                [0.3, 0.24, 0.19],
+                Fronds {
+                    kind: FrondKind::Fan,
+                    count: 30,
+                    length: 3.4,
+                    rise: 80.0,
+                    droop: 0.4,
+                    width: 0.45,
+                    leaflets: 24,
+                },
+                [0.09, 0.15, 0.05],
+            ),
+            Preset::TreeFern => TreeRecipe::palm(
+                preset,
+                Trunk {
+                    length: 6.0,
+                    radius: 0.38,
+                    tip_radius: 0.95,
+                    flare: 0.6,
+                    lean: 4.0,
+                    wobble: 0.3,
+                    ..Trunk::default()
+                },
+                [0.17, 0.12, 0.09],
+                Fronds {
+                    kind: FrondKind::Feather,
+                    count: 16,
+                    length: 3.6,
+                    rise: 40.0,
+                    droop: 0.3,
+                    width: 0.26,
+                    leaflets: 56,
+                },
+                [0.12, 0.2, 0.04],
+            ),
             Preset::Dead => TreeRecipe {
                 trunk: Trunk {
                     length: 22.0,
