@@ -1090,6 +1090,7 @@ fn finishes_sweep() -> Vec<Case> {
         "ClippedGable",
         "DutchGable",
         "Shed",
+        "Flat",
     ] {
         for finish in FINISHES {
             cases.push(Case {
@@ -1102,12 +1103,23 @@ fn finishes_sweep() -> Vec<Case> {
             });
         }
     }
+    // A flat roof's parapet over an L's inside corner too.
+    for finish in FINISHES {
+        cases.push(Case {
+            shape: "Flat",
+            covering: "Plain",
+            pitch: 30.0,
+            overhang: 1.5,
+            l_shaped: true,
+            finish,
+        });
+    }
     cases
 }
 
-/// A gable over a finished wall is finished as the wall is (Paul's
-/// gambrel: flat brick over raised brick read as a pale triangle): the
-/// same look, the finish's relief standing as far out of it as the
+/// A gable (or a flat roof's parapet) over a finished wall is finished as
+/// the wall is (Paul's gambrel: flat brick over raised brick read as a
+/// pale triangle): the same look, the finish's relief standing as far out of it as the
 /// wall's, cut to the gable so none of it shows over the roof.
 #[test]
 fn every_gable_is_finished_as_the_wall_under_it() {
@@ -1127,9 +1139,15 @@ fn every_gable_is_finished_as_the_wall_under_it() {
         // The gable end over the wall at x = 0 (its face looking -x):
         // its skin in the plane of the wall's (but a Dutch gable's, set
         // back on its hips), its relief as far out of that.
+        // (A flat roof's parapet is finished so too.)
+        let skin = if case.shape == "Flat" {
+            "Parapet"
+        } else {
+            "Gable"
+        };
         let skins = (
             farthest(&built.walls, "Cladding"),
-            farthest(&built.roof, "Gable"),
+            farthest(&built.roof, skin),
         );
         let reliefs = (
             farthest(&built.walls, "Relief"),
@@ -1153,7 +1171,7 @@ fn every_gable_is_finished_as_the_wall_under_it() {
         let gables: Vec<[Vec3; 3]> = built
             .roof
             .iter()
-            .filter(|b| b.name == "Gable")
+            .filter(|b| b.name == skin)
             .flat_map(triangles)
             .collect();
         let within = |p: Vec3| {

@@ -664,14 +664,30 @@ fn parapet_blocks(
         let j = (i + 1) % n;
         let side = [outside[i], outside[j], inside[j], inside[i]];
         let wall = super::gables::gable_look(plan, (outline[i], outline[j]));
-        out.extend(slab_blocks(
-            "Parapet",
-            &side,
-            top,
-            crown - top,
-            is_rectangle(&side),
-            &wall,
-        ));
+        match parapet_face(plan, outline, (i, j), (top, crown), &outside) {
+            // Over a finished wall: its inner half as before, its outer
+            // half the wall's skin and relief carried on up.
+            Some(face) => {
+                let inner = [outline[i], outline[j], inside[j], inside[i]];
+                out.extend(slab_blocks(
+                    "Parapet",
+                    &inner,
+                    top,
+                    crown - top,
+                    is_rectangle(&inner),
+                    &wall,
+                ));
+                out.extend(face);
+            }
+            None => out.extend(slab_blocks(
+                "Parapet",
+                &side,
+                top,
+                crown - top,
+                is_rectangle(&side),
+                &wall,
+            )),
+        }
         let cap = [cope_out[i], cope_out[j], cope_in[j], cope_in[i]];
         out.extend(slab_blocks(
             "Coping",
@@ -704,7 +720,9 @@ fn parapet_blocks(
     let centre = at + out_dir * lip / 2.0;
     out.push(Block {
         name: "Scupper",
-        center: Vec3::new(centre.x, deck + high / 2.0, centre.y),
+        // A hair over the deck, so its foot isn't in one plane with a
+        // course's foot across the parapet's face.
+        center: Vec3::new(centre.x, deck + 0.006 + high / 2.0, centre.y),
         rotation: Quat::from_mat3(&glam::Mat3::from_cols(x, Vec3::Y, z)),
         size: Vec3::new(wide, high, s.wall_thickness + lip + 0.02),
         look: metal,
@@ -873,6 +891,61 @@ fn gable_triangles(
             &inside,
         );
     }
+}
+
+/// The outer half of a parapet's side over the outline edge `i`-`j`
+/// (along the walls' middles), from the walls' `top` to its `crown`, as
+/// the wall under it is finished: its skin as far out of the wall's face
+/// as the wall's, with the finish's bricks or courses carried on up from
+/// the wall's (a flat face there left the wall's skin and relief standing
+/// out under it as a lit ledge). None over a bare wall. Like the walls'
+/// skins at an outside corner, each runs on past its start corner over the
+/// last side's half and skin, and stops at the middle of its end corner
+/// against the next one's.
+fn parapet_face(
+    plan: &Plan,
+    outline: &[Vec2],
+    (i, j): (usize, usize),
+    (top, crown): (f32, f32),
+    outside: &[Vec2],
+) -> Option<Vec<Block>> {
+    let (look, relief, proud) = super::gables::gable_finish(plan, (outline[i], outline[j]))?;
+    let along = (outline[j] - outline[i]).normalize_or_zero();
+    // Out of the building: the outside corners lie that way.
+    let out_of = (outside[i] - outline[i]).dot(-along.perp()).signum() * -along.perp();
+    let (across, out_of) = (
+        Vec3::new(along.x, 0.0, along.y),
+        Vec3::new(out_of.x, 0.0, out_of.y),
+    );
+    let at = |p: Vec2| Vec3::new(p.x, 0.0, p.y);
+    let middle = at(outline[i]).dot(out_of);
+    let face = at(outside[i]).dot(out_of);
+    // On past an outside corner (where the outer corner is behind the
+    // middle one), not into the wall at an inside one.
+    let start = at(outside[i]).dot(across);
+    let from = if start < at(outline[i]).dot(across) {
+        start - proud
+    } else {
+        start
+    };
+    // Up to the middle corner at an outside corner, where the next side's
+    // runs on over it, its whole half (else their halves overlap there).
+    let end = at(outside[j]).dot(across);
+    let to = end.min(at(outline[j]).dot(across));
+    let corners = [
+        Vec2::new(from, top),
+        Vec2::new(to, top),
+        Vec2::new(to, crown),
+        Vec2::new(from, crown),
+    ];
+    Some(super::wall_sides::face_finish(
+        "Parapet",
+        (across, out_of),
+        &corners,
+        (middle, face + proud),
+        relief,
+        &look,
+    ))
 }
 
 /// The convex outlines (`flat`: across and up on the gable's face) that
