@@ -496,10 +496,13 @@ fn a_finishs_relief_lays_its_maps_as_the_skin_does_so_each_brick_stands_on_its_p
                         })
                         .collect();
                     assert!(!upright.is_empty(), "{name}");
+                    // (Within twice the 2 mm a unit's texture is taken in
+                    // from its edge, `units::EDGE_PULL`, of each other.)
+                    let near = 0.0125;
                     let down = |i: usize| primitive.uvs[i][1] * tile + at(i).y;
                     for &i in &upright {
                         assert!(
-                            (down(i) - down(upright[0])).abs() < 1e-3,
+                            (down(i) - down(upright[0])).abs() < near,
                             "{name}: v {} at height {}",
                             primitive.uvs[i][1],
                             at(i).y
@@ -517,7 +520,7 @@ fn a_finishs_relief_lays_its_maps_as_the_skin_does_so_each_brick_stands_on_its_p
                             |i: usize| primitive.uvs[i][0] * tile - sign * at(i).dot(along);
                         front
                             .iter()
-                            .all(|&i| (across(i) - across(front[0])).abs() < 1e-3)
+                            .all(|&i| (across(i) - across(front[0])).abs() < near)
                     };
                     assert!(lined(1.0) || lined(-1.0), "{name}: u isn't along the face");
                 }

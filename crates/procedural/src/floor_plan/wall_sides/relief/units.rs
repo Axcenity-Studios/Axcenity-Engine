@@ -219,8 +219,25 @@ fn frustum(body: &mut Body, piece: &Piece, back: &[Vec2], front: &[Vec2], out: f
         .collect();
     let corners = near.iter().chain(&far).copied().collect();
     faces.push(far);
+    let first = body.uvs.len();
     solid(body, piece, faces, corners);
+    // Every face's texture projected straight on from the front, as the
+    // skin's is, a little in from the unit's edge: a side then shows the
+    // brick's or stone's own edge, not whatever strip of the map its
+    // depth happened to land on (bricks' sides showed dashes of mortar
+    // and shadow along their joints, 2026-12-25).
+    let middle = back.iter().copied().sum::<Vec2>() / back.len() as f32;
+    for (uv, p) in body.uvs[first..].iter_mut().zip(&body.positions[first..]) {
+        let p = Vec3::from(*p);
+        let on = Vec2::new(p.dot(piece.u), p.y);
+        let toward = middle - on;
+        let on = on + toward.clamp_length_max(EDGE_PULL);
+        *uv = [on.x / TILE_SIZE, -on.y / TILE_SIZE];
+    }
 }
+
+/// How far in from a unit's edge its sides' texture is taken (2 mm).
+const EDGE_PULL: f32 = 0.006;
 
 #[cfg(test)]
 mod tests {
