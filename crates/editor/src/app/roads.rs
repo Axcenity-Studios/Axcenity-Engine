@@ -430,6 +430,10 @@ const RIPRAP_STONE_MAPS: [(&str, &str); 3] = [
     ),
 ];
 
+/// The pea gravel under riprap's stones, darkened to the grey-brown of
+/// gravel in the stones' shade (the library's is a pale path gravel).
+const RIPRAP_BEDDING_TINT: [f32; 3] = [0.6, 0.57, 0.53];
+
 /// Units a copy of the granite photograph covers (1.5 m).
 const RIPRAP_STONE_COVERS: f32 = 1.5 / 0.35;
 
@@ -927,12 +931,15 @@ impl EditorApp {
     }
 
     /// Writes the riprap stones' granite and its material file
-    /// ([`axcenity_procedural::structures::RIPRAP_STONE_MATERIAL`]) into
+    /// ([`axcenity_procedural::structures::RIPRAP_STONE_MATERIAL`]), and
+    /// the bedding's darkened pea gravel
+    /// ([`axcenity_procedural::structures::RIPRAP_BEDDING_MATERIAL`]), into
     /// the project once a road lays riprap, where they aren't there (a
-    /// project's own edit is kept). Until then the stones are grey. Run
-    /// after the generators; looked for on disk once a project.
+    /// project's own edit is kept). Until then the stones are grey and the
+    /// bedding dark. Run after the generators; looked for on disk once a
+    /// project.
     pub(super) fn install_used_riprap(&mut self) {
-        use axcenity_procedural::structures::RIPRAP_STONE_MATERIAL;
+        use axcenity_procedural::structures::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL};
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };
@@ -956,6 +963,30 @@ impl EditorApp {
             });
         if !laid {
             return;
+        }
+        if let Some(gravel) = super::architectural_materials::entry("pea_gravel") {
+            let bedding = super::built_in_materials::BuiltInMaterial {
+                material_file: RIPRAP_BEDDING_MATERIAL.to_owned(),
+                tint: RIPRAP_BEDDING_TINT,
+                ..gravel.built_in()
+            };
+            let mut file = bedding.file();
+            file.tiling = Some([gravel.tiling(); 2]);
+            match super::built_in_materials::install_as(&project, &bedding, &file) {
+                Ok(true) => {
+                    for path in bedding.paths() {
+                        self.assets.forget(path);
+                    }
+                }
+                Ok(false) => {}
+                Err(err) => {
+                    self.output.error(tr_args(
+                        "Could not write the riprap's stone pictures: {err}",
+                        &[("err", &err)],
+                    ));
+                    return;
+                }
+            }
         }
         let mut maps = Vec::new();
         for (file, source) in RIPRAP_STONE_MAPS {

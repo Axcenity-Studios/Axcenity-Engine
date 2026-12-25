@@ -54,18 +54,21 @@ const M: f64 = 1.0 / 0.35;
 /// shifted half a place along): close enough for neighbours to touch
 /// and overlap, so no slope shows between them.
 const STONE_LOOKS: u64 = 6;
-const ALONG_STEP: f64 = 0.42 * M;
-const OUT_STEP: f64 = 0.36 * M;
+const ALONG_STEP: f64 = 0.34 * M;
+const OUT_STEP: f64 = 0.28 * M;
 /// Stones' sizes (their longest side) on the slope, graded from 0.3 to
 /// 0.6 m (more middling ones than either end), and along its foot.
 const SLOPE_STONES: (f64, f64) = (0.3 * M, 0.6 * M);
 const FOOT_STONES: (f64, f64) = (0.55 * M, 0.75 * M);
+/// The smaller stones (0.16 to 0.28 m) filling the gaps where three
+/// stones meet.
+const FILLERS: (f64, f64) = (0.16 * M, 0.28 * M);
 /// The share of a stone's height sunk into the slope.
 const SUNK: f64 = 0.35;
 /// The most stones a road lays.
-const MOST_STONES: usize = 24_000;
+const MOST_STONES: usize = 60_000;
 /// Units along the road a section of stones covers (on one side).
-const SECTION: f64 = 28.0;
+const SECTION: f64 = 10.0;
 /// Triangles of each stone at each level, simplified once from the
 /// debris generator's rock.
 const STONE_TRIANGLES: [usize; 3] = [80, 32, 12];
@@ -84,6 +87,11 @@ const STONES: Color3 = Color3::new(0.55, 0.54, 0.51);
 /// written into a project by the editor once a road lays riprap. Without
 /// it they're drawn in grey Granite.
 pub const RIPRAP_STONE_MATERIAL: &str = "assets/materials/RiprapStone.material.json";
+/// The material file the bedding under the stones is drawn in: the
+/// architecture library's pea gravel, darkened, written into a project by
+/// the editor with the stones' material. Without it the bedding is dark
+/// Granite.
+pub const RIPRAP_BEDDING_MATERIAL: &str = "assets/materials/RiprapBedding.material.json";
 
 /// A stone at each of its levels of detail, fitted into a unit box round
 /// the origin, longest side 1.
@@ -384,10 +392,12 @@ pub(super) fn riprap(
                 } else {
                     ("Riprap", Material::Granite, RIPRAP, ROUGH)
                 };
-                put(
-                    out,
-                    piece(name, loft(frames, &sections, rough), material, color),
-                );
+                let mut laid_piece = piece(name, loft(frames, &sections, rough), material, color);
+                if !soil {
+                    // Gravel showing between the stones, not black.
+                    laid_piece.variant = RIPRAP_BEDDING_MATERIAL.to_owned();
+                }
+                put(out, laid_piece);
             }
             stones(
                 span,
@@ -486,10 +496,12 @@ fn stones(
             // On the bedding (over the slope), its middle up by its half
             // height, less what's sunk into it.
             let surface = surface + DVec3::Y * ABOVE;
+            // Flattened, and widened along the road (a rock's narrow way)
+            // so neighbours touch and pile against each other.
             let stretch = DVec3::new(
                 1.0,
                 0.75 + 0.25 * roll(side, i, j, 9),
-                0.75 + 0.25 * roll(side, i, j, 10),
+                1.15 + 0.3 * roll(side, i, j, 10),
             );
             let half_up = 0.3 * size * stretch.y / 0.8;
             let stone = Laid {
@@ -505,6 +517,46 @@ fn stones(
                 add_stone(body, level, &stone);
             }
             *laid += 1;
+            // Two smaller stones in the gaps between this row and the
+            // next, where three stones meet (each other row is shifted
+            // half a place, so the gaps are a third and two thirds of
+            // the way down, half a place along).
+            if foot || j + 1 > rows {
+                continue;
+            }
+            let next_stagger = if j % 2 == 0 { 0.5 } else { 0.0 };
+            for (n, (along_by, down_by)) in [(stagger, 1.0 / 3.0), (next_stagger, 2.0 / 3.0)]
+                .into_iter()
+                .enumerate()
+            {
+                let k = 20 + 10 * n as u64;
+                let (least, most) = FILLERS;
+                let size = least + (most - least) * roll(side, i, j, k);
+                let out_by = top + (j as f64 + 0.5 + down_by) * OUT_STEP;
+                let shift = (along_by + 0.5 + (roll(side, i, j, k + 1) - 0.5) * 0.2) * ALONG_STEP;
+                let surface = f.moved(shift).point(
+                    sign * (span + out_by.max(0.6)),
+                    edge - out_by.max(0.6) / run_per_up,
+                ) + DVec3::Y * ABOVE;
+                let stretch = DVec3::new(1.0, 0.75 + 0.25 * roll(side, i, j, k + 2), 1.0);
+                let half_up = 0.3 * size * stretch.y / 0.8;
+                let shape = &shapes
+                    [(roll(side, i, j, k + 3) * shapes.len() as f64) as usize % shapes.len()];
+                let stone = Laid {
+                    size,
+                    stretch,
+                    turn: roll(side, i, j, k + 4) * std::f64::consts::TAU,
+                    at: surface + axes[1] * half_up * (1.0 - 2.0 * SUNK),
+                    axes,
+                    shift: [roll(side, i, j, k + 5), roll(side, i, j, k + 6)],
+                };
+                // (simpler shapes, and none far off: they're small and
+                // half hidden)
+                for (body, level) in section.iter_mut().zip([&shape[1], &shape[2]]) {
+                    add_stone(body, level, &stone);
+                }
+                *laid += 1;
+            }
         }
         i += 1;
     }
