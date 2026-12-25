@@ -63,6 +63,7 @@ use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod acoustics_view;
+pub mod angle_arc;
 pub mod annotations;
 mod box_select;
 pub mod clearance;
