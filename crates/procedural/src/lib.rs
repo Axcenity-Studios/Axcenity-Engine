@@ -96,6 +96,8 @@ mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 #[cfg(test)]
+mod roof_sweep_tests;
+#[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
 mod junction_control;

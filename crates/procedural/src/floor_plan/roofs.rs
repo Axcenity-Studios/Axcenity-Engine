@@ -907,14 +907,18 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     triangle(&mut out, "Roof", [at(a), at(b), at(c)], thickness, &look);
                 }
                 // The walls filled up to the roof's underside, each out to
-                // the outside corners so neighbours close round them.
+                // the outside corner at its end so neighbours close round
+                // them, and at its start (an outside corner) in to the
+                // last one's inside face, so no two fill one corner (their
+                // faces there in one plane flicker).
                 let area: f32 = (0..n)
                     .map(|i| outline[i].perp_dot(outline[(i + 1) % n]))
                     .sum();
                 for i in 0..n {
                     let (middle_a, middle_b) = (outline[i], outline[(i + 1) % n]);
                     let along = (middle_b - middle_a).normalize_or_zero();
-                    let a = middle_a - along * corner_reach(&outline, i, half);
+                    let start = corner_reach(&outline, i, half);
+                    let a = middle_a - along * if start > 0.0 { -start } else { start };
                     let b = middle_b + along * corner_reach(&outline, (i + 1) % n, half);
                     let up = |p: Vec2| height(inwards(p)) - lift_off;
                     let (ta, tb) = (up(a), up(b));
@@ -1045,7 +1049,13 @@ fn pitched_parts(
             // A gable end: wall from the slopes under it up to the roof's
             // underside, over the wall's middle line (or, on top of a
             // Dutch gable's hips, standing on them).
-            let back = if ends[edge] { half + rake } else { half };
+            // (A Dutch gable's a hair out past its slopes' ends, so its
+            // face and theirs, and their lining's, aren't in one plane.)
+            let back = if ends[edge] {
+                half + rake
+            } else {
+                half - 0.006
+            };
             let pull = (outer[(edge + 1) % n] - outer[edge])
                 .normalize_or_zero()
                 .perp()
@@ -1103,6 +1113,7 @@ fn pitched_parts(
         profile,
         top: surface(0.0),
         overhang: rake,
+        speeds,
     };
     creases.blocks(out, plan, roof, look);
     // Eaves: each slope run on down past the walls by the overhang (in
