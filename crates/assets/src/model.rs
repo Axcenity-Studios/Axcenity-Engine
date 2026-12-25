@@ -546,8 +546,9 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// and `axcenity_evergreen` that it keeps its leaves all year
 /// ([`ModelMaterial::evergreen`]); `axcenity_season_shift` (-1 to 1) how
 /// much later or earlier its species turns ([`ModelMaterial::season_shift`]).
-/// `axcenity_draw_distance` (units) keeps what's painted with it on a
-/// terrain drawn at least that far ([`ModelMaterial::draw_distance`]).
+/// `axcenity_draw_distance` (units) draws what's painted with it on a
+/// terrain that far, nearer or farther than its size gives
+/// ([`ModelMaterial::draw_distance`]).
 /// `axcenity_lowness` says its `COLOR_0` marks where water gathers on it
 /// ([`ModelMaterial::lowness_data`]: a road's gutters, wheel paths and the
 /// dip round a manhole).
@@ -977,10 +978,12 @@ pub struct ModelMaterial {
     /// early, an oak's -0.5 late. From glTF `extras`:
     /// `axcenity_season_shift`. Kept to sixteenths in a cooked model.
     pub season_shift: f32,
-    /// How far, in units, what's painted with it on a terrain is drawn at
-    /// least, past the distance its size gives (0: by its size alone): a
-    /// small tuft that should still dot the far dunes. From glTF `extras`:
-    /// `axcenity_draw_distance`, up to [`MAX_DRAW_DISTANCE`].
+    /// How far, in units, what's painted with it on a terrain is drawn, in
+    /// place of the distance its size gives (0: by its size alone): a
+    /// small tuft that should still dot the far dunes, or a wide, flat
+    /// litter carpet that stops showing well before its width would cull
+    /// it. From glTF `extras`: `axcenity_draw_distance`, up to
+    /// [`MAX_DRAW_DISTANCE`].
     pub draw_distance: f32,
     /// For a wire's tube (power and phone lines), its radius in units, 0
     /// for anything else: far away it's drawn a pixel wide and faded, not
