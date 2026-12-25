@@ -110,11 +110,11 @@ mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
-pub mod paint_frame;
-pub mod paths;
 mod part_tops;
 #[cfg(test)]
 mod part_tops_tests;
+pub mod paint_frame;
+pub mod paths;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
