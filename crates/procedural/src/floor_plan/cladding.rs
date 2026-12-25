@@ -23,7 +23,7 @@ const PROUD: f32 = 0.01;
 const PLINTH_PROUD: f32 = 0.06;
 /// Units a layer stops short of a hole's sides, sill and head, so the
 /// hole's sides are the wall's own and nothing shimmers there.
-const SHORT: f32 = 0.005;
+pub(super) const SHORT: f32 = 0.005;
 /// How far under the wall's top a skin stops (3.5 mm): its top in the wall
 /// top's plane would flicker against it.
 pub(super) const TOP_LIP: f32 = 0.01;
@@ -585,7 +585,7 @@ pub(super) fn skin(
 
 /// How far a corner board stands out of a finish's face, and how wide it
 /// is along each face: 3.5 cm by 10 cm.
-const CORNER_BOARD: (f32, f32) = (0.1, 0.3);
+pub(super) const CORNER_BOARD: (f32, f32) = (0.1, 0.3);
 
 /// Corner boards (in the plan's trim colour) up the outside corners at
 /// `face`'s ends, from `bottom` to `top`, so the courses, battens or ribs

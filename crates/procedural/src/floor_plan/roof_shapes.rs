@@ -131,7 +131,9 @@ fn speeds(shape: RoofShape, outline: &[Vec2], ends: &[bool]) -> Vec<f32> {
                 speeds[back] = SALTBOX_BACK;
             }
         }
-        RoofShape::Pyramid => {
+        // A pyramid needs a convex outline, which shrinks into one point:
+        // round an L or any other with an inside corner it's a hip roof.
+        RoofShape::Pyramid if convex(outline) => {
             // Each edge's line reaches the middle at the same time: the
             // outline shrinks into a point.
             let middle = centre(outline);
@@ -149,6 +151,31 @@ fn speeds(shape: RoofShape, outline: &[Vec2], ends: &[bool]) -> Vec<f32> {
         _ => {}
     }
     speeds
+}
+
+/// Whether `outline` turns the same way, or runs straight on, at every
+/// corner: no inside corner, so a pyramid roof fits it.
+pub fn convex(outline: &[Vec2]) -> bool {
+    let n = outline.len();
+    let turns: Vec<f32> = (0..n)
+        .map(|i| {
+            let (a, b, c) = (outline[i], outline[(i + 1) % n], outline[(i + 2) % n]);
+            (b - a)
+                .normalize_or_zero()
+                .perp_dot((c - b).normalize_or_zero())
+        })
+        .collect();
+    n >= 3 && (turns.iter().all(|&t| t >= -1e-4) || turns.iter().all(|&t| t <= 1e-4))
+}
+
+/// Whether `roof` in `plan`, if it were a pyramid, would be one: every
+/// outline it covers is [`convex`]. Round an inside corner it's built as
+/// a hip roof instead.
+pub fn pyramid_fits(plan: &Plan, roof: &Roof) -> bool {
+    super::Layout::of(plan)
+        .roof_outlines(plan, roof)
+        .iter()
+        .all(|outline| convex(outline))
 }
 
 /// Where `outline`'s area balances.

@@ -54,11 +54,13 @@ mod commands;
 mod constraint_tool;
 mod controls_ui;
 mod copy_array;
+mod culvert_soil;
 mod custom_materials;
 mod data_tables;
 mod dev_console;
 mod dialogues;
 mod documents;
+mod drop_to_surface;
 mod edit_characters;
 mod edits;
 mod effect_tab;
@@ -82,11 +84,13 @@ mod input_settings;
 mod layers;
 mod layouts;
 mod levels;
+mod lights;
 mod lip_sync;
 mod luau_checks;
 mod material_dropper;
 mod material_files;
 mod material_picker;
+mod material_reach;
 mod material_tab;
 pub(crate) mod mcp;
 mod measure;
@@ -106,10 +110,10 @@ mod organize;
 mod overlaps;
 mod panorama;
 mod people_history;
+mod phases;
 mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
-mod phases;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -161,9 +165,11 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_drawn_roofs;
-mod plan_materials;
+mod stair_pictures;
+mod stair_styles;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_materials;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
@@ -790,6 +796,8 @@ pub struct EditorApp {
     ui_designer: Box<UiDesigner>,
     /// The Terrain panel's tools, settings, previews and work under way.
     terrain: TerrainStudio,
+    /// The Grade tool's hover and preview (`app/terrain/grading.rs`).
+    grade_view: terrain::GradeView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1237,6 +1245,8 @@ const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
 const GAME_UI_KEY: &str = "game ui while editing";
 const VIEW_CUBE_KEY: &str = "view cube";
+const BOX_FILTER_KEY: &str = "box select filter";
+const BOX_MODE_KEY: &str = "box select";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
 /// Whose graphics settings Play draws with: "game" (the default) or "editor".
@@ -1336,6 +1346,8 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
+    /// Escape with nothing left to put down: the selection clears.
+    clear: bool,
     /// M: anchor the selected parts, or let them go.
     anchor: bool,
     /// Enter, which extends with the Angular tool.
@@ -1343,6 +1355,8 @@ struct Keys {
     rename: bool,
     duplicate: bool,
     delete: bool,
+    /// End: drop the selection onto the surface below.
+    drop_to_surface: bool,
 }
 
 /// What the editor remembers about the open project.
@@ -1619,6 +1633,7 @@ impl EditorApp {
             scene_drawn_pass: None,
             ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
+            grade_view: terrain::GradeView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
@@ -1771,6 +1786,10 @@ impl EditorApp {
             {
                 self.viewport.sketch_paper = paper;
             }
+            if let Some(text) = storage.get_string(BOX_FILTER_KEY) {
+                self.viewport.box_filter = crate::viewport::box_filter::BoxFilter::from_text(&text);
+            }
+            self.viewport.box_mode = storage.get_string(BOX_MODE_KEY).as_deref() == Some("on");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
@@ -1985,6 +2004,9 @@ impl eframe::App for EditorApp {
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
         storage.set_string(SKETCH_PAPER_KEY, self.viewport.sketch_paper.key());
+        storage.set_string(BOX_FILTER_KEY, self.viewport.box_filter.to_text());
+        let box_mode = if self.viewport.box_mode { "on" } else { "off" };
+        storage.set_string(BOX_MODE_KEY, box_mode.to_owned());
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
@@ -2900,6 +2922,18 @@ impl EditorApp {
             self.drag_plugin_handle(moved);
             ctx.request_repaint();
         }
+        if let Some(edit) = output.light_edit.take() {
+            self.drag_light_handle(edit);
+            ctx.request_repaint();
+        }
+        if let Some(drop) = output.light_drop.take() {
+            self.place_light(drop);
+            ctx.request_repaint();
+        }
+        if let Some(aim) = output.light_aim.take() {
+            self.aim_light(aim);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();
@@ -3131,6 +3165,8 @@ mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
 #[cfg(test)]
+mod drop_to_surface_tests;
+#[cfg(test)]
 mod exact_tests;
 #[cfg(test)]
 mod explorer_keys_tests;
@@ -3181,10 +3217,6 @@ mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
 #[cfg(test)]
-mod phases_tests;
-#[cfg(test)]
-mod photo_match_tests;
-#[cfg(test)]
 mod live_script_tests;
 #[cfg(test)]
 mod mover_tests;
@@ -3210,6 +3242,10 @@ mod organize_tests;
 mod palette_tests;
 #[cfg(test)]
 mod panel_gallery;
+#[cfg(test)]
+mod phases_tests;
+#[cfg(test)]
+mod photo_match_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
 #[cfg(test)]
@@ -3242,6 +3278,8 @@ mod pull_tests;
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
+#[cfg(test)]
+mod road_structures_project_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

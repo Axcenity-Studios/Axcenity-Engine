@@ -9,9 +9,15 @@
 //! leaves the slope there).
 //!
 //! Over that bedding lie loose stones grown by the debris generator (a few
-//! of its rocks, made once and reused), scattered down the slope and in a
-//! row of bigger ones along its foot.
+//! of its rocks, made once and reused), packed down the slope from a strip
+//! of soil at its top, in graded sizes of 0.3 to 0.6 m with a row of the
+//! biggest along its foot, drawn in photographed granite where the
+//! project has its material ([`RIPRAP_STONE_MATERIAL`]). They're laid in
+//! sections along the road, each with simpler copies made of each stone's
+//! own simpler copy, so a section far away draws a few triangles a stone
+//! and remaking the road never simplifies the whole mesh.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use axcenity_core::{Color3, Material};
@@ -23,7 +29,7 @@ use super::{ground_beside, piece, put};
 use crate::debris::{DebrisMesh, DebrisRecipe, Detail, Environment, Kind};
 use crate::elevation::{LONGEST_SKIRT, SKIRT_RUN};
 use crate::paths::PathSettings;
-use crate::roads::Piece;
+use crate::roads::{Copied, Piece};
 
 /// Strips the bedding is laid in down the slope, so it can be rough
 /// (the stones over it hide most of it).
@@ -37,30 +43,111 @@ const ROUGH: f64 = 0.35;
 const SHORTEST: f64 = 1.0;
 /// Units the ground may stand above the slope and still be on it.
 const ON_SLOPE: f64 = 0.2;
+/// Units of soil down the slope from the road's edge before the stone
+/// starts (0.7 m): where the guardrail's posts stand.
+const SOIL: f64 = 2.0;
 
+/// Metres to units (a unit is 0.35 m).
+const M: f64 = 1.0 / 0.35;
 /// How many different stones there are, and how far apart (units) their
 /// places are along the road and out down the slope (each other row
 /// shifted half a place along): close enough for neighbours to touch
 /// and overlap, so no slope shows between them.
 const STONE_LOOKS: u64 = 6;
-const ALONG_STEP: f64 = 2.4;
-const OUT_STEP: f64 = 1.9;
-/// Stones' sizes (their longest side) on the slope and along its foot.
-const SLOPE_STONES: (f64, f64) = (2.6, 3.4);
-const FOOT_STONES: (f64, f64) = (3.0, 4.0);
+const ALONG_STEP: f64 = 0.34 * M;
+const OUT_STEP: f64 = 0.28 * M;
+/// Stones' sizes (their longest side) on the slope, graded from 0.3 to
+/// 0.6 m (more middling ones than either end), and along its foot.
+const SLOPE_STONES: (f64, f64) = (0.3 * M, 0.6 * M);
+const FOOT_STONES: (f64, f64) = (0.55 * M, 0.75 * M);
+/// The smaller stones (0.16 to 0.28 m) filling the gaps where three
+/// stones meet.
+const FILLERS: (f64, f64) = (0.16 * M, 0.28 * M);
 /// The share of a stone's height sunk into the slope.
 const SUNK: f64 = 0.35;
-/// The most stones a road lays (each about a hundred triangles).
-const MOST_STONES: usize = 6000;
+/// The most stones a road lays.
+const MOST_STONES: usize = 60_000;
+/// Units along the road a section of stones covers (on one side).
+const SECTION: f64 = 10.0;
+/// Triangles of each stone at each level, simplified once from the
+/// debris generator's rock.
+const STONE_TRIANGLES: [usize; 3] = [80, 32, 12];
+/// Units of the road's texture coordinates a copy of a material covers
+/// (a road's material repeats every 8).
+const UV_UNITS: f64 = 8.0;
 
-/// The bedding under the stones, dark as the gaps between them are.
-const RIPRAP: Color3 = Color3::new(0.34, 0.33, 0.31);
+/// The bedding under the stones, dark as the gaps between them are, the
+/// soil at its top, and the stones where the project has no photograph
+/// for them (the material file replaces the colour).
+const RIPRAP: Color3 = Color3::new(0.27, 0.25, 0.22);
+const SOIL_COLOR: Color3 = Color3::new(0.29, 0.22, 0.15);
 const STONES: Color3 = Color3::new(0.55, 0.54, 0.51);
 
-/// The debris generator's rocks, each its simplest copy fitted into a unit
-/// box round the origin, longest side 1: made once.
-fn stone_shapes() -> &'static [DebrisMesh] {
-    static SHAPES: OnceLock<Vec<DebrisMesh>> = OnceLock::new();
+/// The material file the stones are drawn in: photographed granite,
+/// written into a project by the editor once a road lays riprap. Without
+/// it they're drawn in grey Granite.
+pub const RIPRAP_STONE_MATERIAL: &str = "assets/materials/RiprapStone.material.json";
+/// The material file the bedding under the stones is drawn in: the
+/// architecture library's pea gravel, darkened, written into a project by
+/// the editor with the stones' material. Without it the bedding is dark
+/// Granite.
+pub const RIPRAP_BEDDING_MATERIAL: &str = "assets/materials/RiprapBedding.material.json";
+
+/// A stone at each of its levels of detail, fitted into a unit box round
+/// the origin, longest side 1.
+type Stone = [StoneMesh; 3];
+
+/// A stone's mesh, with which side of its box each corner's photograph is
+/// projected from (0, 1, 2: X, Y, Z). Every triangle takes the side it
+/// faces most, and a corner shared by triangles facing different sides
+/// is split, so no triangle mixes two sides' coordinates and smears the
+/// photograph across itself.
+struct StoneMesh {
+    mesh: DebrisMesh,
+    sides: Vec<u8>,
+}
+
+impl StoneMesh {
+    fn of(mesh: &DebrisMesh) -> Self {
+        let mut out = StoneMesh {
+            mesh: DebrisMesh::default(),
+            sides: Vec::new(),
+        };
+        let mut made: HashMap<(u32, u8), u32> = HashMap::new();
+        for triangle in mesh.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| {
+                let p = mesh.positions[triangle[k] as usize];
+                DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+            });
+            let facing = (b - a).cross(c - a).abs();
+            let side = if facing.y >= facing.x && facing.y >= facing.z {
+                1
+            } else if facing.x >= facing.z {
+                0
+            } else {
+                2
+            };
+            for &i in triangle {
+                let index = *made.entry((i, side)).or_insert_with(|| {
+                    let i = i as usize;
+                    out.mesh.positions.push(mesh.positions[i]);
+                    out.mesh.normals.push(mesh.normals[i]);
+                    out.mesh
+                        .uvs
+                        .push(mesh.uvs.get(i).copied().unwrap_or_default());
+                    out.sides.push(side);
+                    out.sides.len() as u32 - 1
+                });
+                out.mesh.indices.push(index);
+            }
+        }
+        out
+    }
+}
+
+/// The debris generator's rocks at their levels: made once.
+fn stone_shapes() -> &'static [Stone] {
+    static SHAPES: OnceLock<Vec<Stone>> = OnceLock::new();
     SHAPES.get_or_init(|| {
         (0..STONE_LOOKS)
             .map(|seed| {
@@ -68,7 +155,14 @@ fn stone_shapes() -> &'static [DebrisMesh] {
                 recipe.seed = seed + 1;
                 recipe.detail = Detail::Low;
                 let rock = crate::debris::generate(&recipe);
-                let mut mesh = rock.levels.last().cloned().unwrap_or_default();
+                // Its middle copy (432 triangles), simplified from there:
+                // a better shape at each level than its simplest copy's.
+                let mut mesh = rock
+                    .levels
+                    .get(1)
+                    .or(rock.levels.last())
+                    .cloned()
+                    .unwrap_or_default();
                 let (low, high) = mesh.positions.iter().fold(
                     ([f32::MAX; 3], [f32::MIN; 3]),
                     |(mut low, mut high), p| {
@@ -85,10 +179,35 @@ fn stone_shapes() -> &'static [DebrisMesh] {
                         p[k] = (p[k] - (low[k] + high[k]) / 2.0) / longest;
                     }
                 }
-                mesh
+                let simpler = |target: usize| simplified(&mesh, target);
+                STONE_TRIANGLES.map(|target| StoneMesh::of(&simpler(target)))
             })
             .collect()
     })
+}
+
+/// `mesh` simplified to about `target` triangles (as it is when it has
+/// no more), keeping only the corners they use.
+fn simplified(mesh: &DebrisMesh, target: usize) -> DebrisMesh {
+    if mesh.triangles() <= target {
+        return mesh.clone();
+    }
+    // Shape alone: a far stone's shading follows its few faces anyway.
+    let indices =
+        axcenity_assets::simplify_triangles(&mesh.positions, &[], &[], &mesh.indices, target, 0.25);
+    let mut kept = vec![u32::MAX; mesh.positions.len()];
+    let mut out = DebrisMesh::default();
+    for &i in &indices {
+        let i = i as usize;
+        if kept[i] == u32::MAX {
+            kept[i] = out.positions.len() as u32;
+            out.positions.push(mesh.positions[i]);
+            out.normals.push(mesh.normals[i]);
+            out.uvs.push(mesh.uvs.get(i).copied().unwrap_or_default());
+        }
+        out.indices.push(kept[i]);
+    }
+    out
 }
 
 /// A number from 0 to 1 for the stone place (`side`, `i`, `j`) and what
@@ -103,48 +222,86 @@ fn roll(side: u64, i: i64, j: i64, k: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64
 }
 
-/// Adds stone `shape`, `size` across, turned `turn` round the slope's
-/// up, to `body`: its middle at `at`, with the slope's `out` (down it),
-/// `up` (out of it) and `way` (along the road).
-fn add_stone(
-    body: &mut Body,
-    shape: &DebrisMesh,
+/// Where one stone lies: `size` across, stretched by `stretch` on its own
+/// axes (quarry stone is blocky and flat, not round), turned `turn` round
+/// the slope's up, its middle at `at`, on the slope's `out` (down it),
+/// `up` (out of it) and `way` (along the road); its photograph shifted by
+/// `shift` copies.
+struct Laid {
     size: f64,
+    stretch: DVec3,
     turn: f64,
     at: DVec3,
     axes: [DVec3; 3],
-) {
-    let [out, up, way] = axes;
-    let (sin, cos) = turn.sin_cos();
+    shift: [f64; 2],
+}
+
+/// Adds stone `shape` laid as `laid` to `body`. Its texture coordinates
+/// are projected on to the side of the stone's own box each triangle
+/// faces most ([`StoneMesh`]), in units, so the photograph is the same
+/// size on every stone.
+fn add_stone(body: &mut Body, shape: &StoneMesh, laid: &Laid) {
+    let StoneMesh { mesh: shape, sides } = shape;
+    let [out, up, way] = laid.axes;
+    let (sin, cos) = laid.turn.sin_cos();
     // Turned round its up, then laid on the slope's axes.
-    let place = |p: [f32; 3]| {
-        let (x, y, z) = (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
-        out * (x * cos - z * sin) + up * y + way * (x * sin + z * cos)
-    };
+    let place = |p: DVec3| out * (p.x * cos - p.z * sin) + up * p.y + way * (p.x * sin + p.z * cos);
     let base = body.positions.len() as u32;
-    for (p, n) in shape.positions.iter().zip(&shape.normals) {
-        let w = at + place(*p) * size;
-        let normal = place(*n).normalize_or_zero();
+    for ((p, n), side) in shape.positions.iter().zip(&shape.normals).zip(sides) {
+        let local = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+            * laid.stretch
+            * laid.size;
+        let w = laid.at + place(local);
+        // A stretched surface's normal is squeezed the other way.
+        let n = DVec3::new(f64::from(n[0]), f64::from(n[1]), f64::from(n[2])) / laid.stretch;
+        let normal = place(n).normalize_or_zero();
         body.positions.push([w.x as f32, w.y as f32, w.z as f32]);
         body.normals
             .push([normal.x as f32, normal.y as f32, normal.z as f32]);
-        body.uvs.push([(w.x * 0.25) as f32, (w.z * 0.25) as f32]);
+        let (u, v) = match side {
+            1 => (local.x, local.z),
+            0 => (local.z, local.y),
+            _ => (local.x, local.y),
+        };
+        body.uvs.push([
+            (u / UV_UNITS + laid.shift[0]) as f32,
+            (v / UV_UNITS + laid.shift[1]) as f32,
+        ]);
     }
-    body.indices.extend(shape.indices.iter().map(|&i| i + base));
+    // Axes that turn the stone inside out (one side of the road's are a
+    // mirror of the other's) would leave its faces facing in: wind them
+    // the other way.
+    if out.cross(up).dot(way) < 0.0 {
+        body.indices.extend(
+            shape
+                .indices
+                .chunks_exact(3)
+                .flat_map(|t| [t[0] + base, t[2] + base, t[1] + base]),
+        );
+    } else {
+        body.indices.extend(shape.indices.iter().map(|&i| i + base));
+    }
 }
 
+/// A section's stones at each level of detail.
+type Section = [Body; 3];
+
 /// Lays riprap down each side of the fill `run` (frames along the road,
-/// in order) into `out`.
+/// in order) into `out`, and its loose stones, in sections with their own
+/// far copies, into `loose`.
 pub(super) fn riprap(
     path: &PathSettings,
     run: &[Frame],
     ground: &impl Fn(DVec2) -> Option<f64>,
     out: &mut Vec<Piece>,
+    loose: &mut Vec<Copied>,
 ) {
     let span = f64::from(path.span());
     let edge = f64::from(path.ground_offset(path.span()));
     let run_per_up = f64::from(SKIRT_RUN);
-    let (mut laid, mut body) = (0, Body::default());
+    let mut laid = 0;
+    // Sections of stones by side and place along the road.
+    let mut sections: Vec<((u64, i64), Section)> = Vec::new();
     for sign in [1.0, -1.0] {
         // How far out each frame's slope reaches before meeting the
         // ground.
@@ -189,42 +346,58 @@ pub(super) fn riprap(
                 continue;
             }
             let frames = &run[start..k];
-            for strip in 0..STRIPS {
-                let sections: Vec<Vec<DVec2>> = frames
+            // The soil at the top, then the bedding in strips to a
+            // little past the foot (out from the road's edge).
+            for strip in 0..=STRIPS {
+                let soil = strip == 0;
+                let sections: Vec<Vec<DVec2>> = smooth[start..k]
                     .iter()
-                    .zip(&smooth[start..k])
-                    .map(|(_, &reach)| {
-                        let at = |t: f64| {
-                            // From the road's edge (its top kept under
-                            // it) to a little past the foot.
-                            let out_by = 0.2 + (reach + 0.6) * t;
+                    .map(|&reach| {
+                        let bottom = reach + 0.8;
+                        let top_of_stone = SOIL.min(bottom * 0.5);
+                        let out_at = |strip: usize| match strip {
+                            0 => 0.2,
+                            s => {
+                                top_of_stone
+                                    + (bottom - top_of_stone) * (s - 1) as f64 / STRIPS as f64
+                            }
+                        };
+                        let at = |out_by: f64, first: bool| {
+                            // From the road's edge, its top kept under it.
                             let x = span + out_by;
-                            let y = edge
-                                - out_by / run_per_up
-                                - if t == 0.0 { ABOVE + 0.1 } else { 0.0 };
+                            let y =
+                                edge - out_by / run_per_up - if first { ABOVE + 0.1 } else { 0.0 };
                             (x * sign, y)
                         };
-                        let t0 = strip as f64 / STRIPS as f64;
-                        let t1 = (strip + 1) as f64 / STRIPS as f64;
-                        let (x0, y0) = at(t0);
-                        let (x1, y1) = at(t1);
+                        let (o0, o1) = if soil {
+                            (out_at(0), top_of_stone)
+                        } else {
+                            (out_at(strip), out_at(strip + 1))
+                        };
+                        let (x0, y0) = at(o0, soil);
+                        let (x1, y1) = at(o1, false);
+                        // The soil's a little lower than the stone's
+                        // bedding, which laps over its edge.
+                        let lift = if soil { -0.2 } else { 0.0 };
                         vec![
                             DVec2::new(x0, y0 - UNDER),
                             DVec2::new(x1, y1 - UNDER),
-                            DVec2::new(x1, y1 + ABOVE),
-                            DVec2::new(x0, y0 + ABOVE),
+                            DVec2::new(x1, y1 + ABOVE + lift),
+                            DVec2::new(x0, y0 + ABOVE + lift),
                         ]
                     })
                     .collect();
-                put(
-                    out,
-                    piece(
-                        "Riprap",
-                        loft(frames, &sections, ROUGH),
-                        Material::Slate,
-                        RIPRAP,
-                    ),
-                );
+                let (name, material, color, rough) = if soil {
+                    ("RiprapSoil", Material::Sand, SOIL_COLOR, ROUGH * 0.4)
+                } else {
+                    ("Riprap", Material::Granite, RIPRAP, ROUGH)
+                };
+                let mut laid_piece = piece(name, loft(frames, &sections, rough), material, color);
+                if !soil {
+                    // Gravel showing between the stones, not black.
+                    laid_piece.variant = RIPRAP_BEDDING_MATERIAL.to_owned();
+                }
+                put(out, laid_piece);
             }
             stones(
                 span,
@@ -233,25 +406,29 @@ pub(super) fn riprap(
                 frames,
                 &smooth[start..k],
                 &mut laid,
-                &mut body,
+                &mut sections,
             );
         }
     }
-    if !body.positions.is_empty() {
-        put(
-            out,
-            Piece {
+    for (_, [near, middle, far]) in sections {
+        if near.indices.is_empty() {
+            continue;
+        }
+        loose.push(Copied {
+            piece: Piece {
                 collides: false,
-                ..piece("RiprapStones", body, Material::Slate, STONES)
+                variant: RIPRAP_STONE_MATERIAL.to_owned(),
+                ..piece("RiprapStones", near, Material::Granite, STONES)
             },
-        );
+            lods: vec![middle, far],
+        });
     }
 }
 
-/// Scatters loose stones down the slope beside `frames` (`reach` units
-/// out at each before the ground; `edge` the road's edge over its line,
-/// `span` out from it, on the side `sign`) into `body`, and a row of
-/// bigger ones along its foot, while fewer than [`MOST_STONES`] are
+/// Packs stones down the slope beside `frames` (`reach` units out at each
+/// before the ground; `edge` the road's edge over its line, `span` out
+/// from it, on the side `sign`), from the soil to a row of bigger ones
+/// along its foot, into `sections`, while fewer than [`MOST_STONES`] are
 /// `laid`.
 fn stones(
     span: f64,
@@ -260,7 +437,7 @@ fn stones(
     frames: &[Frame],
     reach: &[f64],
     laid: &mut usize,
-    body: &mut Body,
+    sections: &mut Vec<((u64, i64), Section)>,
 ) {
     let shapes = stone_shapes();
     if shapes.is_empty() {
@@ -286,15 +463,27 @@ fn stones(
             (outward + DVec3::Y * run_per_up) / fall,
             f.way,
         ];
-        let rows = (reach / OUT_STEP).floor() as i64;
+        let key = (side, (along / SECTION).floor() as i64);
+        let at = match sections.iter().position(|(have, _)| *have == key) {
+            Some(at) => at,
+            None => {
+                sections.push((key, Default::default()));
+                sections.len() - 1
+            }
+        };
+        // Stone from the soil's foot (less on a short slope) down.
+        let top = SOIL.min(reach * 0.5);
+        let rows = ((reach - top) / OUT_STEP).floor().max(0.0) as i64;
         for j in 0..=rows {
             let foot = j == rows;
             let (least, most) = if foot { FOOT_STONES } else { SLOPE_STONES };
-            let size = least + (most - least) * roll(side, i, j, 1);
+            // Graded: two rolls averaged, so most are middling.
+            let grade = (roll(side, i, j, 1) + roll(side, i, j, 6)) / 2.0;
+            let size = least + (most - least) * grade;
             let out_by = if foot {
                 reach - 0.2 * size
             } else {
-                (j as f64 + 0.5 + (roll(side, i, j, 2) - 0.5) * 0.4) * OUT_STEP
+                top + (j as f64 + 0.5 + (roll(side, i, j, 2) - 0.5) * 0.4) * OUT_STEP
             };
             let stagger = if j % 2 == 1 { 0.5 } else { 0.0 };
             let shift = (stagger + (roll(side, i, j, 3) - 0.5) * 0.3) * ALONG_STEP;
@@ -304,12 +493,70 @@ fn stones(
             );
             let shape =
                 &shapes[(roll(side, i, j, 4) * shapes.len() as f64) as usize % shapes.len()];
-            // Its middle over the slope by its half height, less what's sunk.
-            let half_up = 0.3 * size;
-            let at = surface + axes[1] * half_up * (1.0 - 2.0 * SUNK);
-            let turn = roll(side, i, j, 5) * std::f64::consts::TAU;
-            add_stone(body, shape, size, turn, at, axes);
+            // On the bedding (over the slope), its middle up by its half
+            // height, less what's sunk into it.
+            let surface = surface + DVec3::Y * ABOVE;
+            // Flattened, and widened along the road (a rock's narrow way)
+            // so neighbours touch and pile against each other.
+            let stretch = DVec3::new(
+                1.0,
+                0.75 + 0.25 * roll(side, i, j, 9),
+                1.15 + 0.3 * roll(side, i, j, 10),
+            );
+            let half_up = 0.3 * size * stretch.y / 0.8;
+            let stone = Laid {
+                size,
+                stretch,
+                turn: roll(side, i, j, 5) * std::f64::consts::TAU,
+                at: surface + axes[1] * half_up * (1.0 - 2.0 * SUNK),
+                axes,
+                shift: [roll(side, i, j, 7), roll(side, i, j, 8)],
+            };
+            let section = &mut sections[at].1;
+            for (body, level) in section.iter_mut().zip(shape) {
+                add_stone(body, level, &stone);
+            }
             *laid += 1;
+            // Two smaller stones in the gaps between this row and the
+            // next, where three stones meet (each other row is shifted
+            // half a place, so the gaps are a third and two thirds of
+            // the way down, half a place along).
+            if foot || j + 1 > rows {
+                continue;
+            }
+            let next_stagger = if j % 2 == 0 { 0.5 } else { 0.0 };
+            for (n, (along_by, down_by)) in [(stagger, 1.0 / 3.0), (next_stagger, 2.0 / 3.0)]
+                .into_iter()
+                .enumerate()
+            {
+                let k = 20 + 10 * n as u64;
+                let (least, most) = FILLERS;
+                let size = least + (most - least) * roll(side, i, j, k);
+                let out_by = top + (j as f64 + 0.5 + down_by) * OUT_STEP;
+                let shift = (along_by + 0.5 + (roll(side, i, j, k + 1) - 0.5) * 0.2) * ALONG_STEP;
+                let surface = f.moved(shift).point(
+                    sign * (span + out_by.max(0.6)),
+                    edge - out_by.max(0.6) / run_per_up,
+                ) + DVec3::Y * ABOVE;
+                let stretch = DVec3::new(1.0, 0.75 + 0.25 * roll(side, i, j, k + 2), 1.0);
+                let half_up = 0.3 * size * stretch.y / 0.8;
+                let shape = &shapes
+                    [(roll(side, i, j, k + 3) * shapes.len() as f64) as usize % shapes.len()];
+                let stone = Laid {
+                    size,
+                    stretch,
+                    turn: roll(side, i, j, k + 4) * std::f64::consts::TAU,
+                    at: surface + axes[1] * half_up * (1.0 - 2.0 * SUNK),
+                    axes,
+                    shift: [roll(side, i, j, k + 5), roll(side, i, j, k + 6)],
+                };
+                // (simpler shapes, and none far off: they're small and
+                // half hidden)
+                for (body, level) in section.iter_mut().zip([&shape[1], &shape[2]]) {
+                    add_stone(body, level, &stone);
+                }
+                *laid += 1;
+            }
         }
         i += 1;
     }

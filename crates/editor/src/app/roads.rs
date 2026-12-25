@@ -348,6 +348,59 @@ fn street_materials() -> [Photographed; 4] {
     ]
 }
 
+/// The terrain's own gravel and earth maps (`assets/terrain/textures`,
+/// the files a Gravel or Dirt layer uses, so a project holds one copy):
+/// a painted path's strip is laid in them where there's no terrain to
+/// paint (`procedural::bare_paths`).
+fn ground_maps(name: &str) -> [(&'static str, &'static [u8]); 3] {
+    crate::terrain_studio::ground_texture_files(name).map(|file| {
+        let bytes = super::terrain::ground_texture_bytes(&file).unwrap_or_default();
+        (&*String::leak(file), bytes)
+    })
+}
+
+static GRAVEL_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("gravel"));
+static DIRT_GROUND_MAPS: std::sync::LazyLock<[(&str, &[u8]); 3]> =
+    std::sync::LazyLock::new(|| ground_maps("dirt"));
+
+/// A ground texture's material file: its maps (height in red, roughness in
+/// green, occlusion in blue) cover `covers` units each way, as its terrain
+/// layer's do.
+fn ground_material(maps: &[(&str, &[u8]); 3], covers: f32) -> axcenity_assets::MaterialFile {
+    use axcenity_assets::{Channel, MapFile, MaterialMaps};
+    let mut material = photographed_material(maps, covers, None);
+    let channel = |channel| MapFile {
+        path: Some(maps[2].0.to_owned()),
+        channel: Some(channel),
+        ..MapFile::default()
+    };
+    material.maps = MaterialMaps {
+        roughness: Some(channel(Channel::Green)),
+        occlusion: Some(channel(Channel::Blue)),
+        ..material.maps
+    };
+    material
+}
+
+/// The gravel and earth a painted path lays where there's no terrain.
+fn ground_materials() -> [Photographed; 2] {
+    use crate::terrain_studio::{DIRT, GRAVEL};
+    use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+    [
+        (
+            &GRAVEL_GROUND_MAPS,
+            GRAVEL_PATH_MATERIAL,
+            ground_material(&GRAVEL_GROUND_MAPS, GRAVEL.tile as f32),
+        ),
+        (
+            &DIRT_GROUND_MAPS,
+            DIRT_PATH_MATERIAL,
+            ground_material(&DIRT_GROUND_MAPS, DIRT.tile as f32),
+        ),
+    ]
+}
+
 /// A photographed surface: its maps (by the path they're written to), its
 /// material file's path and the material file.
 pub(super) type Photographed = (
@@ -361,6 +414,7 @@ pub(super) type Photographed = (
 pub(super) fn built_in(file: &str) -> Option<Photographed> {
     street_materials()
         .into_iter()
+        .chain(ground_materials())
         .chain(
             [Surface::Asphalt, Surface::Cobblestone]
                 .into_iter()
@@ -410,6 +464,58 @@ pub(super) fn write_photographed(
         super::project_materials::wrote(material_path);
     }
     Ok(())
+}
+
+/// The riprap stones' photographed granite in a project, and the
+/// debris generator's map each is copied from: colour, normal, and height,
+/// roughness and occlusion packed in red, green and blue.
+const RIPRAP_STONE_MAPS: [(&str, &str); 3] = [
+    (
+        "assets/roads/textures/riprap_granite_color.jpg",
+        "assets/debris/textures/granite_color.jpg",
+    ),
+    (
+        "assets/roads/textures/riprap_granite_normal.jpg",
+        "assets/debris/textures/granite_normal.jpg",
+    ),
+    (
+        "assets/roads/textures/riprap_granite_height_rough_ao.jpg",
+        "assets/debris/textures/granite_height_rough_ao.jpg",
+    ),
+];
+
+/// The pea gravel under riprap's stones, darkened to the grey-brown of
+/// gravel in the stones' shade (the library's is a pale path gravel).
+const RIPRAP_BEDDING_TINT: [f32; 3] = [0.6, 0.57, 0.53];
+
+/// Units a copy of the granite photograph covers (1.5 m).
+const RIPRAP_STONE_COVERS: f32 = 1.5 / 0.35;
+
+/// The riprap stones' material file: the granite on the stones' own
+/// texture coordinates (8 units a copy, as a road's), its repeats hidden.
+fn riprap_stone_material() -> axcenity_assets::MaterialFile {
+    use axcenity_assets::{Channel, MapFile, MaterialFile, MaterialMaps};
+    let map = |path: &str, channel: Option<Channel>| MapFile {
+        path: Some(path.to_owned()),
+        channel,
+        ..MapFile::default()
+    };
+    let [color, normal, packed] = RIPRAP_STONE_MAPS.map(|(file, _)| file);
+    MaterialFile {
+        color: Some([1.0, 1.0, 1.0]),
+        metalness: Some(0.0),
+        roughness: Some(1.0),
+        maps: MaterialMaps {
+            color: Some(map(color, None)),
+            normal: Some(map(normal, None)),
+            roughness: Some(map(packed, Some(Channel::Green))),
+            occlusion: Some(map(packed, Some(Channel::Blue))),
+            ..MaterialMaps::default()
+        },
+        tiling: Some([8.0 / RIPRAP_STONE_COVERS, 8.0 / RIPRAP_STONE_COVERS]),
+        hide_repeats: Some(0.6),
+        ..MaterialFile::default()
+    }
 }
 
 /// `preset`'s name in the editor's language.
@@ -468,6 +574,155 @@ pub(crate) fn preset_hint(preset: PathPreset) -> &'static str {
         PathPreset::Trail => tr_key(
             "A worn dirt trail that dips in the middle, with plants growing close to its edges.",
         ),
+    }
+}
+
+/// A bridge's photographed looks (`assets/roads/textures/README.md`):
+/// each material file in a project, its maps by the path they're written
+/// to, the metres its photo covers, and the shade it's drawn in.
+type BridgeLook = (
+    &'static str,
+    &'static [(&'static str, &'static [u8]); 3],
+    f32,
+    [f32; 3],
+);
+
+/// The bridge concrete's maps, and the weathering steel's.
+static BRIDGE_CONCRETE_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/bridge_concrete_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/bridge_concrete_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/bridge_concrete_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/bridge_concrete_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/bridge_concrete_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/bridge_concrete_rough_ao.jpg"),
+    ),
+];
+
+static WEATHERING_STEEL_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/weathering_steel_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/weathering_steel_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/weathering_steel_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/weathering_steel_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/weathering_steel_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/weathering_steel_rough_ao.jpg"),
+    ),
+];
+
+static BRIDGE_LOOKS: [BridgeLook; 4] = [
+    // Its form panels come out the size of plywood sheets (1.2 m wide),
+    // its tie holes about 0.6 m apart.
+    (
+        axcenity_procedural::structures::BRIDGE_CONCRETE_MATERIAL,
+        &BRIDGE_CONCRETE_MAPS,
+        4.9,
+        [1.0; 3],
+    ),
+    (
+        axcenity_procedural::structures::WEATHERING_STEEL_MATERIAL,
+        &WEATHERING_STEEL_MAPS,
+        2.2,
+        [1.0; 3],
+    ),
+    // The abutment's precast panels: the concrete a shade darker, and
+    // two.
+    (
+        axcenity_procedural::structures::BRIDGE_PANEL_GREY_MATERIAL,
+        &BRIDGE_CONCRETE_MAPS,
+        4.9,
+        [0.93, 0.925, 0.91],
+    ),
+    (
+        axcenity_procedural::structures::BRIDGE_PANEL_DARK_MATERIAL,
+        &BRIDGE_CONCRETE_MAPS,
+        4.9,
+        [0.86, 0.85, 0.83],
+    ),
+];
+
+/// A bridge look's material file: its photo covering `metres` on a
+/// structure's texture coordinates
+/// ([`TEXTURE_UNITS`](axcenity_procedural::structures::TEXTURE_UNITS) a
+/// copy) in `shade`, its repeats hidden.
+fn bridge_material(
+    maps: &[(&str, &[u8]); 3],
+    metres: f32,
+    shade: [f32; 3],
+) -> axcenity_assets::MaterialFile {
+    let units = metres / 0.35;
+    let structure = axcenity_procedural::structures::TEXTURE_UNITS as f32;
+    // `photographed_material` fits a photo to a road's 8 units a copy.
+    axcenity_assets::MaterialFile {
+        color: Some(shade),
+        ..photographed_material(maps, units * 8.0 / structure, None)
+    }
+}
+
+impl EditorApp {
+    /// Writes a bridge's photographed concrete and weathering steel
+    /// ([`BRIDGE_LOOKS`]) into the project once a road lays a piece drawn
+    /// with it, where they aren't there (a project's own edit is kept).
+    /// Until then the pieces keep their plain material. Run after the
+    /// generators; each looked for on disk once a project.
+    pub(super) fn install_used_bridge_looks(&mut self) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        static DONE: std::sync::Mutex<Vec<(std::path::PathBuf, &str)>> =
+            std::sync::Mutex::new(Vec::new());
+        let mut done = DONE.lock().unwrap_or_else(|p| p.into_inner());
+        let wanted: Vec<&BridgeLook> = BRIDGE_LOOKS
+            .iter()
+            .filter(|(file, ..)| !done.iter().any(|(p, f)| *p == project && f == file))
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let used: Vec<String> = self
+            .world
+            .all_below(self.world.workspace(), |class| {
+                class == ClassName::TerrainPath
+            })
+            .into_iter()
+            .filter_map(|path| self.world.get(path))
+            .flat_map(|path| path.children().to_vec())
+            .filter_map(|child| self.world.get(child))
+            .filter_map(|child| child.property("MaterialVariant").and_then(Value::as_str))
+            .map(str::to_owned)
+            .collect();
+        for (file, maps, metres, shade) in wanted {
+            if !used.iter().any(|u| u == file) {
+                continue;
+            }
+            match write_photographed(
+                &project,
+                maps,
+                file,
+                &bridge_material(maps, *metres, *shade),
+            ) {
+                Ok(()) => {
+                    // Read again: the pieces asked for it before it was there.
+                    self.assets.forget(file);
+                    done.push((project.clone(), file));
+                }
+                Err(err) => {
+                    self.output.error(tr_args(
+                        "Could not write a bridge's pictures: {err}",
+                        &[("err", &err)],
+                    ));
+                    done.push((project.clone(), file));
+                }
+            }
+        }
     }
 }
 
@@ -875,6 +1130,92 @@ impl EditorApp {
                 );
             }
             let _ = self.world.set_parent(id, Some(spline));
+        }
+    }
+
+    /// Writes the riprap stones' granite and its material file
+    /// ([`axcenity_procedural::structures::RIPRAP_STONE_MATERIAL`]), and
+    /// the bedding's darkened pea gravel
+    /// ([`axcenity_procedural::structures::RIPRAP_BEDDING_MATERIAL`]), into
+    /// the project once a road lays riprap, where they aren't there (a
+    /// project's own edit is kept). Until then the stones are grey and the
+    /// bedding dark. Run after the generators; looked for on disk once a
+    /// project.
+    pub(super) fn install_used_riprap(&mut self) {
+        use axcenity_procedural::structures::{RIPRAP_BEDDING_MATERIAL, RIPRAP_STONE_MATERIAL};
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        static DONE: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+        let mut done = DONE.lock().unwrap_or_else(|p| p.into_inner());
+        if done.as_ref() == Some(&project) {
+            return;
+        }
+        let laid = self
+            .world
+            .all_below(self.world.workspace(), |class| {
+                class == ClassName::TerrainPath
+            })
+            .into_iter()
+            .filter_map(|path| self.world.get(path))
+            .flat_map(|path| path.children().to_vec())
+            .filter_map(|child| self.world.get(child))
+            .any(|child| {
+                child.property("MaterialVariant").and_then(Value::as_str)
+                    == Some(RIPRAP_STONE_MATERIAL)
+            });
+        if !laid {
+            return;
+        }
+        if let Some(gravel) = super::architectural_materials::entry("pea_gravel") {
+            let bedding = super::built_in_materials::BuiltInMaterial {
+                material_file: RIPRAP_BEDDING_MATERIAL.to_owned(),
+                tint: RIPRAP_BEDDING_TINT,
+                ..gravel.built_in()
+            };
+            let mut file = bedding.file();
+            file.tiling = Some([gravel.tiling(); 2]);
+            match super::built_in_materials::install_as(&project, &bedding, &file) {
+                Ok(true) => {
+                    for path in bedding.paths() {
+                        self.assets.forget(path);
+                    }
+                }
+                Ok(false) => {}
+                Err(err) => {
+                    self.output.error(tr_args(
+                        "Could not write the riprap's stone pictures: {err}",
+                        &[("err", &err)],
+                    ));
+                    return;
+                }
+            }
+        }
+        let mut maps = Vec::new();
+        for (file, source) in RIPRAP_STONE_MAPS {
+            match super::debris::photo_bytes(source) {
+                Some(bytes) => maps.push((file, bytes)),
+                None => return,
+            }
+        }
+        let Ok(maps) = <[(&str, &[u8]); 3]>::try_from(maps) else {
+            return;
+        };
+        match write_photographed(
+            &project,
+            &maps,
+            RIPRAP_STONE_MATERIAL,
+            &riprap_stone_material(),
+        ) {
+            Ok(()) => {
+                // Read again: the stones asked for it before it was there.
+                self.assets.forget(RIPRAP_STONE_MATERIAL);
+                *done = Some(project);
+            }
+            Err(err) => self.output.error(tr_args(
+                "Could not write the riprap's stone pictures: {err}",
+                &[("err", &err)],
+            )),
         }
     }
 

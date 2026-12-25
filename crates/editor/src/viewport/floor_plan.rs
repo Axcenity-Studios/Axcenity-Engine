@@ -78,8 +78,9 @@ const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
 const STRUCTURE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 150, 110);
 const SKYLIGHT_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 210, 255);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
-/// Guides: what a point lined up with (the Move tool's alignment pink).
-const GUIDE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 84, 196);
+/// Guides: what a point lined up with, in the one snap colour every
+/// tool's guides are drawn in (the Move tool's too).
+const GUIDE_COLOR: egui::Color32 = crate::theme::overlay::SNAP;
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
 /// The Floor Plan panel's tools.
@@ -593,6 +594,11 @@ pub struct PlanInput {
     /// The kind of porch the Porch tool makes (its place in
     /// `app::porch_options::PorchKind::ALL`): a patio first.
     pub porch_kind: usize,
+    // Stair styles and undersides:
+    /// How the stairs the Stairs tool makes are built, and what's under
+    /// them.
+    pub stair_style: axcenity_procedural::floor_plan::StairStyle,
+    pub stair_underside: axcenity_procedural::floor_plan::Underside,
 }
 
 impl Default for PlanInput {
@@ -641,6 +647,8 @@ impl Default for PlanInput {
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
             porch_kind: 0,
+            stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
+            stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
         }
     }
 }
@@ -1317,6 +1325,17 @@ impl PlanInput {
             })
         {
             self.stop();
+            return (None, true);
+        }
+        // With nothing being drawn, Escape puts the tool down: back to
+        // Select (the next Escape clears the selection, `shortcuts`).
+        if self.tool != PlanTool::Select
+            && !self.takes_keys()
+            && self.drag.is_none()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.stop();
+            self.tool = PlanTool::Select;
             return (None, true);
         }
         let over = pointer.filter(|_| response.contains_pointer());
@@ -3602,6 +3621,31 @@ mod tests {
         assert!(corners[0].distance(Vec2::ZERO) < 1e-3, "{corners:?}");
         assert!((corners[1].length() - 12.0).abs() < 1e-3, "{corners:?}");
         assert!(input.typed.is_empty() && input.drawing());
+    }
+
+    #[test]
+    fn escape_ends_the_run_then_puts_the_wall_tool_down() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        let escape = || {
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]
+        };
+        click(&ctx, &mut input, &world, plan, (0.0, 0.0));
+        assert!(input.drawing());
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert!(!input.drawing(), "the first Escape ends the run");
+        assert_eq!(input.tool, PlanTool::Wall, "and the tool stays armed");
+        frame(&ctx, &mut input, &world, plan, escape());
+        assert_eq!(input.tool, PlanTool::Select, "the second puts it down");
     }
 
     #[test]
