@@ -268,6 +268,7 @@ impl EditorApp {
         let mut made = tool.river_to(next);
         made.flood = flood_of(&self.world, terrain);
         made.edge = tool.edge.layer(&self.world, terrain).map(|(slot, _)| slot);
+        made.stones = tool.edge.stones(&self.world, terrain, made.edge);
         made
     }
 
@@ -292,7 +293,7 @@ impl EditorApp {
             tool.points,
             made.line,
             (made.width, made.depth, made.sides.side_slope),
-            (made.flood, made.edge),
+            (made.flood, made.edge, made.stones),
             (placement.position, placement.size),
             data.uid(),
             data.revision()

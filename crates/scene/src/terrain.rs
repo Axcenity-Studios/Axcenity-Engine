@@ -1861,6 +1861,20 @@ mod tests {
             })
             .collect();
         assert_eq!(painted.len(), 1);
+        // The river is calm by its banks: a little of the flood's foam.
+        let foam_of = |flood: bool| {
+            water_items(&items)
+                .iter()
+                .find(|item| {
+                    matches!(&item.shape, Shape::Mesh(mesh)
+                        if (mesh.key() == axcenity_render::water_surface().key()) == flood)
+                })
+                .and_then(|item| item.material.water)
+                .unwrap()
+                .foam
+        };
+        assert!(foam_of(true) > 0.4, "{}", foam_of(true));
+        assert!((foam_of(false) - foam_of(true) * 0.12).abs() < 1e-6);
         let (transform, mesh) = &painted[0];
         // The corners on the line x = 40, between the flood's cells and the
         // painted ones, rows 45 to 48.
