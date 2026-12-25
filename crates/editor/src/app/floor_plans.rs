@@ -66,7 +66,7 @@ impl EditorApp {
         for ((item, start), at) in moves {
             let column = matches!(
                 self.world.get(item).map(|i| i.class()),
-                Some(ClassName::PlanColumn | ClassName::PlanSkylight)
+                Some(ClassName::PlanColumn | ClassName::PlanSkylight | ClassName::PlanChimney)
             );
             let name = match (column, start) {
                 (true, _) => "Point",
@@ -256,6 +256,7 @@ impl EditorApp {
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
+            | PlanAction::AddChimney { .. }
             | PlanAction::AddBeam { .. }
             | PlanAction::AddPorch { .. }
             | PlanAction::AddRailing { .. }) => self.add_plan_pieces(&action),
@@ -346,6 +347,8 @@ impl EditorApp {
                     "Move Porch End"
                 } else if all(ClassName::PlanSkylight) {
                     "Move Skylight"
+                } else if all(ClassName::PlanChimney) {
+                    "Move Chimney"
                 } else {
                     "Move Stairs Point"
                 };
@@ -641,6 +644,12 @@ impl EditorApp {
                 plan,
                 ClassName::PlanSkylight,
                 "Skylight",
+                vec![("Point", point(at))],
+            ),
+            PlanAction::AddChimney { plan, at } => one(
+                plan,
+                ClassName::PlanChimney,
+                "Chimney",
                 vec![("Point", point(at))],
             ),
             PlanAction::AddBeam { plan, start, end } => one(

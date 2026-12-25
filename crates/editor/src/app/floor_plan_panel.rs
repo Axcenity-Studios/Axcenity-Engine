@@ -88,7 +88,7 @@ impl Step {
                 "Add stairs, ramps and railings, and a level above for the stairs to reach."
             }
             Step::Roof => {
-                "Put a roof over the walls, pick its shape and what covers it, and add skylights."
+                "Put a roof over the walls, pick its shape and what covers it, and add skylights and chimneys."
             }
             Step::Structure => "Add a porch along a wall, and columns and beams.",
             Step::Finishes => {
@@ -129,6 +129,7 @@ impl Step {
                 PlanTool::Select,
                 PlanTool::Roof,
                 PlanTool::Skylight,
+                PlanTool::Chimney,
                 PlanTool::Gutter,
                 PlanTool::Downspout,
             ],
@@ -160,6 +161,7 @@ impl Step {
             }
             ClassName::PlanRoof
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanGutter
             | ClassName::PlanDownspout => Some(Step::Roof),
             ClassName::PlanPorch

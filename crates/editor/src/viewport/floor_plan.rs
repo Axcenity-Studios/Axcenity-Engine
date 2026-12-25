@@ -28,7 +28,7 @@
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
     ColumnShape, JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, Stair,
-    StairShape, plan_of, skylight_hole, swings, well,
+    StairShape, chimney_footprint, plan_of, skylight_hole, swings, well,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
@@ -107,6 +107,7 @@ pub enum PlanTool {
     Beam,
     Porch,
     Skylight,
+    Chimney,
     Gutter,
     Downspout,
     Roof,
@@ -116,7 +117,7 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 17] = [
+    pub const ALL: [PlanTool; 18] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -131,6 +132,7 @@ impl PlanTool {
         PlanTool::Beam,
         PlanTool::Porch,
         PlanTool::Skylight,
+        PlanTool::Chimney,
         PlanTool::Gutter,
         PlanTool::Downspout,
         PlanTool::Roof,
@@ -152,6 +154,7 @@ impl PlanTool {
             PlanTool::Beam => "Beam",
             PlanTool::Porch => "Porch",
             PlanTool::Skylight => "Skylight",
+            PlanTool::Chimney => "Chimney",
             PlanTool::Gutter => "Gutter",
             PlanTool::Downspout => "Downspout",
             PlanTool::Roof => "Draw Roof",
@@ -199,6 +202,9 @@ impl PlanTool {
             PlanTool::Skylight => {
                 "Click under a sloping roof to put a skylight in the slope above, lined up with its eave. Add a gable or hip roof first; set its size and glass in Properties."
             }
+            PlanTool::Chimney => {
+                "Click inside the house to run a chimney up through the roof, or just outside a wall to stand one against it from the ground. It rises 3 ft over the roof where it comes through and 2 ft over any roof within 10 ft; set its size, pots and cap in Properties."
+            }
             PlanTool::Gutter => {
                 "Click an eave to hang a gutter on it, with a downspout at the end nearer the click; click a gutter to take it off. The roof's gutters are placed by hand from then on (Gutters: By Hand), starting from the ones it had."
             }
@@ -229,6 +235,7 @@ impl PlanTool {
             PlanTool::Beam => icons::ROWS,
             PlanTool::Porch => icons::HOUSE_SIMPLE,
             PlanTool::Skylight => icons::SUN,
+            PlanTool::Chimney => icons::FACTORY,
             PlanTool::Gutter => icons::DROP_HALF_BOTTOM,
             PlanTool::Downspout => icons::DROP,
             PlanTool::Roof => icons::HOUSE_LINE,
@@ -325,6 +332,9 @@ pub enum PlanAction {
     AddColumn { plan: InstanceId, at: Vec2 },
     /// A skylight in the roof over `at` (a click with the Skylight tool).
     AddSkylight { plan: InstanceId, at: Vec2 },
+    /// A chimney at `at`: up through the roof inside the walls, or against
+    /// the nearest wall outside them (a click with the Chimney tool).
+    AddChimney { plan: InstanceId, at: Vec2 },
     /// A click with the Gutter tool, along `ray`.
     Gutter {
         plan: InstanceId,
@@ -1332,6 +1342,7 @@ impl PlanInput {
             }
             PlanTool::Column => Some(PlanAction::AddColumn { plan, at: hover? }),
             PlanTool::Skylight => Some(PlanAction::AddSkylight { plan, at: hover? }),
+            PlanTool::Chimney => Some(PlanAction::AddChimney { plan, at: hover? }),
             // Ramps, fences and drawn roofs draw their own previews.
             PlanTool::Select
             | PlanTool::Ramp
@@ -1698,13 +1709,20 @@ impl PlanInput {
                 (pressed, down, clicked, response.double_clicked()),
                 free_key(modifiers),
             ),
-            PlanTool::Skylight => {
+            PlanTool::Skylight | PlanTool::Chimney => {
                 self.hover =
                     over.and_then(|p| self.snap(screen, &plan, p, None, &[], free_key(modifiers)));
                 if !clicked {
                     return (None, over.is_some() || was_pressed);
                 }
                 match self.hover {
+                    Some(hover) if self.tool == PlanTool::Chimney => (
+                        Some(PlanAction::AddChimney {
+                            plan: plan_id,
+                            at: hover.at,
+                        }),
+                        true,
+                    ),
                     Some(hover) => (
                         Some(PlanAction::AddSkylight {
                             plan: plan_id,
@@ -2398,6 +2416,10 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .skylights
         .iter()
         .map(|light| ((light.id, true), light.at));
+    let chimneys = plan
+        .chimneys
+        .iter()
+        .map(|chimney| ((chimney.id, true), chimney.at));
     stairs
         .chain(railings)
         .chain(ramps)
@@ -2405,6 +2427,7 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .chain(porches)
         .chain(columns)
         .chain(skylights)
+        .chain(chimneys)
 }
 
 /// The way back along the wall (or railing, for that tool) last drawn
@@ -3262,6 +3285,20 @@ pub fn paint(
             outline_on(painter, &line, &hole, egui::Stroke::new(2.0, color));
         }
         if let Some(at) = screen.point(plan.to_world(light.at, lift)) {
+            painter.circle_filled(at, 3.0, color);
+        }
+    }
+    // Chimneys: the stack's outline where it stands.
+    for chimney in &plan.chimneys {
+        let color = if selection.contains(&chimney.id) {
+            SELECTED_COLOR
+        } else {
+            STRUCTURE_COLOR
+        };
+        if let Some((corners, _)) = chimney_footprint(&plan, &Layout::of(&plan), chimney) {
+            outline_on(painter, &line, &corners, egui::Stroke::new(2.0, color));
+        }
+        if let Some(at) = screen.point(plan.to_world(chimney.at, lift)) {
             painter.circle_filled(at, 3.0, color);
         }
     }
