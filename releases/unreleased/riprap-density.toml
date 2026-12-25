@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Riprap stone cover"
+details = "A riprap embankment's stones can now be thinned: Stone cover under Sides in the Roads panel (RiprapDensity in scripts) goes from 100%, packed, down to 20%, a few stones scattered over the dark bedding. The same stones stay as it changes, and the bigger stones along the foot are always laid."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

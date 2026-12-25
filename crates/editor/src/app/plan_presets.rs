@@ -209,11 +209,12 @@ fn style_names(class: ClassName) -> Vec<&'static str> {
 }
 
 /// The classes a style sets.
-const STYLE_CLASSES: [ClassName; 4] = [
+const STYLE_CLASSES: [ClassName; 5] = [
     ClassName::FloorPlan,
     ClassName::PlanRoof,
     ClassName::PlanOpening,
     ClassName::PlanRoom,
+    ClassName::PlanPorch,
 ];
 
 /// Whether `id` is a window.
