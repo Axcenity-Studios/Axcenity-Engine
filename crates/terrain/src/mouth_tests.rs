@@ -33,6 +33,8 @@ fn mouth() -> Mouth {
         width: 8.0,
         height: 6.0,
         trim_back: 10.0,
+        headwall: 0.0,
+        rounding: 0.0,
     }
 }
 
@@ -94,6 +96,64 @@ fn a_mouth_cuts_a_level_cutting_up_to_an_upright_face_and_holes_the_opening() {
             "raised at {index}"
         );
     }
+}
+
+/// With a headwall, the hill behind the face comes down to the
+/// headwall's top over the opening and slopes back up beyond, so the
+/// ground meets the portal's top rather than rising over it; beside the
+/// headwall the ground behind the face is the cutting's own side slope.
+/// Still only lowered, and a second cut changes (next to) nothing.
+#[test]
+fn a_headwall_brings_the_hill_behind_the_face_down_to_its_top() {
+    let (mut data, placement) = hillside();
+    let before = data.clone();
+    let face = Mouth {
+        headwall: 2.0,
+        rounding: grade::ROUNDING,
+        ..mouth()
+    };
+    let head = 10.0 + 6.0 + 0.5 + 2.0;
+    cut(&mut data, &placement, face, OPENING_CLEAR);
+    for x in [-21.5f32, -23.0] {
+        for z in [-4.0f32, 0.0, 4.0] {
+            let y = ground(&data, &placement, x, z).unwrap();
+            assert!(
+                (y - head).abs() < 0.35,
+                "behind the face at ({x}, {z}): {y}"
+            );
+        }
+    }
+    // Back up the hill past HEAD_BACK, at 2 in 1, and the hill as it was
+    // far behind.
+    let up = ground(&data, &placement, -30.0, 0.0).unwrap();
+    assert!(up > head + 10.5 && up < head + 12.5, "{up}");
+    let far = ground(&data, &placement, -60.0, 0.0).unwrap();
+    assert_eq!(far, ground(&before, &placement, -60.0, 0.0).unwrap());
+    // Past the headwall's sides (where the cutting's sides reach its top,
+    // 21.5 out), behind the face is as high as in front of it: no step.
+    for z in [23.0f32, 25.0] {
+        let behind = ground(&data, &placement, -21.0, z).unwrap();
+        let front = ground(&data, &placement, -19.0, z).unwrap();
+        assert!(
+            (behind - front).abs() < 0.3,
+            "at z {z}: {behind} behind, {front} in front"
+        );
+    }
+    for (index, &height) in data.heights().iter().enumerate() {
+        assert!(
+            height <= before.heights()[index] + 1e-6,
+            "raised at {index}"
+        );
+    }
+    let once = data.clone();
+    cut(&mut data, &placement, face, OPENING_CLEAR);
+    let moved = data
+        .heights()
+        .iter()
+        .zip(once.heights())
+        .map(|(a, b)| (placement.world_y(*a) - placement.world_y(*b)).abs())
+        .fold(0.0f32, f32::max);
+    assert!(moved < 0.2, "a second cut moved the ground {moved}");
 }
 
 #[test]

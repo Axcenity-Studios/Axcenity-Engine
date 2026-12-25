@@ -130,12 +130,51 @@ fn the_bore_lines_the_opening_and_its_portal_covers_every_holed_cell() {
     let data = app.world.terrain(terrain).unwrap();
     let face = mouth_from(&app.terrain.mouth, click, data, &placement).unwrap();
     let cut = mouth::plan(data, &placement, &face, OPENING_CLEAR);
+    let mut data = axcenity_core::TerrainData::clone(data);
+    mouth::write(&mut data, &cut);
+    let data = &data;
     let pieces = bore_pieces(&face, &cut, data, &placement);
+    let (blocks, wings): (Vec<_>, Vec<_>) = pieces.iter().partition(|p| p.shape == PartType::Block);
     // Facing +X out of the hill: turned 90°, running into -X.
     assert!(
-        pieces.iter().all(|p| (p.turn - 90.0).abs() < 1e-6),
+        blocks.iter().all(|p| (p.turn - 90.0).abs() < 1e-6),
         "{pieces:?}"
     );
+    // A wing each side, turned to face in toward the opening (+Z toward
+    // it), its top the portal's and its foot on the cutting's side slope.
+    assert_eq!(wings.len(), 2, "{pieces:?}");
+    let crown = blocks
+        .iter()
+        .map(|p| p.middle.y + p.size.y / 2.0)
+        .fold(f64::NEG_INFINITY, f64::max);
+    for wing in &wings {
+        assert_eq!(wing.name, "TunnelWing");
+        let toward = if wing.middle.z > face.at.z {
+            180.0
+        } else {
+            0.0
+        };
+        assert!(
+            (wing.turn.rem_euclid(360.0) - toward).abs() < 1e-6,
+            "{wing:?}"
+        );
+        assert!((wing.middle.y + wing.size.y / 2.0 - crown).abs() < 1e-6);
+        // Its outer tip, where the cutting's side reaches the portal's top,
+        // just in front of the face.
+        let tip = (wing.middle.z - face.at.z).abs() + wing.size.z / 2.0;
+        let sign = (wing.middle.z - face.at.z).signum();
+        let side = placement
+            .ground_y(
+                data,
+                (face.at.x + 1.0) as f32,
+                (face.at.z + sign * (tip - 1.0)) as f32,
+            )
+            .unwrap() as f64;
+        assert!(
+            (side - (crown - 0.5)).abs() < 0.6,
+            "ground {side} by the tip, top {crown}"
+        );
+    }
     let end = pieces.iter().find(|p| p.name == "TunnelEnd").unwrap();
     assert!((end.middle.x - (face.at.x - BORE_DEPTH - 0.25)).abs() < 1e-6);
     // Seen from the front, nothing but lining or portal round the opening:
@@ -154,12 +193,12 @@ fn the_bore_lines_the_opening_and_its_portal_covers_every_holed_cell() {
         let opening = (z - face.at.z).abs() < face.width / 2.0 - 1e-3;
         for y in [face.at.y + face.height + 0.5, ground] {
             assert!(
-                pieces.iter().any(|p| inside(p, x, z, y)),
+                blocks.iter().any(|p| inside(p, x, z, y)),
                 "cell ({cx}, {cz}) open at y {y}"
             );
         }
         if !opening {
-            assert!(pieces.iter().any(|p| inside(p, x, z, face.at.y + 1.0)));
+            assert!(blocks.iter().any(|p| inside(p, x, z, face.at.y + 1.0)));
         }
     }
     std::fs::remove_dir_all(folder).unwrap();
