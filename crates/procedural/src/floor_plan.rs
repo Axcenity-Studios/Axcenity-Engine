@@ -32,6 +32,7 @@ use crate::v3;
 
 mod brackets;
 mod cladding;
+mod drawn_roofs;
 mod finish;
 mod foundation;
 mod gable_accents;
@@ -57,6 +58,9 @@ mod sweeps;
 mod trims;
 mod wall_sides;
 pub use brackets::Brackets;
+pub use drawn_roofs::{
+    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+};
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
@@ -749,6 +753,8 @@ impl Plan {
                     belly_band: flag(item, "BellyBand", true),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
+                    // Drawn roofs:
+                    outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -1426,6 +1432,10 @@ impl Layout {
     /// covers. A room with `has_roof` false is under none (a courtyard);
     /// spaces joined round one keep their own outlines.
     pub fn roof_outlines(&self, plan: &Plan, roof: &Roof) -> Vec<Vec<Vec2>> {
+        // Drawn by hand: its own, wherever the walls are.
+        if !roof.outline.is_empty() {
+            return vec![roof.outline.clone()];
+        }
         let spaces = self.spaces(plan);
         let space_of = |point: Vec2| smallest_round(&spaces, point).cloned();
         let own: Vec<Vec<Vec2>> = plan

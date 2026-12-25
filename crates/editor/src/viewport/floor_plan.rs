@@ -26,8 +26,8 @@
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
-    ColumnShape, JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape,
-    plan_of, skylight_hole, swings, well,
+    ColumnShape, JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, Stair,
+    StairShape, plan_of, skylight_hole, swings, well,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
@@ -45,6 +45,8 @@ pub mod guides;
 use guides::{Guide, Guides, NO_GUIDES};
 // Shaped tops: an arch's handle.
 mod opening_shape;
+// Drawn roofs: the Roof tool.
+mod roof_draw;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -89,13 +91,14 @@ pub enum PlanTool {
     Skylight,
     Gutter,
     Downspout,
+    Roof,
 }
 
 impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 15] = [
+    pub const ALL: [PlanTool; 16] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -111,6 +114,7 @@ impl PlanTool {
         PlanTool::Skylight,
         PlanTool::Gutter,
         PlanTool::Downspout,
+        PlanTool::Roof,
     ];
 
     pub fn label(self) -> &'static str {
@@ -130,6 +134,7 @@ impl PlanTool {
             PlanTool::Skylight => "Skylight",
             PlanTool::Gutter => "Gutter",
             PlanTool::Downspout => "Downspout",
+            PlanTool::Roof => "Draw Roof",
         }
     }
 
@@ -177,6 +182,9 @@ impl PlanTool {
             PlanTool::Downspout => {
                 "Click a gutter to add a downspout there, click a downspout to take it off, or drag one along its gutter to move it. The roof's gutters are placed by hand from then on (Gutters: By Hand)."
             }
+            PlanTool::Roof => {
+                "Pick a roof type, then drag a rectangle over the building, or click corner after corner for any shape (click the first corner, double-click or press Enter to finish; Escape forgets it). Corners snap to walls, corners and other drawn roofs; Shift or Ctrl: free. It needn't sit on walls: it stands at the walls' height, or set its Base."
+            }
         }
     }
 
@@ -199,6 +207,7 @@ impl PlanTool {
             PlanTool::Skylight => icons::SUN,
             PlanTool::Gutter => icons::DROP_HALF_BOTTOM,
             PlanTool::Downspout => icons::DROP,
+            PlanTool::Roof => icons::HOUSE_LINE,
         }
     }
 
@@ -301,6 +310,12 @@ pub enum PlanAction {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
+    },
+    /// A roof of `shape` over `outline` on the plan (the Roof tool).
+    AddRoof {
+        plan: InstanceId,
+        shape: RoofShape,
+        outline: Vec<Vec2>,
     },
     /// Move ends of stairs (a drag: one step): each stair, whether it's
     /// its Start (else its End), and where it goes. A column's only point
@@ -502,6 +517,12 @@ pub struct PlanInput {
     gutter_eaves: gutters::Cache,
     /// What a click with them would do.
     gutter_hover: gutters::Hover,
+    // Drawn roofs:
+    /// The type of roof the Roof tool draws.
+    pub roof_shape: RoofShape,
+    /// The corners clicked so far with the Roof tool, for an outline of
+    /// any shape.
+    roof_points: Vec<Vec2>,
 }
 
 impl Default for PlanInput {
@@ -535,6 +556,8 @@ impl Default for PlanInput {
             spout_press: None,
             gutter_eaves: gutters::Cache::default(),
             gutter_hover: gutters::Hover::Nothing,
+            roof_shape: RoofShape::Gable,
+            roof_points: Vec::new(),
         }
     }
 }
@@ -695,6 +718,7 @@ impl PlanInput {
         self.arrows.clear();
         self.arrow_hot = None;
         self.typed.clear();
+        self.roof_points.clear();
     }
 
     /// Whether the keyboard types a length now (a run of walls or
@@ -739,7 +763,7 @@ impl PlanInput {
 
     /// Whether a run of walls is being drawn.
     pub fn drawing(&self) -> bool {
-        self.chain.is_some() || self.room_from.is_some()
+        self.chain.is_some() || self.room_from.is_some() || !self.roof_points.is_empty()
     }
 
     /// The corner of `plan` under `pointer`, leaving out `skip`'s ends.
@@ -1133,6 +1157,10 @@ impl PlanInput {
         } else {
             self.typed.clear();
         }
+        // Enter finishes a roof's outline, Escape forgets it.
+        if let Some(done) = roof_draw::keys(self, ui, plan_id) {
+            return done;
+        }
         // Enter or Escape ends a run of walls.
         if self.drawing()
             && ui.input_mut(|input| {
@@ -1317,6 +1345,15 @@ impl PlanInput {
             PlanTool::Gutter | PlanTool::Downspout => {
                 gutters::input(self, screen, world, plan_id, over, pressed, down, clicked)
             }
+            PlanTool::Roof => roof_draw::input(
+                self,
+                screen,
+                &plan,
+                plan_id,
+                over,
+                (pressed, down, clicked, response.double_clicked()),
+                free_key(modifiers),
+            ),
             PlanTool::Skylight => {
                 self.hover =
                     over.and_then(|p| self.snap(screen, &plan, p, None, &[], free_key(modifiers)));
@@ -2279,6 +2316,7 @@ pub fn paint(
     };
     if let Some(id) = editing {
         gutters::paint(painter, screen, world, id, input);
+        roof_draw::paint(painter, screen, &plan, id, input);
     }
     let lift = 0.05;
     let line = |a: Vec2, b: Vec2| screen.line(plan.to_world(a, lift), plan.to_world(b, lift));
@@ -2823,6 +2861,8 @@ mod tests {
     use super::*;
     use axcenity_core::{Value, Vector2};
     use axcenity_render::Camera;
+    // Drawn roofs:
+    mod roof_draw;
 
     const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
 

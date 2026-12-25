@@ -4559,6 +4559,11 @@ impl ClassName {
                     "GutterLayout",
                     enum_item("PlanRoofGutterLayout", "Automatic"),
                 ),
+                // Drawn roofs: the outline it covers, drawn by hand (plan
+                // points `x z`, split by commas, along the walls' middles
+                // where it stands on walls; its eaves reach past it by the
+                // Overhang). "" covers the walls' outline, or its rooms'.
+                ("Outline", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

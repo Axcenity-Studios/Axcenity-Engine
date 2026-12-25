@@ -127,6 +127,7 @@ impl Step {
             ],
             Step::Roof => &[
                 PlanTool::Select,
+                PlanTool::Roof,
                 PlanTool::Skylight,
                 PlanTool::Gutter,
                 PlanTool::Downspout,
@@ -249,6 +250,8 @@ struct Asks {
     // Gutter layout:
     fewer_gutters: bool,
     gutters: Option<super::plan_gutters::GutterChoice>,
+    // Drawn roofs:
+    draw_by_hand: bool,
 }
 
 impl EditorApp {
@@ -656,6 +659,11 @@ impl EditorApp {
                 }
             }
             Step::Roof => {
+                if input.tool == PlanTool::Roof {
+                    options(ui, "Draw Roof", |ui| {
+                        super::plan_drawn_roofs::tool_shapes(ui, input);
+                    });
+                }
                 if let Some(roof) = roof {
                     let title = selection_title("Roof", &[roof.id], &self.world);
                     options(ui, &title, |ui| {
@@ -678,6 +686,9 @@ impl EditorApp {
                                 super::roof_coverings::covering_menu(ui, roof.covering);
                         });
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        if roof.outline.is_empty() {
+                            asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
+                        }
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
@@ -908,6 +919,9 @@ impl EditorApp {
         }
         if let (Some(choice), Some(roof)) = (asks.gutters, roof) {
             self.choose_gutters(plan, roof.id, choice);
+        }
+        if let (true, Some(roof)) = (asks.draw_by_hand, roof) {
+            self.draw_roof_by_hand(plan, roof.id);
         }
     }
 }
@@ -1243,7 +1257,7 @@ fn kind_name(kind: OpeningKind) -> &'static str {
     }
 }
 
-fn roof_tip(shape: RoofShape) -> &'static str {
+pub(super) fn roof_tip(shape: RoofShape) -> &'static str {
     match shape {
         RoofShape::Flat => "One slab over the walls.",
         RoofShape::Shed => "One slope, rising from the longest wall.",
