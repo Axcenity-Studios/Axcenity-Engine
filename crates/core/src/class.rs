@@ -3955,6 +3955,8 @@ impl ClassName {
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
+                // Percent its surface falls from the crown to each edge.
+                ("Camber", Value::Number(2.0)),
                 // On, its height follows the ground beside it, smoothed,
                 // instead of the Spline's points' heights.
                 ("FollowGround", Value::Bool(false)),
