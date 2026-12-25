@@ -1058,6 +1058,13 @@ impl EditorApp {
         if edits.is_empty() {
             return;
         }
+        // The architectural materials it's drawn with, written into the
+        // project first so the new parts find them.
+        for file in style.material_files() {
+            if let Some(entry) = architectural_materials::of_file(&file) {
+                self.install_architectural_material(entry);
+            }
+        }
         let name = self
             .world
             .get(root)

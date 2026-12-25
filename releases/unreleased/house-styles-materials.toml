@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "House styles dress a building in architectural materials"
+details = "Each floor plan Style now pairs the architectural materials: its trims, front doors, room floors and porch deck and posts get real material files (light oak, walnut, painted wood, black metal, deck boards, poured concrete and more), added to the project when the style is picked. A new Modern Farmhouse style has white board siding, black metal frames, a black standing seam roof, an oak door and light oak floors."
+features = ["editor.building-tools"]
+prs = []

@@ -20,7 +20,7 @@ use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
 
 /// Where the materials' files go in a project.
-const MATERIAL_FOLDER: &str = "assets/materials/architecture";
+const MATERIAL_FOLDER: &str = axcenity_procedural::floor_plan::LIBRARY_FOLDER;
 const TEXTURE_FOLDER: &str = "assets/textures/architecture";
 
 /// Metres a part's default `TileSize` (8 units) covers.
@@ -318,6 +318,11 @@ pub(crate) static LIBRARY: [Entry; 32] = library![
 /// The material whose maps are `stem`.
 pub(crate) fn entry(stem: &str) -> Option<&'static Entry> {
     LIBRARY.iter().find(|entry| entry.stem == stem)
+}
+
+/// The material whose project file is `path`.
+pub(crate) fn of_file(path: &str) -> Option<&'static Entry> {
+    LIBRARY.iter().find(|entry| entry.material_file() == path)
 }
 
 /// The materials on `shelf`.
