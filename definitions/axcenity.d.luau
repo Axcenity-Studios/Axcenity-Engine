@@ -9346,7 +9346,7 @@ declare extern type PlanRailing extends Instance with
 	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
-	--- The most units between balusters (0.5).
+	--- The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.
 	Spacing: number
 	--- What it's made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"

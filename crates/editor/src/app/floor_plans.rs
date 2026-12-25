@@ -241,14 +241,10 @@ impl EditorApp {
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
             PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
-            PlanAction::AddRamp { plan, start, end } => {
-                let name = tree::unique_name(&self.world, plan, "Ramp");
-                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let mut properties = vec![("Start", point(start)), ("End", point(end))];
-                properties.extend(self.base_on_ground(plan, start));
-                let ramp = self.new_plan_item(ClassName::PlanRamp, &name, properties);
-                self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
-                self.select_from_viewport(Some(ramp));
+            PlanAction::AddRamp { plan, start, end } => self.add_plan_ramp(plan, start, end),
+            PlanAction::RemoveRamp(ramp) => {
+                self.delete(ramp);
+                self.generate_frame();
             }
             PlanAction::AddColumn { plan, at } => {
                 let name = tree::unique_name(&self.world, plan, "Column");
@@ -450,6 +446,63 @@ impl EditorApp {
                 self.generate_frame();
             }
         }
+    }
+
+    /// A ramp from `start` up to `end` on `plan`, as one step: carrying
+    /// on from a ramp ending at `start` (shaped as that one is), else on
+    /// the ground there; climbing what fits, but stopping level with the
+    /// floor when it comes up from below it.
+    fn add_plan_ramp(&mut self, plan: InstanceId, start: Vec2, end: Vec2) {
+        let Some(drawn) = Plan::of(&self.world, plan) else {
+            return;
+        };
+        let name = tree::unique_name(&self.world, plan, "Ramp");
+        let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+        let mut properties = vec![("Start", point(start)), ("End", point(end))];
+        let before = drawn
+            .ramps
+            .iter()
+            .find(|r| r.end.distance(start) <= axcenity_procedural::floor_plan::JOIN)
+            .map(|r| r.id);
+        let mut base = 0.0;
+        match before {
+            // Its shape, look and railings from the ramp it carries on from.
+            Some(before) => {
+                for property in [
+                    "Width",
+                    "Slope",
+                    "MostRise",
+                    "LandingLength",
+                    "Railing",
+                    "RailingHeight",
+                    "Material",
+                    "MaterialVariant",
+                    "Color",
+                ] {
+                    if let Some(value) = self
+                        .world
+                        .get(before)
+                        .and_then(|i| i.property(property))
+                        .cloned()
+                    {
+                        properties.push((property, value));
+                    }
+                }
+            }
+            None => {
+                if let Some((name, value)) = self.base_on_ground(plan, start) {
+                    if let Value::Number(up) = value {
+                        base = up as f32;
+                    }
+                    properties.push((name, value));
+                }
+            }
+        }
+        let on = axcenity_procedural::floor_plan::draw_ramp_on(&drawn, plan, start, end, base);
+        properties.push(("Rise", Value::Number(f64::from(tidy(on.rise)))));
+        let ramp = self.new_plan_item(ClassName::PlanRamp, &name, properties);
+        self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
+        self.select_from_viewport(Some(ramp));
     }
 
     /// A new, unparented `class` named `name` with `properties`.

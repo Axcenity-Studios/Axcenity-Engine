@@ -4373,8 +4373,9 @@ impl ClassName {
                 ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
-                // The most units between balusters.
-                ("Spacing", Value::Number(0.5)),
+                // The most units between balusters' middles: 0.39 leaves
+                // gaps under 100 mm, as building codes ask of a guard.
+                ("Spacing", Value::Number(0.39)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

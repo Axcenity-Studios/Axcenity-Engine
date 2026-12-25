@@ -315,20 +315,14 @@ impl Sheet {
                 self.arrows.push((stair.id, stair.start, stair.end));
             }
         }
-        for ramp in &plan.ramps {
-            let run = ramp.end - ramp.start;
-            if run.length() < 0.1 {
+        let pieces = axcenity_procedural::floor_plan::ramp_pieces(&plan.ramps);
+        for (ramp, piece) in plan.ramps.iter().zip(&pieces) {
+            if ramp.length() < 0.1 {
                 continue;
             }
-            let side = run.normalize().perp() * ramp.width / 2.0;
             self.shapes.push(Shape {
                 id: ramp.id,
-                corners: vec![
-                    ramp.start - side,
-                    ramp.end - side,
-                    ramp.end + side,
-                    ramp.start + side,
-                ],
+                corners: piece.outline(ramp),
                 ink: Ink::Leaf,
             });
             self.arrows.push((ramp.id, ramp.start, ramp.end));
