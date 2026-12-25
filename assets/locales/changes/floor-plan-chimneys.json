@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Chimney": "Schornstein",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Klicke innerhalb der Wände für einen Schornstein durch das Dach oder außen an eine Wand, um ihn dort aufzustellen.",
+    "Corbelled top": "Auskragender Kopf",
+    "Model above the roof": "Modell über dem Dach",
+    "Pots": "Schornsteinaufsätze",
+    "Rain cap": "Regenhaube",
+    "Taller by": "Höher um",
+    "Width across its face": "Breite der Vorderseite"
+  },
+  "es": {
+    "Chimney": "Chimenea",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Haz clic dentro de los muros para una chimenea que atraviese el tejado, o fuera de uno para levantarla allí.",
+    "Corbelled top": "Remate en voladizo",
+    "Model above the roof": "Modelo sobre el tejado",
+    "Pots": "Remates cerámicos",
+    "Rain cap": "Sombrerete",
+    "Taller by": "Más alta en",
+    "Width across its face": "Ancho del frente"
+  },
+  "fr": {
+    "Chimney": "Cheminée",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Cliquez à l'intérieur des murs pour une cheminée qui traverse le toit, ou à l'extérieur d'un mur pour l'y adosser.",
+    "Corbelled top": "Couronnement en encorbellement",
+    "Model above the roof": "Modèle au-dessus du toit",
+    "Pots": "Mitrons",
+    "Rain cap": "Chapeau de cheminée",
+    "Taller by": "Plus haute de",
+    "Width across its face": "Largeur de la face"
+  },
+  "it": {
+    "Chimney": "Camino",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Fai clic dentro i muri per un camino che attraversa il tetto, o fuori da un muro per addossarlo lì.",
+    "Corbelled top": "Sommità a mensola",
+    "Model above the roof": "Modello sopra il tetto",
+    "Pots": "Comignoli",
+    "Rain cap": "Cappello antipioggia",
+    "Taller by": "Più alto di",
+    "Width across its face": "Larghezza del fronte"
+  },
+  "ja": {
+    "Chimney": "煙突",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "壁の内側をクリックすると屋根を貫く煙突、壁の外側をクリックするとその壁沿いに立つ煙突になります。",
+    "Corbelled top": "持ち送りの頂部",
+    "Model above the roof": "屋根より上のモデル",
+    "Pots": "煙突ポット",
+    "Rain cap": "雨よけキャップ",
+    "Taller by": "追加の高さ",
+    "Width across its face": "正面の幅"
+  },
+  "ko": {
+    "Chimney": "굴뚝",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "벽 안쪽을 클릭하면 지붕을 뚫는 굴뚝이, 벽 바깥쪽을 클릭하면 그 벽에 붙은 굴뚝이 생깁니다.",
+    "Corbelled top": "내쌓기 상단",
+    "Model above the roof": "지붕 위 모델",
+    "Pots": "굴뚝 토관",
+    "Rain cap": "빗물 캡",
+    "Taller by": "추가 높이",
+    "Width across its face": "정면 너비"
+  },
+  "pl": {
+    "Chimney": "Komin",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Kliknij wewnątrz ścian, aby komin przechodził przez dach, lub na zewnątrz ściany, aby stanął przy niej.",
+    "Corbelled top": "Wysunięta korona",
+    "Model above the roof": "Model nad dachem",
+    "Pots": "Nasady kominowe",
+    "Rain cap": "Daszek kominowy",
+    "Taller by": "Wyższy o",
+    "Width across its face": "Szerokość frontu"
+  },
+  "pt-BR": {
+    "Chimney": "Chaminé",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Clique dentro das paredes para uma chaminé que atravesse o telhado, ou fora de uma parede para erguê-la ali.",
+    "Corbelled top": "Topo em balanço",
+    "Model above the roof": "Modelo acima do telhado",
+    "Pots": "Potes de chaminé",
+    "Rain cap": "Chapéu de chaminé",
+    "Taller by": "Mais alta em",
+    "Width across its face": "Largura da frente"
+  },
+  "ru": {
+    "Chimney": "Дымовая труба",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Щёлкните внутри стен, чтобы труба прошла через крышу, или снаружи стены, чтобы поставить её у стены.",
+    "Corbelled top": "Выступающий оголовок",
+    "Model above the roof": "Модель над крышей",
+    "Pots": "Колпаки-горшки",
+    "Rain cap": "Колпак от дождя",
+    "Taller by": "Выше на",
+    "Width across its face": "Ширина лицевой стороны"
+  },
+  "tr": {
+    "Chimney": "Baca",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "Çatıdan geçen bir baca için duvarların içine, bir duvarın dibinde durması için dışına tıklayın.",
+    "Corbelled top": "Konsollu tepe",
+    "Model above the roof": "Çatının üstündeki model",
+    "Pots": "Baca külahları",
+    "Rain cap": "Yağmur şapkası",
+    "Taller by": "Şu kadar daha yüksek",
+    "Width across its face": "Ön yüz genişliği"
+  },
+  "zh-Hans": {
+    "Chimney": "烟囱",
+    "Click inside the walls for a chimney through the roof, or outside one to stand it there.": "在墙内点击可放置穿过屋顶的烟囱，在墙外点击可让烟囱靠墙而立。",
+    "Corbelled top": "挑檐式顶部",
+    "Model above the roof": "屋顶以上的模型",
+    "Pots": "烟囱帽罐",
+    "Rain cap": "防雨帽",
+    "Taller by": "加高",
+    "Width across its face": "正面宽度"
+  }
+}

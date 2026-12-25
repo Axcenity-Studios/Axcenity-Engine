@@ -13,7 +13,9 @@ use glam::{DVec2, DVec3};
 
 use super::super::shapes::{Frame, block, cylinder, loft, member, prism, resample};
 use super::super::{ground_beside, piece, put};
-use super::{PIER_BURY, PIER_CONCRETE, SHORTEST_PIER, SLAB, Span, along, supports};
+use super::{
+    PIER_BURY, PIER_CONCRETE, SHORTEST_PIER, SLAB, Span, along, clear_of_roads, longest, supports,
+};
 use crate::roads::Piece;
 
 /// Units a metre (a unit is 0.35 m).
@@ -103,8 +105,8 @@ pub(super) fn concrete(
     ground: &impl Fn(DVec2) -> Option<f64>,
     out: &mut Vec<Piece>,
 ) -> (f64, Vec<f64>) {
-    let at = supports(span.start, span.end, CONCRETE_SPAN);
-    let between = span.length() / (at.len() + 1) as f64;
+    let at = clear_of_roads(span, supports(span.start, span.end, CONCRETE_SPAN));
+    let between = longest(span, &at);
     let depth = (between / 20.0).clamp(BT_SHALLOWEST, BT_DEEPEST);
     let lines = girder_lines(span, CONCRETE_SPACING);
     let bottom = span.top - SLAB;
@@ -136,8 +138,8 @@ pub(super) fn steel(
     ground: &impl Fn(DVec2) -> Option<f64>,
     out: &mut Vec<Piece>,
 ) -> (f64, Vec<f64>) {
-    let at = supports(span.start, span.end, STEEL_SPAN);
-    let between = span.length() / (at.len() + 1) as f64;
+    let at = clear_of_roads(span, supports(span.start, span.end, STEEL_SPAN));
+    let between = longest(span, &at);
     let depth = (between / 25.0).clamp(PLATE_SHALLOWEST, PLATE_DEEPEST);
     let lines = girder_lines(span, STEEL_SPACING);
     let bottom = span.top - SLAB;

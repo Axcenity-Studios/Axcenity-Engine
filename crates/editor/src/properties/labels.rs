@@ -553,6 +553,28 @@ pub const LAYOUTS: &[Layout] = &[
         advanced: &[("Point", tr_key("Stands at"))],
     },
     Layout {
+        class: ClassName::PlanChimney,
+        sections: &[
+            (
+                tr_key("Chimney"),
+                &[
+                    ("Width", tr_key("Width across its face")),
+                    ("Depth", tr_key("Depth")),
+                    ("ExtraHeight", tr_key("Taller by")),
+                    ("Pots", tr_key("Pots")),
+                    ("Corbel", tr_key("Corbelled top")),
+                    ("Cap", tr_key("Rain cap")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Point", tr_key("Stands at")),
+            MATERIAL_FILE,
+            ("Model", tr_key("Model above the roof")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanGutter,
         sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
         advanced: &[],
@@ -605,6 +627,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
                     ("Railings", tr_key("Railings")),
+                    // Stair handles and railings at creation.
+                    ("RailingStyle", tr_key("Railing style")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -976,6 +1000,25 @@ pub const LAYOUTS: &[Layout] = &[
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // An intersection: the few plain choices first, the finer ones
+    // under Advanced.
+    Layout {
+        class: ClassName::Intersection,
+        sections: &[(
+            tr_key("Intersection"),
+            &[
+                ("Crosswalks", tr_key("Crosswalks")),
+                ("StopLines", tr_key("Stop lines")),
+                ("Control", tr_key("Signs or signals")),
+            ],
+        )],
+        advanced: &[
+            ("TurnArrows", tr_key("Turn arrows")),
+            ("CornerRadius", tr_key("Corner radius")),
+            ("MainRoad", tr_key("Main road")),
+            POSITION,
+        ],
     },
     // A signal cabinet: which one, what stands beside it, its finish.
     Layout {
