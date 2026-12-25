@@ -387,6 +387,9 @@ struct Running {
     /// again for a new model), and what it looks at.
     look_bones: Option<crate::look_around::LookBones>,
     look: crate::look_around::Run,
+    /// The skeleton's arms for `HandPlacement`, and where the hands are.
+    hand_bones: Option<crate::hands::HandBones>,
+    hands: crate::hands::Run,
     /// The skeleton's spine for `BodyLean` (found again for a new model).
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
@@ -1064,6 +1067,8 @@ impl Animators {
             running.legs = rig.as_deref().and_then(Legs::find);
             running.feet = feet::Run::default();
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
+            running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
+            running.hands = crate::hands::Run::default();
             running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
             running.lean = crate::lean::Run::default();
             was_in = running.machine.take().map(RunningMachine::where_it_is);
@@ -1352,6 +1357,12 @@ impl Animators {
             // just turned off still has its feet to bring back.
             let controller = parts.animator.and_then(|_| feet::wanted(world, owner));
             let wants_feet = controller.is_some_and(|(on, _)| on);
+            // A controller's HandPlacement puts the hands on what's beside it.
+            let hands_wanted = parts
+                .animator
+                .and_then(|_| crate::hands::wanted(world, owner))
+                .filter(|_| self.ground.is_some() && running.hand_bones.is_some());
+            let wants_hands = hands_wanted.is_some_and(|(on, _)| on) || running.hands.busy();
             // A controller's BodyLean leans the body as it moves.
             let lean_amount = parts
                 .animator
@@ -1382,6 +1393,7 @@ impl Animators {
                 || running.feet.busy()
                 || wants_look
                 || wants_lean
+                || wants_hands
                 || face.is_some()
                 || support.is_some()
             {
@@ -1411,7 +1423,8 @@ impl Animators {
                     && !wants_feet
                     && !running.feet.busy()
                     && !wants_look
-                    && !wants_lean;
+                    && !wants_lean
+                    && !wants_hands;
                 if only_clips {
                     running.ik.clear();
                     jobs.push(PoseJob {
@@ -1464,6 +1477,7 @@ impl Animators {
                     if parts.ragdoll.is_some_and(|ragdoll| is_on(world, ragdoll)) {
                         running.feet = feet::Run::default();
                         running.look = crate::look_around::Run::default();
+                        running.hands = crate::hands::Run::default();
                         running.lean = crate::lean::Run::default();
                         running.ik.clear();
                         running.late_ik.clear();
@@ -1516,6 +1530,25 @@ impl Animators {
                                 bones,
                                 &mut pose,
                                 &running.look,
+                            );
+                        }
+                        // The hands on what's beside the character, after
+                        // the head and before IKControls.
+                        if let (true, Some(probe), Some(bones), Some((on, holder))) =
+                            (wants_hands, self.ground, &running.hand_bones, hands_wanted)
+                        {
+                            crate::hands::place(
+                                world,
+                                assets,
+                                probe,
+                                owner,
+                                holder,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.hands,
+                                on,
+                                game_dt,
                             );
                         }
                         // Controls reaching for a Tool wait until it's in
