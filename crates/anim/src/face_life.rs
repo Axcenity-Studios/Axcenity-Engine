@@ -181,7 +181,6 @@ impl Life {
 
     /// A phrase starts: the eyes often glance away for a moment as the
     /// thought starts, then come back to the listener.
-    #[allow(dead_code)]
     pub fn cue_phrase_start(&mut self) {
         if !self.away && self.next() < 0.6 {
             self.glance_to(true);
@@ -200,7 +199,6 @@ impl Life {
     }
 
     /// A stressed word, `strength` 0 to 1: sometimes a blink just after.
-    #[allow(dead_code)]
     pub fn cue_emphasis(&mut self, strength: f32) {
         if self.next() < 0.3 * f64::from(strength.clamp(0.0, 1.0)) {
             self.blink_wanted = true;

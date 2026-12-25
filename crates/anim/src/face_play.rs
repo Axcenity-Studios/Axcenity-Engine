@@ -776,27 +776,23 @@ impl FaceMotion {
     // stressed words come).
     /// How much the face is talking now, 0 to 1 (speech's cue): calmer
     /// eye darts, no lip presses of its own.
-    #[allow(dead_code)]
     pub fn set_talking(&mut self, amount: f32) {
         self.life.set_talking(amount);
     }
 
     /// Speech's cue that a phrase starts: the eyes may glance away as the
     /// thought starts.
-    #[allow(dead_code)]
     pub fn cue_phrase_start(&mut self) {
         self.life.cue_phrase_start();
     }
 
     /// Speech's cue that a phrase ended: usually a blink, and the eyes
     /// come back to the listener.
-    #[allow(dead_code)]
     pub fn cue_phrase_end(&mut self) {
         self.life.cue_phrase_end();
     }
 
     /// Speech's cue of a stressed word, `strength` 0 to 1.
-    #[allow(dead_code)]
     pub fn cue_emphasis(&mut self, strength: f32) {
         self.life.cue_emphasis(strength);
     }
