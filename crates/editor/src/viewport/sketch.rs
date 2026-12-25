@@ -92,7 +92,7 @@ const MIDPOINT_COLOR: egui::Color32 = egui::Color32::from_rgb(80, 220, 235);
 const EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(235, 90, 210);
 /// Square or parallel to an edge, or in line with another corner: the
 /// floor plan's guide colour.
-const TURN_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 84, 196);
+const TURN_COLOR: egui::Color32 = crate::theme::overlay::SNAP;
 
 /// The Sketch panel's tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
