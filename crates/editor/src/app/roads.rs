@@ -152,6 +152,18 @@ pub(in crate::app) const OLD_ASPHALT_MAPS: [(&str, usize, u64); 6] = [
     ),
 ];
 
+/// The worn road paint maps older engines wrote into a project, as
+/// [`OLD_ASPHALT_MAPS`] are for the asphalt.
+pub(in crate::app) const OLD_ROAD_PAINT_MAPS: [(&str, usize, u64); 1] = [
+    // Glossier paint (roughness from 0.55), before 2026-12-25: a green
+    // lane glared almost white looking into a low sun.
+    (
+        "assets/roads/textures/road_paint_rough_ao.jpg",
+        396_317,
+        0x457c_1ac2_4da3_7a75,
+    ),
+];
+
 /// The asphalt's material file as older engines wrote it: the smoother
 /// photo every 6 units.
 pub(in crate::app) fn old_asphalt_json() -> String {
@@ -164,18 +176,43 @@ pub(in crate::app) fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Replaces the asphalt an older engine wrote into the project in
-/// `folder` with today's where it's unchanged (its maps as written, its
-/// material file as written): a project's own edits are kept. Returns
-/// the project paths it replaced (they need reading again).
-pub(in crate::app) fn refresh_old_asphalt(folder: &Path) -> Vec<String> {
+/// Replaces the asphalt and road paint an older engine wrote into the
+/// project in `folder` with today's where it's unchanged (its maps as
+/// written, the asphalt's material file as written): a project's own
+/// edits are kept. Returns the project paths it replaced (they need
+/// reading again).
+pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
     let mut replaced = Vec::new();
-    for (file, bytes) in ASPHALT_MAPS {
+    refresh_maps(folder, &ASPHALT_MAPS, &OLD_ASPHALT_MAPS, &mut replaced);
+    refresh_maps(
+        folder,
+        &ROAD_PAINT_MAPS,
+        &OLD_ROAD_PAINT_MAPS,
+        &mut replaced,
+    );
+    let path = folder.join(ASPHALT_MATERIAL);
+    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_asphalt_json())
+        && std::fs::write(&path, axcenity_assets::material_json(&asphalt_material())).is_ok()
+    {
+        replaced.push(ASPHALT_MATERIAL.to_owned());
+    }
+    replaced
+}
+
+/// Writes today's `maps` over each one in the project in `folder` that's
+/// byte for byte one of the `old` versions, adding its path to `replaced`.
+fn refresh_maps(
+    folder: &Path,
+    maps: &[(&str, &[u8])],
+    old: &[(&str, usize, u64)],
+    replaced: &mut Vec<String>,
+) {
+    for &(file, bytes) in maps {
         let path = folder.join(file);
         let Ok(length) = std::fs::metadata(&path).map(|meta| meta.len()) else {
             continue;
         };
-        let mut versions = OLD_ASPHALT_MAPS
+        let mut versions = old
             .iter()
             .filter(|(old, old_length, _)| *old == file && *old_length as u64 == length)
             .peekable();
@@ -190,13 +227,6 @@ pub(in crate::app) fn refresh_old_asphalt(folder: &Path) -> Vec<String> {
             replaced.push(file.to_owned());
         }
     }
-    let path = folder.join(ASPHALT_MATERIAL);
-    if std::fs::read_to_string(&path).is_ok_and(|text| text == old_asphalt_json())
-        && std::fs::write(&path, axcenity_assets::material_json(&asphalt_material())).is_ok()
-    {
-        replaced.push(ASPHALT_MATERIAL.to_owned());
-    }
-    replaced
 }
 
 /// The cobblestone material file: the photograph covers 2.4 m (6.9
@@ -283,7 +313,7 @@ fn paver_material() -> axcenity_assets::MaterialFile {
 /// The worn road paint of bike lane markings
 /// (`assets/roads/textures/road_paint.py` makes it), by the path each map
 /// is written to in a project.
-const ROAD_PAINT_MAPS: [(&str, &[u8]); 3] = [
+pub(in crate::app) const ROAD_PAINT_MAPS: [(&str, &[u8]); 3] = [
     (
         "assets/roads/textures/road_paint_color.jpg",
         include_bytes!("../../../../assets/roads/textures/road_paint_color.jpg"),
