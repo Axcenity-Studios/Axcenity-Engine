@@ -1,6 +1,6 @@
-category = "fix"
+category = "improvement"
 subsystem = "editor"
-title = "Style menu pictures show each style's real roofs and walls"
-details = "The floor plan Style menu's house pictures now show each style's roof covering, wall finish and trims as setting the style would, in plain daylight, without adding anything to the project; the sample house has a front door and a porch, and the stream of \"Could not load the model :runtime/swept\" errors while the menu was open is gone."
+title = "Style menu pictures show each style's house clearly"
+details = "The floor plan Style menu's house pictures are lit by plain daylight under a blue sky, the house fills each picture, and the sample house has a front door under a small porch whose posts take the style's trim."
 features = ["editor.building-tools"]
 prs = []
