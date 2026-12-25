@@ -119,6 +119,10 @@ pub(crate) struct RoadOptions {
     pub poles: Poles,
     pub pole_sides: Sides,
     pub pole_spacing: f64,
+    /// One side's poles on the other side of the road from the one they
+    /// pick (`procedural::road_poles`): a new road's poles stand on their
+    /// own, each one movable.
+    pub poles_other_side: bool,
     /// A railway's tracks side by side, units between their middles,
     /// what its ties are and how rusty its rails are, 0 to 1
     /// (`procedural::rail`).
@@ -284,6 +288,7 @@ impl RoadOptions {
             pole_spacing: get("UtilityPoleSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(axcenity_procedural::road_props::DEFAULT_POLE_SPACING),
+            poles_other_side: on("UtilityPolesOtherSide"),
             tracks: get("Tracks")
                 .and_then(|v| v.as_number())
                 .unwrap_or(1.0)
@@ -431,6 +436,9 @@ impl RoadOptions {
                 enum_value("TerrainPathSides", sides_name(self.pole_sides)),
             ),
             ("UtilityPoleSpacing", Value::Number(self.pole_spacing)),
+            // A road drawn now stands its poles as poles of their own.
+            ("UtilityPolesSeparate", Value::Bool(true)),
+            ("UtilityPolesOtherSide", Value::Bool(self.poles_other_side)),
             ("Tracks", Value::Number(f64::from(self.tracks))),
             ("TrackSpacing", Value::Number(self.track_spacing)),
             ("Ties", enum_value("TerrainPathTies", self.ties.name())),
@@ -2281,7 +2289,22 @@ fn utility_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
     if options.poles == Poles::None {
         return;
     }
-    sides_row(ui, "UtilityPoleSides", &mut options.pole_sides, false);
+    // Poles on one side pick that side themselves, the same whichever way
+    // the road is drawn, so it's one side or both, and a flip.
+    let one_side = tr("One side");
+    ui.horizontal_wrapped(|ui| {
+        let was = options.pole_sides == Sides::Both;
+        let mut both = was;
+        ui.selectable_value(&mut both, false, one_side).tip(scripted(
+            tr("Along one edge, behind the curb and sidewalk: the north edge of a road running east to west, the east edge of one running north to south, whichever way it was drawn, and on through roads joined to it."),
+            "UtilityPoleSides",
+        ));
+        ui.selectable_value(&mut both, true, tr("Both sides"))
+            .tip(scripted(tr("Along both edges."), "UtilityPoleSides"));
+        if both != was {
+            options.pole_sides = if both { Sides::Both } else { Sides::Right };
+        }
+    });
     egui::Grid::new("road utility poles")
         .num_columns(2)
         .spacing(vec2(10.0, 6.0))
@@ -2292,6 +2315,14 @@ fn utility_options(ui: &mut egui::Ui, options: &mut RoadOptions) {
             ));
             length_box(ui, &mut options.pole_spacing, 40.0, 400.0);
             ui.end_row();
+            if options.pole_sides != Sides::Both {
+                ui.label(tr("Other side")).on_hover_text(scripted(
+                    tr("Stand the poles along the road's other edge instead."),
+                    "UtilityPolesOtherSide",
+                ));
+                crate::widgets::toggle(ui, &mut options.poles_other_side);
+                ui.end_row();
+            }
         });
 }
 
