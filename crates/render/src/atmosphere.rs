@@ -8,7 +8,9 @@
 //! little orange. Light from the sun that reaches a point of the air is
 //! looked up in a precomputed transmittance table ([`Air`]); the sky along
 //! each direction is the sun's and moon's light scattered toward the viewer
-//! along that ray. It runs on the CPU, only when the sky changes, and the
+//! along that ray, once straight from the light and, from a second table,
+//! after it has been scattered any number of times before (Hillaire's
+//! multiple scattering, section 5.5). It runs on the CPU, only when the sky changes, and the
 //! renderer draws the result as a sky image (`renderer/atmosphere_sky.rs`).
 //!
 //! Distances are in kilometres, and the geometry is in `f64`: a point on
@@ -46,9 +48,27 @@ const SKY_STEPS: u32 = 16;
 const TABLE_HEIGHTS: usize = 32;
 const TABLE_ANGLES: usize = 256;
 /// Scales the scattered light to the scene's: a noon sky about as bright
-/// as the default gradient's. Light scattered more than once (which the
-/// model leaves out) is part of it.
-const SKY_BRIGHTNESS: f32 = 4.0;
+/// as the default gradient's. Until 2026-12-25 light scattered more than
+/// once was left out and stood in this scale (4), so the sky's own light
+/// was spread as single scattering spreads it: too dark round a low sun
+/// and the twilight sky away from it, which drew a sunset deep red all
+/// over (Paul: "not sure why it starts looking so red").
+/// Now 2.6, so the clear sky lights the ground as brightly as it did with
+/// 4 and single scattering (its light is a little bluer, as light
+/// scattered again by air is).
+const SKY_BRIGHTNESS: f32 = 2.6;
+/// The multiple scattering table's size: heights by the sun's cosine from
+/// straight up, as Hillaire's (32 × 32).
+const MULTIPLE_HEIGHTS: usize = 32;
+const MULTIPLE_ANGLES: usize = 32;
+/// Each entry gathers the light scattered toward it from this many
+/// directions round it (a grid of this many squared on the sphere), each
+/// marched in `MULTIPLE_STEPS`.
+const MULTIPLE_DIRECTIONS: usize = 8;
+const MULTIPLE_STEPS: u32 = 20;
+/// How much of the light reaching the ground it sends back up into the air
+/// (a grassy, earthy ground's albedo, as Hillaire's).
+const GROUND_ALBEDO: f64 = 0.3;
 
 /// The air an `Atmosphere` draws the sky with, and where the sun and moon
 /// are in it. A plain description: the renderer works out the sky from it.
@@ -88,6 +108,12 @@ pub struct Atmosphere {
     /// adds none. It's in the sky by day too, where it's lost in the
     /// daylight.
     pub night_glow: [f32; 3],
+    /// How far the air's reddening of the sun's light goes, in its own
+    /// light and in the sky it lights: 1 as the air makes it, 0 none (a
+    /// white sun at any height, as bright), 2 twice as deep (an Atmosphere's
+    /// `SunsetWarmth`). The sun's brightness through the air stays the
+    /// same; only its color moves (`warmed`).
+    pub sunset_warmth: f32,
 }
 
 /// How far up the sky (a direction's height, its y) the night glow fades
@@ -109,6 +135,7 @@ impl Default for Atmosphere {
             haze: 0.0,
             aerial_perspective: 0.5,
             night_glow: [0.0; 3],
+            sunset_warmth: 1.0,
         }
     }
 }
@@ -146,7 +173,12 @@ impl Atmosphere {
         let up = direction.normalize_or(Vec3::Y).y as f64;
         let medium = self.medium();
         let through = transmittance_along(&medium, self.viewer_height(), up);
-        (through * (1.0 / earth_overhead())).as_vec3()
+        (warmed(through, self.warmth()) * (1.0 / earth_overhead())).as_vec3()
+    }
+
+    /// `sunset_warmth`, kept from 0 to 2.
+    fn warmth(&self) -> f64 {
+        f64::from(self.sunset_warmth).clamp(0.0, 2.0)
     }
 
     /// The air's density and haze, as the transmittance table needs them.
@@ -286,6 +318,24 @@ fn transmittance_along(medium: &Medium, height: f64, up: f64) -> Light {
     depth.map(|d| (-d).exp())
 }
 
+/// `light` with its color taken `warmth` times as far from white as it is,
+/// its luminance kept: 1 leaves it, 0 makes it grey, 2 squares each
+/// channel's ratio to the luminance (as powers, so it stays positive).
+fn warmed(light: Light, warmth: f64) -> Light {
+    if (warmth - 1.0).abs() < 1e-9 {
+        return light;
+    }
+    let [r, g, b] = light.0;
+    let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if luminance <= 1e-12 {
+        return light;
+    }
+    let moved = light.map(|c| (c / luminance).max(0.0).powf(warmth));
+    let [r, g, b] = moved.0;
+    let moved_luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b).max(1e-12);
+    moved * (luminance / moved_luminance)
+}
+
 /// How bright (luminance) Earth's air's transmittance is straight up from
 /// the ground.
 fn earth_overhead() -> f64 {
@@ -318,6 +368,11 @@ pub(crate) struct Air {
     medium: Medium,
     /// Heights (rows) by angles from straight up (columns).
     table: Vec<Light>,
+    /// The light scattered more than once that a point of the air scatters
+    /// on, per unit of the sun's light, the same each way (Hillaire's
+    /// Ψms): heights (rows) by the sun's cosine from straight up there
+    /// (columns, -1 to 1).
+    multiple: Vec<Light>,
 }
 
 impl Air {
@@ -332,7 +387,101 @@ impl Air {
                 ));
             }
         }
-        Self { medium, table }
+        let mut air = Self {
+            medium,
+            table,
+            multiple: Vec::new(),
+        };
+        air.multiple = (0..MULTIPLE_HEIGHTS * MULTIPLE_ANGLES)
+            .map(|at| {
+                let (row, column) = (at / MULTIPLE_ANGLES, at % MULTIPLE_ANGLES);
+                air.scattered_on(
+                    multiple_height(row as f64),
+                    column as f64 / (MULTIPLE_ANGLES - 1) as f64 * 2.0 - 1.0,
+                )
+            })
+            .collect();
+        air
+    }
+
+    /// Hillaire's Ψms at `height` km with the sun at `sun_up` from straight
+    /// up: the light reaching the point scattered once on its way (from
+    /// every direction round it, the ground's too), then that light's share
+    /// the air round it sends back to it again and again, summed as a
+    /// geometric series, `1 / (1 − f)`. Each scattering is taken to go every
+    /// way alike, which for light scattered twice or more is close.
+    fn scattered_on(&self, height: f64, sun_up: f64) -> Light {
+        let radius = GROUND_RADIUS + height;
+        let sun = (
+            (1.0 - sun_up * sun_up).max(0.0).sqrt(),
+            sun_up.clamp(-1.0, 1.0),
+        );
+        let every_way = 1.0 / (4.0 * std::f64::consts::PI);
+        let mut second = Light::ZERO;
+        let mut again = Light::ZERO;
+        let n = MULTIPLE_DIRECTIONS;
+        for i in 0..n {
+            let up = 1.0 - 2.0 * (i as f64 + 0.5) / n as f64;
+            let across = (1.0 - up * up).max(0.0).sqrt();
+            for j in 0..n {
+                let turn = 2.0 * std::f64::consts::PI * (j as f64 + 0.5) / n as f64;
+                // The sun lies in the x-y plane: its cosine with this way.
+                let cos = across * turn.cos() * sun.0 + up * sun.1;
+                let to_ground = ray_length(radius, up).is_none();
+                let length = ray_length(radius, up).unwrap_or_else(|| {
+                    let b = radius * up;
+                    -b - (b * b - (radius - GROUND_RADIUS) * (radius + GROUND_RADIUS))
+                        .max(0.0)
+                        .sqrt()
+                });
+                let mut depth = Light::ZERO;
+                let mut light = Light::ZERO;
+                let mut kept = Light::ZERO;
+                for (t, dt) in steps(length, MULTIPLE_STEPS) {
+                    let (r, sun_there) = along(radius, up, t, sun.1, cos);
+                    let (rayleigh, mie, lost) = self.medium.at(r - GROUND_RADIUS);
+                    let scattering = rayleigh + Light::splat(mie);
+                    let through = (depth + lost * (dt * 0.5)).map(|d| (-d).exp());
+                    depth = depth + lost * dt;
+                    let from_sun = self.transmittance(r - GROUND_RADIUS, sun_there);
+                    light = light + through * scattering * from_sun * (every_way * dt);
+                    kept = kept + through * scattering * dt;
+                }
+                if to_ground {
+                    // The sunlit ground's light, sent back up.
+                    let (_, sun_there) = along(radius, up, length, sun.1, cos);
+                    let through = depth.map(|d| (-d).exp());
+                    let lit = self.transmittance(0.0, sun_there) * sun_there.max(0.0);
+                    light = light + through * lit * (GROUND_ALBEDO / std::f64::consts::PI);
+                }
+                second = second + light;
+                again = again + kept;
+            }
+        }
+        // Averages over the sphere: ∫ · dω / 4π.
+        let share = 1.0 / (n * n) as f64;
+        let (second, again) = (second * share, again * share);
+        second.zip(again, |light, again| light / (1.0 - again.min(0.99)))
+    }
+
+    /// The multiple scattering table at `height` km with the sun at
+    /// `sun_up`, between its entries.
+    fn multiple(&self, height: f64, sun_up: f64) -> Light {
+        let row = ((height.max(0.0) / (TOP_RADIUS - GROUND_RADIUS)).sqrt()
+            * (MULTIPLE_HEIGHTS - 1) as f64)
+            .min((MULTIPLE_HEIGHTS - 1) as f64);
+        let column = ((sun_up.clamp(-1.0, 1.0) + 1.0) * 0.5 * (MULTIPLE_ANGLES - 1) as f64)
+            .clamp(0.0, (MULTIPLE_ANGLES - 1) as f64);
+        let (r0, c0) = (row.floor() as usize, column.floor() as usize);
+        let (r1, c1) = (
+            (r0 + 1).min(MULTIPLE_HEIGHTS - 1),
+            (c0 + 1).min(MULTIPLE_ANGLES - 1),
+        );
+        let (tr, tc) = (row - r0 as f64, column - c0 as f64);
+        let at = |r: usize, c: usize| self.multiple[r * MULTIPLE_ANGLES + c];
+        let low = at(r0, c0) * (1.0 - tc) + at(r0, c1) * tc;
+        let high = at(r1, c0) * (1.0 - tc) + at(r1, c1) * tc;
+        low * (1.0 - tr) + high * tr
     }
 
     pub(crate) fn medium(&self) -> Medium {
@@ -396,11 +545,16 @@ impl Air {
             for &(toward, strength) in &lights {
                 let cos = f64::from(dir.dot(toward));
                 let (_, toward_up) = along(radius, up, t, f64::from(toward.y), cos);
-                let from_light = self.transmittance(r - GROUND_RADIUS, toward_up);
+                let from_light = warmed(
+                    self.transmittance(r - GROUND_RADIUS, toward_up),
+                    atmosphere.warmth(),
+                );
                 let glow = 1.0 + f64::from(atmosphere.glare.max(0.0));
                 let scattered =
                     rayleigh * rayleigh_phase(cos) + Light::splat(mie * mie_phase(cos) * glow);
-                light = light + to_viewer * from_light * scattered * strength * dt;
+                let again =
+                    (rayleigh + Light::splat(mie)) * self.multiple(r - GROUND_RADIUS, toward_up);
+                light = light + to_viewer * (from_light * scattered + again) * strength * dt;
             }
         }
         let away = (1.0 - dir.dot(atmosphere.sun_direction.normalize_or(Vec3::Y))) * 0.5;
@@ -410,6 +564,13 @@ impl Air {
             * (-dir.y.max(0.0) / NIGHT_GLOW_HEIGHT).exp();
         light.as_vec3() * tint * decay * SKY_BRIGHTNESS + glow
     }
+}
+
+/// The height of multiple scattering table row `row`, in km: spread by
+/// their square root, as the transmittance table's.
+fn multiple_height(row: f64) -> f64 {
+    let s = row / (MULTIPLE_HEIGHTS - 1) as f64;
+    s * s * (TOP_RADIUS - GROUND_RADIUS)
 }
 
 /// The height of transmittance table row `row`, in km.
@@ -495,6 +656,112 @@ mod tests {
         assert!(low.x < overhead.x);
         // Under the horizon, the ground is in the way.
         assert_eq!(atmosphere.sunlight(Vec3::new(1.0, -0.2, 0.0)), Vec3::ZERO);
+    }
+
+    /// The clear sky's light on the ground (as `sky_colors` sums it) at
+    /// the sun's height `sun_up`, with or without the light scattered more
+    /// than once.
+    fn sky_on_the_ground(air: &Air, sun_up: f32) -> Vec3 {
+        let atmosphere = Atmosphere {
+            sun_direction: Vec3::new((1.0 - sun_up * sun_up).sqrt(), sun_up, 0.0),
+            ..Default::default()
+        };
+        let mut sum = Vec3::ZERO;
+        let n = 16;
+        for i in 0..n {
+            for j in 0..n {
+                // Cosine-weighted directions over the sky.
+                let up = ((i as f32 + 0.5) / n as f32).sqrt();
+                let across = (1.0 - up * up).sqrt();
+                let turn = (j as f32 + 0.5) / n as f32 * std::f32::consts::TAU;
+                sum += air.radiance(
+                    &atmosphere,
+                    Vec3::new(across * turn.cos(), up, across * turn.sin()),
+                );
+            }
+        }
+        sum / (n * n) as f32 * std::f32::consts::PI
+    }
+
+    #[test]
+    fn light_scattered_again_lights_the_ground_as_the_old_scale_did() {
+        // Light scattered more than once lights the ground about half as
+        // much again in every color (2026-12-25: red 1.44 times, blue 1.77
+        // times at a sun 45° up, before the scale went from 4 to 2.6), and
+        // most where single scattering left the least: the sky away from a
+        // low sun. With the scale it stood in until then (4), the ground's
+        // light is within a fifth of as bright as it was.
+        let air = earth();
+        let old_scale = 4.0 / SKY_BRIGHTNESS;
+        let luminance = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let mut single = Air::new(Atmosphere::default().medium());
+        single
+            .multiple
+            .iter_mut()
+            .for_each(|light| *light = Light::ZERO);
+        for sun_up in [0.7, 0.4, 0.1] {
+            let both = sky_on_the_ground(&air, sun_up);
+            let once = sky_on_the_ground(&single, sun_up);
+            assert!(
+                both.x > 1.1 * once.x && both.z > 1.2 * once.z,
+                "sun {sun_up}: {both} against {once}"
+            );
+            let (now, then) = (luminance(both), luminance(once) * old_scale);
+            eprintln!("sun {sun_up}: the ground's sky light {now} against {then}");
+            assert!(
+                (now / then - 1.0).abs() < 0.2,
+                "sun {sun_up}: {now} against {then}"
+            );
+        }
+        // Away from a sun on the horizon the twilight sky is lit by light
+        // scattered again, which the red sun's light has turned bluer on
+        // the way: single scattering alone drew it red all over
+        // ((0.073, 0.063, 0.058) against (0.078, 0.073, 0.082) now).
+        let dusk = Atmosphere {
+            sun_direction: Vec3::new(1.0, 0.02, 0.0),
+            ..Default::default()
+        };
+        let away = Vec3::new(-1.0, 0.3, 0.0).normalize();
+        let (with, without) = (air.radiance(&dusk, away), single.radiance(&dusk, away));
+        assert!(
+            redness(with) < 0.9 * redness(without) && luminance(with) > luminance(without),
+            "{with} against {without}"
+        );
+    }
+
+    #[test]
+    fn sunset_warmth_takes_a_low_suns_color_from_white_to_deep_red() {
+        let low = Vec3::new(1.0, 0.05, 0.0);
+        let at = |warmth: f32| {
+            Atmosphere {
+                sunset_warmth: warmth,
+                ..Default::default()
+            }
+            .sunlight(low)
+        };
+        let luminance = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let (white, natural, deep) = (at(0.0), at(1.0), at(2.0));
+        assert!((white.x - white.z).abs() < 1e-4, "{white}");
+        assert!(redness(deep) > 2.0 * redness(natural), "{deep} {natural}");
+        for light in [white, deep] {
+            assert!(
+                (luminance(light) / luminance(natural) - 1.0).abs() < 1e-3,
+                "{light}"
+            );
+        }
+        // And the sky round a setting sun goes with it.
+        let air = earth();
+        let sky = |warmth: f32| {
+            air.radiance(
+                &Atmosphere {
+                    sun_direction: Vec3::new(1.0, 0.03, 0.0),
+                    sunset_warmth: warmth,
+                    ..Default::default()
+                },
+                Vec3::new(1.0, 0.1, 0.0).normalize(),
+            )
+        };
+        assert!(redness(sky(0.0)) < redness(sky(1.0)) && redness(sky(1.0)) < redness(sky(2.0)));
     }
 
     #[test]
@@ -583,8 +850,11 @@ mod tests {
             air.radiance(&night, horizon),
             air.radiance(&glowing, horizon),
         );
+        // Warm: it adds more red than blue (the moonlit horizon under it
+        // is nearly white with the light scattered more than once).
+        let added = lit - dark;
         assert!(
-            lit.x > dark.x + 0.009 && lit.x > lit.z,
+            added.x > 0.009 && added.x > added.z,
             "a warm glow on the horizon: {dark} to {lit}"
         );
         let (dark, lit) = (

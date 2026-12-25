@@ -212,6 +212,7 @@ fn sky_key(atmosphere: &Atmosphere, ground: Vec3, image: bool) -> u64 {
         atmosphere.altitude,
         atmosphere.glare,
         atmosphere.haze,
+        atmosphere.sunset_warmth,
     ];
     let colors = [
         atmosphere.tint,

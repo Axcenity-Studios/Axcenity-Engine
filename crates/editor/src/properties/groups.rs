@@ -13,7 +13,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 97] = [
+pub(super) const GROUPS: &[(&str, &[&str])] = &[
     (
         tr_key("Appearance"),
         &[
@@ -328,6 +328,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 97] = [
             "NightGlow",
         ],
     ),
+    // How the sun's light colors as it sets (presets in its header).
+    (tr_key("Sun Color"), &["SunsetWarmth", "SunsetTint"]),
     (
         tr_key("Height Fog"),
         &["FogDensity", "FogHeight", "FogFalloff", "FogStart"],
@@ -1755,6 +1757,8 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Atmosphere, "Color") => tr_key("Sky Tint"),
         (ClassName::Atmosphere, "Decay") => tr_key("Away From Sun Tint"),
         (ClassName::Atmosphere, "Offset") => tr_key("Viewer Height"),
+        (ClassName::Atmosphere, "SunsetWarmth") => tr_key("Warmth"),
+        (ClassName::Atmosphere, "SunsetTint") => tr_key("Tint"),
         (ClassName::Weather, "OcclusionEnabled") => tr_key("Roof Occlusion"),
         (ClassName::Weather, "SnowCover") => tr_key("Cover"),
         (ClassName::Weather, "SnowThickness") => tr_key("Depth"),

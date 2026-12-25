@@ -484,7 +484,8 @@ fn cascade_visibility(
 
     // 2. The soft edge's width, from how far light travels past the blocker.
     let penumbra = (receiver - blocker_depth) * depth_range * sun_size;
-    let radius = clamp(penumbra / texel, 1.0, MAX_FILTER_TEXELS);
+    let radius = clamp(penumbra / texel, select(1.0, STILL_FILTER_MIN_TEXELS, still),
+        MAX_FILTER_TEXELS);
 
     // 3. Averages comparisons over that width. Each comparison is itself
     // filtered between four texels, so even radius 1 has smooth edges.
@@ -534,6 +535,15 @@ fn phone_sun_visibility(uv: vec2<f32>, size: f32, layer: i32, compare: f32,
 // How many samples a soft sun shadow's edge is averaged over without TAA
 // (`cascade_visibility`).
 const STILL_FILTER_SAMPLES: u32 = 48u;
+// The narrowest a sun shadow's soft edge is averaged over without TAA, in
+// shadow map texels. Where a caster is close to what it shades (a rail's
+// cap over the rail below, a sill, a foot) the edge is sharper than a
+// texel, and filtered over one texel each texel of the caster's outline
+// showed as a scallop when the camera came within a few units: at Medium,
+// whose nearest texel is about 3 cm, a saw-tooth along a railing's cap
+// (railings thread, 2026-12-25). With TAA the samples turn from frame to
+// frame and smooth it out.
+const STILL_FILTER_MIN_TEXELS: f32 = 2.0;
 // The golden angle's cosine and sine: samples turned by it one after
 // another, at radius sqrt of their share, cover a disc evenly for any
 // count of them (a Vogel spiral).
@@ -2463,9 +2473,30 @@ const WEATHER_SKY_LEVELS: f32 = 15.0;
 fn weather_cell_pressed(cell: vec4<f32>) -> f32 {
     return cell.z - WEATHER_SKY_STEP * floor(cell.z / WEATHER_SKY_STEP);
 }
+// The share of the sky's light under a cell's roof for a surface facing
+// `weather_sky_facing`: the floor's share (the code's first 4 bits, the
+// square root in fifteenths) for what faces up or down, and for what faces
+// a side, the share of the sky on that side (3 bits a side over those, east
+// +x, west, south +z, north, the square root in sevenths; scene's
+// roof_drift.rs `SIDES`), blended by how much it faces each. A wall under an
+// eave sees the sky in front of it, not the floor's, half of which the wall
+// itself hides: until 2026-12-25 it took the floor's and lost that half
+// twice, on top of facing away from it (Paul's new house in Play).
+var<private> weather_sky_facing: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);
 fn weather_cell_sky(cell: vec4<f32>) -> f32 {
-    let root = floor(max(cell.z, 0.0) / WEATHER_SKY_STEP) / WEATHER_SKY_LEVELS;
-    return root * root;
+    let code = floor(max(cell.z, 0.0) / WEATHER_SKY_STEP);
+    let sides = floor(code / 16.0);
+    let up = (code - 16.0 * sides) / WEATHER_SKY_LEVELS;
+    let n = weather_sky_facing;
+    let toward = vec4<f32>(max(n.x, 0.0), max(-n.x, 0.0), max(n.z, 0.0), max(-n.z, 0.0));
+    let across = dot(toward, vec4<f32>(1.0));
+    let flat = abs(n.y);
+    if across < 1e-3 {
+        return up * up;
+    }
+    let packed = vec4<f32>(sides, floor(sides / 8.0), floor(sides / 64.0), floor(sides / 512.0));
+    let side = (packed - 8.0 * floor(packed / 8.0)) / 7.0;
+    return (flat * up * up + dot(toward, side * side)) / (flat + across);
 }
 
 // How open to the sky's light one `weather_field` cell is at `world_y`
@@ -2920,10 +2951,37 @@ const SKY_OPEN_OUT: f32 = 1.0;
 // call, and a second `weather_exposure_at` in the same shader ran
 // lavapipe's compiler out of memory.
 fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    return sky_open_seen(position, n, true);
+}
+
+// `sky_open`, and with `seen` (a surface on the screen) a point read in a
+// wall's cell is moved up to `SKY_OPEN_OUT` toward the camera first. Trim,
+// a sill or a window's frame stands in the cell of the wall it's on, which
+// the blend leaves out (`weather_cell_solid`), so a sill's top or a frame
+// facing up read only the cells on the wall's other side: under a floor
+// plan roof, the room's, and the outside window trim drew near black
+// (Paul's new house, 2026-12-25). What the camera sees of a wall's cell is
+// on the camera's side of it. Not for traced hits (ray traced GI's and
+// reflections'), which may be seen from inside a closed room.
+fn sky_open_seen(position: vec3<f32>, n: vec3<f32>, seen: bool) -> vec2<f32> {
     if frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
         return vec2<f32>(1.0, 0.0);
     }
-    let open = weather_exposure_at(position + n * SKY_OPEN_OUT);
+    var at = position + n * SKY_OPEN_OUT;
+    let size = i32(frame.weather_bounds.w);
+    let cell = floor((at.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if seen && all(cell >= vec2<f32>(0.0)) && all(cell < vec2<f32>(f32(size)))
+        && weather_cell_solid(weather_cell(i32(cell.x), i32(cell.y), size)) {
+        let toward = frame.camera_position.xz - at.xz;
+        let reach = length(toward);
+        if reach > 1e-3 {
+            at = vec3<f32>(at.x, at.y, at.z) + vec3<f32>(toward.x, 0.0, toward.y)
+                * (min(reach, SKY_OPEN_OUT) / reach);
+        }
+    }
+    weather_sky_facing = n;
+    let open = weather_exposure_at(at);
+    weather_sky_facing = vec3<f32>(0.0, 1.0, 0.0);
     return vec2<f32>(mix(1.0, open, frame.ambient.w), open);
 }
 
@@ -2934,7 +2992,7 @@ fn sky_open(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
 // whole sky's light and its probes carried it into the room (Paul's
 // ablation matrix, 2026-12-24: 40 of 765 in the cloud, 8 of 255 on the PC).
 fn sky_open_traced(position: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
-    let roofs = sky_open(position, n);
+    let roofs = sky_open_seen(position, n, false);
     return vec2<f32>(select(1.0, roofs.y, weather_field_on()), roofs.y);
 }
 

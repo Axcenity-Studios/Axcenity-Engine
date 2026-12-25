@@ -2669,6 +2669,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Atmosphere,
+        "SunsetWarmth",
+        "How deep the sun's color and the sky round it go as the sun nears the horizon, from 0 (a white sun at any height) to 2 (a deep red one); 1, the default, is as the air makes them. The sun is as bright either way.",
+    ),
+    (
+        ClassName::Atmosphere,
+        "SunsetTint",
+        "Tints the sun's light as it sets: none while it stands over 30 degrees up, all of it from about 6 degrees down to the horizon. White (the default) leaves it as it is.",
+    ),
+    (
+        ClassName::Atmosphere,
         "FogDensity",
         "How many times thicker the height fog is than Density and Haze make it, from 0 (no fog, the sky kept) to 100, leaving the sky and the sun's color as they are. 1 by default.",
     ),

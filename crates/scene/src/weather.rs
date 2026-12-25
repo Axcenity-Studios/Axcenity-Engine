@@ -787,6 +787,9 @@ struct SkyGrid {
     trunk: Vec<bool>,
     /// True if cell has been raycast at least once at its current world XZ.
     sampled: Vec<bool>,
+    /// The part each cell's top is, when the host says: a cell whose part
+    /// is gone is cast again at once ([`refresh`](Self::refresh)).
+    roof_part: Vec<Option<axcenity_core::InstanceId>>,
     /// What's under each cell's top: solid, or how much snow drifts in
     /// under it ([`shelter`]).
     roof_drift: roof_drift::RoofDrift,
@@ -806,6 +809,7 @@ impl SkyGrid {
             canopy_y: vec![OPEN_SKY_Y; count],
             trunk: vec![false; count],
             sampled: vec![false; count],
+            roof_part: vec![None; count],
             roof_drift: roof_drift::RoofDrift::new(count),
             cursor: 0,
             camera_y,
@@ -824,6 +828,7 @@ impl SkyGrid {
         let mut next_canopy_y = vec![OPEN_SKY_Y; count];
         let mut next_trunk = vec![false; count];
         let mut next_sampled = vec![false; count];
+        let mut next_part = vec![None; count];
         let dx = new_origin[0] - self.origin[0];
         let dz = new_origin[1] - self.origin[1];
         for z in 0..FIELD_SIZE {
@@ -843,6 +848,7 @@ impl SkyGrid {
                 next_canopy_y[new_idx] = self.canopy_y[old_idx];
                 next_trunk[new_idx] = self.trunk[old_idx];
                 next_sampled[new_idx] = self.sampled[old_idx];
+                next_part[new_idx] = self.roof_part[old_idx];
             }
         }
         self.roof_drift.shift(dx, dz, FIELD_SIZE);
@@ -852,6 +858,68 @@ impl SkyGrid {
         self.canopy_y = next_canopy_y;
         self.trunk = next_trunk;
         self.sampled = next_sampled;
+        self.roof_part = next_part;
+    }
+
+    /// Casts again, ahead of the rest, the cells that edits since the last
+    /// update may have changed: those `boxes` (world X and Z, least and
+    /// most) cover, a cell round them, and when `removed`, every cell whose
+    /// top was a part that's no longer in the Workspace, and a cell round
+    /// each. Their old tops stay until they're cast, and what's under
+    /// them is looked at again then. Until 2026-12-25 an edit waited for
+    /// the rolling refresh, a few cells at a time: a deleted house left
+    /// its shadow on the ground for several seconds (Paul).
+    fn refresh(&mut self, world: &World, edits: &Edits) -> bool {
+        let Edits {
+            boxes,
+            parts,
+            removed,
+        } = edits;
+        let side = FIELD_SIZE as i32;
+        let mut marked = false;
+        let mut mark = |sampled: &mut Vec<bool>, x: i32, z: i32| {
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    let (gx, gz) = (x + dx, z + dz);
+                    if gx >= 0 && gz >= 0 && gx < side && gz < side {
+                        sampled[(gz * side + gx) as usize] = false;
+                        marked = true;
+                    }
+                }
+            }
+        };
+        for &[x0, z0, x1, z1] in boxes {
+            let from = (
+                x0.floor() as i32 - self.origin[0],
+                z0.floor() as i32 - self.origin[1],
+            );
+            let to = (
+                x1.floor() as i32 - self.origin[0],
+                z1.floor() as i32 - self.origin[1],
+            );
+            if to.0 < -1 || to.1 < -1 || from.0 > side || from.1 > side {
+                continue;
+            }
+            for z in from.1.max(-1)..=to.1.min(side) {
+                for x in from.0.max(-1)..=to.0.min(side) {
+                    mark(&mut self.sampled, x, z);
+                }
+            }
+        }
+        if *removed || !parts.is_empty() {
+            let workspace = world.workspace();
+            for index in 0..self.roof_part.len() {
+                // Where a part that changed or left stood before.
+                let gone = self.roof_part[index].is_some_and(|part| {
+                    parts.contains(&part) || (*removed && !world.is_descendant_of(part, workspace))
+                });
+                if gone {
+                    self.roof_part[index] = None;
+                    mark(&mut self.sampled, index as i32 % side, index as i32 / side);
+                }
+            }
+        }
+        marked
     }
 
     /// Casts up to [`ROOF_RAYS_PER_FRAME`] top-down rays via `surfaces`,
@@ -929,6 +997,7 @@ impl SkyGrid {
             self.canopy[idx] = column.canopy;
             self.canopy_y[idx] = column.canopy_y;
             self.trunk[idx] = column.trunk;
+            self.roof_part[idx] = column.part;
             self.sampled[idx] = true;
         }
     }
@@ -943,7 +1012,7 @@ impl SkyGrid {
                 &self.roof_y,
                 FIELD_SIZE,
                 self.origin,
-                bottom_y,
+                (self.camera_y, bottom_y),
                 wind,
                 see_through,
             );
@@ -1010,6 +1079,8 @@ struct Column {
     /// Whether the first crown's trunk stands in its cell (`cell` units
     /// square).
     trunk: bool,
+    /// The part its top is, when the host says.
+    part: Option<axcenity_core::InstanceId>,
 }
 
 /// Casts a top-down ray at each of `places` (world X and Z) from `heights`
@@ -1113,6 +1184,7 @@ fn cast_columns(
             canopy: 1.0 - (1.0 - CANOPY_CATCH).powi(i32::from(crowns[ray])),
             canopy_y: crown_top[ray],
             trunk: trunk[ray],
+            part: hit.and_then(|hit| hit.part),
         })
         .collect()
 }
@@ -1134,6 +1206,9 @@ pub(crate) struct WeatherState {
     splashes: Vec<Splash>,
     /// A fraction of a splash carried over from the last update.
     splash_debt: f32,
+    /// The world's identity, revision version and Workspace structure
+    /// version at the last update, for the edits since ([`edits_since`]).
+    edits_seen: Option<(u64, u64, u64)>,
     /// The world's water, so a drop that lands in it splashes on its
     /// surface and not on the bed under it.
     water: axcenity_core::water::WaterCache,
@@ -1239,6 +1314,7 @@ impl WeatherState {
         // Moves the grids to the camera, keeping the cells they still cover.
         self.update(world, 0.0, random, surfaces);
         let passers = self.prints.passers();
+        let surfaces = &mut past_movers(world, surfaces);
         let mut cast = false;
         if let Some(grid) = self.sky_grid.as_mut() {
             while grid.unknown() > 0 {
@@ -1404,6 +1480,12 @@ impl WeatherState {
             grid.recenter(origin, camera.y);
             let passers = self.prints.passers();
             let see_through = &|id| lets_light_through(world, id);
+            let surfaces = &mut past_movers(world, surfaces);
+            // What edits changed is cast again first.
+            let edits = edits_since(world, &mut self.edits_seen);
+            if !edits.is_empty() && grid.refresh(world, &edits) {
+                found = true;
+            }
             // A grid that's mostly unknown (the first updates, or after a
             // jump) is filled at the whole rate.
             let filling = grid.unknown() > ROOF_RAYS_PER_FRAME;
@@ -1435,6 +1517,12 @@ impl WeatherState {
                     .far_grid
                     .get_or_insert_with(|| far::FarGrid::new(far_origin));
                 far.recenter(far_origin);
+                if let Some(grid) = &self.sky_grid {
+                    let drift = &grid.roof_drift;
+                    far.learn_sky(grid.origin, FIELD_SIZE, || drift.sky_codes(), &|cell| {
+                        drift.known(cell)
+                    });
+                }
                 match turn {
                     None => far.update(surfaces, camera, &passers, easing_in),
                     // A couple of blocks every update while much of it is
@@ -2659,6 +2747,179 @@ fn lets_light_through(world: &World, id: axcenity_core::InstanceId) -> bool {
 /// How see-through a part must be ([`lets_light_through`]) for daylight to
 /// go on through it.
 const LIGHT_THROUGH: f64 = 0.3;
+
+/// Whether part `id` moves over the ground rather than standing on it: a
+/// part that isn't anchored, or anything in a character (a Model with a
+/// Humanoid). No roof to the weather's grids: the ground under a walker
+/// isn't sheltered, and the grids, cast a few cells at a time, would keep
+/// its shape where it stood. Until 2026-12-25 only while snow lay (the
+/// prints' passers), and in clear weather a character took the sky's
+/// light off the ground under it, a dark patch that trailed after it as
+/// it walked (Paul's new project: a ragged second shadow at its feet).
+fn moves_over_the_ground(world: &World, id: axcenity_core::InstanceId) -> bool {
+    let Some(part) = world.get(id) else {
+        return false;
+    };
+    if matches!(part.property("Anchored"), Some(Value::Bool(false))) {
+        return true;
+    }
+    let mut above = part.parent();
+    while let Some(parent) = above {
+        let Some(instance) = world.get(parent) else {
+            break;
+        };
+        if instance.class() == ClassName::Model
+            && instance.children().iter().any(|&child| {
+                world
+                    .get(child)
+                    .is_some_and(|child| child.class() == ClassName::Humanoid)
+            })
+        {
+            return true;
+        }
+        above = instance.parent();
+    }
+    false
+}
+
+/// The places edits to the Workspace since `seen` (the world's identity,
+/// revision version and Workspace structure version, brought up to date)
+/// may have changed the roofs over: each changed part's box (world X and
+/// Z, least and most), and whether anything left the Workspace. Parts that
+/// move over the ground ([`moves_over_the_ground`]) aren't roofs and are
+/// left out. When the world can't say what changed (too much since, or a
+/// different world), every place: one box over everything.
+fn edits_since(world: &World, seen: &mut Option<(u64, u64, u64)>) -> Edits {
+    let workspace = world.workspace();
+    let now = (
+        world.identity(),
+        world.revision_version(),
+        world.structure_version_of(workspace),
+    );
+    let Some(before) = seen.replace(now) else {
+        return Edits::default();
+    };
+    if before == now {
+        return Edits::default();
+    }
+    let everything = Edits {
+        boxes: vec![[-1.0e9, -1.0e9, 1.0e9, 1.0e9]],
+        parts: Vec::new(),
+        removed: true,
+    };
+    if before.0 != now.0 {
+        return everything;
+    }
+    let mut edits = Edits::default();
+    let add = |id: axcenity_core::InstanceId, edits: &mut Edits| {
+        let Some(part) = world.get(id) else {
+            return;
+        };
+        if !part.class().is_base_part() || moves_over_the_ground(world, id) {
+            return;
+        }
+        let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) =
+            (part.property("Position"), part.property("Size"))
+        else {
+            return;
+        };
+        // Its half diagonal, whichever way it's turned.
+        let reach = 0.5 * (size.x * size.x + size.y * size.y + size.z * size.z).sqrt();
+        edits
+            .boxes
+            .push([at.x - reach, at.z - reach, at.x + reach, at.z + reach]);
+        edits.parts.push(id);
+    };
+    if before.2 != now.2 {
+        let Some(moves) = world.workspace_moves_since(before.2) else {
+            return everything;
+        };
+        for top in moves {
+            if !world.is_descendant_of(top, workspace) {
+                edits.removed = true;
+                continue;
+            }
+            add(top, &mut edits);
+            for inside in world.descendants(top) {
+                add(inside, &mut edits);
+            }
+        }
+    }
+    if before.1 != now.1 {
+        let Some(revised) = world.revised_since(before.1) else {
+            return everything;
+        };
+        for id in revised {
+            add(id, &mut edits);
+        }
+    }
+    edits
+}
+
+/// What [`edits_since`] found: the places changed parts stand now (world X
+/// and Z, least and most), those parts (for where they stood), and whether
+/// anything left the Workspace.
+#[derive(Debug, Default)]
+struct Edits {
+    boxes: Vec<[f32; 4]>,
+    parts: Vec<axcenity_core::InstanceId>,
+    removed: bool,
+}
+
+impl Edits {
+    fn is_empty(&self) -> bool {
+        self.boxes.is_empty() && !self.removed
+    }
+}
+
+/// How many moving things one ray of the grids passes by
+/// ([`past_movers`]).
+const MOVERS_PASSED: usize = 3;
+
+/// What a `surfaces` call finds along each of its paths.
+type SurfaceHits = Vec<Option<crate::particles::SurfaceHit>>;
+
+/// `surfaces` for the weather's grids: a ray that meets something moving
+/// over the ground ([`moves_over_the_ground`]) is cast on from just past
+/// it, past up to [`MOVERS_PASSED`] of them.
+fn past_movers<'a, 'b>(
+    world: &'a World,
+    surfaces: &'a mut Surfaces<'b>,
+) -> impl FnMut(Option<axcenity_core::InstanceId>, &[(Vector3, Vector3)]) -> SurfaceHits + 'a {
+    move |skip, paths| {
+        let mut hits = surfaces(skip, paths);
+        let mut starts: Vec<Vector3> = paths.iter().map(|&(from, _)| from).collect();
+        for _ in 0..MOVERS_PASSED {
+            let again: Vec<usize> = (0..paths.len())
+                .filter(|&i| {
+                    hits[i].as_ref().is_some_and(|hit| {
+                        hit.part
+                            .is_some_and(|part| moves_over_the_ground(world, part))
+                    })
+                })
+                .collect();
+            if again.is_empty() {
+                break;
+            }
+            let more: Vec<(Vector3, Vector3)> = again
+                .iter()
+                .map(|&i| {
+                    let v = |v: Vector3| Vec3::new(v.x, v.y, v.z);
+                    let (from, to) = (v(starts[i]), v(paths[i].1));
+                    let at = v(hits[i].expect("a hit").position);
+                    let along = (to - from).normalize_or_zero();
+                    let past = at + along * 0.05;
+                    starts[i] = Vector3::new(past.x, past.y, past.z);
+                    (starts[i], paths[i].1)
+                })
+                .collect();
+            for (&i, hit) in again.iter().zip(surfaces(skip, &more)) {
+                hits[i] = hit;
+            }
+        }
+        hits
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3237,7 +3498,13 @@ mod tests {
             far.update(&mut surfaces, camera, &[], false);
         }
         let roofs = far.field(&BTreeMap::new(), false, true);
-        assert!(roofs.cells.iter().all(|cell| cell[1..] == [0.0; 3]));
+        // The roofs, and the sky's share under them (channel 2).
+        assert!(
+            roofs
+                .cells
+                .iter()
+                .all(|cell| cell[1] == 0.0 && cell[3] == 0.0)
+        );
         assert!(
             roofs.cells.iter().any(|cell| cell[0] > 5.0),
             "the house's roof"
@@ -4081,7 +4348,8 @@ mod tests {
         let sky = |x: f32, z: f32| {
             let gx = (x - field.origin[0]).floor() as usize;
             let gz = (z - field.origin[1]).floor() as usize;
-            ((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+            (((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+                % f32::from(roof_drift::SKY_CODES))
                 / roof_drift::SKY_LEVELS)
                 .powi(2)
         };
@@ -4099,6 +4367,263 @@ mod tests {
         ] {
             assert_eq!(sky(x, z), 0.0, "in the closed room at ({x}, {z})");
         }
+    }
+
+    /// A cell's packed sky code: the floor's share, and each side's
+    /// ([`roof_drift::SIDES`] order).
+    fn sky_and_sides(field: &WeatherField, x: f32, z: f32) -> (f32, [f32; 4]) {
+        let gx = (x - field.origin[0]).floor() as usize;
+        let gz = (z - field.origin[1]).floor() as usize;
+        let code = (field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor() as u32;
+        let up = ((code % 16) as f32 / roof_drift::SKY_LEVELS).powi(2);
+        let sides = code / 16;
+        (
+            up,
+            [0, 1, 2, 3].map(|side| roof_drift::side_share(((sides >> (3 * side)) & 7) as u8)),
+        )
+    }
+
+    /// A house whose roof is built in layers (a covering on its deck, as
+    /// floor plan roofs are) is looked under all the same: under its eaves
+    /// the ground takes part of the sky, and the side facing out most of
+    /// what's in front of it, and inside it's closed. Until 2026-12-25 the
+    /// look down stopped on the deck, every roof cell read as solid, and
+    /// the walls under the eaves and the rooms took none of the sky (Paul's
+    /// new house, black in Play).
+    #[test]
+    fn a_layered_roof_is_looked_under_and_its_eaves_let_the_sky_in() {
+        let world = World::new();
+        let solids = [
+            (
+                Vec3::new(-200.0, -1.0, -200.0),
+                Vec3::new(200.0, 0.0, 200.0),
+            ),
+            // Walls 1 thick on whole lines round x 40 to 50, z 10 to 18.
+            (Vec3::new(39.5, 0.0, 9.5), Vec3::new(50.5, 8.0, 10.5)),
+            (Vec3::new(39.5, 0.0, 17.5), Vec3::new(50.5, 8.0, 18.5)),
+            (Vec3::new(39.5, 0.0, 9.5), Vec3::new(40.5, 8.0, 18.5)),
+            (Vec3::new(49.5, 0.0, 9.5), Vec3::new(50.5, 8.0, 18.5)),
+            // The deck, out 1.5 past the walls, and its covering on it.
+            (Vec3::new(38.0, 8.0, 8.0), Vec3::new(52.0, 8.2, 20.0)),
+            (Vec3::new(38.0, 8.2, 8.0), Vec3::new(52.0, 8.35, 20.0)),
+        ];
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(45.0, 2.0, 14.0)));
+        for _ in 0..1200 {
+            state.update(&world, 0.016, &mut random, &mut surfaces);
+        }
+        let field = state.field().expect("weather field populated");
+        // Under the eave north of the front wall (z 8 to 9.5), and inside.
+        let (eave, sides) = sky_and_sides(&field, 45.5, 8.5);
+        let (inside, _) = sky_and_sides(&field, 45.5, 14.5);
+        eprintln!("under the eave: floor {eave}, sides {sides:?}; inside {inside}");
+        assert!(eave > 0.2, "under the eave: {eave}");
+        // North (-z) is out, away from the wall: most of that side's sky.
+        assert!(
+            sides[3] > 0.6,
+            "facing out from under the eave: {:?}",
+            sides
+        );
+        assert!(sides[3] > eave, "{sides:?} against {eave}");
+        assert_eq!(inside, 0.0, "inside the closed house");
+    }
+
+    /// A part that isn't anchored, or a character, is no roof to the
+    /// weather's grids, in clear weather too (2026-12-25: a character took
+    /// the sky's light off the ground under it, a dark patch that trailed
+    /// after it, a ragged second shadow at its feet).
+    #[test]
+    fn a_loose_part_or_a_character_is_no_roof() {
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let loose = world.create(ClassName::Part).unwrap();
+        world.set_parent(loose, Some(workspace)).unwrap();
+        world
+            .set_property(loose, "Anchored", Value::Bool(false))
+            .unwrap();
+        let character = world.create(ClassName::Model).unwrap();
+        world.set_parent(character, Some(workspace)).unwrap();
+        let humanoid = world.create(ClassName::Humanoid).unwrap();
+        world.set_parent(humanoid, Some(character)).unwrap();
+        let body = world.create(ClassName::Part).unwrap();
+        world.set_parent(body, Some(character)).unwrap();
+        world
+            .set_property(body, "Anchored", Value::Bool(true))
+            .unwrap();
+        let fixed = world.create(ClassName::Part).unwrap();
+        world.set_parent(fixed, Some(workspace)).unwrap();
+        world
+            .set_property(fixed, "Anchored", Value::Bool(true))
+            .unwrap();
+        let ground = (
+            Vec3::new(-200.0, -1.0, -200.0),
+            Vec3::new(200.0, 0.0, 200.0),
+        );
+        // A loose block, a character and an anchored block, each 1.8 tall.
+        let things = [
+            (loose, Vec3::new(10.0, 0.0, 10.0)),
+            (body, Vec3::new(14.0, 0.0, 10.0)),
+            (fixed, Vec3::new(18.0, 0.0, 10.0)),
+        ];
+        let mut surfaces = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            paths
+                .iter()
+                .map(|path| {
+                    let mut best: Option<SurfaceHit> = None;
+                    let mut far = |hit: Option<SurfaceHit>| {
+                        if let Some(hit) = hit {
+                            let d = |h: &SurfaceHit| {
+                                (h.position.y - path.0.y).abs()
+                                    + (h.position.x - path.0.x).abs()
+                                    + (h.position.z - path.0.z).abs()
+                            };
+                            if best.as_ref().is_none_or(|b| d(&hit) < d(b)) {
+                                best = Some(hit);
+                            }
+                        }
+                    };
+                    far(box_hits(&[ground], std::slice::from_ref(path))[0]);
+                    for &(id, at) in &things {
+                        let solid = (at, at + Vec3::new(1.0, 1.8, 1.0));
+                        far(
+                            box_hits(&[solid], std::slice::from_ref(path))[0].map(|hit| {
+                                SurfaceHit {
+                                    part: Some(id),
+                                    ..hit
+                                }
+                            }),
+                        );
+                    }
+                    best
+                })
+                .collect()
+        };
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(14.0, 2.0, 10.0)));
+        for _ in 0..200 {
+            state.update(&world, 0.016, &mut random, &mut surfaces);
+        }
+        let field = state.field().expect("weather field populated");
+        let roof = |x: f32, z: f32| {
+            let gx = (x - field.origin[0]).floor() as usize;
+            let gz = (z - field.origin[1]).floor() as usize;
+            field.cells[gz * field.size as usize + gx][0]
+        };
+        assert!(
+            roof(10.5, 10.5).abs() < 0.01,
+            "over the loose block: {}",
+            roof(10.5, 10.5)
+        );
+        assert!(
+            roof(14.5, 10.5).abs() < 0.01,
+            "over the character: {}",
+            roof(14.5, 10.5)
+        );
+        assert!(
+            (roof(18.5, 10.5) - 1.8).abs() < 0.01,
+            "over the anchored block"
+        );
+    }
+
+    /// An edit is followed at once: a roof removed from the Workspace, or
+    /// a part moved, is cast again within a couple of updates rather than
+    /// when the rolling refresh comes round (Paul, 2026-12-25: a deleted
+    /// house's shadow stayed on the ground for several seconds).
+    #[test]
+    fn a_deleted_or_moved_roof_is_followed_at_once() {
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let roof = world.create(ClassName::Part).unwrap();
+        world.set_parent(roof, Some(workspace)).unwrap();
+        for (name, value) in [
+            ("Anchored", Value::Bool(true)),
+            ("Position", Value::Vector3(Vector3::new(20.0, 4.0, 10.0))),
+            ("Size", Value::Vector3(Vector3::new(6.0, 0.5, 6.0))),
+        ] {
+            world.set_property(roof, name, value).unwrap();
+        }
+        let ground = (
+            Vec3::new(-200.0, -1.0, -200.0),
+            Vec3::new(200.0, 0.0, 200.0),
+        );
+        let surfaces_of = |world: &World| {
+            let slab = world.get(roof).and_then(|part| {
+                world
+                    .is_descendant_of(roof, world.workspace())
+                    .then_some(())?;
+                let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) =
+                    (part.property("Position"), part.property("Size"))
+                else {
+                    return None;
+                };
+                let (at, half) = (
+                    Vec3::new(at.x, at.y, at.z),
+                    Vec3::new(size.x, size.y, size.z) * 0.5,
+                );
+                Some((at - half, at + half))
+            });
+            move |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+                let mut solids = vec![ground];
+                solids.extend(slab);
+                box_hits(&solids, paths)
+                    .into_iter()
+                    .map(|hit| {
+                        hit.map(|hit| SurfaceHit {
+                            part: (hit.position.y > 1.0).then_some(roof),
+                            ..hit
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            }
+        };
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(20.0, 2.0, 10.0)));
+        for _ in 0..300 {
+            state.update(&world, 0.016, &mut random, &mut surfaces_of(&world));
+        }
+        let top = |state: &WeatherState, x: f32, z: f32| {
+            let field = state.field().expect("weather field populated");
+            let gx = (x - field.origin[0]).floor() as usize;
+            let gz = (z - field.origin[1]).floor() as usize;
+            field.cells[gz * field.size as usize + gx][0]
+        };
+        assert!((top(&state, 20.5, 10.5) - 4.25).abs() < 0.01);
+        // Moved 10 east: the old place is open within a couple of updates
+        // (it waited up to 128 before), and the new one roofed.
+        world
+            .set_property(
+                roof,
+                "Position",
+                Value::Vector3(Vector3::new(30.0, 4.0, 10.0)),
+            )
+            .unwrap();
+        for _ in 0..ROOFS_ONLY_EVERY + 1 {
+            state.update(&world, 0.016, &mut random, &mut surfaces_of(&world));
+        }
+        assert!(
+            top(&state, 20.5, 10.5).abs() < 0.01,
+            "where it stood: {}",
+            top(&state, 20.5, 10.5)
+        );
+        assert!(
+            (top(&state, 30.5, 10.5) - 4.25).abs() < 0.01,
+            "where it went"
+        );
+        // Deleted.
+        world.destroy(roof).unwrap();
+        for _ in 0..ROOFS_ONLY_EVERY + 1 {
+            state.update(&world, 0.016, &mut random, &mut surfaces_of(&world));
+        }
+        assert!(
+            top(&state, 30.5, 10.5).abs() < 0.01,
+            "where it was: {}",
+            top(&state, 30.5, 10.5)
+        );
     }
 
     /// A room with an opening in one wall takes some of the sky's light
@@ -4135,7 +4660,8 @@ mod tests {
         let sky = |x: f32, z: f32| {
             let gx = (x - field.origin[0]).floor() as usize;
             let gz = (z - field.origin[1]).floor() as usize;
-            ((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+            (((field.cells[gz * field.size as usize + gx][2] / SKY_STEP).floor()
+                % f32::from(roof_drift::SKY_CODES))
                 / roof_drift::SKY_LEVELS)
                 .powi(2)
         };
@@ -4145,7 +4671,9 @@ mod tests {
         eprintln!(
             "in the room: {near} by the opening, {far} across from it, {corner} in a far corner"
         );
-        assert!(near > 0.1, "by the opening: {near}");
+        // About a real room's daylight factor by a window, 5 to 10% (0.071
+        // measured, 2026-12-25, with the hole's own cell its sill's room).
+        assert!(near > 0.05, "by the opening: {near}");
         // About a real room's daylight factor, 1 to 3% (0.018 measured,
         // 2026-12-25): the walls between soak up the rest.
         assert!(far > 0.01, "across the room: {far}");

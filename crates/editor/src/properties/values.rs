@@ -1029,6 +1029,11 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
                 .changed()
                 .then_some(Value::Number(number))
         }
+        Value::Number(mut number) if name == "SunsetWarmth" => {
+            numeric::slider(ui, name, &mut number, 0.0..=2.0, "")
+                .changed()
+                .then_some(Value::Number(number))
+        }
         Value::Number(mut number) if matches!(name, "Glare" | "Haze" | "AerialPerspective") => {
             numeric::slider(ui, name, &mut number, 0.0..=10.0, "")
                 .changed()

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Shade is no longer teal, sunsets are no longer red all over, and walls keep their light from far away"
+details = "Shade under a clear sky drew teal and brown trim in it nearly black: Neutral tone mapping took the red out of dark, bluish colors. It now keeps their color, and greys and lit colors come out as before. The engine's sky now counts light the air scatters more than once, so at sunset the sky away from the sun stays blue-grey instead of turning red. A house's shaded walls kept their brightness only within 32 units of the camera and went dark further off; they now look the same near and far."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
