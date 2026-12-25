@@ -94,7 +94,9 @@ ShowUninstDetails hide
 !define MUI_UNFINISHPAGE_NOREBOOTSUPPORT
 
 VIProductVersion "${V_MAJOR}.${V_MINOR}.${V_PATCH}.0"
-VIAddVersionKey "ProductName" "${PRODUCT}"
+; One product name for every program of a release, the same one the
+; axcenity-exe-stamp tool writes; the wizard and Apps list still say ${PRODUCT}.
+VIAddVersionKey "ProductName" "Axcenity Engine"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
