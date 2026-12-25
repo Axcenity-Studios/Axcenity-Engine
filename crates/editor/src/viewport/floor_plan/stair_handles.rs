@@ -470,7 +470,43 @@ pub(super) fn keys(
         input.released = action.is_some();
         return Some((action, true));
     }
+    // Tab sets what's typed, as Enter does, and goes on to the piece's
+    // next value; Shift+Tab goes back (shared tool rule 8). Shift+Tab is
+    // taken first: `consume_key` with no modifiers takes it too.
+    let back = ui.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab));
+    if back || key(egui::Key::Tab) {
+        let typed = std::mem::take(&mut input.typed);
+        let action = typed_value(plan, handle, &typed);
+        input.released = action.is_some();
+        input.stair_picked = next_value(plan, handle, back).or(Some(handle));
+        return Some((action, true));
+    }
     None
+}
+
+/// The handle after `handle` (before it, `back`) among its piece's typed
+/// values, round and round: its width, the landing's height over it
+/// (a ramp's), then its swing (at a run's foot).
+fn next_value(plan: &Plan, handle: Handle, back: bool) -> Option<Handle> {
+    let piece = pieces(plan).into_iter().find(|p| p.id == handle.piece())?;
+    let mut values = vec![Handle::Width {
+        piece: piece.id,
+        side: 1,
+    }];
+    if piece.ramp && piece.before_one {
+        values.push(Handle::Landing(piece.id));
+    }
+    if !piece.after_one {
+        values.push(Handle::Swing(piece.id));
+    }
+    let same = |h: &Handle| match (h, handle) {
+        (Handle::Width { .. }, Handle::Width { .. }) => true,
+        _ => *h == handle,
+    };
+    let at = values.iter().position(same)?;
+    let n = values.len();
+    let next = if back { (at + n - 1) % n } else { (at + 1) % n };
+    Some(values[next])
 }
 
 /// Degrees typed (`45`, `-30°`, `90/2`): left round is more than 0.
@@ -913,6 +949,72 @@ mod tests {
             (values[0].2 - 2.0).abs() < 0.01,
             "0.7 m is 2 units up: {values:?}"
         );
+    }
+
+    #[test]
+    fn tab_sets_a_typed_value_and_goes_on_to_the_next_and_shift_tab_goes_back() {
+        let (_, mut world, plan) = setup();
+        let screen = screen();
+        let low = piece(
+            &mut world,
+            plan,
+            ClassName::PlanRamp,
+            Vec2::ZERO,
+            Vec2::new(0.0, 12.0),
+        );
+        piece(
+            &mut world,
+            plan,
+            ClassName::PlanRamp,
+            Vec2::new(0.0, 12.0),
+            Vec2::new(12.0, 12.0),
+        );
+        let ctx = crate::theme::test_context();
+        let mut input = PlanInput::default();
+        let width = Handle::Width {
+            piece: low,
+            side: 1,
+        };
+        let (_, at) = handle_at(&world, plan, low, width, &screen);
+        let mut frame = |input: &mut PlanInput, events: Vec<egui::Event>| {
+            frame_on(&ctx, (&screen, &[low]), input, &world, plan, events).0
+        };
+        frame(&mut input, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut input, vec![button(at, true)]);
+        frame(&mut input, vec![button(at, false)]);
+        assert_eq!(input.stair_picked, Some(width));
+        let shift_tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::SHIFT,
+        };
+        // 6, Tab: the width is set, and the landing's height is next.
+        frame(&mut input, vec![egui::Event::Text("6".into())]);
+        let made = frame(&mut input, vec![key(egui::Key::Tab)]);
+        assert!(
+            matches!(
+                &made,
+                Some(PlanAction::SetNumbers {
+                    label: "Set Ramp Width",
+                    ..
+                })
+            ),
+            "{made:?}"
+        );
+        assert!(input.take_released(), "its own undo step");
+        assert_eq!(input.stair_picked, Some(Handle::Landing(low)));
+        // Tab with nothing typed changes nothing: on to the swing, then
+        // round to the width again.
+        assert_eq!(frame(&mut input, vec![key(egui::Key::Tab)]), None);
+        assert_eq!(input.stair_picked, Some(Handle::Swing(low)));
+        frame(&mut input, vec![key(egui::Key::Tab)]);
+        assert!(matches!(input.stair_picked, Some(Handle::Width { .. })));
+        // Shift+Tab goes back, round to the swing.
+        assert_eq!(frame(&mut input, vec![shift_tab]), None);
+        assert_eq!(input.stair_picked, Some(Handle::Swing(low)));
+        assert!(input.takes_keys());
     }
 
     #[test]
