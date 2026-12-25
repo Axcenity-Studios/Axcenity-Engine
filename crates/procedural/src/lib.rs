@@ -68,6 +68,8 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_drawn_roof_tests;
+#[cfg(test)]
 mod floor_plan_ramp_tests;
 #[cfg(test)]
 mod floor_plan_roof_shape_tests;
