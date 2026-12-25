@@ -1458,7 +1458,10 @@ var<private> probe_point_open: f32 = -1.0;
 // cell (walls are thinner than a cell) may stand on either side of it, so
 // it's judged by the most open cell beside it: a street's probe in a
 // house's outside wall is the street's, one in a wall between two rooms
-// theirs. Until 2026-12-25 a probe in a wall's cell was trusted whatever
+// theirs. One over the wall's top is in the open. A rise in the ground
+// (a bank, a hillside) is a wall's cell to the field too: the yard
+// beside Overgrown Street's HouseFarWest is, and the street's brightest
+// probe there stood a little over it. Until 2026-12-25 a probe in a wall's cell was trusted whatever
 // it saw, and the brightest of the street's probes round the back wall of
 // Overgrown Street's HouseFarWest stood in one (the PC's probe readout,
 // `which_probes_light_a_point`).
@@ -1488,7 +1491,10 @@ fn field_open_or_beside(first: u32, at: vec2<i32>, size: i32, y: f32) -> f32 {
     if !weather_cell_solid(cell) {
         return weather_cell_open(cell, y);
     }
-    var most = -1.0;
+    // Over the wall's top (or a bank's: the field takes a slope standing
+    // over the ground round it for a wall), the sky.
+    let over = smoothstep(cell.x - 0.6, cell.x - 0.1, y);
+    var most = select(-1.0, over, over > 0.0);
     for (var side = 0; side < 4; side++) {
         let way = select(vec2<i32>(select(-1, 1, side == 1), 0), vec2<i32>(0, select(-1, 1, side == 3)), side >= 2);
         let beside = clamp(at + way, vec2<i32>(0), vec2<i32>(size - 1));

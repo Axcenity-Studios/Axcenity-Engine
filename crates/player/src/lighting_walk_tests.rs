@@ -492,7 +492,8 @@ fn a_projects_memory_over_frames() {
 
 /// How open the weather field's cell over `(x, z)` says a point `y` high
 /// is, 0 to 1, as the shader's `field_cell_open` reads it facing up: a
-/// wall's cell by the most open cell beside it; below 0 outside the field
+/// wall's cell open over its top, else by the most open cell beside it;
+/// below 0 outside the field
 /// or where every cell beside a wall's is a wall too.
 fn field_open_at(field: &axcenity_render::WeatherField, at: Vec3) -> f32 {
     let gx = ((at.x - field.origin[0]) / field.cell_size).floor();
@@ -521,12 +522,15 @@ fn field_open_at(field: &axcenity_render::WeatherField, at: Vec3) -> f32 {
     if !solid(own) {
         return open(own);
     }
+    // Over the wall's (or a bank's) top: the sky.
+    let t = ((at.y - (own[0] - 0.6)) / 0.5).clamp(0.0, 1.0);
+    let over = t * t * (3.0 - 2.0 * t);
     [(-1, 0), (1, 0), (0, -1), (0, 1)]
         .into_iter()
         .map(|(dx, dz)| cell(gx + dx, gz + dz))
         .filter(|&beside| !solid(beside))
         .map(open)
-        .fold(-1.0, f32::max)
+        .fold(if over > 0.0 { over } else { -1.0 }, f32::max)
 }
 
 /// Diagnostic (ignored, CPU only): the baked light probes round one point
@@ -671,7 +675,7 @@ fn which_probes_light_a_point() {
             let left_out = volume.probes.invalid.contains(&index);
             let weight = (1.0 - (at - (low + step)).abs()).clamp(Vec3::ZERO, Vec3::ONE);
             println!(
-                "  probe {index} at {place:.1}: light {:.3} {:.3} {:.3}, weight {:.2}{}, field {:.2} open",
+                "  probe {index} at {place:.1}: light {:.3} {:.3} {:.3}, weight {:.2}{}, field {:.2} open, its cell's top at {:.2}",
                 light[0],
                 light[1],
                 light[2],
@@ -681,8 +685,21 @@ fn which_probes_light_a_point() {
                 } else {
                     ""
                 },
-                field_open_at(field, place)
+                field_open_at(field, place),
+                field_top_at(field, place)
             );
         }
     }
+}
+
+/// The height of the top of the weather field's cell over `at` (its
+/// roof's, a wall's or the ground's), or NaN outside the field.
+fn field_top_at(field: &axcenity_render::WeatherField, at: Vec3) -> f32 {
+    let gx = ((at.x - field.origin[0]) / field.cell_size).floor();
+    let gz = ((at.z - field.origin[1]) / field.cell_size).floor();
+    let size = field.size as f32;
+    if gx < 0.0 || gz < 0.0 || gx >= size || gz >= size {
+        return f32::NAN;
+    }
+    field.cells[gz as usize * field.size as usize + gx as usize][0]
 }
