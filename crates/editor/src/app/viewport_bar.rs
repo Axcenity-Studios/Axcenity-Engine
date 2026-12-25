@@ -485,6 +485,10 @@ impl EditorApp {
         self.bookmarks_button(ui);
         divider(ui);
 
+        // Box Select and what a box picks up (`viewport/box_filter.rs`).
+        self.box_select_buttons(ui);
+        divider(ui);
+
         // Move snapping, the Snapping group's Move.
         let step = self.snap.move_step;
         let tip = tr_args(
@@ -574,6 +578,40 @@ impl EditorApp {
             self.viewport_bar_state
                 .fps_tooltip(self.appearance.steady_hz),
         );
+    }
+}
+
+impl EditorApp {
+    /// The Scene View bar's Box Select switch and its filter menu, marked
+    /// while the filter leaves something out.
+    fn box_select_buttons(&mut self, ui: &mut egui::Ui) {
+        let on = self.viewport.box_mode;
+        let tip = tr(
+            "Box Select: with the Select tool, drag anywhere to draw a box and select what it \
+             touches. Off, a drag from empty space still draws one, and Ctrl+Alt+drag always \
+             does. Shift adds to the selection, Ctrl takes away.",
+        );
+        if crate::widgets::icon_button(ui, icons::SELECTION, tip, on).clicked() {
+            self.viewport.box_mode = !on;
+            if !on {
+                self.tool = crate::gizmo::Tool::Select;
+            }
+        }
+        let filter = &self.viewport.box_filter;
+        let tip = if filter.narrows() {
+            tr_args(
+                "What a selection box picks up. {what}",
+                &[("what", &filter.summary())],
+            )
+        } else {
+            tr("What a selection box picks up: every kind, touching the box.").to_owned()
+        };
+        let button = crate::widgets::icon_button(ui, icons::FUNNEL, &tip, filter.narrows());
+        egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                crate::viewport::box_filter::menu(ui, &mut self.viewport.box_filter);
+            });
     }
 }
 

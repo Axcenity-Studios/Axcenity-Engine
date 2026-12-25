@@ -686,10 +686,18 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         }
         (Some(cone), _) => {
             let half = (cone.angle_degrees.clamp(1.0, 179.0) * 0.5).to_radians();
+            // The inner edge, where the fade starts; a hair inside the outer
+            // one at least, so the smoothstep between them stays defined.
+            let softness = if cone.softness.is_finite() {
+                cone.softness.clamp(0.0, 1.0)
+            } else {
+                0.2
+            };
+            let inner = (half * (1.0 - softness)).min(half - 1e-4).max(0.0);
             (
                 half.cos(),
                 cone.direction.normalize_or(Vec3::NEG_Y),
-                (half * 0.8).cos(),
+                inner.cos(),
             )
         }
     };

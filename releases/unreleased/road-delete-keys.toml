@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Backspace and Delete delete a road, its line and its points"
+details = "Backspace now deletes the selection on Windows and Linux too, as Delete does, unless a tool takes it back first (a typed number, a road still being drawn, a Measure point or a floor plan run). Deleting a road takes its line and points with it in one undo step. After a road point is dragged the road stays selected, so Delete no longer removes just that point and snaps the road back to its old shape."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -24,7 +24,10 @@
 //! The card at the mouse shows the next leg's length (in the unit chosen
 //! in Settings) and its slope. A leg steeper than the kind of
 //! road allows, or turning more sharply than [`SHARPEST_TURN`], is drawn
-//! red with the reason on the card, and a click there puts no point.
+//! red with the reason on the card, and a click there puts no point. So
+//! is one whose curve bends tighter than the road is wide, crosses the
+//! road's own line or runs along inside another road ([`shape_blocked`],
+//! by the shape check every road tool shares).
 //!
 //! The Roads panel picks how it draws (`road_draw.rs`): a line of clicks,
 //! curves (a click for where each stretch bends towards, then one for its
@@ -69,6 +72,16 @@ pub enum Blocked {
     Steep { slope: f32, most: f32 },
     /// Turning `turn` degrees from the leg before, more than `most`.
     Sharp { turn: f32, most: f32 },
+    /// Bending round `radius` units, tighter than `least`: the road's
+    /// inner edge would fold over itself.
+    Tight { radius: f32, least: f32 },
+    /// Crossing its own line.
+    CrossesItself,
+    /// Running along inside another road.
+    RunsAlong,
+    /// Meeting another road `angle` degrees from its heading, less than
+    /// `least`: too shallow for a junction.
+    SharpMeeting { angle: f32, least: f32 },
 }
 
 impl Blocked {
@@ -84,6 +97,28 @@ impl Blocked {
                 &[
                     ("turn", &format!("{turn:.0}°")),
                     ("most", &format!("{most:.0}°")),
+                ],
+            ),
+            Blocked::Tight { radius, least } => axcenity_locale::tr_args(
+                "Too tight: a bend {radius} round, the least is {least}",
+                &[
+                    (
+                        "radius",
+                        &axcenity_editor_kit::lengths::text(f64::from(radius)),
+                    ),
+                    (
+                        "least",
+                        &axcenity_editor_kit::lengths::text(f64::from(least)),
+                    ),
+                ],
+            ),
+            Blocked::CrossesItself => axcenity_locale::tr("Crosses itself").to_owned(),
+            Blocked::RunsAlong => axcenity_locale::tr("Runs along inside another road").to_owned(),
+            Blocked::SharpMeeting { angle, least } => axcenity_locale::tr_args(
+                "Meets a road too shallowly: {angle}, the least is {least}",
+                &[
+                    ("angle", &format!("{angle:.0}°")),
+                    ("least", &format!("{least:.0}°")),
                 ],
             ),
         }
@@ -147,6 +182,67 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
     None
 }
 
+/// Why the road through `points` and on through `ahead` can't be built
+/// where `ahead` goes, by the shape check every road tool shares
+/// (`procedural::road_shape`), on the curve the road will follow: a bend
+/// tighter than the road is wide, the road crossing itself, or running
+/// along inside one of `roads`. (Each leg's climb is
+/// [`blocked`]'s to say.)
+pub fn shape_blocked(
+    points: &[Vec3],
+    ahead: &[Vec3],
+    limits: RoadLimits,
+    roads: &[NearbyRoad],
+) -> Option<Blocked> {
+    use axcenity_core::Vector3;
+    use axcenity_core::spline::{ControlPoint, SplineCurve};
+    use axcenity_procedural::road_shape::{self, OtherRoad, ShapeLimits, ShapeReason};
+    if points.is_empty() || ahead.is_empty() {
+        return None;
+    }
+    let controls: Vec<ControlPoint> = points
+        .iter()
+        .chain(ahead)
+        .map(|p| ControlPoint::at(Vector3::new(p.x, p.y, p.z)))
+        .collect();
+    let curve = SplineCurve::new(&controls, false)?;
+    let line: Vec<Vec3> = curve
+        .polyline(1.0)
+        .into_iter()
+        .map(|p| Vec3::new(p.x, p.y, p.z))
+        .collect();
+    // Where the stretch the mouse adds begins: a bend ahead of the last
+    // point counts, as its curve changes there too.
+    let from = curve
+        .stretch_starts()
+        .get(points.len() - 1)
+        .copied()
+        .unwrap_or(0.0);
+    let others: Vec<OtherRoad> = roads
+        .iter()
+        .map(|road| OtherRoad {
+            line: &road.line,
+            half: road.half,
+        })
+        .collect();
+    let shape = ShapeLimits {
+        steepest: limits.steepest,
+        half: limits.width / 2.0,
+    };
+    road_shape::check(&line, &shape, &others)
+        .into_iter()
+        .filter(|problem| problem.to > from)
+        .find_map(|problem| match problem.reason {
+            ShapeReason::Steep { .. } => None,
+            ShapeReason::Tight { radius, least } => Some(Blocked::Tight { radius, least }),
+            ShapeReason::CrossesItself => Some(Blocked::CrossesItself),
+            ShapeReason::RunsAlong => Some(Blocked::RunsAlong),
+            ShapeReason::SharpMeeting { angle, least } => {
+                Some(Blocked::SharpMeeting { angle, least })
+            }
+        })
+}
+
 /// What the Draw Road tool did this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RoadAction {
@@ -179,6 +275,12 @@ pub struct RoadDrawing<'a> {
     pub lay_as_you_go: bool,
 }
 
+/// How near on screen (points) the mouse must come to a road's end, point,
+/// middle or junction to snap to it, whatever the zoom.
+const CATCH: f32 = 14.0;
+/// How many times [`CATCH`] the mouse may move from what it caught before
+/// letting go of it.
+const HOLD: f32 = 1.6;
 /// Units between the points a curve stretch is laid through.
 const CURVE_STEP: f32 = 10.0;
 /// Units the mouse moves while drawing freehand before the next point.
@@ -202,6 +304,9 @@ pub struct RoadToolInput {
     pub blocked: Option<Blocked>,
     /// What `hover` snapped to, if anything.
     pub snapped: Option<Snapped>,
+    /// The end, point, middle or junction the mouse caught, held while it
+    /// stays near ([`HOLD`]), so it doesn't flick to another beside it.
+    caught: Option<(Vec3, Snapped)>,
     /// Drawing curves: where the stretch being drawn bends towards.
     pub bend: Option<Vec3>,
     /// The mode the points so far were drawn in: changing it starts again.
@@ -214,26 +319,44 @@ impl RoadToolInput {
         *self = Self::default();
     }
 
-    /// Where the mouse puts the next point: on a road or its end, then
-    /// beside a road, then at a whole turn, as `drawing`'s snaps allow
-    /// (Shift draws freely).
+    /// Where the mouse puts the next point: on a road's end, point, middle
+    /// or junction within `reach` units (what [`CATCH`] is on screen
+    /// there), or anywhere on a road, then beside a road, then at a whole
+    /// turn, as `drawing`'s snaps allow. Shift draws freely: no snaps.
     fn place(
-        &self,
+        &mut self,
         world: &World,
         at: Vec3,
         free: bool,
         step: f32,
+        reach: f32,
         drawing: &RoadDrawing,
     ) -> (Vec3, Option<Snapped>) {
-        if let Some((point, kind)) = road_draw::snap_to_roads(at, drawing.roads, drawing.snaps) {
+        if free {
+            self.caught = None;
+            return (at, None);
+        }
+        // What it caught, while it stays near.
+        let near =
+            |spot: Vec3, within: f32| Vec2::new(spot.x - at.x, spot.z - at.z).length() <= within;
+        if let Some((spot, kind)) = self.caught
+            && near(spot, reach * HOLD)
+        {
+            return (spot, Some(kind));
+        }
+        self.caught = None;
+        if let Some((point, kind)) =
+            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach)
+        {
+            if kind != Snapped::Road {
+                self.caught = Some((point, kind));
+            }
             return (point, Some(kind));
         }
-        if free
-            || matches!(
-                drawing.mode,
-                DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout
-            )
-        {
+        if matches!(
+            drawing.mode,
+            DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout
+        ) {
             return (at, None);
         }
         // A curve's heading is its bend's.
@@ -271,9 +394,11 @@ impl RoadToolInput {
     }
 
     /// Why the next stretch to `hover` can't be drawn, in this mode.
-    fn why_not(&self, world: &World, hover: Vec3, limits: RoadLimits) -> Option<Blocked> {
+    fn why_not(&self, world: &World, hover: Vec3, drawing: &RoadDrawing) -> Option<Blocked> {
+        let limits = drawing.limits;
         match (self.mode, self.bend) {
-            (DrawMode::Line, _) | (DrawMode::Curve, None) => blocked(&self.points, hover, limits),
+            (DrawMode::Line, _) | (DrawMode::Curve, None) => blocked(&self.points, hover, limits)
+                .or_else(|| shape_blocked(&self.points, &[hover], limits, drawing.roads)),
             (DrawMode::Curve, Some(bend)) => {
                 // Its first leg turns from the leg before; each leg climbs.
                 let mut legs = self.points.clone();
@@ -288,7 +413,8 @@ impl RoadToolInput {
                     }
                     legs.push(point);
                 }
-                None
+                let ahead = &legs[self.points.len()..];
+                shape_blocked(&self.points, ahead, limits, drawing.roads)
             }
             (DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout, _) => None,
         }
@@ -314,12 +440,15 @@ impl RoadToolInput {
         let raw = pointer
             .filter(|_| response.contains_pointer())
             .and_then(|pointer| surface_point(world, screen.ray(pointer)));
-        let placed = raw.map(|at| self.place(world, at, free, step, &drawing));
+        let placed = raw.map(|at| {
+            let reach = CATCH * screen.studs_per_point(at);
+            self.place(world, at, free, step, reach, &drawing)
+        });
         self.hover = placed.map(|(at, _)| at);
         self.snapped = placed.and_then(|(_, kind)| kind);
         self.blocked = self
             .hover
-            .and_then(|hover| self.why_not(world, hover, drawing.limits));
+            .and_then(|hover| self.why_not(world, hover, &drawing));
         // A length (and an angle) typed for the next leg, as the floor
         // plan's walls take one: only once a road is started, and only
         // from a digit, so the camera's keys still fly.
@@ -381,7 +510,7 @@ impl RoadToolInput {
             let way = line.direction(reference(&self.points), toward);
             let at = Vec2::new(last.x, last.z) + way * line.length;
             let next = on_ground(world, at, last.y);
-            if blocked(&self.points, next, drawing.limits).is_none() {
+            if self.why_not(world, next, &drawing).is_none() {
                 self.points.push(next);
             }
         }
@@ -512,7 +641,7 @@ impl RoadToolInput {
                 // Laying as it's drawn: each leg goes down when it's
                 // clicked, and one ending on a road joins it and finishes.
                 if drawing.lay_as_you_go && !finish && self.points.len() > had.max(1) {
-                    if matches!(self.snapped, Some(Snapped::End | Snapped::Road)) {
+                    if self.snapped.is_some_and(Snapped::joins) {
                         finish = true;
                     } else {
                         return Some(RoadAction::Lay(self.points.clone()));
@@ -804,10 +933,39 @@ fn paint_grid(
     paint_card(painter, at, text, false);
 }
 
-/// The small mark at the mouse saying what it snapped to.
+/// The small mark at the mouse saying what it snapped to, and its name
+/// beside it ("End", "Point", "Middle", "Junction", "On road").
 fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped) {
     let stroke = Stroke::new(2.0, Color32::WHITE);
+    let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
+    let galley = painter.layout_no_wrap(kind.label().to_owned(), font, Color32::WHITE);
+    let place = egui::Rect::from_min_size(at + egui::vec2(12.0, 6.0), galley.size())
+        .expand2(egui::vec2(4.0, 2.0));
+    painter.rect_filled(place, 3.0, Color32::from_black_alpha(170));
+    painter.galley(place.min + egui::vec2(4.0, 2.0), galley, Color32::WHITE);
     match kind {
+        // A ring on one of a road's points, a small triangle on the middle
+        // between two, a cross where roads cross.
+        Snapped::Point => {
+            painter.circle_stroke(at, 6.0, stroke);
+        }
+        Snapped::Middle => {
+            let r = 7.0;
+            let points = vec![
+                at + egui::vec2(0.0, -r),
+                at + egui::vec2(r * 0.87, r * 0.5),
+                at + egui::vec2(-r * 0.87, r * 0.5),
+            ];
+            painter.add(egui::Shape::closed_line(points, stroke));
+        }
+        Snapped::Junction => {
+            for (a, b) in [
+                (egui::vec2(-7.0, -7.0), egui::vec2(7.0, 7.0)),
+                (egui::vec2(-7.0, 7.0), egui::vec2(7.0, -7.0)),
+            ] {
+                painter.line_segment([at + a, at + b], stroke);
+            }
+        }
         // A square on an end, a diamond on a road's middle.
         Snapped::End => {
             painter.rect_stroke(
@@ -884,6 +1042,49 @@ pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_caught_point_holds_until_the_mouse_moves_off_and_shift_lets_go() {
+        let world = World::new();
+        let mut road = NearbyRoad {
+            line: vec![Vec3::new(-50.0, 0.0, 0.0), Vec3::new(50.0, 0.0, 0.0)],
+            half: 4.0,
+            closed: false,
+            targets: Vec::new(),
+        };
+        road.targets = vec![
+            (Vec3::new(0.0, 0.0, 0.0), Snapped::Point),
+            (Vec3::new(4.0, 0.0, 0.0), Snapped::Middle),
+        ];
+        let roads = [road];
+        let drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 8.0,
+                steepest: 0.1,
+            },
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &roads,
+            lay_as_you_go: true,
+        };
+        let mut input = RoadToolInput::default();
+        let reach = 2.0;
+        let at = |x: f32| Vec3::new(x, 0.0, 0.5);
+        let (spot, kind) = input.place(&world, at(0.5), false, 15.0, reach, &drawing);
+        assert_eq!((spot, kind), (Vec3::ZERO, Some(Snapped::Point)));
+        // Nearer the middle now, but still near the point: held.
+        let (_, kind) = input.place(&world, at(2.6), false, 15.0, reach, &drawing);
+        assert_eq!(kind, Some(Snapped::Point));
+        // Farther: the middle.
+        let (spot, kind) = input.place(&world, at(3.5), false, 15.0, reach, &drawing);
+        assert_eq!((spot.x, kind), (4.0, Some(Snapped::Middle)));
+        // Shift: nothing snaps.
+        assert_eq!(
+            input.place(&world, at(3.5), true, 15.0, reach, &drawing),
+            (at(3.5), None)
+        );
+    }
+
     /// The turn at the end of the last leg towards `next`, in degrees (left
     /// positive, seen from above), if there's a leg before it.
     fn turn_degrees(points: &[Vec3], next: Vec3) -> Option<f32> {
@@ -918,6 +1119,55 @@ mod tests {
         // The first leg's heading snaps too.
         let first = super::snapped(&world, &points[..1], Vec3::new(10.0, 0.0, 1.0), 15.0);
         assert!(first.z.abs() < 1e-3, "{first}");
+    }
+
+    #[test]
+    fn a_bend_too_tight_a_road_crossing_itself_or_running_inside_another_is_blocked() {
+        let limits = RoadLimits {
+            width: 12.0,
+            steepest: 0.1,
+        };
+        let points = [Vec3::ZERO, Vec3::new(30.0, 0.0, 0.0)];
+        // A short leg turning hard bends tighter than the road is wide.
+        let tight = shape_blocked(&points, &[Vec3::new(32.0, 0.0, 3.0)], limits, &[]);
+        assert!(matches!(tight, Some(Blocked::Tight { .. })), "{tight:?}");
+        assert!(tight.unwrap().text().contains("Too tight"));
+        // A long gentle one doesn't.
+        assert_eq!(
+            shape_blocked(&points, &[Vec3::new(70.0, 0.0, 12.0)], limits, &[]),
+            None
+        );
+        // Round a block and back across its first leg.
+        let square = [
+            Vec3::ZERO,
+            Vec3::new(60.0, 0.0, 0.0),
+            Vec3::new(60.0, 0.0, 60.0),
+            Vec3::new(0.0, 0.0, 60.0),
+        ];
+        assert_eq!(
+            shape_blocked(&square, &[Vec3::new(20.0, 0.0, -40.0)], limits, &[]),
+            Some(Blocked::CrossesItself)
+        );
+        // Along the middle of a road already there.
+        let other = [NearbyRoad {
+            line: (0..=100)
+                .map(|x| Vec3::new(x as f32 - 50.0, 0.0, 0.0))
+                .collect(),
+            half: 6.0,
+            ..NearbyRoad::default()
+        }];
+        let beside = [Vec3::new(-30.0, 0.0, 2.0), Vec3::new(-20.0, 0.0, 2.0)];
+        assert_eq!(
+            shape_blocked(&beside, &[Vec3::new(20.0, 0.0, 2.0)], limits, &other),
+            Some(Blocked::RunsAlong)
+        );
+        // Across it, or ending on it as a side road does, is fine.
+        let side = [Vec3::new(0.0, 0.0, -40.0), Vec3::new(0.0, 0.0, -20.0)];
+        assert_eq!(
+            shape_blocked(&side, &[Vec3::new(0.0, 0.0, 30.0)], limits, &other),
+            None
+        );
+        assert_eq!(shape_blocked(&side, &[Vec3::ZERO], limits, &other), None);
     }
 
     #[test]
