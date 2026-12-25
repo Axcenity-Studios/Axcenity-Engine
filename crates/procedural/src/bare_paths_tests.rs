@@ -24,7 +24,7 @@ fn terrain(world: &mut World) -> InstanceId {
         world,
         terrain,
         "Position",
-        Value::Vector3(Vector3::new(0.0, 50.0, 0.0)),
+        Value::Vector3(Vector3::default()),
     );
     set(
         world,
