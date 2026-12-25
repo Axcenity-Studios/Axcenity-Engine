@@ -681,6 +681,8 @@ pub const LAYOUTS: &[Layout] = &[
             ("Thickness", tr_key("Thickness")),
             ("Base", tr_key("Sits at height")),
             MATERIAL_FILE,
+            // The parts' own materials (`Fascia: Metal 0.2 0.2 0.2; ...`).
+            ("Trim", tr_key("Trim and flashing")),
             // Drawn roofs.
             ("Outline", tr_key("Drawn outline")),
         ],
