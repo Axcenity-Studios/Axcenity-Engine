@@ -1056,9 +1056,10 @@ fn a_pine_set_out_in_levels_has_whorls_with_dead_stubs_at_the_bottom() {
 
 #[test]
 fn clusters_toward_a_pines_top_are_smaller_and_turned_up() {
-    // (The Pine's own tufts are as big at its top, for a full top.)
+    // (The Pine's own tufts are as big at its top and not turned up, for
+    // a full, rounded top.)
     let mut recipe = TreeRecipe::preset(Preset::Pine);
-    recipe.leaves.top_scale = 0.6;
+    (recipe.leaves.top_scale, recipe.leaves.top_lift) = (0.6, 0.6);
     let tree = generate(&recipe, 0);
     let (clusters, crown) = super::leaves::clusters(&recipe, &tree.leaf_anchors);
     let top = crown.center.y + crown.half_size.y * 0.8;

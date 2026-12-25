@@ -1315,13 +1315,13 @@ impl TreeRecipe {
                         end: 1.06,
                         angle: 80.0,
                         angle_spread: 15.0,
-                        length: 0.36,
+                        length: 0.3,
                         length_along: Curve::new(&[
                             [0.0, 0.65],
                             [0.4, 0.85],
                             [0.6, 1.0],
-                            [0.85, 0.6],
-                            [1.0, 0.3],
+                            [0.85, 0.5],
+                            [1.0, 0.15],
                         ]),
                         radius: 0.55,
                         gravity: 0.2,
@@ -1332,7 +1332,8 @@ impl TreeRecipe {
                     // Short side twigs out level to each side of a bough's
                     // outer two thirds (turned half round each time, so in
                     // one plane), each with its own small tufts: a pad of
-                    // many overlapping tufts with ragged edges.
+                    // many overlapping tufts with ragged edges, turned up
+                    // a little at the tips so they round off.
                     BranchLevel {
                         count: 22,
                         start: 0.3,
@@ -1340,7 +1341,7 @@ impl TreeRecipe {
                         roll: 180.0,
                         length: 0.3,
                         gravity: 0.0,
-                        upward: 0.0,
+                        upward: 0.5,
                         terminal: true,
                         ..twigs.clone()
                     },
@@ -1375,11 +1376,11 @@ impl TreeRecipe {
                 // twigs and the boughs' outer two thirds; light that follows
                 // the crown a little, so it is one green.
                 leaves: Leaves {
-                    clusters: 4.5,
+                    clusters: 5.5,
                     per_cluster: 4,
                     size: 1.2,
                     size_jitter: 0.35,
-                    spread: 45.0,
+                    spread: 60.0,
                     droop: 0.0,
                     fold: 0.0,
                     face_out: 0.1,
@@ -1388,7 +1389,8 @@ impl TreeRecipe {
                     top_scale: 1.0,
                     top_lift: 0.0,
                     crossed: 0.0,
-                    pockets: 0.15,
+                    // Gaps in the crown, where its orange limbs show.
+                    pockets: 0.3,
                     pocket_size: 6.0,
                     shade_thinning: 0.6,
                     translucency: 0.55,

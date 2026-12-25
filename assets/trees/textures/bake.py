@@ -586,10 +586,11 @@ def curved_needle(canvas: Canvas, start, mid, end, width, color, tip_color):
                    color * (1 - f * 0.5) + tip_color * f * 0.5, rough=0.45)
 
 
-def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every):
+def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every, clumping):
     """Scots pine shoots built in 3D and seen from the side: a shoot from the
     card's foot with `sides` side shoots from a node part way up, each set
-    all round with short needles pointing forward, a denser tuft at its tip.
+    all round with short needles pointing forward, a denser tuft at its tip;
+    `clumping` is the share of needle pairs followed by a gap.
     The needles are `needle_len` of the main shoot: on a card about 0.5 m
     high, 5 to 7 cm, as a Scots pine's are. Each shoot is a narrow bottle
     brush, so the card stays spiky in the smaller copies drawn farther
@@ -634,12 +635,16 @@ def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every)
             a = unit3(pts[i + 1] - pts[i])
             along = s / total
             for _ in range(2):
-                d = around(a, math.radians(rng.uniform(25, 55) * (1 - 0.4 * along ** 3)),
+                d = around(a, math.radians(rng.uniform(20, 70) * (1 - 0.4 * along ** 3)),
                            rng.uniform(0, 2 * math.pi))
                 length = needle_len * scale * rng.uniform(0.8, 1.15) * (0.75 + 0.25 * min(1, along * 3))
                 bend = unit3(np.cross(d, [0, 0, 1]) + 1e-6) * rng.normal(0, 0.05)
                 needles.append((q, q + d * length * 0.5 + bend * length, q + d * length + bend * length * 0.6))
             s += every * rng.uniform(0.7, 1.3)
+            # In clumps with gaps between: a far copy's blurred picture
+            # keeps a ragged, toothed edge instead of a smooth blade.
+            if rng.uniform() < clumping:
+                s += every * rng.uniform(3.0, 6.0)
         tip, a = pts[-1], unit3(pts[-1] - pts[-2])
         for _ in range(int(rng.integers(10, 16))):
             d = around(a, math.radians(rng.uniform(8, 38)), rng.uniform(0, 2 * math.pi))
@@ -874,7 +879,7 @@ def bake_needles():
     # Top row a shoot with two or three side shoots, bottom row with one.
     def pine(c, rng, i):
         sides = int(rng.integers(2, 4)) if i < COLUMNS else 1
-        pine_shoots(c, rng, PINE, sides=sides, needle_len=0.13, width=9, every=0.0045)
+        pine_shoots(c, rng, PINE, sides=sides, needle_len=0.13, width=9, every=0.0035, clumping=0.3)
     write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True)
     write_atlas("needles_spruce", cells(lambda c, rng, i: spruce_spray(c, rng, SPRUCE), 41), (0.35, 0.6),
                 paint=True)
