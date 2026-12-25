@@ -1097,6 +1097,9 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// the fisherman sweater 16.08 to 21.03 mm; the sixth men's T-shirt
 /// 9.30 mm on 3 bodies where it had none), and the polo, the camisole and
 /// the keyhole tank fit better.
+/// 2026-12-24: the default shirt's weights behind each armpit change from
+/// back to sleeve over a wider band (`armhole_weights.py`): its hidden
+/// skin in the stride 34.45 to 29.26 mm.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
 const WARDROBE_KNOWN: [Known; 140] = [
@@ -1160,7 +1163,7 @@ const WARDROBE_KNOWN: [Known; 140] = [
     known("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00168),
     known("MaleCasualsuit01Shirt", "rest", 1, 0.00179),
     known("MaleCasualsuit01Shirt: hidden skin showing", "TPose", 1, 0.02224),
-    known("MaleCasualsuit01Shirt: hidden skin showing", "Walk@18", 3, 0.03445),
+    known("MaleCasualsuit01Shirt: hidden skin showing", "Walk@18", 3, 0.02926),
     known("MaleCasualsuit01Shirt: hidden skin showing", "rest", 3, 0.03440),
     known("MaleCasualsuit02Top: hidden skin showing", "Walk@18", 3, 0.01036),
     known("MaleCasualsuit03Jeans", "Walk@18", 1, 0.00351),

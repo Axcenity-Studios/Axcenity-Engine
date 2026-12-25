@@ -64,6 +64,8 @@ pub(super) enum SettingsPage {
     /// Git repositories of assets for every project
     /// (`app/asset_libraries.rs`).
     Libraries,
+    /// The optional voice add-on's models (`app/voice_settings.rs`).
+    Voices,
     /// What the Scene view draws while editing (the menu bar's Viewport).
     Viewport,
     Graphics,
@@ -95,6 +97,7 @@ impl SettingsPage {
         SettingsPage::Saving,
         SettingsPage::Tools,
         SettingsPage::Libraries,
+        SettingsPage::Voices,
         SettingsPage::Viewport,
         SettingsPage::Graphics,
         SettingsPage::Shortcuts,
@@ -116,6 +119,7 @@ impl SettingsPage {
             SettingsPage::Saving => tr("Saving"),
             SettingsPage::Tools => tr("External tools"),
             SettingsPage::Libraries => tr("Asset libraries"),
+            SettingsPage::Voices => tr("Voices"),
             SettingsPage::Viewport => tr("Viewport"),
             SettingsPage::Graphics => tr("Graphics"),
             SettingsPage::Shortcuts => tr("Shortcuts"),
@@ -138,6 +142,7 @@ impl SettingsPage {
             SettingsPage::Saving => icons::FLOPPY_DISK,
             SettingsPage::Tools => icons::WRENCH,
             SettingsPage::Libraries => icons::BOOKS,
+            SettingsPage::Voices => icons::USER_SOUND,
             SettingsPage::Viewport => icons::CUBE_FOCUS,
             SettingsPage::Graphics => icons::MONITOR,
             SettingsPage::Shortcuts => icons::KEYBOARD,
@@ -289,6 +294,7 @@ impl EditorApp {
                                 SettingsPage::Saving => self.saving_page(ui),
                                 SettingsPage::Tools => self.tools_page(ui),
                                 SettingsPage::Libraries => self.asset_libraries_page(ui),
+                                SettingsPage::Voices => self.voices_page(ui),
                                 SettingsPage::Viewport => self.viewport_page(ui),
                                 SettingsPage::Graphics => {
                                     let capabilities = self.capabilities.unwrap_or_default();
@@ -742,9 +748,9 @@ impl EditorApp {
             (
                 &mut o.clearances,
                 icons::RULER,
-                tr_key("Show clearances"),
+                tr_key("Show code checks"),
                 tr_key(
-                    "Floor plans' door swings and opening widths, and their stairs' risers, treads and headroom, against common building limits.",
+                    "Floor plans' door swings and opening widths, their stairs' risers, treads and headroom, rooms' ceilings and ways in and out, against common building-code limits (design hints, not a code review).",
                 ),
             ),
         ];

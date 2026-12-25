@@ -17,6 +17,7 @@ glam.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+flate2.workspace = true
 axcenity-workspace-hack.workspace = true
 
 [lints]

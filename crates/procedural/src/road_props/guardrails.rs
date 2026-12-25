@@ -633,7 +633,7 @@ fn soil_patch(
 
 /// A Body of `positions` and `triangles`, every triangle turned to face
 /// up, with smooth normals from them.
-fn smooth_up(positions: &[DVec3], triangles: &mut [[usize; 3]]) -> Body {
+pub(super) fn smooth_up(positions: &[DVec3], triangles: &mut [[usize; 3]]) -> Body {
     let mut normals = vec![DVec3::ZERO; positions.len()];
     for t in triangles.iter_mut() {
         let mut n = (positions[t[1]] - positions[t[0]]).cross(positions[t[2]] - positions[t[0]]);
@@ -668,7 +668,7 @@ fn smooth_up(positions: &[DVec3], triangles: &mut [[usize; 3]]) -> Body {
 
 /// A crumb of earth `size` across sitting at `at`: a squashed, skewed
 /// octahedron, turned by `turn` (0 to 1).
-fn clod(at: DVec3, size: f64, turn: f64) -> Body {
+pub(super) fn clod(at: DVec3, size: f64, turn: f64) -> Body {
     let angle = turn * std::f64::consts::TAU;
     let (u, v) = (
         DVec3::new(angle.cos(), 0.0, angle.sin()),
@@ -697,7 +697,7 @@ fn clod(at: DVec3, size: f64, turn: f64) -> Body {
 
 /// A blade of grass rising `tall` from `base`, leaning `lean` (flat,
 /// unit length) as it goes: a thin triangle, seen from both sides.
-fn grass_blade(base: DVec3, lean: DVec3, tall: f64) -> Body {
+pub(super) fn grass_blade(base: DVec3, lean: DVec3, tall: f64) -> Body {
     let across = DVec3::new(-lean.z, 0.0, lean.x) * 0.025;
     let tip = base + DVec3::Y * tall + lean * (tall * 0.45);
     let tri = [base - across, base + across, tip];

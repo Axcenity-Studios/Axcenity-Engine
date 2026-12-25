@@ -10,8 +10,9 @@
 //!   top, so it reads as slabs rather than one long ribbon ([`slabs`]).
 //! - **Planting strip** (`Verge`): a strip between the curb and the
 //!   sidewalk, of grass (the ground itself, which Apply lifts to the
-//!   curb's top), bark mulch or brick pavers. A paver strip can hold cast
-//!   iron tree grates ([`tree_grates`]) every `TreeGrateSpacing` units.
+//!   curb's top), bark mulch or brick pavers, holding street trees and
+//!   benches ([`strip_furniture`](crate::strip_furniture)); in a paver
+//!   strip each tree stands in a cast iron grate ([`tree_grates`]).
 //! - **Curb ramps** (`CurbRamps`): where two curbed roads meet, each
 //!   corner's curb drops flush with the gutter at the middle of its arc
 //!   and the sidewalk slopes down to it at about 1:12, its sides flared,
@@ -40,8 +41,8 @@ const SLAB_EDGE_STEPS: usize = 3;
 /// how bright each is against the sidewalk's colour.
 pub(crate) const SLAB_TONES: [(&str, f32); 3] = [
     ("Sidewalks", 1.0),
-    ("SidewalksPale", 1.08),
-    ("SidewalksDeep", 0.91),
+    ("SidewalksPale", 1.04),
+    ("SidewalksDeep", 0.955),
 ];
 
 /// Units across a curb ramp's level bottom (1.2 m), and along the curb
@@ -76,7 +77,9 @@ const DOME_PITCH: f64 = 0.06 / 0.35;
 const GRATE: f64 = 1.2 / 0.35;
 const GRATE_FRAME: f64 = 0.12;
 const GRATE_DEPTH: f64 = 0.1;
-const GRATE_OPENING: f64 = 0.65;
+/// The trunk's opening: 350 mm across, a hand's width round a street
+/// tree's foot.
+const GRATE_OPENING: f64 = 0.5;
 const GRATE_BAR: f64 = 0.07;
 const GRATE_SLOT: f64 = 0.08;
 /// The gap between a grate's two halves.
@@ -87,9 +90,15 @@ const GRATE_RIB: f64 = 0.05;
 /// The width of the steel angle frame a grate sits in (50 mm), flush with
 /// the pavers round it.
 const GRATE_ANGLE: f64 = 0.05 / 0.35;
-/// Units the mulch in a tree pit lies below the grate's top: just above
-/// the ground Apply lays behind a curb, so no grass shows through.
-const PIT_DEPTH: f64 = 0.035;
+/// Units the paver strip leaves open each way along it for a grate.
+pub(crate) const GRATE_HOLE: f64 = GRATE / 2.0 + GRATE_ANGLE;
+/// Units a grate sits down in its frame (14 mm), the steel angle's lip
+/// standing level with the pavers round it.
+const GRATE_RECESS: f64 = 0.04;
+/// Units the mulch in a tree pit lies below the pavers' top (75 mm), so
+/// the slots look down into the pit, well above the ground Apply lays
+/// under a paved strip (below the gutter pan). A tree stands on it.
+pub(crate) const PIT_DEPTH: f64 = 0.215;
 
 /// The broom-finished concrete material file a sidewalk's slabs and
 /// ramps are drawn with (the editor writes it into a project when a road
@@ -296,12 +305,16 @@ pub(crate) fn slabs(
         };
         let mut body = profile::sweep(&slab, &part, &how)?;
         let hash = place_hash(at_along(&open, from + (to - from) / 2.0).0);
-        // Half the slabs are the sidewalk's own shade, a quarter each of
-        // the others.
-        let tone = match hash % 4 {
-            0 => 1,
-            1 => 2,
-            _ => 0,
+        // Most slabs are the sidewalk's own shade, a few each of the
+        // others, falling irregularly: the hash's bits are stirred first,
+        // as evenly spaced slabs' hashes differ by a pattern.
+        let stirred = crate::roads::plank_noise(hash);
+        let tone = if stirred < 0.14 {
+            1
+        } else if stirred < 0.28 {
+            2
+        } else {
+            0
         };
         let shift = [
             ((hash >> 8) % 1000) as f32 / 1000.0,
@@ -457,7 +470,7 @@ pub(crate) fn lay_pavers(part: &mut Body, line: &[DVec3], run: &[DVec3], from: f
 }
 
 /// How far along `run` (seen from above) the point nearest `p` is.
-fn along_nearest(run: &[DVec3], p: DVec3) -> f64 {
+pub(crate) fn along_nearest(run: &[DVec3], p: DVec3) -> f64 {
     let flat2 = |v: DVec3| DVec2::new(v.x, v.z);
     let q = flat2(p);
     let (mut best, mut best_along, mut walked) = (f64::MAX, 0.0, 0.0);
@@ -479,7 +492,7 @@ fn along_nearest(run: &[DVec3], p: DVec3) -> f64 {
 }
 
 /// A hash of where `at` is seen from above, to a tenth of a unit.
-fn place_hash(at: DVec3) -> u64 {
+pub(crate) fn place_hash(at: DVec3) -> u64 {
     let key = [(at.x * 10.0).round() as i64, (at.z * 10.0).round() as i64];
     let bytes: Vec<u8> = key.iter().flat_map(|v| v.to_le_bytes()).collect();
     crate::terrain_scatter::fnv(&bytes)
@@ -896,7 +909,13 @@ impl Seat {
 
     /// A bar from (x0, z0) to (x1, z1), `depth` deep from `from` below
     /// the top.
-    pub(crate) fn bar(&self, (x0, x1): (f64, f64), (z0, z1): (f64, f64), from: f64, depth: f64) -> Body {
+    pub(crate) fn bar(
+        &self,
+        (x0, x1): (f64, f64),
+        (z0, z1): (f64, f64),
+        from: f64,
+        depth: f64,
+    ) -> Body {
         let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
         let (hx, hz) = ((x1 - x0).abs() / 2.0, (z1 - z0).abs() / 2.0);
         if hx < 1e-3 || hz < 1e-3 || depth < 1e-3 {
@@ -940,7 +959,13 @@ fn face(body: &mut Body, points: [DVec3; 3], facing: DVec3, smooth: Option<[DVec
 /// down to `bottom` (below the grate's top): its top, the wall along the
 /// rim facing away from the apex, smoothly shaded where `smooth`, and the
 /// two straight walls from the apex. One convex piece per fan triangle.
-pub(crate) fn fan(seat: &Seat, apex: DVec2, rim: &[DVec2], (top, bottom): (f64, f64), smooth: bool) -> Body {
+pub(crate) fn fan(
+    seat: &Seat,
+    apex: DVec2,
+    rim: &[DVec2],
+    (top, bottom): (f64, f64),
+    smooth: bool,
+) -> Body {
     let mut body = Body::default();
     let up = |p: DVec2| seat.at(p.x, -top, p.y);
     let down = |p: DVec2| seat.at(p.x, -bottom, p.y);
@@ -1011,7 +1036,13 @@ pub(crate) fn ring_band(
     (from, to): (f64, f64),
     depth: (f64, f64),
 ) -> Body {
-    let steps = (((to - from).abs() * outer) / 0.25).ceil().max(2.0) as usize;
+    // At most 0.25 units round its outside and 7.5 degrees a step, so a
+    // small ring (a grate's collar round a trunk) is round too.
+    let turn = (to - from).abs();
+    let steps = (turn * outer / 0.25)
+        .max(turn / 7.5f64.to_radians())
+        .ceil()
+        .max(2.0) as usize;
     let (a, b) = (arc(inner, from, to, steps), arc(outer, from, to, steps));
     let mut body = Body::default();
     let (top, bottom) = depth;
@@ -1047,16 +1078,16 @@ pub(crate) fn ring_band(
 }
 
 /// Cast iron tree grates in a paver strip along `open` (the line on its
-/// `left` or right), one every `spacing` units along each of `runs` (the
-/// stretches the strip is laid), from `inner` to `outer` units out at
-/// `top`, each of `shape`, seated in a steel angle frame flush with the
-/// pavers and over a pit of mulch, pavers laid round it to the strip's
-/// edges. Returns the stretches the strip must leave open for them.
+/// `left` or right), one under each street tree, at `alongs` (planned by
+/// [`strip_furniture::plan`](crate::strip_furniture::plan)), from `inner`
+/// to `outer` units out at `top`, each of `shape`, seated in a steel angle
+/// frame flush with the pavers and over a pit of mulch, pavers laid round
+/// it to the strip's edges. Returns the stretches the strip must leave
+/// open for them.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tree_grates(
     open: &[DVec3],
-    runs: &[(f64, f64)],
-    spacing: f64,
+    alongs: &[f64],
     (inner, outer): (f64, f64),
     top: f64,
     bottom: f64,
@@ -1067,7 +1098,7 @@ pub(crate) fn tree_grates(
     let mut holes = Vec::new();
     let width = outer - inner;
     let size = GRATE.min(width - 2.0 * GRATE_ANGLE - 0.1);
-    if spacing <= size + 1.0 || size < 1.5 {
+    if size < 1.5 {
         return holes;
     }
     let middle = (inner + outer) / 2.0 * if left { -1.0 } else { 1.0 };
@@ -1077,66 +1108,56 @@ pub(crate) fn tree_grates(
     let (pavers, paver_color) =
         verge_look(VergeSurface::Pavers).unwrap_or((Material::Brick, PAVERS));
     let depth = top - bottom;
-    for &(a, b) in runs {
-        // Spots centred in the run, a whole spacing apart, each with room.
-        let room = b - a - 2.0 * hole - 2.0;
-        if room < 0.0 {
-            continue;
+    for &along in alongs {
+        let (at, way) = at_along(open, along);
+        let right = right_of(way);
+        let center = DVec3::new(at.x, at.y + top, at.z) + right * middle;
+        let seat = Seat {
+            top: center,
+            right,
+            way,
+        };
+        let (grate, frame, pit, fill) = match shape {
+            GrateShape::Square => square_grate(&seat, half, hole, depth),
+            GrateShape::Round => round_grate(&seat, half, hole, depth),
+        };
+        put(
+            pieces,
+            "TreeGrates",
+            grate,
+            Material::Metal,
+            CAST_IRON,
+            true,
+        );
+        put(
+            pieces,
+            "TreeGrateFrames",
+            frame,
+            Material::Metal,
+            STEEL,
+            true,
+        );
+        put(pieces, "TreePits", pit, Material::Wood, MULCH, true);
+        // Pavers between the frame and the strip's edges.
+        let mut fill = fill;
+        for (from, to) in [(-width / 2.0, -hole), (hole, width / 2.0)] {
+            add(&mut fill, seat.bar((from, to), (-hole, hole), 0.0, depth));
         }
-        let count = (room / spacing).floor() as usize + 1;
-        let start = a + (b - a - (count - 1) as f64 * spacing) / 2.0;
-        for k in 0..count {
-            let along = start + k as f64 * spacing;
-            let (at, way) = at_along(open, along);
-            let right = right_of(way);
-            let center = DVec3::new(at.x, at.y + top, at.z) + right * middle;
-            let seat = Seat {
-                top: center,
-                right,
-                way,
-            };
-            let (grate, frame, pit, fill) = match shape {
-                GrateShape::Square => square_grate(&seat, half, hole, depth),
-                GrateShape::Round => round_grate(&seat, half, hole, depth),
-            };
-            put(
-                pieces,
-                "TreeGrates",
-                grate,
-                Material::Metal,
-                CAST_IRON,
-                true,
-            );
-            put(
-                pieces,
-                "TreeGrateFrames",
-                frame,
-                Material::Metal,
-                STEEL,
-                true,
-            );
-            put(pieces, "TreePits", pit, Material::Wood, MULCH, true);
-            // Pavers between the frame and the strip's edges.
-            let mut fill = fill;
-            for (from, to) in [(-width / 2.0, -hole), (hole, width / 2.0)] {
-                add(&mut fill, seat.bar((from, to), (-hole, hole), 0.0, depth));
-            }
-            // Laid as the strip's are ([`paver_uv`]), so their courses run
-            // straight on through and the frame cuts them.
-            fill.uvs = fill
-                .positions
-                .iter()
-                .map(|p| {
-                    let p = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
-                    paver_uv(open, along + (p - seat.top).dot(way), p, left)
-                })
-                .collect();
-            put(pieces, "Verge", fill, pavers, paver_color, true);
-            if let Some(strip) = pieces.iter_mut().find(|p| p.name == "Verge") {
-                strip.variant = PAVER_MATERIAL.to_owned();
-            }
-            holes.push((along - hole, along + hole));
+        // Laid as the strip's are ([`paver_uv`]), so their courses run
+        // straight on through and the frame cuts them.
+        fill.uvs = fill
+            .positions
+            .iter()
+            .map(|p| {
+                let p = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+                paver_uv(open, along + (p - seat.top).dot(way), p, left)
+            })
+            .collect();
+        put(pieces, "Verge", fill, pavers, paver_color, true);
+        if let Some(strip) = pieces.iter_mut().find(|p| p.name == "Verge") {
+            strip.variant = PAVER_MATERIAL.to_owned();
         }
+        holes.push((along - hole, along + hole));
     }
     holes
 }
@@ -1148,8 +1169,12 @@ pub(crate) fn tree_grates(
 /// One piece to collide as: the grate's slab.
 fn square_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Body, Body) {
     let mut grate = Body::default();
-    let mut bar = |x: (f64, f64), z: (f64, f64), d: f64| add(&mut grate, seat.bar(x, z, 0.0, d));
+    let mut bar =
+        |x: (f64, f64), z: (f64, f64), d: f64| add(&mut grate, seat.bar(x, z, GRATE_RECESS, d));
     let f = GRATE_FRAME;
+    let collar = (GRATE_OPENING, GRATE_OPENING + GRATE_BAR);
+    let ring = (collar.1 + GRATE_SLOT, collar.1 + GRATE_SLOT + GRATE_BAR);
+    let sunk = |d: f64| (GRATE_RECESS, GRATE_RECESS + d);
     bar((-half, half), (half - f, half), GRATE_DEPTH);
     bar((-half, half), (-half, -half + f), GRATE_DEPTH);
     bar((-half, -half + f), (-half + f, half - f), GRATE_DEPTH);
@@ -1159,13 +1184,40 @@ fn square_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, B
     for sign in [-1.0, 1.0] {
         let z = (sign * s, sign * (s + f * 0.6));
         let z = (z.0.min(z.1), z.0.max(z.1));
-        bar((-half + f, -GRATE_OPENING), z, GRATE_DEPTH);
-        bar((GRATE_OPENING, half - f), z, GRATE_DEPTH);
+        bar((-half + f, -collar.1 - 1e-3), z, GRATE_DEPTH);
+        bar((collar.1 + 1e-3, half - f), z, GRATE_DEPTH);
     }
-    // Square rings of bars round the opening, split across the middle.
-    // Each ring stops either side of the ribs across it.
-    let mut r = GRATE_OPENING + GRATE_BAR;
     let thin = GRATE_DEPTH * 0.8;
+    // Round the trunk: a round collar at the opening and a ring outside
+    // it (a grate's knock-out ring, taken out as the tree grows), each in
+    // two halves stopping at the split.
+    let mut round = Body::default();
+    // The collar comes up to the split; the knock-out ring stops at the
+    // halves' straight edges and either side of each rib across it.
+    let ribs = [
+        std::f64::consts::FRAC_PI_2,
+        3.0 * std::f64::consts::FRAC_PI_2,
+    ];
+    for ((r0, r1), edge, d, cuts) in [
+        (collar, s, GRATE_DEPTH, &[][..]),
+        (ring, s + f * 0.6, thin, &ribs[..]),
+    ] {
+        let around = (GRATE_RIB / r0).clamp(0.0, 0.5).asin();
+        for (from, to) in split_halves(r0, edge) {
+            let mut start = from;
+            for &a in cuts.iter().filter(|&&a| a > from && a < to) {
+                add(
+                    &mut round,
+                    ring_band(seat, (r0, r1), (start, a - around), sunk(d)),
+                );
+                start = a + around;
+            }
+            add(&mut round, ring_band(seat, (r0, r1), (start, to), sunk(d)));
+        }
+    }
+    // Square rings of bars round those, split across the middle. Each
+    // ring stops either side of the ribs across it.
+    let mut r = ring.1 + GRATE_SLOT + GRATE_BAR;
     let rib = GRATE_RIB;
     while r + GRATE_BAR <= half - f + 1e-6 {
         let (a, b) = (r - GRATE_BAR, r);
@@ -1182,11 +1234,12 @@ fn square_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, B
         }
         r += GRATE_BAR + GRATE_SLOT;
     }
-    // Ribs from the opening out to the frame, one solid bar each.
+    // Ribs from the collar out to the frame, one solid bar each.
     for sign in [-1.0f64, 1.0] {
-        let z = (sign * GRATE_OPENING, sign * (half - f));
+        let z = (sign * (collar.1 + 1e-3), sign * (half - f));
         bar((-rib, rib), (z.0.min(z.1), z.0.max(z.1)), thin);
     }
+    add(&mut grate, round);
     grate.pieces = vec![slab_hull(seat, half)];
     // The angle: a flat steel band round the grate, down into the ground.
     let mut frame = Body::default();
@@ -1213,12 +1266,10 @@ fn round_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Bo
     let f = GRATE_FRAME;
     // Each half: from just past the split on one side round to the other.
     // Each half: from `edge` past the split on one side round to the other.
-    let halves = |r: f64, edge: f64| {
-        let gap = (edge / r).clamp(0.0, 0.5).asin();
-        [(gap, PI - gap), (PI + gap, TAU - gap)]
-    };
+    let halves = split_halves;
     // The four ribs' ways, on the diagonals.
     let ribs: Vec<f64> = (0..4).map(|k| PI / 4.0 + k as f64 * PI / 2.0).collect();
+    let sunk = |d: f64| (GRATE_RECESS, GRATE_RECESS + d);
     let mut band = |(r0, r1): (f64, f64), edge: f64, d: f64, cut: bool| {
         // A ring between the rim and the opening stops either side of
         // each rib across it.
@@ -1229,11 +1280,11 @@ fn round_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Bo
             for &a in cuts {
                 add(
                     &mut grate,
-                    ring_band(seat, (r0, r1), (start, a - around), (0.0, d)),
+                    ring_band(seat, (r0, r1), (start, a - around), sunk(d)),
                 );
                 start = a + around;
             }
-            add(&mut grate, ring_band(seat, (r0, r1), (start, to), (0.0, d)));
+            add(&mut grate, ring_band(seat, (r0, r1), (start, to), sunk(d)));
         }
     };
     band((half - f, half), s, GRATE_DEPTH, false);
@@ -1258,11 +1309,11 @@ fn round_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Bo
         let z = (z.0.min(z.1), z.0.max(z.1));
         add(
             &mut grate,
-            seat.bar((-reach, -GRATE_OPENING), z, 0.0, GRATE_DEPTH),
+            seat.bar((-reach, -GRATE_OPENING), z, GRATE_RECESS, GRATE_DEPTH),
         );
         add(
             &mut grate,
-            seat.bar((GRATE_OPENING, reach), z, 0.0, GRATE_DEPTH),
+            seat.bar((GRATE_OPENING, reach), z, GRATE_RECESS, GRATE_DEPTH),
         );
     }
     for &a in &ribs {
@@ -1275,7 +1326,7 @@ fn round_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Bo
         add(
             &mut grate,
             crate::road_props::cuboid(
-                seat.at(c * mid, -GRATE_DEPTH * 0.4, sn * mid),
+                seat.at(c * mid, -GRATE_RECESS - GRATE_DEPTH * 0.4, sn * mid),
                 [along, DVec3::Y, along.cross(DVec3::Y).normalize_or_zero()],
                 [(end - GRATE_OPENING) / 2.0, GRATE_DEPTH * 0.4, GRATE_RIB],
             ),
@@ -1307,12 +1358,20 @@ fn round_grate(seat: &Seat, half: f64, hole: f64, depth: f64) -> (Body, Body, Bo
     (grate, frame, pit, fill)
 }
 
+/// The two halves of a ring `r` round a grate's middle, either side of
+/// its split: from `edge` past the split on one side round to the other.
+fn split_halves(r: f64, edge: f64) -> [(f64, f64); 2] {
+    use std::f64::consts::{PI, TAU};
+    let gap = (edge / r).clamp(0.0, 0.5).asin();
+    [(gap, PI - gap), (PI + gap, TAU - gap)]
+}
+
 /// A grate's slab, `half` units each way, as one piece to collide as.
 fn slab_hull(seat: &Seat, half: f64) -> Vec<[f32; 3]> {
     let mut hull = Vec::with_capacity(8);
     for sx in [-1.0, 1.0] {
         for sz in [-1.0, 1.0] {
-            for y in [0.0, -GRATE_DEPTH] {
+            for y in [-GRATE_RECESS, -GRATE_RECESS - GRATE_DEPTH] {
                 let p = seat.at(sx * half, y, sz * half);
                 hull.push([p.x as f32, p.y as f32, p.z as f32]);
             }
@@ -1326,7 +1385,12 @@ fn slab_hull(seat: &Seat, half: f64) -> Vec<[f32; 3]> {
 fn disc_hull(seat: &Seat, half: f64) -> Vec<[f32; 3]> {
     arc(half, 0.0, std::f64::consts::TAU, 16)
         .into_iter()
-        .flat_map(|p| [seat.at(p.x, 0.0, p.y), seat.at(p.x, -GRATE_DEPTH, p.y)])
+        .flat_map(|p| {
+            [
+                seat.at(p.x, -GRATE_RECESS, p.y),
+                seat.at(p.x, -GRATE_RECESS - GRATE_DEPTH, p.y),
+            ]
+        })
         .map(|q| [q.x as f32, q.y as f32, q.z as f32])
         .collect()
 }

@@ -21,7 +21,7 @@ use std::time::Instant;
 
 use axcenity_assets::{Assets, Model, Slot};
 use axcenity_core::{ClassName, Color3, InstanceId, PartType, Value, Vector3, World};
-use axcenity_editor_tools::object_viewer::ObjectViewer;
+use axcenity_editor_tools::object_viewer::{DrawnFit, ObjectViewer};
 use axcenity_locale::{tr, tr_args};
 use axcenity_render::TextureRenderer;
 use eframe::egui;
@@ -171,6 +171,9 @@ pub struct Look {
     quick: Option<Shown>,
     /// When the tooltip's view last turned, so it turns by time.
     turned: Option<Instant>,
+    /// Where the shown asset's tile picture found it (`Pictures::fit`):
+    /// the first view comes in on it as the picture did.
+    fit: Option<DrawnFit>,
 }
 
 impl Default for Look {
@@ -184,11 +187,28 @@ impl Default for Look {
             has_renderer: false,
             quick: None,
             turned: None,
+            fit: None,
         }
     }
 }
 
+/// How much further back than its tile picture a live view stands
+/// (`ObjectViewer::set_drawn_room`): what's drawn fills about seven tenths
+/// of it rather than nearly all.
+const LIVE_ROOM: f32 = 1.2;
+
 impl Look {
+    /// Where the next asset [`Self::show`]n was found in its tile picture
+    /// (`Pictures::fit`), so a grass clump fills the live view as it fills
+    /// its tile. Set before each `show`; a fit that arrives while the
+    /// asset is on show puts the view back to its first one, once.
+    pub fn set_fit(&mut self, fit: Option<DrawnFit>) {
+        if matches!(self.state, State::Ready) {
+            self.viewer.set_drawn_fit(fit.clone());
+        }
+        self.fit = fit;
+    }
+
     /// Shows `asset`, if it isn't already, and reads it on (a model
     /// that's loading). Starts making the renderer the first time.
     pub fn show(&mut self, ctx: &egui::Context, render_state: &RenderState, asset: &Shown) {
@@ -227,11 +247,13 @@ impl Look {
             self.state = State::Loading;
             self.viewer.set_floor(true);
             self.viewer.set_sky(false);
+            self.viewer.set_drawn_room(LIVE_ROOM);
         }
         if matches!(self.state, State::Loading) {
             self.state = match subject(asset.kind, &asset.path, &self.assets, false) {
                 Found::Ready(subject) => {
                     if subject.show_in(&mut self.viewer) {
+                        self.viewer.set_drawn_fit(self.fit.clone());
                         State::Ready
                     } else {
                         State::Failed(tr("It has no part to look at.").to_owned())
@@ -352,6 +374,11 @@ impl Look {
     /// Closes the Quick Look window.
     pub fn close_quick(&mut self) {
         self.quick = None;
+    }
+
+    /// What the Quick Look window shows, while it's open.
+    pub fn quick_shown(&self) -> Option<&Shown> {
+        self.quick.as_ref()
     }
 
     /// Whether the Quick Look window is open.
