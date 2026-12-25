@@ -1064,6 +1064,7 @@ fn pitched_roof(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch, w
         base: eave_top + o * tan - ROOF / at.pitch.cos(),
         pitch: at.pitch,
         porch: true,
+        beside: &[],
     };
     eaves.blocks(out, plan, &roof);
 }
@@ -1139,6 +1140,7 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         base: at.underside(d),
         pitch: at.pitch,
         porch: true,
+        beside: &[],
     };
     eaves.blocks(out, plan, &roof);
 }

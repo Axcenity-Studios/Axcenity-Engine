@@ -1295,3 +1295,66 @@ fn a_roof_s_trim_is_drawn_as_chosen() {
     );
     assert!(covering.iter().all(|look| !look.starts_with("Slate")) || covering.len() == 2);
 }
+
+#[test]
+fn runs_of_two_speeds_meet_on_a_mitre_at_their_corner() {
+    // On an L, a saltbox's long back (x = 20, twice as fast, so its eave
+    // reaches twice as far) meets the front's eave at its corner by
+    // (20, 0).
+    let built = build(Case {
+        shape: "Saltbox",
+        covering: "Plain",
+        pitch: 30.0,
+        overhang: 1.5,
+        l_shaped: true,
+        finish: "",
+    });
+    // Each piece's least and most corner.
+    let pieces = |name: &str| -> Vec<(Vec3, Vec3)> {
+        built
+            .roof
+            .iter()
+            .filter(|b| b.name == name)
+            .map(|b| {
+                let ts = triangles(b);
+                let lo = ts.iter().flatten().fold(Vec3::MAX, |a, p| a.min(*p));
+                let hi = ts.iter().flatten().fold(Vec3::MIN, |a, p| a.max(*p));
+                (lo, hi)
+            })
+            .collect()
+    };
+    for name in ["Fascia", "Gutter"] {
+        let all = pieces(name);
+        // The front's run (along z < 0 from x < 0) and the back's (along
+        // x > 20 up past z = 24).
+        let front = all.iter().find(|(lo, hi)| lo.x < 0.0 && hi.z < 0.0);
+        let back = all.iter().find(|(lo, hi)| lo.x > 20.0 && hi.z > 24.0);
+        let (Some(front), Some(back)) = (front, back) else {
+            panic!("{name}: no front or back run in {all:.2?}");
+        };
+        // Neither runs on out past the other's face, and both reach the
+        // corner between them.
+        assert!(
+            (front.1.x - back.1.x).abs() < 0.05 && (back.0.z - front.0.z).abs() < 0.05,
+            "{name}s don't meet at the corner: front {front:.2?}, back {back:.2?}"
+        );
+    }
+    // No gutter cap or eave return there, and one downspout.
+    let corner = Vec2::new(23.0, -1.5);
+    let near = |name: &str, reach: f32| {
+        built
+            .roof
+            .iter()
+            .filter(|b| b.name == name)
+            .filter(|b| {
+                let ts = triangles(b);
+                let mean = ts.iter().flatten().sum::<Vec3>() / (ts.len() * 3).max(1) as f32;
+                let at = if ts.is_empty() { b.center } else { mean };
+                at.xz().distance(corner) < reach
+            })
+            .count()
+    };
+    assert_eq!(near("GutterCap", 4.0), 0);
+    assert_eq!(near("EaveReturn", 4.0), 0);
+    assert_eq!(near("SplashBlock", 6.0), 1);
+}
