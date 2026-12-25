@@ -40,7 +40,7 @@ use crate::wear_decals::{PlacedWear, Wear, fewer_skids, wear_along, wheel_paths}
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
-const BURY: f64 = 0.8;
+pub(crate) const BURY: f64 = 0.8;
 /// Units between the points the road's line is swept through.
 pub(crate) const SPACING: f32 = 1.0;
 /// Units across a painted line (about 12 cm), and how far it stands

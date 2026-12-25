@@ -17,6 +17,7 @@ use crate::road_props::PropSettings;
 use crate::roads::Piece;
 
 mod abutments;
+mod deck;
 pub use abutments::{BRIDGE_PANEL_DARK_MATERIAL, BRIDGE_PANEL_GREY_MATERIAL};
 mod girders;
 
@@ -28,8 +29,10 @@ pub const BRIDGE_CONCRETE_MATERIAL: &str = "assets/materials/BridgeConcrete.mate
 /// steel's dark brown patina.
 pub const WEATHERING_STEEL_MATERIAL: &str = "assets/materials/WeatheringSteel.material.json";
 
-/// Units thick a deck's concrete slab is (about 28 cm).
-pub(crate) const SLAB: f64 = 0.8;
+/// Units thick a deck's concrete slab is (about 30 cm): a little deeper
+/// than the road's own buried surface (`roads::BURY`), so the road's
+/// underside stays inside the deck instead of flickering through its soffit.
+pub(crate) const SLAB: f64 = 0.86;
 /// Units past the road's span (or what stands beside it) a deck reaches.
 const EDGE: f64 = 1.3;
 /// A parapet's thickness and height above the deck (about 1.05 m).
@@ -82,12 +85,14 @@ pub(crate) fn deck_half(path: &PathSettings, props: Option<&PropSettings>) -> [f
 }
 
 /// Lays the bridge of `kind` over the span `run` (frames along the road,
-/// in order), with abutments at its ends, into `out`.
+/// in order; `road` all of the road's), with abutments at its ends, into
+/// `out`.
 pub(super) fn bridge(
     path: &PathSettings,
     kind: BridgeKind,
     props: Option<&PropSettings>,
     run: &[Frame],
+    road: &[Frame],
     ground: &impl Fn(DVec2) -> Option<f64>,
     out: &mut Vec<Piece>,
 ) {
@@ -116,8 +121,8 @@ pub(super) fn bridge(
         kind
     };
     // A girder bridge's bridge seat (the top its abutments' bearings
-    // stand on), for a panel wall abutment.
-    let seat = match kind {
+    // stand on), for a panel wall abutment, and where its piers stand.
+    let seated = match kind {
         BridgeKind::Girder => Some(girders::concrete(&span, ground, out)),
         BridgeKind::SteelGirder => Some(girders::steel(&span, ground, out)),
         BridgeKind::Viaduct => {
@@ -158,7 +163,10 @@ pub(super) fn bridge(
         );
     }
     for at_start in [true, false] {
-        abutment(&span, at_start, seat, ground, out);
+        abutment(&span, at_start, seated.as_ref().map(|g| g.0), ground, out);
+    }
+    if let Some((_, piers)) = &seated {
+        deck::details(path, &span, piers, road, out);
     }
     for piece in out.iter_mut() {
         if let Some(look) = photographed(piece) {
