@@ -847,7 +847,7 @@ impl Plan {
                     base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
                     rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
-                    spacing: number(item, "Spacing", 0.5).clamp(0.1, 20.0),
+                    spacing: number(item, "Spacing", 0.39).clamp(0.1, 20.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
@@ -1928,7 +1928,7 @@ fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
     for guard in guards {
         // Its posts on the floor at the well's edge, and two railings
         // that meet at a corner of it sharing one there.
-        let half = railings::POST / 2.0;
+        let half = railings::INSET;
         let u = (guard.b - guard.a).normalize_or_zero();
         let (a, b) = (
             guard.a + (guard.out - u) * half,

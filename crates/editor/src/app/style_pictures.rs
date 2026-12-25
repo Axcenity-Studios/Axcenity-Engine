@@ -10,8 +10,17 @@
 //! on a thread ([`StylePictures`]), one style a frame, so the editor never
 //! waits. The pictures are made again when the building changes while the
 //! menu is open.
+//!
+//! A style draws with the editor's own materials (roof coverings, wall
+//! finishes, the architectural materials), which setting it writes into
+//! the project. The pictures don't write anything, and don't use the
+//! editor's own `Assets` (whose errors go to the Console): their own
+//! [`PreviewAssets`] read the project's files and hold the editor's
+//! materials the project hasn't got yet in memory.
 
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -71,6 +80,91 @@ pub(crate) struct StylePictures {
     drawing: Option<(usize, u64)>,
     /// The thread drawing them, once started.
     painter: Option<Painter>,
+    /// What they're drawn with, made once.
+    assets: Option<PreviewAssets>,
+}
+
+/// What the pictures are drawn with: the project's files (its folder, if
+/// there's one), and in memory the editor's own materials a style uses
+/// that the project hasn't got yet.
+pub(crate) struct PreviewAssets {
+    assets: axcenity_assets::Assets,
+    folder: Option<PathBuf>,
+    /// The material files already looked at.
+    seen: HashSet<String>,
+}
+
+impl PreviewAssets {
+    pub(crate) fn new(folder: Option<PathBuf>) -> PreviewAssets {
+        // With no project, a folder that isn't there: nothing is read
+        // from it, and the editor's materials still come from memory.
+        let assets = axcenity_assets::Assets::new(
+            folder
+                .clone()
+                .unwrap_or_else(|| std::env::temp_dir().join("axcenity-style-pictures-none")),
+        );
+        PreviewAssets {
+            assets,
+            folder,
+            seen: HashSet::new(),
+        }
+    }
+
+    /// Gives each material file `world` names that the project hasn't got
+    /// but the editor brings (as a style sets it) from memory.
+    fn bring(&mut self, world: &World) {
+        for id in world.descendants_iter(world.root()) {
+            let Some(instance) = world.get(id) else {
+                continue;
+            };
+            for (_, value) in instance.properties() {
+                let Value::String(path) = value else {
+                    continue;
+                };
+                if !path.ends_with(".material.json") || !self.seen.insert(path.clone()) {
+                    continue;
+                }
+                let on_disk = self
+                    .folder
+                    .as_ref()
+                    .is_some_and(|folder| folder.join(path).exists());
+                if on_disk {
+                    continue;
+                }
+                let Some((material, file)) = built_in_materials::editor_material(path) else {
+                    continue;
+                };
+                for (map, bytes) in [&material.color, &material.normal, &material.rough_ao_metal] {
+                    match axcenity_assets::decode_texture(bytes, map) {
+                        Ok(image) => self.assets.put_texture(map, image),
+                        Err(error) => log::warn!("couldn't read {map}: {error}"),
+                    }
+                }
+                self.assets.put_material_file(path, Some(file));
+            }
+        }
+    }
+
+    /// `world` (a [`styled_copy`]) made by a `Generators` of its own and
+    /// drawn from `camera`, and what couldn't be loaded for it. The
+    /// generators are kept until the list is built: their swept pieces
+    /// (mouldings, gutters, fascia) are `:runtime/` models they own, so
+    /// dropping them first left those pieces out and gave a "Could not
+    /// load the model `:runtime/swept…`" error for each one.
+    pub(crate) fn picture_list(
+        &mut self,
+        world: &mut World,
+        camera: Camera,
+    ) -> (DrawList, Vec<String>) {
+        self.bring(world);
+        let mut generators = axcenity_procedural::Generators::default();
+        let _ = generators.update(world, &self.assets);
+        // What the generators made can name files too.
+        self.bring(world);
+        let list = axcenity_scene::build_draw_list(world, &self.assets, camera);
+        drop(generators);
+        (list, self.assets.take_errors())
+    }
 }
 
 /// A thread with one offscreen renderer of its own, which draws each
@@ -123,6 +217,7 @@ impl EditorApp {
                     pictures: Vec::new(),
                     drawing: None,
                     painter: None,
+                    assets: None,
                 }))
             })
             .clone()
@@ -183,11 +278,17 @@ impl EditorApp {
                 .iter()
                 .position(|p| matches!(p, Picture::Waiting))
         {
+            let folder = self.project.as_ref().map(|p| p.folder.clone());
+            if state.assets.as_ref().is_none_or(|a| a.folder != folder) {
+                state.assets = Some(PreviewAssets::new(folder));
+            }
+            let assets = state.assets.as_mut().expect("just made");
             match styled_copy(&self.world, root, &STYLES[index]) {
                 Some((mut world, camera)) => {
-                    let _ =
-                        axcenity_procedural::Generators::default().update(&mut world, &self.assets);
-                    let list = axcenity_scene::build_draw_list(&world, &self.assets, camera);
+                    let (list, errors) = assets.picture_list(&mut world, camera);
+                    for error in errors {
+                        log::warn!("style picture of {}: {error}", STYLES[index].name);
+                    }
                     if painter.lists.send(list).is_ok() {
                         state.drawing = Some((index, state.key));
                     } else {
