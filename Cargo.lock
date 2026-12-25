@@ -1052,6 +1052,7 @@ dependencies = [
 name = "axcenity-facecap"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-core",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "image",

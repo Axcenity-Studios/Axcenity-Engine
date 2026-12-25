@@ -22,14 +22,17 @@ https://claude.ai/artifact/FwArKJiATDotGDAjAfhrmt (stages C1 to C5 below).
 - **Accuracy comes from our own solver (C2), not Google's 52 weights.**
   The weights move by up to 0.5 when the crop around the face shifts by a
   pixel or two (measured below), so they are one input among several.
+- **Sides are the performer's own** (a puppet, not a mirror; mirror is an
+  option). Google's weights use the same sides as Apple's: closing the eye
+  on the picture's left, the performer's right, raises `eyeBlinkRight`.
 
 ## Stages
 
 | Stage | What | State |
 | --- | --- | --- |
 | C1 | `facecap` crate: model download, face finder, 478 points, head pose, Google's weights; checked against Google's own runner | Built |
-| C2 | Per-performer calibration, region solver onto `FACE_CONTROLS`, blinks, gaze, lip seal, filters, lost face | Next |
-| C3 | Editor: Face source in the Mocap view, camera, live preview, calibration prompts, record `.facetake`, bake to clips | |
+| C2 | Per-performer calibration, solver onto `FACE_CONTROLS`, blinks, gaze, lip seal, filters, lost face | Built |
+| C3 | Editor: Face source in the Mocap view, camera, live preview, calibration prompts, record `.facetake`, bake to clips | Next |
 | C4 | iPhone depth camera through Live Link Face's network stream, same calibration, side-by-side compare tool | |
 | C5 | Paul's check on the Fedora PC: webcam, Pixel as USB webcam, iPhone; webcam against depth on the same Live Link Face video | |
 
@@ -62,3 +65,91 @@ weights that much, so C2 steadies the crop and solves from the points.
 What made the first try 0.7 % off: Google's runner maps a crop's pixel
 corners, not centres, onto the picture (an affine warp over pixel indices),
 which moved a 1280-pixel picture's face finder about 4 pixels.
+
+## C2: calibration and solver
+
+`calibrate.rs`, `solve.rs`, `measure.rs`, `filter.rs`.
+
+- **Signals.** Each picture gives 19 measures of the face's own shape, taken
+  after the head's turn is fitted out (`Measures`: lid gaps over eye width,
+  brow heights, the jaw's drop, the mouth's corners against the nose's
+  base, mouth width, lip thickness, the irises), and Google's 52 weights.
+  Brows and corners are measured against the face, not the eye's corners
+  or the lips' middle: a closing eye moves its corners, and an open jaw
+  drops the lips' middle (both read as raised brows or a smile before).
+- **Calibration.** The performer holds a neutral face, then 15 prompted
+  faces (eyes closed, eyes wide, brows up, frown, worry, smile, jaw open,
+  pucker, wide mouth, sad, mouth left and right, lips pressed, cheeks
+  puffed, sneer), 2.5 s each, keeping the median of the settled last
+  second; then turns the head slowly round for 8 s with a still face. The
+  calibration saves as JSON (`Calibration`), by signal name.
+- **Head turn drift.** The tracker sees a turned face a little differently
+  (its depth is an estimate): on Humanoid, 25° of yaw moved the mouth
+  sideways 0.35 cm and 12° of pitch the brows 0.25 cm with a still face.
+  The head-turning step fits each signal's drift as a curve in yaw and
+  pitch and takes it out of every picture (`TurnDrift`).
+- **Solver.** Each prompt becomes moves, split by area (eyes, brows, mouth)
+  and half (right, left; middle signals shared). A smile is a mouth move
+  and an eye move (squint and raised cheek) on each side. Every picture is
+  fitted as a mix of all moves at once, each 0 to 1.3 (box-bounded least
+  squares, signals weighted by their noise, a prior of 6 holding weak
+  moves back), so moves compete: the jaw move explains the corners an open
+  jaw drops, and the smile isn't read from it. A move's amount drives its
+  controls. Prompts not made, or made too small to tell from noise, use a
+  typical face's move. Controls no prompt covers (upper and lower lip,
+  corner pull, chin raise, lip rolls, narrow mouth, jaw forward) come from
+  what Google's weights show beyond the fitted moves.
+- **Google's weights count for less than the shape** (noise 0.2 against
+  0.05 cm): they are far from proportional. On Humanoid, a half smile
+  lifted the corners 70 % of the way and Google's smile weight 7 %.
+- **Eyes.** Gaze from the irises against neutral, as degrees (eyeball
+  radius 0.8 of the half eye width), held as a lid closes (the tracker's
+  iris drops with the lid). The character's lids follow its eyes by
+  themselves (`FaceRig::lids`), so the share of a blink or wide eye that
+  the performer's own lids made by following their eyes is taken out.
+- **Afterwards:** values under 0.15 read as 0 (the rest stretched back to
+  0 to 1); One Euro smoothing per area (eyes barely held back, so a
+  five-picture blink keeps its depth); lips count as sealed within 0.08 cm
+  of the neutral gap (and the lower lip then stays up); a lost face holds
+  0.4 s, then eases to neutral over 0.8 s.
+- **Steady crop.** The points model's crop stays put until the face moves
+  3 % of its size or turns 0.03 rad (`TrackerOptions::steady`).
+
+### C2 measurements (2026-12-25, cloud)
+
+Known faces: 60 Blender renders of Humanoid with 2 to 4 random controls
+(0.3 to 1, one side or both), 40 of them with the head turned (yaw up to
+25°, pitch 12°, roll 8°), calibrated from 16 prompt renders and 30
+head-turn renders. Mean error per control and picture, over the 41
+controls Humanoid has (lower is better):
+
+| Method | Facing | Turned | Error on a control that moved | False move on one that didn't |
+| --- | --- | --- | --- | --- |
+| Nothing (every control 0) | 0.046 | 0.056 | 0.63 | 0 |
+| Google's weights through `arkit.face.json`, less neutral | 0.054 | 0.065 | 0.54 | 0.018 |
+| Ours, neutral only | 0.056 | 0.079 | 0.49 | 0.033 |
+| Ours, prompts but no head-turn step | 0.041 | 0.073 | 0.47 | 0.025 |
+| Ours, full calibration | **0.040** | **0.059** | **0.47** | **0.014** |
+
+Found of the true amount, by control (full calibration): Jaw_Open 98 %,
+Mouth_Press 94 %, eye turns sideways 83 %, Mouth_Pucker 77 %, Blink 74 %,
+Mouth_Wide 72 %, Mouth_Smile 41 %, brows 16 to 41 %, eyes up 29 % and down
+9 %, Eye_Wide 10 %, squint and cheek 5 to 7 %, and 0 % for sneer, puff,
+narrow mouth, corner pull, chin raise and the lip raises. Those last ones
+barely change Google's points or weights on Humanoid at all (each prompt
+render moved its signals less than a still face's noise), so on this
+character no webcam solver could find them; Humanoid's shapes are also
+gentler than a real face's. The real check is a person: C5 records Paul
+with Live Link Face on the iPhone (Apple's depth camera gives its own 52
+weights) and solves the same video as a webcam.
+
+Test video (40 s of a public-domain address, followed picture to picture,
+neutral from the first 2 s): a still face's controls change by a median
+0.0000 a picture (95th percentile 0.04); 18 blinks found by the lid gap,
+13 of them read over half closed (11 smoothed), and the blink controls
+average 0.001 between blinks. Eyes looking back at the camera while the
+head turns read as eye turns against the head, as they are.
+
+Not yet: eyes up and down read short (the tracker's iris barely moves up
+and down under the lids); the head-turn step is fitted on yaw and pitch,
+not roll; tongue isn't tracked.

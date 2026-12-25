@@ -85,6 +85,11 @@ pub struct TrackerOptions {
     pub detect_every_picture: bool,
     /// Also run Google's face weights model.
     pub weights: bool,
+    /// Keeps the points model's crop where it was until the face has moved
+    /// more than this share of the crop's size (or turned this many
+    /// radians). A crop that shifts by a pixel or two every picture makes
+    /// a still face's points and weights shimmer; 0 follows every move.
+    pub steady: f32,
 }
 
 impl Default for TrackerOptions {
@@ -94,6 +99,7 @@ impl Default for TrackerOptions {
             min_presence: 0.5,
             detect_every_picture: false,
             weights: true,
+            steady: 0.03,
         }
     }
 }
@@ -220,7 +226,8 @@ impl Tracker {
             points[LEVEL_FROM].truncate(),
             points[LEVEL_TO].truncate(),
         )
-        .map(|r| r.grown_square(CROP_SCALE));
+        .map(|r| r.grown_square(CROP_SCALE))
+        .map(|next| steadied(region, next, self.options.steady));
         let weights = match &self.blendshapes {
             Some(plan) => blendshapes(plan, &points)?,
             None => Vec::new(),
@@ -234,6 +241,20 @@ impl Tracker {
         };
         face.head = self.canonical.fit(&face.fitting_space());
         Ok(Some(face))
+    }
+}
+
+/// `next` crop, or `last` again while the two are within `steady` of each
+/// other.
+pub fn steadied(last: Region, next: Region, steady: f32) -> Region {
+    let side = last.size.x.max(1.0);
+    let moved = last.center.distance(next.center) / side;
+    let grown = (next.size.x / side - 1.0).abs();
+    let turned = crate::picture::normalize_angle(next.rotation - last.rotation).abs();
+    if moved < steady && grown < steady && turned < steady {
+        last
+    } else {
+        next
     }
 }
 

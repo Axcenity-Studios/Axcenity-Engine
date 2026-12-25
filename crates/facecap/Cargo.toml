@@ -20,6 +20,7 @@ zip.workspace = true
 axcenity-workspace-hack.workspace = true
 
 [dev-dependencies]
+axcenity-core.workspace = true
 image.workspace = true
 
 [[example]]

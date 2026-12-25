@@ -1,27 +1,35 @@
 //! Axcenity face capture: follows a performer's face in camera pictures and
 //! measures it, so a character's face can copy it.
 //!
-//! This crate is stage C1 of the face capture plan
-//! (`docs/research/face-capture.md`): the tracker. From each picture it
-//! gives the face's 478 points (both irises included), the head's turn and
-//! place, and Google's 52 face weights. Stage C2 turns those into the
-//! engine's own face controls.
+//! Stages C1 and C2 of the face capture plan
+//! (`docs/research/face-capture.md`). The [`Tracker`] gives each
+//! picture's 478 face points (both irises included), the head's turn and
+//! place, and Google's 52 face weights. The [`Calibrator`] takes a
+//! performer through a minute of prompted faces, and the [`Solver`] turns
+//! each tracked face into the engine's own face controls, the eyes' turn
+//! and the head's turn, calibrated to that performer.
 //!
 //! It runs Google's MediaPipe Face Landmarker models (Apache-2.0), which
 //! [`models::install`] downloads on first use; they are never shipped with
 //! the engine. They run on the processor through `tract`, in pure Rust.
 
+pub mod calibrate;
 pub mod detect;
+pub mod filter;
 pub mod geometry;
+pub mod measure;
 pub mod models;
 pub mod picture;
+pub mod solve;
 pub mod tracker;
 
 #[cfg(test)]
 mod tests;
 
+pub use calibrate::{Calibration, Calibrator, Prompt};
 pub use geometry::{CanonicalFace, HeadPose};
 pub use picture::{Picture, Region};
+pub use solve::{Solved, Solver, SolverOptions};
 pub use tracker::{Face, POINTS, Tracker, TrackerOptions};
 
 /// Something went wrong reading or running the face models.
