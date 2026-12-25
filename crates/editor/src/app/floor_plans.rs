@@ -235,6 +235,12 @@ impl EditorApp {
                 self.change_many(Field::Property("Start"), label.to_owned(), edits);
                 self.generate_frame();
             }
+            PlanAction::MoveRoomWall(moves) => {
+                let mut edits = Vec::new();
+                wall_end_edits(&mut edits, moves);
+                self.change_many(Field::Property("Start"), "Move Room Wall".to_owned(), edits);
+                self.generate_frame();
+            }
             action @ (PlanAction::AddOpening { .. }
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }

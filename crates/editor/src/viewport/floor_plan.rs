@@ -48,6 +48,7 @@ pub mod guides;
 use guides::{Guide, Guides, NO_GUIDES};
 // Shaped tops: an arch's handle.
 mod opening_shape;
+mod room_arrows;
 // Drawn roofs: the Roof tool.
 mod roof_draw;
 
@@ -245,6 +246,9 @@ pub enum PlanAction {
     },
     /// Put each wall end at its place on the plan (a drag: one step).
     SetEnds(Vec<(WallEnd, Vec2)>),
+    /// The same, for a selected room's wall pushed or pulled by its arrow
+    /// (one step a drag, "Move Room Wall").
+    MoveRoomWall(Vec<(WallEnd, Vec2)>),
     /// Move wall ends and other points (stairs, railings, beams, columns:
     /// as [`PlanAction::SetStairPoints`]) together, as one step called
     /// `label`: an angle or a length changed at a corner, with everything
@@ -531,6 +535,17 @@ pub struct PlanInput {
     arrows: Vec<crate::gizmo::Shape>,
     arrow_hot: Option<crate::gizmo::Handle>,
     arrow_drag: Option<arrows::ArrowDrag>,
+    /// A selected room's wall arrows (see [`room_arrows`]) with their
+    /// shapes, the one under the mouse, and the one being dragged.
+    room_arrows: Vec<(room_arrows::RoomArrow, Vec<crate::gizmo::Shape>)>,
+    room_hot: Option<usize>,
+    room_drag: Option<room_arrows::RoomDrag>,
+    /// The room wall drag just let go, which a typed distance still
+    /// changes until the next press.
+    room_last: Option<room_arrows::RoomDrag>,
+    /// A distance was typed while the button was still down: the press
+    /// is the room wall's until it is let go.
+    room_held: bool,
     /// The Move tool's step the up arrow rounds to, if snapping is on.
     pub move_step: Option<f32>,
     /// The mouse moved while the button was down on the plan.
@@ -584,6 +599,11 @@ impl Default for PlanInput {
             arrows: Vec::new(),
             arrow_hot: None,
             arrow_drag: None,
+            room_arrows: Vec::new(),
+            room_hot: None,
+            room_drag: None,
+            room_last: None,
+            room_held: false,
             move_step: Some(1.0),
             drag_moved: false,
             typed: String::new(),
@@ -752,6 +772,11 @@ impl PlanInput {
         self.arrow_drag = None;
         self.arrows.clear();
         self.arrow_hot = None;
+        self.room_drag = None;
+        self.room_last = None;
+        self.room_held = false;
+        self.room_arrows.clear();
+        self.room_hot = None;
         self.typed.clear();
         self.roof_points.clear();
         self.corner.stop();
@@ -759,9 +784,12 @@ impl PlanInput {
 
     /// Whether the keyboard types a length now (a run of walls, railings
     /// or a ramp being drawn, or a corner's angle or a line's length
-    /// clicked): the editor's shortcuts leave it the keys.
+    /// clicked, or a room's wall moved): the editor's shortcuts leave it the keys.
     pub fn takes_keys(&self) -> bool {
-        self.run_takes_keys() || self.corner.typing.is_some()
+        self.run_takes_keys()
+            || self.corner.typing.is_some()
+            || self.room_drag.is_some()
+            || self.typing_room_wall()
     }
 
     /// Whether a run of walls, railings or a ramp is being drawn, which
@@ -772,6 +800,11 @@ impl PlanInput {
                 self.tool,
                 PlanTool::Wall | PlanTool::Railing | PlanTool::Ramp
             )
+    }
+
+    /// A distance is being typed for the room wall just moved.
+    fn typing_room_wall(&self) -> bool {
+        self.room_last.is_some() && !self.typed.is_empty()
     }
 
     /// Starts a run of walls or railings in `plan` from `at`, as a click
@@ -1245,6 +1278,23 @@ impl PlanInput {
         // While a run is drawn, typing is a length; Enter places the next
         // corner that far towards the mouse, Escape forgets it.
         // Only what a length takes: the camera keys stay the camera's.
+        // While a room's wall is dragged, or right after, typing is how far
+        // it moves; Enter moves it that far, Escape forgets the typing.
+        if self.room_drag.is_some() || self.room_last.is_some() {
+            typed_line::take_typing(ui, &mut self.typed);
+            if !self.typed.is_empty() {
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                {
+                    self.typed.clear();
+                    return (None, true);
+                }
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+                {
+                    let typed = std::mem::take(&mut self.typed);
+                    return (self.type_room_wall(&typed), true);
+                }
+            }
+        }
         let mut typed_length = None;
         if self.run_takes_keys() {
             typed_line::take_typing(ui, &mut self.typed);
@@ -1263,8 +1313,14 @@ impl PlanInput {
                     }
                 }
             }
-        } else {
+        } else if self.room_drag.is_none() && self.room_last.is_none() {
             self.typed.clear();
+        }
+        // Escape puts a room's wall being dragged back where it was.
+        if self.room_drag.is_some()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            return (self.cancel_room_drag(), true);
         }
         // Enter finishes a roof's outline, Escape forgets it.
         if let Some(done) = roof_draw::keys(self, ui, plan_id) {
@@ -1640,6 +1696,99 @@ impl PlanInput {
         }
     }
 
+    /// A selected room's wall arrows, when nothing else has arrows: their
+    /// drag, or a press on one. `None` leaves the press to the rest of the
+    /// Select tool.
+    #[allow(clippy::too_many_arguments)]
+    fn room_input(
+        &mut self,
+        screen: &Screen,
+        plan: &Plan,
+        selection: &[InstanceId],
+        target: Option<Target>,
+        over: Option<egui::Pos2>,
+        (pressed, down): (bool, bool),
+        modifiers: egui::Modifiers,
+    ) -> Option<(Option<PlanAction>, bool)> {
+        if self.room_held {
+            self.room_held = down;
+            return Some((None, true));
+        }
+        if pressed {
+            self.room_last = None;
+        }
+        if let Some(drag) = &mut self.room_drag {
+            if !down {
+                self.room_last = self.room_drag.take();
+                self.released = true;
+                return Some((None, true));
+            }
+            let pointer = over?;
+            let grid = if free_key(modifiers) { 0.0 } else { self.grid };
+            let action = drag.moved(screen.ray(pointer), grid);
+            return Some((action, true));
+        }
+        let room = selection
+            .first()
+            .filter(|&&id| target.is_none() && plan.rooms.iter().any(|r| r.id == id));
+        self.room_arrows = match room {
+            Some(&room) if self.drag.is_none() && self.arrow_drag.is_none() => {
+                room_arrows::room_arrows(plan, room)
+                    .into_iter()
+                    .map(|arrow| {
+                        let shapes = room_arrows::shapes(plan, &arrow, screen);
+                        (arrow, shapes)
+                    })
+                    .collect()
+            }
+            _ => {
+                self.room_last = None;
+                Vec::new()
+            }
+        };
+        self.room_hot = over.and_then(|pointer| room_arrows::hovered(&self.room_arrows, pointer));
+        if pressed
+            && let (Some(pointer), Some(hot)) = (over, self.room_hot)
+            && let Some(drag) =
+                room_arrows::RoomDrag::start(plan, self.room_arrows[hot].0, screen.ray(pointer))
+        {
+            self.room_drag = Some(drag);
+            return Some((None, true));
+        }
+        None
+    }
+
+    /// Escape while a room's wall is dragged: the wall back where it
+    /// was, and the drag over. `None` when no wall is being dragged.
+    fn cancel_room_drag(&mut self) -> Option<PlanAction> {
+        let drag = self.room_drag.take()?;
+        self.released = true;
+        drag.at(0.0)
+    }
+
+    /// Enter after typing a distance while a room's wall is dragged, or
+    /// right after: the wall that far from where the drag began, the way
+    /// it was dragged (out if it wasn't yet; a minus turns it round).
+    /// Typing again changes it again.
+    fn type_room_wall(&mut self, typed: &str) -> Option<PlanAction> {
+        let typed = typed.trim();
+        let (turn, text) = match typed.strip_prefix('-') {
+            Some(rest) => (-1.0, rest),
+            None => (1.0, typed),
+        };
+        let length = typed_line::length_of(text)?;
+        self.room_held |= self.room_drag.is_some();
+        let mut drag = self.room_drag.take().or_else(|| self.room_last.take())?;
+        if drag.way == 0.0 {
+            drag.way = if drag.by < 0.0 { -1.0 } else { 1.0 };
+        }
+        drag.by = drag.way * turn * length;
+        let action = drag.at(drag.by);
+        self.room_last = Some(drag);
+        self.released = true;
+        action
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn select_input(
         &mut self,
@@ -1663,6 +1812,17 @@ impl PlanInput {
             });
         if self.point.is_some() && target != self.point {
             self.point = None;
+        }
+        if let Some(answer) = self.room_input(
+            screen,
+            plan,
+            selection,
+            target,
+            over,
+            (pressed, down),
+            modifiers,
+        ) {
+            return answer;
         }
         if self.pick == PickMode::Edge {
             self.point = None;
@@ -3018,6 +3178,7 @@ pub fn paint(
     }
     let held = input.arrow_drag.as_ref().map(|drag| drag.handle());
     crate::gizmo::paint(painter, &input.arrows, held.or(input.arrow_hot));
+    paint_room_arrows(painter, screen, &plan, input);
     // What the tool would do.
     if let Some(hover) = input.hover {
         if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing) = (input.chain, input.tool)
@@ -3226,6 +3387,38 @@ pub fn paint(
             ((hole.from, hole.to), hole.top),
             &note,
         );
+    }
+}
+
+/// A selected room's wall arrows, the one under the mouse lit; while one
+/// is dragged, it alone, lit, with how far the wall has moved by it.
+fn paint_room_arrows(painter: &egui::Painter, screen: &Screen, plan: &Plan, input: &PlanInput) {
+    let lit = Some(crate::gizmo::Handle::Move(crate::gizmo::Axis::X));
+    let typing = input
+        .typing_room_wall()
+        .then_some(())
+        .and(input.room_last.as_ref());
+    if let Some(drag) = input.room_drag.as_ref().or(typing) {
+        let arrow = room_arrows::RoomArrow {
+            at: drag.arrow.at + drag.arrow.out * drag.by,
+            ..drag.arrow
+        };
+        crate::gizmo::paint(painter, &room_arrows::shapes(plan, &arrow, screen), lit);
+        if let Some(at) = screen.point(plan.to_world(arrow.at, arrow.top)) {
+            let words = if !input.typed.is_empty() {
+                input.typed.clone()
+            } else if drag.by >= 0.0 {
+                format!("{} out", length_text(drag.by))
+            } else {
+                format!("{} in", length_text(-drag.by))
+            };
+            tag(painter, at, &words);
+        }
+        return;
+    }
+    for (i, (_, shapes)) in input.room_arrows.iter().enumerate() {
+        let hot = (input.room_hot == Some(i)).then_some(()).and(lit);
+        crate::gizmo::paint(painter, shapes, hot);
     }
 }
 
