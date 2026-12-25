@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Every wall joint carries its finish, checked on random houses** (`procedural` `floor_plan.rs` `Layout::mitre`, `core_span`; `floor_plan/cladding.rs` `open_ends`, `run_on`, `skin_ends`; `wall_sides.rs`): square corners of walls of different thicknesses are butt joints like equal ones (they were mitred, and the mitre showed bare over a lower wall); a square T-junction has no hub (it stood as tall as the tallest wall and showed bare over lower ones): the running walls meet square in its middle and the stem stops against them. A T's stem over a lower wall gets an end cap (inside: half in each room's finish), a wall running past a lower one carries its skin on over it, skins stop short of a plain neighbour's face, and straight runs on a turned plan are no longer taken for corners. Tests `random_houses_never_flicker_or_show_bare_wall`, `random_houses_with_mixed_finishes_never_flicker` (200 random houses). `docs/editor/floor-plans.md`.

@@ -9368,7 +9368,7 @@ declare extern type PlanRailing extends Instance with
 	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
-	--- The most units between balusters (0.5).
+	--- The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.
 	Spacing: number
 	--- What it's made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
@@ -9483,7 +9483,7 @@ declare extern type PlanDownspout extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. Each part can be on or off: a deck at the floor closed in by a skirt down into the ground (or on piers) with steps down from the middle of its front, or a patio laid on the ground (Raised off); a railing; posts at most PostSpacing apart carrying a beam; and a roof (RoofShape shed, flat, gable or hip) from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanPorch extends Instance with
 	--- One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.
 	Start: Vector2
@@ -9519,6 +9519,18 @@ declare extern type PlanPorch extends Instance with
 	Roof: boolean
 	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
 	RoofPitch: number
+	--- With Deck on: the deck stands at the rooms' floor, with its skirt or piers and steps. Off, the floor is a patio laid on the ground (a little above it), with no skirt, piers or steps.
+	Raised: boolean
+	--- Posts at most PostSpacing apart carrying a beam along its front. Off, it has none, and a roof hangs off the wall like an awning.
+	Posts: boolean
+	--- A railing round a raised deck's open edges (off by default), open where its steps go down.
+	Railings: boolean
+	--- Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).
+	RoofShape: any
+	--- Its roof is covered in the main roof's covering (on by default). Off, it uses RoofCovering instead.
+	MatchHouseRoof: boolean
+	--- Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).
+	RoofCovering: any
 	[string]: any
 end
 
@@ -9656,6 +9668,8 @@ declare extern type Extrude extends Instance with
 	ShellThickness: number
 	--- Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
 	ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
+	--- The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9732,6 +9746,8 @@ declare extern type Sweep extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it carries along its Path, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).
@@ -9769,6 +9785,8 @@ declare extern type Revolve extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- The names of the sketch's shapes it turns, one a line; "" uses every shape.
+	Shapes: string
 	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
 	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
 	--- How many copies, the original included (a Grid's count across the sketch's X).

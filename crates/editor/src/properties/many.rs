@@ -207,18 +207,13 @@ pub fn show_many(
 
                 let mut row =
                     |ui: &mut egui::Ui, name: &'static str, value: Value, mixed: bool| {
-                        // ↺ when any of them differs from its class's default;
-                        // it resets each to its own.
+                        // ↺ when any of them differs from what it starts
+                        // with; it resets each to its own.
                         let differs_from_default = |(id, instance): &(InstanceId, &Instance)| {
                             if playing || (world.is_locked(*id) && name != "Locked") {
                                 return None;
                             }
-                            let default = instance
-                                .class()
-                                .default_properties()
-                                .into_iter()
-                                .find(|(property, _)| *property == name)?
-                                .1;
+                            let default = normal_value(world, instance, name)?;
                             (resettable(&default) && instance.property(name) != Some(&default))
                                 .then_some(default)
                         };

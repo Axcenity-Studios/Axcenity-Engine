@@ -13,7 +13,7 @@ use axcenity_core::surface_paint::Face;
 use axcenity_core::{ClassName, Color3, InstanceId, Value, World, spline};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::paint_frame::{self, PaintFrame};
-use axcenity_render::glam::{Vec2, Vec3};
+use axcenity_render::glam::Vec3;
 use axcenity_scene::pick_surface;
 use eframe::egui;
 
@@ -147,29 +147,87 @@ pub(crate) enum Fill {
 }
 
 /// Covers `face` of `owner` with `pick`, as a layer of its Surface Paint
-/// (made if it has none), in the owner's own Color.
+/// (made if it has none), in the owner's own Color. On a floor plan wall
+/// it covers only the side of the room `point` is in, in that room's wall
+/// colour, so one room's wall changes and the next room's doesn't.
 pub(crate) fn fill_face(
     world: &mut World,
     owner: InstanceId,
     face: Face,
+    point: Vec3,
     pick: &PickedMaterial,
 ) -> Fill {
     let Some(frame) = paint_frame::frame_of(world, owner) else {
         return Fill::AlreadyThere;
     };
-    let color = world.get(owner).and_then(|i| i.property("Color")).cloned();
+    let (min, max, color) = face_rect(world, &frame, owner, face, point);
     let Some((paint, layer)) =
         surface_brush::layer_for(world, owner, &look_of(pick, color.as_ref()))
     else {
         return Fill::NoRoom;
     };
     let mut mask = paint_frame::mask_of(world, paint);
-    let (min, max) = frame.bounds().rect(face);
     if !mask.fill(face, min, max, layer, 1.0, false) {
         return Fill::AlreadyThere;
     }
     let _ = world.set_property(paint, "Data", Value::String(mask.encode()));
     Fill::Covered
+}
+
+/// The part of `face` of `owner` a one-face drop at `point` covers, and in
+/// what colour: the whole side in the owner's Color, or on a floor plan
+/// wall only the side of the room `point` is in, in that room's colour.
+fn face_rect(
+    world: &World,
+    frame: &PaintFrame,
+    owner: InstanceId,
+    face: Face,
+    point: Vec3,
+) -> ([f32; 2], [f32; 2], Option<Value>) {
+    let (min, max) = frame.bounds().rect(face);
+    let color = world.get(owner).and_then(|i| i.property("Color")).cloned();
+    if world
+        .get(owner)
+        .is_none_or(|i| i.class() != ClassName::PlanWall)
+    {
+        return (min, max, color);
+    }
+    let [u, v] = face.coords(frame.to_local(point).to_array());
+    let near = 0.05;
+    paint_frame::room_sides(world, owner)
+        .into_iter()
+        .find(|side| {
+            side.face == face
+                && (side.min[0] - near..=side.max[0] + near).contains(&u)
+                && (side.min[1] - near..=side.max[1] + near).contains(&v)
+        })
+        .map_or((min, max, color), |side| {
+            (side.min, side.max, Some(Value::Color3(side.color)))
+        })
+}
+
+/// The four corners of the `min`..`max` part of `face`, round it in order.
+fn rect_corners(frame: &PaintFrame, face: Face, min: [f32; 2], max: [f32; 2]) -> Vec<Vec3> {
+    let axis = face.axis();
+    let level = frame.half[axis] * face.direction()[axis].signum();
+    let at = |u: f32, v: f32| {
+        let mut p = Vec3::ZERO;
+        let (a, b) = match axis {
+            0 => (2, 1),
+            1 => (0, 2),
+            _ => (0, 1),
+        };
+        p[axis] = level;
+        p[a] = u;
+        p[b] = v;
+        frame.to_world(p)
+    };
+    vec![
+        at(min[0], min[1]),
+        at(max[0], min[1]),
+        at(max[0], max[1]),
+        at(min[0], max[1]),
+    ]
 }
 
 /// The material property that goes with the material file property `key`
@@ -350,10 +408,10 @@ fn words(world: &World, dropper: &Dropper, spot: &DropSpot) -> String {
     }
 }
 
-/// The corners of `frame`'s box in the world, or of one side of it.
-fn corners(frame: &PaintFrame, face: Option<Face>) -> Vec<Vec3> {
+/// The corners of `frame`'s box in the world.
+fn corners(frame: &PaintFrame) -> Vec<Vec3> {
     let h = frame.half;
-    let all = [
+    [
         Vec3::new(-h.x, -h.y, -h.z),
         Vec3::new(h.x, -h.y, -h.z),
         Vec3::new(h.x, h.y, -h.z),
@@ -362,28 +420,10 @@ fn corners(frame: &PaintFrame, face: Option<Face>) -> Vec<Vec3> {
         Vec3::new(h.x, -h.y, h.z),
         Vec3::new(h.x, h.y, h.z),
         Vec3::new(-h.x, h.y, h.z),
-    ];
-    let Some(face) = face else {
-        return all.iter().map(|&p| frame.to_world(p)).collect();
-    };
-    let axis = face.axis();
-    let side = face.direction()[axis].signum();
-    let mut on: Vec<Vec3> = all
-        .into_iter()
-        .filter(|p| p[axis].signum() == side)
-        .collect();
-    // Round the side in order, so its outline is a loop.
-    let middle = on.iter().copied().sum::<Vec3>() / on.len().max(1) as f32;
-    let (u, v) = match axis {
-        0 => (1, 2),
-        1 => (0, 2),
-        _ => (0, 1),
-    };
-    on.sort_by(|a, b| {
-        let angle = |p: &Vec3| Vec2::new(p[u] - middle[u], p[v] - middle[v]).to_angle();
-        angle(a).total_cmp(&angle(b))
-    });
-    on.into_iter().map(|p| frame.to_world(p)).collect()
+    ]
+    .iter()
+    .map(|&p| frame.to_world(p))
+    .collect()
 }
 
 /// The box's twelve edges, by corner (as `corners` gives them).
@@ -470,7 +510,10 @@ impl EditorApp {
         let (landing, _) = landing(&self.world, &spot, self.dropper.reach);
         let outline = match landing {
             Landing::Face { owner, face } if !picking_up => {
-                paint_frame::frame_of(&self.world, owner).map(|frame| (frame, Some(face)))
+                paint_frame::frame_of(&self.world, owner).map(|frame| {
+                    let (min, max, _) = face_rect(&self.world, &frame, owner, face, spot.point);
+                    (frame, Some((face, min, max)))
+                })
             }
             _ => paint_frame::frame_of(&self.world, spot.part).map(|frame| (frame, None)),
         };
@@ -484,10 +527,13 @@ impl EditorApp {
         let palette = theme::palette(ctx);
         let stroke = egui::Stroke::new(2.0, palette.accent);
         if let Some((frame, face)) = outline {
-            let points: Vec<Option<egui::Pos2>> = corners(&frame, face)
-                .into_iter()
-                .map(|p| screen.point(p))
-                .collect();
+            let points: Vec<Option<egui::Pos2>> = match face {
+                Some((face, min, max)) => rect_corners(&frame, face, min, max),
+                None => corners(&frame),
+            }
+            .into_iter()
+            .map(|p| screen.point(p))
+            .collect();
             let lines: Vec<(usize, usize)> = match face {
                 Some(_) => (0..points.len())
                     .map(|i| (i, (i + 1) % points.len()))
@@ -523,12 +569,17 @@ impl EditorApp {
         painter.galley(at, galley, palette.text_strong);
     }
 
-    /// A click on a part with the Material tool (after it's selected): the
-    /// dropper's drop, or its pick up.
-    pub(in crate::app) fn material_dropper_clicked(&mut self, clicked: InstanceId) {
+    /// A click on a part with the Material tool: the dropper's drop, or its
+    /// pick up. Returns whether the dropper took the click, so it doesn't
+    /// select what was clicked too (a floor plan piece would open the Floor
+    /// Plan panel over what was just covered).
+    pub(in crate::app) fn material_dropper_clicked(&mut self, clicked: InstanceId) -> bool {
+        if !self.dropper_on() {
+            return false;
+        }
         // Alt+click picks up, in the Scene view's own pass.
-        if !self.dropper_on() || self.dropper.alt {
-            return;
+        if self.dropper.alt {
+            return true;
         }
         let spot = self.dropper.hover.unwrap_or(DropSpot {
             part: clicked,
@@ -537,12 +588,14 @@ impl EditorApp {
         });
         if self.dropper.picking_up {
             self.pick_up_material(spot);
-            return;
+            return true;
         }
         let Some(pick) = self.dropper.loaded.clone() else {
-            return;
+            // Nothing loaded: the click selects, for Apply to the selection.
+            return false;
         };
         self.drop_material(&spot, &pick);
+        true
     }
 
     /// Takes the material under `spot` into the dropper.
@@ -568,7 +621,7 @@ impl EditorApp {
         match landing(&self.world, spot, self.dropper.reach).0 {
             Landing::Face { owner, face } => {
                 let before = self.world.clone();
-                match fill_face(&mut self.world, owner, face, pick) {
+                match fill_face(&mut self.world, owner, face, spot.point, pick) {
                     Fill::Covered => self.history.record_world(
                         &mut self.world,
                         format!("Material {name} on a face"),
@@ -636,47 +689,51 @@ impl EditorApp {
         &mut self,
         ui: &mut egui::Ui,
     ) -> Vec<crate::build_tools::ToolAction> {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(theme::with_icon(
-                    theme::tool_icon(crate::gizmo::Tool::Material),
-                    tr("Material dropper"),
-                ))
-                .family(theme::heading_family())
-                .color(theme::palette(ui.ctx()).text_strong),
-            );
+        crate::ribbon::picture_heading(ui, tr("Material dropper"), "", |p, r| {
+            super::ribbon_pictures::draw_tool_heading(p, r, crate::gizmo::Tool::Material)
         });
         ui.weak(tr(
             "Pick a material, then click a surface to apply it. Alt+click picks one up.",
         ));
         ui.horizontal(|ui| {
-            for (reach, label, hover) in [
+            use super::ribbon_pictures::{PanelPicture, draw_panel};
+            for (reach, label, hover, picture) in [
                 (
                     Reach::WholeObject,
                     tr("Whole object"),
                     tr("A click covers the whole part, or every selected part when it's one of them."),
+                    PanelPicture::WholeObject,
                 ),
                 (
                     Reach::OneFace,
                     tr("One face"),
                     tr("A click covers only the side you click, as Surface Paint."),
+                    PanelPicture::OneFace,
                 ),
             ] {
-                ui.selectable_value(&mut self.dropper.reach, reach, label)
-                    .on_hover_text(hover);
+                if crate::ribbon::picture_choice(ui, self.dropper.reach == reach, label, |p, r| {
+                    draw_panel(p, r, picture)
+                })
+                .on_hover_text(hover)
+                .clicked()
+                {
+                    self.dropper.reach = reach;
+                }
             }
         });
         ui.horizontal(|ui| {
             let picking = self.dropper.picking_up;
-            if ui
-                .selectable_label(
-                    picking,
-                    theme::with_icon(theme::icons::EYEDROPPER, tr("Pick up")),
+            if crate::ribbon::picture_choice(ui, picking, tr("Pick up"), |p, r| {
+                super::ribbon_pictures::draw_panel(
+                    p,
+                    r,
+                    super::ribbon_pictures::PanelPicture::PickUp,
                 )
-                .on_hover_text(tr(
-                    "The next click takes the material under the mouse. Alt+click does the same.",
-                ))
-                .clicked()
+            })
+            .on_hover_text(tr(
+                "The next click takes the material under the mouse. Alt+click does the same.",
+            ))
+            .clicked()
             {
                 self.dropper.picking_up = !picking;
             }

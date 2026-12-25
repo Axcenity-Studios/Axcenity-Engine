@@ -4,12 +4,12 @@ Copies of crates.io releases with small Axcenity fixes, used through
 `[patch.crates-io]` in the workspace `Cargo.toml`. They are left out of the
 workspace (`exclude = ["vendor"]`), so they aren't linted or formatted as ours.
 Each keeps its own license, in its folder (rapier: Apache-2.0, `LICENSE`,
-https://github.com/dimforge/rapier; egui-wgpu: MIT OR Apache-2.0,
+https://github.com/dimforge/rapier; egui and egui-wgpu: MIT OR Apache-2.0,
 `LICENSE-MIT` and `LICENSE-APACHE`, https://github.com/emilk/egui;
 wgpu-hal: MIT OR Apache-2.0, `LICENSE.MIT` and `LICENSE.APACHE`,
 https://github.com/gfx-rs/wgpu; accesskit_macos: MIT OR Apache-2.0,
 `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium`,
-https://github.com/AccessKit/accesskit). rapier's, egui-wgpu's and accesskit_macos's
+https://github.com/AccessKit/accesskit). rapier's, egui's, egui-wgpu's and accesskit_macos's
 crates.io releases ship no license file, so theirs are their repositories' at the
 commit `.cargo_vcs_info.json` names. Every change is marked
 `AXCENITY PATCH` in the code (Apache-2.0 asks that changed files say so),
@@ -99,9 +99,28 @@ upstream commit), with one change:
   (`EditorApp::pace_display`, `axcenity_render::FramePacer`, ADR-0052).
   On Windows, macOS and X11 the call does nothing either way.
 
+## egui 0.36.2
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit), with one change:
+
+- `src/widgets/button.rs`: a button drawn without its frame while idle (an
+  unselected `Button::selectable`, or `frame_when_inactive(false)`) kept
+  the inner margin `button_style` gives, which is the button padding less
+  the outline's width, but dropped the outline, so it was 2 points narrower
+  and shorter than the same button hovered, pressed or selected. A row of
+  them that just fit its window wrapped when the pointer came onto one,
+  the window changed height, the pointer left the button and the row
+  unwrapped again, over and over (Paul's Phases window, 2026-12-25). The
+  idle frame now has an invisible outline of the same width. Test:
+  `editor-kit` `widgets::button_tests`.
+
 ### Upgrading egui
 
-Copy the new release from `~/.cargo/registry/src/*/egui-wgpu-<version>`
+Copy the new release from `~/.cargo/registry/src/*/egui-<version>` and
+carry the change over (search for `AXCENITY PATCH`), unless upstream has
+fixed it (`button_tests` passes without it). Then the same for egui-wgpu:
+copy the new release from `~/.cargo/registry/src/*/egui-wgpu-<version>`
 (the same version as `eframe`'s), carry the change over (search for
 `pre_present_notify`), and run the editor with `AXCENITY_FRAME_LOG=1` on a
 heavy project, with and without `AXCENITY_FRAME_CALLBACKS=on`
