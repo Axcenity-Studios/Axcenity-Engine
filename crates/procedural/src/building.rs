@@ -255,18 +255,23 @@ pub struct Swept {
     pub variant: Option<String>,
     /// How see-through it is, as a part's `Transparency` (glass).
     pub transparency: f32,
-    /// A see-through pattern cut out of it (a chain link fence's woven
-    /// wire), if any: drawn from both sides, its holes empty.
-    pub cutout: Option<Cutout>,
+    /// The wire it's woven from (a chain link fence's fabric), if it's
+    /// wire: drawn a pixel wide and faded far away.
+    pub wire: Option<Wire>,
+    /// Drawn dull, as weathered galvanizing is (a chain link fence's
+    /// pipes and fittings), not in its material's own polished look.
+    pub dull: bool,
 }
 
-/// A pattern a [`Swept`] solid's holes are cut out in, by its texture
-/// coordinates (`floor_plan::chain_link`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cutout {
-    /// Woven chain link wire: diamonds, one a unit of its texture
-    /// coordinates each way.
-    ChainLink,
+/// A [`Swept`] solid made of thin round wire, `radius` units round
+/// (`floor_plan::chain_link`): the renderer keeps each wire at least a
+/// pixel wide and fades it by how much of that pixel it really covers, so
+/// far away its wires blend into an even haze rather than breaking up.
+/// `simpler` are copies with fewer corners to draw farther away.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wire {
+    pub radius: f32,
+    pub simpler: Vec<axcenity_mesh_edit::profile::Body>,
 }
 
 impl Look {

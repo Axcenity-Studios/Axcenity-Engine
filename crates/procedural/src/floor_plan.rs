@@ -67,7 +67,6 @@ pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
 };
-pub(crate) use fences::chain_link_picture;
 pub use fences::{
     Fence, FenceLook, Gate as FenceGate, Opening as FenceOpening, Slope as FenceSlope,
     Style as FenceStyle, fence_along, fence_blocks, gate_between,

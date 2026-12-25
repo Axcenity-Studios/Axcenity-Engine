@@ -324,7 +324,8 @@ pub(super) fn upright_solid(
         color,
         variant,
         transparency: 0.0,
-        cutout: None,
+        wire: None,
+        dull: false,
     };
     // A material file's grain runs up its maps (V), but this body lays V
     // round it: turn them to run up it (as `sweeps::swept` does a rail's).
@@ -452,7 +453,8 @@ pub(super) fn panel(
             color: *color,
             variant: variant.clone(),
             transparency: *transparency,
-            cutout: None,
+            wire: None,
+            dull: false,
         })),
     })
 }

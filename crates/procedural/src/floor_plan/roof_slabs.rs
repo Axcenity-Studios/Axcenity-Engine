@@ -391,7 +391,8 @@ fn slab_model(top: [Vec3; 3], bottom: [Vec3; 3], normal: Vec3, look: &Look) -> O
             color: *color,
             variant: variant.clone(),
             transparency: 0.0,
-            cutout: None,
+            wire: None,
+            dull: false,
         })),
     })
 }

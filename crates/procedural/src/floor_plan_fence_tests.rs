@@ -89,19 +89,20 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
                 assert!(room / per_bay - 16.0 * MM < 102.0 * MM, "{per_bay}");
             }
             FenceStyle::ChainLink => {
-                // A top rail and a tension wire a bay, one sheet of woven
-                // wire between them with its holes cut out.
+                // A top rail and a tension wire a bay, woven wire between
+                // them, and a tension bar at each end of the run.
                 assert_eq!(count("FenceRail"), bays * 2);
-                let sheets = named(&blocks, "ChainLink");
-                assert_eq!(sheets.len(), bays);
-                for sheet in sheets {
+                let fabric = named(&blocks, "ChainLink");
+                assert_eq!(fabric.len(), bays);
+                for sheet in fabric {
                     let Look::Swept(swept) = &sheet.look else {
-                        panic!("a sheet is a model");
+                        panic!("the fabric is a model");
                     };
-                    assert_eq!(swept.cutout, Some(crate::building::Cutout::ChainLink));
+                    assert!(swept.wire.is_some());
                     let (foot, top) = reach(sheet);
                     assert!(foot < 0.1 * look.height && top > 0.9 * look.height);
                 }
+                assert_eq!(count("TensionBar"), 2);
             }
         }
         // As tall as it says.
@@ -348,28 +349,94 @@ fn a_plan_fences_good_side_faces_away_from_the_house() {
 }
 
 #[test]
-fn chain_link_is_woven_wire_drawn_from_both_sides_with_its_holes_cut_out() {
+fn chain_link_is_real_wire_kept_a_pixel_wide_and_dull_grey_far_away() {
     let look = FenceLook::new(FenceStyle::ChainLink);
     let blocks = fence_along(&[Vec2::ZERO, Vec2::new(9.0, 0.0)], &|_| 0.0, &look, &[]);
     let sheet = named(&blocks, "ChainLink")[0];
     let Look::Swept(swept) = &sheet.look else {
-        panic!("a sheet is a model");
+        panic!("the fabric is a model");
     };
-    // Two triangles, not thousands of wires.
-    assert_eq!(swept.body.indices.len(), 6);
-    let model = crate::swept_model(swept, false).unwrap();
-    let material = &model.primitives[0].material;
+    let wire = swept.wire.as_ref().expect("woven wire");
+    let model = crate::swept_model(swept, true).unwrap();
+    let full = &model.primitives[0];
+    let material = &full.material;
+    // The renderer keeps it a pixel wide and fades it, by its real size.
+    assert_eq!(material.wire_radius, wire.radius);
     assert!(matches!(
         material.alpha_mode,
-        axcenity_assets::AlphaMode::Mask { .. }
+        axcenity_assets::AlphaMode::Opaque
     ));
-    assert!(material.double_sided);
-    // Its own name, so the built-in Metal's look doesn't draw over it.
+    // Its own name, so the built-in Metal's shiny look doesn't draw over
+    // it, and dull: weathered galvanizing, not a mirror of the sky.
     assert!(axcenity_core::Material::of_model_material(&material.name).is_none());
-    let picture = material.base_color_texture.as_ref().expect("its wire");
-    let rgba = picture.rgba();
-    let open = rgba.chunks(4).filter(|p| p[3] < 128).count() as f32;
-    let share = open / (rgba.len() / 4) as f32;
-    // Mostly holes: 3 mm wire in 2 inch diamonds.
-    assert!(share > 0.7 && share < 0.95, "{share}");
+    assert!(material.metalness <= 0.45 && material.roughness >= 0.55);
+    assert!(swept.color.r > 0.6 && (swept.color.b - swept.color.r).abs() < 0.03);
+    // A simpler copy far off, every wire still there (so its haze stays
+    // as thick), and a bay near no more than ~75,000 triangles.
+    assert_eq!(full.lods.len(), 1);
+    let near = full.indices.len() / 3;
+    let far = full.lods[0].indices.len() / 3;
+    assert!(far * 3 < near, "{near} {far}");
+    assert!(near < 75_000, "{near}");
+    // Its posts, rails and fittings are dull galvanized too.
+    for name in ["FencePost", "FenceRail", "TensionBand", "TensionBar"] {
+        let Look::Swept(swept) = &named(&blocks, name)[0].look else {
+            panic!("{name} is a model");
+        };
+        let model = crate::swept_model(swept, false).unwrap();
+        let material = &model.primitives[0].material;
+        assert_eq!(material.name, "Galvanized", "{name}");
+        assert!(
+            material.metalness <= 0.6 && material.roughness >= 0.55,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_chain_link_gate_has_wire_tied_inside_its_frame() {
+    let look = FenceLook::new(FenceStyle::ChainLink);
+    let blocks = gate_between(Vec2::ZERO, Vec2::new(3.0, 0.0), &|_| 0.0, &look, false);
+    let fabric: Vec<&Block> = blocks
+        .iter()
+        .filter(|b| matches!(&b.look, Look::Swept(s) if s.wire.is_some()))
+        .collect();
+    assert_eq!(fabric.len(), 1, "one panel in a 4 foot gate");
+    let (foot, top) = reach(fabric[0]);
+    assert!(foot < 0.25 && top > look.height - 0.25, "{foot} {top}");
+    // Across nearly the whole leaf between its uprights.
+    assert!(fabric[0].size.x > 3.0 - 0.6, "{}", fabric[0].size.x);
+}
+
+#[test]
+fn chain_link_ends_on_tension_bars_banded_to_heavier_end_posts() {
+    let look = FenceLook::new(FenceStyle::ChainLink);
+    let blocks = fence_along(&[Vec2::ZERO, Vec2::new(18.0, 0.0)], &|_| 0.0, &look, &[]);
+    let bars = named(&blocks, "TensionBar");
+    assert_eq!(bars.len(), 2);
+    // Bands up each end post, bolted, and the top rail's end cups.
+    let bands = named(&blocks, "TensionBand").len() / 2;
+    assert!(bands >= 2 * 4, "{bands}");
+    assert_eq!(named(&blocks, "CarriageBolt").len(), bands);
+    assert_eq!(named(&blocks, "RailEnd").len(), 2);
+    let posts = named(&blocks, "FencePost");
+    let size = |b: &Block| b.size.x.min(b.size.z);
+    let ends: Vec<&&Block> = posts
+        .iter()
+        .filter(|p| flat(p).x < 0.01 || flat(p).x > 17.99)
+        .collect();
+    let line = posts
+        .iter()
+        .find(|p| flat(p).x > 1.0 && flat(p).x < 17.0)
+        .unwrap();
+    assert_eq!(ends.len(), 2);
+    assert!(size(ends[0]) > size(line) + 10.0 * MM);
+    // The fabric stops at each bar, a little off its post.
+    for bar in bars {
+        let x = flat(bar).x;
+        assert!(
+            x.min(18.0 - x) > 30.0 * MM && x.min(18.0 - x) < 60.0 * MM,
+            "{x}"
+        );
+    }
 }

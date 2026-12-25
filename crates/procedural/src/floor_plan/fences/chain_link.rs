@@ -1,100 +1,267 @@
 //! Chain link: galvanized wire woven into 2 inch diamonds, stretched
 //! between round pipe posts under a pipe top rail, with a tension wire
-//! along its foot. The fabric is one see-through sheet a bay, its wire
-//! a picture with the diamonds' middles cut out (`Cutout::ChainLink`):
-//! real wires would be thousands of triangles a bay.
+//! along its foot. The fabric is real wire: each picket a flattened
+//! spiral zigzagging up the fence, hooked through its neighbours' bends at
+//! every knuckle, as the machines that weave it screw one spiral into the
+//! next. Its tubes are a `Wire` solid's, which the renderer keeps a pixel
+//! wide far away and fades, so a far run blends into an even haze.
 
-use std::f32::consts::{SQRT_2, TAU};
-use std::sync::{Arc, OnceLock};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use axcenity_assets::Image;
 use axcenity_mesh_edit::profile::Body;
 use glam::{Vec2, Vec3};
 
 use super::{MM, centred, extrude, triangle};
 
-/// Across one diamond, wire middle to wire middle: 2 inches.
-pub(super) const DIAMOND: f32 = 50.8 * MM;
-/// Diamonds across the picture, each way.
-const PER_PICTURE: f32 = 2.0;
-/// The picture's pixels each way.
-const PIXELS: usize = 128;
-/// Half a wire's thickness, as a share of a diamond: 11 1/2 gauge is
-/// about 3 mm; drawn a little thicker so it holds up at a distance.
-const WIRE: f32 = 0.045;
+/// A picket's radius: 10 gauge wire, 3.4 mm across.
+pub(super) const WIRE_RADIUS: f32 = 1.7 * MM;
+/// A tie's radius (aluminium tie wire, 9 gauge).
+const TIE_RADIUS: f32 = 1.9 * MM;
+/// Between parallel wires (the mesh size): 2 inches.
+const MESH: f32 = 50.8 * MM;
+/// How far a picket's bend reaches past the middle between it and its
+/// neighbour, so the two bends hook through each other.
+const OVERLAP: f32 = 4.0 * MM;
+/// How far in front of (and behind) the fabric's middle a picket runs
+/// between its bends.
+const DEPTH: f32 = 3.2 * MM;
+/// How sharply a picket crosses from the front to the back at a bend
+/// (smaller is sharper).
+const FLIP: f32 = 0.2;
+/// How round a bend is (1 is a sharp zigzag, 0 a sine).
+const ROUNDED: f32 = 0.9;
+/// Where round a bend a near picket has corners, in its turn's angle
+/// from the bend's tip: enough to draw its hooked eye.
+const BEND: [f32; 4] = [-0.55, -0.18, 0.18, 0.55];
+/// How far round past its first and last bends a picket's end goes, in
+/// its turn's angle: the knuckled selvage, each end hooked round its
+/// neighbour's and stopped.
+const CURL: f32 = 0.5;
+/// Sides round a near picket, and a far one.
+const NEAR_SIDES: usize = 3;
+const FAR_SIDES: usize = 3;
 /// Sides round a pipe.
 const ROUND: usize = 12;
 
-/// The woven wire, `PER_PICTURE` diamonds each way (it repeats
-/// seamlessly): white, shaded round each wire and darker where one
-/// passes under another, its alpha 0 between the wires. A part's Color
-/// tints it (galvanized grey, or black for vinyl-coated fabric).
-pub(crate) fn picture() -> Arc<Image> {
-    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
-    MADE.get_or_init(|| Arc::new(weave(PIXELS))).clone()
+/// A diamond's height and width, corner to corner.
+pub(super) const DIAMOND: f32 = MESH * std::f32::consts::SQRT_2;
+
+/// A wire tie holding the fabric to a pipe: a loop `radius` round the
+/// pipe's middle at `center`, which runs along `axis`, its ends hooked on
+/// the fabric at `hook`.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Tie {
+    pub center: Vec3,
+    pub axis: Vec3,
+    pub radius: f32,
+    pub hook: Vec3,
 }
 
-fn weave(n: usize) -> Image {
-    // A pixel's width, in diamonds.
-    let pixel = PER_PICTURE / n as f32;
-    let mut rgba = Vec::with_capacity(n * n * 4);
-    for y in 0..n {
-        for x in 0..n {
-            let (u, v) = ((x as f32 + 0.5) * pixel, (y as f32 + 0.5) * pixel);
-            // The two runs of wire: lines u + v and u - v whole, their
-            // crossings the diamonds' corners.
-            let (a, b) = (u + v, u - v);
-            let da = (a - a.round()).abs() / SQRT_2;
-            let db = (b - b.round()).abs() / SQRT_2;
-            // At a crossing one wire is over the other, turn about.
-            let over_a = (a.round() as i32 + b.round() as i32).rem_euclid(2) == 0;
-            let (near, under) = match (da < WIRE, db < WIRE) {
-                (true, true) if over_a => (da, false),
-                (true, true) => (db, false),
-                (true, false) => (da, db < WIRE * 2.0 && over_a),
-                (false, true) => (db, da < WIRE * 2.0 && !over_a),
-                (false, false) => (da.min(db), false),
-            };
-            let coverage = ((WIRE - near) / pixel + 0.5).clamp(0.0, 1.0);
-            // Round: lit across its middle, darker to its edges.
-            let across = (near / WIRE).min(1.0);
-            let round = (1.0 - across * across).max(0.0).sqrt();
-            let shade = 0.62 + 0.38 * round - if under { 0.18 } else { 0.0 };
-            let speck = crate::signs::finish::hash(x as i32, y as i32, 41) * 0.05;
-            let c = ((shade - speck).clamp(0.0, 1.0) * 255.0) as u8;
-            rgba.extend([c, c, c, (coverage * 255.0) as u8]);
-        }
+/// Woven fabric from `from` to `to` along X, from `bottom` to `top` over
+/// a line rising `slope` a unit along X from 0, in the plane Z = 0, with
+/// `ties` holding it on (`pickets`): (near, far), the far copy its
+/// pickets straight between their bends. In the fabric's own place (not
+/// centred).
+pub(super) fn fabric(
+    from: f32,
+    to: f32,
+    bottom: f32,
+    top: f32,
+    slope: f32,
+    ties: &[Tie],
+) -> (Body, Body) {
+    let mut near = Body::default();
+    let mut far = Body::default();
+    for (bent, straight) in pickets(from, to, bottom, top, slope) {
+        tube(&mut near, &bent, WIRE_RADIUS, NEAR_SIDES);
+        tube(&mut far, &straight, WIRE_RADIUS, FAR_SIDES);
     }
-    Image::new(n as u32, n as u32, rgba)
-}
-
-/// A sheet of fabric `length` along X (from 0), from `bottom` to `top`
-/// above a line rising `rise` along it, round its box's middle; seen
-/// from both sides, its picture's diamonds upright and 2 inches across.
-/// It collides as a thin slab.
-pub(super) fn sheet(length: f32, bottom: f32, top: f32, rise: f32) -> Body {
-    let mut body = Body::default();
-    let corners = [
-        Vec3::new(0.0, bottom, 0.0),
-        Vec3::new(length, bottom + rise, 0.0),
-        Vec3::new(length, top + rise, 0.0),
-        Vec3::new(0.0, top, 0.0),
-    ];
-    let scale = DIAMOND * PER_PICTURE;
-    for p in corners {
-        body.positions.push(p.into());
-        body.normals.push([0.0, 0.0, 1.0]);
-        body.uvs.push([p.x / scale, p.y / scale]);
+    for tie in ties {
+        let points = tie_points(tie);
+        tube(&mut near, &points, TIE_RADIUS, NEAR_SIDES);
+        tube(&mut far, &points, TIE_RADIUS, FAR_SIDES);
     }
-    body.indices.extend([0, 1, 2, 0, 2, 3]);
+    // It collides as a thin slab.
     let thin = 2.0 * MM;
-    body.pieces.push(
+    let corners = [
+        Vec3::new(from, bottom + slope * from, 0.0),
+        Vec3::new(to, bottom + slope * to, 0.0),
+        Vec3::new(to, top + slope * to, 0.0),
+        Vec3::new(from, top + slope * from, 0.0),
+    ];
+    near.pieces.push(
         corners
             .iter()
             .flat_map(|&p| [(p + Vec3::Z * thin).into(), (p - Vec3::Z * thin).into()])
             .collect(),
     );
-    centred(body)
+    (near, far)
+}
+
+/// The middle lines of the fabric's pickets (see [`fabric`]), each
+/// (round its bends, straight between them): a picket half a picket's
+/// spacing in from each end, an even count so bays side by side weave
+/// on into each other.
+fn pickets(from: f32, to: f32, bottom: f32, top: f32, slope: f32) -> Vec<(Vec<Vec3>, Vec<Vec3>)> {
+    let length = (to - from).max(DIAMOND);
+    let count = ((length / DIAMOND).round() as usize * 2).max(2);
+    let spacing = length / count as f32;
+    // Whole half diamonds up, a little taller or shorter to fit.
+    let tall = (top - bottom).max(DIAMOND / 2.0);
+    let halves = ((tall / (DIAMOND / 2.0)).round() as usize).max(1);
+    let pitch = tall * 2.0 / halves as f32;
+    let reach = spacing / 2.0 + OVERLAP;
+    // The bends' tips: at the foot, then every half turn.
+    let tip = |j: usize| FRAC_PI_2 + PI * j as f32;
+    (0..count)
+        .map(|k| {
+            let middle = from + spacing * (k as f32 + 0.5);
+            // Every other picket half a turn on, so each one's bends meet
+            // its neighbours'.
+            let turned = if k % 2 == 0 { 1.0 } else { -1.0 };
+            let point = |angle: f32| {
+                let x = middle + turned * reach * zigzag(angle);
+                // Past its first or last bend it rounds its neighbour's
+                // end, climbing less (and so clear of the neighbour's
+                // next run).
+                let ends = PI * halves as f32;
+                let rise = (angle - FRAC_PI_2).clamp(0.0, ends);
+                let past = angle - FRAC_PI_2 - rise;
+                let y = bottom + (rise + past * 0.3) / TAU * pitch;
+                let z = turned * DEPTH * crossing(angle);
+                Vec3::new(x, y + slope * x, z)
+            };
+            let mut bent = vec![point(tip(0) - CURL)];
+            let mut straight = vec![point(tip(0) - CURL)];
+            for j in 0..=halves {
+                bent.extend(
+                    BEND.iter()
+                        .map(|offset| tip(j) + offset)
+                        .filter(|&angle| (tip(0) - CURL..=tip(halves) + CURL).contains(&angle))
+                        .map(point),
+                );
+                straight.push(point(tip(j)));
+            }
+            bent.push(point(tip(halves) + CURL));
+            straight.push(point(tip(halves) + CURL));
+            (bent, straight)
+        })
+        .collect()
+}
+
+/// Across a picket at turn `angle`, from -1 to 1: straight between its
+/// bends, round at them.
+fn zigzag(angle: f32) -> f32 {
+    (ROUNDED * angle.sin()).asin() / ROUNDED.asin()
+}
+
+/// In front of the fabric's middle (1) or behind it (-1) at turn
+/// `angle`: a picket crosses over at each bend, round its neighbour.
+fn crossing(angle: f32) -> f32 {
+    let c = angle.cos();
+    c / (c * c + FLIP * FLIP).sqrt() * (1.0 + FLIP * FLIP).sqrt()
+}
+
+/// A tie's wire: from its hook on the fabric round the pipe and back,
+/// drifting along the pipe as it goes so it clears itself.
+fn tie_points(tie: &Tie) -> Vec<Vec3> {
+    let axis = tie.axis.normalize_or_zero();
+    let out = tie.hook - tie.center;
+    let u = (out - axis * out.dot(axis)).normalize_or(Vec3::Y);
+    let v = axis.cross(u);
+    let drift = 6.0 * MM;
+    let mut points = vec![tie.hook - axis * drift * 0.5];
+    let steps = 7;
+    for i in 0..=steps {
+        let t = i as f32 / steps as f32;
+        let angle = 0.35 + t * (TAU - 0.7);
+        points.push(
+            tie.center
+                + (u * angle.cos() + v * angle.sin()) * tie.radius
+                + axis * drift * (t - 0.5),
+        );
+    }
+    points.push(tie.hook + axis * drift * 0.5);
+    points
+}
+
+/// A round tube `radius` round through `points`, `sides` round, each
+/// corner's normal straight out from its middle (as the renderer's far
+/// wires need), added to `body`.
+fn tube(body: &mut Body, points: &[Vec3], radius: f32, sides: usize) {
+    if points.len() < 2 {
+        return;
+    }
+    let first = body.positions.len() as u32;
+    // Each ring's frame carried along from the last, so the tube doesn't
+    // twist.
+    let along = |i: usize| {
+        let before = points[i.saturating_sub(1)];
+        let after = points[(i + 1).min(points.len() - 1)];
+        (after - before).normalize_or(Vec3::X)
+    };
+    let mut normal = along(0).any_orthonormal_vector();
+    let mut length = 0.0;
+    for (i, &p) in points.iter().enumerate() {
+        let t = along(i);
+        normal = (normal - t * normal.dot(t)).normalize_or(t.any_orthonormal_vector());
+        let binormal = t.cross(normal);
+        if i > 0 {
+            length += p.distance(points[i - 1]);
+        }
+        for j in 0..sides {
+            let angle = j as f32 / sides as f32 * TAU;
+            let out = normal * angle.cos() + binormal * angle.sin();
+            body.positions.push((p + out * radius).into());
+            body.normals.push(out.into());
+            body.uvs
+                .push([j as f32 / sides as f32, length / (DIAMOND * 2.0)]);
+        }
+    }
+    let sides = sides as u32;
+    for i in 0..points.len() as u32 - 1 {
+        for j in 0..sides {
+            let at = |i: u32, j: u32| first + i * sides + j % sides;
+            body.indices.extend([
+                at(i, j),
+                at(i, j + 1),
+                at(i + 1, j),
+                at(i, j + 1),
+                at(i + 1, j + 1),
+                at(i + 1, j),
+            ]);
+        }
+    }
+}
+
+/// `body` mirrored front to back, still facing out.
+pub(super) fn mirrored(mut body: Body) -> Body {
+    let flip = |p: &mut [f32; 3]| p[2] = -p[2];
+    body.positions.iter_mut().for_each(flip);
+    body.normals.iter_mut().for_each(flip);
+    body.pieces.iter_mut().flatten().for_each(flip);
+    for triangle in body.indices.chunks_exact_mut(3) {
+        triangle.swap(1, 2);
+    }
+    body
+}
+
+/// The middle of `body`'s box.
+pub(super) fn middle_of(body: &Body) -> Vec3 {
+    let (low, high) = body.positions.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(low, high), &p| (low.min(p.into()), high.max(p.into())),
+    );
+    (low + high) / 2.0
+}
+
+/// `body` moved by `-middle` (its near copy's box's middle, so the two
+/// stay in step), as a model's is round its middle.
+pub(super) fn moved_back(mut body: Body, middle: Vec3) -> Body {
+    let around = |p: &mut [f32; 3]| *p = (Vec3::from(*p) - middle).into();
+    body.positions.iter_mut().for_each(around);
+    body.pieces.iter_mut().flatten().for_each(around);
+    body
 }
 
 /// A round pipe `radius` round, `length` long along Z, round its middle.
@@ -152,4 +319,77 @@ pub(super) fn round_stack(section: &[(f32, f32)]) -> Body {
         }
     }
     centred(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The least distance between the segments `a` and `b`, by sampling.
+    fn apart(a: &[Vec3], b: &[Vec3]) -> f32 {
+        let along = |line: &[Vec3]| -> Vec<Vec3> {
+            line.windows(2)
+                .flat_map(|w| (0..12).map(move |i| w[0].lerp(w[1], i as f32 / 12.0)))
+                .collect()
+        };
+        let (a, b) = (along(a), along(b));
+        a.iter()
+            .flat_map(|p| b.iter().map(move |q| p.distance(*q)))
+            .fold(f32::MAX, f32::min)
+    }
+
+    #[test]
+    fn pickets_hook_through_their_neighbours_without_passing_through_them() {
+        let pickets = pickets(0.0, 0.5, 0.0, 0.4, 0.0);
+        assert_eq!(pickets.len() % 2, 0);
+        for w in pickets.windows(2) {
+            let gap = apart(&w[0].0, &w[1].0);
+            // Each 3.4 mm wire clears the other, a hair at most between.
+            assert!(
+                gap > WIRE_RADIUS * 1.8 && gap < WIRE_RADIUS * 4.0,
+                "{}",
+                gap / MM
+            );
+            // And reaches past the middle between them: they're hooked.
+            let reach =
+                |line: &[Vec3], f: fn(f32, f32) -> f32| line.iter().map(|p| p.x).fold(line[0].x, f);
+            assert!(reach(&w[0].0, f32::max) > reach(&w[1].0, f32::min));
+        }
+    }
+
+    #[test]
+    fn the_diamonds_are_two_inches_and_the_wire_three_to_four_millimetres() {
+        let (from, to) = (0.0, 3.0);
+        let pickets = pickets(from, to, 0.0, 1.2, 0.0);
+        let spacing = (to - from) / pickets.len() as f32;
+        // Two pickets to a diamond, 2 inches between parallel wires.
+        let mesh = spacing * 2.0 / std::f32::consts::SQRT_2;
+        assert!((mesh / MM - 50.8).abs() < 2.0, "{}", mesh / MM);
+        let (low, high) = pickets[0]
+            .1
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+        let bends = pickets[0].1.len() - 2;
+        let pitch = (high - low) / (bends - 1) as f32 * 2.0;
+        assert!((pitch / DIAMOND - 1.0).abs() < 0.1, "{}", pitch / MM);
+        let across = WIRE_RADIUS * 2.0 / MM;
+        assert!((3.0..=4.0).contains(&across), "{across}");
+    }
+
+    #[test]
+    fn a_tube_faces_out_from_its_middle() {
+        let mut body = Body::default();
+        let points = [
+            Vec3::ZERO,
+            Vec3::new(0.1, 0.05, 0.0),
+            Vec3::new(0.2, 0.0, 0.02),
+        ];
+        tube(&mut body, &points, 0.01, 3);
+        for t in body.indices.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(body.positions[i as usize]));
+            let face = (b - a).cross(c - a);
+            let normal = Vec3::from(body.normals[t[0] as usize]);
+            assert!(face.dot(normal) > 0.0, "a triangle faces in");
+        }
+    }
 }

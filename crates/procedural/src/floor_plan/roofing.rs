@@ -571,7 +571,8 @@ impl Pieces {
                 color: *color,
                 variant: variant.clone(),
                 transparency: 0.0,
-                cutout: None,
+                wire: None,
+                dull: false,
             })),
         })
     }
