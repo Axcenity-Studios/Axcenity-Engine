@@ -61,6 +61,7 @@ PLANTS = ASSETS / "plants"
 FINISHES = ASSETS / "finishes"
 ARCHITECTURE = ASSETS / "architecture"
 ROADS = ASSETS / "roads" / "textures"
+RAIL = ASSETS / "rail" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -210,6 +211,12 @@ ROAD_MAPS = {
         "https://polyhaven.com/a/rust_coarse_01",
         "Dimitrios Savva, Rico Cilliers",
     ),
+}
+
+# The railway ballast photograph (`assets/rail/textures/`, baked by its
+# `bake.py`): each file's prefix, the set, its page and its authors.
+RAIL_MAPS = {
+    "ballast": ("Rocks 006 from ambientCG", "https://ambientcg.com/view?id=Rocks006", "Lennart Demes"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -533,6 +540,37 @@ def roads(credited: set[str], problems: Problems) -> list[str]:
             used[prefix].append(name)
             credited.add(path)
     for prefix, (title, set_id, authors) in ROAD_MAPS.items():
+        if prefix in used:
+            out.append(
+                item(
+                    f"{title} by {authors} ({set_id}): "
+                    f"{', '.join(sorted(used[prefix]))}."
+                )
+            )
+    return out
+
+
+def rail(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Railway ballast photographs")
+    out.append(
+        fill(
+            "assets/rail/textures/ (built into the editor and written into a project "
+            "with the material file of a railway's ballast bed) are baked by bake.py "
+            "from ambientCG's 1K maps: the colour, the OpenGL normal map, and "
+            f"roughness and ambient occlusion packed into one. Licence: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(RAIL):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next((p for p in RAIL_MAPS if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to RAIL_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, set_id, authors) in RAIL_MAPS.items():
         if prefix in used:
             out.append(
                 item(
@@ -1046,6 +1084,7 @@ def generate() -> tuple[str, Problems]:
         architecture(credited, problems),
         wear_decals(credited, problems),
         roads(credited, problems),
+        rail(credited, problems),
         footsteps(credited, problems),
         rain(credited, problems),
         character(credited, problems),

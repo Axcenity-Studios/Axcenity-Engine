@@ -609,7 +609,8 @@ fn a_flat_roof_has_a_parapet_with_coping_and_a_scupper_or_with_none_a_slab_and_f
     );
     let (high, low) = span(&blocks(&world, plan, roof, "Coping"));
     assert!((low - 12.0).abs() < 0.01 && high > 12.0, "{high} {low}");
-    assert_eq!(blocks(&world, plan, roof, "Scupper").len(), 1);
+    // The scupper's channel: a floor and two sides.
+    assert_eq!(blocks(&world, plan, roof, "Scupper").len(), 3);
     assert_eq!(blocks(&world, plan, roof, "Downspout").len(), 1);
     assert!(blocks(&world, plan, roof, "Fascia").is_empty());
     // The deck's face for a covering is inside the parapet.
