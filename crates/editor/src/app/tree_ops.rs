@@ -1074,39 +1074,12 @@ impl EditorApp {
     /// its original's own rules (`#Id`, `#Id:hover` and so on).
     pub(super) fn duplicate_selected(&mut self) {
         let ids = self.selection_roots();
-        let mut copies = Vec::new();
-        let mut moves = Vec::new();
-        let mut names = Vec::new();
-        let mut pairs = Vec::new();
-        // Backwards, so each original's place is still right when its copy goes in.
-        for id in ids.into_iter().rev() {
-            let Some(name) = self.editable_name(id, "duplicate") else {
-                continue;
-            };
-            let Some(original) = history::place_of(&self.world, id) else {
-                continue;
-            };
-            let copy = self.world.duplicate(id).expect("checked it can be edited");
-            let copy_name = tree::unique_name(&self.world, original.parent, &name);
-            self.world.set_name(copy, copy_name).expect("just made");
-            let after = Place {
-                parent: original.parent,
-                index: original.index + 1,
-            };
-            if let Err(err) = history::put(&mut self.world, copy, Some(after)) {
-                self.output.error(format!("Could not do that: {err}"));
-                let _ = self.world.destroy(copy);
-                continue;
-            }
-            moves.push(Move {
-                id: copy,
-                before: None,
-                after: Some(after),
-            });
-            copies.push(copy);
-            pairs.push((id, copy));
-            names.push(name);
-        }
+        let copy_drag::Copies {
+            mut copies,
+            moves,
+            names,
+            mut pairs,
+        } = self.make_copies(ids, "duplicate");
         if copies.is_empty() {
             return;
         }
@@ -1154,7 +1127,10 @@ impl EditorApp {
                 skipped_script = true;
                 continue;
             }
-            self.delete(id);
+            // A road on terrain puts its ground back in the same step.
+            if !self.delete_with_ground(id) {
+                self.delete(id);
+            }
         }
         if skipped_script {
             self.output.info(

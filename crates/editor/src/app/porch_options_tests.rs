@@ -97,6 +97,40 @@ fn selected_porches_change_kind_floor_roof_and_covering_one_undo_step_each() {
 }
 
 #[test]
+fn a_selected_porchs_posts_take_a_material_file_or_paint_one_undo_step_each() {
+    use super::plan_materials::Finish;
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.history.seal();
+    let porch = draw_porch(&mut app, plan, PorchKind::Porch);
+    app.select_from_viewport(Some(porch));
+    let variant = |app: &EditorApp| match app
+        .world
+        .get(porch)
+        .unwrap()
+        .property("PostMaterialVariant")
+    {
+        Some(Value::String(path)) => path.clone(),
+        other => panic!("{other:?}"),
+    };
+    let oak = super::architectural_materials::entry("stained_oak")
+        .unwrap()
+        .material_file();
+    app.do_porch_ask(plan, PorchAsk::Posts(Finish::File(oak.clone())));
+    assert_eq!(variant(&app), oak);
+    assert!(
+        app.history
+            .undo_label()
+            .is_some_and(|l| l.ends_with("Porch Posts"))
+    );
+    app.do_porch_ask(plan, PorchAsk::Posts(Finish::Painted));
+    assert_eq!(variant(&app), "");
+    assert_eq!(app.history.undo_label(), Some("Painted Porch Posts"));
+    app.undo();
+    assert_eq!(variant(&app), oak);
+}
+
+#[test]
 fn the_drawing_shows_porches_their_posts_and_roofs_and_the_house_roof() {
     let mut app = EditorApp::new(None);
     let plan = two_rooms(&mut app);
