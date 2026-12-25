@@ -1183,7 +1183,8 @@ impl EditorApp {
         }
         // What holds it up off the ground: its bridges' or tunnels' kind
         // (any of them, Automatic).
-        if lift.is_some() || self.road_draw.elevation == axcenity_core::spline::Elevation::Automatic {
+        if lift.is_some() || self.road_draw.elevation == axcenity_core::spline::Elevation::Automatic
+        {
             for (name, value) in self.road_draw.structure_properties() {
                 let _ = self.world.set_property(path, name, value);
             }

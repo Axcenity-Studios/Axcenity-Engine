@@ -358,12 +358,13 @@ impl RoadToolInput {
         // catches it: one well over or under is passed over or under.
         let raise = drawing.raise.unwrap_or(0.0);
         if let Some((point, kind)) =
-            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach)
-                .filter(|(point, _)| {
+            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach).filter(
+                |(point, _)| {
                     raise == 0.0
                         || (point.y - (at.y + raise)).abs()
                             <= axcenity_procedural::elevation::MEET_HEIGHT
-                })
+                },
+            )
         {
             if kind != Snapped::Road {
                 self.caught = Some((point, kind));
@@ -616,7 +617,9 @@ impl RoadToolInput {
                                     street.closed,
                                 )
                                 .into_iter()
-                                .map(|p| on_ground(world, Vec2::new(p.x, p.z), p.y) + Vec3::Y * raise)
+                                .map(|p| {
+                                    on_ground(world, Vec2::new(p.x, p.z), p.y) + Vec3::Y * raise
+                                })
                                 .collect(),
                                 closed: street.closed,
                             })
@@ -921,8 +924,7 @@ fn paint_raise(painter: &egui::Painter, screen: &Screen, hover: Vec3, raise: f32
     if raise == 0.0 {
         return;
     }
-    if let (Some(top), Some(foot)) = (screen.point(hover), screen.point(hover - Vec3::Y * raise))
-    {
+    if let (Some(top), Some(foot)) = (screen.point(hover), screen.point(hover - Vec3::Y * raise)) {
         painter.add(egui::Shape::dashed_line(
             &[top, foot],
             Stroke::new(1.5, EDGE_COLOR),
