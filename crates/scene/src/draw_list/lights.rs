@@ -140,10 +140,26 @@ pub(super) fn tone_mapping(curve: axcenity_core::ToneMapping) -> axcenity_render
 /// (placed by the transform that stretches the 1×1×1 cube to fill it);
 /// anywhere else, its own `Position` and `Orientation`, as a light needs
 /// no mesh in Unreal.
+///
+/// A light whose `SitsOnPart` is off is [`Mount::Offset`]: on its part, at
+/// its own Position and Orientation taken in the part's frame (as an
+/// Attachment is), so it keeps its place there and moves with the part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mount {
-    Part { id: InstanceId, transform: Mat4 },
-    Free { position: Vec3, rotation: Quat },
+    Part {
+        id: InstanceId,
+        transform: Mat4,
+    },
+    Free {
+        position: Vec3,
+        rotation: Quat,
+    },
+    /// On the part `id`, where its offset puts it in the world.
+    Offset {
+        id: InstanceId,
+        position: Vec3,
+        rotation: Quat,
+    },
 }
 
 impl Mount {
@@ -151,17 +167,37 @@ impl Mount {
     pub fn rotation(&self) -> Quat {
         match *self {
             Mount::Part { transform, .. } => transform.to_scale_rotation_translation().1,
-            Mount::Free { rotation, .. } => rotation,
+            Mount::Free { rotation, .. } | Mount::Offset { rotation, .. } => rotation,
         }
     }
 
     /// The part it's in, if it's in one.
     pub fn part(&self) -> Option<InstanceId> {
         match *self {
-            Mount::Part { id, .. } => Some(id),
+            Mount::Part { id, .. } | Mount::Offset { id, .. } => Some(id),
             Mount::Free { .. } => None,
         }
     }
+
+    /// Where it is in the world and how it's turned, when that's its own
+    /// (free, or at its offset on a part): `None` for one sitting on its
+    /// part.
+    pub fn own_pose(&self) -> Option<(Vec3, Quat)> {
+        match *self {
+            Mount::Free { position, rotation }
+            | Mount::Offset {
+                position, rotation, ..
+            } => Some((position, rotation)),
+            Mount::Part { .. } => None,
+        }
+    }
+}
+
+/// True for a light whose `SitsOnPart` is off: inside a part it shines
+/// from its own offset on the part ([`Mount::Offset`]), not from on top.
+pub fn keeps_its_place(instance: &Instance) -> bool {
+    instance.class().is_light()
+        && instance.property("SitsOnPart").and_then(Value::as_bool) == Some(false)
 }
 
 /// Where the light or ParticleEmitter `instance` works from (see
@@ -172,15 +208,27 @@ pub fn mount_of(world: &World, instance: &Instance) -> Option<Mount> {
     let parent = world.get(parent_id)?;
     // A Camera's Position is in the world wherever it is: that's where
     // camera cuts and `workspace.CurrentCamera` look from.
+    let vector = |name| instance.property(name).and_then(Value::as_vector3);
     if !matches!(instance.class(), ClassName::Camera | ClassName::Annotation)
         && let Some((_, transform)) = part_placement(parent)
     {
+        if keeps_its_place(instance) {
+            let offset = vector("Position")?;
+            let offset = Vec3::new(offset.x, offset.y, offset.z);
+            let turn = rotation_from_orientation(vector("Orientation")?);
+            let (_, part_turn, part_at) = transform.to_scale_rotation_translation();
+            let (position, rotation) = (part_at + part_turn * offset, part_turn * turn);
+            return (position.is_finite() && rotation.is_finite()).then_some(Mount::Offset {
+                id: parent_id,
+                position,
+                rotation,
+            });
+        }
         return Some(Mount::Part {
             id: parent_id,
             transform,
         });
     }
-    let vector = |name| instance.property(name).and_then(Value::as_vector3);
     let position = vector("Position")?;
     let position = Vec3::new(position.x, position.y, position.z);
     let rotation = rotation_from_orientation(vector("Orientation")?);
@@ -214,7 +262,7 @@ pub(super) fn place_light(instance: &Instance, mount: Mount) -> Placed {
     let direction = rotation * local;
     let right = rotation * across;
     let position = match mount {
-        Mount::Free { position, .. } => position,
+        Mount::Free { position, .. } | Mount::Offset { position, .. } => position,
         Mount::Part { transform, .. } if instance.class() == ClassName::RectLight => {
             // On the face it looks out of, a hair off it.
             // How far the box reaches from its middle along `local`: to
@@ -246,7 +294,8 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
     let mount = mount_of(world, instance)?;
     let placed = place_light(instance, mount);
     let position = placed.position;
-    let color = instance.property("Color").and_then(Value::as_color3)?;
+    // Its Color tinted by its Temperature.
+    let color = axcenity_core::photometry::lamp_color(instance)?;
     let number = |name| instance.property(name).and_then(Value::as_number);
     // Units from the light before anything casts its shadows, every way
     // (`ShadowStart`): a fixture it sits inside, as a lamp in a lantern
@@ -260,7 +309,7 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
     let near = |direction: Vec3| {
         let part = match mount {
             Mount::Part { transform, .. } => shadow_near(transform, position, direction),
-            Mount::Free { .. } => 0.0,
+            Mount::Free { .. } | Mount::Offset { .. } => 0.0,
         };
         part.max(start)
     };
@@ -269,6 +318,7 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
         ClassName::SpotLight => Some(Cone {
             direction: placed.direction,
             angle_degrees: number("Angle")? as f32,
+            softness: number("ConeSoftness").map_or(0.2, |softness| softness as f32),
             shadows: shadows.then(|| SpotShadows {
                 near: near(placed.direction),
             }),
@@ -367,6 +417,9 @@ pub struct LightMarker {
     pub kind: MarkerKind,
     /// The part it's in, or `None` when it stands free (and has an icon).
     pub part: Option<InstanceId>,
+    /// A light on a part that keeps its own place there (`SitsOnPart`
+    /// off, [`Mount::Offset`]): it has an icon too, as one standing free.
+    pub offset: bool,
     pub enabled: bool,
     /// Where the light shines from (just above its part, or its own
     /// Position), or an emitter's middle.
@@ -413,9 +466,8 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
                 .and_then(Value::as_number)
                 .unwrap_or(0.0) as f32
         };
-        let color = instance
-            .property("Color")
-            .and_then(Value::as_color3)
+        let color = axcenity_core::photometry::lamp_color(instance)
+            .or_else(|| instance.property("Color").and_then(Value::as_color3))
             .map_or([1.0; 3], |color| [color.r, color.g, color.b]);
         let enabled = instance.property("Enabled").and_then(Value::as_bool) == Some(true);
         if let (MarkerKind::Camera, Mount::Free { position, rotation }) = (kind, mount) {
@@ -423,6 +475,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
                 id,
                 kind,
                 part: None,
+                offset: false,
                 enabled: true,
                 position,
                 color: [1.0; 3],
@@ -438,6 +491,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
                 id,
                 kind,
                 part: None,
+                offset: false,
                 enabled: true,
                 position,
                 color,
@@ -451,12 +505,13 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
         if kind == MarkerKind::Emitter {
             let position = match mount {
                 Mount::Part { transform, .. } => transform.transform_point3(Vec3::ZERO),
-                Mount::Free { position, .. } => position,
+                Mount::Free { position, .. } | Mount::Offset { position, .. } => position,
             };
             markers.push(LightMarker {
                 id,
                 kind,
                 part: mount.part(),
+                offset: false,
                 enabled,
                 position,
                 color,
@@ -475,6 +530,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
             id,
             kind,
             part: mount.part(),
+            offset: matches!(mount, Mount::Offset { .. }),
             enabled,
             position: placed.position,
             color,

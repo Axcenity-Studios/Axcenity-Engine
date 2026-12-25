@@ -294,7 +294,16 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             length: true,
             ..rule([0.0, 1_000.0], "", Log)
         },
+        (class, "Temperature") if class.is_light() => rule(
+            [
+                axcenity_core::photometry::KELVIN_RANGE[0],
+                axcenity_core::photometry::KELVIN_RANGE[1],
+            ],
+            "K",
+            Log,
+        ),
         (ClassName::SpotLight, "Angle") => rule([0.0, 180.0], "°", Linear),
+        (ClassName::SpotLight, "ConeSoftness") => rule([0.0, 1.0], "", Linear),
         (ClassName::RectLight, "Width" | "Height") => ScrubRule {
             length: true,
             ..rule([0.0, 100.0], "", Log)
@@ -1034,6 +1043,11 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
         }
         Value::Number(mut number) if name == "SnowThickness" => {
             numeric::slider(ui, name, &mut number, 0.0..=2.0, " units")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "SunsetWarmth" => {
+            numeric::slider(ui, name, &mut number, 0.0..=2.0, "")
                 .changed()
                 .then_some(Value::Number(number))
         }

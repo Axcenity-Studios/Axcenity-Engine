@@ -77,11 +77,17 @@ impl Grade {
                 .into_iter()
                 .flat_map(move |p| [p - reach, p + reach])
         });
+        // And along its fences, out round the plot.
+        let fences = plan
+            .fences
+            .iter()
+            .flat_map(|fence| [fence.start, fence.end]);
         let ends = plan
             .walls
             .iter()
             .flat_map(|wall| [wall.start, wall.end])
-            .chain(porches);
+            .chain(porches)
+            .chain(fences);
         let span = ends.fold(None, |span: Option<(Vec2, Vec2)>, p| {
             Some(span.map_or((p, p), |(low, high)| (low.min(p), high.max(p))))
         })?;

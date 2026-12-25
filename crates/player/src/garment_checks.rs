@@ -301,10 +301,23 @@ fn step(
     if let (Some(skin), [a, b]) = (skin_jolts, last) {
         let cloth = jolts(a, b, now);
         for (k, (jolt, near)) in cloth.iter().zip(near).enumerate() {
-            let skin_most = near
-                .iter()
-                .map(|k| skin[*k as usize])
-                .fold(0.0f32, f32::max);
+            // The skin's jolt only lowers what's past it, so the skin near
+            // a corner is read only until it shows the corner can't be the
+            // worst so far. (Read whole for every corner of a long
+            // hairstyle against the face's dense skin within `NEAR`, it
+            // took most of the checks' time: the idle ran 11 minutes, past
+            // nextest's 4.)
+            let room = jolt - out.pop_most;
+            if room <= 0.0 {
+                continue;
+            }
+            let mut skin_most = 0.0f32;
+            for k in near {
+                skin_most = skin_most.max(skin[*k as usize]);
+                if LEVER * skin_most >= room {
+                    break;
+                }
+            }
             let past = jolt - LEVER * skin_most;
             if past > out.pop_most {
                 out.pop_most = past;
@@ -677,8 +690,30 @@ pub(super) fn check_motion(
     records: &[Record],
 ) {
     let mut problems = Vec::new();
-    for description in cast {
-        let report = motion(&stage.assets, description, clip, frames_of(clip));
+    // The characters are played on several threads at once, each its own
+    // world (one after another, the idle took 11 minutes in the cloud
+    // container, past nextest's 4), and reported in the cast's order.
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let share = cast.len().div_ceil(threads).max(1);
+    let reports: Vec<MotionReport> = std::thread::scope(|scope| {
+        let parts: Vec<_> = cast
+            .chunks(share)
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .map(|description| {
+                            motion(&stage.assets, description, clip, frames_of(clip))
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().expect("a share of the cast"))
+            .collect()
+    });
+    for (description, report) in cast.iter().zip(reports) {
         println!(
             "{} {clip}: {} frames; {}; hair inside {} (deepest {:.2} mm); holes {} ({:.2} mm)",
             report.character,
@@ -768,16 +803,21 @@ pub(super) fn check_motion(
 // chest instead put the run's holes back under the old record but
 // raised the fit gate's walk frame (hidden skin 29.4 to 47.9 mm on 27
 // bodies), so they keep their turn.
+//
+// 2026-12-25: the default shirt's back and sides were drawn in nearer
+// the body (`garment_refit.py`): the elder men's armpit holes fell in the
+// walk 52.0 to 44.8 mm and in the idle 51.7 to 48.6 mm (the run's stayed
+// under its record).
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
-    most: 0.0517,
+    most: 0.0486,
 }];
 const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Walk",
-        most: 0.0520,
+        most: 0.0448,
     },
     Record {
         what: "HairPonytail01 pop",
