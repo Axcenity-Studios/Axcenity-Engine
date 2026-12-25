@@ -486,52 +486,13 @@ pub fn share_rails(paths: &[Vec<Vec3>]) -> Vec<Vec<Vec3>> {
 /// The shortest stretch at a rail's end worth a post of its own.
 const STUB: f32 = POST * 2.5;
 
-/// The most units between a long railing's posts.
-const POST_SPACING: f32 = 7.0;
-
 /// A railing along `path` (points on the plan, the floor under them in
 /// Y): a post at each end and where it turns on the plan, and on long
-/// straight stretches, none where only the slope changes.
+/// straight stretches, none where only the slope changes, built in the
+/// ramp's `RailingStyle`.
 pub(super) fn edge_railing(rails: &mut Rails, path: &[Vec3]) {
-    let flat = |p: Vec3| Vec2::new(p.x, p.z);
-    for w in path.windows(2) {
-        rails.sloped(flat(w[0]), flat(w[1]), (w[0].y, w[1].y));
-    }
-    // Where it turns on the plan, its ends included.
-    let turns: Vec<usize> = (0..path.len())
-        .filter(|&n| {
-            n == 0
-                || n + 1 == path.len()
-                || (flat(path[n]) - flat(path[n - 1]))
-                    .normalize_or_zero()
-                    .dot((flat(path[n + 1]) - flat(path[n])).normalize_or_zero())
-                    < 0.985
-        })
-        .collect();
-    for pair in turns.windows(2) {
-        let (first, last) = (pair[0], pair[1]);
-        rails.post(flat(path[first]), path[first].y);
-        // Evenly between, on a long straight run.
-        let lengths: Vec<f32> = (first..last)
-            .map(|n| flat(path[n]).distance(flat(path[n + 1])))
-            .collect();
-        let total: f32 = lengths.iter().sum();
-        let gaps = (total / POST_SPACING).ceil().max(1.0) as usize;
-        for k in 1..gaps {
-            let mut at = total * k as f32 / gaps as f32;
-            for (n, &length) in lengths.iter().enumerate() {
-                if at <= length && length > 0.0 {
-                    let p = path[first + n].lerp(path[first + n + 1], at / length);
-                    rails.post(flat(p), p.y);
-                    break;
-                }
-                at -= length;
-            }
-        }
-    }
-    if let Some(&end) = path.last() {
-        rails.post(flat(end), end.y);
-    }
+    // Posts between no more than its style's bay apart (`Rails::along`).
+    rails.along(path);
 }
 
 /// A ramp about to be drawn on a plan: what it's asked to climb, what it

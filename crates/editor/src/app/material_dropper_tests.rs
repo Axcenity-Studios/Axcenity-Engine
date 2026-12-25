@@ -208,9 +208,16 @@ fn a_model_has_no_faces_so_one_face_covers_it_whole_and_says_so() {
         point: Vec3::ZERO,
         normal: Vec3::Y,
     };
-    let (landing, note) = landing(&world, &spot, Reach::OneFace);
-    assert_eq!(landing, Landing::Whole(mesh));
-    assert!(note.is_some());
+    let found = reached(
+        &world,
+        &mut ReachCache::default(),
+        &spot,
+        Reach::OneFace,
+        &[],
+        &[],
+    );
+    assert_eq!(found.covers, vec![Cover::Whole(mesh)]);
+    assert!(found.note.is_some());
 }
 
 #[test]
@@ -250,14 +257,21 @@ fn on_a_floor_plan_a_floor_goes_to_its_room_and_one_face_of_a_wall_stays_after_r
         material(&app, room, "FloorMaterial"),
         Some(Value::Material(Material::Marble))
     );
-    // One face: the wall's paint, which the plan keeps.
+    // This face: the wall's paint, which the plan keeps.
     app.dropper.reach = Reach::OneFace;
     let piece = app.world.get(wall).unwrap().children()[0];
     let side = spot(piece, Vec3::Z, &app);
-    let (landing, _) = landing(&app.world, &side, Reach::OneFace);
+    let found = reached(
+        &app.world,
+        &mut ReachCache::default(),
+        &side,
+        Reach::OneFace,
+        &[],
+        &[],
+    );
     assert!(
-        matches!(landing, Landing::Face { owner, .. } if owner == wall),
-        "{landing:?}"
+        matches!(found.covers[..], [Cover::Side { owner, .. }] if owner == wall),
+        "{found:?}"
     );
     app.drop_material(&side, &PickedMaterial::BuiltIn(Material::Brick));
     assert_eq!(paint_layers(&app, wall).len(), 1);
@@ -330,10 +344,17 @@ fn one_face_of_a_plan_wall_covers_only_its_rooms_side_in_that_rooms_colour() {
         point: inside(5.0),
         normal: Vec3::Z,
     };
-    let (landing, _) = landing(&app.world, &at, Reach::OneFace);
+    let found = reached(
+        &app.world,
+        &mut ReachCache::default(),
+        &at,
+        Reach::OneFace,
+        &[],
+        &[],
+    );
     assert!(
-        matches!(landing, Landing::Face { owner, .. } if owner == front),
-        "{landing:?}"
+        matches!(found.covers[..], [Cover::Side { owner, .. }] if owner == front),
+        "{found:?}"
     );
     app.drop_material(&at, &PickedMaterial::BuiltIn(Material::Brick));
     let layers = paint_layers(&app, front);
