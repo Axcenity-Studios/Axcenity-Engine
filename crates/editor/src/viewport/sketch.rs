@@ -1627,6 +1627,7 @@ pub fn paint(
                 corner: last.position.as_vec2(),
                 before,
                 way: (hover - last.position).as_vec2(),
+                sweep: None,
             };
             super::angle_arc::paint(
                 painter,

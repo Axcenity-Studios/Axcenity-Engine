@@ -44,6 +44,27 @@ impl EditorApp {
         crate::viewport::floor_plan::editing(&self.world, self.selected)
     }
 
+    /// Adds an edit for each point of stairs, a railing, ramp, beam or
+    /// porch (its Start or End), or a column or skylight (its Point) moved.
+    fn point_edits(
+        &self,
+        edits: &mut Vec<(InstanceId, Vec<Edit>)>,
+        moves: Vec<((InstanceId, bool), Vec2)>,
+    ) {
+        for ((item, start), at) in moves {
+            let column = matches!(
+                self.world.get(item).map(|i| i.class()),
+                Some(ClassName::PlanColumn | ClassName::PlanSkylight)
+            );
+            let name = match (column, start) {
+                (true, _) => "Point",
+                (false, true) => "Start",
+                (false, false) => "End",
+            };
+            push_edit(edits, item, Edit::Property(name, plan_point(at)));
+        }
+    }
+
     /// The ribbon's Architecture group: Floor Plan, the plan tools and
     /// Roof, so building doesn't need the Insert menu. A tool picked with
     /// no plan being edited inserts one first.
@@ -203,15 +224,8 @@ impl EditorApp {
                 closed,
             } => self.add_plan_walls(plan, &corners, closed),
             PlanAction::SetEnds(moves) => {
-                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
-                for ((wall, start), at) in moves {
-                    let name = if start { "Start" } else { "End" };
-                    let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                    match edits.iter_mut().find(|(id, _)| *id == wall) {
-                        Some((_, list)) => list.push(Edit::Property(name, value)),
-                        None => edits.push((wall, vec![Edit::Property(name, value)])),
-                    }
-                }
+                let mut edits = Vec::new();
+                wall_end_edits(&mut edits, moves);
                 let label = if edits.len() > 1 {
                     "Move Corner"
                 } else {
@@ -300,24 +314,20 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![railing], format!("Add {name}"));
                 self.select_from_viewport(Some(railing));
             }
+            PlanAction::SetPoints {
+                walls,
+                others,
+                label,
+            } => {
+                let mut edits = Vec::new();
+                wall_end_edits(&mut edits, walls);
+                self.point_edits(&mut edits, others);
+                self.change_many(Field::Property("Start"), label.to_owned(), edits);
+                self.generate_frame();
+            }
             PlanAction::SetStairPoints(moves) => {
-                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
-                for ((stair, start), at) in moves {
-                    let column = matches!(
-                        self.world.get(stair).map(|i| i.class()),
-                        Some(ClassName::PlanColumn | ClassName::PlanSkylight)
-                    );
-                    let name = match (column, start) {
-                        (true, _) => "Point",
-                        (false, true) => "Start",
-                        (false, false) => "End",
-                    };
-                    let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                    match edits.iter_mut().find(|(id, _)| *id == stair) {
-                        Some((_, list)) => list.push(Edit::Property(name, value)),
-                        None => edits.push((stair, vec![Edit::Property(name, value)])),
-                    }
-                }
+                let mut edits = Vec::new();
+                self.point_edits(&mut edits, moves);
                 let all = |class| {
                     edits
                         .iter()
@@ -1208,6 +1218,29 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
             })
             .sum()
     })
+}
+
+/// Adds a Start or End edit for each wall end moved, one list a wall.
+fn wall_end_edits(
+    edits: &mut Vec<(InstanceId, Vec<Edit>)>,
+    moves: Vec<(crate::viewport::floor_plan::WallEnd, Vec2)>,
+) {
+    for ((wall, start), at) in moves {
+        let name = if start { "Start" } else { "End" };
+        push_edit(edits, wall, Edit::Property(name, plan_point(at)));
+    }
+}
+
+fn push_edit(edits: &mut Vec<(InstanceId, Vec<Edit>)>, id: InstanceId, edit: Edit) {
+    match edits.iter_mut().find(|(i, _)| *i == id) {
+        Some((_, list)) => list.push(edit),
+        None => edits.push((id, vec![edit])),
+    }
+}
+
+/// A point on the plan as a property value, tidied.
+fn plan_point(at: Vec2) -> Value {
+    Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)))
 }
 
 pub(super) fn tidy(value: f32) -> f32 {

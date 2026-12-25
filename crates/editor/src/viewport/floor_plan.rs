@@ -39,6 +39,8 @@ use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
 mod arrows;
+pub mod corner_edit;
+pub use corner_edit::PickMode;
 pub(crate) mod gutters;
 pub use arrows::Target;
 pub mod guides;
@@ -58,6 +60,8 @@ const CLICK_POINTS: f32 = 3.0;
 const LINE_COLOR: egui::Color32 = egui::Color32::from_rgb(120, 210, 255);
 const SELECTED_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
 const GHOST_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
+/// What a click with Select would pick.
+const HOVER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
@@ -137,7 +141,7 @@ impl PlanTool {
     pub fn hint(self) -> &'static str {
         match self {
             PlanTool::Select => {
-                "Drag a corner, a wall's line or an opening to move it, or the end of a flight of stairs (a selected flight's top square sets how high it climbs). Click a wall, frame or floor to edit it in Properties."
+                "Vertex: drag a corner or an end to move it, or click it to change the angles and lengths meeting there (drag an arc, or click a number and type). Edge: drag a wall's line to move it, or click it, then its length. Face: pull a wall's side or top. Openings and stairs drag in every mode (a selected flight's top square sets how high it climbs)."
             }
             PlanTool::Wall => {
                 "Click to place corners. Corners snap to other corners, the middles of walls and lines in line with them (dashed); a label says what. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Type a length (12, 3.5m, 12ft 6in) and press Enter to place the next corner that far towards the mouse. Shift or Ctrl: free."
@@ -230,6 +234,15 @@ pub enum PlanAction {
     },
     /// Put each wall end at its place on the plan (a drag: one step).
     SetEnds(Vec<(WallEnd, Vec2)>),
+    /// Move wall ends and other points (stairs, railings, beams, columns:
+    /// as [`PlanAction::SetStairPoints`]) together, as one step called
+    /// `label`: an angle or a length changed at a corner, with everything
+    /// joined there.
+    SetPoints {
+        walls: Vec<(WallEnd, Vec2)>,
+        others: Vec<((InstanceId, bool), Vec2)>,
+        label: &'static str,
+    },
     /// Cut a new opening into `wall`, `offset` units along it.
     AddOpening {
         plan: InstanceId,
@@ -382,7 +395,7 @@ impl Snapped {
 
 /// Whether the keys held place points freely: Shift, or Ctrl (Cmd on a
 /// Mac) as for moving parts.
-fn free_key(modifiers: egui::Modifiers) -> bool {
+pub(crate) fn free_key(modifiers: egui::Modifiers) -> bool {
     modifiers.shift || modifiers.command
 }
 
@@ -479,6 +492,11 @@ pub struct PlanInput {
     /// The corner or stairs or railing end clicked with Select, whose Move
     /// arrows show.
     pub point: Option<Target>,
+    /// What Select's clicks pick: points or whole walls.
+    pub pick: PickMode,
+    /// The clicked corner's angles and lengths being changed
+    /// ([`corner_edit`]).
+    pub corner: corner_edit::CornerEdit,
     /// The Move arrows showing (see [`arrows`]), the one under the mouse,
     /// and the one being dragged.
     arrows: Vec<crate::gizmo::Shape>,
@@ -522,6 +540,8 @@ impl Default for PlanInput {
             parts_end: 0,
             underlay_lines: Vec::new(),
             point: None,
+            pick: PickMode::Point,
+            corner: corner_edit::CornerEdit::default(),
             arrows: Vec::new(),
             arrow_hot: None,
             arrow_drag: None,
@@ -691,12 +711,15 @@ impl PlanInput {
         self.arrows.clear();
         self.arrow_hot = None;
         self.typed.clear();
+        self.corner.stop();
     }
 
     /// Whether the keyboard types a length now (a run of walls or
-    /// railings being drawn): the editor's shortcuts leave it the keys.
+    /// railings being drawn, or a corner's angle or a line's length
+    /// clicked): the editor's shortcuts leave it the keys.
     pub fn takes_keys(&self) -> bool {
-        self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing)
+        (self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing))
+            || self.corner.typing.is_some()
     }
 
     /// Starts a run of walls or railings in `plan` from `at`, as a click
@@ -1112,7 +1135,7 @@ impl PlanInput {
         // corner that far towards the mouse, Escape forgets it.
         // Only what a length takes: the camera keys stay the camera's.
         let mut typed_length = None;
-        if self.takes_keys() {
+        if self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing) {
             typed_line::take_typing(ui, &mut self.typed);
             if !self.typed.is_empty() {
                 if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -1161,6 +1184,7 @@ impl PlanInput {
         }
         match self.tool {
             PlanTool::Select => self.select_input(
+                ui,
                 screen,
                 &plan,
                 selection,
@@ -1452,8 +1476,10 @@ impl PlanInput {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn select_input(
         &mut self,
+        ui: &egui::Ui,
         screen: &Screen,
         plan: &Plan,
         selection: &[InstanceId],
@@ -1474,6 +1500,29 @@ impl PlanInput {
         if self.point.is_some() && target != self.point {
             self.point = None;
         }
+        if self.pick == PickMode::Edge {
+            self.point = None;
+        }
+        if self.arrow_drag.is_none()
+            && self.drag.is_none()
+            && let Some(taken) = self.corner_input(
+                ui,
+                screen,
+                plan,
+                selection,
+                over,
+                (pressed, down, moved),
+                modifiers,
+            )
+        {
+            return taken;
+        }
+        self.corner.hot = match over {
+            Some(pointer) if !down && self.corner.hot.is_none() => {
+                self.hot_under(screen, plan, pointer)
+            }
+            _ => self.corner.hot,
+        };
         if let Some(drag) = &self.arrow_drag {
             if !down {
                 self.arrow_drag = None;
@@ -1570,6 +1619,8 @@ impl PlanInput {
         self.drag_moved = true;
         match drag {
             Drag::Elsewhere => (None, false),
+            // Point picks a wall but doesn't move it whole: that's Edge's.
+            Drag::Wall { .. } if self.pick == PickMode::Point => (None, true),
             Drag::Corner { ends } => {
                 self.hover =
                     self.snap_corner(screen, plan, pointer, None, &ends, free_key(modifiers));
@@ -1717,12 +1768,14 @@ impl PlanInput {
         if let Some((_, stair)) = top {
             return Drag::StairTop { stair };
         }
-        if let Some(at) = self.corner_under(screen, plan, pointer, &[]) {
+        // Edge picks whole walls, so a press near a corner takes its wall.
+        let points = self.pick == PickMode::Point;
+        if points && let Some(at) = self.corner_under(screen, plan, pointer, &[]) {
             return Drag::Corner {
                 ends: ends_at(plan, at),
             };
         }
-        if let Some(at) = self.stair_point_under(screen, plan, pointer, &[]) {
+        if points && let Some(at) = self.stair_point_under(screen, plan, pointer, &[]) {
             return Drag::StairPoint {
                 ends: stair_ends_at(plan, at),
             };
@@ -2335,7 +2388,12 @@ pub fn paint(
         };
         if let Some(segment) = line(wall.start, wall.end) {
             painter.line_segment(segment, egui::Stroke::new(width, color));
-            if selected {
+            // With Edge, one selected wall's length is a box to type in
+            // (`corner_edit`).
+            let editable = input.tool == PlanTool::Select
+                && input.pick == PickMode::Edge
+                && selection == [wall.id];
+            if selected && !editable {
                 label(
                     painter,
                     segment[0].lerp(segment[1], 0.5),
@@ -2715,6 +2773,42 @@ pub fn paint(
     {
         painter.circle_stroke(at, radius + 3.0, egui::Stroke::new(2.0, SELECTED_COLOR));
     }
+    if input.tool == PlanTool::Select {
+        // What a click would pick: a corner ringed, or a wall drawn over.
+        match input.corner.hot {
+            Some(corner_edit::Hot::Point(point)) => {
+                if let Some(at) = screen.point(plan.to_world(point, lift)) {
+                    painter.circle_stroke(at, radius + 4.0, egui::Stroke::new(2.5, HOVER_COLOR));
+                }
+            }
+            Some(corner_edit::Hot::Line(id)) => {
+                if let Some(segment) = plan
+                    .walls
+                    .iter()
+                    .find(|w| w.id == id)
+                    .and_then(|w| line(w.start, w.end))
+                {
+                    painter.line_segment(segment, egui::Stroke::new(5.0, HOVER_COLOR));
+                }
+            }
+            _ => {}
+        }
+        // The clicked corner's angles and lengths (a selected line's
+        // length with Edge), to change.
+        let point = match input.point {
+            Some(Target::Corner(at) | Target::End(at)) => Some(at),
+            _ => None,
+        };
+        let selected_line = match (input.pick, selection) {
+            (PickMode::Edge, [id]) => Some(*id),
+            _ => None,
+        };
+        if let Some(layout) =
+            corner_edit::layout(painter, screen, &plan, point, selected_line, &input.corner)
+        {
+            corner_edit::paint(painter, screen, &plan, &layout, &input.corner);
+        }
+    }
     let held = input.arrow_drag.as_ref().map(|drag| drag.handle());
     crate::gizmo::paint(painter, &input.arrows, held.or(input.arrow_hot));
     // What the tool would do.
@@ -2734,6 +2828,7 @@ pub fn paint(
                 corner: from,
                 before: line_back(&plan, input.tool, from),
                 way: hover.at - from,
+                sweep: None,
             };
             let degrees = super::angle_arc::paint(
                 painter,
@@ -2771,6 +2866,7 @@ pub fn paint(
                 corner: from,
                 before: line_back(&plan, input.tool, from),
                 way: hover.at - from,
+                sweep: None,
             };
             let degrees = super::angle_arc::paint(
                 painter,
@@ -2901,7 +2997,7 @@ mod tests {
 
     const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
 
-    fn screen() -> Screen {
+    pub(super) fn screen() -> Screen {
         // Straight down at the plan, so the plan's X is across the screen.
         let camera = Camera {
             position: Vec3::new(0.0, 100.0, 0.01),
@@ -2912,11 +3008,11 @@ mod tests {
     }
 
     /// Where the plan's point `at` is on the screen.
-    fn spot(at: (f32, f32)) -> egui::Pos2 {
+    pub(super) fn spot(at: (f32, f32)) -> egui::Pos2 {
         screen().point(Vec3::new(at.0, 0.0, at.1)).unwrap()
     }
 
-    fn frame(
+    pub(super) fn frame(
         ctx: &egui::Context,
         input: &mut PlanInput,
         world: &World,
@@ -2927,7 +3023,7 @@ mod tests {
     }
 
     /// A frame seen on `screen` with `selection` selected.
-    fn frame_on(
+    pub(super) fn frame_on(
         ctx: &egui::Context,
         (screen, selection): (&Screen, &[InstanceId]),
         input: &mut PlanInput,
@@ -2953,7 +3049,7 @@ mod tests {
         out
     }
 
-    fn button(at: egui::Pos2, pressed: bool) -> egui::Event {
+    pub(super) fn button(at: egui::Pos2, pressed: bool) -> egui::Event {
         egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,
@@ -2963,7 +3059,7 @@ mod tests {
     }
 
     /// A click at the plan's point `at`: the actions of its frames.
-    fn click(
+    pub(super) fn click(
         ctx: &egui::Context,
         input: &mut PlanInput,
         world: &World,
@@ -2982,14 +3078,14 @@ mod tests {
         .collect()
     }
 
-    fn setup() -> (egui::Context, World, InstanceId) {
+    pub(super) fn setup() -> (egui::Context, World, InstanceId) {
         let mut world = World::new();
         let plan = world.create(ClassName::FloorPlan).unwrap();
         world.set_parent(plan, Some(world.workspace())).unwrap();
         (egui::Context::default(), world, plan)
     }
 
-    fn add_wall(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
+    pub(super) fn add_wall(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
         let wall = world.create(ClassName::PlanWall).unwrap();
         world
             .set_property(wall, "Start", Value::Vector2(Vector2::new(a.x, a.y)))
@@ -4076,7 +4172,7 @@ mod tests {
         assert_eq!(hover.tag().as_deref(), Some("Square to wall"));
     }
 
-    fn add_railing(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
+    pub(super) fn add_railing(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
         let railing = world.create(ClassName::PlanRailing).unwrap();
         for (name, at) in [("Start", a), ("End", b)] {
             world
