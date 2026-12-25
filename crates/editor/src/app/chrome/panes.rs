@@ -1409,6 +1409,7 @@ impl EditorApp {
         if self.road_tool.is_some() {
             self.road_lines.refresh(&self.world, self.laying_road);
         }
+        self.refresh_utility_line();
         self.update_sequence_preview();
         // What a Floor Plan tool's click would add, see-through.
         self.update_plan_ghost();
@@ -1617,6 +1618,10 @@ impl EditorApp {
                             road_tool: self.road_tool.map(|_| {
                                 self.road_draw.drawing(&self.road_options, &self.road_lines)
                             }),
+                            utility_line: self
+                                .utility_line
+                                .as_deref()
+                                .filter(|_| self.road_tool.is_none()),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,

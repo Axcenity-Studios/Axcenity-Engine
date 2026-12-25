@@ -5,6 +5,8 @@
 //! corner's or wall's drag, an opening added or slid, a preset, Flip or
 //! Swap Hinge on the selected openings.
 
+use axcenity_locale::tr;
+
 use super::plan_ghost::NewPiece;
 use super::*;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
@@ -584,6 +586,23 @@ impl EditorApp {
         &self,
         action: &PlanAction,
     ) -> Option<(InstanceId, Vec<NewPiece>)> {
+        // A ghost's stairs take the style's shape (its settings), not its
+        // library files.
+        let shape = match action {
+            PlanAction::AddStair { .. } => self.viewport.plan.stair_style.settings(),
+            _ => Vec::new(),
+        };
+        self.new_plan_pieces_styled(action, shape)
+    }
+
+    /// [`Self::new_plan_pieces`], new stairs taking `stair_style` (their
+    /// style's settings, which may write material files: the click gets
+    /// them, a ghost doesn't).
+    fn new_plan_pieces_styled(
+        &self,
+        action: &PlanAction,
+        stair_style: Vec<(&'static str, Value)>,
+    ) -> Option<(InstanceId, Vec<NewPiece>)> {
         let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
         let one = |plan, class, base: &str, properties| {
             Some((
@@ -611,7 +630,7 @@ impl EditorApp {
                 plan,
                 ClassName::PlanStair,
                 "Stairs",
-                self.stair_properties(plan, start, end),
+                self.stair_properties(plan, start, end, stair_style),
             ),
             PlanAction::AddColumn { plan, at } => {
                 let mut properties = vec![("Point", point(at))];
@@ -679,7 +698,12 @@ impl EditorApp {
     /// one undo step, and selects the first; nothing where its ghost is
     /// red ([`Self::plan_verdict`]).
     pub(super) fn add_plan_pieces(&mut self, action: &PlanAction) {
-        let Some((plan, pieces)) = self.new_plan_pieces(action) else {
+        let stair_style = match action {
+            // Stair styles and undersides: the style picked.
+            PlanAction::AddStair { .. } => self.stair_style_settings(self.viewport.plan.stair_style),
+            _ => Vec::new(),
+        };
+        let Some((plan, pieces)) = self.new_plan_pieces_styled(action, stair_style) else {
             return;
         };
         if let Some(reason) = self.plan_verdict(plan, &pieces).reason() {
@@ -704,19 +728,6 @@ impl EditorApp {
             }
             for piece in &mut pieces {
                 piece.properties.extend(settings.iter().cloned());
-            }
-        }
-        if matches!(action, PlanAction::AddStair { .. }) {
-            // Stair styles: the picked style's files, where your own
-            // preset doesn't set the piece.
-            let style = self.viewport.plan.stair_style;
-            let preset = self
-                .plan_presets
-                .for_new(super::plan_presets::SavedKind::Stairs);
-            let mut files = self.stair_style_files(style);
-            files.retain(|(key, _)| !preset.iter().any(|(own, _)| own == key));
-            for piece in &mut pieces {
-                piece.properties.extend(files.iter().cloned());
             }
         }
         let mut items = Vec::new();
@@ -888,6 +899,7 @@ impl EditorApp {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
+        style: Vec<(&'static str, Value)>,
     ) -> Vec<(&'static str, Value)> {
         let input = &self.viewport.plan;
         let enum_value = |enum_name: &str, item: &str| {
@@ -931,10 +943,8 @@ impl EditorApp {
         ];
         stair_properties.extend(NEW_STAIR.map(|(name, n)| (name, Value::Number(n))));
         // Stair styles and undersides: the style picked, and what's under.
-        // Its library files are added with it (`add_plan_pieces`): they
-        // may write a material file, which a ghost mustn't.
-        let (style, underside) = (input.stair_style, input.stair_underside);
-        stair_properties.extend(style.settings());
+        let underside = input.stair_underside;
+        stair_properties.extend(style);
         stair_properties.push(("Underside", enum_value("PlanUnderside", underside.name())));
         // Stair handles and railings at creation: the Railing row's style
         // (picking a stair style picks its own there first).
@@ -1305,31 +1315,27 @@ impl EditorApp {
         model
     }
 
-    /// The Floor Plan panel: the tools, the grid and a view from above,
+    /// The Floor Plan menu: the tools, the grid and a view from above,
     /// over the viewport while a plan is edited, unless it's docked as a
-    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it. It's in
-    /// the windows' layer, so a window opened from it (Export as Model,
-    /// Print Floor Plan) comes in front of it.
+    /// tab ([`Pane::FloorPlan`]); the shared tool menu (`app/tool_panel.rs`).
+    /// It's in the windows' layer, so a window opened from it (Export as
+    /// Model, Print Floor Plan) comes in front of it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
-        if self.layout.is_open(Pane::FloorPlan) {
-            return;
-        }
         let Some(plan) = self.floor_plan_editing() else {
             return;
         };
-        let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
-        egui::Area::new(egui::Id::new("floor plan panel"))
-            .pivot(egui::Align2::CENTER_TOP)
-            .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
-            .constrain_to(below_bar)
-            .movable(true)
-            .order(egui::Order::Middle)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::same(8))
-                    .show(ui, |ui| self.floor_plan_controls(ui, plan, false));
-            });
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::FloorPlan,
+            width: 560.0,
+            start: super::tool_panel::Start::TopCenter,
+        };
+        self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |_, ui| super::tool_panel::heading(ui, icons::BLUEPRINT, tr("Floor Plan")),
+            |app, ui| app.floor_plan_controls(ui, plan, false),
+        );
     }
 
     /// The Floor Plan tab: the panel's tools for the plan being edited.

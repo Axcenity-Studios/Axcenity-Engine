@@ -206,7 +206,9 @@ fn the_docked_panel_fits_a_narrow_tab() {
         });
         for clipped in &output.shapes {
             if let egui::Shape::Text(text) = &clipped.shape {
-                widest = widest.max(text.pos.x + text.galley.size().x);
+                // Where it really ends: a tile's name is centred on its
+                // position.
+                widest = widest.max(text.visual_bounding_rect().max.x);
             }
         }
     }
@@ -215,6 +217,7 @@ fn the_docked_panel_fits_a_narrow_tab() {
         for (step, name) in [
             (Step::Walls, "panel-narrow-walls.png"),
             (Step::Openings, "panel-narrow-openings.png"),
+            (Step::Finishes, "panel-narrow-finishes.png"),
         ] {
             let path = std::path::PathBuf::from(&folder).join(name);
             let mut first = true;

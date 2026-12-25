@@ -884,12 +884,12 @@ impl PlanInput {
     pub fn takes_keys(&self) -> bool {
         self.run_takes_keys()
             || self.corner.typing.is_some()
+            || self.room_drag.is_some()
+            || self.typing_room_wall()
             // A roof handle picked takes a typed value, Delete and Esc.
             || (self.roof_picked.is_some() && self.tool == PlanTool::Select)
             // So does a picked stairs or ramp handle.
             || (self.stair_picked.is_some() && self.tool == PlanTool::Select)
-            || self.room_drag.is_some()
-            || self.typing_room_wall()
     }
 
     /// Whether a run of walls, railings or a ramp is being drawn, which
@@ -1322,8 +1322,7 @@ impl PlanInput {
             }
             PlanTool::Column => Some(PlanAction::AddColumn { plan, at: hover? }),
             PlanTool::Skylight => Some(PlanAction::AddSkylight { plan, at: hover? }),
-            // Ramps and drawn roofs draw their own previews; fences (newer
-            // than the ghosts) their line.
+            // Ramps, fences and drawn roofs draw their own previews.
             PlanTool::Select
             | PlanTool::Ramp
             | PlanTool::Fence
@@ -1424,13 +1423,13 @@ impl PlanInput {
                     }
                 }
             }
-        } else if self.roof_picked.is_none()
-            && self.stair_picked.is_none()
-            && self.room_drag.is_none()
+        } else if self.room_drag.is_none()
             && self.room_last.is_none()
+            // (A picked roof, stairs or ramp handle keeps what's typed for
+            // it.)
+            && self.roof_picked.is_none()
+            && self.stair_picked.is_none()
         {
-            // (A picked roof, stairs or ramp handle or a room's wall keeps
-            // what's typed for it.)
             self.typed.clear();
         }
         // Escape puts a room's wall being dragged back where it was.
