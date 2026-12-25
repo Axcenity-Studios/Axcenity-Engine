@@ -68,9 +68,13 @@ const HEADWALL_PAST: f64 = 2.0;
 /// past the next two, so the walls are lit evenly all the way through.
 const LAMP_SPACING: f64 = 9.0;
 const LIGHT_SPACING: f64 = LAMP_SPACING;
-/// How far (units) a tunnel's light reaches, and how bright it is.
+/// How far (units) a tunnel's light reaches, and how bright it is:
+/// brighter than a street's (1.5, 3,000 lm), as a road tunnel is lit far
+/// brighter than the night outside, so a camera that adjusts to the lit
+/// bore sees the night past its far mouth dark, not pale.
 pub(super) const LIGHT_RANGE: f64 = 22.0;
-pub(super) const LIGHT_LUMENS: f64 = 1_800.0;
+pub(super) const LIGHT_BRIGHTNESS: f64 = 3.0;
+pub(super) const LIGHT_LUMENS: f64 = 6_000.0;
 /// The most lights one road's tunnels shine.
 pub(super) const MOST_LIGHTS: usize = 160;
 /// Units past the step a portal's wing reaches once the hill comes down
