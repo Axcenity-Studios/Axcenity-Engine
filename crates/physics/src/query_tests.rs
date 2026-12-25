@@ -887,3 +887,118 @@ fn a_scattered_tree_collides_as_its_trunk_and_shelters_with_its_crown() {
     );
     assert!(open.is_none(), "{open:?}");
 }
+
+/// A Terrain 32 units square with one tree scattered on it (a trunk 1
+/// across and 6 tall, its leaves 8 across from 4 up to 10), colliding or
+/// not.
+fn terrain_with_a_tree(collide: bool) -> (World, Assets) {
+    let leaves = axcenity_assets::ModelMaterial {
+        flutter: 0.1,
+        translucency: 0.4,
+        ..axcenity_assets::ModelMaterial::default()
+    };
+    let tree = axcenity_assets::Model::from_primitives(vec![
+        box_primitive(
+            [-0.5, 0.0, -0.5],
+            [0.5, 6.0, 0.5],
+            axcenity_assets::ModelMaterial::default(),
+        ),
+        box_primitive([-4.0, 4.0, -4.0], [4.0, 10.0, 4.0], leaves),
+    ])
+    .unwrap();
+    let assets = Assets::default();
+    assets.insert("tree.glb", tree);
+    let mut world = World::new();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        terrain,
+        "Position",
+        Value::Vector3(v(0.0, 0.0, 0.0)),
+    );
+    set(
+        &mut world,
+        terrain,
+        "Size",
+        Value::Vector3(v(32.0, 16.0, 32.0)),
+    );
+    let mut data = axcenity_core::TerrainData::flat(9, 9, 0.0).unwrap();
+    data.foliage_mut().push(axcenity_core::FoliageInstance {
+        source: axcenity_core::FoliageSource::Model("tree.glb".to_owned()),
+        x: 4.0,
+        z: 4.0,
+        yaw: 0.0,
+        scale: 1.0,
+        collide,
+        shadow: true,
+        lean: 0.0,
+        sink: 0.0,
+    });
+    world.set_terrain(terrain, std::sync::Arc::new(data));
+    (world, assets)
+}
+
+/// A tree that doesn't collide still shelters what's under it from the
+/// rain, the snow and the sky (2026-12-25: Overgrown Street's forest is
+/// 14,581 scattered trees, none colliding, so the weather saw no canopy
+/// anywhere in it and the wet forest mirrored the open sky). Anyone walks
+/// through it, and only the weather's rays find its crown.
+#[test]
+fn a_tree_that_doesnt_collide_still_shelters_with_its_crown() {
+    let (world, assets) = terrain_with_a_tree(false);
+    let down = |x: f32| {
+        raycast(
+            &world,
+            &assets,
+            v(x, 30.0, 0.0),
+            v(0.0, -40.0, 0.0),
+            &QueryParams::default(),
+        )
+        .expect("the ground")
+    };
+    let ground_y = down(12.0).position.y;
+    // No trunk stops anyone: a ray down on it meets the ground.
+    assert!((down(0.0).position.y - ground_y).abs() < 1e-3);
+    // The weather's rays meet the crown at its top, over the trunk and
+    // beside it, and pass by outside it.
+    let rain = surface_hits(
+        &world,
+        &assets,
+        None,
+        &[
+            (v(0.0, 30.0, 0.0), v(0.0, -10.0, 0.0)),
+            (v(2.5, 30.0, 0.0), v(2.5, -10.0, 0.0)),
+            (v(6.0, 30.0, 0.0), v(6.0, -10.0, 0.0)),
+        ],
+    );
+    for crown in &rain[..2] {
+        let crown = crown.unwrap();
+        assert!(
+            (crown.position.y - (ground_y + 10.0)).abs() < 0.05 && crown.plant.is_some(),
+            "{crown:?}"
+        );
+    }
+    let open = rain[2].unwrap();
+    assert!(
+        (open.position.y - ground_y).abs() < 1e-3 && open.plant.is_none(),
+        "{open:?}"
+    );
+    // From under the crown, a query asking for crowns meets it, and a
+    // plain one doesn't.
+    let up = |params: &QueryParams| {
+        raycast(
+            &world,
+            &assets,
+            v(2.5, ground_y + 1.0, 0.0),
+            v(0.0, 40.0, 0.0),
+            params,
+        )
+    };
+    let crowns = QueryParams {
+        crowns: true,
+        ..QueryParams::default()
+    };
+    assert!(up(&crowns).is_some_and(|hit| hit.plant.is_some()));
+    assert!(up(&QueryParams::default()).is_none());
+}

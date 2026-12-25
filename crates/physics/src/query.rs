@@ -212,6 +212,9 @@ struct TerrainColliders {
     ground: Collider,
     /// Each colliding plant, with the center and radius of a ball around it.
     foliage: Vec<(Vec3, f32, Collider)>,
+    /// Each tree's crown (colliding or not), the same way: only queries
+    /// asking for crowns walk these ([`QueryParams::crowns`]).
+    crowns: Vec<(Vec3, f32, Collider)>,
 }
 
 /// How many Terrains' colliders are kept (the oldest goes first).
@@ -249,7 +252,7 @@ fn terrain_colliders(
     });
     // As `shapes::foliage_colliders` builds them, each plant with leaves
     // marked.
-    let foliage = shapes::foliage_pieces(data, size, assets, true)
+    let (crowns, foliage): (Vec<_>, Vec<_>) = shapes::foliage_pieces(data, size, assets, true)
         .into_iter()
         .map(|(pose, form, form_size, piece)| {
             let mut collider = shapes::collider(&form, form_size);
@@ -267,14 +270,15 @@ fn terrain_colliders(
             let aabb = collider.compute_aabb();
             (aabb.center(), aabb.half_extents().length(), collider)
         })
-        .collect();
+        .partition(|(_, _, collider)| collider.user_data == CROWN_MARK);
     let colliders = Arc::new(TerrainColliders {
         uid,
         revision,
         size: bits,
-        models: shapes::colliding_model_keys(data, assets),
+        models: shapes::foliage_model_keys(data, assets),
         ground: shapes::collider(&shape, size),
         foliage,
+        crowns,
     });
     if let Ok(mut built) = BUILT.lock() {
         built.retain(|kept| kept.uid != uid);
@@ -682,10 +686,12 @@ fn terrain_candidates(
         visit(id, &state, &ground, state.can_collide);
     }
     if filter.admits(id, &state, true) {
-        for (center, radius, collider) in &colliders.foliage {
-            if collider.user_data == CROWN_MARK && !filter.params.crowns {
-                continue;
-            }
+        let crowns = if filter.params.crowns {
+            colliders.crowns.as_slice()
+        } else {
+            &[]
+        };
+        for (center, radius, collider) in colliders.foliage.iter().chain(crowns) {
             if reach.touches(pose * *center, *radius) {
                 let mut extra = collider.clone();
                 extra.set_position(pose * *extra.position());
