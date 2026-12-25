@@ -54,31 +54,31 @@ pub const QWEN_SPEAKERS: &[Preset] = &[
     },
     Preset {
         name: "Serena",
-        about: "Young woman, warm and gentle (Chinese)",
+        about: "Young woman, warm and gentle (Chinese: English with a Chinese accent)",
     },
     Preset {
         name: "Vivian",
-        about: "Young woman, bright, slightly edgy (Chinese)",
+        about: "Young woman, bright, slightly edgy (Chinese: English with a Chinese accent)",
     },
     Preset {
         name: "Sohee",
-        about: "Woman, warm, full of feeling (Korean)",
+        about: "Woman, warm, full of feeling (Korean: English with a Korean accent)",
     },
     Preset {
         name: "Ono_Anna",
-        about: "Woman, playful and light (Japanese)",
+        about: "Woman, playful and light (Japanese: English with a Japanese accent)",
     },
     Preset {
         name: "Uncle_Fu",
-        about: "Older man, low and mellow (Chinese)",
+        about: "Older man, low and mellow (Chinese: English with a Chinese accent)",
     },
     Preset {
         name: "Dylan",
-        about: "Young man, clear and natural (Beijing Chinese)",
+        about: "Young man, clear and natural (Beijing Chinese: English with a Chinese accent)",
     },
     Preset {
         name: "Eric",
-        about: "Man, lively, slightly husky (Sichuan Chinese)",
+        about: "Man, lively, slightly husky (Sichuan Chinese: English with a Chinese accent)",
     },
 ];
 
