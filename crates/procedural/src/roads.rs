@@ -1766,7 +1766,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         return (results, Vec::new(), None);
     }
     let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
-    let under = holds.then(|| road_props::ground_reader(world));
+    let under = holds.then(|| structures::ground_reader(world, &line));
     if let (Some(props), Some(ground)) = (&mut props, &under) {
         (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
     }
@@ -1838,6 +1838,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                     ground,
                     &road_props::cell_top_reader(world),
                     &road_props::hole_cell_reader(world),
+                    &structures::roads_below(world, id, &line),
                     &mut copied,
                 )?);
             }
