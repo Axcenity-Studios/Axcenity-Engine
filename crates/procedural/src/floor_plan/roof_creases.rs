@@ -28,12 +28,16 @@ const CAP_SEAT: f32 = 0.01;
 /// plane.
 const CAP_STEPS: usize = 3;
 const CAP_STEP: f32 = 0.015;
-/// Units a valley's flashing reaches up each side, and how thick it is.
-const FLASHING: (f32, f32) = (0.3, 0.03);
-/// How far short of the ridge a valley's flashing stops: past its own
-/// wing's reach (else it stands off past the ridge) and the caps' there
-/// (else the two lie in one plane).
-const VALLEY_TOP: f32 = 0.7;
+/// Units a valley's metal reaches under the covering each side, and how
+/// thick it is.
+const FLASHING: (f32, f32) = (0.45, 0.02);
+/// An open valley: how far each side of the valley line its metal shows
+/// before the covering laps over it, and how far over the roof's top it
+/// stands on the line.
+const VALLEY_SHOWS: (f32, f32) = (0.2, 0.012);
+/// How far short of the ridge a valley's metal stops, so it ends under
+/// the caps there (and not in one plane with them).
+const VALLEY_TOP: f32 = 0.4;
 /// Units the flashing along a break in a roof's pitch (a mansard's top
 /// edge, a gambrel's knee) reaches along each slope, and how thick it is.
 const CURB: (f32, f32) = (0.35, 0.03);
@@ -104,7 +108,7 @@ impl Creases<'_> {
     /// meet, out past it, if the valley's foot is there and both slope.
     fn eave_valley(&self, foot: Vec3) -> Option<Vec3> {
         let n = self.outer.len();
-        if self.overhang <= 0.01 || (foot.y - 0.01 - self.top).abs() > 0.01 {
+        if self.overhang <= 0.01 || (foot.y - self.top).abs() > 0.01 {
             return None;
         }
         let at = Vec2::new(foot.x, foot.z);
@@ -431,24 +435,33 @@ impl Creases<'_> {
         if roof.flashing {
             let metal = flashing_look(roof);
             for (points, closed, falls) in runs(Kind::Valley) {
-                // A V lying in the valley, each wing up the slope on its
-                // side, as steep as the least steep of them along the run,
-                // so it never stands off a slope.
+                // An open valley: a shallow V of metal under the
+                // covering, its top a little over the roof's on the
+                // valley line and its wings less steep than the slopes
+                // (the least steep of each side along the run), so they
+                // pass under the roof's top `VALLEY_SHOWS` out each side:
+                // the covering of both slopes laps its edges, and only a
+                // narrow strip of metal shows down the valley. (Over a
+                // gambrel's or mansard's knee curb, 0.002 up, too.)
                 let (w, t) = (FLASHING.0 as f64, FLASHING.1 as f64);
+                let (shows, lift) = (VALLEY_SHOWS.0 as f64, VALLEY_SHOWS.1 as f64);
                 let [right, left] = most(&falls, f64::min, level);
-                let sheet = [
-                    (0.0, 0.0),
-                    (w, w * right),
-                    (w, w * right + t),
-                    (0.0, t),
-                    (-w, w * left + t),
-                    (-w, w * left),
-                ]
-                .map(|(x, y)| DVec2::new(x, y));
-                // A little over the knee's curb (0.002 up) where it
-                // crosses a gambrel's or mansard's break, so their faces
-                // aren't in one plane.
-                let mut path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.01).collect();
+                let (right, left) = (right - lift / shows, left - lift / shows);
+                // Each wing its own piece, a hair past the middle under
+                // the other, so the crease between them stays sharp (one
+                // profile turning there that gently is shaded round, as a
+                // pipe).
+                let wing = |fall: f64, side: f64| {
+                    [
+                        (-0.002, lift - t - 0.002 * fall),
+                        (w, lift - t + w * fall),
+                        (w, lift + w * fall),
+                        (-0.002, lift - 0.002 * fall),
+                    ]
+                    .map(|(x, y)| DVec2::new(x * side, y))
+                };
+                let wings = [wing(right, 1.0), wing(left, -1.0)];
+                let mut path: Vec<Vec3> = points.to_vec();
                 // Its top end stopped a wing's reach short of where the
                 // valley ends under a ridge, so its wings don't stand off
                 // into the air past the ridge, where the slopes fall away.
@@ -463,7 +476,7 @@ impl Creases<'_> {
                     // where the two eaves meet out past an inside corner
                     // of the walls, so it runs the valley's whole length.
                     if let Some(corner) = self.eave_valley(path[path.len() - 1]) {
-                        path.push(corner + Vec3::Y * 0.01);
+                        path.push(corner);
                     }
                     let level = |a: Vec3, b: Vec3| (b.x - a.x).hypot(b.z - a.z);
                     let whole: f32 = path.windows(2).map(|w| level(w[0], w[1])).sum();
@@ -478,16 +491,21 @@ impl Creases<'_> {
                         path.remove(0);
                     }
                 }
-                out.extend(sweeps::swept(
-                    "Flashing",
-                    &sheet,
-                    &path,
-                    &how(closed),
-                    &metal,
-                ));
+                for sheet in &wings {
+                    out.extend(sweeps::swept(
+                        "Flashing",
+                        sheet,
+                        &path,
+                        &how(closed),
+                        &metal,
+                    ));
+                }
             }
-            // A curb along each break in its pitch.
-            self.break_flashing(out, &metal);
+            // A curb along each break in its pitch, unless the covering
+            // caps it as it does its ridges (`roofing::blocks`).
+            if !(roof.ridge_caps && roof.covering.caps_ridges()) {
+                self.break_flashing(out, &metal);
+            }
         }
         if roof.fascia {
             self.rake_boards(out, plan, roof, &creases);

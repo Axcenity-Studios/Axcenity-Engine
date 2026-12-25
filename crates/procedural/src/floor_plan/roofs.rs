@@ -784,6 +784,9 @@ fn corner_reach(outline: &[Vec2], corner: usize, half: f32) -> f32 {
     (half * (angle / 2.0).tan()).min(3.0 * half)
 }
 
+/// How far a shed's `HighSideCap` turns down the high side's face.
+const HIGH_CAP_DROP: f32 = 0.25;
+
 /// A shed roof with no overhang's high side: a metal cap (`HighSideCap`,
 /// in the flashing's look) over the slab's edge along each level edge
 /// higher than the eave, lying on the roof's top a little way in and
@@ -800,7 +803,7 @@ fn high_side_cap(
     let lift = |p: Vec2| Vec3::new(p.x, on_top(p), p.y);
     // Units: how far in over the roof it lies, how far down the face it
     // turns, and how thick it is.
-    let (reach, drop, thick) = (0.3_f64, 0.25_f64, 0.025_f64);
+    let (reach, drop, thick) = (0.3_f64, f64::from(HIGH_CAP_DROP), 0.025_f64);
     let raised = f64::from(roof.covering.seam_height()) + thick;
     let metal = super::roof_trim::flashing_look(roof);
     for k in (0..n).filter(|&k| k != low) {
@@ -1046,41 +1049,64 @@ fn parapet_face(
         &look,
     );
     // The wall's corner boards carried on up each outside corner to the
-    // coping, as the wall's own are (`cladding::corner_boards`), so its
-    // courses end under them up here too: on from under the wall's to
-    // under the coping, each face's along its own face. The one that
-    // reaches over the corner is the one the walls' does: the face
-    // starting there when walked with the outside on its left (the walls'
-    // way round), which this side may be walked against.
+    // coping, so its courses end under them up here too.
     if relief.is_some_and(|r| r.wants_corner_boards()) {
-        let (out, wide) = super::cladding::CORNER_BOARD;
         let short = super::cladding::SHORT;
-        let (bottom, high) = (top - short, crown - short);
-        let reach = proud + out;
-        let walls_way = along.perp().dot(Vec2::new(out_of.x, out_of.z)) > 0.0;
-        let ends = if walls_way {
+        blocks.extend(corner_boards_over(
+            plan,
+            (along, out_of),
+            (face, proud),
             [
-                (from < start, (start - reach, start - reach + wide)),
-                (end > to, (end - wide, end + proud)),
-            ]
-        } else {
-            [
-                (from < start, (start - proud, start + wide)),
-                (end > to, (end + reach - wide, end + reach)),
-            ]
-        };
-        for (_, (a, b)) in ends.into_iter().filter(|(corner, _)| *corner) {
-            let middle = across * ((a + b) / 2.0) + out_of * (face + proud + out / 2.0);
-            blocks.push(Block {
-                name: "CornerBoard",
-                center: Vec3::new(middle.x, (bottom + high) / 2.0, middle.z),
-                rotation: crate::floor_plan::turn(Vec2::new(across.x, across.z)),
-                size: Vec3::new(b - a, high - bottom, out),
-                look: part(Material::Wood, plan.settings.trim_color, 0.0),
-            });
-        }
+                (from < start).then_some((start, top - short, crown - short)),
+                (end > to).then_some((end, top - short, crown - short)),
+            ],
+        ));
     }
     Some(blocks)
+}
+
+/// The walls' corner boards (`cladding::corner_boards`) carried on up
+/// over their tops, on a face along `along` (on the plan) out of the
+/// building `out_of`, its outer face `face` along `out_of` with a skin
+/// `proud` out of it: at its start and end corners (where along `along`,
+/// and from how high to how high). As the walls' own, the
+/// one reaching over the corner is the face starting there when walked
+/// with the outside on its left (the walls' way round), which this face
+/// may be walked against.
+fn corner_boards_over(
+    plan: &Plan,
+    (along, out_of): (Vec2, Vec3),
+    (face, proud): (f32, f32),
+    ends: [Option<(f32, f32, f32)>; 2],
+) -> Vec<Block> {
+    let (out, wide) = super::cladding::CORNER_BOARD;
+    let reach = proud + out;
+    let across = Vec3::new(along.x, 0.0, along.y);
+    let walls_way = along.perp().dot(Vec2::new(out_of.x, out_of.z)) > 0.0;
+    let mut boards = Vec::new();
+    for (k, end) in ends.iter().enumerate() {
+        let Some((at, bottom, high)) = *end else {
+            continue;
+        };
+        if high - bottom < 0.05 {
+            continue;
+        }
+        let (a, b) = match (walls_way, k) {
+            (true, 0) => (at - reach, at - reach + wide),
+            (true, _) => (at - wide, at + proud),
+            (false, 0) => (at - proud, at + wide),
+            (false, _) => (at + reach - wide, at + reach),
+        };
+        let middle = across * ((a + b) / 2.0) + out_of * (face + proud + out / 2.0);
+        boards.push(Block {
+            name: "CornerBoard",
+            center: Vec3::new(middle.x, (bottom + high) / 2.0, middle.z),
+            rotation: crate::floor_plan::turn(along),
+            size: Vec3::new(b - a, high - bottom, out),
+            look: part(Material::Wood, plan.settings.trim_color, 0.0),
+        });
+    }
+    boards
 }
 
 /// The convex outlines (`flat`: across and up on the gable's face) that
@@ -1230,6 +1256,9 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 let area: f32 = (0..n)
                     .map(|i| outline[i].perp_dot(outline[(i + 1) % n]))
                     .sum();
+                // Its belly bands (made below), which its corner boards
+                // stand over.
+                let bands = super::gables::belly_bands(plan, &outline, roof, top);
                 for i in 0..n {
                     let (middle_a, middle_b) = (outline[i], outline[(i + 1) % n]);
                     let along = (middle_b - middle_a).normalize_or_zero();
@@ -1282,6 +1311,59 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         });
                     }
                     let ends = (middle_a, middle_b);
+                    // The walls' corner boards on up each outside corner
+                    // of the fill to the roof (to the high side's cap,
+                    // with no overhang, which they meet under its lip).
+                    if let Some((_, Some(relief), proud)) = super::gables::gable_finish(plan, ends)
+                        && relief.wants_corner_boards()
+                    {
+                        let end = corner_reach(&outline, (i + 1) % n, half);
+                        let short = super::cladding::SHORT;
+                        let board_top = |p: Vec2| {
+                            let under = up(p);
+                            let high = if roof.overhang <= 0.01 && roof.fascia {
+                                under.max(under + 2.0 * lift_off - HIGH_CAP_DROP - 0.005)
+                            } else {
+                                under
+                            };
+                            (under - top > 0.05).then_some(high - short)
+                        };
+                        let out3 = Vec3::new(outward.x, 0.0, outward.y);
+                        let face = (middle_a + outward * half).dot(outward);
+                        let corner_a = middle_a - along * start + outward * half;
+                        let corner_b = middle_b + along * end + outward * half;
+                        let at = |p: Vec2| p.dot(along);
+                        let first = if start > 0.0 {
+                            board_top(corner_a)
+                        } else {
+                            None
+                        };
+                        let last = if end > 0.0 { board_top(corner_b) } else { None };
+                        // From the walls' boards' tops, or over a belly
+                        // band round the corner from its top.
+                        let bottom = |p: Vec2| {
+                            bands
+                                .iter()
+                                .filter_map(bounds_of)
+                                .filter(|(lo, hi)| {
+                                    lo.x - 0.25 < p.x
+                                        && p.x < hi.x + 0.25
+                                        && lo.z - 0.25 < p.y
+                                        && p.y < hi.z + 0.25
+                                })
+                                .map(|(_, hi)| hi.y + 0.005)
+                                .fold(top - short, f32::max)
+                        };
+                        out.extend(corner_boards_over(
+                            plan,
+                            (along, out3),
+                            (face, proud),
+                            [
+                                first.map(|h| (at(corner_a), bottom(corner_a), h)),
+                                last.map(|h| (at(corner_b), bottom(corner_b), h)),
+                            ],
+                        ));
+                    }
                     let halves =
                         |q: [Vec3; 4]| [[0, 1, 2], [0, 2, 3]].map(|three| three.map(|k| q[k]));
                     let (triangles, inner) = (halves(corners), halves(inner));
@@ -1563,4 +1645,22 @@ fn thicker_slopes(
         }
     }
     thicker
+}
+
+/// The corners of `block`'s box (its centre, turn and size), lowest and
+/// highest.
+fn bounds_of(block: &Block) -> Option<(Vec3, Vec3)> {
+    let half = block.size / 2.0;
+    (0..8)
+        .map(|k| {
+            let sign = Vec3::new(
+                if k & 1 == 0 { -1.0 } else { 1.0 },
+                if k & 2 == 0 { -1.0 } else { 1.0 },
+                if k & 4 == 0 { -1.0 } else { 1.0 },
+            );
+            block.center + block.rotation * (half * sign)
+        })
+        .fold(None, |acc: Option<(Vec3, Vec3)>, p| {
+            Some(acc.map_or((p, p), |(lo, hi)| (lo.min(p), hi.max(p))))
+        })
 }
