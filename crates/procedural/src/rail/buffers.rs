@@ -8,8 +8,9 @@
 //! Real sizes, in metres: the buffers' middles 1.06 m over the rails'
 //! tops and 1.75 m apart, as a train's are; each buffer a 0.34 m casing,
 //! a plunger and a 0.45 m head, 0.5 m long in all; the beam 2.6 m
-//! across, 0.36 m tall, 0.26 m deep, its front 2.4 m in from the track's
-//! end, the struts' feet 0.25 m from it. One box round it all collides.
+//! across, 0.36 m tall, 0.26 m deep, its front 3.6 m in from the track's
+//! end; the uprights and the struts raking 3 m back from them are old
+//! rail, head up, the struts' feet 0.25 m from the end. One box round it all collides.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
@@ -20,7 +21,7 @@ use crate::paths::PathSettings;
 use crate::street_kit::shapes;
 
 /// The beam's front, metres in from the track's end.
-const BEAM_FRONT: f64 = 2.4;
+const BEAM_FRONT: f64 = 3.6;
 const BEAM_DEEP: f64 = 0.26;
 const BEAM_TALL: f64 = 0.36;
 const BEAM_ACROSS: f64 = 2.6;
@@ -46,7 +47,7 @@ pub(super) fn lay(
     stretches: &[(f64, f64)],
     cant: &Cant,
     pieces: &mut Vec<Piece>,
-) {
+) -> Result<(), String> {
     let ends: Vec<(f64, f64)> = [
         stretches
             .first()
@@ -97,16 +98,11 @@ pub(super) fn lay(
                 let across = right * (side * u(super::cant::CENTRES / 2.0));
                 let foot = behind + across;
                 let top = foot + up * u(BUFFER_HEIGHT + BEAM_TALL / 2.0);
-                shapes::add(
-                    &mut frames,
-                    shapes::bar(foot, top, u(0.075), u(0.16), way, u(0.004)),
-                );
+                // Its head towards the track.
+                shapes::add(&mut frames, rail_bar(foot, top, way)?);
                 let strut_foot = foot_at + across;
                 let strut_top = top - up * u(0.08);
-                shapes::add(
-                    &mut frames,
-                    shapes::bar(strut_foot, strut_top, u(0.075), u(0.16), right, u(0.004)),
-                );
+                shapes::add(&mut frames, rail_bar(strut_foot, strut_top, up)?);
                 struts.push((foot, strut_foot, strut_top));
             }
             // Cross bars between the uprights and between the struts.
@@ -149,7 +145,7 @@ pub(super) fn lay(
                 .iter()
                 .map(|&(along, radius)| (u(along), u(radius)))
                 .collect();
-                shapes::add(&mut buffers, shapes::lathe(base, way, &rings, 16, false));
+                shapes::add(&mut buffers, shapes::lathe(base, way, &rings, 32, false));
             }
             // A lamp on the beam's top, its red lens facing up the track.
             let lamp = beam_middle + up * u(BEAM_TALL / 2.0 + 0.11);
@@ -204,4 +200,22 @@ pub(super) fn lay(
     );
     put(pieces, "Buffers", buffers, (Material::Metal, BUFFER_STEEL));
     put(pieces, "BufferLamps", lamps, (Material::Neon, LAMP_RED));
+    Ok(())
+}
+
+/// A length of old rail from `a` to `b`, its head towards `head` as near
+/// as the line lets it: what a buffer stop's uprights and struts are.
+fn rail_bar(a: DVec3, b: DVec3, head: DVec3) -> Result<Body, String> {
+    let outline: Vec<glam::DVec2> = super::rail_outline()
+        .into_iter()
+        .map(|p| glam::DVec2::new(u(p.x), u(p.y - super::RAIL_TALL / 2.0)))
+        .collect();
+    let how = axcenity_mesh_edit::profile::Sweep {
+        up: head,
+        tile: super::TILE,
+        ..Default::default()
+    };
+    let mut bar = axcenity_mesh_edit::profile::sweep(&outline, &[a, b], &how)?;
+    bar.pieces.clear();
+    Ok(bar)
 }

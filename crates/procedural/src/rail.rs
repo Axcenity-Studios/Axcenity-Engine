@@ -971,7 +971,7 @@ pub(crate) fn lay(
         );
     }
     if path.buffer_stops && !closed {
-        buffers::lay(path, open, length, &stretches, &cant, pieces);
+        buffers::lay(path, open, length, &stretches, &cant, pieces)?;
     }
     Ok(())
 }
