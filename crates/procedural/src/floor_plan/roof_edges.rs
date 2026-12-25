@@ -589,7 +589,9 @@ impl Eaves<'_> {
                         .then(|| super::hoppers::own_head_at(&plan.own_heads, at, MARK_REACH))
                         .flatten();
                     let fittings = roof.downspouts.with_own(own);
-                    downspout_with(out, plan, &metal, &head, out_dir, porch_roof, splash, &fittings);
+                    downspout_with(
+                        out, plan, &metal, &head, out_dir, porch_roof, splash, &fittings,
+                    );
                 }
             }
         }

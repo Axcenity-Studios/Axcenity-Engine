@@ -748,11 +748,11 @@ fn parapet_blocks(
         });
         // Over a finished wall: its inner half as a box, its outer half the
         // wall's skin and relief carried on up; else one box.
-        let (side, face) = match parapet_face(plan, outline, (i, j), (top, crown), &outside, through)
-        {
-            Some(face) => (side_box(i, outline, &inside), face),
-            None => (side_box(i, &outside, &inside), Vec::new()),
-        };
+        let (side, face) =
+            match parapet_face(plan, outline, (i, j), (top, crown), &outside, through) {
+                Some(face) => (side_box(i, outline, &inside), face),
+                None => (side_box(i, &outside, &inside), Vec::new()),
+            };
         for (piece, from, tall) in pieces(side, i == long) {
             out.extend(slab_blocks(
                 "Parapet",
@@ -1115,7 +1115,10 @@ fn parapet_face(
     // up) the face is open: either side of it, under it and over it.
     let pieces: Vec<[Vec2; 4]> = match hole {
         Some(((a, b), (low, high))) => {
-            let (a, b) = (a + at(outline[i]).dot(across), b + at(outline[i]).dot(across));
+            let (a, b) = (
+                a + at(outline[i]).dot(across),
+                b + at(outline[i]).dot(across),
+            );
             [
                 rect((from, a.max(from)), (top, crown)),
                 rect((b.min(to), to), (top, crown)),
