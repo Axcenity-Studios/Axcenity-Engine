@@ -1683,9 +1683,9 @@ impl TreeRecipe {
             Preset::Bush => TreeRecipe {
                 trunk: Trunk {
                     length: 5.0,
-                    radius: 0.3,
+                    radius: 0.18,
                     tip_radius: 0.3,
-                    flare: 0.6,
+                    flare: 0.25,
                     flare_height: 0.5,
                     lean: 4.0,
                     wobble: 0.15,
@@ -1693,7 +1693,7 @@ impl TreeRecipe {
                     sink: 0.45,
                     buttress: 0.0,
                     relief: 0.0,
-                    root_spread: 0.8,
+                    root_spread: 0.3,
                     ..Trunk::default()
                 },
                 levels: vec![
@@ -1730,9 +1730,9 @@ impl TreeRecipe {
                     ..BarkLook::named("Papery (birch)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.4,
+                    clusters: 1.9,
                     per_cluster: 4,
-                    size: 0.5,
+                    size: 0.38,
                     size_jitter: 0.25,
                     spread: 60.0,
                     droop: 0.08,
@@ -1740,7 +1740,9 @@ impl TreeRecipe {
                     twig_start: 0.1,
                     limb_start: 0.35,
                     face_out: 0.6,
-                    shade_thinning: 0.4,
+                    shade_thinning: 0.7,
+                    pockets: 0.3,
+                    pocket_size: 0.8,
                     ..LeafLook::named("Small (birch)").leaves()
                 },
                 mesh: MeshDetail {
@@ -1758,11 +1760,11 @@ impl TreeRecipe {
                 growth: Growth {
                     method: GrowthMethod::Grown,
                     crown_base: 0.0,
-                    crown_width: 0.55,
-                    widest: 0.55,
+                    crown_width: 0.45,
+                    widest: 0.7,
                     fullness: 2.2,
-                    lobes: 0.35,
-                    gaps: 0.1,
+                    lobes: 0.6,
+                    gaps: 0.3,
                     buds: 1400,
                     leader: 0.0,
                     up: 0.3,
@@ -1774,6 +1776,9 @@ impl TreeRecipe {
                     step: 0.035,
                     lobe_size: 0.36,
                     crooked: 0.5,
+                    scaffolds: 7,
+                    sprouting: 6,
+                    leafy_below: 1.8,
                     ..Growth::default()
                 },
                 ..base
