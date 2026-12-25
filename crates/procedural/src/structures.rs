@@ -33,6 +33,7 @@ mod shapes;
 mod tunnels;
 
 pub use causeway::RIPRAP_STONE_MATERIAL;
+pub use gabions::GABION_STONE_MATERIAL;
 
 use axcenity_core::spline::Elevation;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};

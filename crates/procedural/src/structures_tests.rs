@@ -1385,8 +1385,16 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
     assert!(
         stones
             .iter()
-            .all(|c| c.piece.variant == structures::RIPRAP_STONE_MATERIAL)
+            .all(|c| c.piece.variant == structures::GABION_STONE_MATERIAL)
     );
+    // Every course has its stones, down to the slope's foot.
+    let lowest = stones
+        .iter()
+        .flat_map(|c| points(&c.piece))
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    let core_bottom = points(core).map(|p| p.y).fold(f64::MAX, f64::min);
+    assert!(lowest < core_bottom + 1.0, "{lowest} {core_bottom}");
     // The stones stand half out of the dark core, so they read as stones.
     let stone_top = stones
         .iter()

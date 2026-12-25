@@ -364,16 +364,58 @@ const RIPRAP_STONE_MAPS: [(&str, &str); 3] = [
 /// Units a copy of the granite photograph covers (1.5 m).
 const RIPRAP_STONE_COVERS: f32 = 1.5 / 0.35;
 
+/// A gabion's stones' colour map in a project: the riprap granite's
+/// turned grey ([`grey_stone`]).
+const GABION_STONE_COLOR: &str = "assets/roads/textures/gabion_stone_color.jpg";
+
+/// `jpeg` (a stone's colour photograph) turned grey: each pixel mostly its
+/// own brightness (a little of its colour kept), the whole brought to a
+/// mid grey, as quarried gabion stone is. `None` if it isn't a picture.
+fn grey_stone(jpeg: &[u8]) -> Option<Vec<u8>> {
+    let picture = image::load_from_memory(jpeg).ok()?.to_rgb8();
+    let light = |p: &image::Rgb<u8>| {
+        0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2])
+    };
+    let count = (picture.width() * picture.height()).max(1) as f32;
+    let mean = picture.pixels().map(light).sum::<f32>() / count;
+    // A mid grey on average (sRGB 120).
+    let scale = 120.0 / mean.max(1.0);
+    let mut out = picture.clone();
+    for (to, from) in out.pixels_mut().zip(picture.pixels()) {
+        let l = light(from);
+        for k in 0..3 {
+            let c = 0.85 * l + 0.15 * f32::from(from[k]);
+            to[k] = (c * scale).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
+        .encode(
+            out.as_raw(),
+            out.width(),
+            out.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .ok()?;
+    Some(bytes)
+}
+
 /// The riprap stones' material file: the granite on the stones' own
 /// texture coordinates (8 units a copy, as a road's), its repeats hidden.
 fn riprap_stone_material() -> axcenity_assets::MaterialFile {
+    stone_material(RIPRAP_STONE_MAPS[0].0)
+}
+
+/// A stone material file in the granite's normal, roughness and
+/// occlusion maps, with the colour map `color`.
+fn stone_material(color: &str) -> axcenity_assets::MaterialFile {
     use axcenity_assets::{Channel, MapFile, MaterialFile, MaterialMaps};
     let map = |path: &str, channel: Option<Channel>| MapFile {
         path: Some(path.to_owned()),
         channel,
         ..MapFile::default()
     };
-    let [color, normal, packed] = RIPRAP_STONE_MAPS.map(|(file, _)| file);
+    let [_, normal, packed] = RIPRAP_STONE_MAPS.map(|(file, _)| file);
     MaterialFile {
         color: Some([1.0, 1.0, 1.0]),
         metalness: Some(0.0),
@@ -1006,19 +1048,34 @@ impl EditorApp {
 
     /// Writes the riprap stones' granite and its material file
     /// ([`axcenity_procedural::structures::RIPRAP_STONE_MATERIAL`]) into
-    /// the project once a road lays riprap, where they aren't there (a
-    /// project's own edit is kept). Until then the stones are grey. Run
-    /// after the generators; looked for on disk once a project.
+    /// the project once a road lays riprap, and the gabions' grey granite
+    /// ([`axcenity_procedural::structures::GABION_STONE_MATERIAL`]) once
+    /// one lays gabions, where they aren't there (a project's own edit is
+    /// kept). Until then the stones are plain grey. Run after the
+    /// generators; looked for on disk once a project.
     pub(super) fn install_used_riprap(&mut self) {
-        use axcenity_procedural::structures::RIPRAP_STONE_MATERIAL;
+        use axcenity_procedural::structures::{GABION_STONE_MATERIAL, RIPRAP_STONE_MATERIAL};
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };
-        static DONE: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+        // Each material once a project.
+        static DONE: std::sync::Mutex<Vec<(std::path::PathBuf, &str)>> =
+            std::sync::Mutex::new(Vec::new());
         let mut done = DONE.lock().unwrap_or_else(|p| p.into_inner());
-        if done.as_ref() == Some(&project) {
-            return;
+        for material in [RIPRAP_STONE_MATERIAL, GABION_STONE_MATERIAL] {
+            if done.iter().any(|(p, m)| *p == project && *m == material) {
+                continue;
+            }
+            if self.install_stone(&project, material) {
+                done.push((project.clone(), material));
+            }
         }
+    }
+
+    /// Writes stone `material` (riprap's, or a gabion's) and its maps into
+    /// `project` if a road's pieces use it. Whether it's there now.
+    fn install_stone(&mut self, project: &Path, material: &'static str) -> bool {
+        use axcenity_procedural::structures::GABION_STONE_MATERIAL;
         let laid = self
             .world
             .all_below(self.world.workspace(), |class| {
@@ -1029,37 +1086,47 @@ impl EditorApp {
             .flat_map(|path| path.children().to_vec())
             .filter_map(|child| self.world.get(child))
             .any(|child| {
-                child.property("MaterialVariant").and_then(Value::as_str)
-                    == Some(RIPRAP_STONE_MATERIAL)
+                child.property("MaterialVariant").and_then(Value::as_str) == Some(material)
             });
         if !laid {
-            return;
+            return false;
         }
-        let mut maps = Vec::new();
+        let mut maps: Vec<(&str, std::borrow::Cow<[u8]>)> = Vec::new();
         for (file, source) in RIPRAP_STONE_MAPS {
             match super::debris::photo_bytes(source) {
-                Some(bytes) => maps.push((file, bytes)),
-                None => return,
+                Some(bytes) => maps.push((file, bytes.into())),
+                None => return false,
             }
         }
+        let gabion = material == GABION_STONE_MATERIAL;
+        if gabion {
+            let Some(grey) = grey_stone(&maps[0].1) else {
+                return false;
+            };
+            maps[0] = (GABION_STONE_COLOR, grey.into());
+        }
+        let maps: Vec<(&str, &[u8])> = maps.iter().map(|(f, b)| (*f, b.as_ref())).collect();
         let Ok(maps) = <[(&str, &[u8]); 3]>::try_from(maps) else {
-            return;
+            return false;
         };
-        match write_photographed(
-            &project,
-            &maps,
-            RIPRAP_STONE_MATERIAL,
-            &riprap_stone_material(),
-        ) {
+        let file = if gabion {
+            stone_material(GABION_STONE_COLOR)
+        } else {
+            riprap_stone_material()
+        };
+        match write_photographed(project, &maps, material, &file) {
             Ok(()) => {
                 // Read again: the stones asked for it before it was there.
-                self.assets.forget(RIPRAP_STONE_MATERIAL);
-                *done = Some(project);
+                self.assets.forget(material);
+                true
             }
-            Err(err) => self.output.error(tr_args(
-                "Could not write the riprap's stone pictures: {err}",
-                &[("err", &err)],
-            )),
+            Err(err) => {
+                self.output.error(tr_args(
+                    "Could not write the riprap's stone pictures: {err}",
+                    &[("err", &err)],
+                ));
+                false
+            }
         }
     }
 

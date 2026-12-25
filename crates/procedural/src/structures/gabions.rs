@@ -16,25 +16,30 @@
 //! age ([`DULL_GALVANIZED_MATERIAL`]), with 8 mm wire framing its edges
 //! and a diaphragm of mesh wire across its middle, packed with stone: the
 //! debris generator's rocks, fist- to head-sized (120 to 280 mm) and
-//! rounded, in riprap's photographed granite
-//! ([`super::causeway::RIPRAP_STONE_MATERIAL`]), laid against its faces
-//! over a near-black core, so the gaps between them read as depth. The
-//! stones and wire come in sections along the road with simpler copies
-//! (fewer wires, simpler stones), as riprap's stones do.
+//! rounded, in riprap's photographed granite turned grey
+//! ([`GABION_STONE_MATERIAL`]), laid against its faces over a near-black
+//! core, so the gaps between them read as depth. The stones and wire come
+//! in sections along the road with simpler copies (fewer wires, simpler
+//! stones), as riprap's stones do. A long run lays at most
+//! [`MOST_STONES`]: past that every basket keeps the same share of its
+//! stones, so no course is left bare.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::causeway::{
-    Laid, RIPRAP_STONE_MATERIAL, Section, add_stone, roll, slope_reach, stone_shapes,
-};
+use super::causeway::{Laid, Section, add_stone, roll, slope_reach, stone_shapes};
 use super::shapes::{Frame, add, frame_at, loft, member, rect, resample};
 use super::{piece, put};
 use crate::elevation::SKIRT_RUN;
 use crate::paths::PathSettings;
 use crate::road_props::DULL_GALVANIZED_MATERIAL;
 use crate::roads::{Copied, Piece};
+
+/// The material file a gabion's stones are drawn in: riprap's
+/// photographed granite with its colour turned grey (the editor writes
+/// it, `app/roads.rs`).
+pub const GABION_STONE_MATERIAL: &str = "assets/materials/roadside/Gabion stone.material.json";
 
 /// Metres to units (a unit is 0.35 m).
 const M: f64 = 1.0 / 0.35;
@@ -57,7 +62,7 @@ const EDGE_WIRE: f64 = 0.008 * M;
 const STONES: (f64, f64) = (0.12 * M, 0.28 * M);
 const STONE_STEP: f64 = 0.19 * M;
 /// The most stones a road lays in baskets.
-const MOST_STONES: usize = 24_000;
+const MOST_STONES: usize = 60_000;
 /// Units along the road a section of stones and wire covers (on one
 /// side).
 const SECTION: f64 = 28.0;
@@ -78,6 +83,7 @@ const SOIL_COLOR: Color3 = Color3::new(0.29, 0.22, 0.15);
 /// road, its front `front` units out from the road's edge (over the
 /// slope's start), `deep` back from there, from `bottom` to `top` (units
 /// over the road's line), `top_course` the highest.
+#[derive(Clone, Copy)]
 struct Basket {
     sign: f64,
     from: f64,
@@ -117,7 +123,9 @@ pub(super) fn gabions(
     let setback = COURSE * run_per_up;
     let slope = |out_by: f64| edge - out_by / run_per_up;
     let mut sections: Vec<((u64, i64), Sectioned)> = Vec::new();
-    let mut stones = 0;
+    // Every basket (with its course and section), to fill with stone once
+    // all are known.
+    let mut baskets: Vec<(Basket, usize, usize, std::ops::Range<usize>, f64)> = Vec::new();
     for (side, sign) in [1.0, -1.0].into_iter().enumerate() {
         // From where the side starts sloping, past any level shelf.
         let span = shelf[side].max(span);
@@ -231,12 +239,24 @@ pub(super) fn gabions(
                     };
                     let section = &mut sections[at].1;
                     lay_wire(span, frames, &basket, &mut section.wire);
-                    if stones < MOST_STONES {
-                        stones += lay_stones(span, frames, &basket, course, &mut section.stones);
-                    }
+                    baskets.push((basket, course, at, start..k, span));
                 }
             }
         }
+    }
+    // The share of each basket's stones laid: all, unless the run would
+    // lay more than the most.
+    let wanted: usize = baskets.iter().map(|(basket, ..)| stone_spots(basket)).sum();
+    let keep = (MOST_STONES as f64 / wanted.max(1) as f64).min(1.0);
+    for (basket, course, at, frames, span) in &baskets {
+        lay_stones(
+            *span,
+            &run[frames.clone()],
+            basket,
+            *course,
+            keep,
+            &mut sections[*at].1.stones,
+        );
     }
     for (_, Sectioned { stones, wire }) in sections {
         let [near, middle, far] = stones;
@@ -244,7 +264,7 @@ pub(super) fn gabions(
             copied.push(Copied {
                 piece: Piece {
                     collides: false,
-                    variant: RIPRAP_STONE_MATERIAL.to_owned(),
+                    variant: GABION_STONE_MATERIAL.to_owned(),
                     ..piece("GabionStones", near, Material::Granite, STONE_COLOR)
                 },
                 lods: vec![middle, far],
@@ -442,11 +462,66 @@ fn put_level(levels: &mut Section, body: Body, middle: bool, far: bool) {
 
 /// Lays stones against the basket's open faces (`course` down), each at
 /// its levels, into `stones`. Returns how many.
+/// Each face of `basket` that shows (its front, its tread, and each end
+/// that shows): its size along it and up or across it.
+fn faces_of(basket: &Basket) -> Vec<(Face, f64, f64)> {
+    let tread_back = basket.front - basket.tread.min(basket.deep);
+    let mut faces = vec![
+        (Face::Front, basket.to - basket.from, COURSE),
+        (
+            Face::Tread,
+            basket.to - basket.from,
+            basket.front - tread_back,
+        ),
+    ];
+    for (k, (at, way)) in [(basket.from, -1.0), (basket.to, 1.0)]
+        .into_iter()
+        .enumerate()
+    {
+        if basket.ends[k] {
+            faces.push((Face::End(at, way), basket.deep, COURSE));
+        }
+    }
+    faces
+}
+
+/// A face of a basket (see [`faces_of`]).
+#[derive(Clone, Copy)]
+enum Face {
+    Front,
+    Tread,
+    /// An end, at that distance along, facing that way along the road.
+    End(f64, f64),
+}
+
+/// The places on a face `width` by `height` stones are laid at: columns
+/// and rows.
+fn stone_grid(width: f64, height: f64) -> (i64, i64) {
+    (
+        (width / STONE_STEP).round().max(1.0) as i64,
+        (height / STONE_STEP).round().max(1.0) as i64,
+    )
+}
+
+/// How many stones `basket` holds, all laid.
+fn stone_spots(basket: &Basket) -> usize {
+    faces_of(basket)
+        .iter()
+        .map(|&(_, width, height)| {
+            let (columns, rows) = stone_grid(width, height);
+            (columns * rows) as usize
+        })
+        .sum()
+}
+
+/// Lays `basket`'s stones (`keep` of them, the same ones by a roll of
+/// each place) into `stones`, returning how many.
 fn lay_stones(
     span: f64,
     frames: &[Frame],
     basket: &Basket,
     course: usize,
+    keep: f64,
     stones: &mut Section,
 ) -> usize {
     let shapes = stone_shapes();
@@ -456,41 +531,18 @@ fn lay_stones(
     let Basket {
         sign,
         from,
-        to,
         front,
         deep,
         bottom,
         top,
-        tread,
-        ends,
+        ..
     } = *basket;
-    let tread_back = front - tread.min(deep);
     let side = u64::from(sign < 0.0);
     let mut laid = 0;
-    // Each face: where its (u, v) corner is, how it runs, which way it
-    // faces, and its size.
-    enum Face {
-        Front,
-        Tread,
-        End(f64, f64),
-    }
-    let mut faces = vec![Face::Front, Face::Tread];
-    if ends[0] {
-        faces.push(Face::End(from, -1.0));
-    }
-    if ends[1] {
-        faces.push(Face::End(to, 1.0));
-    }
-    for (index, face) in faces.iter().enumerate() {
-        // Its size (u, v) and the point and axes (u, v, out of it) at
-        // each place on it.
-        let (width, height) = match face {
-            Face::Front => (to - from, COURSE),
-            Face::Tread => (to - from, front - tread_back),
-            Face::End(..) => (deep, COURSE),
-        };
+    for (index, (face, width, height)) in faces_of(basket).into_iter().enumerate() {
+        // The point and axes (u, v, out of it) at each place on it.
         let place = |u: f64, v: f64| -> (DVec3, [DVec3; 3]) {
-            match *face {
+            match face {
                 Face::Front => {
                     let f = frame_at(frames, from + u);
                     let p = f.point(sign * (span + front), bottom + v);
@@ -508,8 +560,7 @@ fn lay_stones(
                 }
             }
         };
-        let columns = (width / STONE_STEP).round().max(1.0) as i64;
-        let rows = (height / STONE_STEP).round().max(1.0) as i64;
+        let (columns, rows) = stone_grid(width, height);
         let (du, dv) = (width / columns as f64, height / rows as f64);
         for i in 0..columns {
             for j in 0..rows {
@@ -517,6 +568,9 @@ fn lay_stones(
                 let i_key = (from / STONE_STEP).round() as i64 * 64 + i;
                 let j_key = (course as i64 * 8 + index as i64) * 64 + j;
                 let r = |k: u64| roll(side, i_key, j_key, k);
+                if keep < 1.0 && r(11) > keep {
+                    continue;
+                }
                 let grade = (r(1) + r(6)) / 2.0;
                 let size = STONES.0 + (STONES.1 - STONES.0) * grade;
                 let stagger = if j % 2 == 1 { 0.5 } else { 0.0 };

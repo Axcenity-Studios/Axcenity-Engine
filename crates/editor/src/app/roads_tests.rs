@@ -679,6 +679,51 @@ fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
     assert!(app.assets.material(RIPRAP_STONE_MATERIAL).is_some());
 }
 
+/// A gabion's stones are drawn in the granite turned grey: the first road
+/// that lays gabions writes a grey colour map beside the granite's other
+/// maps, and its material file.
+#[test]
+fn gabions_write_their_grey_stone_into_the_project() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::GABION_STONE_MATERIAL;
+    let folder = super::tests::copy_of_example("part", "gabion-stone");
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Vector3::default()),
+        ("Size", Vector3::new(256.0, 100.0, 256.0)),
+    ] {
+        let _ = app.world.set_property(terrain, name, Value::Vector3(value));
+    }
+    let data = TerrainData::flat(129, 129, 0.1).unwrap();
+    app.world.set_terrain(terrain, Arc::new(data));
+    app.road_draw.elevation = Elevation::Embankment;
+    app.road_draw.height = 8.0;
+    app.road_draw.sides = EmbankmentSides::Gabions;
+    let points = [Vec3::new(-60.0, 10.0, 0.0), Vec3::new(60.0, 10.0, 0.0)];
+    app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let material = std::fs::read_to_string(folder.join(GABION_STONE_MATERIAL)).unwrap();
+    assert!(material.contains("gabion_stone_color.jpg"), "{material}");
+    let picture = image::open(folder.join("assets/roads/textures/gabion_stone_color.jpg"))
+        .unwrap()
+        .to_rgb8();
+    // Grey: red, green and blue about the same on average, a mid grey.
+    let count = f64::from(picture.width() * picture.height());
+    let mean = |k: usize| picture.pixels().map(|p| f64::from(p[k])).sum::<f64>() / count;
+    let (r, g, b) = (mean(0), mean(1), mean(2));
+    assert!((r - b).abs() < 10.0 && (r - g).abs() < 6.0, "{r} {g} {b}");
+    assert!(g > 100.0 && g < 140.0, "{g}");
+    assert!(
+        folder
+            .join("assets/roads/textures/riprap_granite_normal.jpg")
+            .is_file()
+    );
+    assert!(app.assets.material(GABION_STONE_MATERIAL).is_some());
+}
+
 #[test]
 fn a_tree_lined_street_writes_its_trees_into_the_project_and_stands_them_in_their_grates() {
     use axcenity_procedural::streetscape::VergeSurface;
