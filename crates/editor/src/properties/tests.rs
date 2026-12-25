@@ -2347,3 +2347,75 @@ mod review_tests {
         assert!(shown.iter().any(|t| t == "Mode"), "{shown:?}");
     }
 }
+
+/// During Play, Properties opens with a line that says so and a Stop
+/// button (Paul 2026-12-25: Lighting's Day and Night section looked empty
+/// in Play, and nothing said why).
+mod play_notice_tests {
+    use super::*;
+
+    #[test]
+    fn playing_shows_the_play_line_and_its_stop_button_asks_to_stop() {
+        fn find(shape: &egui::Shape, wanted: &str, at: &mut Option<egui::Pos2>) {
+            match shape {
+                egui::Shape::Text(text) if at.is_none() && text.galley.text().contains(wanted) => {
+                    *at = Some(text.visual_bounding_rect().center());
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| find(s, wanted, at)),
+                _ => {}
+            }
+        }
+        let world = World::new();
+        let lighting = world.lighting();
+        let ctx = crate::theme::test_context();
+        let frame = |playing: bool, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 1200.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let output = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = show(
+                        ui,
+                        &world,
+                        &Assets::default(),
+                        Some(lighting),
+                        playing,
+                        &[],
+                        |_| {},
+                    );
+                });
+            });
+            let (mut line, mut stop) = (None, None);
+            for clipped in &output.shapes {
+                find(&clipped.shape, "You're playing", &mut line);
+                find(&clipped.shape, "Stop", &mut stop);
+            }
+            (line, stop)
+        };
+        // While editing there's no Play line.
+        frame(false, Vec::new());
+        assert_eq!(frame(false, Vec::new()).0, None);
+        frame(true, Vec::new());
+        let (line, stop) = frame(true, Vec::new());
+        assert!(line.is_some(), "no Play line");
+        let at = stop.expect("no Stop button");
+        assert!(!take_stop(&ctx));
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(true, vec![egui::Event::PointerMoved(at)]);
+        frame(true, vec![press(true)]);
+        frame(true, vec![press(false)]);
+        assert!(take_stop(&ctx), "Stop didn't ask to stop");
+        // Asked once: taken, it's gone.
+        assert!(!take_stop(&ctx));
+    }
+}

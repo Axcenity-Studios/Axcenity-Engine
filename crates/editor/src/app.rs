@@ -2945,7 +2945,7 @@ impl EditorApp {
         let model_errors = self.assets.take_errors();
         if !model_errors.is_empty() {
             for error in model_errors {
-                self.output.error(error);
+                self.output.error_repeating(error);
             }
             // Output was already drawn this frame.
             ctx.request_repaint();

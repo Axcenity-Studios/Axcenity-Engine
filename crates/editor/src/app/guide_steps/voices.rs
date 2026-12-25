@@ -79,7 +79,13 @@ pub(super) fn voices(flow: &FlowFn) {
         f.scroll_until("Angry", pos2(1400.0, 500.0), 6);
         f.click("Angry");
         f.draw(2);
-        f.scroll_until("Speak a line", pos2(1400.0, 500.0), 6);
+        // Speak a line is above the tiles: scroll back up to it.
+        for _ in 0..10 {
+            if f.rec.find("Speak a line").is_some() && f.rec.find("Speak").is_some() {
+                break;
+            }
+            f.scroll_at(pos2(1400.0, 500.0), -300.0);
+        }
         f.rest();
         f.shot("no-voice", &[Text("Voice")]);
 
@@ -159,13 +165,35 @@ pub(super) fn voices(flow: &FlowFn) {
                     "{name}\t{action}\t{waited:.1}\t{seconds:.2}\t{result}"
                 );
                 eprintln!("{name} {action}: {waited:.1} s for {seconds:.2} s of speech, {result}");
-                // Let the face finish saying it before the next action.
-                f.draw(((seconds / 0.5).ceil() as usize + 2).min(40));
+                // Picture it mid-line, then let the face finish saying it
+                // before the next action: the preview moves on by the
+                // time between frames (at most 0.1 s a frame), so wait in
+                // real time, not in frames.
+                f.draw(2);
                 f.rest();
                 f.shot(&format!("{name}-{step}"), &[]);
+                let saying = Instant::now();
+                while f
+                    .app
+                    .character_workspace
+                    .as_ref()
+                    .is_some_and(|w| w.speaking())
+                    && saying.elapsed() < Duration::from_secs_f64(seconds + 10.0)
+                {
+                    std::thread::sleep(Duration::from_millis(50));
+                    f.input(Vec::new());
+                }
+                f.draw(1);
             }
         }
-        std::fs::write(f.out.join("voices-timings.txt"), report).unwrap();
+        std::fs::write(f.out.join("voices-timings.txt"), &report).unwrap();
+        // A step that couldn't be done fails the test, not only the report.
+        let undone: Vec<&str> = report
+            .lines()
+            .skip(1)
+            .filter(|line| !line.ends_with("\tsaid"))
+            .collect();
+        assert!(undone.is_empty(), "not said:\n{}", undone.join("\n"));
     });
     std::env::set_current_dir(cwd).unwrap();
     let _ = std::fs::remove_dir_all(&scratch);
