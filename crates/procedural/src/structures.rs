@@ -28,10 +28,12 @@
 mod bridges;
 mod causeway;
 mod culverts;
+mod gabions;
 mod shapes;
 mod tunnels;
 
 pub use causeway::RIPRAP_STONE_MATERIAL;
+pub use gabions::GABION_STONE_MATERIAL;
 
 use axcenity_core::spline::Elevation;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
@@ -140,19 +142,58 @@ pub enum EmbankmentSides {
     /// Rough stone laid on them (riprap), as a causeway over wetland or
     /// water has.
     Riprap,
+    /// Stepped in welded-wire baskets of stone, as a road over a stream
+    /// or soft ground has where its sides must stand steeper.
+    Gabions,
+}
+
+impl EmbankmentSides {
+    pub const ALL: [EmbankmentSides; 3] = [
+        EmbankmentSides::Earth,
+        EmbankmentSides::Riprap,
+        EmbankmentSides::Gabions,
+    ];
+
+    /// Its `Enum.TerrainPathEmbankment` item's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            EmbankmentSides::Earth => "Earth",
+            EmbankmentSides::Riprap => "Riprap",
+            EmbankmentSides::Gabions => "Gabions",
+        }
+    }
 }
 
 /// A TerrainPath's structure settings.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StructureSettings {
     pub bridge: BridgeKind,
     pub tunnel: TunnelKind,
     /// A row of lamps along each side of a tunnel, and lights.
     pub tunnel_lights: bool,
     pub embankment: EmbankmentSides,
+    /// How much of a riprap slope its loose stones cover, 0.2 to 1 (1:
+    /// packed); the bigger stones along its foot are always laid.
+    pub riprap_density: f64,
     /// Whether it lays box culverts through its fill (`Culverts`).
     pub culverts: bool,
 }
+
+impl Default for StructureSettings {
+    fn default() -> Self {
+        Self {
+            bridge: BridgeKind::default(),
+            tunnel: TunnelKind::default(),
+            tunnel_lights: false,
+            embankment: EmbankmentSides::default(),
+            riprap_density: 1.0,
+            culverts: false,
+        }
+    }
+}
+
+/// The least `RiprapDensity` lays: a few stones over the bedding.
+pub const LEAST_RIPRAP_DENSITY: f64 = 0.2;
 
 impl StructureSettings {
     /// `instance`'s structure settings, or `None` when it isn't a
@@ -181,7 +222,12 @@ impl StructureSettings {
             tunnel_lights: instance.property("TunnelLights") != Some(&Value::Bool(false)),
             embankment: match item("EmbankmentSides") {
                 "Riprap" => EmbankmentSides::Riprap,
+                "Gabions" => EmbankmentSides::Gabions,
                 _ => EmbankmentSides::Earth,
+            },
+            riprap_density: match instance.property("RiprapDensity") {
+                Some(Value::Number(n)) if n.is_finite() => n.clamp(LEAST_RIPRAP_DENSITY, 1.0),
+                _ => 1.0,
             },
             culverts: item("Culverts") == "Box",
         })
@@ -285,7 +331,7 @@ pub(crate) fn any(settings: &StructureSettings, held: &[Held]) -> bool {
     held.iter().any(|h| {
         !h.on_ground()
             && (h.elevation != Elevation::Embankment
-                || settings.embankment == EmbankmentSides::Riprap
+                || settings.embankment != EmbankmentSides::Earth
                 || settings.culverts)
     })
 }
@@ -367,6 +413,10 @@ pub(crate) fn pieces(
         return Ok(out);
     }
     let frames = shapes::frames(line);
+    // Where each side's slope starts: past the level shelf Apply keeps
+    // for what stands beside the road.
+    let span = f64::from(path.span());
+    let shelf = props.map_or([span; 2], |props| crate::road_props::shelf_of(path, props));
     for stretch in stretches(line, held, ground) {
         let run = &frames[stretch.from..=stretch.to];
         match stretch.part {
@@ -375,12 +425,22 @@ pub(crate) fn pieces(
             }
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
-                causeway::riprap(path, run, ground, &mut out, copied);
+                causeway::riprap(
+                    path,
+                    shelf,
+                    run,
+                    ground,
+                    settings.riprap_density,
+                    &mut out,
+                    copied,
+                );
+            }
+            Part::Fill if settings.embankment == EmbankmentSides::Gabions => {
+                gabions::gabions(path, shelf, run, ground, &mut out, copied);
             }
             Part::Fill => {}
         }
     }
-    let shelf = crate::road_props::shelf_of(path, props).map(f64::from);
     culverts::lay(
         &culverts::culverts(path, shelf, line, held, ground, tops),
         ground,

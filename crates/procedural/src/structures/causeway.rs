@@ -86,10 +86,10 @@ pub const RIPRAP_STONE_MATERIAL: &str = "assets/materials/RiprapStone.material.j
 
 /// A stone at each of its levels of detail, fitted into a unit box round
 /// the origin, longest side 1.
-type Stone = [DebrisMesh; 3];
+pub(super) type Stone = [DebrisMesh; 3];
 
 /// The debris generator's rocks at their levels: made once.
-fn stone_shapes() -> &'static [Stone] {
+pub(super) fn stone_shapes() -> &'static [Stone] {
     static SHAPES: OnceLock<Vec<Stone>> = OnceLock::new();
     SHAPES.get_or_init(|| {
         (0..STONE_LOOKS)
@@ -159,7 +159,7 @@ fn simplified(mesh: &DebrisMesh, target: usize) -> DebrisMesh {
 
 /// A number from 0 to 1 for the stone place (`side`, `i`, `j`) and what
 /// it's for (`k`), the same every time.
-fn roll(side: u64, i: i64, j: i64, k: u64) -> f64 {
+pub(super) fn roll(side: u64, i: i64, j: i64, k: u64) -> f64 {
     let mut h = (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ (j as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
         ^ (side * 8 + k).wrapping_mul(0x1656_67B1_9E37_79F9);
@@ -174,19 +174,19 @@ fn roll(side: u64, i: i64, j: i64, k: u64) -> f64 {
 /// the slope's up, its middle at `at`, on the slope's `out` (down it),
 /// `up` (out of it) and `way` (along the road); its photograph shifted by
 /// `shift` copies.
-struct Laid {
-    size: f64,
-    stretch: DVec3,
-    turn: f64,
-    at: DVec3,
-    axes: [DVec3; 3],
-    shift: [f64; 2],
+pub(super) struct Laid {
+    pub size: f64,
+    pub stretch: DVec3,
+    pub turn: f64,
+    pub at: DVec3,
+    pub axes: [DVec3; 3],
+    pub shift: [f64; 2],
 }
 
 /// Adds stone `shape` laid as `laid` to `body`. Its texture coordinates
 /// are projected on to each corner's most-facing side of the stone's own
 /// box, in units, so the photograph is the same size on every stone.
-fn add_stone(body: &mut Body, shape: &DebrisMesh, laid: &Laid) {
+pub(super) fn add_stone(body: &mut Body, shape: &DebrisMesh, laid: &Laid) {
     let [out, up, way] = laid.axes;
     let (sin, cos) = laid.turn.sin_cos();
     // Turned round its up, then laid on the slope's axes.
@@ -220,15 +220,19 @@ fn add_stone(body: &mut Body, shape: &DebrisMesh, laid: &Laid) {
 }
 
 /// A section's stones at each level of detail.
-type Section = [Body; 3];
+pub(super) type Section = [Body; 3];
 
 /// Lays riprap down each side of the fill `run` (frames along the road,
 /// in order) into `out`, and its loose stones, in sections with their own
-/// far copies, into `loose`.
+/// far copies, into `loose`; each side from where it starts sloping past
+/// its level `shelf` (units out, right then left), its slope's stones
+/// thinned to `density` (1: packed).
 pub(super) fn riprap(
     path: &PathSettings,
+    shelf: [f64; 2],
     run: &[Frame],
     ground: &impl Fn(DVec2) -> Option<f64>,
+    density: f64,
     out: &mut Vec<Piece>,
     loose: &mut Vec<Copied>,
 ) {
@@ -238,36 +242,10 @@ pub(super) fn riprap(
     let mut laid = 0;
     // Sections of stones by side and place along the road.
     let mut sections: Vec<((u64, i64), Section)> = Vec::new();
-    for sign in [1.0, -1.0] {
-        // How far out each frame's slope reaches before meeting the
-        // ground.
-        let reach: Vec<f64> = run
-            .iter()
-            .map(|f| {
-                let top = f.at.y + edge;
-                let mut out_by = 0.0;
-                while out_by < f64::from(LONGEST_SKIRT) {
-                    let slope = top - out_by / run_per_up;
-                    match ground_beside(ground, f, sign * (span + out_by), 0.0) {
-                        Some(g) if g > slope + ON_SLOPE => break,
-                        None => break,
-                        _ => out_by += 1.0,
-                    }
-                }
-                out_by
-            })
-            .collect();
-        // Smoothed along the road so the stone's foot doesn't jump.
-        let smooth: Vec<f64> = (0..reach.len())
-            .map(|k| {
-                let window = &reach[k.saturating_sub(2)..=(k + 2).min(reach.len() - 1)];
-                if reach[k] < SHORTEST {
-                    0.0
-                } else {
-                    window.iter().sum::<f64>() / window.len() as f64
-                }
-            })
-            .collect();
+    for (side, sign) in [1.0, -1.0].into_iter().enumerate() {
+        // From where the side starts sloping, past any level shelf.
+        let span = shelf[side].max(span);
+        let smooth = slope_reach(span, edge, run, ground, sign);
         let mut k = 0;
         while k < run.len() {
             if smooth[k] < SHORTEST {
@@ -339,6 +317,7 @@ pub(super) fn riprap(
                 sign,
                 frames,
                 &smooth[start..k],
+                density,
                 &mut laid,
                 &mut sections,
             );
@@ -359,17 +338,59 @@ pub(super) fn riprap(
     }
 }
 
+/// How far out each of `run`'s frames' side `sign` slopes down from
+/// `start` units out (`edge` over its line) before it meets the ground, smoothed along the road
+/// so what lies on it doesn't jump, and 0 where it's shorter than
+/// [`SHORTEST`].
+pub(super) fn slope_reach(
+    start: f64,
+    edge: f64,
+    run: &[Frame],
+    ground: &impl Fn(DVec2) -> Option<f64>,
+    sign: f64,
+) -> Vec<f64> {
+    let run_per_up = f64::from(SKIRT_RUN);
+    let reach: Vec<f64> = run
+        .iter()
+        .map(|f| {
+            let top = f.at.y + edge;
+            let mut out_by = 0.0;
+            while out_by < f64::from(LONGEST_SKIRT) {
+                let slope = top - out_by / run_per_up;
+                match ground_beside(ground, f, sign * (start + out_by), 0.0) {
+                    Some(g) if g > slope + ON_SLOPE => break,
+                    None => break,
+                    _ => out_by += 1.0,
+                }
+            }
+            out_by
+        })
+        .collect();
+    (0..reach.len())
+        .map(|k| {
+            let window = &reach[k.saturating_sub(2)..=(k + 2).min(reach.len() - 1)];
+            if reach[k] < SHORTEST {
+                0.0
+            } else {
+                window.iter().sum::<f64>() / window.len() as f64
+            }
+        })
+        .collect()
+}
+
 /// Packs stones down the slope beside `frames` (`reach` units out at each
 /// before the ground; `edge` the road's edge over its line, `span` out
 /// from it, on the side `sign`), from the soil to a row of bigger ones
 /// along its foot, into `sections`, while fewer than [`MOST_STONES`] are
-/// `laid`.
+/// `laid`; of the slope's (not the foot's), a `density` share.
+#[allow(clippy::too_many_arguments)]
 fn stones(
     span: f64,
     edge: f64,
     sign: f64,
     frames: &[Frame],
     reach: &[f64],
+    density: f64,
     laid: &mut usize,
     sections: &mut Vec<((u64, i64), Section)>,
 ) {
@@ -410,6 +431,11 @@ fn stones(
         let rows = ((reach - top) / OUT_STEP).floor().max(0.0) as i64;
         for j in 0..=rows {
             let foot = j == rows;
+            // Thinned to `density` by a roll of its own (the same stones
+            // stay, whatever the density), but for the row along the foot.
+            if !foot && roll(side, i, j, 11) >= density {
+                continue;
+            }
             let (least, most) = if foot { FOOT_STONES } else { SLOPE_STONES };
             // Graded: two rolls averaged, so most are middling.
             let grade = (roll(side, i, j, 1) + roll(side, i, j, 6)) / 2.0;
