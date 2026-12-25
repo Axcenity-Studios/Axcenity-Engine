@@ -90,7 +90,7 @@ MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): at 1.2 mm
 #: their edges showed as a thin pale line along the lower lip in Excited
 #: and Laughing (the coordinator, 2026-12-25), where Paul's show none.
-LOWER = 0.0027
+LOWER = 0.002
 #: The lower teeth from this far out (metres, over as far again) kept
 #: this share of their height from their roots: the far side's back teeth
 #: stood up inside the open mouth in three-quarter view as a dark broken
@@ -203,7 +203,7 @@ BITE = 0.0012
 EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0022, 0.016, 0.0
 #: The curve's middle this far below the middle teeth's own edge (metres):
 #: Paul's open smiles show the upper teeth about half the opening's height.
-EDGE_DOWN = 0.0025
+EDGE_DOWN = 0.002
 #: Times each of the teeth's triangles is divided in four by Loop's rules
 #: (`refine.divide_mesh`), which round the surface between its corners:
 #: MakeHuman's teeth have 7,120 triangles for 32 teeth and their gums, and
