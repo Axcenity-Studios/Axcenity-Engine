@@ -62,8 +62,8 @@ mod ray_scene_bench;
 mod ray_still_cache;
 mod ray_tracing;
 mod realtime_gi;
-mod retroreflection;
 mod reflection_probes;
+mod retroreflection;
 mod screen_reflections;
 mod screen_space_gi;
 mod seasons;
@@ -84,6 +84,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain_blend;
 mod terrain_colour;
+mod terrain_ripples;
 mod texture_budget;
 mod texture_levels;
 mod ui;
@@ -93,6 +94,7 @@ mod water;
 mod water_sea;
 mod weather;
 mod wind;
+mod wires;
 
 /// The default settings as these tests drew them before High and Ultra
 /// picked TAA (2026-12-06): MSAA 4×, so a frame compared with another

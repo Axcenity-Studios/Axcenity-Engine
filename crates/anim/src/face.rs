@@ -280,11 +280,14 @@ pub struct FaceRig {
     blinks: [usize; 2],
     wides: [usize; 2],
     /// The body's left, up and forward, in the file's space.
-    axes: Mat3,
+    pub(crate) axes: Mat3,
     limits: FaceLimits,
     /// The head bone and its resting turn in the file's space, which gaze
     /// is measured from.
     head: Option<(usize, Quat)>,
+    /// The bones the face's life turns (breathing, the head after the
+    /// eyes: `face_life.rs`).
+    pub(crate) life: crate::face_life::LifeBones,
 }
 
 const EYE_LOOK: [&str; 4] = [
@@ -479,6 +482,9 @@ impl FaceRig {
             axes,
             limits,
             head,
+            life: rig
+                .map(crate::face_life::LifeBones::find)
+                .unwrap_or_default(),
         };
         (face, problems)
     }
@@ -729,6 +735,25 @@ pub fn check_face(model: &Model, name: &str, profile: &FaceProfile) -> Vec<FaceP
 }
 
 impl FaceRig {
+    /// A face with no controls on `rig`, facing `axes`: for tests of its
+    /// life's turns.
+    #[cfg(test)]
+    pub(crate) fn for_life_test(rig: &Rig, axes: Mat3) -> Self {
+        FaceRig {
+            profile: String::new(),
+            drives: vec![Vec::new(); FACE_CONTROLS.len()],
+            driven: Vec::new(),
+            jaw: None,
+            eyes: [None, None],
+            blinks: [0, 1],
+            wides: [6, 7],
+            axes,
+            limits: FaceLimits::default(),
+            head: None,
+            life: crate::face_life::LifeBones::find(rig),
+        }
+    }
+
     /// The bone a view of the face is framed on: the head, else an eye,
     /// else the jaw.
     pub fn face_bone(&self) -> Option<usize> {

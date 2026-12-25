@@ -996,6 +996,12 @@ pub struct ModelMaterial {
     /// small tuft that should still dot the far dunes. From glTF `extras`:
     /// `axcenity_draw_distance`, up to [`MAX_DRAW_DISTANCE`].
     pub draw_distance: f32,
+    /// For a wire's tube (power and phone lines), its radius in units, 0
+    /// for anything else: far away it's drawn a pixel wide and faded, not
+    /// broken into dots (the renderer's `Material::wire_radius`). Set by
+    /// what makes the model (`procedural`'s street kit); not read from
+    /// files or kept in a cooked model yet.
+    pub wire_radius: f32,
     /// How much light passes through it from behind, 0 for none: leaves.
     /// From glTF `extras`: `axcenity_translucency`, or a leaf's default.
     pub translucency: f32,
@@ -1130,6 +1136,7 @@ impl Default for ModelMaterial {
             evergreen: false,
             season_shift: 0.0,
             draw_distance: 0.0,
+            wire_radius: 0.0,
             translucency: 0.0,
             shading: ModelShading::Standard,
             defined_normal_texture: None,

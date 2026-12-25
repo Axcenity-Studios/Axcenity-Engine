@@ -285,6 +285,7 @@ impl Painter {
             &mut axcenity_scene::TerrainCache::new(),
         );
         stage::backdrop(&mut list, Backdrop::Grey);
+        stage::stage_lights(&mut list, Lighting::Studio);
         // Models load the first time they're drawn.
         for _ in 0..2 {
             if let Err(error) = self.renderer.render(&list) {

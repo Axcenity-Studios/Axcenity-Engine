@@ -311,7 +311,7 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
     }
     let s = &plan.settings;
     let top = finish_top(plan, room);
-    let trim = part(Material::Plastic, s.trim_color, 0.0);
+    let trim = super::trim_look(s, Material::Plastic);
     let faces = faces(plan, inner);
     let mut out = Vec::new();
     // Swept, unless a trim sheet draws them.
@@ -344,6 +344,8 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
             crown = false;
         }
     }
+    // Lying along the walls: a wood's grain runs along them.
+    let trim = super::openings::across_grain(&trim);
     for face in &faces {
         if baseboard {
             let (tall, deep) = BASEBOARD;

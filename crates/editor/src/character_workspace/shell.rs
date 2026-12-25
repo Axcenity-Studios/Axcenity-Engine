@@ -10,7 +10,7 @@
 //! too narrow for that narrows the panel first, down to [`PANEL_FLOOR`],
 //! so the viewport keeps [`VIEW_MIN`] ([`panel_width`]).
 
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 use std::time::Instant;
 
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -20,7 +20,9 @@ use super::compare::{self, OTHER_AT};
 use super::intent::{Gesture, Intent};
 use super::numeric;
 use super::stage::{self, ViewPreset};
-use super::{Category, CharacterWorkspace, NOTICE_FOR, Saved, bottom_bar, nav, panel, toolbar};
+use super::{
+    Category, CharacterWorkspace, Motion, NOTICE_FOR, Saved, bottom_bar, nav, panel, toolbar,
+};
 use crate::dialog;
 use crate::theme::{self, icons};
 
@@ -129,6 +131,8 @@ impl CharacterWorkspace {
             self.history.commit(&self.description);
             self.refresh();
         }
+        // The interactive studio's preview comes alive (`life.rs`).
+        self.wake();
         let mut intents = self.shortcuts(ui);
         let full = ui.available_rect_before_wrap();
         let palette = theme::palette(ui.ctx());
@@ -238,9 +242,13 @@ impl CharacterWorkspace {
         // (`measures.rs`).
         let holds = intent.edits() && !matches!(intent, Intent::Undo | Intent::Redo);
         let height_before = if holds { self.height_setting() } else { None };
+        let reaction = self.reaction_to(&intent);
         let action = self.apply_intent(intent);
         if holds {
             self.hold_height(height_before);
+        }
+        if let Some(reaction) = reaction {
+            self.react(reaction);
         }
         action
     }
@@ -335,10 +343,51 @@ impl CharacterWorkspace {
             Intent::SetLighting(lighting) => self.lighting = lighting,
             Intent::SetBackdrop(backdrop) => self.backdrop = backdrop,
             Intent::PreviewExpression(name) => self.preview_expression(name),
-            Intent::PreviewMotion(motion) => self.preview_motion(motion),
+            Intent::PreviewMotion(motion) => {
+                // Picking a motion while held is asking to see it move.
+                if motion != Motion::Still && motion != self.motion {
+                    self.let_go();
+                }
+                self.preview_motion(motion)
+            }
+            Intent::SetLife(life) => self.set_life(life, true),
             Intent::PreviewFaceControl { name, value } => self.preview_face_control(&name, value),
             Intent::FacePreview(on) => self.face_preview(on),
             Intent::FacePreviewMotion { blink, idle } => self.face_preview_motion(blink, idle),
+            Intent::Speak(text) => self.speak_line(&text),
+            Intent::NewTake(text) => self.new_take(&text),
+            Intent::SetVoice(voice) => self.set_voice(voice),
+            Intent::SaveVoiceLine => {
+                let (folder, name) = self.voice_line_place();
+                let _ = std::fs::create_dir_all(&folder);
+                let picked = rfd::FileDialog::new()
+                    .set_title(tr("Save the voice line"))
+                    .set_directory(&folder)
+                    .set_file_name(name)
+                    .add_filter(tr("Sound"), &["wav"])
+                    .save_file();
+                if let Some(path) = picked {
+                    self.notice = Some(match self.save_voice_line(&path) {
+                        Ok(()) => tr_args(
+                            "Saved {file} and its lip sync.",
+                            &[("file", &path.with_extension("wav").display().to_string())],
+                        ),
+                        Err(problem) => problem,
+                    });
+                }
+            }
+            Intent::StopSpeaking => self.stop_speaking(),
+            Intent::SpeechPace(pace) => self.speech.pace = pace,
+            Intent::PickRecording => {
+                let picked = rfd::FileDialog::new()
+                    .set_title(tr("A recording of the line"))
+                    .add_filter(tr("Sound"), &["wav", "ogg", "mp3", "flac"])
+                    .pick_file();
+                if picked.is_some() {
+                    self.set_recording(picked);
+                }
+            }
+            Intent::SetRecording(path) => self.set_recording(path),
             Intent::Sides { tool, of } => self.use_sides(tool, &of),
             Intent::Randomize(scope) => self.randomize(scope),
             Intent::SetLock { ids, locked } => self.set_lock(&ids, locked),
@@ -357,6 +406,42 @@ impl CharacterWorkspace {
 
     /// The answer to "Save changes?" before New or Open: `Some(true)`
     /// saves first, `Some(false)` lets the changes go, `None` cancels.
+    /// What the preview reacts to `intent` with, if anything (`life.rs`):
+    /// something worn, new hair, a body change let go, a roll of
+    /// Randomize. A drag reacts once, when it's let go.
+    fn reaction_to(&self, intent: &Intent) -> Option<super::life::React> {
+        use super::life::React;
+        let body_page = self.selection.category == Category::Body;
+        match intent {
+            Intent::Wear {
+                slot,
+                item: Some(_),
+            } if slot.contains("hair") => Some(React::Hair),
+            Intent::Wear { item: Some(_), .. }
+            | Intent::SetItemVariant { .. }
+            | Intent::SetItemMaterial {
+                gesture: Gesture::Commit,
+                ..
+            } => Some(React::Clothes),
+            Intent::SetParameter {
+                gesture: Gesture::Commit,
+                ..
+            }
+            | Intent::SetMirrored {
+                gesture: Gesture::Commit,
+                ..
+            }
+            | Intent::SetHeight(_)
+                if body_page =>
+            {
+                Some(React::Body)
+            }
+            Intent::Choose { .. } | Intent::ApplyPreset(_) => Some(React::Body),
+            Intent::Randomize(_) => Some(React::Surprise),
+            _ => None,
+        }
+    }
+
     pub fn answer(&mut self, save: Option<bool>) {
         let Some(intent) = self.asking.take() else {
             return;
@@ -579,6 +664,10 @@ impl CharacterWorkspace {
         // is still turning the camera, not pointing. A focus's glide isn't:
         // it is short, and what was clicked shows while the camera frames it.
         let camera_moving = moved || (response.dragged() && !self.direct.dragging());
+        // The eyes follow the pointer over the viewport (not while it turns
+        // the camera: then they find the person again).
+        let pointer = response.hover_pos().filter(|_| !response.dragged());
+        self.point_at(pointer, rect);
         self.step();
         stage::apply(&mut self.world, self.lighting, self.backdrop);
         let palette = theme::palette(ui.ctx());
@@ -665,6 +754,7 @@ impl CharacterWorkspace {
             &mut axcenity_scene::TerrainCache::new(),
         );
         stage::backdrop(&mut list, self.backdrop);
+        stage::stage_lights(&mut list, self.lighting);
         list
     }
 

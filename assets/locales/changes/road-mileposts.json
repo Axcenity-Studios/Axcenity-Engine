@@ -1,0 +1,123 @@
+{
+  "de": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Ein Meilenstein an jeder vollen Meile, 1,6 km auseinander (Miles in Skripten).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Ein Meilenstein jede Zehntelmeile, 161 m auseinander, mit dem Zehntel nach einem Punkt (Tenths in Skripten).",
+    "Every mile": "Jede Meile",
+    "Every tenth": "Jedes Zehntel",
+    "Mileposts": "Meilensteine",
+    "No mileposts.": "Keine Meilensteine.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Kleine grüne Schilder am rechten Rand, die die Meilen zählen, damit sich eine Stelle an der Straße finden lässt.",
+    "Starts at mile": "Beginnt bei Meile",
+    "The mile the road starts at: its mileposts count on from it.": "Die Meile, bei der die Straße beginnt: ihre Meilensteine zählen von dort weiter."
+  },
+  "es": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Un poste en cada milla entera, a 1,6 km de distancia (Miles en los scripts).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Un poste cada décima de milla, a 161 m, que muestra la décima tras un punto (Tenths en los scripts).",
+    "Every mile": "Cada milla",
+    "Every tenth": "Cada décima",
+    "Mileposts": "Postes de milla",
+    "No mileposts.": "Sin postes de milla.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Pequeñas señales verdes en el borde derecho que cuentan las millas, para poder localizar un punto de la carretera.",
+    "Starts at mile": "Empieza en la milla",
+    "The mile the road starts at: its mileposts count on from it.": "La milla en la que empieza la carretera: sus postes siguen contando desde ella."
+  },
+  "fr": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Une borne à chaque mile entier, tous les 1,6 km (Miles dans les scripts).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Une borne chaque dixième de mile, tous les 161 m, montrant le dixième après un point (Tenths dans les scripts).",
+    "Every mile": "Chaque mile",
+    "Every tenth": "Chaque dixième",
+    "Mileposts": "Bornes milliaires",
+    "No mileposts.": "Aucune borne.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Petits panneaux verts au bord droit qui comptent les miles, pour retrouver un endroit de la route.",
+    "Starts at mile": "Commence au mile",
+    "The mile the road starts at: its mileposts count on from it.": "Le mile où commence la route : ses bornes comptent à partir de lui."
+  },
+  "it": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Un cippo a ogni miglio intero, a 1,6 km di distanza (Miles negli script).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Un cippo ogni decimo di miglio, a 161 m, che mostra il decimo dopo un punto (Tenths negli script).",
+    "Every mile": "Ogni miglio",
+    "Every tenth": "Ogni decimo",
+    "Mileposts": "Cippi miliari",
+    "No mileposts.": "Nessun cippo.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Piccoli cartelli verdi lungo il bordo destro che contano le miglia, per ritrovare un punto della strada.",
+    "Starts at mile": "Inizia al miglio",
+    "The mile the road starts at: its mileposts count on from it.": "Il miglio da cui parte la strada: i suoi cippi contano da lì."
+  },
+  "ja": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "1マイルごとに1本、1.6 km間隔（スクリプトでは Miles）。",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "0.1マイルごとに1本、161 m間隔で、小数点の後に0.1の位を表示（スクリプトでは Tenths）。",
+    "Every mile": "1マイルごと",
+    "Every tenth": "0.1マイルごと",
+    "Mileposts": "マイルポスト",
+    "No mileposts.": "マイルポストなし。",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "右端に立つ緑色の小さな標識で、マイル数を示し、道路上の位置を見つけられるようにします。",
+    "Starts at mile": "開始マイル",
+    "The mile the road starts at: its mileposts count on from it.": "道路の始点のマイル数。マイルポストはここから数えます。"
+  },
+  "ko": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "1마일마다 하나씩, 1.6 km 간격 (스크립트에서는 Miles).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "0.1마일마다 하나씩, 161 m 간격, 소수점 뒤에 0.1 단위를 표시 (스크립트에서는 Tenths).",
+    "Every mile": "1마일마다",
+    "Every tenth": "0.1마일마다",
+    "Mileposts": "마일 표지",
+    "No mileposts.": "마일 표지 없음.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "오른쪽 가장자리에 서서 마일을 세는 작은 녹색 표지로, 도로 위 위치를 찾을 수 있게 합니다.",
+    "Starts at mile": "시작 마일",
+    "The mile the road starts at: its mileposts count on from it.": "도로가 시작하는 마일. 마일 표지는 여기서부터 셉니다."
+  },
+  "pl": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Słupek przy każdej pełnej mili, co 1,6 km (Miles w skryptach).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Słupek co dziesiątą część mili, co 161 m, z dziesiątą po kropce (Tenths w skryptach).",
+    "Every mile": "Co milę",
+    "Every tenth": "Co dziesiątą",
+    "Mileposts": "Słupki milowe",
+    "No mileposts.": "Bez słupków milowych.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Małe zielone tabliczki przy prawej krawędzi liczące mile, by dało się odnaleźć miejsce na drodze.",
+    "Starts at mile": "Zaczyna się od mili",
+    "The mile the road starts at: its mileposts count on from it.": "Mila, od której zaczyna się droga: jej słupki liczą dalej od niej."
+  },
+  "pt-BR": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Um marco a cada milha inteira, a 1,6 km (Miles nos scripts).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Um marco a cada décimo de milha, a 161 m, mostrando o décimo após um ponto (Tenths nos scripts).",
+    "Every mile": "A cada milha",
+    "Every tenth": "A cada décimo",
+    "Mileposts": "Marcos de milha",
+    "No mileposts.": "Sem marcos de milha.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Pequenas placas verdes na borda direita que contam as milhas, para se achar um ponto da estrada.",
+    "Starts at mile": "Começa na milha",
+    "The mile the road starts at: its mileposts count on from it.": "A milha em que a estrada começa: seus marcos contam a partir dela."
+  },
+  "ru": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Столбик на каждой целой миле, через 1,6 км (Miles в скриптах).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Столбик каждую десятую мили, через 161 м, с десятой после точки (Tenths в скриптах).",
+    "Every mile": "Каждую милю",
+    "Every tenth": "Каждую десятую",
+    "Mileposts": "Мильные столбики",
+    "No mileposts.": "Без мильных столбиков.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Небольшие зелёные знаки у правого края, отсчитывающие мили, чтобы можно было найти место на дороге.",
+    "Starts at mile": "Начинается с мили",
+    "The mile the road starts at: its mileposts count on from it.": "Миля, с которой начинается дорога: её столбики считают дальше от неё."
+  },
+  "tr": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "Her tam milde bir direk, 1,6 km arayla (betiklerde Miles).",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "Milin her onda birinde bir direk, 161 m arayla, noktadan sonra ondalığı gösterir (betiklerde Tenths).",
+    "Every mile": "Her mil",
+    "Every tenth": "Her onda bir",
+    "Mileposts": "Mil direkleri",
+    "No mileposts.": "Mil direği yok.",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "Sağ kenar boyunca milleri sayan küçük yeşil levhalar; yol üzerindeki bir yer bulunabilsin diye.",
+    "Starts at mile": "Başladığı mil",
+    "The mile the road starts at: its mileposts count on from it.": "Yolun başladığı mil: direkleri buradan saymaya devam eder."
+  },
+  "zh-Hans": {
+    "A milepost at each whole mile, 1.6 km apart (Miles in scripts).": "每整英里一块，相距 1.6 公里（脚本中为 Miles）。",
+    "A milepost every tenth of a mile, 161 m apart, showing the tenth after a point (Tenths in scripts).": "每 0.1 英里一块，相距 161 米，小数点后显示十分位（脚本中为 Tenths）。",
+    "Every mile": "每英里",
+    "Every tenth": "每 0.1 英里",
+    "Mileposts": "里程标",
+    "No mileposts.": "不设里程标。",
+    "Small green signs along the right edge that count the miles, so a place on the road can be found.": "立在右侧路边、标出英里数的绿色小标志，便于找到道路上的位置。",
+    "Starts at mile": "起始英里",
+    "The mile the road starts at: its mileposts count on from it.": "道路起点的英里数：里程标从这里往后数。"
+  }
+}

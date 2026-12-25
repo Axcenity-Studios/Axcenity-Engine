@@ -185,6 +185,10 @@ pub enum Intent {
     /// Plays a pose or motion on the preview (Still, Idle, Walk, Run, a
     /// gesture). Preview only: never in the description.
     PreviewMotion(Motion),
+    /// Sets how alive the preview is (Natural, Subtle, Hold still: blinks,
+    /// glances, breathing, reactions), kept with the favourites. Preview
+    /// only: never in the description.
+    SetLife(super::life::Life),
     /// Holds face control `name` (a standard control, `Jaw_Open`) at
     /// `value` (0 to 1) on the preview's face, over the expression shown;
     /// `None` lets the expression's own value show again (R9). Preview
@@ -204,6 +208,26 @@ pub enum Intent {
         blink: bool,
         idle: bool,
     },
+    /// The Expressions page's speech test (`speech.rs`; editor state):
+    /// the face says the line typed, in the mood of the expression shown,
+    /// timed to the recording picked if there is one.
+    Speak(String),
+    /// Stops the line being said and its recording.
+    StopSpeaking,
+    /// How fast lines are said.
+    SpeechPace(super::speech::Pace),
+    /// Asks for a recording to time lines to (a file dialog).
+    PickRecording,
+    /// Times lines to this recording, or to none.
+    SetRecording(Option<PathBuf>),
+    /// Gives the character this voice (the voice add-on's), or none: kept
+    /// in its file.
+    SetVoice(Option<axcenity_avatar::Voice>),
+    /// Says the line again in another take of the character's voice.
+    NewTake(String),
+    /// Saves the voice's last line as a sound and its lip sync (a file
+    /// dialog).
+    SaveVoiceLine,
     /// Mirrors a side onto the other, or resets a side, for a feature's
     /// left and right pairs or one pair (one undo step).
     Sides {

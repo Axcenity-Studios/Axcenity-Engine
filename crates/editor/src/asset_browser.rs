@@ -355,6 +355,8 @@ pub enum BrowserAction {
     DuplicatePrefab { path: String },
     /// Make a variant of the prefab at `path` (Phase 49).
     NewVariant { path: String },
+    /// Make the prefab at `path` fit the face it's dropped on, or not.
+    PrefabFits { path: String, fits: bool },
     /// Delete these project files (assets' own files, already confirmed),
     /// as one undo step named after `name`.
     DeleteAssets { name: String, files: Vec<String> },
@@ -921,6 +923,29 @@ impl AssetBrowser {
         picks
     }
 
+    /// The project's own material files, each with its thumbnail once it
+    /// has been read (asked for here the first time): what the material
+    /// picker (`app/material_picker.rs`) shows as This project.
+    pub fn materials(&mut self, ctx: &egui::Context) -> Vec<TexturePick> {
+        self.rescan_if_due();
+        self.thumbnails.poll(ctx);
+        let entries: Vec<AssetEntry> = self
+            .files
+            .iter()
+            .filter(|entry| entry.kind == AssetKind::Material)
+            .cloned()
+            .collect();
+        entries
+            .into_iter()
+            .map(|entry| TexturePick {
+                thumbnail: self
+                    .thumbnails
+                    .get(ctx, &entry.path, ThumbnailKind::Material),
+                entry,
+            })
+            .collect()
+    }
+
     /// The project's own pictures, images then textures, each with its
     /// thumbnail once it has been read: what the UI Designer's Image picker
     /// offers. Global ones aren't listed, since they'd need copying in first.
@@ -1142,6 +1167,11 @@ pub(super) enum ItemMenu {
     },
     NewVariant {
         path: String,
+    },
+    /// Tick or untick a prefab's **Fits the face it's dropped on**.
+    FitsFace {
+        path: String,
+        fits: bool,
     },
     /// Delete the assets at `paths` (called `name`), once confirmed.
     Delete {

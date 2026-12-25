@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Clothes no longer fold into sharp flaps where the body squeezes them"
+details = "Where a character's moves squeeze the clothes, such as behind the armpit as the arm swings back in a run, the cloth is smoothed instead of folding over on itself in sharp flaps, and the default shirt bends more gently from the back to the sleeve."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1576]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

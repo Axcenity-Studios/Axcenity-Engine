@@ -262,6 +262,11 @@ impl EditorApp {
             )
             .separator()
             .command(tr_key("Import…"), Command::Import, when(editing))
+            .command(
+                tr_key("Match Photo…"),
+                Command::MatchPhoto,
+                when(editing),
+            )
             .separator()
             .command(
                 tr_key("Export as Model…"),
@@ -282,6 +287,11 @@ impl EditorApp {
                 tr_key("Print Floor Plan…"),
                 Command::PrintFloorPlan,
                 when(project),
+            )
+            .command(
+                tr_key("Export 360° Panorama…"),
+                Command::ExportPanorama,
+                when(editing),
             )
             .separator();
         let solo = self.team.is_none();

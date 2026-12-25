@@ -219,21 +219,22 @@ impl EditorApp {
         self.change_many(Field::Property("Material"), label, edits);
     }
 
-    /// Copies a prototype texture into the project and draws `parts` in it.
-    pub(super) fn use_prototype(&mut self, parts: Vec<InstanceId>, palette: usize, number: usize) {
-        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
-            return;
-        };
+    /// Copies a prototype texture into the project, giving its material
+    /// file's path.
+    pub(super) fn install_prototype(&mut self, palette: usize, number: usize) -> Option<String> {
+        let folder = self.project.as_ref()?.folder.clone();
         match prototype::install(&folder, palette, number) {
             Ok(path) => {
                 self.assets.forget(&path);
                 self.assets.forget(&prototype::image_path(palette, number));
                 self.asset_browser.refresh();
-                self.use_material(&path, &prototype::name(palette, number), parts);
+                Some(path)
             }
-            Err(err) => self
-                .output
-                .error(format!("Could not add the prototype texture: {err}")),
+            Err(err) => {
+                self.output
+                    .error(format!("Could not add the prototype texture: {err}"));
+                None
+            }
         }
     }
 
@@ -281,22 +282,18 @@ impl EditorApp {
         Ok(path)
     }
 
-    /// Asks for a material file anywhere on the computer and brings it,
-    /// with its images, into the project.
-    pub(super) fn load_material_dialog(&mut self, parts: Vec<InstanceId>) {
-        let file = rfd::FileDialog::new()
-            .set_title("Load a material")
-            .add_filter("Material", &["json"])
-            .pick_file();
-        if let Some(file) = file {
-            self.load_material(&file, parts);
-        }
-    }
-
-    pub(super) fn load_material(&mut self, source: &Path, parts: Vec<InstanceId>) {
-        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
-            return;
-        };
+    /// Brings the material file at `source` (anywhere on the computer),
+    /// with its images, into the project and draws `parts` in it. Gives the
+    /// project path of the material it made.
+    pub(super) fn load_material(
+        &mut self,
+        source: &Path,
+        parts: Vec<InstanceId>,
+    ) -> Option<String> {
+        let folder = self
+            .project
+            .as_ref()
+            .map(|project| project.folder.clone())?;
         let parsed = std::fs::read_to_string(source)
             .map_err(|err| err.to_string())
             .and_then(|text| parse_material(&text).map_err(|err| err.to_string()));
@@ -305,7 +302,7 @@ impl EditorApp {
             Err(err) => {
                 self.output
                     .error(format!("Could not read `{}`: {err}", source.display()));
-                return;
+                return None;
             }
         };
         let wanted = source
@@ -324,11 +321,77 @@ impl EditorApp {
                 .warning(format!("`{wanted}` names `{path}`, which wasn't found."));
         }
         match self.add_material(&stem, file, copies, parts) {
-            Ok(path) => self.toasts.success(format!("Loaded the material `{path}`")),
-            Err(err) => self
-                .output
-                .error(format!("Could not load the material: {err}")),
+            Ok(path) => {
+                self.toasts.success(format!("Loaded the material `{path}`"));
+                Some(path)
+            }
+            Err(err) => {
+                self.output
+                    .error(format!("Could not load the material: {err}"));
+                None
+            }
         }
+    }
+
+    /// The material picker's Add your own: brings each material file of
+    /// `files` in, and makes a material of each group of pictures (see
+    /// `material_picker::picture_groups`): the picture whose name says it's
+    /// a normal map is its normal map, a roughness one its roughness, and
+    /// the colour picture (or the only one) its albedo. Gives the project
+    /// path of the last material made.
+    pub(super) fn add_own_materials(&mut self, files: &[PathBuf]) -> Option<String> {
+        use axcenity_assets::{MapSlot, texture_roles};
+        let folder = self
+            .project
+            .as_ref()
+            .map(|project| project.folder.clone())?;
+        let mut last = None;
+        for file in files {
+            let is_json = file
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("json"));
+            if is_json && let Some(path) = self.load_material(file, Vec::new()) {
+                last = Some(path);
+            }
+        }
+        for (name, pictures) in super::material_picker::picture_groups(files) {
+            let mut form = CustomMaterialForm {
+                name: name.clone(),
+                ..Default::default()
+            };
+            for picture in &pictures {
+                let file_name = picture
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let slot = texture_roles(&file_name).first().map(|role| role.slot);
+                let place = match slot {
+                    Some(MapSlot::Normal) => &mut form.normal,
+                    Some(MapSlot::Roughness) => &mut form.roughness,
+                    Some(MapSlot::BaseColor) | None => &mut form.albedo,
+                    // Height, metalness and the rest aren't made here.
+                    Some(_) => continue,
+                };
+                if place.is_none() {
+                    *place = Some(picture.clone());
+                }
+            }
+            if form.albedo.is_none() && form.normal.is_none() && form.roughness.is_none() {
+                self.output.warning(format!(
+                    "`{name}` has no color, normal or roughness picture to make a material of."
+                ));
+                continue;
+            }
+            let stem = free_stem(&folder, &name);
+            let (file, copies) = from_form(&stem, &form);
+            match self.add_material(&stem, file, copies, Vec::new()) {
+                Ok(path) => last = Some(path),
+                Err(err) => self
+                    .output
+                    .error(format!("Could not make the material `{name}`: {err}")),
+            }
+        }
+        last
     }
 
     /// Makes the material the form describes and draws `parts` in it.
@@ -479,7 +542,8 @@ mod tests {
     #[test]
     fn a_prototype_texture_is_added_to_the_project_and_drawn_with_one_undo() {
         let (folder, mut app, pad) = app_with_part("prototype");
-        app.use_prototype(vec![pad], 3, 2);
+        let path = app.install_prototype(3, 2).unwrap();
+        app.use_material(&path, "Orange 02", vec![pad]);
         let path = variant(&app, pad);
         assert_eq!(path, "assets/materials/prototype/Orange 02.material.json");
         assert!(folder.join(&path).is_file());
@@ -497,7 +561,8 @@ mod tests {
     #[test]
     fn choosing_a_built_in_material_takes_away_a_material_file() {
         let (folder, mut app, pad) = app_with_part("built-in");
-        app.use_prototype(vec![pad], 0, 1);
+        let path = app.install_prototype(0, 1).unwrap();
+        app.use_material(&path, "Dark 01", vec![pad]);
         assert_ne!(variant(&app, pad), "");
         app.history.seal();
         app.use_built_in_material(&[pad], Material::Marble);

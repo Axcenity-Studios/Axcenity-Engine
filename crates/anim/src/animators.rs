@@ -266,6 +266,11 @@ impl FaceFrame {
         pose: &mut axcenity_assets::Pose,
         shape: &[glam::Vec3],
     ) -> Option<Posed> {
+        // The face's life turns the body first (the breath, the head after
+        // the eyes), so the eyes are aimed from where the head ends up.
+        let procedural = &self.layers.procedural;
+        self.rig
+            .live(skeleton, pose, &procedural.life, &procedural.accent);
         let controls = self.layers.compose(&self.rig, Some(skeleton), Some(pose));
         self.rig.turn(pose, &controls);
         let mut posed = model.pose_shaped(pose, shape)?;
@@ -555,10 +560,23 @@ impl Animators {
             return None;
         }
         let place = ragdoll::placement_with(world, part, glam::Mat4::IDENTITY)?;
+        // A body hiding the skin under its clothes: the same body whole,
+        // for the ties to find the skin under the cloth.
+        let whole = world
+            .get(part)
+            .and_then(|instance| instance.property("MeshId").and_then(Value::as_str))
+            .and_then(|mesh_id| match axcenity_assets::split_hidden(mesh_id) {
+                (base, Some(_)) => match assets.model_slot(base) {
+                    Slot::Ready(whole) => Some(whole),
+                    _ => None,
+                },
+                _ => None,
+            });
         Some(crate::garment_cloth::Skin {
             model,
             posed,
             place,
+            whole,
         })
     }
 
@@ -847,12 +865,12 @@ impl Animators {
             }
             // One already simulated keeps its place a little longer.
             let rank = if simulated { distance * 0.9 } else { distance };
-            wanted.push((rank, garment, body, settings, posed, model, place));
+            wanted.push((rank, distance, garment, body, settings, posed, model, place));
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
         wanted.truncate(MOST_GARMENTS);
         let mut worn = Vec::with_capacity(wanted.len());
-        for (_, garment, body, settings, posed, model, place) in wanted {
+        for (_, distance, garment, body, settings, posed, model, place) in wanted {
             // Cheap to hand over: its corners are read only when the
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
@@ -865,6 +883,7 @@ impl Animators {
                 place,
                 body,
                 skin,
+                tie: crate::garment_cloth::tie_for(distance),
             });
         }
         self.garments.step(world, worn, dt);
@@ -2029,7 +2048,9 @@ impl Animators {
             .and_then(|face| face.property("ProceduralEnabled"))
             .and_then(Value::as_bool)
             != Some(false);
-        let detail = FaceDetail::at(lod, procedural);
+        let mut detail = FaceDetail::at(lod, procedural);
+        // A ragdoll's body is physics': its life leaves it alone.
+        detail.body &= !running.ragdoll.on;
         let motion = running
             .face_motion
             .get_or_insert_with(|| FaceMotion::new(face.to_bits()));
