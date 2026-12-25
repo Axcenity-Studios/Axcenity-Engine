@@ -1,0 +1,27 @@
+[package]
+name = "axcenity-camera"
+description = "Axcenity camera: lists webcams and gives their pictures as RGB, for face capture. Pictures stay on this computer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# No windowing, renderer or UI crates: the editor runs a camera on a thread
+# of its own and hands the pictures to `facecap`.
+[dependencies]
+image.workspace = true
+thiserror.workspace = true
+axcenity-workspace-hack.workspace = true
+
+# Linux: the kernel's video devices (V4L2), called directly.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nokhwa = { workspace = true, features = ["input-msmf"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nokhwa = { workspace = true, features = ["input-avfoundation"] }
+
+[lints]
+workspace = true
