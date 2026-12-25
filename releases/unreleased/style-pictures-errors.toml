@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "The floor plan Style menu no longer floods the Console with errors"
+details = "Opening the Style menu filled the Console with hundreds of \"Could not load the model :runtime/swept…\" errors, and its pictures were missing their mouldings and gutters. The pictures now keep those pieces until they're drawn, and use the roof coverings and wall finishes each style needs without adding them to the project."
+features = ["editor.building-tools"]
+prs = []

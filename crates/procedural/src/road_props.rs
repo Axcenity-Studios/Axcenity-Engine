@@ -87,7 +87,7 @@ pub const DEFAULT_LIGHT_COLOR: Color3 = Color3::new(1.0, 0.87, 0.7);
 
 mod delineators;
 pub use delineators::Delineators;
-pub(crate) use delineators::flexible_post;
+pub(crate) use delineators::{flexible_post, flexible_post_cap};
 
 /// What runs along a road's edges.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -218,6 +218,12 @@ pub struct PropSettings {
     pub poles: Poles,
     pub pole_sides: Sides,
     pub pole_spacing: f64,
+    /// Its poles stand as StreetFixtures inside it
+    /// ([`road_poles`](crate::road_poles)), on one side picked the same way
+    /// whichever way it was drawn (the other with `poles_other_side`),
+    /// instead of being drawn with it.
+    pub separate_poles: bool,
+    pub poles_other_side: bool,
     /// The posts marking its edges where no barrier stands, on which
     /// sides, and units apart on the straight (closer on curves).
     pub delineators: Delineators,
@@ -329,6 +335,8 @@ impl PropSettings {
                 .filter(|n| n.is_finite())
                 .unwrap_or(DEFAULT_POLE_SPACING)
                 .clamp(MIN_POLE_SPACING, 400.0),
+            separate_poles: on("UtilityPolesSeparate"),
+            poles_other_side: on("UtilityPolesOtherSide"),
             delineators: match item("Delineators") {
                 "WhitePosts" => Delineators::WhitePosts,
                 "YellowPosts" => Delineators::YellowPosts,
@@ -556,17 +564,32 @@ fn utility_anchor(path: &PathSettings, props: &PropSettings, side: usize) -> f64
     out
 }
 
+/// One run of utility poles along a road: each pole's foot, the way
+/// toward the road from it, and its spot's name (`R3`: the right side's
+/// fourth spot from the line's start, counting the ones left out), the
+/// same each time the road is made while its spacing stays the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PoleRun {
+    pub feet: Vec<DVec3>,
+    pub inward: Vec<DVec3>,
+    pub spots: Vec<String>,
+}
+
 /// The utility poles' feet on each side they stand on (right, then left),
 /// every `pole_spacing` along the line, none where a junction cuts that
 /// side or over a bridge or through a tunnel, each run split where poles
-/// are left out, with the way toward the road at each foot.
+/// are left out, with the way toward the road at each foot. With
+/// `ground` (world X, Z to the ground's height there, `None` off it) a
+/// pole stands on the ground, slid a little along the road to find some,
+/// and is left out where there's none.
 pub(crate) fn utility_runs(
     path: &PathSettings,
     props: &PropSettings,
     line: &[DVec3],
     ring: bool,
     cuts: &Cuts,
-) -> Vec<(Vec<DVec3>, Vec<DVec3>)> {
+    ground: Option<&dyn Fn(DVec2) -> Option<f64>>,
+) -> Vec<PoleRun> {
     let mut runs = Vec::new();
     if props.poles == Poles::None || line.len() < 2 {
         return runs;
@@ -582,7 +605,7 @@ pub(crate) fn utility_runs(
         let out_x = utility_anchor(path, props, side);
         let foot_y = base(path, out_x);
         let sign = if side == 1 { -1.0 } else { 1.0 };
-        let (mut feet, mut inward) = (Vec::new(), Vec::new());
+        let mut run = PoleRun::default();
         let mut at = (spacing / 2.0).min(length / 2.0);
         // Left side poles sit halfway between the right's, as two lines
         // would be strung.
@@ -590,34 +613,49 @@ pub(crate) fn utility_runs(
             at = (spacing).min(length / 2.0);
         }
         let mut count = 0;
+        let mut spot_number = 0;
         while at <= length - 2.0 && count < MOST_POLES {
-            // Slide a pole off a cut a little before leaving it out.
+            // Slide a pole off a cut (or onto ground) a little before
+            // leaving it out.
             let clear = |a: f64| gone.iter().all(|&(lo, hi)| a < lo || a > hi);
+            let foot = |a: f64| {
+                let (p, way) = point_at(&open, a);
+                let out = right_of(way) * sign;
+                let foot = p + out * out_x + DVec3::Y * foot_y;
+                match ground {
+                    Some(ground) => ground(DVec2::new(foot.x, foot.z))
+                        .map(|y| (DVec3::new(foot.x, y, foot.z), out)),
+                    None => Some((foot, out)),
+                }
+            };
             let spot = [0.0, 6.0, -6.0, 12.0, -12.0]
                 .into_iter()
                 .map(|d| at + d)
-                .find(|&a| a > 0.0 && a < length && clear(a));
+                .filter(|&a| a > 0.0 && a < length && clear(a))
+                .find_map(foot);
             match spot {
-                Some(spot) => {
-                    let (p, way) = point_at(&open, spot);
-                    let out = right_of(way) * sign;
-                    feet.push(p + out * out_x + DVec3::Y * foot_y);
-                    inward.push(-out);
+                Some((foot, out)) => {
+                    run.feet.push(foot);
+                    run.inward.push(-out);
+                    run.spots.push(format!(
+                        "{}{spot_number}",
+                        if side == 1 { 'L' } else { 'R' }
+                    ));
                     count += 1;
                 }
                 None => {
-                    if feet.len() > 1 {
-                        runs.push((std::mem::take(&mut feet), std::mem::take(&mut inward)));
+                    if run.feet.len() > 1 {
+                        runs.push(std::mem::take(&mut run));
                     } else {
-                        feet.clear();
-                        inward.clear();
+                        run = PoleRun::default();
                     }
                 }
             }
             at += spacing;
+            spot_number += 1;
         }
-        if !feet.is_empty() {
-            runs.push((feet, inward));
+        if !run.feet.is_empty() {
+            runs.push(run);
         }
     }
     runs
@@ -855,12 +893,15 @@ pub(crate) fn pieces(
         Poles::Concrete => street_kit::poles::PoleKind::Concrete,
         _ => street_kit::poles::PoleKind::Wood,
     };
-    for (run, (feet, inward)) in utility_runs(path, props, line, ring, cuts)
-        .into_iter()
-        .enumerate()
-    {
-        let seed = pole_seed(&feet) ^ run as u64;
-        for part in street_kit::wires::lay(kind, &feet, &inward, seed, &ground) {
+    // Separate poles stand as StreetFixtures of their own (`road_poles`).
+    let drawn = if props.separate_poles {
+        Vec::new()
+    } else {
+        utility_runs(path, props, line, ring, cuts, None)
+    };
+    for (number, run) in drawn.into_iter().enumerate() {
+        let seed = pole_seed(&run.feet) ^ number as u64;
+        for part in street_kit::wires::lay(kind, &run.feet, &run.inward, seed, &ground) {
             put(&mut out, part.into_piece());
         }
     }
@@ -878,7 +919,7 @@ fn gantry_gaps(props: &PropSettings, length: f64, cuts: &Cuts) -> Vec<(f64, f64)
 
 /// A row of poles' seed: its first foot, so the same road always hangs
 /// its transformers on the same poles.
-fn pole_seed(feet: &[DVec3]) -> u64 {
+pub(crate) fn pole_seed(feet: &[DVec3]) -> u64 {
     let mut bytes = Vec::with_capacity(16);
     if let Some(first) = feet.first() {
         for v in [first.x, first.z] {

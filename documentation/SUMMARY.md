@@ -198,6 +198,7 @@
     * [Fracture](api/classes/Fracture.md)
     * [Health](api/classes/Health.md)
     * [InteractPrompt](api/classes/InteractPrompt.md)
+    * [PromptStyle](api/classes/PromptStyle.md)
     * [Clickable](api/classes/Clickable.md)
     * [Mechanism](api/classes/Mechanism.md)
     * [Tool](api/classes/Tool.md)

@@ -52,6 +52,8 @@ mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
 #[cfg(test)]
+mod floor_plan_flicker_tests;
+#[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_free_shape_tests;
@@ -65,6 +67,12 @@ mod floor_plan_open_rooms_tests;
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
+#[cfg(test)]
+mod floor_plan_drawn_roof_tests;
+#[cfg(test)]
+mod floor_plan_railing_style_tests;
+#[cfg(test)]
+mod floor_plan_ramp_tests;
 #[cfg(test)]
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
@@ -89,13 +97,15 @@ mod floor_plan_texture_tests;
 mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
-mod footprint;
-pub mod junctions;
 #[cfg(test)]
-mod junctions_tests;
+mod floor_plan_window_tests;
+mod footprint;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
+pub mod junctions;
+#[cfg(test)]
+mod junctions_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
@@ -112,6 +122,9 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
+pub mod road_poles;
+#[cfg(test)]
+mod road_poles_tests;
 pub mod road_props;
 #[cfg(test)]
 mod road_props_tests;
@@ -137,9 +150,9 @@ pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
 pub mod streetscape;
-pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
+pub mod strip_furniture;
 #[cfg(test)]
 mod strip_furniture_tests;
 pub mod structures;
@@ -310,7 +323,17 @@ impl Generators {
                     terrains.hash(&mut hasher);
                 }
             }
-            let signature = hasher.finish();
+            let base = hasher.clone();
+            // The poles a road holds (`road_poles`), as they are once it has
+            // stood them, so standing them doesn't make it again.
+            let poles = |world: &World| {
+                let mut hasher = base.clone();
+                if class == ClassName::TerrainPath {
+                    road_poles::inputs(world, id, &mut hasher);
+                }
+                hasher.finish()
+            };
+            let signature = poles(world);
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
             let children = world
                 .get(id)
@@ -357,6 +380,11 @@ impl Generators {
                 _ => make_scatter(world, assets, id),
             };
             problems.extend(problem);
+            let signature = if class == ClassName::TerrainPath {
+                poles(world)
+            } else {
+                signature
+            };
             self.made.insert(
                 id,
                 Made {
@@ -452,11 +480,16 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
     };
     let signal = instance.class() == ClassName::TrafficSignal;
     let walk = instance.class() == ClassName::PedestrianSignal;
+    let road = instance.class() == ClassName::TerrainPath;
     for (name, value) in instance.properties() {
         // A signal's lamps change without making it again.
         if signal && signals::RUNNING.contains(&name)
             || walk && signals::pedestrian::RUNNING.contains(&name)
         {
+            continue;
+        }
+        // Where a road has stood its poles is its own note (`road_poles`).
+        if road && name == "PlacedPoles" {
             continue;
         }
         name.hash(hasher);
@@ -713,7 +746,7 @@ fn make_plan_item(
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
             }
             ClassName::PlanRamp => {
-                floor_plan::ramp_blocks(plan.ramps.iter().find(|r| r.id == item)?)
+                floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)
             }
             ClassName::PlanColumn => {
                 floor_plan::column_blocks(&plan, plan.columns.iter().find(|c| c.id == item)?)
@@ -772,20 +805,21 @@ fn make_plan_item(
     }
     // Swept pieces (handrails): a model of their own each.
     let mut variants = Vec::new();
+    // Pieces sharing one solid (a railing's turned balusters) share its
+    // model.
+    let mut shared: Vec<(std::sync::Arc<building::Swept>, String)> = Vec::new();
     for block in &mut blocks {
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        let mut swept = swept.clone();
-        // A material file's grain runs up its maps; the sweep lays its
-        // maps across the profile, so turn them to run along the path,
-        // along the moulding or rail (a turn, not a flip, so the normal
-        // map stays right-handed).
-        if swept.variant.is_some() {
-            for uv in &mut std::sync::Arc::make_mut(&mut swept).body.uvs {
-                *uv = [uv[1], -uv[0]];
-            }
+        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
+            block.look = Look::Model(id.clone());
+            continue;
         }
+        let original = swept.clone();
+        // (A moulding's maps were turned to run along it as it was swept,
+        // `floor_plan::sweeps::swept`.)
+        let swept = swept.clone();
         // A finish's relief is drawn near only: simplifying it first would
         // be thrown away.
         let relief = block.name == "Relief";
@@ -800,6 +834,7 @@ fn make_plan_item(
                 );
                 assets.insert(&id, model);
                 block.look = Look::Model(id.clone());
+                shared.push((original, id.clone()));
                 if let Some(variant) = &swept.variant {
                     variants.push((id.clone(), variant.clone(), swept.clone()));
                 }
