@@ -584,8 +584,8 @@ impl WearDecal {
             WearDecal::ThroughArrow => [3.0, 1.1],
             WearDecal::LeftArrow => [2.4, 1.9],
             WearDecal::RightArrow => [2.4, 1.9],
-            WearDecal::ThroughLeftArrow => [3.0, 1.9],
-            WearDecal::ThroughRightArrow => [3.0, 1.9],
+            WearDecal::ThroughLeftArrow => [3.0, 2.1],
+            WearDecal::ThroughRightArrow => [3.0, 2.1],
             WearDecal::OnlyWord => symbols::word_metres(4),
             WearDecal::StopWord => symbols::word_metres(4),
             WearDecal::SchoolWord => symbols::word_metres(6),
@@ -899,7 +899,14 @@ impl WearDecal {
                     WearDecal::MergeRightArrow => (symbols::merge_arrow(w, h, true), false),
                     _ => (Vec::new(), false),
                 };
-                symbols::paint_symbol(&mut canvas, grounds, depth, &parts, across);
+                symbols::paint_symbol(
+                    &mut canvas,
+                    grounds,
+                    depth,
+                    &parts,
+                    across,
+                    marking_wear(seed),
+                );
             }
         }
         let bank = if self.has_leaf_cards() {
@@ -953,20 +960,77 @@ pub fn orientation_on(normal: Vec3, width_along: Vec3) -> Vector3 {
     orientation_from_rotation(Quat::from_mat3(&Mat3::from_cols(x, y, z)))
 }
 
+/// How many ages a pavement marking's looks come in, from fresh to
+/// faded: a look's seed's last bits say which ([`marking_look`]).
+pub const MARKING_AGES: u32 = 4;
+
+/// Look `seed` of a pavement marking aged to match a road `wear` (its
+/// `Wear`, 0 to 1) old: fresh at 0, faded and peeling at 1, so a road's
+/// markings age with the rest of it.
+pub fn marking_look(seed: u32, wear: f32) -> u32 {
+    let age = (wear.clamp(0.0, 1.0) * (MARKING_AGES - 1) as f32).round() as u32;
+    (seed & !(MARKING_AGES - 1)) | age
+}
+
+/// How worn (0 to 1) a pavement marking's look `seed` is.
+pub fn marking_wear(seed: u32) -> f32 {
+    (seed % MARKING_AGES) as f32 / (MARKING_AGES - 1) as f32
+}
+
 /// A pavement marking `kind` (a lane arrow, a word or another of
 /// [`WearGroup::PavementMarkings`]) lying on a road whose surface faces
 /// `up` at `middle` (the middle of the marking, on the surface), pointing
 /// the way traffic drives, `toward`, and read by drivers going that way.
-/// `seed` picks its wear. Its real size; flat paint, never raised.
-pub fn lane_arrow(kind: WearDecal, middle: Vec3, toward: Vec3, up: Vec3, seed: u32) -> PlacedWear {
+/// `seed` picks its look and `wear` (the road's `Wear`) its age. Its real
+/// size; flat paint, never raised.
+pub fn lane_arrow(
+    kind: WearDecal,
+    middle: Vec3,
+    toward: Vec3,
+    up: Vec3,
+    seed: u32,
+    wear: f32,
+) -> PlacedWear {
     PlacedWear {
         decal: kind,
-        seed,
+        seed: marking_look(seed, wear),
         position: middle,
         // The picture's +X (its tip, a word's tops) is the box's -X.
         orientation: orientation_on(up, -toward),
         scale: 1.0,
     }
+}
+
+/// Units between a lane arrow and the ONLY that goes with it, end to end:
+/// four times the letters' height, the least the marking manual gives
+/// between the lines of a message.
+pub const ONLY_GAP: f32 = 4.0 * symbols::LETTER_TALL * UNITS_A_METRE;
+
+/// A lane arrow `kind` at `middle` (as [`lane_arrow`]) with the word ONLY
+/// before it, so a driver reads ONLY first and then the arrow, as the
+/// marking manual's examples and real turn lanes have it: `[ONLY, arrow]`.
+pub fn arrow_with_only(
+    kind: WearDecal,
+    middle: Vec3,
+    toward: Vec3,
+    up: Vec3,
+    seed: u32,
+    wear: f32,
+) -> [PlacedWear; 2] {
+    let toward = toward.normalize_or_zero();
+    let long = |decal: WearDecal| decal.size()[0];
+    let back = (long(kind) + long(WearDecal::OnlyWord)) / 2.0 + ONLY_GAP;
+    [
+        lane_arrow(
+            WearDecal::OnlyWord,
+            middle - toward * back,
+            toward,
+            up,
+            seed.wrapping_add(MARKING_AGES),
+            wear,
+        ),
+        lane_arrow(kind, middle, toward, up, seed, wear),
+    ]
 }
 
 /// The ground plants' drift of fallen leaves (`assets/plants/`).
@@ -2357,6 +2421,7 @@ mod tests {
                 toward,
                 up,
                 4,
+                0.0,
             );
             let (width_along, normal) = placed.axes();
             // The picture's tip (its +X) is the box's -X.
@@ -2366,29 +2431,82 @@ mod tests {
             assert_eq!(placed.scale, 1.0);
         }
         // Every marking is paint: in the one group, flat on the road (only
-        // the paint's own thickness in its height), white where it shows.
+        // the paint's own thickness in its height), white where it shows,
+        // and wholly inside its picture, nothing cut off at an edge.
         let grounds = Grounds::new(|_| None);
         let markings: Vec<WearDecal> = WearDecal::ALL
             .into_iter()
             .filter(|d| d.group() == WearGroup::PavementMarkings)
             .collect();
         assert_eq!(markings.len(), 16);
-        for decal in [
-            WearDecal::UTurnArrow,
-            WearDecal::StopWord,
-            WearDecal::MergeRightArrow,
-        ] {
-            assert!(decal.depth_metres() < 0.01, "{decal:?}");
-            let maps = decal.generate(2, &grounds);
-            let painted: Vec<&[u8; 4]> = maps.color.iter().filter(|c| c[3] > 200).collect();
-            assert!(painted.len() > maps.color.len() / 50, "{decal:?}");
-            let bright = painted.iter().filter(|c| c[0] > 150 && c[2] > 140).count();
-            assert!(
-                bright * 2 > painted.len(),
-                "{decal:?}: {bright} of {}",
-                painted.len()
-            );
-        }
+        std::thread::scope(|scope| {
+            for &decal in &markings {
+                let grounds = &grounds;
+                scope.spawn(move || {
+                    assert!(decal.depth_metres() < 0.01, "{decal:?}");
+                    let maps = decal.generate(2, grounds);
+                    let (w, h) = (maps.width as usize, maps.height as usize);
+                    let painted: Vec<&[u8; 4]> = maps.color.iter().filter(|c| c[3] > 200).collect();
+                    assert!(painted.len() > maps.color.len() / 50, "{decal:?}");
+                    let bright = painted.iter().filter(|c| c[0] > 150 && c[2] > 140).count();
+                    assert!(
+                        bright * 2 > painted.len(),
+                        "{decal:?}: {bright} of {}",
+                        painted.len()
+                    );
+                    for y in 0..h {
+                        for x in 0..w {
+                            let edge = x < 3 || y < 3 || x >= w - 3 || y >= h - 3;
+                            if edge {
+                                assert_eq!(maps.color[y * w + x][3], 0, "{decal:?} at {x}, {y}");
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_pavement_marking_is_fresh_on_a_new_road_and_ages_with_its_wear() {
+        assert_eq!(marking_look(21, 0.0), 20);
+        assert_eq!(marking_wear(marking_look(21, 0.0)), 0.0);
+        assert_eq!(marking_wear(marking_look(21, 1.0)), 1.0);
+        assert_eq!(marking_wear(marking_look(21, 0.4)), 1.0 / 3.0);
+        assert_eq!(
+            lane_arrow(WearDecal::StopWord, Vec3::ZERO, Vec3::X, Vec3::Y, 9, 0.0).seed,
+            8
+        );
+        let grounds = Grounds::new(|_| None);
+        // How much of the word's paint is whole and white, fresh and faded.
+        let whole = |wear: f32| {
+            let maps = WearDecal::StopWord.generate(marking_look(40, wear), &grounds);
+            let painted = maps.color.iter().filter(|c| c[3] > 10).count();
+            let white = maps
+                .color
+                .iter()
+                .filter(|c| c[3] > 240 && c[0] > 190 && c[2] > 180)
+                .count();
+            white as f32 / painted.max(1) as f32
+        };
+        let (fresh, faded) = (whole(0.0), whole(1.0));
+        assert!(fresh > 0.8, "fresh {fresh}");
+        assert!(faded < fresh - 0.2, "fresh {fresh}, faded {faded}");
+    }
+
+    #[test]
+    fn a_driver_reads_only_before_the_arrow_it_goes_with() {
+        let toward = Vec3::new(0.0, 0.0, -1.0);
+        let middle = Vec3::new(4.0, 1.0, -30.0);
+        let [only, arrow] = arrow_with_only(WearDecal::LeftArrow, middle, toward, Vec3::Y, 3, 0.5);
+        assert_eq!(only.decal, WearDecal::OnlyWord);
+        assert_eq!(arrow.position, middle);
+        // ONLY comes first, back up the lane, the gap between their ends.
+        let back = (arrow.position - only.position).dot(toward);
+        let ends = (WearDecal::LeftArrow.size()[0] + WearDecal::OnlyWord.size()[0]) / 2.0;
+        assert!((back - ends - ONLY_GAP).abs() < 1e-3, "{back}");
+        assert_eq!(only.axes().0, arrow.axes().0);
+        assert_eq!(marking_wear(only.seed), marking_wear(arrow.seed));
     }
 
     #[test]

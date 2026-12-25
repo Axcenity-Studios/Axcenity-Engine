@@ -173,6 +173,17 @@ fn straight(y: f32, tail: f32, tip: f32) -> Vec<Part> {
     ]
 }
 
+/// A straight shaft along `y` from the picture's tail to `start`, where a
+/// bend takes over: its square end stops at `start`, flush with the
+/// bend's first stroke, so the two make one smooth edge.
+fn stem(y: f32, start: f32) -> Part {
+    Part::bar(
+        Vec2::new(MARGIN + SHAFT, y),
+        Vec2::new(start - SHAFT, y),
+        SHAFT,
+    )
+}
+
 /// A shaft turning off to the driver's left (toward the picture's top)
 /// from `from` (along the picture, at its middle `y`), round a bend, to a
 /// head pointing straight across.
@@ -210,20 +221,16 @@ pub(super) fn through_arrow(width: f32, height: f32) -> Vec<Part> {
 /// across the lane.
 pub(super) fn turn_arrow(width: f32, height: f32, right: bool) -> Vec<Part> {
     // The shaft runs in the picture's lower part, the head points up it.
-    let y = MARGIN + HEAD_LONG + BEND - 0.05;
+    let y = MARGIN + HEAD_LONG + BEND;
     let start = width - MARGIN - BEND - HEAD - 0.3;
-    let mut parts = vec![Part::bar(
-        Vec2::new(MARGIN + SHAFT, y),
-        Vec2::new(start, y),
-        SHAFT,
-    )];
+    let mut parts = vec![stem(y, start)];
     parts.extend(turn(Vec2::new(start, y)));
     mirror_for(parts, height, right)
 }
 
 /// A through arrow with a turn off it, to the left or (`right`) right.
 pub(super) fn through_turn_arrow(width: f32, height: f32, right: bool) -> Vec<Part> {
-    let y = MARGIN + HEAD_LONG + BEND - 0.05;
+    let y = MARGIN + HEAD_LONG + BEND;
     let mut parts = straight(y, MARGIN, width - MARGIN);
     parts.extend(turn(Vec2::new(0.75, y)));
     mirror_for(parts, height, right)
@@ -235,11 +242,7 @@ pub(super) fn through_turn_arrow(width: f32, height: f32, right: bool) -> Vec<Pa
 pub(super) fn left_right_arrow(width: f32, height: f32) -> Vec<Part> {
     let y = height / 2.0;
     let start = width - MARGIN - BEND - HEAD - 0.3;
-    let mut parts = vec![Part::bar(
-        Vec2::new(MARGIN + SHAFT, y),
-        Vec2::new(start, y),
-        SHAFT,
-    )];
+    let mut parts = vec![stem(y, start)];
     let left = turn(Vec2::new(start, y));
     parts.extend(left.iter().map(|p| p.mirrored(height)));
     parts.extend(left);
@@ -253,11 +256,7 @@ pub(super) fn u_turn_arrow(width: f32, height: f32) -> Vec<Part> {
     const ROUND: f32 = 0.45;
     let y = height - MARGIN - SHAFT;
     let start = width - MARGIN - SHAFT - ROUND;
-    let mut parts = vec![Part::bar(
-        Vec2::new(MARGIN + SHAFT, y),
-        Vec2::new(start, y),
-        SHAFT,
-    )];
+    let mut parts = vec![stem(y, start)];
     let centre = Vec2::new(start, y - ROUND);
     let at = |k: usize| {
         let a = std::f32::consts::PI * k as f32 / 12.0;
@@ -272,8 +271,9 @@ pub(super) fn u_turn_arrow(width: f32, height: f32) -> Vec<Part> {
     let back = y - 2.0 * ROUND;
     let tip = (start - HEAD_LONG - 0.35).max(MARGIN);
     let base = tip + HEAD_LONG;
+    // Square on where the half turn ends, as the stem is where it starts.
     parts.push(Part::bar(
-        Vec2::new(start, back),
+        Vec2::new(start - SHAFT, back),
         Vec2::new(base - 0.05, back),
         SHAFT,
     ));
@@ -522,43 +522,46 @@ pub(super) fn diamond(width: f32, height: f32) -> Vec<Part> {
         .collect()
 }
 
-/// How much less worn a symbol is than the road's lines, before its
-/// wheel paths wear it.
-const FRESHER: f32 = 0.12;
+/// How far a fresh symbol's paint is held from its patchy wear.
+const FRESH_HOLD: f32 = 0.32;
 
-/// Paints `parts` in worn white road paint on asphalt grain, a little
-/// ragged at their edges; one that lies `across` the lane wears most
-/// where its wheels run.
+/// Paints `parts` in white road paint on asphalt grain, a little ragged
+/// at their edges, `wear` (0 to 1) old: at 0 fresh and whole but for its
+/// edges, older worn off the grain's tops, in patches, then peeling; one
+/// that lies `across` the lane wears most where its wheels run.
 pub(super) fn paint_symbol(
     canvas: &mut Canvas,
     grounds: &Grounds,
     depth_m: f32,
     parts: &[Part],
     across: bool,
+    wear: f32,
 ) {
     let mut rng = Rng::new(canvas.salt(), 31);
     canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
     let cover = cover(canvas, parts);
     let lane = canvas.height_m() / 2.0;
+    // The paint's own patchy wear runs up to 0.3 over its even wear: this
+    // holds a fresh symbol clear of it, and lets it in as it ages.
+    let held = FRESH_HOLD * (1.0 - wear);
     let extra: Vec<f32> = (0..canvas.w * canvas.h)
         .map(|i| {
-            // Kept fresher than a lane line: a symbol is repainted
-            // when it fades, so most stand nearly whole.
             if !across {
-                return -FRESHER;
+                return -held;
             }
             let y = canvas.at(i).y;
-            [lane - WHEEL_PATH, lane + WHEEL_PATH]
+            let wheels: f32 = [lane - WHEEL_PATH, lane + WHEEL_PATH]
                 .iter()
-                .map(|c| 0.12 * (-((y - c) / 0.3).powi(2)).exp())
-                .sum::<f32>()
-                - FRESHER
+                .map(|c| 0.2 * wear * (-((y - c) / 0.3).powi(2)).exp())
+                .sum();
+            wheels - held
         })
         .collect();
     let paint = Paint {
         color: srgb(230, 230, 222),
-        wear: rng.range(0.0, 0.15),
-        peeling: rng.unit() < 0.15,
+        wear: wear * rng.range(0.25, 0.4),
+        peeling: wear > 0.5 && rng.unit() < 0.5,
+        dirt: 0.25 + 0.75 * wear,
     };
     paint_marking(canvas, grounds, depth_m, &paint, &cover, &extra);
 }
