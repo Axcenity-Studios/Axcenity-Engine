@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use axcenity_mesh_edit::profile::Body;
 use glam::{Vec2, Vec3};
 
-use super::{Piece, cut, face};
+use super::{Piece, cut, solid};
 use crate::building::TILE_SIZE;
 
 /// Whose units: which traced set.
@@ -174,15 +174,16 @@ fn frustum(body: &mut Body, piece: &Piece, back: &[Vec2], front: &[Vec2], out: f
     let at = |p: Vec2, t: f32| -> Vec3 { piece.at(p.x, p.y, t) };
     let near: Vec<Vec3> = back.iter().map(|&p| at(p, 0.0)).collect();
     let far: Vec<Vec3> = front.iter().map(|&p| at(p, out)).collect();
-    let middle = (near.iter().chain(&far).copied().sum::<Vec3>()) / (2 * near.len()) as f32;
     let n = near.len();
-    for i in 0..n {
-        let j = (i + 1) % n;
-        face(body, piece, &[near[i], near[j], far[j], far[i]], middle);
-    }
-    face(body, piece, &far, middle);
-    body.pieces
-        .push(near.iter().chain(&far).map(|p| p.to_array()).collect());
+    let mut faces: Vec<Vec<Vec3>> = (0..n)
+        .map(|i| {
+            let j = (i + 1) % n;
+            vec![near[i], near[j], far[j], far[i]]
+        })
+        .collect();
+    let corners = near.iter().chain(&far).copied().collect();
+    faces.push(far);
+    solid(body, piece, faces, corners);
 }
 
 #[cfg(test)]
@@ -298,6 +299,7 @@ mod tests {
             low: 0.2,
             high: 2.2,
             out: 3.0,
+            cuts: Vec::new(),
         };
         let mut body = Body::default();
         lay(&mut body, &piece, Units::Brick, 0.03, 0.008);

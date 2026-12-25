@@ -630,6 +630,80 @@ fn a_worn_road_writes_the_pictures_of_its_wear_decals_into_the_project() {
     }
 }
 
+/// A causeway's riprap stones are drawn in photographed granite: the
+/// first road that lays them writes its maps and material file into the
+/// project, and every section of stones names it.
+#[test]
+fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::RIPRAP_STONE_MATERIAL;
+    let folder = super::tests::copy_of_example("part", "riprap-stone");
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Vector3::default()),
+        ("Size", Vector3::new(256.0, 100.0, 256.0)),
+    ] {
+        let _ = app.world.set_property(terrain, name, Value::Vector3(value));
+    }
+    let data = TerrainData::flat(129, 129, 0.1).unwrap();
+    app.world.set_terrain(terrain, Arc::new(data));
+    assert!(!folder.join(RIPRAP_STONE_MATERIAL).exists());
+    app.road_draw.elevation = Elevation::Embankment;
+    app.road_draw.height = 8.0;
+    app.road_draw.riprap = true;
+    let points = [Vec3::new(-110.0, 10.0, 0.0), Vec3::new(110.0, 10.0, 0.0)];
+    let road = app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let stones: Vec<InstanceId> = app
+        .world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| app.world.get(id).unwrap().name() == "RiprapStones")
+        .collect();
+    assert!(stones.len() > 1, "in sections: {}", stones.len());
+    for &id in &stones {
+        let variant = app.world.get(id).unwrap().property("MaterialVariant");
+        assert_eq!(variant.and_then(Value::as_str), Some(RIPRAP_STONE_MATERIAL));
+    }
+    let material = std::fs::read_to_string(folder.join(RIPRAP_STONE_MATERIAL)).unwrap();
+    for map in [
+        "riprap_granite_color.jpg",
+        "riprap_granite_normal.jpg",
+        "riprap_granite_height_rough_ao.jpg",
+    ] {
+        assert!(material.contains(map), "{material}");
+        assert!(
+            folder.join("assets/roads/textures").join(map).is_file(),
+            "{map}"
+        );
+    }
+    assert!(app.assets.material(RIPRAP_STONE_MATERIAL).is_some());
+    // The bedding under them in darkened pea gravel, not black.
+    use axcenity_procedural::structures::RIPRAP_BEDDING_MATERIAL;
+    let bedding = app
+        .world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| app.world.get(id))
+        .find(|c| c.name() == "Riprap")
+        .unwrap();
+    assert_eq!(
+        bedding.property("MaterialVariant").and_then(Value::as_str),
+        Some(RIPRAP_BEDDING_MATERIAL)
+    );
+    let material = std::fs::read_to_string(folder.join(RIPRAP_BEDDING_MATERIAL)).unwrap();
+    assert!(material.contains("pea_gravel_color.jpg"), "{material}");
+    assert!(app.assets.material(RIPRAP_BEDDING_MATERIAL).is_some());
+}
+
 #[test]
 fn a_tree_lined_street_writes_its_trees_into_the_project_and_stands_them_in_their_grates() {
     use axcenity_procedural::streetscape::VergeSurface;
@@ -907,6 +981,97 @@ fn todays_asphalt_and_paint_maps_are_none_of_the_old_ones_they_replace() {
         for &(old, _, _) in olds {
             assert!(maps.iter().any(|(file, _)| *file == old), "{old}");
         }
+    }
+}
+
+/// A steel girder bridge's concrete and weathering steel are photographed:
+/// the first road that lays them writes their maps and material files
+/// into the project, and its pieces name them.
+#[test]
+fn a_bridge_writes_its_concrete_and_weathering_steel_into_the_project() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::{
+        BRIDGE_CONCRETE_MATERIAL, BridgeKind, WEATHERING_STEEL_MATERIAL,
+    };
+    let folder = super::tests::copy_of_example("part", "bridge-looks");
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Vector3::default()),
+        ("Size", Vector3::new(256.0, 100.0, 256.0)),
+    ] {
+        let _ = app.world.set_property(terrain, name, Value::Vector3(value));
+    }
+    let data = TerrainData::flat(129, 129, 0.1).unwrap();
+    app.world.set_terrain(terrain, Arc::new(data));
+    for file in [BRIDGE_CONCRETE_MATERIAL, WEATHERING_STEEL_MATERIAL] {
+        assert!(!folder.join(file).exists(), "{file}");
+    }
+    app.road_draw.elevation = Elevation::Bridge;
+    app.road_draw.height = 12.0;
+    app.road_draw.bridge = BridgeKind::SteelGirder;
+    // Held up to its ends, so its abutments stand the full height.
+    app.road_draw.ramps = false;
+    let points = [Vec3::new(-110.0, 10.0, 0.0), Vec3::new(110.0, 10.0, 0.0)];
+    let road = app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let variant = |name: &str| {
+        let road = app.world.get(road).unwrap();
+        let id = *road
+            .children()
+            .iter()
+            .find(|&&id| app.world.get(id).unwrap().name() == name)
+            .unwrap_or_else(|| panic!("no {name}"));
+        let variant = app.world.get(id).unwrap().property("MaterialVariant");
+        variant.and_then(Value::as_str).map(str::to_owned)
+    };
+    assert_eq!(
+        variant("SteelGirders").as_deref(),
+        Some(WEATHERING_STEEL_MATERIAL)
+    );
+    for name in ["BridgePiers", "BridgeDeck", "BridgeAbutments"] {
+        assert_eq!(
+            variant(name).as_deref(),
+            Some(BRIDGE_CONCRETE_MATERIAL),
+            "{name}"
+        );
+    }
+    // Its abutments' panels, in batches a shade apart (each batch may be
+    // cut into more than one stretch), each one's file written.
+    let mut panels: Vec<String> = app
+        .world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&id| app.world.get(id))
+        .filter(|child| child.name().starts_with("AbutmentPanels"))
+        .filter_map(|child| child.property("MaterialVariant").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    panels.sort();
+    panels.dedup();
+    assert_eq!(panels.len(), 3, "{panels:?}");
+    for file in &panels {
+        assert!(folder.join(file).is_file(), "{file}");
+        assert!(app.assets.material(file).is_some(), "{file}");
+    }
+    for (file, prefix) in [
+        (BRIDGE_CONCRETE_MATERIAL, "bridge_concrete"),
+        (WEATHERING_STEEL_MATERIAL, "weathering_steel"),
+    ] {
+        let material = std::fs::read_to_string(folder.join(file)).unwrap();
+        for map in ["color", "normal", "rough_ao"] {
+            let map = format!("{prefix}_{map}.jpg");
+            assert!(material.contains(&map), "{material}");
+            assert!(
+                folder.join("assets/roads/textures").join(&map).is_file(),
+                "{map}"
+            );
+        }
+        assert!(app.assets.material(file).is_some(), "{file}");
     }
 }
 

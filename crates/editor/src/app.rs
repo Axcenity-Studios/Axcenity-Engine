@@ -54,6 +54,7 @@ mod commands;
 mod constraint_tool;
 mod controls_ui;
 mod copy_array;
+mod culvert_soil;
 mod custom_materials;
 mod data_tables;
 mod dev_console;
@@ -1345,6 +1346,8 @@ struct Keys {
     undo: bool,
     redo: bool,
     tool: Option<Tool>,
+    /// Escape with nothing left to put down: the selection clears.
+    clear: bool,
     /// M: anchor the selected parts, or let them go.
     anchor: bool,
     /// Enter, which extends with the Angular tool.
@@ -3275,6 +3278,8 @@ mod pull_tests;
 mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
+#[cfg(test)]
+mod road_structures_project_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

@@ -136,6 +136,8 @@ mod road_props_tests;
 mod roads;
 #[cfg(test)]
 mod roads_tests;
+#[cfg(test)]
+mod roof_sweep_tests;
 pub mod route;
 mod scatter;
 pub mod signals;

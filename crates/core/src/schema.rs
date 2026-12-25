@@ -242,7 +242,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath's bridges, tunnels and embankments' sides are.
     PropertyEnum {
         name: "TerrainPathBridge",
-        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct"],
+        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct", "SteelGirder"],
     },
     PropertyEnum {
         name: "TerrainPathTunnel",
@@ -251,6 +251,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "TerrainPathEmbankment",
         items: &["Earth", "Riprap"],
+    },
+    // What a TerrainPath lays through its fill at each low point it crosses.
+    PropertyEnum {
+        name: "TerrainPathCulvert",
+        items: &["None", "Box"],
     },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {

@@ -48,6 +48,7 @@ mod roof_edges;
 mod roof_faces;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
+mod roof_trim;
 mod roofing;
 mod roofs;
 mod shutters;
@@ -87,7 +88,8 @@ pub use ramp_chains::{
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roof_edges::{ByHand, GutterLayout, LaidOut, MARK_REACH, nearest_stretch};
 pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
-pub use roof_shapes::{Profile, is_upright};
+pub use roof_shapes::{Profile, is_upright, pyramid_fits};
+pub use roof_trim::{RoofTrim, TrimLook, TrimPart};
 pub use roofing::Covering as RoofCovering;
 pub use roofs::{
     Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
@@ -99,7 +101,7 @@ pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
-pub use styles::{STYLES, Style};
+pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
 pub use wall_sides::{
@@ -764,6 +766,8 @@ impl Plan {
                     covering: roofing::Covering::of(item.property("Covering")),
                     // Belly band:
                     belly_band: flag(item, "BellyBand", true),
+                    // Roof trim and flashing:
+                    trim: roof_trim::RoofTrim::of(&path(item, "Trim").unwrap_or_default()),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                     // Drawn roofs:

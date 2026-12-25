@@ -234,6 +234,12 @@ impl EditorApp {
                 self.change_many(Field::Property("Start"), label.to_owned(), edits);
                 self.generate_frame();
             }
+            PlanAction::MoveRoomWall(moves) => {
+                let mut edits = Vec::new();
+                wall_end_edits(&mut edits, moves);
+                self.change_many(Field::Property("Start"), "Move Room Wall".to_owned(), edits);
+                self.generate_frame();
+            }
             PlanAction::AddOpening {
                 plan,
                 wall,
@@ -1185,6 +1191,13 @@ impl EditorApp {
         }
         if edits.is_empty() {
             return;
+        }
+        // The architectural materials it's drawn with, written into the
+        // project first so the new parts find them.
+        for file in style.material_files() {
+            if let Some(entry) = architectural_materials::of_file(&file) {
+                self.install_architectural_material(entry);
+            }
         }
         let name = self
             .world
