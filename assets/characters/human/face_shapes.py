@@ -65,6 +65,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -1137,9 +1138,113 @@ def make(body, human, model):
     shapes["Smile_Fold_Left"], shapes["Smile_Fold_Right"] = fold, body.mirror(fold)
     nose_kept(body, shapes, corner)
     frown_softened(body, human, shapes, corner)
+    above = body.rest[:, 1] > corner[1] + UNFOLD_ABOVE
+    held = unfold_held(body, model)
+    # The brows' cards follow the skin as it was: smoothing reaches skin a
+    # card's binding reads, and took a frown's brows 3.5 mm less far down.
+    for_cards = {name: shapes[name].copy() for name in shapes if name.startswith(UNFOLDED)}
+    for name in for_cards:
+        side = name[name.rfind("_"):]
+        squeezed = sum(shapes[lid + side] * share for lid, share in UNFOLD_SQUEEZED.items()
+                       if lid + side in shapes)
+        shapes[name] = unfolded(body, shapes[name], above, [0.0, squeezed], held)
     for name, moves in shapes.items():
         moves[np.linalg.norm(moves, axis=1) < 1e-6] = 0.0
-    return shapes, own
+    return shapes, own, for_cards
+
+
+#: The controls whose skin is kept from folding through itself
+#: (`unfolded`), in the face above `UNFOLD_ABOVE` over the mouth's corner:
+#: the brows' alone. The lids' own shapes must meet exactly where they
+#: close; smoothing Eye_Closed opened a dark slit in Pain's shut eyes.
+UNFOLDED = ("Brow_",)
+#: Lids that `unfolded` also keeps a brow's shape from folding over: the
+#: squeezed eye of Pain, Angry and Disgusted (their controls on the brow's
+#: side, at these strengths). Lowered brows folded more over the squeeze
+#: than over the open eye.
+UNFOLD_SQUEEZED = {"Eye_Squint": 1.0, "Eye_Closed": 0.4, "Cheek_Raise": 1.0}
+UNFOLD_ABOVE = 0.03
+#: At most this many rounds of smoothing where the skin folds.
+UNFOLD_ROUNDS = 400
+#: How near the brows' cards the skin is that `unfold_held` holds, in metres.
+UNFOLD_CARD_NEAR = 0.002
+#: Every this many rounds, one more ring round a fold is smoothed too.
+UNFOLD_WIDEN = 10
+#: A face is taken as folding once it turns this far from how it faces at
+#: rest (the cosine): short of upside down, so the awake eyes' rest
+#: (awake.py, after this) doesn't tip one over.
+UNFOLD_FACING = 0.5
+
+
+def unfold_held(body, model):
+    """The corners `unfolded` leaves as they are: the skin under the brows'
+    cards (within `UNFOLD_CARD_NEAR`), so the brows move as far as they
+    did, and the lids from the eye's middle down, so they open and close
+    as they did. Smoothing them too halved how far a frown took the inner
+    brows down, and smoothing the lids' shapes opened a slit in Pain's
+    shut eyes."""
+    brows = next(m for m in model.json["meshes"] if m.get("name") == "Brows")
+    cards = read(model, brows["primitives"][0]["attributes"]["POSITION"]).astype(np.float64)
+    near = cKDTree(cards).query(body.rest)[0] < UNFOLD_CARD_NEAR
+    eye, _ = eyeball(model, 1.0)
+    return near | (body.rest[:, 1] < eye[1])
+
+
+def unfolded(body, moves, where, under, held):
+    """`moves` with the skin kept from folding through itself in `where`,
+    on top of each of `under` (other shapes' moves it goes with, or 0):
+    while a face there turns far from how it faces without them, the moves
+    of its corners and of more rings round them the longer it lasts are
+    averaged with their neighbours', all but `held`'s. Brow_Lower took the brow's skin 3.4 mm down onto a lid
+    that stays, and the skin between folded over: in Pain and Angry the
+    upside-down faces drew a hard dark line along the upper lid (2026-12-25
+    engine capture)."""
+    places = body.places
+    at = np.zeros((places, 3))
+    np.add.at(at, body.welded, moves)
+    count = np.bincount(body.welded, minlength=places)[:, None]
+    at /= np.maximum(count, 1)
+    rest = np.zeros((places, 3))
+    np.add.at(rest, body.welded, body.rest)
+    rest /= np.maximum(count, 1)
+    inside = np.zeros(places, bool)
+    inside[body.welded[where]] = True
+    kept = np.zeros(places, bool)
+    kept[body.welded[held]] = True
+    tri = body.welded[body.triangles]
+    tri = tri[inside[tri].all(axis=1)]
+    a = np.concatenate([tri[:, 0], tri[:, 1], tri[:, 2], tri[:, 1], tri[:, 2], tri[:, 0]])
+    b = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0], tri[:, 0], tri[:, 1], tri[:, 2]])
+    degree = np.bincount(a, minlength=places)[:, None]
+    def facing(points):
+        f = np.cross(points[tri[:, 1]] - points[tri[:, 0]], points[tri[:, 2]] - points[tri[:, 0]])
+        return f / np.maximum(np.linalg.norm(f, axis=1), 1e-15)[:, None]
+    def welded_moves(points):
+        out = np.zeros((places, 3))
+        np.add.at(out, body.welded, np.broadcast_to(points, body.rest.shape))
+        return out / np.maximum(count, 1)
+    bases = [rest + welded_moves(other) for other in under]
+    befores = [facing(base) for base in bases]
+    for step in range(UNFOLD_ROUNDS):
+        flipped = np.zeros(len(tri), bool)
+        for base, before in zip(bases, befores):
+            flipped |= (facing(base + at) * before).sum(axis=1) < UNFOLD_FACING
+        if not flipped.any():
+            break
+        near = np.zeros(places, bool)
+        near[tri[flipped].ravel()] = True
+        # and the corners round them, wider the longer it folds: next to a
+        # still lid, the brow's move must spread to undo it
+        for _ in range(1 + step // UNFOLD_WIDEN):
+            ring = np.zeros(places, bool)
+            ring[b[near[a]]] = True
+            near |= ring
+        near &= ~kept
+        mean = np.zeros_like(at)
+        np.add.at(mean, a, at[b])
+        mean /= np.maximum(degree, 1)
+        at = np.where(near[:, None], 0.5 * at + 0.5 * mean, at)
+    return at[body.welded]
 
 
 # ---------------------------------------------------------------- the cards
@@ -1387,7 +1492,7 @@ def main():
         if miss > MATCH:
             raise SystemExit(f"MakeHuman's corners don't match the body's: the frown is {miss * 1000:.3f} mm off")
         print(f"matched MakeHuman's corners: the build's frown within {miss * 1e6:.1f} micrometres")
-    shapes, own = make(body, human, model)
+    shapes, own, for_cards = make(body, human, model)
     order = [c for c in standard_controls() if c in shapes]
     shapes = {c: shapes[c] for c in order}
     turns = {c: body.turns(m) for c, m in shapes.items()}
@@ -1407,7 +1512,7 @@ def main():
         bindings[part] = (near, shares)
     made = write(model, BODY, shapes, turns)
     for part, (near, shares) in bindings.items():
-        write(model, part, card_shapes(model, part, body, near, shares, shapes, own))
+        write(model, part, card_shapes(model, part, body, near, shares, {**shapes, **for_cards}, own))
     armature(model).setdefault("extras", {})[MARK] = VERSION
     model.write(parts)
     data["face"]["controls"] = sorted(made)
