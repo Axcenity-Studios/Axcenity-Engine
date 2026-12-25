@@ -196,7 +196,7 @@ LID_NEAR, LID_FAR = 0.0145, 0.0205
 #: eyeball's middle and this wide. The second model's blind check of our
 #: smiles beside Paul's (2026-12-24): his lower lids are "raised and
 #: puffed", ours flat.
-LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.0028, 0.0155, 0.003
+LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.002, 0.0155, 0.004
 #: How far the brow's inner end goes toward the nose as it lowers (in,
 #: down), and the spread of that pull round it.
 BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0015, -0.0004, 0.0]), 0.011
@@ -224,7 +224,7 @@ CHEEK_MOVE = np.array([0.0015, 0.013, 0.012])
 CHEEK_SPREAD = 0.013
 #: How far from the eyeball the cheek's lift fades in, and rounds of
 #: averaging it gets.
-CHEEK_FADE, CHEEK_RELAX = 0.012, 6
+CHEEK_FADE, CHEEK_RELAX = 0.016, 14
 #: Where the cheek's middle is from the eye's joint: out, down.
 CHEEK_AT = (0.004, -0.026)
 #: The cheek's apple (version 5): a round swell out of the skin (metres)
@@ -234,7 +234,7 @@ CHEEK_AT = (0.004, -0.026)
 #: and none up they still read flat at sheet size (the coordinator: push
 #: up as well as out, so the cheek crowds the lower lid): 6 mm out, 3 up,
 #: and `Cheek_Raise_*` takes the lower lid all the squint's way up (0.8).
-APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.014, 0.008, (0.002, -0.024), 0.014
+APPLE_OUT, APPLE_UP, APPLE_AT, APPLE_SPREAD = 0.012, 0.008, (0.002, -0.024), 0.02
 #: The dimpler (AU14, `Dimple_*`): the corner drawn back, in and a little
 #: up (metres), over `DIMPLE_SPREAD`, and a small dent into the skin
 #: `DIMPLE_OUT` beside the corner, `DIMPLE_DEPTH` deep over `DIMPLE_WIDTH`.
