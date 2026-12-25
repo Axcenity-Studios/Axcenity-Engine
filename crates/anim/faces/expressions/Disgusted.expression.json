@@ -12,8 +12,8 @@
     "Eye_Squint_Right": 0.4,
     "Mouth_Frown_Left": 0.35,
     "Mouth_Frown_Right": 0.35,
-    "Nose_Sneer_Left": 0.9,
-    "Nose_Sneer_Right": 0.9,
-    "Upper_Lip_Raise": 0.65
+    "Nose_Sneer_Left": 1.0,
+    "Nose_Sneer_Right": 1.0,
+    "Upper_Lip_Raise": 0.85
   }
 }

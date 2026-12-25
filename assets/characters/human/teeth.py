@@ -89,8 +89,9 @@ SIDE_LONGER, SIDE_FROM, SIDE_OVER = 1.2, 0.011, 0.004
 MIDDLE_HALF, MIDDLE_FADE = 0.005, 0.004
 #: How far the lower teeth and the tongue go down (metres): at 1.2 mm
 #: their edges showed as a thin pale line along the lower lip in Excited
-#: and Laughing (the coordinator, 2026-12-25), where Paul's show none.
-LOWER = 0.002
+#: and Laughing (the coordinator, 2026-12-25), where Paul's show none;
+#: at 2 mm the engine still showed it (2026-12-25).
+LOWER = 0.0026
 #: The lower teeth from this far out (metres, over as far again) kept
 #: this share of their height from their roots: the far side's back teeth
 #: stood up inside the open mouth in three-quarter view as a dark broken
@@ -111,18 +112,24 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: Paul's ivory) read yellow and dull beside the teeth of the Excited and
 #: Laughing he locked (the coordinator, 2026-12-24): `mouth.py`'s own warm
 #: ivory is kept.
-ENAMEL_TINT = np.array([0.95, 0.93, 0.89])
+ENAMEL_TINT = np.array([0.95, 0.93, 0.89]) * 0.94
 #: The teeth further back darker: their share of light kept from
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.68, 0.015, 0.014
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.55, 0.015, 0.014
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
 #: 12 mm), and in an open grin both rows read equally bright where the
 #: lower ones sit back in shadow.
-LOWER_LIGHT = 0.7
+LOWER_LIGHT = 0.55
+#: Each tooth darker toward its sides, where it meets its neighbours: the
+#: share of light kept at its very side, and from how far out (a share of
+#: its half width along the arch). Clenched and bared, the rows read as one
+#: flat white strip with no gaps (the coordinator, 2026-12-25, on Disgusted
+#: and Wincing).
+GAP_DARKEST, GAP_FROM = 0.42, 0.6
 #: The lower teeth darker toward the back than the upper ones (their
 #: darkest share, from how far out): with the upper row as even as Paul's,
 #: the lower side teeth stood bright and grey by the far corner in the
@@ -216,7 +223,10 @@ DIVISIONS = 1
 #: (Paul's brief, 2026-12-24: tooth material properties). At 0.32 the
 #: back teeth, darkened in their map for the shadow they sit in, kept a
 #: bright highlight and read as grey metal.
-TEETH_ROUGHNESS, TONGUE_ROUGHNESS = 0.5, 0.4
+#: The tongue at 0.4 showed a flat grey sheen under the upper teeth of
+#: every open mouth (Surprised, Shocked, Awestruck), where Paul's photos
+#: are dark (the coordinator, 2026-12-25): rougher.
+TEETH_ROUGHNESS, TONGUE_ROUGHNESS = 0.5, 0.7
 #: The tongue's own place and shade: further down and back than the lower
 #: teeth (metres), so in an open smile it lies under the lower teeth instead
 #: of standing as a flat pink slab behind them (the blind comparisons,
@@ -510,8 +520,8 @@ def back_light(model, size=512):
     triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
     # Each corner's distance out from the middle and its share carried by
     # the jaw (the lower teeth).
-    values = np.stack([np.abs(points[:, 0]), jaw_share(model, "Teeth")], axis=1)
-    out = np.full((size, size, 2), -1.0)
+    values = np.stack([np.abs(points[:, 0]), jaw_share(model, "Teeth"), tooth_sides(points, triangles)], axis=1)
+    out = np.full((size, size, 3), -1.0)
     for a, b, c in triangles:
         ua, ub, uc = uvs[a], uvs[b], uvs[c]
         x0, y0 = np.floor(np.minimum(np.minimum(ua, ub), uc)).astype(int)
@@ -546,7 +556,32 @@ def back_light(model, size=512):
     back = 1.0 - (1.0 - BACK_DARKEST) * smooth((out[..., 0] - BACK_FROM) / BACK_OVER)
     lower_back = 1.0 - (1.0 - LOWER_BACK_DARKEST) * smooth((out[..., 0] - LOWER_BACK_FROM) / BACK_OVER)
     back = back + (lower_back - back) * jaw
-    return back * (1.0 - (1.0 - LOWER_LIGHT) * jaw)
+    sides = 1.0 - (1.0 - GAP_DARKEST) * smooth((out[..., 2] - GAP_FROM) / (1.0 - GAP_FROM))
+    return back * sides * (1.0 - (1.0 - LOWER_LIGHT) * jaw)
+
+
+def tooth_sides(points, triangles):
+    """How far each corner lies toward its tooth's sides along the arch: 0
+    in the tooth's middle, 1 at its side. A tooth is a connected piece of
+    the mesh; its line along the arch is the longer way across its points
+    seen from above (left-right on the front teeth, front-back on the
+    back ones)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(points)
+    a = np.concatenate([triangles[:, 0], triangles[:, 1]])
+    b = np.concatenate([triangles[:, 1], triangles[:, 2]])
+    _, piece = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(n, n)), directed=False)
+    out = np.zeros(n)
+    for k in np.unique(piece):
+        at = piece == k
+        flat = points[at][:, [0, 2]]
+        middle = flat.mean(axis=0)
+        _, _, axes = np.linalg.svd(flat - middle, full_matrices=False)
+        along = (flat - middle) @ axes[0]
+        half = max(np.abs(along).max(), 1e-6)
+        out[at] = np.abs(along) / half
+    return out
 
 
 def jaw_share(model, name):
