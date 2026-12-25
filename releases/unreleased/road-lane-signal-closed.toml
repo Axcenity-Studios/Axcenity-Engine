@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Close lanes with a red X on gantry lane signals"
+details = "A road's lane signals can now show a lane as closed. In the Roads panel, under Lane signals, press a lane's number in the Closed lanes row and its signals show a red LED X instead of the green arrow; press it again to open it. Scripts can change GantryClosedLanes (for example R2, L1) to open and close lanes while a game runs."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -35,7 +35,9 @@ mod mileposts;
 mod water;
 pub use cushions::Cushions;
 pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
-pub use gantry_signs::{DEFAULT_MESSAGE as DEFAULT_GANTRY_MESSAGE, board_lines};
+pub use gantry_signs::{
+    DEFAULT_MESSAGE as DEFAULT_GANTRY_MESSAGE, board_lines, closed_lanes, closed_lanes_text,
+};
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub use mileposts::Mileposts;
 pub(crate) use mileposts::dress;
@@ -222,6 +224,9 @@ pub struct PropSettings {
     pub gantry_lane_signals: bool,
     pub gantry_message_board: bool,
     pub gantry_message: String,
+    /// The lanes whose signals show a red X, as (way, index) from
+    /// `GantryClosedLanes` ([`gantry_signs::closed_lanes`]).
+    pub gantry_closed_lanes: Vec<(usize, usize)>,
     pub walls: bool,
     /// Utility poles beside the road, strung with their lines
     /// ([`street_kit`](crate::street_kit)), on which sides and how far
@@ -336,6 +341,12 @@ impl PropSettings {
                 .and_then(Value::as_str)
                 .unwrap_or(gantry_signs::DEFAULT_MESSAGE)
                 .to_owned(),
+            gantry_closed_lanes: gantry_signs::closed_lanes(
+                instance
+                    .property("GantryClosedLanes")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            ),
             walls: on("RetainingWalls"),
             poles: match item("UtilityPoles") {
                 "Wood" => Poles::Wood,

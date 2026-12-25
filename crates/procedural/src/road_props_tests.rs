@@ -1282,6 +1282,70 @@ fn gantry_signs_hang_over_each_lane_and_boards_read_left_to_right() {
     );
 }
 
+/// A closed lane's signals show a red X instead of the green arrow, on
+/// every gantry, and the rest stay open; the lanes are written and read
+/// as `R1`, `L2` and so on.
+#[test]
+fn a_closed_lanes_signals_show_a_red_x() {
+    assert_eq!(
+        road_props::closed_lanes("R2, l1,x3,R0,L"),
+        vec![(0, 1), (1, 0)]
+    );
+    assert_eq!(
+        road_props::closed_lanes_text(&[(1, 0), (0, 1), (0, 1)]),
+        "R2, L1"
+    );
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(&mut world, path, "Width", Value::Number(40.0));
+    set(&mut world, path, "LanesEachWay", Value::Number(2.0));
+    set(
+        &mut world,
+        path,
+        "Gantries",
+        item("TerrainPathGantries", "SignBridge"),
+    );
+    set(&mut world, path, "GantrySpacing", Value::Number(100.0));
+    set(&mut world, path, "GantryLaneSignals", Value::Bool(true));
+    set(
+        &mut world,
+        path,
+        "GantryClosedLanes",
+        Value::String("R2".into()),
+    );
+    let (path_settings, props) = settings(&world, path);
+    let line = straight(-100.0, 100.0);
+    let mounts = road_props::gantry_mounts(&path_settings, &props, &line, false, &Cuts::default());
+    let copies = road_props::own_copies(&path_settings, &props, &line, false, &Cuts::default());
+    let lit = |name: &str| -> Vec<DVec3> {
+        copies
+            .iter()
+            .filter(|c| c.piece.name == name)
+            .flat_map(|c| points(&c.piece))
+            .collect()
+    };
+    let (green, red) = (lit("GantrySignalLights"), lit("GantrySignalClosedLights"));
+    let over = |lights: &[DVec3], mount: &road_props::GantryMount| {
+        lights
+            .iter()
+            .filter(|p| (p.x - mount.at.x).abs() < 1.0 && (p.z - mount.lane.centre).abs() < 1.2)
+            .count()
+    };
+    assert_eq!(mounts.len(), 8, "two gantries, four lanes each");
+    for mount in &mounts {
+        let closed = (mount.lane.way, mount.lane.index) == (0, 1);
+        assert_eq!(over(&red, mount) > 50, closed, "{:?}", mount.lane);
+        assert_eq!(over(&green, mount) > 50, !closed, "{:?}", mount.lane);
+    }
+    assert!(
+        copies
+            .iter()
+            .filter(|c| c.piece.name == "GantrySignalClosedLights")
+            .all(|c| c.piece.material == axcenity_core::Material::Neon)
+    );
+}
+
 #[test]
 fn mileposts_stand_every_tenth_of_a_mile_reading_mile_over_stacked_digits() {
     let mm: f64 = 1.0 / 350.0;

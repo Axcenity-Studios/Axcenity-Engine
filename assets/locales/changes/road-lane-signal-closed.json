@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Closed lanes": "Gesperrte Fahrstreifen",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Fahrstreifen, deren Signale ein rotes X zeigen. Fahrstreifen 1 liegt neben der Straßenmitte."
+  },
+  "es": {
+    "Closed lanes": "Carriles cerrados",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Carriles cuyas señales muestran una X roja. El carril 1 es el más cercano al centro de la vía."
+  },
+  "fr": {
+    "Closed lanes": "Voies fermées",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Voies dont les signaux affichent une croix rouge. La voie 1 est celle qui longe le milieu de la route."
+  },
+  "it": {
+    "Closed lanes": "Corsie chiuse",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Corsie i cui segnali mostrano una X rossa. La corsia 1 è quella accanto al centro della strada."
+  },
+  "ja": {
+    "Closed lanes": "閉鎖車線",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "信号に赤い×を表示する車線。車線1は道路の中央寄りの車線です。"
+  },
+  "ko": {
+    "Closed lanes": "폐쇄 차로",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "신호에 빨간 X가 표시되는 차로입니다. 1차로는 도로 중앙 쪽 차로입니다."
+  },
+  "pl": {
+    "Closed lanes": "Zamknięte pasy",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Pasy, których sygnalizatory pokazują czerwony X. Pas 1 leży przy środku drogi."
+  },
+  "pt-BR": {
+    "Closed lanes": "Faixas fechadas",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Faixas cujos sinais mostram um X vermelho. A faixa 1 é a mais próxima do meio da via."
+  },
+  "ru": {
+    "Closed lanes": "Закрытые полосы",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Полосы, сигналы над которыми показывают красный крест. Полоса 1 ближе всех к середине дороги."
+  },
+  "tr": {
+    "Closed lanes": "Kapalı şeritler",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "Sinyalleri kırmızı X gösteren şeritler. 1. şerit yolun ortasına en yakın şerittir."
+  },
+  "zh-Hans": {
+    "Closed lanes": "关闭的车道",
+    "Lanes whose signals show a red X. Lane 1 is next to the middle of the road.": "信号显示红色叉号的车道。1 号车道靠近道路中间。"
+  }
+}

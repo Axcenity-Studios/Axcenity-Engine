@@ -566,6 +566,14 @@ TerrainPath.GantryMessage: string
 
 What the message boards show (with GantryMessageBoard): up to three lines, a `/` between one and the next, in capitals; letters, digits and `- . , : ' ! ? & + %` show, anything else is left blank, and a line longer than the board is cut. Default "ROAD WORK AHEAD/EXPECT DELAYS"; empty leaves the boards dark.
 
+#### GantryClosedLanes
+
+```luau
+TerrainPath.GantryClosedLanes: string
+```
+
+The lanes whose lane signals (with GantryLaneSignals) show a red X, closed, a comma between each: `R1` is the lane next to the middle on the right of the road's line (the traffic going along it), `R2` the next out, `L1` the lane next to the middle on its left. Every other lane's signal shows a green arrow, open. Empty by default (every lane open). A script can set it to open and close lanes as the game runs: `road.GantryClosedLanes = "R2"`. Pieces GantrySignalClosedLights.
+
 #### Mileposts
 
 ```luau

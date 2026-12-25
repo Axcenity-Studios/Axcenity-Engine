@@ -55,6 +55,8 @@ const LED_DEEP: f64 = 3.0;
 const ARROW_PITCH: f64 = 26.0;
 const ARROW_DOT: f64 = 17.0;
 const ARROW_ROUND: f64 = 330.0;
+/// How far a closed lane's X reaches out from the middle each way, mm.
+const CROSS_REACH: f64 = 230.0;
 /// A message board: its LEDs' pitch and size, the border round the
 /// matrix, its cabinet's depth and how far in front of the truss it
 /// stands, the most characters a line holds, and the narrowest and widest
@@ -80,6 +82,7 @@ const CABINET: Color3 = Color3::new(0.5, 0.51, 0.52);
 const STEEL_TINT: Color3 = Color3::new(0.8, 0.81, 0.82);
 const GREEN: Color3 = Color3::new(0.25, 1.0, 0.55);
 const AMBER: Color3 = Color3::new(1.0, 0.66, 0.12);
+const RED: Color3 = Color3::new(1.0, 0.12, 0.08);
 
 /// The message a board shows when `GantryMessage` isn't set.
 pub const DEFAULT_MESSAGE: &str = "ROAD WORK AHEAD/EXPECT DELAYS";
@@ -295,6 +298,46 @@ fn in_arrow(x: f64, y: f64) -> bool {
     shaft || head
 }
 
+/// Whether the point (`x`, `y` mm from a lane signal's middle) is in its
+/// X: two bars corner to corner, [`CROSS_REACH`] out each way.
+fn in_cross(x: f64, y: f64) -> bool {
+    let bar = 60.0 * std::f64::consts::SQRT_2;
+    x.abs() <= CROSS_REACH + 15.0
+        && y.abs() <= CROSS_REACH + 15.0
+        && ((x - y).abs() <= bar || (x + y).abs() <= bar)
+}
+
+/// Which lanes `text` closes: a comma between each, `R1` the lane next to
+/// the middle on the line's right (the way going along it), `R2` the next
+/// out, `L1` the one next to the middle on its left; as (way, index),
+/// [`GantryLane`](super::GantryLane)'s. Anything else is left out.
+pub fn closed_lanes(text: &str) -> Vec<(usize, usize)> {
+    text.split(',')
+        .filter_map(|lane| {
+            let lane = lane.trim();
+            let way = match lane.get(..1)?.to_ascii_uppercase().as_str() {
+                "R" => 0,
+                "L" => 1,
+                _ => return None,
+            };
+            let number: usize = lane.get(1..)?.trim().parse().ok()?;
+            (number >= 1).then(|| (way, number - 1))
+        })
+        .collect()
+}
+
+/// `lanes` written as [`closed_lanes`] reads them, in order.
+pub fn closed_lanes_text(lanes: &[(usize, usize)]) -> String {
+    let mut lanes = lanes.to_vec();
+    lanes.sort_unstable();
+    lanes.dedup();
+    lanes
+        .iter()
+        .map(|&(way, index)| format!("{}{}", if way == 0 { "R" } else { "L" }, index + 1))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The lines of `message` a board shows: at most [`LINES`], each at most
 /// `wide` characters (longer ones cut), upper case.
 pub fn board_lines(message: &str, wide: usize) -> Vec<String> {
@@ -313,7 +356,9 @@ pub fn board_lines(message: &str, wide: usize) -> Vec<String> {
 
 /// `path`'s gantry signs: with `GantryLaneSignals`, GantrySignalHeads (the
 /// boxes and visors, colliding), GantrySignalHangers and
-/// GantrySignalLights (each arrow's LEDs); with `GantryMessageBoard`,
+/// GantrySignalLights (each open lane's green arrow) and
+/// GantrySignalClosedLights (each closed lane's red X, from
+/// `GantryClosedLanes`); with `GantryMessageBoard`,
 /// GantryBoards (the cabinets, colliding), GantryBoardFaces (their black
 /// faces), GantryBoardBrackets and GantryBoardLights (the message's
 /// LEDs).
@@ -334,7 +379,10 @@ pub(super) fn pieces(
         let mut glow = Glow::default();
         if props.gantry_lane_signals {
             for mount in &gantry {
-                lane_signal(mount, props.gantry_catwalk, out, &mut glow);
+                let closed = props
+                    .gantry_closed_lanes
+                    .contains(&(mount.lane.way, mount.lane.index));
+                lane_signal(mount, props.gantry_catwalk, closed, out, &mut glow);
             }
         }
         if props.gantry_message_board {
@@ -388,6 +436,7 @@ struct Glow {
     heads: Body,
     faces: [Body; 2],
     green: [Body; 2],
+    red: [Body; 2],
     amber: [Body; 2],
 }
 
@@ -397,6 +446,7 @@ impl Glow {
             heads,
             faces,
             green,
+            red,
             amber,
         } = self;
         let mut own = |name, body: Body, lods: Vec<Body>, material, color, collides| {
@@ -426,6 +476,7 @@ impl Glow {
         );
         for (name, [near, far], color) in [
             ("GantrySignalLights", green, GREEN),
+            ("GantrySignalClosedLights", red, RED),
             ("GantryBoardLights", amber, AMBER),
         ] {
             own(
@@ -450,7 +501,13 @@ fn chord(mount: &GantryMount) -> (f64, DVec3) {
 /// A lane signal over `mount`'s lane: under the truss, or with a
 /// `catwalk`, out in front of it on two arms so its railing never
 /// crosses the arrow.
-fn lane_signal(mount: &GantryMount, catwalk: bool, out: &mut Vec<Piece>, glow: &mut Glow) {
+fn lane_signal(
+    mount: &GantryMount,
+    catwalk: bool,
+    closed: bool,
+    out: &mut Vec<Piece>,
+    glow: &mut Glow,
+) {
     let (underside, middle) = chord(mount);
     let (right, facing) = (mount.along, mount.facing);
     // Seen by the driver, right is the truss's `along` for the way going
@@ -538,22 +595,53 @@ fn lane_signal(mount: &GantryMount, catwalk: bool, out: &mut Vec<Piece>, glow: &
             false,
         ),
     );
-    // The arrow's LEDs, just proud of the face.
+    // The LEDs, just proud of the face: a green arrow down at an open
+    // lane, a red X over a closed one.
     let face = front + facing * (1.5 * MM);
+    let lit = |x: f64, y: f64| {
+        if closed {
+            in_cross(x, y)
+        } else {
+            in_arrow(x, y)
+        }
+    };
+    let near = if closed {
+        &mut glow.red[0]
+    } else {
+        &mut glow.green[0]
+    };
     let n = (ARROW_ROUND / ARROW_PITCH) as i32;
     for row in -n..=n {
         for col in -n..=n {
             let (x, y) = (col as f64 * ARROW_PITCH, row as f64 * ARROW_PITCH);
-            if x.hypot(y) <= ARROW_ROUND && in_arrow(x, y) {
+            if x.hypot(y) <= ARROW_ROUND && lit(x, y) {
                 let at = face + right * (x * MM) + DVec3::Y * (y * MM);
-                dot(&mut glow.green[0], at, right, facing, ARROW_DOT);
+                dot(near, at, right, facing, ARROW_DOT);
             }
         }
     }
-    // Far away, the arrow as one solid shape, a little bolder.
+    // Far away, the arrow or the X as one solid shape, a little bolder.
     let lifted = face + facing * (FAR_LIFT * MM);
     let p = |x: f64, y: f64| lifted + right * (x * MM) + DVec3::Y * (y * MM);
     let uv = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    if closed {
+        // Each bar from corner to corner, FAR_SHAFT each side of its middle.
+        let (reach, half) = (CROSS_REACH, FAR_SHAFT / std::f64::consts::SQRT_2);
+        for turn in [1.0, -1.0] {
+            steel::face(
+                &mut glow.red[1],
+                &[
+                    p(-reach + half, turn * (-reach - half)),
+                    p(reach + half, turn * (reach - half)),
+                    p(reach - half, turn * (reach + half)),
+                    p(-reach - half, turn * (-reach + half)),
+                ],
+                facing,
+                &uv,
+            );
+        }
+        return;
+    }
     let (shaft, head) = (FAR_SHAFT, 225.0 + FAR_SHAFT - 60.0);
     steel::face(
         &mut glow.green[1],
