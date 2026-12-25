@@ -214,6 +214,14 @@ PlanRoof.BellyBand: boolean
 
 If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.
 
+#### Trim
+
+```luau
+PlanRoof.Trim: string
+```
+
+The materials and colours chosen for its trim, split by semicolons, each `Part: Material r g b` with a material file's path after it where one is drawn ("Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2 0.2"). `Trim` is the whole roof's (fascia, rakes, soffit, gutters and flashing); `Fascia`, `Rakes`, `Soffit`, `Gutters`, `Flashing` and `RidgeCaps` set a part apart. Empty (the default) keeps the plan's TrimColor paint.
+
 #### GutterLayout
 
 ```luau
