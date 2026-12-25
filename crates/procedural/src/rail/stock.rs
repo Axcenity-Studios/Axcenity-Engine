@@ -20,6 +20,7 @@ use glam::{DVec2, DVec3};
 use crate::street_kit::{Fixture, Part, m, shapes};
 
 mod interior;
+mod looks;
 mod running_gear;
 mod trim;
 
@@ -292,6 +293,21 @@ pub fn cab_lamps(leads: bool) -> Fixture {
     }
 }
 
+/// Where the lights that light a car's saloon hang, metres in its space.
+pub fn saloon_lights() -> Vec<DVec3> {
+    interior::lights()
+}
+
+/// Where a cab's headlights shine from (metres in its car's space) and
+/// which way: ahead from between its lamps, a little down, so they light
+/// the track some 50 m ahead.
+pub fn headlight() -> (DVec3, DVec3) {
+    (
+        DVec3::new(face_at(1.5) + 0.1, 1.5, 0.0),
+        DVec3::new(1.0, -0.03, 0.0).normalize(),
+    )
+}
+
 /// What a car collides as, inside and out: a floor to stand on, side
 /// walls open at the doorways, the roof, each end (the cab shut off) and
 /// the frame under the floor; drawn not at all. Its doors' leaves collide
@@ -339,7 +355,28 @@ fn collision(cab: bool) -> Part {
             );
         }
     }
-    solid([x0, interior::CEILING, -1.3], [x1, HEIGHT - 0.1, 1.3]);
+    // The ceiling: its flat middle, and its coves down to the walls.
+    solid(
+        [x0, interior::CEILING_MIDDLE, -0.72],
+        [x1, HEIGHT - 0.1, 0.72],
+    );
+    for s in [-1.0, 1.0] {
+        let (z0, z1): (f64, f64) = (s * 0.72, s * 1.3);
+        solid(
+            [x0, interior::CEILING, z0.min(z1)],
+            [x1, HEIGHT - 0.1, z0.max(z1)],
+        );
+    }
+    // The glass screens between the vestibules and the seats.
+    for (x, from, to) in interior::screens() {
+        for s in [-1.0, 1.0] {
+            let (z0, z1) = (s * from, s * to);
+            solid(
+                [x - 0.01, interior::FLOOR_AT, z0.min(z1)],
+                [x + 0.01, 2.45, z0.max(z1)],
+            );
+        }
+    }
     solid([x0, interior::FLOOR_AT, -1.3], [x0 + 0.25, CANT_RAIL, 1.3]);
     let cab_wall = if cab { half - 1.5 } else { x1 - 0.25 };
     solid([cab_wall, interior::FLOOR_AT, -1.3], [x1, CANT_RAIL, 1.3]);
@@ -544,5 +581,65 @@ mod tests {
             v > 0.8 * BODY_LENGTH * 2.0 * HALF_WIDTH * (HEIGHT - SOLE) * 0.85,
             "{v}"
         );
+    }
+
+    #[test]
+    fn its_saloon_is_fitted_out_for_riders_and_leaves_the_doorways_clear() {
+        let car = regional_car(true);
+        let part = |name: &str| {
+            &car.parts
+                .iter()
+                .find(|p| p.name == name)
+                .unwrap_or_else(|| panic!("no {name}"))
+                .body
+        };
+        let metres = |body: &Body| -> Vec<DVec3> {
+            body.positions
+                .iter()
+                .map(|p| DVec3::from(p.map(f64::from)) * 0.35)
+                .collect()
+        };
+        // Room to stand: 2.2 m and more over the floor down the aisle.
+        let ceiling = metres(part("CarCeilings"));
+        let low = ceiling
+            .iter()
+            .filter(|p| p.z.abs() < 0.3)
+            .fold(f64::MAX, |a, p| a.min(p.y));
+        assert!(low - interior::FLOOR_AT > 2.2, "{low}");
+        // Its light strips glow, just under the ceiling.
+        let lights = car
+            .parts
+            .iter()
+            .find(|p| p.name == "CarCeilingLights")
+            .unwrap();
+        assert_eq!(lights.material, Material::Neon);
+        assert!(metres(&lights.body).iter().all(|p| p.y > 3.3));
+        // The racks over the windows, out of the way of heads.
+        let racks = metres(part("CarLuggageRacks"));
+        assert!(racks.iter().all(|p| p.y > WINDOW_TOP && p.z.abs() > 0.89));
+        // The seats and floor are patterned.
+        for name in ["CarSeats", "CarFloors"] {
+            let finish = car.parts.iter().find(|p| p.name == name).unwrap();
+            assert!(
+                finish
+                    .finish
+                    .as_ref()
+                    .is_some_and(|f| f.base_color_texture.is_some()),
+                "{name}"
+            );
+        }
+        // Nothing stands in a doorway's way in to the aisle: the poles
+        // and screens are either side of it.
+        for name in ["CarGrabPoles", "CarScreens"] {
+            for p in metres(part(name)) {
+                for c in DOORWAYS {
+                    assert!(
+                        (p.x - c).abs() > DOOR_HALF || p.y > 2.3 || p.y < interior::FLOOR_AT + 0.01,
+                        "{name} at {p:?} in the doorway at {c}"
+                    );
+                }
+            }
+        }
+        assert_eq!(saloon_lights().len(), 3);
     }
 }

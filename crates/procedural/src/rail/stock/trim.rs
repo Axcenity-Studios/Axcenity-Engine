@@ -16,6 +16,7 @@ const GLASS: Color3 = Color3::new(0.3, 0.36, 0.38);
 const DARK_GLASS: Color3 = Color3::new(0.05, 0.07, 0.08);
 const TRIM: Color3 = Color3::new(0.08, 0.08, 0.09);
 const DOORS: Color3 = Color3::new(0.84, 0.85, 0.86);
+const DOOR_INSIDES: Color3 = Color3::new(0.76, 0.76, 0.74);
 const LINE: Color3 = Color3::new(0.9, 0.45, 0.08);
 const SKIRT: Color3 = Color3::new(0.22, 0.22, 0.23);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
@@ -486,6 +487,30 @@ pub fn door_leaf() -> Vec<Part> {
         LEAF_PROUD + 0.02,
         &[1.0],
     );
+    // Its inside: a pale panel round the window, the window's dark glass
+    // seen from in too, and a handle.
+    let mut inside = Body::default();
+    let (z0, z1) = (side_at(WAIST) - 0.115, side_at(WAIST) - 0.11);
+    let (w0, w1, h0, h1) = (-0.2, 0.2, 2.05, 2.8);
+    for (a, b) in [
+        ([x.0, y.0], [x.1, h0]),
+        ([x.0, h1], [x.1, y.1]),
+        ([x.0, h0], [w0, h1]),
+        ([w1, h0], [x.1, h1]),
+    ] {
+        shapes::add(
+            &mut inside,
+            shapes::mbox([a[0], a[1], z0], [b[0], b[1], z1], 0.0, false),
+        );
+    }
+    shapes::add(
+        &mut dark,
+        shapes::mbox([w0, h0, z0 + 0.001], [w1, h1, z1 - 0.001], 0.0, false),
+    );
+    shapes::add(
+        &mut rubber,
+        shapes::mbox([-0.27, 1.55, z0 - 0.03], [-0.25, 1.85, z0], 0.005, false),
+    );
     let mut solid = Body::default();
     solid.pieces.extend(
         shapes::mbox(
@@ -500,6 +525,12 @@ pub fn door_leaf() -> Vec<Part> {
         Part::new("CarDoors", panel, Material::SmoothPlastic, DOORS),
         Part::new("CarDoorGlass", dark, Material::SmoothPlastic, DARK_GLASS),
         Part::new("CarDoorRubber", rubber, Material::Rubber, RUBBER),
+        Part::new(
+            "CarDoorInsides",
+            inside,
+            Material::SmoothPlastic,
+            DOOR_INSIDES,
+        ),
         Part::new("CarDoorLeaf", solid, Material::SmoothPlastic, DOORS).colliding(),
     ]
 }

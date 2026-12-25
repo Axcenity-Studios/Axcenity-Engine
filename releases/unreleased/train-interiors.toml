@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Train interiors and headlights"
+details = "Riding a train now looks like riding a real one: a coved ceiling with light strips and vents, luggage racks the length of the car, seats in a patterned moquette with grab handles on their backs, a flecked floor with ribbed rubber and a yellow edge at each door, yellow grab poles by every door and glass screens between the doors and the seats. Each car is lit inside, so it's bright at dusk and at night, and the leading cab's headlights light the track ahead, switching ends when the train turns back."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

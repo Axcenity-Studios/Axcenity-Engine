@@ -17,12 +17,12 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
 use axcenity_assets::Assets;
-use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
+use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 
 use super::stock::{self, BODY_LENGTH, BOGIE_CENTRES, CAR_SPACING};
 use crate::paths::{PathSettings, Surface, road_line};
-use crate::{NEXT_MODEL, Outcome, add_result, orientation_from_rotation, vector3};
+use crate::{NEXT_MODEL, Outcome, add_instance, add_result, orientation_from_rotation, vector3};
 
 /// The properties that only say how it runs, so they're left out of
 /// what it's made from.
@@ -301,7 +301,15 @@ struct Car {
     center: Vec3,
     turned: bool,
     leaves: Vec<Leaf>,
-    lamps: Option<(InstanceId, Vec3)>,
+    lamps: Option<Lamps>,
+}
+
+/// A cab's lamps: their MeshPart, its model's middle, and the headlights'
+/// beam (a SpotLight in it).
+struct Lamps {
+    part: InstanceId,
+    center: Vec3,
+    beam: Option<InstanceId>,
 }
 
 /// One leaf of a car's doors: its MeshPart, which doorway (its middle
@@ -530,19 +538,56 @@ impl Trains {
                         }
                     }
                 }
-                if let Some((lamps, center)) = car.lamps {
-                    put(world, lamps, DVec3::ZERO, turn, center);
+                if let Some(lamps) = &car.lamps {
+                    put(world, lamps.part, DVec3::ZERO, turn, lamps.center);
                     if lamps_changed {
                         let leads = state.forward != car.turned;
                         if let Some(made) = self.models.get(&Kind::Lamps(leads)) {
-                            let _ =
-                                world.set_property(lamps, "MeshId", Value::String(made.id.clone()));
+                            let _ = world.set_property(
+                                lamps.part,
+                                "MeshId",
+                                Value::String(made.id.clone()),
+                            );
+                        }
+                        if let Some(beam) = lamps.beam {
+                            let _ = world.set_property(beam, "Enabled", Value::Bool(leads));
                         }
                     }
                 }
             }
         }
     }
+}
+
+/// A light's settings in a part of a car whose model's middle is
+/// `center`: at `at` (metres in the car's space), kept there as the part
+/// moves; a headlight's beam `toward` a way, a saloon light (`None`) all
+/// round. Neither casts shadows, so a train costs little to light.
+fn light_properties(at: DVec3, center: Vec3, toward: Option<DVec3>) -> Vec<(&'static str, Value)> {
+    let offset = (at / 0.35).as_vec3() - center;
+    let mut properties = vec![
+        ("SitsOnPart", Value::Bool(false)),
+        ("Position", Value::Vector3(vector3(offset))),
+        ("Shadows", Value::Bool(false)),
+    ];
+    match toward {
+        Some(toward) => properties.extend([
+            ("Direction", Value::Vector3(vector3(toward.as_vec3()))),
+            ("Angle", Value::Number(24.0)),
+            ("ConeSoftness", Value::Number(0.5)),
+            ("Range", Value::Number(u(60.0))),
+            ("Brightness", Value::Number(6.0)),
+            ("Lumens", Value::Number(12_000.0)),
+            ("Color", Value::Color3(Color3::new(1.0, 0.97, 0.9))),
+        ]),
+        None => properties.extend([
+            ("Range", Value::Number(u(6.5))),
+            ("Brightness", Value::Number(1.5)),
+            ("Lumens", Value::Number(2_500.0)),
+            ("Color", Value::Color3(Color3::new(1.0, 0.95, 0.86))),
+        ]),
+    }
+    properties
 }
 
 /// Every character in the world: the parts its controller moves, and
@@ -900,6 +945,16 @@ pub(crate) fn make_train(
             continue;
         };
         results.push(car);
+        // The lights that light its saloon, carried along with it.
+        for at in stock::saloon_lights() {
+            add_instance(
+                world,
+                car,
+                ClassName::PointLight,
+                "SaloonLight",
+                light_properties(at, model.center, None),
+            );
+        }
         let mut leaves = Vec::new();
         for doorway in stock::DOORWAYS {
             for side in [-1.0, 1.0] {
@@ -922,7 +977,17 @@ pub(crate) fn make_train(
             trains.model(Kind::Lamps(leads)).and_then(|lit| {
                 let lamps = part(world, format!("Car{}Lamps", k + 1), &lit)?;
                 results.push(lamps);
-                Some((lamps, lit.center))
+                // Its headlights' beam down the track, on when it leads.
+                let (at, toward) = stock::headlight();
+                let mut properties = light_properties(at, lit.center, Some(toward));
+                properties.push(("Enabled", Value::Bool(leads)));
+                let beam =
+                    add_instance(world, lamps, ClassName::SpotLight, "Headlight", properties);
+                Some(Lamps {
+                    part: lamps,
+                    center: lit.center,
+                    beam,
+                })
             })
         } else {
             None

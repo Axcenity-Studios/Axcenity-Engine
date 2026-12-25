@@ -357,6 +357,28 @@ fn the_leading_cab_shows_headlights_and_the_last_its_tail_lights_turning_back() 
         middle_was = cars(&world, train)[0].x;
     }
     assert!(swapped, "never swapped");
+    // Only the leading cab's headlights throw their beam down the track,
+    // ahead of it.
+    let beams: Vec<(bool, Vector3)> = named(&world, train, |name| name.ends_with("Lamps"))
+        .iter()
+        .map(|&lamps| {
+            let beam = world.find_first_child(lamps, "Headlight").unwrap();
+            let light = world.get(beam).unwrap();
+            assert_eq!(light.class(), ClassName::SpotLight);
+            assert_eq!(light.property("SitsOnPart"), Some(&Value::Bool(false)));
+            let on = light.property("Enabled") == Some(&Value::Bool(true));
+            let toward = light
+                .property("Direction")
+                .and_then(Value::as_vector3)
+                .unwrap();
+            (on, toward)
+        })
+        .collect();
+    assert_eq!(beams.iter().filter(|(on, _)| *on).count(), 1, "{beams:?}");
+    // Car 2 leads now, back toward the line's start.
+    assert!(beams[1].0, "{beams:?}");
+    // Ahead in its own car's space, a little down.
+    assert!(beams[1].1.x > 0.95 && beams[1].1.y < 0.0, "{beams:?}");
     // Lit ones are emissive; the others aren't.
     let model = |mesh: &str| assets.model_ready(mesh).unwrap();
     let glows = |mesh: &str| {
@@ -377,4 +399,45 @@ fn sub(a: Vector3, b: Vector3) -> Vector3 {
 
 fn length(a: Vector3) -> f32 {
     (a.x * a.x + a.y * a.y + a.z * a.z).sqrt()
+}
+
+#[test]
+fn each_car_is_lit_inside_by_lights_that_ride_with_it() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    railway(&mut world, 800.0, false);
+    let train = train(&mut world, Vector3::new(0.0, 0.0, 0.0));
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    generators.run_trains(&mut world, 1000.0, true, true);
+    let car = named(&world, train, |name| name == "Car1")[0];
+    let size = world
+        .get(car)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let lights: Vec<_> = world
+        .get(car)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).unwrap().class() == ClassName::PointLight)
+        .collect();
+    assert_eq!(lights.len(), 3);
+    for id in lights {
+        let light = world.get(id).unwrap();
+        assert_eq!(light.property("SitsOnPart"), Some(&Value::Bool(false)));
+        assert_eq!(light.property("Shadows"), Some(&Value::Bool(false)));
+        // Kept inside the car's box, as an offset from its middle.
+        let at = light
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        assert!(
+            at.x.abs() < size.x / 2.0 && at.y.abs() < size.y / 2.0 && at.z.abs() < 0.1,
+            "{at:?} in {size:?}"
+        );
+    }
 }
