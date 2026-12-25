@@ -36,7 +36,7 @@ ThirdPersonController.Movement: string
 ThirdPersonController.MovementPreset: string
 ```
 
-A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, SwimSpeed, SprintSpeed and SprintBuildTime: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 
 #### WalkSpeed
 
@@ -229,6 +229,14 @@ ThirdPersonController.TerminalVelocity: number
 ```
 
 The fastest the character falls, in units a second. 0 (the default) has no limit.
+
+#### GravityScale
+
+```luau
+ThirdPersonController.GravityScale: number
+```
+
+How strongly the Workspace's Gravity pulls the character, as a share: 1 (the default) is all of it. JumpHeight stays how high a jump reaches, so below 1 a jump rises and falls more slowly over a longer arc, and falls are slower too. The Natural preset sets 0.25, about 1.75 times real gravity, so a half-metre hop is half a second in the air.
 
 #### GroundFriction
 

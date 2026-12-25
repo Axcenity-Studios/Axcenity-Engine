@@ -980,6 +980,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         tr_key("Jumping"),
         &[
             "JumpHeight",
+            "GravityScale",
             "MaxJumps",
             "AirControl",
             "WallJump",

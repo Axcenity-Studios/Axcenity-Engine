@@ -53,10 +53,11 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 86 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 89 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
-/// skeleton (`assets/characters/human/mocap.py`), and its walk and jog
-/// again with root motion.
+/// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
+/// with root motion, and a natural jump, fall and landing made from its
+/// own (`assets/characters/human/jump_natural.py`, 2026-12-25).
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -131,7 +132,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 84] = {
+const STATES: [State; 87] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -149,9 +150,11 @@ const STATES: [State; 84] = {
         s("Idle", "Idle", 1.0, Loops),
         s("Walk", "Run", 16.0 / (JOG_SPEED * STUDS), Loops),
         s("Run", "Sprint", 32.0 / (SPRINT_SPEED * STUDS), Loops),
-        s("Jump", "Jump", 1.0, GoesTo("Fall")),
-        s("Fall", "Fall", 1.0, Loops),
-        s("Land", "Land", 1.0, ReturnsToIdle),
+        // A person's hop, fall and landing (2026-12-25): the library's,
+        // smaller, from the push off the ground (`jump_natural.py`).
+        s("Jump", "JumpNatural", 1.0, GoesTo("Fall")),
+        s("Fall", "FallNatural", 1.0, Loops),
+        s("Land", "LandNatural", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
@@ -185,6 +188,10 @@ const STATES: [State; 84] = {
         t("Slide", Loops),
         t("SlideEnd", ReturnsToIdle),
         t("ClimbUp", ReturnsToIdle),
+        // The library's own: a cartoon's jump and a deep landing.
+        s("JumpPlayful", "Jump", 1.0, GoesTo("FallPlayful")),
+        s("FallPlayful", "Fall", 1.0, Loops),
+        s("LandHard", "Land", 1.0, ReturnsToIdle),
         t("HighJump", GoesTo("HighJumpFall")),
         t("HighJumpFall", Loops),
         t("HighJumpLand", ReturnsToIdle),
@@ -655,7 +662,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 86);
+        assert_eq!(takes.len(), 89);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -736,7 +743,7 @@ mod tests {
             );
             checked += 1;
         }
-        assert_eq!(checked, 15);
+        assert_eq!(checked, 16);
     }
 
     /// Standing at ease, the head looks ahead: the Idle holds it within a
@@ -786,6 +793,86 @@ mod tests {
                 roll.abs() < 1.0 && yaw.abs() < 1.0,
                 "{name}: tilted {roll:.1} and turned {yaw:.1} degrees on average"
             );
+        }
+    }
+
+    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
+    /// smaller: the feet tuck up less in the air, the arms stay lower,
+    /// the landing squats a quarter of the way rather than half, and from
+    /// the touch down the lower foot stays on the ground.
+    #[test]
+    fn the_natural_jump_is_smaller_than_the_librarys_and_lands_on_its_feet() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let bone = |name: &str| rig.bone(name).unwrap();
+        let (hips, feet, hand) = (
+            bone("Hips"),
+            [bone("LeftFoot"), bone("RightFoot")],
+            [bone("LeftHand"), bone("RightHand")],
+        );
+        // Over a take: the highest the lower foot gets, the highest a hand
+        // gets, the lowest the hips get and, from `from` seconds, how far
+        // the lower foot strays from `ground`.
+        let measure = |name: &str, from: f32, ground: f32| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let (mut foot, mut reach, mut low, mut stray) = (f32::MIN, f32::MIN, f32::MAX, 0.0_f32);
+            for step in 0..=40 {
+                let time = take.duration * step as f32 / 40.0;
+                let mut pose = rig.rest_pose();
+                take.sample(time, &bound, rig, &mut pose);
+                let world = rig.world(&pose);
+                let height = |index: usize| world[index].w_axis.y;
+                let lower = height(feet[0]).min(height(feet[1]));
+                foot = foot.max(lower);
+                reach = reach.max(height(hand[0]).max(height(hand[1])));
+                low = low.min(height(hips));
+                if time >= from {
+                    stray = stray.max((lower - ground).abs());
+                }
+            }
+            (foot, reach, low, stray)
+        };
+        let (idle_foot, idle_reach, idle_hips, _) = measure("Idle", 0.0, 0.0);
+        let (jump_foot, jump_reach, ..) = measure("Jump", 0.0, 0.0);
+        let (natural_foot, natural_reach, ..) = measure("JumpNatural", 0.0, 0.0);
+        assert!(
+            natural_foot - idle_foot < 0.45 * (jump_foot - idle_foot),
+            "the feet tuck {natural_foot} (library {jump_foot}, standing {idle_foot})"
+        );
+        assert!(
+            natural_reach - idle_reach < 0.5 * (jump_reach - idle_reach),
+            "the hands rise to {natural_reach} (library {jump_reach}, standing {idle_reach})"
+        );
+        let (_, _, hard_hips, _) = measure("Land", 0.0, 0.0);
+        let (_, _, natural_hips, stray) = measure("LandNatural", 0.1, idle_foot);
+        assert!(
+            idle_hips - natural_hips < 0.5 * (idle_hips - hard_hips),
+            "the landing takes the hips to {natural_hips} (library {hard_hips}, standing {idle_hips})"
+        );
+        assert!(stray < 0.01, "the foot strays {stray} m from the ground");
+        // Jump runs on into Fall where Fall starts.
+        let end = |name: &str, last: bool| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let mut pose = rig.rest_pose();
+            let time = if last { take.duration } else { 0.0 };
+            take.sample(time, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let (last, first) = (end("JumpNatural", true), end("FallNatural", false));
+        for index in 0..rig.bones.len() {
+            let turn = last[index].rotation.angle_between(first[index].rotation);
+            assert!(turn.to_degrees() < 2.0, "{}", rig.bones[index].name);
         }
     }
 

@@ -345,6 +345,9 @@ struct Limits {
     /// The fastest it falls, units a second (`TerminalVelocity`; 0 is no
     /// limit, as before AP2b).
     terminal: f32,
+    /// How strongly gravity pulls it (`GravityScale`, at least 0; 1 is
+    /// the Workspace's Gravity).
+    gravity_scale: f32,
     /// Cosine of `MaxSlopeAngle`: ground whose normal points at least this
     /// far up is walkable.
     slope_cos: f32,
@@ -367,6 +370,10 @@ impl Limits {
                 .filter(|n| n.is_finite())
                 .unwrap_or(0.0)
                 .max(0.0),
+            gravity_scale: number(world, id, "GravityScale")
+                .filter(|n| n.is_finite())
+                .unwrap_or(1.0)
+                .max(0.0),
             slope_cos: slope.cos(),
             slope_tan: slope.tan(),
             step: number(world, id, "MaxStepHeight").unwrap_or(1.0).max(0.0),
@@ -376,6 +383,13 @@ impl Limits {
                 .and_then(Value::as_str)
                 .is_some_and(|mode| mode.trim().eq_ignore_ascii_case("sweep")),
         }
+    }
+
+    /// The speed a jump leaves the ground at to reach `jump_height` at the
+    /// default gravity, scaled by `GravityScale`: the same height whatever
+    /// the scale, so a lower scale is a longer, slower arc.
+    fn launch(&self) -> f32 {
+        (2.0 * GRAVITY * self.gravity_scale * self.jump_height).sqrt()
     }
 
     fn walkable(&self, normal: Vector3) -> bool {
@@ -1005,7 +1019,7 @@ impl Controllers {
             && wall_jump::on(world, id)
             && let Some([nx, nz]) = wall_jump::wall(world, assets, &body, &limits)
         {
-            fall.velocity = (2.0 * GRAVITY * limits.jump_height).sqrt();
+            fall.velocity = limits.launch();
             fall.airborne = true;
             fall.kick = [nx * speed, nz * speed];
             fall.jumps = 1;
@@ -1018,7 +1032,7 @@ impl Controllers {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
             // lower gravity characters jump higher, as parts fly.
-            fall.velocity = (2.0 * GRAVITY * limits.jump_height).sqrt();
+            fall.velocity = limits.launch();
             fall.grounded = false;
             fall.airborne = true;
             fall.cut = input.jump && feel.cutoff > 0.0;
