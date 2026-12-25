@@ -400,6 +400,7 @@
 29b49e604897df5198232d4468fa4a9f3727932a human/wardrobe/fedora_cocked/FedoraCocked.item.json
 29b98a7a0911b7c5221dd8c181c0e2bd8aee0428 human/wardrobe/stockings_white_s/StockingsWhiteS.glb
 29c2666c5ef39392d4c19f6e740e720f0e641c63 human/wardrobe/tank_keyhole_neck/TankKeyholeNeck.glb
+29c3c9409d2f86cbbc89914e143fe7c27f1004fb human/hair_tiles.py
 2a03d9efd17f34c71460879d8d7a185c05591663 benchmarks/realistic-masculine-face-upper-lid-fold-left-min.character.json
 2a1bafd35479bd55ec4dec63a7e1e7f2e2c9a3b7 humanoid/presets/masculine.preset.json
 2a44577aeb0f832da5ac9fac9554c5f4eba1f76f human/HumanParts.glb
@@ -2527,6 +2528,7 @@ fd1e4c678cff56e83655aa9d98205a703022b779 benchmarks/realistic-masculine-face-che
 fd294dac8ef35b0dd5970ea32762cc8067d98d31 human/wardrobe/male_casualsuit01/MaleCasualsuit01.glb
 fd3195d02cfd3b657ba1dc65023bda7e8700085b benchmarks/realistic-masculine-face-lower-lip-fullness-max.character.json
 fd83ba9b52fa3b8a7b0b62ecd78ee8f52c93f780 benchmarks/realistic-blend-body-tallest.character.json
+fd83d3b7202147a3a44386840b30b97842ad7fbe human/hair/afro01/HairAfro01.glb
 fda495a46192080c3ef13f88101e48de189c9367 realistic/build.py
 fda85159a9261bf1e57811b5f5d706eda4656c50 realistic/common.py
 fdb000b2dc01fd2c37fc91ebf5fc35e9616a7fca human/hair/bob01/HairBob01.groom
