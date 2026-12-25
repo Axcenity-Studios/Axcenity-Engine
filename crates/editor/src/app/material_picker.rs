@@ -389,7 +389,9 @@ pub(crate) fn picture_tile(
     } else if response.hovered() {
         egui::Stroke::new(1.0, ui.visuals().strong_text_color())
     } else {
-        egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color)
+        // Light enough that a dark material (black metal, slate) still
+        // stands apart from a dark panel.
+        egui::Stroke::new(1.0, ui.visuals().weak_text_color())
     };
     painter.rect_stroke(picture, 0.0, outline, egui::StrokeKind::Inside);
     if favorite {
