@@ -39,11 +39,17 @@ pub(super) struct Face {
     /// Each hole's shape along the face and up, when it isn't its box
     /// (an arch, a circle), in the order of `holes`.
     pub shapes: Vec<Option<Vec<Vec2>>>,
+    // Heads and sills:
+    /// The bands round each hole (in the order of `holes`) its head and
+    /// sill take out of an outside layer (`openings::surrounds`): from and
+    /// to along it, and up. Empty on a room's side.
+    pub bands: Vec<Vec<(f32, f32, f32, f32)>>,
 }
 
 /// The faces of `inner` (the room's outline at the walls' faces) with the
-/// holes of `plan`'s openings in them.
-pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
+/// holes of `plan`'s openings in them; `outside`, the building's outside,
+/// with the bands their heads and sills take.
+pub(super) fn faces(plan: &Plan, inner: &[Vec2], outside: bool) -> Vec<Face> {
     let n = inner.len();
     let corner_reflex = |k: usize| {
         let (prev, here, next) = (inner[(k + n - 1) % n], inner[k], inner[(k + 1) % n]);
@@ -90,12 +96,24 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                                 .map(|p| Vec2::new(along(p.x), p.y))
                                 .collect()
                         });
-                        holes.push(((from, to, hole.sill, hole.top, hole.trim), shape));
+                        let bands: Vec<(f32, f32, f32, f32)> = if outside {
+                            hole.surround
+                                .bands()
+                                .map(|band| {
+                                    let (a, b) = (along(band.from), along(band.to));
+                                    (a.min(b), a.max(b), band.low, band.high)
+                                })
+                                .collect()
+                        } else {
+                            Vec::new()
+                        };
+                        holes.push(((from, to, hole.sill, hole.top, hole.trim), (shape, bands)));
                     }
                 }
             }
             holes.sort_by(|x, y| x.0.0.total_cmp(&y.0.0));
-            let (holes, shapes) = holes.into_iter().unzip();
+            let (holes, extra): (Vec<_>, Vec<_>) = holes.into_iter().unzip();
+            let (shapes, bands) = extra.into_iter().unzip();
             // A face no wall runs along can be the end of one: where a
             // wall runs on straight into a thinner one, the short face
             // the outline steps across is the thicker wall's end.
@@ -107,6 +125,7 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                 reflex: (corner_reflex(i), corner_reflex((i + 1) % n)),
                 wall: behind,
                 shapes,
+                bands,
             })
         })
         .collect()
@@ -217,7 +236,7 @@ pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
         let top = finish_top(plan, room);
         // A finish (`wall_sides`) covers the paint: none goes under it.
         out.extend(
-            faces(plan, &inner)
+            faces(plan, &inner, false)
                 .into_iter()
                 .filter(|face| {
                     face.wall.is_none_or(|wall| {
@@ -244,7 +263,7 @@ pub fn paint_area(plan: &Plan, inner: &[Vec2], room: &Room) -> f64 {
         return 0.0;
     }
     let top = finish_top(plan, room);
-    faces(plan, inner)
+    faces(plan, inner, false)
         .iter()
         .map(|face| {
             let length = face.a.distance(face.b);
@@ -346,7 +365,7 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
     let s = &plan.settings;
     let top = finish_top(plan, room);
     let trim = super::trim_look(s, Material::Plastic);
-    let faces = faces(plan, inner);
+    let faces = faces(plan, inner, false);
     let mut out = Vec::new();
     // Swept, unless a trim sheet draws them.
     let (mut baseboard, mut crown) = (room.baseboard, room.crown);

@@ -23,6 +23,7 @@ use super::*;
 
 // Shaped tops: arches and circles.
 pub(crate) mod shaped;
+pub mod surrounds;
 pub use shaped::OpeningTop;
 pub mod free_shape;
 
@@ -586,6 +587,8 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             );
         }
     }
+    // Its head and sill outside.
+    out.extend(surrounds::surround_blocks(plan, index, opening, &hole, -n));
     match opening.kind {
         OpeningKind::Window => {
             let bottom = (hole.sill + frame).min(head);
@@ -635,8 +638,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     &across_grain(&trim),
                 ));
             }
-            // A ledge outside, under it, unless it starts at the floor.
-            if hole.sill > LEDGE_THICKNESS * 2.0 {
+            // A ledge outside, under it, unless it starts at the floor or
+            // has a stone or brick sill instead (`surrounds`).
+            if hole.sill > LEDGE_THICKNESS * 2.0 && hole.surround.sill == surrounds::Sill::Ledge {
                 out.extend(on_wall.block(
                     "Ledge",
                     (from - frame / 2.0, to + frame / 2.0),

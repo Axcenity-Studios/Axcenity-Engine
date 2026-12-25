@@ -735,3 +735,48 @@ fn random_houses_with_mixed_finishes_never_flicker() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn every_head_and_sill_on_brick_or_stone_never_flickers_or_leaves_bare_wall() {
+    let item = |name: &str, item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: name.to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut failures = Vec::new();
+    for outside in ["Brick", "Fieldstone", "Stucco"] {
+        for (head, sill) in [
+            ("Soldier", "Brick"),
+            ("FlatArch", "Stone"),
+            ("Lintel", "Stone"),
+            ("Keystone", "Brick"),
+            ("Crown", "Ledge"),
+            ("Pediment", "Stone"),
+        ] {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let walls = square(&mut world, plan);
+            for (k, kind) in [(0, "Door"), (1, "Window"), (2, "Window")] {
+                let id = opening(&mut world, plan, walls[k], kind);
+                set(&mut world, id, "Offset", Value::Number(8.0));
+                set(&mut world, id, "HeadStyle", item("PlanOpeningHead", head));
+                set(&mut world, id, "SillStyle", item("PlanOpeningSill", sill));
+            }
+            set(&mut world, plan, "OutsideFinish", finish(outside));
+            set(&mut world, plan, "InsideFinish", finish("Drywall"));
+            make(&mut world);
+            let found: Vec<String> = flickering(&world, plan)
+                .into_iter()
+                .chain(bare(&world, plan, 0.05))
+                .collect();
+            if !found.is_empty() {
+                failures.push(format!(
+                    "{head} and {sill} on {outside}:\n  {}",
+                    found.join("\n  ")
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

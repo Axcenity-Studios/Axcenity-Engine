@@ -70,6 +70,7 @@ pub use openings::OpeningTop;
 pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
+pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
@@ -410,6 +411,11 @@ pub struct Opening {
     pub top_rise: f32,
     /// A free shape's points (`ShapePoints`), as written.
     pub shape_points: String,
+    // Heads and sills:
+    /// What crowns it outside (`HeadStyle`), and what a window stands on
+    /// (`SillStyle`); Auto goes by its wall.
+    pub head_style: openings::surrounds::Head,
+    pub sill_style: openings::surrounds::Sill,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -430,6 +436,10 @@ pub struct Hole {
     pub rise: f32,
     /// A free shape's points (`shape` Free; a hole with none is a box).
     pub free: Option<FreeShape>,
+    // Heads and sills:
+    /// Its head and sill outside, and the bands of the wall's outside
+    /// layer they take.
+    pub surround: Surround,
 }
 
 /// One room, on the plan.
@@ -709,6 +719,8 @@ impl Plan {
                         Some(Value::String(text)) => text.clone(),
                         _ => String::new(),
                     },
+                    head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
+                    sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -1006,7 +1018,7 @@ impl Plan {
             top - sill
         };
         let rise = openings::shaped::rise_of(shape, opening.top_rise, to - from, room);
-        (top - sill > 0.05).then_some(Hole {
+        let mut hole = Hole {
             from,
             to,
             sill,
@@ -1015,7 +1027,11 @@ impl Plan {
             shape,
             rise,
             free,
-        })
+            surround: Default::default(),
+        };
+        let index = self.wall_index(opening.wall?)?;
+        hole.surround = openings::surrounds::surround(self, index, opening, &hole);
+        (top - sill > 0.05).then_some(hole)
     }
 
     /// Where along its wall `opening`'s hole may be, from its start: clear

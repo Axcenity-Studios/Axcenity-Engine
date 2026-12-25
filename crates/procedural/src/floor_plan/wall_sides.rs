@@ -21,7 +21,7 @@
 
 mod relief;
 
-pub use relief::Relief;
+pub use relief::{Relief, Units};
 pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
 use super::cladding::{Layer, TOP_LIP, end_cap, open_ends, skin, skin_ends, wall_faces};
@@ -410,7 +410,7 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 wall.top_at((corner - wall.start).dot(wall.direction())),
             ))
         };
-        let all = faces(plan, &inner);
+        let all = faces(plan, &inner, false);
         for (k, face) in all
             .iter()
             .enumerate()

@@ -140,7 +140,15 @@ fn roof(
     ]
 }
 
-fn window(kind: &str, leaves: f64, panes: (f64, f64), glass: &str) -> Vec<(&'static str, Value)> {
+/// A window's settings; its head is `head` (a PlanOpeningHead), its sill
+/// by its wall.
+fn window(
+    kind: &str,
+    leaves: f64,
+    panes: (f64, f64),
+    glass: &str,
+    head: &str,
+) -> Vec<(&'static str, Value)> {
     vec![
         ("WindowType", item("PlanWindowType", kind)),
         ("Leaves", number(leaves)),
@@ -148,6 +156,8 @@ fn window(kind: &str, leaves: f64, panes: (f64, f64), glass: &str) -> Vec<(&'sta
         ("PanesUp", number(panes.1)),
         ("Glass", item("PlanGlass", glass)),
         ("Stool", Value::Bool(true)),
+        ("HeadStyle", item("PlanOpeningHead", head)),
+        ("SillStyle", item("PlanOpeningSill", "Auto")),
     ]
 }
 
@@ -184,7 +194,7 @@ pub const STYLES: &[Style] = &[
                 "Slate",
             )
         },
-        window: || window("DoubleHung", 1.0, (2.0, 1.0), "Clear"),
+        window: || window("DoubleHung", 1.0, (2.0, 1.0), "Clear", "Auto"),
         room: || room((Material::WoodPlanks, rgb(0.6, 0.45, 0.32)), true),
     },
     Style {
@@ -208,7 +218,7 @@ pub const STYLES: &[Style] = &[
                 "StandingSeam",
             )
         },
-        window: || window("DoubleHung", 1.0, (1.0, 1.0), "Clear"),
+        window: || window("DoubleHung", 1.0, (1.0, 1.0), "Clear", "Auto"),
         room: || room((Material::WoodPlanks, rgb(0.66, 0.52, 0.38)), true),
     },
     Style {
@@ -232,7 +242,7 @@ pub const STYLES: &[Style] = &[
                 "Gravel",
             )
         },
-        window: || window("Fixed", 1.0, (1.0, 1.0), "Tinted"),
+        window: || window("Fixed", 1.0, (1.0, 1.0), "Tinted", "Auto"),
         room: || room((Material::Concrete, rgb(0.7, 0.7, 0.68)), false),
     },
     Style {
@@ -256,12 +266,12 @@ pub const STYLES: &[Style] = &[
                 "CedarShakes",
             )
         },
-        window: || window("Casement", 2.0, (1.0, 2.0), "Clear"),
+        window: || window("Casement", 2.0, (1.0, 2.0), "Clear", "Auto"),
         room: || room((Material::Wood, rgb(0.5, 0.36, 0.24)), true),
     },
     Style {
         name: "Classic",
-        tip: "Pale grey-blue siding on a brick plinth, white trim, a hipped shingle roof boxed under its eaves, double-hung windows three over three.",
+        tip: "Pale grey-blue siding on a brick plinth, white trim, a hipped shingle roof boxed under its eaves, double-hung windows three over three, a crown over each.",
         plan: || {
             walls(
                 (Material::Plastic, rgb(0.9, 0.88, 0.84)),
@@ -280,7 +290,7 @@ pub const STYLES: &[Style] = &[
                 "AsphaltShingles",
             )
         },
-        window: || window("DoubleHung", 1.0, (3.0, 1.0), "Clear"),
+        window: || window("DoubleHung", 1.0, (3.0, 1.0), "Clear", "Crown"),
         room: || room((Material::WoodPlanks, rgb(0.6, 0.45, 0.32)), true),
     },
 ];

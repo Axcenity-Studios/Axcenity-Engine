@@ -4293,6 +4293,13 @@ impl ClassName {
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
                 ("ShapePoints", Value::String(String::new())),
+                // Heads and sills outside: what crowns it (a brick soldier
+                // course, a flat arch, a stone lintel, a keystone, a crown
+                // or a pediment) and what a window stands on (its wooden
+                // ledge, a stone sill or a brick one). Auto picks by its
+                // wall's outside: brick, stone, or neither.
+                ("HeadStyle", enum_item("PlanOpeningHead", "Auto")),
+                ("SillStyle", enum_item("PlanOpeningSill", "Auto")),
                 // Architectural materials: a material file a door's leaves
                 // are drawn with, as pictured, its grain up the leaf. ""
                 // for LeafColor's paint.
