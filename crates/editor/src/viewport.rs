@@ -1104,6 +1104,9 @@ pub struct Viewport {
     /// What a click with the tool in use would make, see-through, as the
     /// app last worked it out (`ghost`, `app/plan_ghost.rs`).
     pub ghost: ghost::GhostCache,
+    /// The ray under the mouse while it's over the Scene view (last
+    /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
+    pub pointer_ray: Option<axcenity_scene::Ray>,
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
@@ -1299,6 +1302,7 @@ impl Viewport {
             light_aim_at: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
+            pointer_ray: None,
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
@@ -1577,6 +1581,23 @@ impl Viewport {
             camera.look_at - camera.position,
             Some(&view),
         )
+    }
+
+    /// The spot on the ground under the mouse, while it's over the Scene
+    /// view (a shortcut or the command palette used there); `None` with
+    /// the mouse elsewhere (a menu, the ribbon), or over nothing to stand
+    /// on, which inserts in front of the camera instead.
+    pub fn spawn_spot_under_mouse(
+        &self,
+        world: &axcenity_core::World,
+    ) -> Option<crate::spawning::Spot> {
+        let ray = self.pointer_ray?;
+        let hit = axcenity_scene::pick_hit(world, ray, None)?;
+        (hit.normal.y >= 0.5).then(|| crate::spawning::Spot {
+            point: ray.at(hit.distance),
+            normal: hit.normal,
+            floating: false,
+        })
     }
 
     /// Where the camera is and which way it looks (degrees, like a Part's
@@ -1923,6 +1944,9 @@ impl Viewport {
             None => self.editing_view(rect),
         };
         let screen = Screen::with_view(camera, shown_view, rect);
+        self.pointer_ray = pointer
+            .filter(|_| response.contains_pointer() && play_camera.is_none())
+            .map(|at| screen.ray(at));
 
         // The texture is sized in physical pixels, so it stays sharp on
         // high-DPI screens where one point is several pixels.

@@ -1413,6 +1413,8 @@ impl EditorApp {
         self.update_sequence_preview();
         // What a Floor Plan tool's click would add, see-through.
         self.update_plan_ghost();
+        // What a Scatter Single click would place, or Fill's outline.
+        self.update_scatter_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()
