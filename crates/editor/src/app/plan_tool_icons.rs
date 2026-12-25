@@ -75,6 +75,7 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
                 PlanTool::Beam => beam(&mut scene),
                 PlanTool::Porch => porch(&mut scene),
                 PlanTool::Skylight => skylight(&mut scene),
+                PlanTool::Chimney => chimney(&mut scene),
                 _ => scene.cuboid(Vec3::ZERO, Vec3::ONE, HOUSE),
             }
             scene.paint(painter, rect);
@@ -411,6 +412,69 @@ fn skylight(scene: &mut Scene) {
         Stroke::new(1.0, Color32::from_white_alpha(140)),
     );
 }
+
+/// A brick chimney standing up through a roof's slope, a corbelled
+/// course at its top and two pots on it.
+fn chimney(scene: &mut Scene) {
+    let (w, h, d) = (1.6, 0.75, 1.3);
+    let inside = Vec3::new(w / 2.0, 0.0, d / 2.0);
+    // The slope, falling towards the viewer, and the gable end under it.
+    scene.face(
+        vec![
+            Vec3::new(0.0, 0.0, d),
+            Vec3::new(w, 0.0, d),
+            Vec3::new(w, h, 0.0),
+            Vec3::new(0.0, h, 0.0),
+        ],
+        inside,
+        ROOF,
+    );
+    scene.face(
+        vec![
+            Vec3::new(w, -0.35, d),
+            Vec3::new(w, -0.35, 0.0),
+            Vec3::new(w, h, 0.0),
+            Vec3::new(w, 0.0, d),
+        ],
+        inside,
+        HOUSE,
+    );
+    scene.face(
+        vec![
+            Vec3::new(0.0, -0.35, d),
+            Vec3::new(w, -0.35, d),
+            Vec3::new(w, 0.0, d),
+            Vec3::new(0.0, 0.0, d),
+        ],
+        inside,
+        HOUSE,
+    );
+    // The stack near the ridge, its foot under the slope.
+    scene.layer = 1.0;
+    let (x0, x1, z0, z1) = (0.95, 1.3, 0.2, 0.5);
+    let foot = h * (1.0 - z1 / d) - 0.05;
+    scene.cuboid(Vec3::new(x0, foot, z0), Vec3::new(x1, 1.45, z1), BRICK);
+    scene.layer = 2.0;
+    scene.cuboid(
+        Vec3::new(x0 - 0.04, 1.45, z0 - 0.04),
+        Vec3::new(x1 + 0.04, 1.53, z1 + 0.04),
+        CONCRETE,
+    );
+    scene.layer = 3.0;
+    for x in [x0 + 0.1, x1 - 0.1] {
+        let r = 0.045;
+        let z = (z0 + z1) / 2.0;
+        scene.cuboid(
+            Vec3::new(x - r, 1.53, z - r),
+            Vec3::new(x + r, 1.68, z + r),
+            POT,
+        );
+    }
+}
+
+/// A chimney's brick and its clay pots.
+const BRICK: Color32 = Color32::from_rgb(160, 84, 62);
+const POT: Color32 = Color32::from_rgb(196, 120, 82);
 
 // ---------------------------------------------------- the row's other buttons
 

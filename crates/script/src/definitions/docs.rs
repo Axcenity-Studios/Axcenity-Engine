@@ -6043,11 +6043,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "MaterialVariant",
         "A material file it's drawn with instead of Material. Empty for none.",
     ),
-    (
-        ClassName::PlanChimney,
-        "Color",
-        "Its color.",
-    ),
+    (ClassName::PlanChimney, "Color", "Its color."),
     (
         ClassName::PlanChimney,
         "Corbel",
@@ -10999,7 +10995,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanChimney => {
-            "Inside a FloorPlan: a chimney at Point. Outside the building it stands against the nearest wall from below the ground, wide at its base for a fireplace, with sloped shoulders narrowing to its stack; inside, it comes up through the roof. Its top stands 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft (plus ExtraHeight), with step flashing round it, a cricket on the high side of a wide one, a crown, Corbel courses and Pots or a Cap. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a chimney at Point, up through the roof inside the walls or against the nearest wall outside them; outside the building it stands against the nearest wall from below the ground, wide at its base for a fireplace, with sloped shoulders narrowing to its stack. Its top stands 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft (plus ExtraHeight), with step flashing round it, a cricket on the high side of a wide one, a crown, Corbel courses and Pots or a Cap. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."

@@ -54,7 +54,7 @@ impl EditorApp {
         for ((item, start), at) in moves {
             let column = matches!(
                 self.world.get(item).map(|i| i.class()),
-                Some(ClassName::PlanColumn | ClassName::PlanSkylight)
+                Some(ClassName::PlanColumn | ClassName::PlanSkylight | ClassName::PlanChimney)
             );
             let name = match (column, start) {
                 (true, _) => "Point",
@@ -272,6 +272,19 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![light], format!("Add {name}"));
                 self.select_from_viewport(Some(light));
             }
+            PlanAction::AddChimney { plan, at } => {
+                let name = tree::unique_name(&self.world, plan, "Chimney");
+                let chimney = self.new_plan_item(
+                    ClassName::PlanChimney,
+                    &name,
+                    vec![(
+                        "Point",
+                        Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
+                    )],
+                );
+                self.place_in_plan(plan, vec![chimney], format!("Add {name}"));
+                self.select_from_viewport(Some(chimney));
+            }
             PlanAction::AddBeam { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Beam");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -347,6 +360,8 @@ impl EditorApp {
                     "Move Porch End"
                 } else if all(ClassName::PlanSkylight) {
                     "Move Skylight"
+                } else if all(ClassName::PlanChimney) {
+                    "Move Chimney"
                 } else {
                     "Move Stairs Point"
                 };

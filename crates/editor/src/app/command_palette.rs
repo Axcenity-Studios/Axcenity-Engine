@@ -2091,6 +2091,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Beam,
             crate::viewport::floor_plan::PlanTool::Porch,
             crate::viewport::floor_plan::PlanTool::Skylight,
+            crate::viewport::floor_plan::PlanTool::Chimney,
             crate::viewport::floor_plan::PlanTool::Gutter,
             crate::viewport::floor_plan::PlanTool::Downspout,
             crate::viewport::floor_plan::PlanTool::Roof,
