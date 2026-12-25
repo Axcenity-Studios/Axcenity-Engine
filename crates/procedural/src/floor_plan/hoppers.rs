@@ -41,6 +41,10 @@ pub(super) const INTO: f32 = 0.1;
 pub struct Piece {
     pub model: String,
     pub size: Option<Vec3>,
+    /// A head's outlet (the middle of its lowest part): across its front
+    /// from its middle, and out from its back. Its pipe on down the wall
+    /// hangs from it. `None` while it isn't known.
+    pub outlet: Option<Vec2>,
 }
 
 impl Piece {
@@ -48,7 +52,15 @@ impl Piece {
         Some(Piece {
             model: path(instance, name)?,
             size: None,
+            outlet: None,
         })
+    }
+
+    /// Its size and outlet, from its model's box (`center`, `size`) and
+    /// its corners (`points`), in the model's file.
+    pub fn measure(&mut self, size: Vec3, center: Vec3, points: &[[f32; 3]]) {
+        self.size = Some(size);
+        self.outlet = outlet_of(points, center, size);
     }
 
     /// Its size, or `fallback` while it isn't known.
@@ -58,6 +70,31 @@ impl Piece {
             .unwrap_or(fallback)
     }
 }
+
+/// A head model's outlet: the middle of its corners in the lowest
+/// `OUTLET_BAND` of its height, across from its box's middle and out from
+/// its back (its box's +Z face).
+fn outlet_of(points: &[[f32; 3]], center: Vec3, size: Vec3) -> Option<Vec2> {
+    let low = center.y - size.y / 2.0;
+    let band = low + size.y * OUTLET_BAND;
+    let (sum, count) = points
+        .iter()
+        .filter(|p| p[1] <= band)
+        .fold((Vec2::ZERO, 0), |(sum, count), p| {
+            (sum + Vec2::new(p[0], p[2]), count + 1)
+        });
+    if count == 0 {
+        return None;
+    }
+    let middle = sum / count as f32;
+    let back = center.z + size.z / 2.0;
+    let outlet = Vec2::new(middle.x - center.x, back - middle.y);
+    (outlet.y > 0.0 && outlet.y < size.z && outlet.x.abs() < size.x / 2.0).then_some(outlet)
+}
+
+/// The share of a head model's height, from its foot, that its outlet is
+/// found in.
+const OUTLET_BAND: f32 = 0.08;
 
 /// What a downspout has at the top of its run down the wall.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -343,6 +380,9 @@ pub(super) struct Fitted {
     pub below: Vec<Vec3>,
     pub head: Vec<Block>,
     pub straps_up_to: f32,
+    /// How far the pipe below the head is moved on the plan from where it
+    /// came down: to a head model's outlet.
+    pub shift: Vec2,
 }
 
 /// Fit `fittings`' head into a downspout's `path` (`head` points from the
@@ -363,6 +403,7 @@ pub(super) fn fit(
             below: path.to_vec(),
             head: Vec::new(),
             straps_up_to: up_to,
+            shift: Vec2::ZERO,
         };
     };
     let run_top = path[leads - 1];
@@ -384,15 +425,25 @@ pub(super) fn fit(
     } else {
         Vec::new()
     };
-    let below: Vec<Vec3> = [lift(foot + INTO)]
+    // Under a model's outlet: the pipe out of its foot hangs from it.
+    let shift = match &fittings.head {
+        Head::Model(Piece {
+            outlet: Some(outlet),
+            ..
+        }) => out.perp() * outlet.x + out * (outlet.y - super::roof_edges::OFF_WALL),
+        _ => Vec2::ZERO,
+    };
+    let moved = |p: Vec3| p + Vec3::new(shift.x, 0.0, shift.y);
+    let below: Vec<Vec3> = [moved(lift(foot + INTO))]
         .into_iter()
-        .chain(path[leads..].iter().copied())
+        .chain(path[leads..].iter().copied().map(moved))
         .collect();
     Fitted {
         above,
         below,
         head: head_blocks(fittings, face, out, top, look),
         straps_up_to: foot - 0.3,
+        shift,
     }
 }
 
@@ -515,10 +566,56 @@ mod tests {
     }
 
     #[test]
+    fn the_pipe_below_a_head_model_hangs_from_its_outlet() {
+        // A head 0.8 across, 0.9 tall and 0.6 deep whose spigot (the
+        // corners at its foot) stands 0.2 out from its back, which is at
+        // z 0 in its file.
+        let (size, center) = (Vec3::new(0.8, 0.9, 0.6), Vec3::new(0.0, 0.0, -0.3));
+        let mut points = vec![[-0.4, 0.45, 0.0], [0.4, 0.45, -0.6], [0.4, -0.3, 0.0]];
+        for (x, z) in [(-0.05, -0.15), (0.05, -0.15), (0.05, -0.25), (-0.05, -0.25)] {
+            points.push([x, -0.45, z]);
+        }
+        let mut piece = Piece {
+            model: "head.glb".into(),
+            size: None,
+            outlet: None,
+        };
+        piece.measure(size, center, &points);
+        let outlet = piece.outlet.unwrap();
+        assert!(
+            outlet.x.abs() < 1e-4 && (outlet.y - 0.2).abs() < 1e-4,
+            "{outlet}"
+        );
+        let out = Vec2::new(0.0, -1.0);
+        let face = Vec2::ZERO;
+        let wall = face + out * super::super::roof_edges::OFF_WALL;
+        let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
+        let path = [
+            lift(wall + out * 1.5, 22.0),
+            lift(wall, 20.0),
+            lift(wall, 1.0),
+            lift(wall + out * 0.35, 0.6),
+        ];
+        let fittings = Fittings {
+            head: Head::Model(piece),
+            strap: None,
+        };
+        let fitted = fit(&fittings, &path, 2, face, out, &look());
+        // Out of the head's foot, the pipe runs 0.2 off the wall's face to
+        // the ground and its mouth; the pipe into its top is where it was.
+        assert!((fitted.shift - out * (0.2 - super::super::roof_edges::OFF_WALL)).length() < 1e-4);
+        for p in &fitted.below[..2] {
+            assert!((p.z + 0.2).abs() < 1e-4, "{p}");
+        }
+        assert!((fitted.above.last().unwrap().z - wall.y).abs() < 1e-4);
+    }
+
+    #[test]
     fn a_head_model_stands_its_own_size_with_its_back_on_the_wall() {
         let out = Vec2::new(1.0, 0.0);
         let fittings = Fittings {
             head: Head::Model(Piece {
+                outlet: None,
                 model: "assets/models/head.glb".into(),
                 size: Some(Vec3::new(0.9, 0.9, 0.6)),
             }),

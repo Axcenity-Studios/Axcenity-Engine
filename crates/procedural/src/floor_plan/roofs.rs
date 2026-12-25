@@ -664,9 +664,37 @@ fn parapet_blocks(
     let (a, b) = (outline[long], outline[(long + 1) % n]);
     let along = (b - a).normalize_or_zero();
     let scupper = (a.distance(b) >= 3.0 * (half + 1.0)).then(|| b - along * (half + 1.0));
+    // With every corner square, each side is a plain box (every other one
+    // running the whole way to the outside corners, the rest butting
+    // between them), so its bricks run level; else mitred pieces.
+    let square = n.is_multiple_of(2)
+        && (0..n).all(|i| {
+            let d = |k: usize| (outline[(k + 1) % n] - outline[k]).normalize_or_zero();
+            d(i).dot(d((i + 1) % n)).abs() < 0.01
+        });
+    let sides: Vec<[Vec2; 4]> = (0..n)
+        .map(|i| {
+            let j = (i + 1) % n;
+            if !square {
+                return [outside[i], outside[j], inside[j], inside[i]];
+            }
+            let along = (outline[j] - outline[i]).normalize_or_zero();
+            let inward = inside[i] - outside[i];
+            let inward = inward - along * inward.dot(along);
+            if i % 2 == 0 {
+                let (p0, p1) = (outside[i], outside[j]);
+                [p0, p1, p1 + inward, p0 + inward]
+            } else {
+                // From the next sides' inner faces: the inner corners
+                // projected onto this side's outside face.
+                let (q0, q1) = (inside[i], inside[j]);
+                [q0 - inward, q1 - inward, q1, q0]
+            }
+        })
+        .collect();
     for i in 0..n {
         let j = (i + 1) % n;
-        let side = [outside[i], outside[j], inside[j], inside[i]];
+        let side = sides[i];
         let wall = super::gables::gable_look(plan, (outline[i], outline[j]));
         if i == long
             && let Some(at) = scupper
@@ -675,12 +703,13 @@ fn parapet_blocks(
             // it and over it.
             let gap = (SCUPPER.0 / 2.0 + SCUPPER_SHEET) * along;
             let cut = |line: Vec2, at: Vec2| line + along * (at - line).dot(along);
-            let (o0, o1) = (cut(outside[i], at - gap), cut(outside[i], at + gap));
-            let (i0, i1) = (cut(inside[i], at - gap), cut(inside[i], at + gap));
+            let [s0, s1, s2, s3] = side;
+            let (o0, o1) = (cut(s0, at - gap), cut(s0, at + gap));
+            let (i0, i1) = (cut(s3, at - gap), cut(s3, at + gap));
             let middle = [o0, o1, i1, i0];
             for (piece, from, tall) in [
-                ([outside[i], o0, i0, inside[i]], top, crown - top),
-                ([o1, outside[j], inside[j], i1], top, crown - top),
+                ([s0, o0, i0, s3], top, crown - top),
+                ([o1, s1, s2, i1], top, crown - top),
                 (middle, top, deck - top - 0.005),
                 (middle, deck + SCUPPER.1, crown - deck - SCUPPER.1),
             ] {

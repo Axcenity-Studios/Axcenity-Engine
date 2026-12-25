@@ -118,6 +118,29 @@ fn a_parapets_scupper_is_an_open_channel_spilling_into_a_head_joined_to_its_down
             piece.center, piece.size
         );
     }
+    // Square corners: each parapet piece a plain box (no wedge pairs, so
+    // its bricks lie level), none overlapping another.
+    let pieces: Vec<_> = made.iter().filter(|b| b.name == "Parapet").collect();
+    assert!(pieces.len() >= 4 + 3, "{}", pieces.len());
+    for piece in &pieces {
+        assert!(
+            matches!(piece.look, crate::building::Look::Part { wedge: false, .. }),
+            "{piece:?}"
+        );
+    }
+    let volume: f32 = pieces.iter().map(|b| b.size.x * b.size.y * b.size.z).sum();
+    let tall = pieces
+        .iter()
+        .map(|b| b.center.y + b.size.y / 2.0)
+        .fold(f32::MIN, f32::max)
+        - 10.0;
+    let thick = read.settings.wall_thickness;
+    // Round the outside, less the channel's opening.
+    let ring = (2.0 * (30.0 + thick) + 2.0 * (20.0 - thick)) * thick * tall;
+    assert!(
+        volume < ring && volume > ring - 0.8 * thick * tall,
+        "{volume} {ring}"
+    );
     // A head under its lip, though the roof asks for none, the pipe on
     // down from it.
     let heads = named(&world, roof, "DownspoutHead");

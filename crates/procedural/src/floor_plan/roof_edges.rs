@@ -866,7 +866,17 @@ pub(super) fn downspout_with(
         }
     }
     out.extend(fitted.head);
-    let straps = straps(wall, out_dir, (foot + 0.5, fitted.straps_up_to), &look);
+    // The run below the head, moved out to a head model's outlet: its
+    // straps reach back to the wall from it.
+    let run = wall + fitted.shift;
+    let stand_off = OFF_WALL + fitted.shift.dot(out_dir);
+    let straps = straps(
+        run,
+        out_dir,
+        stand_off,
+        (foot + 0.5, fitted.straps_up_to),
+        &look,
+    );
     match &fittings.strap {
         Some(model) => out.extend(
             straps
@@ -876,7 +886,7 @@ pub(super) fn downspout_with(
         None => out.extend(straps),
     }
     if splash {
-        out.extend(splash_block(plan, wall - out_dir * OFF_WALL, out_dir));
+        out.extend(splash_block(plan, run - out_dir * stand_off, out_dir));
     }
 }
 
@@ -902,12 +912,12 @@ fn spout_profile() -> Vec<DVec2> {
     points
 }
 
-/// Straps holding a downspout (its middle at `wall` on the plan, `out`
-/// from the wall's face) to the wall along its straight run from `low` to
+/// Straps holding a downspout (its middle at `wall` on the plan, `off` out
+/// from the wall's face along `out`) to the wall along its straight run from `low` to
 /// `high`: two, or three on a run over 6 units, evenly up it. Each is a
 /// band round the pipe's front, from the wall's face to just past the
 /// pipe.
-fn straps(wall: Vec2, out: Vec2, (low, high): (f32, f32), look: &Look) -> Vec<Block> {
+fn straps(wall: Vec2, out: Vec2, off: f32, (low, high): (f32, f32), look: &Look) -> Vec<Block> {
     let run = high - low;
     if run < 0.5 {
         return Vec::new();
@@ -915,7 +925,7 @@ fn straps(wall: Vec2, out: Vec2, (low, high): (f32, f32), look: &Look) -> Vec<Bl
     let count = if run > 6.0 { 3 } else { 2 };
     let (tall, past) = STRAP;
     // From the wall's face out to just past the pipe's front.
-    let (back, front) = (-OFF_WALL, SPOUT.1 / 2.0 + past);
+    let (back, front) = (-off, SPOUT.1 / 2.0 + past);
     let middle = wall + out * ((back + front) / 2.0);
     (0..count)
         .map(|k| {

@@ -92,12 +92,12 @@ mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 mod footprint;
-pub mod junctions;
-#[cfg(test)]
-mod junctions_tests;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
+pub mod junctions;
+#[cfg(test)]
+mod junctions_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
@@ -139,9 +139,9 @@ pub mod street_kit;
 #[cfg(test)]
 mod street_kit_tests;
 pub mod streetscape;
-pub mod strip_furniture;
 #[cfg(test)]
 mod streetscape_tests;
+pub mod strip_furniture;
 #[cfg(test)]
 mod strip_furniture_tests;
 pub mod structures;
@@ -689,11 +689,23 @@ fn make_plan_item(
                         .model_blocking(&brackets.model)
                         .map(|model| Vec3::from_array(model.size));
                 }
-                // Downspout head and strap models' own sizes.
-                for piece in roof.downspouts.models_mut() {
-                    piece.size = assets
-                        .model_blocking(&piece.model)
-                        .map(|model| Vec3::from_array(model.size));
+                // Downspout head and strap models' own sizes and outlets,
+                // the roof's and each spout's own.
+                let own = plan
+                    .own_heads
+                    .iter_mut()
+                    .filter_map(|(_, head)| match head {
+                        floor_plan::DownspoutHead::Model(piece) => Some(piece),
+                        _ => None,
+                    });
+                for piece in roof.downspouts.models_mut().chain(own) {
+                    if let Some(model) = assets.model_blocking(&piece.model) {
+                        piece.measure(
+                            Vec3::from_array(model.size),
+                            Vec3::from_array(model.center),
+                            &model.hull_points,
+                        );
+                    }
                 }
                 // A gable accent's two objects, or the whole model as its
                 // accent when it hasn't got them.
