@@ -449,13 +449,25 @@ fn a_tunnel_has_a_lining_portals_lamps_and_lights_under_the_hill() {
         assert!(cap > top, "{kind} {cap} {top}");
 
         update(&mut world);
-        let lights: Vec<Vector3> = world
+        let lights: Vec<&axcenity_core::Instance> = world
             .get(path)
             .unwrap()
             .children()
             .iter()
             .map(|&id| world.get(id).unwrap())
             .filter(|i| i.name() == "TunnelLight")
+            .collect();
+        // Brighter than a street's lights, so the lit bore outshines the
+        // night past its mouths.
+        for light in &lights {
+            assert!(
+                matches!(light.property("Brightness"), Some(Value::Number(b)) if *b >= 3.0),
+                "{kind} {:?}",
+                light.property("Brightness")
+            );
+        }
+        let lights: Vec<Vector3> = lights
+            .iter()
             .map(|i| i.property("Position").and_then(Value::as_vector3).unwrap())
             .collect();
         assert!(lights.len() >= 3, "{kind} {}", lights.len());

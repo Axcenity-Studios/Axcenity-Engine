@@ -576,7 +576,7 @@ pub(crate) fn add_lights(
                 vec![
                     ("Position", Value::Vector3(position)),
                     ("Range", Value::Number(tunnels::LIGHT_RANGE)),
-                    ("Brightness", Value::Number(1.0)),
+                    ("Brightness", Value::Number(tunnels::LIGHT_BRIGHTNESS)),
                     ("Lumens", Value::Number(tunnels::LIGHT_LUMENS)),
                     ("Color", Value::Color3(tunnels::LIGHT_COLOR)),
                 ],
