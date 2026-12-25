@@ -408,3 +408,121 @@ fn a_thicker_wall_s_inside_finish_lies_on_its_own_inner_face() {
         );
     }
 }
+
+/// Where the walls' own faces show on the plan `plan` makes, up their
+/// sides between 0.02 over the floor and 0.02 under their tops: each
+/// wall face's bare area, where it's more than `at_least`.
+fn bare(world: &World, plan: InstanceId, at_least: f32) -> Vec<String> {
+    let plan = Plan::of(world, plan).unwrap();
+    let layout = Layout::of(&plan);
+    let mut blocks = Vec::new();
+    for i in 0..plan.walls.len() {
+        for block in floor_plan::wall_blocks(&plan, &layout, i) {
+            blocks.push((i, block));
+        }
+    }
+    let mut out = Vec::new();
+    for (i, block) in blocks.iter().filter(|(_, b)| b.name == "Wall") {
+        let top = block.center.y + block.size.y / 2.0;
+        for (corners, way) in faces(block) {
+            if way.y.abs() > 0.5 {
+                continue;
+            }
+            let (low, high) = corners
+                .iter()
+                .fold((Vec3::MAX, Vec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+            let steps = 60;
+            let mut open = 0;
+            for gx in 0..steps {
+                for gy in 0..steps {
+                    let at = (Vec2::new(gx as f32, gy as f32) + 0.5) / steps as f32;
+                    let across = Vec3::new(high.x - low.x, 0.0, high.z - low.z);
+                    let p = low + across * at.x + Vec3::Y * (high.y - low.y) * at.y;
+                    if p.y < 0.02 || p.y > top - 0.02 {
+                        continue;
+                    }
+                    let p = p + way * 2e-3;
+                    if !blocks.iter().any(|(_, other)| inside(other, p)) {
+                        open += 1;
+                    }
+                }
+            }
+            let size = Vec3::new(high.x - low.x, 0.0, high.z - low.z).length() * (high.y - low.y);
+            let shows = size * open as f32 / (steps * steps) as f32;
+            if shows > at_least {
+                out.push(format!(
+                    "wall {i} facing {way:.2} at {low:.2}..{high:.2}: {shows:.3} bare"
+                ));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_wall_s_end_over_a_lower_or_thinner_wall_carries_its_finish() {
+    // Brick outside and drywall inside cover every side of every wall
+    // (no ceilings, no openings): nothing of the walls' own shows.
+    let cases: Vec<(&str, Setup)> = vec![
+        ("plain", Box::new(|_, _, _| {})),
+        (
+            "a lower wall at a corner, the other running on over it",
+            Box::new(|world, _, walls| set(world, walls[1], "Height", Value::Number(6.0))),
+        ),
+        (
+            "a lower wall at a corner, running on over the other",
+            Box::new(|world, _, walls| set(world, walls[0], "Height", Value::Number(6.0))),
+        ),
+        (
+            "a thinner wall running on straight",
+            Box::new(|world, plan, walls| {
+                set(
+                    world,
+                    walls[0],
+                    "End",
+                    Value::Vector2(Vector2::new(10.0, 0.0)),
+                );
+                let thinner = wall(world, plan, (10.0, 0.0), (20.0, 0.0));
+                set(world, thinner, "Thickness", Value::Number(0.5));
+            }),
+        ),
+        (
+            "a lower wall running on straight",
+            Box::new(|world, plan, walls| {
+                set(
+                    world,
+                    walls[0],
+                    "End",
+                    Value::Vector2(Vector2::new(10.0, 0.0)),
+                );
+                let lower = wall(world, plan, (10.0, 0.0), (20.0, 0.0));
+                set(world, lower, "Height", Value::Number(6.0));
+            }),
+        ),
+        (
+            "a thinner, lower wall running on straight",
+            Box::new(|world, plan, walls| {
+                set(
+                    world,
+                    walls[0],
+                    "End",
+                    Value::Vector2(Vector2::new(10.0, 0.0)),
+                );
+                let lower = wall(world, plan, (10.0, 0.0), (20.0, 0.0));
+                set(world, lower, "Height", Value::Number(6.0));
+                set(world, lower, "Thickness", Value::Number(0.5));
+            }),
+        ),
+    ];
+    for (case, setup) in cases {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let walls = square(&mut world, plan);
+        set(&mut world, plan, "OutsideFinish", finish("Brick"));
+        set(&mut world, plan, "InsideFinish", finish("Drywall"));
+        setup(&mut world, plan, &walls);
+        make(&mut world);
+        let found = bare(&world, plan, 0.01);
+        assert!(found.is_empty(), "{case}:\n{}", found.join("\n"));
+    }
+}
