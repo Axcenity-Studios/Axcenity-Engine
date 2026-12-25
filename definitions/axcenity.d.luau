@@ -8848,6 +8848,9 @@ declare extern type TerrainPath extends Instance with
 	UtilityPoleSides: any
 	--- Units between one utility pole and the next on the same edge, 40 to 400. 115 (about 40 m) by default.
 	UtilityPoleSpacing: number
+	UtilityPolesSeparate: boolean
+	UtilityPolesOtherSide: boolean
+	PlacedPoles: string
 	--- What runs along the road's edges: `Enum.TerrainPathBarrier.None` (the default), `Guardrail` (a steel W-beam, 310 mm tall with two crests, its top 787 mm up, on galvanized steel I-beam posts 1.905 m apart with steel blockouts), `ThrieBeam` (the same with a 508 mm beam of three crests, for heavier vehicles) or `ConcreteBarrier` (precast New Jersey concrete segments, 810 mm tall, pinned together, with forklift slots and a scupper through the foot, a reflector on top of each, and the runs' ends flaring away from the road), `FShape` (precast concrete F-shape segments 1070 mm tall for trucks, 6.1 m long, the toe's slope breaking to the upright face at 255 mm, pinned and slotted like the Jersey) or `ConstantSlope` (a 1070 mm concrete barrier cast in place, each face one plane 10.8° off upright, with a sawn joint every 6.1 m and a reflector on top), `Cable` (four 19 mm steel wire ropes from 530 to 890 mm up, strung on thin posts 3.2 m apart with a white band, coming down over 10.5 m to a concrete anchor at each end) or `WaterFilled` (moulded plastic segments 1.83 m long, 810 mm tall and 460 mm across the foot, orange and white by turns: a wide foot with two fork pockets, two round-cornered windows through a ribbed middle, a thick top rail notched in the middle with a fill cap, interlocking knuckles at the ends with a steel pin through them and a short chain between eye bolts over each joint; scuffed and grimy towards the foot; they don't flare). It stands just past the shoulder, or behind the curb and sidewalk, and stops where a side road joins; `BarrierEnds` says how a guardrail's runs end.
 	Barrier: any
 	--- Which edges have the Barrier: `Enum.TerrainPathSides.Both` (the default), `Right` or `Left`, as seen going from the Spline's first point to its last. `Staggered` is the same as Both here.
@@ -9023,6 +9026,8 @@ declare extern type StreetFixture extends Instance with
 	LinesTo: Instance?
 	--- Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.
 	CanCollide: boolean
+	JoinsRun: boolean
+	RoadSpot: string
 	[string]: any
 end
 

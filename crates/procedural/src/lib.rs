@@ -120,6 +120,9 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 mod rng;
+pub mod road_poles;
+#[cfg(test)]
+mod road_poles_tests;
 pub mod road_props;
 #[cfg(test)]
 mod road_props_tests;
@@ -318,7 +321,17 @@ impl Generators {
                     terrains.hash(&mut hasher);
                 }
             }
-            let signature = hasher.finish();
+            let base = hasher.clone();
+            // The poles a road holds (`road_poles`), as they are once it has
+            // stood them, so standing them doesn't make it again.
+            let poles = |world: &World| {
+                let mut hasher = base.clone();
+                if class == ClassName::TerrainPath {
+                    road_poles::inputs(world, id, &mut hasher);
+                }
+                hasher.finish()
+            };
+            let signature = poles(world);
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
             let children = world
                 .get(id)
@@ -365,6 +378,11 @@ impl Generators {
                 _ => make_scatter(world, assets, id),
             };
             problems.extend(problem);
+            let signature = if class == ClassName::TerrainPath {
+                poles(world)
+            } else {
+                signature
+            };
             self.made.insert(
                 id,
                 Made {
@@ -460,11 +478,16 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
     };
     let signal = instance.class() == ClassName::TrafficSignal;
     let walk = instance.class() == ClassName::PedestrianSignal;
+    let road = instance.class() == ClassName::TerrainPath;
     for (name, value) in instance.properties() {
         // A signal's lamps change without making it again.
         if signal && signals::RUNNING.contains(&name)
             || walk && signals::pedestrian::RUNNING.contains(&name)
         {
+            continue;
+        }
+        // Where a road has stood its poles is its own note (`road_poles`).
+        if road && name == "PlacedPoles" {
             continue;
         }
         name.hash(hasher);

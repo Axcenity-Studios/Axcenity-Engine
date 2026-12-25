@@ -3981,6 +3981,19 @@ impl ClassName {
                 ("UtilityPoles", enum_item("TerrainPathUtilityPoles", "None")),
                 ("UtilityPoleSides", enum_item("TerrainPathSides", "Right")),
                 ("UtilityPoleSpacing", Value::Number(115.0)),
+                // On, its utility poles stand as StreetFixtures inside it,
+                // each one to select, move or delete, instead of being
+                // drawn as part of it (`procedural::road_poles`). Off in a
+                // road saved before there were separate poles, so it looks
+                // as it did; the Roads panel turns it on.
+                ("UtilityPolesSeparate", Value::Bool(false)),
+                // Separate poles on one side stand on the side picked the
+                // same way whichever way it was drawn; on, on the other.
+                ("UtilityPolesOtherSide", Value::Bool(false)),
+                // The spots it has stood a separate pole on, so a pole
+                // deleted from it stays gone (kept for the road, not set
+                // by hand).
+                ("PlacedPoles", Value::String(String::new())),
                 // What stands along its edges (road_props): a Barrier
                 // (None, Guardrail, ConcreteBarrier or ThrieBeam) on BarrierSides
                 // (Both, Right or Left, going from the Spline's first
@@ -4099,6 +4112,13 @@ impl ClassName {
                 // strings nothing.
                 ("LinesTo", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
+                // Off, the road it stands in strings no lines to or from
+                // it: left out of the road's run of poles.
+                ("JoinsRun", Value::Bool(true)),
+                // Where the road it stands in stood it, when it did (kept
+                // for the road, not set by hand): moved or changed since,
+                // it stays where it is when the road changes.
+                ("RoadSpot", Value::String(String::new())),
             ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
