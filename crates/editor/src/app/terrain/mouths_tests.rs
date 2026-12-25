@@ -174,9 +174,8 @@ fn the_bore_lines_the_opening_and_its_portal_covers_every_holed_cell() {
             .map(|p| p.middle.y + p.size.y / 2.0)
             .fold(f64::NEG_INFINITY, f64::max);
         assert!((top - crown).abs() < 1e-6, "{side:?}");
-        // At its outer tip it comes down to the ground behind it: it never
-        // stands over the land beside the cutting (`mouth_tests` checks the
-        // ground meets past it).
+        // Its outer tip goes down into the ground, behind it and in front:
+        // it neither hangs over the ground nor stands out of the slope.
         let tip = side
             .iter()
             .map(|p| (p.middle.z - face.at.z).abs() + p.size.z / 2.0)
@@ -188,8 +187,9 @@ fn the_bore_lines_the_opening_and_its_portal_covers_every_holed_cell() {
                 _ => p.middle.y + p.size.y / 2.0,
             })
             .fold(f64::INFINITY, f64::min);
-        let z = face.at.z + sign * (tip - 0.5);
-        assert!(low <= ground(behind, z) + 0.3, "top {low} at the tip");
+        let z = face.at.z + sign * tip;
+        let lowest = ground(behind, z).min(ground(face.at.x + 1.0, z));
+        assert!(low <= lowest - 0.4, "top {low} at the tip, ground {lowest}");
     }
     let end = pieces.iter().find(|p| p.name == "TunnelEnd").unwrap();
     assert!((end.middle.x - (face.at.x - BORE_DEPTH - 0.25)).abs() < 1e-6);
