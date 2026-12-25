@@ -1611,6 +1611,8 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                     &line,
                     &held,
                     ground,
+                    &road_props::cell_top_reader(world),
+                    &road_props::hole_cell_reader(world),
                     &mut copied,
                 )?);
             }

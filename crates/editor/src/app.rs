@@ -54,6 +54,7 @@ mod commands;
 mod constraint_tool;
 mod controls_ui;
 mod copy_array;
+mod culvert_soil;
 mod custom_materials;
 mod data_tables;
 mod dev_console;

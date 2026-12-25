@@ -450,20 +450,25 @@ pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
     let Some(path) = PathSettings::of(instance) else {
         return [0.0; 2];
     };
+    shelf_of(&path, PropSettings::of(instance).as_ref())
+}
+
+/// [`shelf_sides`] for a road with settings `path` and roadside `props`.
+pub(crate) fn shelf_of(path: &PathSettings, props: Option<&PropSettings>) -> [f32; 2] {
     let span = f64::from(path.span());
-    let Some(props) = PropSettings::of(instance) else {
+    let Some(props) = props else {
         return [span as f32; 2];
     };
     [0, 1].map(|side| {
         let mut out = span;
         if props.barrier_on(side) {
-            out = out.max(barrier_anchor(&path) + barrier_depth(props.barrier) + SHELF_MARGIN);
+            out = out.max(barrier_anchor(path) + barrier_depth(props.barrier) + SHELF_MARGIN);
         }
         if props.lights != Lights::None && on_side(props.light_sides, side) {
-            out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(pole_anchor(path, props, side) + SHELF_MARGIN);
         }
         if props.poles_on(side) {
-            out = out.max(utility_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(utility_anchor(path, props, side) + SHELF_MARGIN);
         }
         out as f32
     })
@@ -1518,6 +1523,25 @@ pub(crate) fn add_lights(
             crate::add_instance(world, path, class, "StreetLight", properties)
         })
         .collect()
+}
+
+/// Reads the highest corner of the terrains' cell round each point (see
+/// [`crate::paths::cell_top_at`]).
+pub(crate) fn cell_top_reader(world: &World) -> impl Fn(DVec2) -> Option<f64> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::cell_top_at(&terrains, Vec2::new(at.x as f32, at.y as f32)).map(f64::from)
+    }
+}
+
+/// The corners (world X, Z, in order round it) of the holed terrain cell
+/// in `world` round world (X, Z), if it's holed.
+pub(crate) fn hole_cell_reader(world: &World) -> impl Fn(DVec2) -> Option<[DVec2; 4]> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::holed_cell_at(&terrains, Vec2::new(at.x as f32, at.y as f32))
+            .map(|cell| cell.map(|c| c.as_dvec2()))
+    }
 }
 
 /// The height of the ground at world (X, Z) on any terrain in `world`.
