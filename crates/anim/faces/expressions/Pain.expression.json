@@ -23,7 +23,7 @@
     "Neck_Tense": 0.15,
     "Nose_Sneer_Left": 0.4,
     "Nose_Sneer_Right": 0.4,
-    "Upper_Lip_Raise": 0.5,
+    "Upper_Lip_Raise": 0.3,
     "Mouth_Wide": 0.5
   }
 }
