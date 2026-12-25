@@ -118,6 +118,16 @@ pub(crate) struct Piece {
     pub(crate) retroreflection: f32,
 }
 
+/// A piece with its maker's own simpler copies of it to draw far away, in
+/// the same place, each with fewer triangles than the one before (riprap,
+/// from each stone's own simpler copy), so the road doesn't simplify the
+/// whole mesh each time it's made. It's drawn whole, not cut into
+/// stretches.
+pub(crate) struct Copied {
+    pub(crate) piece: Piece,
+    pub(crate) lods: Vec<Body>,
+}
+
 /// The cross-sections of everything `path` lays on the ground, each as
 /// (piece name, closed outline, whether it's mirrored to the line's left).
 /// Exposed for tests.
@@ -1566,6 +1576,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         (props.wall_gaps, props.light_gaps) = structures::prop_gaps(&line, &held, ground);
     }
     let (cuts, meetings) = layout_of(world, id);
+    let mut copied = Vec::new();
     let lights = props.as_ref().map_or_else(Default::default, |props| {
         light_alongs(
             &line,
@@ -1596,6 +1607,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
                     &line,
                     &held,
                     ground,
+                    &mut copied,
                 )?);
             }
             Ok(pieces)
@@ -1613,7 +1625,12 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     };
     let (mut results, mut models) = (Vec::new(), Vec::new());
     let marks = (path.surface != Surface::Planks).then(|| LineIndex::new(&line));
-    for piece in pieces.into_iter().flat_map(|piece| chunks(piece, &line)) {
+    let all = pieces
+        .into_iter()
+        .flat_map(|piece| chunks(piece, &line))
+        .map(|piece| (piece, Vec::new()))
+        .chain(copied.into_iter().map(|c| (c.piece, c.lods)));
+    for (piece, lods) in all {
         let mut look = material_look(piece.material, piece.color);
         look.retroreflection = piece.retroreflection;
         // A street kit's wires stay smooth far away.
@@ -1632,10 +1649,15 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             piece.body.normals,
             piece.body.uvs,
             piece.body.indices,
-            look,
+            look.clone(),
         );
         primitive.colors = colors;
-        let model = match Model::from_primitives_with_copies(vec![primitive], piece.body.pieces) {
+        let made = if lods.is_empty() {
+            Model::from_primitives_with_copies(vec![primitive], piece.body.pieces)
+        } else {
+            with_own_copies(primitive, piece.body.pieces, lods, look)
+        };
+        let model = match made {
             Ok(model) => model,
             Err(err) => {
                 return (
@@ -1685,6 +1707,45 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
     results.extend(crate::junction_control::add(world, id, &path));
     results.extend(wear.iter().flat_map(|placed| add_wear(world, id, placed)));
     (results, models, None)
+}
+
+/// A model of `primitive` drawn as `lods` far away (its maker's own
+/// simpler copies, in the same place as it): fitted as a loaded model's
+/// `_LOD1` and `_LOD2` copies are, with no simplifying, its triangles in
+/// the order the maker laid them.
+fn with_own_copies(
+    primitive: Primitive,
+    pieces: Vec<Vec<[f32; 3]>>,
+    lods: Vec<Body>,
+    look: axcenity_assets::ModelMaterial,
+) -> Result<Model, axcenity_assets::ModelError> {
+    let mut model = Model::from_primitives_in_order(vec![primitive], pieces)?;
+    let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+    // A flat model keeps its flat side as it is.
+    let flat = size.cmple(Vec3::splat(1e-6));
+    let scale = Vec3::select(flat, Vec3::ONE, size.recip());
+    let normal_scale = Vec3::select(flat, Vec3::ONE, size);
+    for lod in lods {
+        let positions = lod
+            .positions
+            .iter()
+            .map(|p| ((Vec3::from(*p) - center) * scale).to_array())
+            .collect();
+        let normals = lod
+            .normals
+            .iter()
+            .map(|n| {
+                (Vec3::from(*n) * normal_scale)
+                    .normalize_or_zero()
+                    .to_array()
+            })
+            .collect();
+        let copy = Primitive::new(positions, normals, lod.uvs, lod.indices, look.clone());
+        if let Some(full) = model.primitives.first_mut() {
+            full.lods.push(copy);
+        }
+    }
+    Ok(model)
 }
 
 /// A StreetTree MeshPart of `kind` at `spot` under `generator`: the
