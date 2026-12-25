@@ -41,6 +41,7 @@ mod grading;
 mod grass;
 mod jobs;
 mod layers;
+mod mouths;
 pub(super) mod plants;
 mod scatter;
 mod strokes;
@@ -54,6 +55,7 @@ use disk::*;
 pub(super) use grading::GradeView;
 use layers::*;
 pub(super) use layers::{ground_texture_bytes, new_layer, refresh_old_ground_textures};
+pub(super) use mouths::MouthView;
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;
 

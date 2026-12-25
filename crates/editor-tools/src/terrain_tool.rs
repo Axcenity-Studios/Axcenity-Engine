@@ -15,6 +15,9 @@ pub enum TerrainTool {
     /// Ramps and level pads with sides sloping back to the land
     /// (`terrain::grade`): two clicks, not a brush stroke.
     Grade,
+    /// A tunnel's mouth cut into a hillside: a level cutting up to an
+    /// upright face with the opening holed (`terrain::mouth`). One click.
+    Mouth,
     Sculpt,
     Stamp,
     Noise,
@@ -29,11 +32,12 @@ pub enum TerrainTool {
 }
 
 impl TerrainTool {
-    pub const SCULPTING: [TerrainTool; 8] = [
+    pub const SCULPTING: [TerrainTool; 9] = [
         TerrainTool::Raise,
         TerrainTool::Smooth,
         TerrainTool::Flatten,
         TerrainTool::Grade,
+        TerrainTool::Mouth,
         TerrainTool::Sculpt,
         TerrainTool::Stamp,
         TerrainTool::Noise,
@@ -57,6 +61,7 @@ impl TerrainTool {
             TerrainTool::Smooth => tr("Smooth"),
             TerrainTool::Flatten => tr("Flatten"),
             TerrainTool::Grade => tr("Grade"),
+            TerrainTool::Mouth => tr("Tunnel Mouth"),
             TerrainTool::Sculpt => tr("Sculpt"),
             TerrainTool::Stamp => tr("Stamp"),
             TerrainTool::Noise => tr("Noise"),
@@ -77,6 +82,7 @@ impl TerrainTool {
             TerrainTool::Smooth => icons::WAVES,
             TerrainTool::Flatten => icons::EQUALS,
             TerrainTool::Grade => icons::BULLDOZER,
+            TerrainTool::Mouth => icons::DOOR_OPEN,
             TerrainTool::Sculpt => icons::MOUNTAINS,
             TerrainTool::Stamp => icons::STAMP,
             TerrainTool::Noise => icons::DOTS_NINE,
@@ -126,6 +132,9 @@ impl TerrainTool {
             ),
             TerrainTool::Grade => tr(
                 "Click two points for a ramp between them, or two corners for a level pad. Its sides slope back to the land. Esc lets go of the first point.",
+            ),
+            TerrainTool::Mouth => tr(
+                "Click at the foot of a slope where a tunnel starts. It cuts a level cutting into the hill up to an upright face and opens the tunnel's mouth there.",
             ),
             TerrainTool::Sculpt => tr("Drag to shape hills, ridges, valleys and cliffs."),
             TerrainTool::Stamp => tr("Click to stamp a shape. Shift stamps it upside down."),
