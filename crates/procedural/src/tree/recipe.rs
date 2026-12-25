@@ -1889,7 +1889,7 @@ impl TreeRecipe {
                     radius: 0.4,
                     tip_radius: 0.04,
                     // Its roots swell out under the trunk's foot.
-                    flare: 0.4,
+                    flare: 0.55,
                     lean: 1.0,
                     wobble: 0.15,
                     buttress: 0.2,
@@ -1910,7 +1910,8 @@ impl TreeRecipe {
                         crowding: 0.6,
                         bare_below: 0.12,
                         start: 0.12,
-                        end: 0.98,
+                        // Right up to the tip, shortening steadily to it.
+                        end: 1.0,
                         angle: 80.0,
                         angle_spread: 6.0,
                         length: 0.29,
@@ -1920,11 +1921,13 @@ impl TreeRecipe {
                             [0.45, 0.86],
                             [0.6, 0.7],
                             [0.7, 0.55],
-                            [0.8, 0.36],
-                            [0.9, 0.17],
-                            [1.0, 0.06],
+                            [0.8, 0.38],
+                            [0.9, 0.22],
+                            [1.0, 0.1],
                         ]),
-                        radius: 0.3,
+                        // Thick enough on the slender trunk for their finest
+                        // twigs to be meshed.
+                        radius: 0.46,
                         gravity: 0.4,
                         upward: 0.55,
                         // Little, so no bough strays far out of the cone.
@@ -1935,15 +1938,12 @@ impl TreeRecipe {
                     // side of a bough's outer two thirds (turned half round
                     // each time, as the Pine's), so each bough is a frond
                     // and the crown reads in tiers with the trunk between.
-                    // Longer toward the bough's tip, so each tier has
-                    // less between the layers and hangs most at its edge.
                     BranchLevel {
-                        count: 14,
+                        count: 12,
                         start: 0.3,
                         angle: 70.0,
                         roll: 180.0,
                         length: 0.3,
-                        length_along: Curve::new(&[[0.0, 0.7], [0.7, 1.0], [1.0, 0.85]]),
                         // Hanging down like a curtain.
                         gravity: 1.2,
                         upward: 0.0,
@@ -1951,7 +1951,8 @@ impl TreeRecipe {
                         ..twigs.clone()
                     },
                 ],
-                pipe: 0.3,
+                // Low: its many boughs would double the slender trunk.
+                pipe: 0.15,
                 bark: Bark {
                     twist: 1.0,
                     // A spruce's scaly bark is greyer and darker than a pine's.
@@ -1964,7 +1965,7 @@ impl TreeRecipe {
                 // crown); light that follows the crown a little, so each
                 // tier is lit on top and shaded below.
                 leaves: Leaves {
-                    clusters: 6.0,
+                    clusters: 5.0,
                     per_cluster: 3,
                     size: 1.0,
                     size_jitter: 0.2,
@@ -1976,9 +1977,9 @@ impl TreeRecipe {
                     crossed: 0.0,
                     twig_start: 0.0,
                     // Close to the trunk too, so no holes to the sky beside
-                    // it; small toward the top, a thin spire.
+                    // it; a little smaller toward the top, a thin spire.
                     limb_start: 0.15,
-                    top_scale: 0.6,
+                    top_scale: 0.8,
                     top_lift: 0.0,
                     soft_normals: 0.2,
                     pocket_size: 2.0,
@@ -2181,7 +2182,7 @@ impl TreeRecipe {
                 recipe.name = preset.name().to_owned();
                 recipe.trunk.length = 28.0;
                 // On its shorter trunk the spruce's flare hardly swells.
-                recipe.trunk.flare = 0.6;
+                recipe.trunk.flare = 0.7;
                 let [boughs, twigs] = &mut recipe.levels[..] else {
                     unreachable!("the spruce has boughs and twigs");
                 };
@@ -2189,26 +2190,28 @@ impl TreeRecipe {
                 // whorls less crowded and boughs down to a short bare
                 // foot, fitted to the reference's outline: a broad cone,
                 // widest a third of the way up, under a pointed top.
-                (boughs.length, boughs.gravity, boughs.upward) = (0.28, 0.15, 0.35);
+                (boughs.length, boughs.gravity, boughs.upward) = (0.25, 0.15, 0.35);
                 (boughs.start, boughs.bare_below, boughs.crowding) = (0.06, 0.06, 0.3);
                 boughs.length_along = Curve::new(&[
                     [0.0, 0.92],
                     [0.3, 1.0],
                     [0.45, 0.95],
-                    [0.6, 0.52],
-                    [0.7, 0.4],
-                    [0.8, 0.26],
-                    [0.9, 0.14],
-                    [1.0, 0.05],
+                    [0.6, 0.55],
+                    [0.7, 0.42],
+                    [0.8, 0.3],
+                    [0.9, 0.2],
+                    [1.0, 0.1],
                 ]);
                 // Stiff twigs from further in: a dense crown, no trunk
                 // showing through.
                 (twigs.gravity, twigs.angle, twigs.start) = (0.3, 60.0, 0.25);
                 let leaves = &mut recipe.leaves;
-                // Silver-blue, and lit evenly as the crown is (0.2 left its
-                // lower half dark).
-                leaves.color = [0.3, 0.38, 0.4];
-                leaves.soft_normals = 0.5;
+                // An even silver blue-green (checked under a low sun from
+                // the front), lit as the crown is and letting light through,
+                // so its lower half isn't near black under a high sun.
+                leaves.color = [0.26, 0.34, 0.36];
+                (leaves.soft_normals, leaves.translucency) = (0.7, 0.7);
+                leaves.clusters = 4.5;
                 recipe
             }
             // A rounded boxwood shrub (Paul's sheet): the Bush's stems
