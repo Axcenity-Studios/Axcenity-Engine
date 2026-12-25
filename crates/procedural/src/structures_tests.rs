@@ -839,6 +839,29 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
             }
         }
     }
+    // Nor does any of the soil's faces hang across a mouth (the middle of
+    // each of its triangles).
+    let body = &soil[0].body;
+    let middles = body.indices.chunks(3).map(|t| {
+        t.iter()
+            .map(|&i| {
+                let q = body.positions[i as usize];
+                DVec3::new(f64::from(q[0]), f64::from(q[1]), f64::from(q[2]))
+            })
+            .sum::<DVec3>()
+            / 3.0
+    });
+    for p in middles {
+        let inside = p.x > low.x + 0.5
+            && p.x < high.x - 0.5
+            && p.y > low.y + 1.0
+            && p.y < high.y - 1.5
+            && p.z > low.z - 2.0
+            && p.z < high.z + 2.0;
+        if inside {
+            blocked.push(("soil", p.x.round(), p.z.round(), p.y.round()));
+        }
+    }
     assert!(blocked.is_empty(), "in the barrel: {blocked:?}");
     // Each wing wall's top slopes down in one straight line from the
     // headwall, never rising again, and the ground beside it is graded
