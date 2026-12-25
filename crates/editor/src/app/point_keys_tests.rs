@@ -87,6 +87,17 @@ fn presses_move_the_selected_point_a_step_each_and_are_one_undo_step() {
 }
 
 #[test]
+fn the_keys_leave_a_selected_point_alone_while_a_road_is_being_drawn() {
+    // Page Up/Down lift the Draw Road tool's next point instead.
+    let (mut app, terrain) = sloped_ground();
+    let points = road(&mut app, terrain, &[(0.0, -60.0), (0.0, 0.0), (0.0, 60.0)]);
+    app.spline_action(SplineAction::Pick(points[1]));
+    assert!(app.has_points_to_nudge());
+    app.road_tool = Some(PathPreset::Street);
+    assert!(!app.has_points_to_nudge());
+}
+
+#[test]
 fn a_press_that_would_break_the_road_isnt_made() {
     let (mut app, terrain) = sloped_ground();
     let points = road(&mut app, terrain, &[(0.0, -40.0), (0.0, 0.0), (0.0, 40.0)]);
@@ -191,5 +202,8 @@ fn the_arrow_keys_in_the_editor_move_the_selected_point_and_settle_into_one_step
     std::thread::sleep(super::point_keys::SETTLE);
     frame(&mut app, Vec::new());
     let name = app.world.get(points[1]).unwrap().name().to_owned();
-    assert_eq!(app.history.undo_label(), Some(format!("Move {name}").as_str()));
+    assert_eq!(
+        app.history.undo_label(),
+        Some(format!("Move {name}").as_str())
+    );
 }

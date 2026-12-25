@@ -93,7 +93,10 @@ fn nudged_points(
 impl EditorApp {
     /// Whether the arrow keys would move something now.
     pub(super) fn has_points_to_nudge(&self) -> bool {
+        // While a road is being drawn the keys belong to the Draw Road
+        // tool (Page Up/Down lift its next point).
         !self.playing()
+            && self.road_tool.is_none()
             && !nudged_points(
                 &self.world,
                 self.selected,
