@@ -903,6 +903,7 @@ fn stand_in_roof(id: InstanceId, pitch: f32, overhang: f32) -> Roof {
         belly_band: false,
         trim: Default::default(),
         gutter_layout: super::roof_edges::GutterLayout::Automatic,
+        downspouts: Default::default(),
         outline: Vec::new(),
         gable_points: None,
         against: Vec::new(),

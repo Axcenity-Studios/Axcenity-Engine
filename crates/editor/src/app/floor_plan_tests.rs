@@ -751,7 +751,7 @@ fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
     let ctx = egui::Context::default();
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
-    let panel = egui::Id::new("floor plan panel");
+    let panel = super::tool_panel::menu_id(Pane::FloorPlan);
     let shown = |app: &mut EditorApp| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let ctx = ui.ctx();
@@ -1062,9 +1062,17 @@ fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under
     assert!(near(lowest, floor - 2.5), "{lowest}");
 
     // Drawn on round a turn, a ramp carries on from the first's top as
-    // wide as it, and climbs only what's left to the floor.
+    // wide as it, in its railing style, and climbs only what's left to
+    // the floor.
     app.world
         .set_property(ramp, "Width", Value::Number(5.0))
+        .unwrap();
+    let glass = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "PlanRailingStyle".into(),
+        item: "Glass".into(),
+    });
+    app.world
+        .set_property(ramp, "RailingStyle", glass.clone())
         .unwrap();
     app.plan_action(PlanAction::AddRamp {
         plan,
@@ -1073,6 +1081,10 @@ fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under
     });
     let on = children_of(&app, plan, ClassName::PlanRamp)[1];
     assert!(near(number(&app, on, "Width"), 5.0));
+    assert_eq!(
+        app.world.get(on).unwrap().property("RailingStyle"),
+        Some(&glass)
+    );
     let drawn = Plan::of(&app.world, plan).unwrap();
     let pieces = axcenity_procedural::floor_plan::ramp_pieces(&drawn.ramps);
     assert_eq!(pieces[1].before, Some(0));

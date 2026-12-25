@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use axcenity_core::{ClassName, TerrainData, Value, Vector3};
+use axcenity_procedural::structures::EmbankmentSides;
 use axcenity_procedural::{PathPreset, PathSettings};
 use axcenity_render::glam::Vec3;
 
@@ -12,7 +13,7 @@ use crate::properties::Edit;
 
 /// An editor with a 256-unit Terrain round the origin (2 units a sample),
 /// sloping 0.1 a unit along X from 20 high at the middle, with one layer.
-fn sloped_ground() -> (EditorApp, InstanceId) {
+pub(super) fn sloped_ground() -> (EditorApp, InstanceId) {
     let mut app = EditorApp::new(None);
     let workspace = app.world.workspace();
     let terrain = app.world.create(ClassName::Terrain).unwrap();
@@ -41,7 +42,7 @@ fn sloped_ground() -> (EditorApp, InstanceId) {
     (app, terrain)
 }
 
-fn ground_at(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> f32 {
+pub(super) fn ground_at(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> f32 {
     let data = app.world.terrain(terrain).unwrap();
     let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
     placement.ground_y(data, x, z).unwrap()
@@ -133,6 +134,41 @@ fn laid_as_it_is_drawn_each_leg_extends_one_road_and_is_its_own_undo_step() {
     let laying = app.laying_road.expect("a new road being laid");
     let spline = app.world.get(laying).unwrap().parent().unwrap();
     assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+}
+
+#[test]
+fn a_leg_of_any_length_carries_on_the_road_being_laid_rather_than_ending_it() {
+    use crate::viewport::road::RoadAction;
+    use crate::viewport::road_draw::{self, Snapped};
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Street);
+    // A first leg 1.5 units long.
+    let a = Vec3::new(0.0, 20.0, 0.0);
+    let b = Vec3::new(1.5, 20.15, 0.0);
+    app.road_action(RoadAction::Lay(vec![a, b]));
+    let path = app.laying_road.expect("a road being laid");
+    // The road being laid isn't snapped to: a click 3 units on, well
+    // inside its width, was a click "on a road" that joined it and ended
+    // it.
+    app.road_lines.refresh(&app.world, app.laying_road);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    let c = Vec3::new(4.5, 20.45, 1.0);
+    assert_eq!(
+        road_draw::snap_to_roads(c, drawing.roads, drawing.snaps),
+        None
+    );
+    // Once it's done, it is.
+    app.road_lines.refresh(&app.world, None);
+    let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
+    assert!(matches!(
+        road_draw::snap_to_roads(c, drawing.roads, drawing.snaps),
+        Some((_, Snapped::End | Snapped::Road))
+    ));
+    // So the short leg carries it on.
+    app.road_action(RoadAction::Lay(vec![a, b, c]));
+    assert_eq!(app.laying_road, Some(path));
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 3);
 }
 
 #[test]
@@ -230,6 +266,38 @@ fn a_road_with_two_lanes_each_way_gets_a_solid_double_centre_line() {
 }
 
 #[test]
+fn picking_another_kind_keeps_the_options_changed_unless_asked_not_to() {
+    let (mut app, _terrain) = sloped_ground();
+    app.toggle_road_tool(PathPreset::Road);
+    let road = super::road_panel::RoadOptions::of(PathPreset::Road);
+    let street = super::road_panel::RoadOptions::of(PathPreset::Street);
+    assert_ne!(road.lanes, 3);
+    app.road_options.lanes = 3;
+    app.road_options.wear = 0.9;
+    app.toggle_road_tool(PathPreset::Street);
+    let kept = app.road_options.clone();
+    assert_eq!(kept.kind, PathPreset::Street);
+    assert_eq!(
+        (kept.lanes, kept.wear),
+        (3, 0.9),
+        "what was changed is kept"
+    );
+    // What wasn't changed, and what makes a Street one, are the Street's.
+    assert_eq!(kept.sidewalk, street.sidewalk);
+    assert_eq!(kept.curbs, street.curbs);
+    assert_eq!(kept.surface, street.surface);
+    // Into a trail its own ground, not the road's asphalt.
+    app.toggle_road_tool(PathPreset::Trail);
+    let trail = super::road_panel::RoadOptions::of(PathPreset::Trail);
+    assert_eq!(app.road_options.surface, trail.surface);
+    assert_eq!(app.road_options.layer, trail.layer);
+    // Off: each kind starts with its own.
+    app.road_draw.keep_options = false;
+    app.toggle_road_tool(PathPreset::Street);
+    assert_eq!(app.road_options, street);
+}
+
+#[test]
 fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
     let (mut app, _terrain) = sloped_ground();
     assert!(!app.layout.is_open(Pane::Roads));
@@ -257,7 +325,9 @@ fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
     assert_eq!(property("Crosswalks"), Some(Value::Bool(false)));
     assert_eq!(property("Curbs"), Some(Value::Bool(true)));
     assert_eq!(app.history.undo_label(), Some("Draw Street"));
-    // Another kind starts from its own options.
+    // With Keep my options off, another kind starts from its own options
+    // (on, see `picking_another_kind_keeps_the_options_changed_unless_asked_not_to`).
+    app.road_draw.keep_options = false;
     app.toggle_road_tool(PathPreset::DirtRoad);
     assert_eq!(
         app.road_options,
@@ -316,6 +386,35 @@ fn gravel_and_dirt_roads_are_car_wide_unmarked_and_painted_into_the_ground() {
 }
 
 #[test]
+fn a_road_drawn_on_a_baseplate_lies_on_it_and_leaves_the_terrain_under_it() {
+    let (mut app, terrain) = sloped_ground();
+    // A baseplate over the sloping terrain, its top at 30.
+    let workspace = app.world.workspace();
+    let plate = app.world.create(ClassName::Part).unwrap();
+    app.world.set_parent(plate, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::new(0.0, 29.0, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(100.0, 2.0, 100.0))),
+        ("Anchored", Value::Bool(true)),
+        ("CanCollide", Value::Bool(true)),
+    ] {
+        app.world.set_property(plate, name, value).unwrap();
+    }
+    let before = app.world.terrain(terrain).unwrap().heights().to_vec();
+    let line = [
+        Vec3::new(-40.0, 30.2, 0.0),
+        Vec3::new(0.0, 30.0, 10.0),
+        Vec3::new(40.0, 30.3, 0.0),
+    ];
+    let path = app.draw_road(PathPreset::Street, &line).expect("a road");
+    let laid = axcenity_procedural::road_line(&app.world, path, 1.0).unwrap();
+    let worst = laid.iter().map(|p| (p.y - 30.0).abs()).fold(0.0, f32::max);
+    assert!(worst < 1e-3, "flat on the baseplate: {worst} off");
+    // Its Apply left the terrain under the baseplate as it was.
+    assert_eq!(app.world.terrain(terrain).unwrap().heights(), &before[..]);
+}
+
+#[test]
 fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
     use crate::viewport::road::RoadAction;
     use crate::viewport::road_draw::{self, DrawMode, RoadSnaps, Snapped};
@@ -344,7 +443,7 @@ fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
     );
     assert_eq!(app.history.undo_label(), Some("Draw Street Grid"));
     // The tool snaps to them: a road's middle, and a road's end first.
-    app.road_lines.refresh(&app.world);
+    app.road_lines.refresh(&app.world, None);
     assert_eq!(app.road_lines.roads.len(), 3);
     let drawing = app.road_draw.drawing(&app.road_options, &app.road_lines);
     assert_eq!(drawing.mode, DrawMode::Line);
@@ -375,7 +474,7 @@ fn a_grid_of_streets_is_one_undo_step_and_the_tool_snaps_to_its_roads() {
                 == ClassName::TerrainPath)
             .is_empty()
     );
-    app.road_lines.refresh(&app.world);
+    app.road_lines.refresh(&app.world, None);
     assert!(app.road_lines.roads.is_empty());
     // The tab in Grid mode, for a look.
     app.road_draw.mode = DrawMode::Grid;
@@ -541,11 +640,16 @@ fn a_bridge_or_tunnel_is_drawn_as_the_kind_picked_in_the_height_rows() {
     app.road_draw.elevation = Elevation::Bridge;
     app.road_draw.height = 10.0;
     app.road_draw.bridge = BridgeKind::Truss;
-    app.road_draw.riprap = true;
+    app.road_draw.sides = EmbankmentSides::Riprap;
+    app.road_draw.riprap_density = 0.6;
     let points = [Vec3::new(-100.0, 10.0, 0.0), Vec3::new(100.0, 30.0, 0.0)];
     let bridge = app.draw_road(PathPreset::Road, &points).unwrap();
     assert_eq!(item(&app, bridge, "Bridge"), "Truss");
     assert_eq!(item(&app, bridge, "EmbankmentSides"), "Riprap");
+    assert_eq!(
+        app.world.get(bridge).unwrap().property("RiprapDensity"),
+        Some(&Value::Number(0.6))
+    );
     app.generate_frame();
     let names = made(&app, bridge);
     for name in ["BridgeDeck", "BridgeTruss", "BridgeAbutments", "Riprap"] {
@@ -653,7 +757,7 @@ fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
     assert!(!folder.join(RIPRAP_STONE_MATERIAL).exists());
     app.road_draw.elevation = Elevation::Embankment;
     app.road_draw.height = 8.0;
-    app.road_draw.riprap = true;
+    app.road_draw.sides = EmbankmentSides::Riprap;
     let points = [Vec3::new(-110.0, 10.0, 0.0), Vec3::new(110.0, 10.0, 0.0)];
     let road = app.draw_road(PathPreset::Road, &points).unwrap();
     app.generate_frame();
@@ -702,6 +806,51 @@ fn riprap_writes_its_granite_into_the_project_and_its_stones_use_it() {
     let material = std::fs::read_to_string(folder.join(RIPRAP_BEDDING_MATERIAL)).unwrap();
     assert!(material.contains("pea_gravel_color.jpg"), "{material}");
     assert!(app.assets.material(RIPRAP_BEDDING_MATERIAL).is_some());
+}
+
+/// A gabion's stones are drawn in the granite turned grey: the first road
+/// that lays gabions writes a grey colour map beside the granite's other
+/// maps, and its material file.
+#[test]
+fn gabions_write_their_grey_stone_into_the_project() {
+    use axcenity_core::spline::Elevation;
+    use axcenity_procedural::structures::GABION_STONE_MATERIAL;
+    let folder = super::tests::copy_of_example("part", "gabion-stone");
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Vector3::default()),
+        ("Size", Vector3::new(256.0, 100.0, 256.0)),
+    ] {
+        let _ = app.world.set_property(terrain, name, Value::Vector3(value));
+    }
+    let data = TerrainData::flat(129, 129, 0.1).unwrap();
+    app.world.set_terrain(terrain, Arc::new(data));
+    app.road_draw.elevation = Elevation::Embankment;
+    app.road_draw.height = 8.0;
+    app.road_draw.sides = EmbankmentSides::Gabions;
+    let points = [Vec3::new(-60.0, 10.0, 0.0), Vec3::new(60.0, 10.0, 0.0)];
+    app.draw_road(PathPreset::Road, &points).unwrap();
+    app.generate_frame();
+    let material = std::fs::read_to_string(folder.join(GABION_STONE_MATERIAL)).unwrap();
+    assert!(material.contains("gabion_stone_color.jpg"), "{material}");
+    let picture = image::open(folder.join("assets/roads/textures/gabion_stone_color.jpg"))
+        .unwrap()
+        .to_rgb8();
+    // Grey: red, green and blue about the same on average, a mid grey.
+    let count = f64::from(picture.width() * picture.height());
+    let mean = |k: usize| picture.pixels().map(|p| f64::from(p[k])).sum::<f64>() / count;
+    let (r, g, b) = (mean(0), mean(1), mean(2));
+    assert!((r - b).abs() < 10.0 && (r - g).abs() < 6.0, "{r} {g} {b}");
+    assert!(g > 100.0 && g < 140.0, "{g}");
+    assert!(
+        folder
+            .join("assets/roads/textures/riprap_granite_normal.jpg")
+            .is_file()
+    );
+    assert!(app.assets.material(GABION_STONE_MATERIAL).is_some());
 }
 
 #[test]

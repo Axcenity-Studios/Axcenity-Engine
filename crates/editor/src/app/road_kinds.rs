@@ -572,6 +572,15 @@ fn likely_base(path: &axcenity_core::Instance) -> PathPreset {
         "Concrete" if width >= 9.0 => PathPreset::Alley,
         "Concrete" => PathPreset::ConcretePath,
         "Planks" => PathPreset::Boardwalk,
+        "Track" => {
+            let number = |name: &str| path.property(name).and_then(Value::as_number);
+            match item("Ties").as_str() {
+                _ if number("Tracks").unwrap_or(1.0) >= 2.0 => PathPreset::DoubleTrack,
+                "Wood" if number("RailRust").unwrap_or(0.0) >= 0.5 => PathPreset::Siding,
+                "Wood" => PathPreset::BranchLine,
+                _ => PathPreset::Railway,
+            }
+        }
         _ if text("Layer") == "Dirt" && width >= 8.0 => PathPreset::DirtRoad,
         _ if text("Layer") == "Dirt" => PathPreset::Trail,
         _ if width >= 8.0 => PathPreset::GravelRoad,

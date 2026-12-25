@@ -262,11 +262,7 @@ impl EditorApp {
             )
             .separator()
             .command(tr_key("Import…"), Command::Import, when(editing))
-            .command(
-                tr_key("Match Photo…"),
-                Command::MatchPhoto,
-                when(editing),
-            )
+            .command(tr_key("Match Photo…"), Command::MatchPhoto, when(editing))
             .separator()
             .command(
                 tr_key("Export as Model…"),
@@ -414,7 +410,7 @@ impl EditorApp {
                     pane.label(),
                     MenuAction::Command(Command::TogglePane(pane)),
                     ready,
-                    self.layout.is_open(pane),
+                    self.layout.menu_shown(pane),
                 );
             }
             view.submenu(group.label, sub);
