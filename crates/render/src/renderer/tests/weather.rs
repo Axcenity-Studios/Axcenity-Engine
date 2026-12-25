@@ -2220,10 +2220,17 @@ fn where_weather_boxes_overlap_the_later_one_wins() {
 
     let (bare, snowy) = (box_over_the_block(0.0, 0.0), box_over_the_block(1.0, 1.0));
     list.weather_boxes = vec![bare, snowy];
-    assert_eq!(
-        pixel_at(&mut renderer, &list, TOP),
-        snowy_top,
-        "the later box's snow lies, as in the open"
+    // Within a rounding step: the box sets a whole share of snow, while the
+    // open's share is worked out from the sky (`weather_open_shares`), so
+    // it can land a hair off 1 (as in
+    // `the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather`).
+    let boxed_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        boxed_top
+            .iter()
+            .zip(snowy_top)
+            .all(|(&got, want)| got.abs_diff(want) <= 1),
+        "the later box's snow lies, as in the open: {boxed_top:?} against {snowy_top:?}"
     );
     list.weather_boxes = vec![snowy, bare];
     assert_eq!(
