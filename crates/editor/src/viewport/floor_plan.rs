@@ -963,7 +963,10 @@ impl PlanInput {
             let run = ground - from;
             if run.length() > 1e-3 {
                 let (way, turn) = guides::turn(plan, from, run, ANGLE_STEP, &walls);
-                let round = |at: Vec2| Vec2::new(round_to(at.x, 0.001), round_to(at.y, 0.001));
+                // Tidied to a ten-thousandth, as the plan keeps it: a
+                // thousandth on each axis could put a slanted wall's
+                // length snapped to 6 at 6.001.
+                let round = |at: Vec2| Vec2::new(tidy_point(at.x), tidy_point(at.y));
                 if let Some((x, guide)) = guides::crossing(
                     (from, way),
                     (0.1, f32::INFINITY),
@@ -2295,6 +2298,12 @@ fn slot(kind: OpeningKind) -> usize {
 }
 
 /// A length in units, in the unit lengths are shown in (Settings > Units).
+/// A plan coordinate tidied as the plan keeps it
+/// (`app::floor_plans::tidy`): to a ten-thousandth.
+pub fn tidy_point(value: f32) -> f32 {
+    (value * 10_000.0).round() / 10_000.0 + 0.0
+}
+
 fn length_text(length: f32) -> String {
     axcenity_editor_kit::lengths::text(f64::from(length))
 }
@@ -4100,6 +4109,42 @@ mod tests {
             "{hover:?}"
         );
         assert_eq!(hover.tag().as_deref(), Some("In line · Square to railing"));
+    }
+
+    /// The coordinator 2026-12-25: a slanted wall whose length snapped to
+    /// 6 read "6.001", since its end was then rounded to a thousandth on
+    /// each axis. Snapped to a length, it is that long, label and wall.
+    #[test]
+    fn a_slanted_wall_snapped_to_a_length_is_that_long() {
+        let (ctx, mut world, plan) = setup();
+        add_wall(&mut world, plan, Vec2::new(31.0, 8.0), Vec2::new(31.0, 0.0));
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        input.start_run(plan, Vec2::new(31.0, 0.0));
+        let mut on_grid = 0;
+        for mouse in [
+            (27.0, 6.0),
+            (26.2, 2.9),
+            (34.1, 3.3),
+            (28.4, -3.7),
+            (35.5, -2.1),
+        ] {
+            let hover = hover_at(&ctx, &mut input, &world, plan, mouse);
+            let length = hover.at.distance(Vec2::new(31.0, 0.0));
+            eprintln!("{mouse:?} {hover:?} {length}");
+            if hover.kind != SnapKind::Grid {
+                continue;
+            }
+            on_grid += 1;
+            assert!(
+                (length - length.round()).abs() < 1e-4,
+                "{mouse:?} {hover:?} {length}"
+            );
+            assert_eq!(length_text(length), format!("{}", length.round()));
+        }
+        assert!(on_grid >= 3, "{on_grid}");
     }
 
     /// A slanted railing is followed by a wall drawn beside it too.
