@@ -1098,6 +1098,7 @@ fn strip(face: &Face, from: f32, to: f32) -> Face {
         reflex: (false, false),
         wall: face.wall,
         shapes,
+        beside: (d.perp(), d.perp()),
     }
 }
 
@@ -1130,6 +1131,7 @@ fn with_decks(face: &Face, decks: &[(f32, f32)]) -> Face {
         reflex: face.reflex,
         wall: face.wall,
         shapes,
+        beside: face.beside,
     }
 }
 
