@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Foot placement stands on stair edges by heel and toes, and the hips ease onto each step"
+details = "With FootPlacement on, each foot now feels the ground under its heel and under the ball of the foot. On a slope it lies along the ground; at a stair's edge a foot whose toes are on the step above stands on the ball of the foot with the heel down, and one whose toes hang over the edge stays flat instead of tipping into the air. Walking up or down stairs, the body no longer pops up or drops a whole step in one frame: the feet stay on the ground and the hips rise or sink onto the new step over about a tenth of a second."
+features = ["animation.ik"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -55,12 +55,13 @@ fn pipeline(
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::Less),
+            depth_compare: Some(super::NEARER),
             stencil: Default::default(),
-            // Pulled toward the camera, so it wins over a surface it lies on.
+            // Pulled toward the camera (the greater depth, reversed), so it
+            // wins over a surface it lies on.
             bias: wgpu::DepthBiasState {
-                constant: -8,
-                slope_scale: -2.0,
+                constant: 8,
+                slope_scale: 2.0,
                 clamp: 0.0,
             },
         }),

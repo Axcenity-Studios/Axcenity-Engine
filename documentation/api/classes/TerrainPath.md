@@ -734,6 +734,62 @@ TerrainPath.RailRust: number
 
 With `Surface` set to `Track`: 0 to 1, how rusty its rails are, their running faces too at 1, as on a line no train has used in years. 0 by default (0.8 for the Siding kind).
 
+#### LineSpeed
+
+```luau
+TerrainPath.LineSpeed: number
+```
+
+With `Surface` set to `Track`: the speed in km/h the railway is laid for. On its curves the outer rail is raised (cant) for trains at that speed, up to 150 mm, and none under 40 km/h; the Draw Road tool won't draw a curve tighter than such a line may take (a 455 m radius at 100 km/h, never under 100 m). 100 by default (120 for the Double Track kind, 60 for Branch Line, 20 for Siding).
+
+#### BufferStops
+
+```luau
+TerrainPath.BufferStops: boolean
+```
+
+With `Surface` set to `Track`: whether each end of its track has a buffer stop, a rail-built frame with two buffers and a red lamp that a train can't run past, which collides. Not on a ring, or where a stretch of the track is cut away. True by default; false lets the track run on off the edge of a map.
+
+#### Platforms
+
+```luau
+TerrainPath.Platforms: any
+```
+
+With `Surface` set to `Track`: a station on it, its platforms on the `Right`, `Left` or `Both` sides of its tracks (seen from the line's start), or `None` (the default). A platform's edge is 1.65 m from its track's middle and 0.76 m over the rails' tops, it is 4 m deep with a light coping, dark paving and a yellow line 1 m back from the edge, ramps down at 1 in 8 at its ends, a fence along its back, lamps and benches, and a canopy over its middle when it is 40 m or longer. It collides.
+
+#### PlatformCanopy
+
+```luau
+TerrainPath.PlatformCanopy: any
+```
+
+With `Platforms` set: the roof over the middle 40% of each platform 40 m or longer. `Modern` (the default): steel columns and arms under a profiled steel roof with a fascia, a gutter and light battens. `Traditional`: cast-iron columns and brackets under a slate roof with a valance of pointed boards and hanging lanterns. `None`: no canopy, and a glazed waiting shelter on each platform instead.
+
+#### PlatformLength
+
+```luau
+TerrainPath.PlatformLength: number
+```
+
+With `Platforms` set: how long the platforms are in units, ramps and all, never longer than the line. 100 m (285.7 units) by default, at least 20 m.
+
+#### PlatformAt
+
+```luau
+TerrainPath.PlatformAt: number
+```
+
+With `Platforms` set: where along the line the middle of the station is, 0 at its first point to 1 at its last; 0.5 by default. The platforms stay on the line.
+
+#### StationName
+
+```luau
+TerrainPath.StationName: string
+```
+
+With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.
+
 ### Functions
 
 #### Apply

@@ -64,12 +64,13 @@ fn fs_panel(in: Corner) -> @location(0) vec4<f32> {
         let over = vec4<f32>(vec3<f32>(dot), 1.0) * rim;
         color = over + color * (1.0 - over.a);
     }
-    // Seen where nothing within reach is nearer than the panel.
+    // Seen where nothing within reach is nearer than the panel (depth is
+    // reversed, renderer/types.rs `DEPTH_CLEAR`: nearer is greater).
     let pixel = vec2<i32>(in.position.xy * panel.depth.xy);
     var seen = 0.0;
     for (var sample = 0; sample < SAMPLES; sample += 1) {
         let depth = textureLoad(scene_depth, pixel, sample);
-        let hidden = depth < in.position.z - 2e-5 && depth < panel.depth.z;
+        let hidden = depth > in.position.z + 2e-5 && depth > panel.depth.z;
         seen += select(1.0, 0.0, hidden);
     }
     return color * (seen / f32(SAMPLES)) * panel.shape.y;

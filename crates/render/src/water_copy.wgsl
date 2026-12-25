@@ -38,7 +38,7 @@ fn fs_copy(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let size = vec2<f32>(textureDimensions(scene_color));
     let uv = position.xy / size;
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    if depth < 1.0 {
+    if depth > 0.0 {
         let world = copy_view.inv_view_proj * vec4<f32>(ndc, depth, 1.0);
         far = min(length(world.xyz / world.w - copy_view.camera_position.xyz), SCENE_COPY_SKY);
     }
@@ -57,8 +57,8 @@ fn fs_copy(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 fn copy_level_distance(inv_view_proj: mat4x4<f32>, eye: vec3<f32>, level: f32, uv: vec2<f32>)
     -> f32 {
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    let near = inv_view_proj * vec4<f32>(ndc, 0.0, 1.0);
-    let direction = normalize(near.xyz / near.w - eye);
+    let far = inv_view_proj * vec4<f32>(ndc, 0.0, 1.0);
+    let direction = normalize(far.xyz / far.w - eye);
     if abs(direction.y) < 1e-5 {
         return 0.0;
     }

@@ -733,7 +733,7 @@ pub(super) fn create_pipeline_for(
             depth_compare: Some(if depth == DepthUse::Filled {
                 wgpu::CompareFunction::Equal
             } else {
-                wgpu::CompareFunction::Less
+                super::NEARER
             }),
             stencil: Default::default(),
             bias: Default::default(),
