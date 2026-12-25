@@ -110,7 +110,7 @@ ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.4, 0.012, 0.016
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.65, 0.016, 0.016
 #: The lower teeth's share of light (in shadow under the upper ones).
 #: Paul (2026-12-24) beside his references: the back teeth were too even
 #: in brightness, with no darker corridor toward the corners (0.5 from
@@ -163,6 +163,15 @@ LOWER_CONVEX, LOWER_EDGE_WIDER = 0.0004, 0.2
 #: How far each upper tooth comes down past the lower teeth under it
 #: (metres): the rows meet when the jaw is shut.
 BITE = 0.0012
+#: The upper teeth's edges on one smooth curve (2026-12-25, the
+#: coordinator beside Paul's smiles: ours stepped up from tooth to tooth,
+#: the canines 3.3 mm and the premolars 5 mm above the middle teeth, so a
+#: smile showed a jagged row with dark gaps toward the corners where his
+#: fill it): each upper tooth's edge is brought down, from its top, to
+#: `EDGE_RISE` above the middle teeth's at `EDGE_AT` out from the middle,
+#: growing as the square, and the middle two (inside `MIDDLE_HALF`)
+#: `MIDDLE_DROP` lower than that. Only made longer, never shorter.
+EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.001, 0.016, 0.0003
 #: Times each of the teeth's triangles is divided in four by Loop's rules
 #: (`refine.divide_mesh`), which round the surface between its corners:
 #: MakeHuman's teeth have 7,120 triangles for 32 teeth and their gums, and
@@ -182,7 +191,10 @@ TEETH_ROUGHNESS, TONGUE_ROUGHNESS = 0.5, 0.4
 #: 2026-12-25), and its colour darker and less pink (a factor on its map:
 #: in the mouth's shadow a real tongue reads dark red, not pink).
 TONGUE_DOWN, TONGUE_BACK = 0.0025, 0.002
-TONGUE_SHADE = (0.72, 0.6, 0.6)
+#: Since the preview takes the engine's light into the mouth (the
+#: coordinator, 2026-12-25: Paul's mouths read dark red with the tongue
+#: in view), the tongue at 0.6 read lavender grey: redder.
+TONGUE_SHADE = (0.8, 0.5, 0.5)
 
 
 def teeth_of(model, positions):
@@ -339,6 +351,34 @@ def closed_bite(model, teeth, moved, lower):
     return done
 
 
+def even_edges(model, teeth, moved, lower):
+    """Each upper tooth whose edge is above the smile's curve
+    (`EDGE_RISE`, `EDGE_AT`, `MIDDLE_DROP`) made longer from its top until
+    it is on it (in place on `moved`); returns how many teeth."""
+    piece = teeth_of(model, teeth)
+    sizes = np.bincount(piece)
+    gums = sizes.argmax()
+    teeth_at = [tooth for tooth in np.unique(piece[~lower])
+                if tooth != gums and ((piece == tooth) & ~lower).sum() == sizes[tooth]]
+    middle_x = {tooth: abs(moved[piece == tooth, 0].mean()) for tooth in teeth_at}
+    middle = [tooth for tooth in teeth_at if middle_x[tooth] < MIDDLE_HALF]
+    if not middle:
+        return 0
+    edge = np.mean([moved[piece == tooth, 1].min() for tooth in middle])
+    done = 0
+    for tooth in teeth_at:
+        at = piece == tooth
+        x = middle_x[tooth]
+        target = edge + EDGE_RISE * (x / EDGE_AT) ** 2 - (MIDDLE_DROP if x < MIDDLE_HALF else 0.0)
+        top, bottom = moved[at, 1].max(), moved[at, 1].min()
+        if bottom <= target:
+            continue
+        y = moved[at, 1]
+        moved[np.nonzero(at)[0], 1] = top - (top - y) * (top - target) / (top - bottom)
+        done += 1
+    return done
+
+
 def without_spots(rgb):
     """The enamel's painted dark marks lifted: MakeHuman paints each tooth
     dark where it touched its neighbours, and with the teeth moved those
@@ -470,6 +510,7 @@ def main():
     rounder_crowns(model, teeth, moved, lower, upper=False)
     moved[lower, 1] -= LOWER
     closed = closed_bite(model, teeth, moved, lower)
+    evened_out = even_edges(model, teeth, moved, lower)
     forward = FORWARD * np.exp(-(teeth[:, 0] / FORWARD_SPREAD) ** 2)
     # Not into the skin over the upper gum.
     forward[~lower] *= 1.0 - smooth((teeth[~lower, 1] - (GUM + 0.002)) / 0.006)
@@ -517,7 +558,8 @@ def main():
     edge = moved[~lower, 1].min()
     print(f"Teeth: upper edge {(teeth[~lower, 1].min() - edge) * 1000:.1f} mm lower, "
           f"{crown.sum()} crown corners {LONGER}x longer, {lower.sum()} lower corners and the tongue "
-          f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward, {rounded} edges rounded, {closed} upper teeth brought down to the bite")
+          f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward, {rounded} edges rounded, {closed} upper teeth brought down to the bite, "
+          f"{evened_out} onto the smile's curve")
     report = {}
     for _ in range(DIVISIONS):
         divide_mesh(model, "Teeth", lambda names, top, corners: np.ones(len(corners), dtype=bool), report)
