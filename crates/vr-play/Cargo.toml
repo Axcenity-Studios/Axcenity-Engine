@@ -17,6 +17,9 @@ axcenity-core.workspace = true
 axcenity-project.workspace = true
 axcenity-render.workspace = true
 axcenity-script.workspace = true
+# The guides' captions (`axcenity_xr::hud`), on every OS: the headset
+# itself needs OpenXR (below).
+axcenity-xr.workspace = true
 anyhow.workspace = true
 log.workspace = true
 serde_json.workspace = true
