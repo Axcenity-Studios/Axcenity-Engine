@@ -250,7 +250,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     },
     PropertyEnum {
         name: "TerrainPathEmbankment",
-        items: &["Earth", "Riprap"],
+        items: &["Earth", "Riprap", "Gabions"],
     },
     // What a TerrainPath lays through its fill at each low point it crosses.
     PropertyEnum {
