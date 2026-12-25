@@ -79,6 +79,8 @@ mod floor_plan_railing_style_tests;
 #[cfg(test)]
 mod floor_plan_ramp_tests;
 #[cfg(test)]
+mod floor_plan_roof_join_tests;
+#[cfg(test)]
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
@@ -116,6 +118,9 @@ mod junction_control_tests;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
+pub mod lane_lines;
+#[cfg(test)]
+mod lane_lines_tests;
 mod manholes;
 #[cfg(test)]
 mod objects_tests;
@@ -139,6 +144,9 @@ pub mod rail;
 #[cfg(test)]
 mod rail_tests;
 mod rng;
+pub mod road_lights;
+#[cfg(test)]
+mod road_lights_tests;
 pub mod road_poles;
 pub mod road_shape;
 #[cfg(test)]
@@ -387,34 +395,8 @@ impl Generators {
             if let Some(made) = self.made.remove(&id) {
                 forget(assets, &made.models);
             }
-            let (results, models, problem) = match class {
-                ClassName::SplineMesh => {
-                    self.meshes_made += 1;
-                    make_pieces(world, assets, id)
-                }
-                ClassName::BuildingGenerator => make_building(world, assets, id),
-                ClassName::TerrainPath => roads::make_road(world, assets, id),
-                ClassName::RoadSign => signs::make_sign(world, assets, id),
-                ClassName::TrafficSignal => {
-                    signals::make_signal(world, assets, id, &mut self.signals)
-                }
-                ClassName::PedestrianSignal => {
-                    signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
-                }
-                ClassName::SignalCabinet => signals::cabinet::make_cabinet(world, assets, id),
-                ClassName::WorkZoneDevice => {
-                    signals::work_zone::make_device(world, assets, id, &mut self.signals)
-                }
-                ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
-                ClassName::Extrude => sketch::make_extrude(world, assets, id),
-                ClassName::Sweep => sketch::make_sweep(world, assets, id),
-                ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
-                _ if plan.is_some() => {
-                    let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
-                    make_plan_item(world, assets, id, entry, &mut self.doors)
-                }
-                _ => make_scatter(world, assets, id),
-            };
+            let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
+            let (results, models, problem) = self.make(world, assets, id, class, entry);
             problems.extend(problem);
             let signature = if class == ClassName::TerrainPath {
                 poles(world)
@@ -431,6 +413,76 @@ impl Generators {
             );
         }
         problems
+    }
+
+    /// Makes `id`'s pieces (a `class`), the plan it's in worked out as
+    /// `entry` when it's a floor plan item.
+    fn make(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        id: InstanceId,
+        class: ClassName,
+        entry: Option<PlanEntry>,
+    ) -> Outcome {
+        match class {
+            ClassName::SplineMesh => {
+                self.meshes_made += 1;
+                make_pieces(world, assets, id)
+            }
+            ClassName::BuildingGenerator => make_building(world, assets, id),
+            ClassName::TerrainPath => roads::make_road(world, assets, id),
+            ClassName::RoadSign => signs::make_sign(world, assets, id),
+            ClassName::TrafficSignal => signals::make_signal(world, assets, id, &mut self.signals),
+            ClassName::PedestrianSignal => {
+                signals::pedestrian::make_walk_signal(world, assets, id, &mut self.signals)
+            }
+            ClassName::SignalCabinet => signals::cabinet::make_cabinet(world, assets, id),
+            ClassName::WorkZoneDevice => {
+                signals::work_zone::make_device(world, assets, id, &mut self.signals)
+            }
+            ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
+            ClassName::Extrude => sketch::make_extrude(world, assets, id),
+            ClassName::Sweep => sketch::make_sweep(world, assets, id),
+            ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
+            _ if entry.is_some() => make_plan_item(world, assets, id, entry, &mut self.doors),
+            _ => make_scatter(world, assets, id),
+        }
+    }
+
+    /// Makes again what `id` makes, alone, whatever changed or didn't, and
+    /// nothing else in `world`: a preview's pieces in a throwaway world
+    /// (the editor's ghosts of a piece before it's placed), where the
+    /// other items are only there to be read. Returns what went wrong.
+    pub fn make_only(&mut self, world: &mut World, assets: &Assets, id: InstanceId) -> Vec<String> {
+        self.assets = Some(assets.clone());
+        let Some(class) = world.get(id).map(|i| i.class()) else {
+            return Vec::new();
+        };
+        if !is_generator(class) {
+            return Vec::new();
+        }
+        for child in axcenity_core::spline::made_children(world, id) {
+            let _ = world.destroy(child);
+        }
+        if let Some(made) = self.made.remove(&id) {
+            forget(assets, &made.models);
+        }
+        let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
+        let grounds = (floor_plan::Grade::terrains(world), Vec::new());
+        let entry = floor_plan::plan_of(world, id)
+            .filter(|_| is_plan_item(class))
+            .map(|plan| plan_entry(&mut plans, world, &grounds, plan));
+        let (results, models, problem) = self.make(world, assets, id, class, entry);
+        self.made.insert(
+            id,
+            Made {
+                signature: 0,
+                results,
+                models,
+            },
+        );
+        problem.into_iter().collect()
     }
 
     /// Moves each floor plan door `seconds` on towards its `IsOpen` (all
@@ -524,8 +576,9 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         {
             continue;
         }
-        // Where a road has stood its poles is its own note (`road_poles`).
-        if road && name == "PlacedPoles" {
+        // Where a road has stood its poles and streetlights is its own
+        // note (`road_poles`, `road_lights`).
+        if road && (name == "PlacedPoles" || name == "PlacedLights") {
             continue;
         }
         name.hash(hasher);
@@ -996,6 +1049,31 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         },
         ..ModelMaterial::default()
     };
+    // Wire: kept a pixel wide far away and faded there, dull as weathered
+    // galvanizing is. (Its own name: a built-in material's name would draw
+    // that material's look over it.)
+    let material = match &swept.wire {
+        Some(wire) => ModelMaterial {
+            name: "Wire".to_owned(),
+            wire_radius: wire.radius,
+            metalness: material.metalness.min(0.45),
+            roughness: material.roughness.max(0.55),
+            ..material
+        },
+        None => material,
+    };
+    // Dull metal: weathered galvanizing, not the built-in Metal's polish,
+    // which mirrors the sky. (Its own name, as above.)
+    let material = if swept.dull && swept.wire.is_none() {
+        ModelMaterial {
+            name: "Galvanized".to_owned(),
+            metalness: material.metalness.min(0.6),
+            roughness: material.roughness.max(0.55),
+            ..material
+        }
+    } else {
+        material
+    };
     let body = &swept.body;
     let primitive = axcenity_assets::Primitive::new(
         body.positions.clone(),
@@ -1005,12 +1083,98 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         material,
     );
     let pieces = body.pieces.clone();
-    if copies {
+    // Wire gives its own simpler copies (the simplifier would merge its
+    // wires' corners into blobs).
+    let mut model = if copies && swept.wire.is_none() {
         axcenity_assets::Model::from_primitives_with_copies(vec![primitive], pieces)
     } else {
         axcenity_assets::Model::from_primitives_with_collision(vec![primitive], pieces)
     }
-    .map_err(|err| format!("can't be made: {err:?}"))
+    .map_err(|err| format!("can't be made: {err:?}"))?;
+    if let Some(wire) = &swept.wire {
+        let (center, size) = (model.center, model.size);
+        let full = &mut model.primitives[0];
+        full.lods = wire
+            .simpler
+            .iter()
+            .map(|simpler| fitted_copy(simpler, &center, &size, &full.material))
+            .collect();
+        // Farthest off, the haze in its place: a second primitive drawn
+        // only at the level past the wire's last.
+        if let Some(haze) = &wire.haze {
+            full.lods.push(nothing(full));
+            let material = axcenity_assets::ModelMaterial {
+                name: "WireHaze".to_owned(),
+                base_color: {
+                    let [r, g, b, _] = full.material.base_color;
+                    [r, g, b, haze.opacity.clamp(0.0, 0.999)]
+                },
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                wire_radius: 0.0,
+                ..full.material.clone()
+            };
+            let sheet = fitted_copy(&haze.sheet, &center, &size, &material);
+            let mut far = nothing(&sheet);
+            far.lods = (0..wire.simpler.len()).map(|_| nothing(&sheet)).collect();
+            far.lods.push(sheet);
+            model.primitives.push(far);
+        }
+    }
+    Ok(model)
+}
+
+/// One triangle with no area in `primitive`'s material: nothing drawn,
+/// though every mesh path still has a mesh. A small primitive (a haze's
+/// sheet) keeps its corners, so it's sized as the sheet is.
+fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
+    let (positions, normals, uvs) = if (3..=8).contains(&primitive.positions.len()) {
+        (
+            primitive.positions.clone(),
+            primitive.normals.clone(),
+            primitive.uvs.clone(),
+        )
+    } else {
+        let corner = primitive.positions.first().copied().unwrap_or_default();
+        (vec![corner; 3], vec![[0.0, 0.0, 1.0]; 3], vec![[0.0, 0.0]; 3])
+    };
+    let corners = positions.len();
+    let mut nothing =
+        axcenity_assets::Primitive::new(positions, normals, uvs, vec![0, 0, 0], primitive.material.clone());
+    nothing.tangents = vec![[1.0, 0.0, 0.0, 1.0]; corners];
+    nothing
+}
+
+/// `body` as a simpler copy of a model fitted into the unit cube from
+/// `center` and `size` (as `Model` keeps them), in `material`.
+fn fitted_copy(
+    body: &axcenity_mesh_edit::profile::Body,
+    center: &[f32; 3],
+    size: &[f32; 3],
+    material: &axcenity_assets::ModelMaterial,
+) -> axcenity_assets::Primitive {
+    let (center, size) = (glam::Vec3::from(*center), glam::Vec3::from(*size));
+    // A flat axis was left as it was (`Model::size` 0 there).
+    let flat = size.cmple(glam::Vec3::splat(1e-6));
+    let scale = glam::Vec3::select(flat, glam::Vec3::ONE, size.recip());
+    let normal_scale = glam::Vec3::select(flat, glam::Vec3::ONE, size);
+    axcenity_assets::Primitive::new(
+        body.positions
+            .iter()
+            .map(|&p| ((glam::Vec3::from(p) - center) * scale).to_array())
+            .collect(),
+        body.normals
+            .iter()
+            .map(|&n| {
+                (glam::Vec3::from(n) * normal_scale)
+                    .normalize_or_zero()
+                    .to_array()
+            })
+            .collect(),
+        body.uvs.clone(),
+        body.indices.clone(),
+        material.clone(),
+    )
 }
 
 /// Gives `model` (a finish's relief: siding courses, bricks, stones) an

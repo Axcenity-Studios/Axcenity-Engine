@@ -446,6 +446,12 @@ pub(super) fn built_in(file: &str) -> Option<Photographed> {
         .find(|(_, path, _)| *path == file)
 }
 
+/// The material file a road laid in `surface` names, when it's one of
+/// the photographed ones (asphalt, cobblestones).
+pub(super) fn surface_material(surface: Surface) -> Option<&'static str> {
+    photographed(surface).map(|(_, path, _)| path)
+}
+
 /// The photographed surface `surface`, if it is one.
 fn photographed(surface: Surface) -> Option<Photographed> {
     match surface {
@@ -557,6 +563,26 @@ fn grey_stone(jpeg: &[u8]) -> Option<Vec<u8>> {
 
 /// The riprap stones' material file: the granite on the stones' own
 /// texture coordinates (8 units a copy, as a road's), its repeats hidden.
+/// The shade riprap stone `material` (one of
+/// [`axcenity_procedural::structures::RIPRAP_STONE_TONES`]) is drawn in:
+/// the grey granite light or mid grey, or the granite's warm brown as
+/// photographed (the fewest).
+fn riprap_tone(material: &str) -> [f32; 3] {
+    use axcenity_procedural::structures::RIPRAP_STONE_TONES;
+    match RIPRAP_STONE_TONES.iter().position(|tone| *tone == material) {
+        Some(1) => [0.7, 0.71, 0.72],
+        Some(2) => [0.95, 0.93, 0.9],
+        _ => [0.92, 0.92, 0.93],
+    }
+}
+
+/// Whether riprap or gabion stone `material` is drawn in the granite
+/// turned grey ([`GABION_STONE_COLOR`]): all but riprap's brown stones.
+fn grey_granite(material: &str) -> bool {
+    use axcenity_procedural::structures::RIPRAP_STONE_TONES;
+    material != RIPRAP_STONE_TONES[2]
+}
+
 fn riprap_stone_material() -> axcenity_assets::MaterialFile {
     stone_material(RIPRAP_STONE_MAPS[0].0)
 }
@@ -706,7 +732,41 @@ static WEATHERING_STEEL_MAPS: [(&str, &[u8]); 3] = [
     ),
 ];
 
-static BRIDGE_LOOKS: [BridgeLook; 4] = [
+/// A stone arch bridge's dressed stone: our own coursed ashlar
+/// (`ashlar.py`).
+static BRIDGE_STONE_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/ashlar_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/ashlar_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/ashlar_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_rough_ao.jpg"),
+    ),
+];
+
+/// The same stone as one dressed face without joints, for an arch's
+/// voussoirs, each cut on its own.
+static BRIDGE_PLAIN_STONE_MAPS: [(&str, &[u8]); 3] = [
+    (
+        "assets/roads/textures/ashlar_plain_color.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_plain_color.jpg"),
+    ),
+    (
+        "assets/roads/textures/ashlar_plain_normal.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_plain_normal.jpg"),
+    ),
+    (
+        "assets/roads/textures/ashlar_plain_rough_ao.jpg",
+        include_bytes!("../../../../assets/roads/textures/ashlar_plain_rough_ao.jpg"),
+    ),
+];
+
+static BRIDGE_LOOKS: [BridgeLook; 6] = [
     // Its form panels come out the size of plywood sheets (1.2 m wide),
     // its tie holes about 0.6 m apart.
     (
@@ -735,6 +795,21 @@ static BRIDGE_LOOKS: [BridgeLook; 4] = [
         4.9,
         [0.86, 0.85, 0.83],
     ),
+    // An arch bridge's ashlar: courses about half a metre high, the walls
+    // a shade darker than the ring of voussoirs round each opening (each
+    // stone cut on its own, so plain dressed faces).
+    (
+        axcenity_procedural::structures::BRIDGE_STONE_MATERIAL,
+        &BRIDGE_STONE_MAPS,
+        3.2,
+        [0.9, 0.89, 0.87],
+    ),
+    (
+        axcenity_procedural::structures::BRIDGE_RING_STONE_MATERIAL,
+        &BRIDGE_PLAIN_STONE_MAPS,
+        3.2,
+        [1.0; 3],
+    ),
 ];
 
 /// A bridge look's material file: its photo covering `metres` on a
@@ -751,6 +826,9 @@ fn bridge_material(
     // `photographed_material` fits a photo to a road's 8 units a copy.
     axcenity_assets::MaterialFile {
         color: Some(shade),
+        // Dressed stone's joints stay lined up: only lighter and darker
+        // patches hide its repeats.
+        keep_joints_lined_up: std::ptr::eq(maps, &BRIDGE_STONE_MAPS).then_some(true),
         ..photographed_material(maps, units * 8.0 / structure, None)
     }
 }
@@ -955,6 +1033,7 @@ impl EditorApp {
                 self.laying_road = None;
                 self.viewport.road_tool.stop();
             }
+            RoadAction::Pick(at) => self.pick_road_kind(at),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
                     self.lay_more(preset, &points);
@@ -1237,7 +1316,7 @@ impl EditorApp {
     /// kept). Until then the stones are plain grey and the bedding dark.
     /// Run after the generators; looked for on disk once a project.
     pub(super) fn install_used_riprap(&mut self) {
-        use axcenity_procedural::structures::{GABION_STONE_MATERIAL, RIPRAP_STONE_MATERIAL};
+        use axcenity_procedural::structures::{GABION_STONE_MATERIAL, RIPRAP_STONE_TONES};
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };
@@ -1245,7 +1324,10 @@ impl EditorApp {
         static DONE: std::sync::Mutex<Vec<(std::path::PathBuf, &str)>> =
             std::sync::Mutex::new(Vec::new());
         let mut done = DONE.lock().unwrap_or_else(|p| p.into_inner());
-        for material in [RIPRAP_STONE_MATERIAL, GABION_STONE_MATERIAL] {
+        for material in RIPRAP_STONE_TONES
+            .into_iter()
+            .chain([GABION_STONE_MATERIAL])
+        {
             if done.iter().any(|(p, m)| *p == project && *m == material) {
                 continue;
             }
@@ -1321,7 +1403,8 @@ impl EditorApp {
             }
         }
         let gabion = material == GABION_STONE_MATERIAL;
-        if gabion {
+        let grey = grey_granite(material);
+        if grey {
             let Some(grey) = grey_stone(&maps[0].1) else {
                 return false;
             };
@@ -1334,7 +1417,15 @@ impl EditorApp {
         let file = if gabion {
             stone_material(GABION_STONE_COLOR)
         } else {
-            riprap_stone_material()
+            let photo = if grey {
+                stone_material(GABION_STONE_COLOR)
+            } else {
+                riprap_stone_material()
+            };
+            axcenity_assets::MaterialFile {
+                color: Some(riprap_tone(material)),
+                ..photo
+            }
         };
         match write_photographed(project, &maps, material, &file) {
             Ok(()) => {

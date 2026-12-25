@@ -1553,6 +1553,21 @@ impl World {
     /// the same place in the copy; one pointing elsewhere becomes nil. Levels
     /// load this way.
     pub fn copy_from(&mut self, source: &World, id: InstanceId) -> Result<InstanceId, TreeError> {
+        self.copy_from_with(source, id, |_, _| true)
+            .map(|(root, _)| root)
+    }
+
+    /// Like [`copy_from`](Self::copy_from), leaving out each instance below
+    /// `id` that `keep` turns down (and everything inside it), and also
+    /// returning which copy is which: each copied instance in `source` and
+    /// its copy here. Previews copy a floor plan's items this way, without
+    /// the parts their generators made.
+    pub fn copy_from_with(
+        &mut self,
+        source: &World,
+        id: InstanceId,
+        keep: impl Fn(&World, InstanceId) -> bool,
+    ) -> Result<(InstanceId, HashMap<InstanceId, InstanceId>), TreeError> {
         let original = source.get(id).ok_or(TreeError::Stale)?;
         if original.class.is_service() {
             return Err(TreeError::Service(original.class));
@@ -1566,12 +1581,15 @@ impl World {
             let parent = match instance.parent {
                 Some(parent) if old != id => match copies.get(&parent) {
                     Some(&parent) => Some(parent),
-                    // Inside a script that was left out.
+                    // Inside a script, or something not kept, left out.
                     None => continue,
                 },
                 _ => None,
             };
             if instance.class.is_script() && instance.source_file().is_none() {
+                continue;
+            }
+            if old != id && !keep(source, old) {
                 continue;
             }
             let mut copy = instance.clone();
@@ -1603,7 +1621,8 @@ impl World {
             }
         }
         // A script at the root copies nothing.
-        root.ok_or(TreeError::Stale)
+        let root = root.ok_or(TreeError::Stale)?;
+        Ok((root, copies))
     }
 
     /// Whether `script` is where scripts of its kind run: a Script under the
