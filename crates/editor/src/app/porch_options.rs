@@ -85,6 +85,23 @@ impl PorchKind {
         }
     }
 
+    /// Its floor is raised (a deck or porch), so a railing can go round
+    /// it.
+    pub(super) fn raised(self) -> bool {
+        self.switches()
+            .iter()
+            .any(|&(key, on)| key == "Raised" && on)
+    }
+
+    /// The railing it comes with: Porch style round a deck, none round a
+    /// porch (whose posts and roof make it), nothing on the ground.
+    pub(super) fn railing(self) -> Option<axcenity_procedural::floor_plan::RailingStyle> {
+        self.switches()
+            .iter()
+            .any(|&(key, on)| key == "Railings" && on)
+            .then_some(axcenity_procedural::floor_plan::RailingStyle::Porch)
+    }
+
     /// The PlanPorch switches it sets.
     fn switches(self) -> [(&'static str, bool); 7] {
         // Floor, raised, skirt, steps, posts, railings, roof.
@@ -166,18 +183,33 @@ impl EditorApp {
     ) -> Option<PorchAsk> {
         let mut ask = None;
         if self.viewport.plan.tool == PlanTool::Porch {
-            let picked = &mut self.viewport.plan.porch_kind;
+            let input = &mut self.viewport.plan;
             options(ui, "New porch", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (index, kind) in PorchKind::ALL.into_iter().enumerate() {
-                        if kind_button(ui, *picked == index, kind)
+                        if kind_button(ui, input.porch_kind == index, kind)
                             .tip(kind.tip())
                             .clicked()
                         {
-                            *picked = index;
+                            input.porch_kind = index;
+                            // Stair handles and railings at creation: the
+                            // kind's own railing until another is picked.
+                            input.porch_railing = None;
                         }
                     }
                 });
+                // A railing goes round a raised floor only.
+                let kind = PorchKind::ALL[input.porch_kind.min(PorchKind::ALL.len() - 1)];
+                if kind.raised() {
+                    let mut railing = input.porch_railing.unwrap_or(kind.railing());
+                    if super::new_railings::railing_row(
+                        ui,
+                        &mut railing,
+                        "New porches get no railing round their raised floor.",
+                    ) {
+                        input.porch_railing = Some(railing);
+                    }
+                }
             });
         }
         let read = Plan::of(&self.world, plan)?;

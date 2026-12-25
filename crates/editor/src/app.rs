@@ -165,6 +165,9 @@ mod plan_drawn_roofs;
 mod plan_materials;
 mod stair_pictures;
 mod stair_styles;
+// Stair handles and railings at creation.
+mod new_railings;
+mod stair_handles;
 mod plan_elevations;
 mod plan_gutters;
 mod plan_presets;

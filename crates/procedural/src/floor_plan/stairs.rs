@@ -1194,3 +1194,74 @@ pub(super) fn holed_slab(
     }
     out
 }
+
+// Stair handles and railings at creation:
+
+/// What a straight flight drawn now from `start` to `end` would climb:
+/// carrying on from a flight whose top is at `start` (its look and step
+/// height, and the run's climb shared), else on its own from `base`
+/// with risers no taller than `step_height`, as the Stairs tool's new
+/// stairs are. For the Stairs tool's ghost: how many steps, how tall and
+/// how deep.
+pub fn draw_stair_on(plan: &Plan, start: Vec2, end: Vec2, base: f32, step_height: f32) -> Drawn {
+    let floor_above = plan.settings.wall_height + plan.settings.floor_thickness;
+    let mut stairs = plan.stairs.clone();
+    let before = stairs
+        .iter()
+        .find(|s| s.shape == StairShape::Straight && s.end.distance(start) <= JOIN);
+    let mut new = match before {
+        Some(before) => before.clone(),
+        None => {
+            let Some(any) = stairs.first() else {
+                return Drawn::alone(start, end, base, step_height, floor_above);
+            };
+            let mut new = any.clone();
+            new.base = base;
+            new.step_height = step_height;
+            new.landing_depth = 0.0;
+            new
+        }
+    };
+    new.start = start;
+    new.end = end;
+    new.shape = StairShape::Straight;
+    new.own_rise = false;
+    new.rise = (floor_above - new.base).max(0.5);
+    stairs.push(new);
+    join_flights(&mut stairs, floor_above);
+    let new = &stairs[stairs.len() - 1];
+    let f = &new.flight;
+    let run = (start.distance(end) - f.trim.0 - f.trim.1).max(0.0);
+    Drawn {
+        risers: f.risers,
+        riser: f.riser,
+        tread: (f.risers >= 2).then(|| run / (f.risers - 1) as f32),
+        base: f.base,
+    }
+}
+
+/// A flight [`draw_stair_on`] would draw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drawn {
+    /// How many risers it climbs, each `riser` tall, from `base`.
+    pub risers: u32,
+    pub riser: f32,
+    /// Each tread's depth (its going), if it has steps.
+    pub tread: Option<f32>,
+    pub base: f32,
+}
+
+impl Drawn {
+    /// A flight on a plan with no stairs yet: from `base` to the floor
+    /// above in risers no taller than `step_height`.
+    fn alone(start: Vec2, end: Vec2, base: f32, step_height: f32, floor_above: f32) -> Drawn {
+        let rise = (floor_above - base).max(0.5);
+        let risers = (rise / step_height.max(0.1)).ceil().clamp(2.0, 400.0) as u32;
+        Drawn {
+            risers,
+            riser: rise / risers as f32,
+            tread: Some(start.distance(end) / (risers - 1) as f32),
+            base,
+        }
+    }
+}

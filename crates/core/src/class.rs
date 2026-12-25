@@ -4542,6 +4542,9 @@ impl ClassName {
                 // RoofCovering.
                 ("MatchHouseRoof", Value::Bool(true)),
                 ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
+                // Stair handles and railings at creation: how its railing
+                // is built, as a PlanRailing's Style.
+                ("RailingStyle", enum_item("PlanRailingStyle", "Porch")),
             ],
             ClassName::PlanUnderlay => vec![
                 // The drawing, a project file such as

@@ -85,6 +85,9 @@ mod floor_plan_shaped_tests;
 mod floor_plan_skylight_tests;
 #[cfg(test)]
 mod floor_plan_stair_style_tests;
+// Stair handles and railings at creation.
+#[cfg(test)]
+mod floor_plan_stair_handle_tests;
 #[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]

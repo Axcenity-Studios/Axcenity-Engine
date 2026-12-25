@@ -69,6 +69,16 @@ pub(super) fn new_stair_rows(
     heading(ui, "Style");
     if let Some(style) = style_cards(ui, Some(input.stair_style)) {
         input.stair_style = style;
+        // Stair handles and railings at creation: the style's own railing
+        // in the Railing row, which can still be changed.
+        if let Some(railing) = style.railing() {
+            input.stair_railing_style = axcenity_procedural::floor_plan::RailingStyle::of(Some(
+                &Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PlanRailingStyle".to_owned(),
+                    item: railing.to_owned(),
+                }),
+            ));
+        }
     }
     heading(ui, "Underneath");
     if let Some(underside) = underside_cards(ui, Some(input.stair_underside), input.stair_style) {

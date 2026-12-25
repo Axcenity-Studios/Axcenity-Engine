@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "editor"
+title = "Stair and ramp handles, and railings as you place"
+details = "Select stairs or a ramp to drag its width out from either side, drag a dot to bend it into two flights round a landing, raise a ramp's landing, or swing its bottom flight round with the ring at its foot. While you draw stairs, the outline says how many steps they climb and how deep the treads are, and turns red when they're too steep. The Stairs, Ramp and Porch tools have a Railing row, so a railing in the style you pick comes with what you place."
+features = ["editor.floor-plans"]

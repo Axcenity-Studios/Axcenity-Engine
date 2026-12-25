@@ -393,6 +393,8 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Railing"),
                 &[
                     ("Railing", tr_key("Railing")),
+                    // Stair handles and railings at creation.
+                    ("RailingStyle", tr_key("Railing style")),
                     ("WellRailing", tr_key("Railing round the stairwell")),
                     ("WallHandrail", tr_key("Handrail on the wall")),
                 ],
@@ -461,6 +463,8 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Railing", tr_key("Railing")),
                     ("RailingHeight", tr_key("Railing height")),
+                    // Stair handles and railings at creation.
+                    ("RailingStyle", tr_key("Railing style")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),
@@ -554,6 +558,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
                     ("Railings", tr_key("Railings")),
+                    // Stair handles and railings at creation.
+                    ("RailingStyle", tr_key("Railing style")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],

@@ -9554,6 +9554,8 @@ declare extern type PlanPorch extends Instance with
 	MatchHouseRoof: boolean
 	--- Its roof's own covering, when MatchHouseRoof is off (a PlanRoofCovering, Plain by default).
 	RoofCovering: any
+	--- How its railing is built (`PlanRailingStyle`, Porch by default), as a PlanStair's `RailingStyle`. Its posts, when it has them, stay its own.
+	RailingStyle: any
 	[string]: any
 end
 

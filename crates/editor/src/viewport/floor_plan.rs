@@ -50,6 +50,9 @@ use guides::{Guide, Guides, NO_GUIDES};
 mod opening_shape;
 // Drawn roofs: the Roof tool.
 mod roof_draw;
+// Stair handles and railings at creation: a selected flight's or ramp's
+// width, bend, landing height and swing.
+mod stair_handles;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -355,6 +358,14 @@ pub enum PlanAction {
         label: &'static str,
         values: Vec<(InstanceId, &'static str, f32)>,
     },
+    // Stair handles and railings at creation:
+    /// Bend a straight flight of stairs or a ramp piece at `at`: it ends
+    /// there and a new piece like it carries on to where it ended, its
+    /// climb shared (one step).
+    BendRun { piece: InstanceId, at: Vec2 },
+    /// Swing the foot of a run's bottom flight or ramp piece round to
+    /// `start` (a drag of its ring: one step).
+    SwingFoot { piece: InstanceId, start: Vec2 },
 }
 
 /// What a point snapped to.
@@ -555,6 +566,21 @@ pub struct PlanInput {
     /// them.
     pub stair_style: axcenity_procedural::floor_plan::StairStyle,
     pub stair_underside: axcenity_procedural::floor_plan::Underside,
+    // Stair handles and railings at creation:
+    /// How the railings of the stairs the Stairs tool makes are built
+    /// (when `stair_railings`), and the Ramp tool's ramps' railings: on
+    /// both sides or none, and how they're built.
+    pub stair_railing_style: axcenity_procedural::floor_plan::RailingStyle,
+    pub ramp_railings: bool,
+    pub ramp_railing_style: axcenity_procedural::floor_plan::RailingStyle,
+    /// The Porch tool's porches' railing round a raised floor, once one
+    /// is picked: none, or built this way. Unpicked (`None`), the kind's
+    /// own; picking a porch kind goes back to that.
+    pub porch_railing: Option<Option<axcenity_procedural::floor_plan::RailingStyle>>,
+    /// The selected stairs' or ramp's handle being dragged, and the one
+    /// under the mouse.
+    stair_drag: Option<stair_handles::HandleDrag>,
+    stair_hot: Option<stair_handles::Handle>,
 }
 
 impl Default for PlanInput {
@@ -596,6 +622,14 @@ impl Default for PlanInput {
             porch_kind: 0,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
+            // Residential stairs, the Stairs tool's first style, come
+            // with turned balusters (`StairStyle::railing`).
+            stair_railing_style: axcenity_procedural::floor_plan::RailingStyle::Turned,
+            ramp_railings: true,
+            ramp_railing_style: axcenity_procedural::floor_plan::RailingStyle::Porch,
+            porch_railing: None,
+            stair_drag: None,
+            stair_hot: None,
         }
     }
 }
@@ -759,6 +793,7 @@ impl PlanInput {
         self.typed.clear();
         self.roof_points.clear();
         self.corner.stop();
+        self.stair_drag = None;
     }
 
     /// Whether the keyboard types a length now (a run of walls, railings
@@ -1596,6 +1631,18 @@ impl PlanInput {
         (pressed, down, moved): (bool, bool, bool),
         modifiers: egui::Modifiers,
     ) -> (Option<PlanAction>, bool) {
+        // The selected stairs' and ramps' handles come first.
+        if let Some(done) = stair_handles::input(
+            self,
+            screen,
+            plan,
+            selection,
+            over,
+            (pressed, down),
+            modifiers,
+        ) {
+            return done;
+        }
         // The Move arrows: of the clicked point, else of what's selected.
         let target = self
             .point
@@ -1947,6 +1994,37 @@ fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
 /// Why a ramp from `from` to `to` can't go on `plan`, if it can't: too
 /// short to place, or turning straight back over the ramp it carries on
 /// from (draw the turn between first, as a switchback does).
+/// The risers a new flight of stairs gets at most: the Stairs tool's
+/// US residential step (196 mm, 7¾ in; IRC R318.7.5.1), as
+/// `app/floor_plans.rs`'s `NEW_STAIR` gives them.
+const NEW_STEP_HEIGHT: f32 = 0.56;
+/// The shallowest tread the Code Checks pass, in units: 10 in.
+const SHALLOWEST_TREAD: f32 = 0.254 / 0.35;
+
+/// What the Stairs tool's ghost from `from` to `to` says: how many steps
+/// it climbs, how tall each is and (a straight flight's) how deep, or
+/// why it's too steep; and whether that's a problem (drawn red).
+fn stair_ghost_text(plan: &Plan, input: &PlanInput, from: Vec2, to: Vec2) -> (String, bool) {
+    let drawn =
+        axcenity_procedural::floor_plan::draw_stair_on(plan, from, to, 0.0, NEW_STEP_HEIGHT);
+    let steps = format!("{} steps · {} each", drawn.risers, length_text(drawn.riser));
+    if input.stair_shape != StairShape::Straight {
+        return (steps, false);
+    }
+    match drawn.tread {
+        Some(tread) if tread < SHALLOWEST_TREAD - 1e-3 => (
+            format!(
+                "Too steep: treads {}, at least {}",
+                length_text(tread),
+                length_text(SHALLOWEST_TREAD)
+            ),
+            true,
+        ),
+        Some(tread) => (format!("{steps} · treads {}", length_text(tread)), false),
+        None => ("level: no steps".to_owned(), false),
+    }
+}
+
 fn ramp_problem(plan: &Plan, from: Vec2, to: Vec2) -> Option<String> {
     if from.distance(to) < 1.0 {
         return Some(format!("Too short: at least {}", length_text(1.0)));
@@ -2512,6 +2590,7 @@ pub fn paint(
     if let Some(id) = editing {
         gutters::paint(painter, screen, world, id, input);
         roof_draw::paint(painter, screen, &plan, id, input);
+        stair_handles::paint(painter, screen, &plan, selection, input);
     }
     let lift = 0.05;
     let line = |a: Vec2, b: Vec2| screen.line(plan.to_world(a, lift), plan.to_world(b, lift));
@@ -2720,14 +2799,12 @@ pub fn paint(
             stair_top(&plan, stair).and_then(|at| screen.point(at - Vec3::Y * climb)),
         ) {
             painter.line_segment([foot, top], egui::Stroke::new(1.5, SELECTED_COLOR));
-            let square = egui::Rect::from_center_size(top, egui::vec2(9.0, 9.0));
-            painter.rect_filled(square, 1.0, egui::Color32::WHITE);
-            painter.rect_stroke(
-                square,
-                1.0,
-                egui::Stroke::new(1.5, SELECTED_COLOR),
-                egui::StrokeKind::Middle,
-            );
+            // An up and down arrow, the shared handle for a height
+            // (stair handles and railings at creation: it was a square).
+            let way = (top - foot).normalized();
+            let ink = egui::Stroke::new(1.5, SELECTED_COLOR);
+            stair_handles::arrow_head(painter, top, way, egui::Color32::WHITE, ink);
+            stair_handles::arrow_head(painter, top, -way, egui::Color32::WHITE, ink);
         }
         if let Some(segment) = line(stair.start, stair.end) {
             let grade = climb.atan2(run.max(1e-3)).to_degrees();
@@ -3086,13 +3163,16 @@ pub fn paint(
             (from, hover.at),
             4.0,
         ) {
-            outline_on(
-                painter,
-                &line,
-                &outline,
-                egui::Stroke::new(2.5, GHOST_COLOR),
-            );
-            arrow(painter, &line, from, hover.at, GHOST_COLOR);
+            // Stair handles and railings at creation: how many steps,
+            // how tall and how deep, red with the reason when its treads
+            // are too shallow to walk.
+            let (text, problem) = stair_ghost_text(&plan, input, from, hover.at);
+            let color = if problem { BAD_COLOR } else { GHOST_COLOR };
+            outline_on(painter, &line, &outline, egui::Stroke::new(2.5, color));
+            arrow(painter, &line, from, hover.at, color);
+            if let Some(at) = screen.point(plan.to_world(from.lerp(hover.at, 0.5), lift)) {
+                label(painter, at, text);
+            }
         }
         if let Some(at) = screen.point(plan.to_world(hover.at, lift)) {
             let color = match hover.kind {
@@ -3175,7 +3255,7 @@ mod tests {
     // Drawn roofs:
     mod roof_draw;
 
-    const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
+    pub(super) const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
 
     pub(super) fn screen() -> Screen {
         // Straight down at the plan, so the plan's X is across the screen.
