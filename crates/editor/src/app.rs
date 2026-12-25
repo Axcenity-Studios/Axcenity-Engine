@@ -1235,6 +1235,8 @@ const ASSISTANT_MODELS_KEY: &str = "assistant models";
 const ASSISTANT_ACTIVE_KEY: &str = "assistant active";
 const ASSISTANT_MODE_KEY: &str = "assistant mode";
 const GRID_KEY: &str = "grid";
+/// The Sketch view's paper (`Paper::key`).
+const SKETCH_PAPER_KEY: &str = "sketch paper";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
 /// Settings > Units: the unit lengths are shown in (`LengthUnit::key`).
@@ -1737,6 +1739,12 @@ impl EditorApp {
                 self.steam_sdk = text;
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
+            if let Some(paper) = storage
+                .get_string(SKETCH_PAPER_KEY)
+                .and_then(|key| crate::viewport::paper::Paper::from_key(&key))
+            {
+                self.viewport.sketch_paper = paper;
+            }
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
@@ -1950,6 +1958,7 @@ impl eframe::App for EditorApp {
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
+        storage.set_string(SKETCH_PAPER_KEY, self.viewport.sketch_paper.key());
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());

@@ -361,6 +361,7 @@ fn the_sketch_inks_outlines_on_white_clay_and_runs_them_past_corners() {
     let mut list = list_of(vec![big_block_at(Vec3::new(0.0, 0.0, -12.0))]);
     list.ambient.intensity = 0.5;
     renderer.set_debug_view(Some(DebugView::Sketch));
+    renderer.set_sketch_style(crate::SketchStyle::WHITE);
     renderer.render(&list).unwrap();
     let pixels = renderer.read_pixels();
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
@@ -416,6 +417,7 @@ fn the_sketch_draws_no_lines_among_leaves_but_their_outline() {
     let size = 128;
     let mut renderer = TextureRenderer::new(&device, &queue, size, size);
     renderer.set_debug_view(Some(DebugView::Sketch));
+    renderer.set_sketch_style(crate::SketchStyle::WHITE);
     // A block, and another in front of it to its lower right: the front
     // one's top and left edges cross the back one.
     let mut ink = |cut_out: bool| {
@@ -475,6 +477,7 @@ fn the_sketch_draws_no_lines_round_specks() {
     let size = 128;
     let mut renderer = TextureRenderer::new(&device, &queue, size, size);
     renderer.set_debug_view(Some(DebugView::Sketch));
+    renderer.set_sketch_style(crate::SketchStyle::WHITE);
     let mut items = vec![big_block_at(Vec3::new(0.0, 2.0, -14.0))];
     // Studs 0.4 units across, about three pixels each, five or so apart:
     // a row of specks, not a line.
@@ -532,6 +535,7 @@ fn the_sketch_leaves_twigs_over_leaves_unlined_but_not_walls() {
     let size = 128;
     let mut renderer = TextureRenderer::new(&device, &queue, size, size);
     renderer.set_debug_view(Some(DebugView::Sketch));
+    renderer.set_sketch_style(crate::SketchStyle::WHITE);
     let mut leaves = big_block_at(Vec3::new(0.0, 0.0, -14.0));
     leaves.material.alpha_cutoff = 0.5;
     let scaled = |scale: Vec3, at: Vec3| DrawItem {
@@ -587,6 +591,7 @@ fn the_sketch_runs_no_line_on_across_what_is_in_front_of_it() {
     let size = 128;
     let mut renderer = TextureRenderer::new(&device, &queue, size, size);
     renderer.set_debug_view(Some(DebugView::Sketch));
+    renderer.set_sketch_style(crate::SketchStyle::WHITE);
     let scaled = |scale: Vec3, at: Vec3| DrawItem {
         transform: Mat4::from_scale_rotation_translation(scale, glam::Quat::IDENTITY, at),
         ..big_block_at(at)
@@ -625,4 +630,66 @@ fn the_sketch_runs_no_line_on_across_what_is_in_front_of_it() {
         across > 150,
         "the wall's edge runs on across the post: darkest {across}"
     );
+}
+
+/// Each paper is the background, its clay stands off it and its ink is
+/// drawn in its own color: dark on light paper, light on blueprint and
+/// dark paper.
+#[test]
+fn the_sketch_draws_on_each_paper_in_its_own_ink() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 128;
+    let mut renderer = TextureRenderer::new(&device, &queue, size, size);
+    renderer.set_debug_view(Some(DebugView::Sketch));
+    let mut list = list_of(vec![big_block_at(Vec3::new(0.0, 0.0, -12.0))]);
+    list.ambient.intensity = 0.5;
+    let papers = [
+        ("white", crate::SketchStyle::WHITE),
+        ("warm", crate::SketchStyle::WARM),
+        ("grey", crate::SketchStyle::GREY),
+        ("blueprint", crate::SketchStyle::BLUEPRINT),
+        ("dark", crate::SketchStyle::DARK),
+    ];
+    for (name, style) in papers {
+        renderer.set_sketch_style(style);
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            let file = format!("sketch-paper-{name}.rgba");
+            std::fs::write(std::path::Path::new(&folder).join(file), &pixels).unwrap();
+        }
+        let at = |x: u32, y: u32| -> [f32; 3] {
+            let p = &pixels[((y * size + x) * 4) as usize..][..3];
+            [0, 1, 2].map(|i| f32::from(p[i]) / 255.0)
+        };
+        let far =
+            |a: [f32; 3], b: [f32; 3]| (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max);
+        // The corner is the paper.
+        let paper = at(2, 2);
+        assert!(
+            far(paper, style.paper) < 0.03,
+            "{name}: paper {paper:?}, not {:?}",
+            style.paper
+        );
+        // The middle is clay, off the paper.
+        let clay = at(64, 64);
+        assert!(
+            far(clay, style.paper) > 0.04,
+            "{name}: clay {clay:?} like the paper"
+        );
+        // The block's top edge, down the middle column: the pixel nearest
+        // the ink, and near it.
+        let inked = (0..64)
+            .map(|y| at(64, y))
+            .min_by(|a, b| far(*a, style.ink).total_cmp(&far(*b, style.ink)))
+            .unwrap();
+        assert!(
+            far(inked, style.ink) < 0.2,
+            "{name}: line {inked:?}, ink {:?}",
+            style.ink
+        );
+    }
 }

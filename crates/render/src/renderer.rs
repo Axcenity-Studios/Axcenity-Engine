@@ -1158,6 +1158,12 @@ impl Renderer {
         self.scene.set_debug_view(view);
     }
 
+    /// The Sketch view's paper and ink, from the next frame it's shown.
+    #[cfg(feature = "debug-views")]
+    pub fn set_sketch_style(&mut self, style: crate::SketchStyle) {
+        self.scene.sketch_style = style;
+    }
+
     /// The materials' surface shaders that didn't compile since the last
     /// call, each once. Their items draw in glowing magenta checks.
     pub fn take_shader_errors(&mut self) -> Vec<ShaderError> {
@@ -1652,6 +1658,12 @@ impl TextureRenderer {
     #[cfg(feature = "debug-views")]
     pub fn set_debug_view(&mut self, view: Option<DebugView>) {
         self.scene.set_debug_view(view);
+    }
+
+    /// The Sketch view's paper and ink, from the next frame it's shown.
+    #[cfg(feature = "debug-views")]
+    pub fn set_sketch_style(&mut self, style: crate::SketchStyle) {
+        self.scene.sketch_style = style;
     }
 
     /// Draws `list` once more for its ground truth (see [`Capture`]): each
