@@ -411,21 +411,31 @@ impl Creases<'_> {
                     (-w, w * left),
                 ]
                 .map(|(x, y)| DVec2::new(x, y));
-                let mut path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.005).collect();
+                // A little over the knee's curb (0.002 up) where it
+                // crosses a gambrel's or mansard's break, so their faces
+                // aren't in one plane.
+                let mut path: Vec<Vec3> = points.iter().map(|p| *p + Vec3::Y * 0.01).collect();
                 // Its top end stopped a wing's reach short of where the
                 // valley ends under a ridge, so its wings don't stand off
                 // into the air past the ridge, where the slopes fall away.
+                // Walked back along the run, past a short last stretch
+                // (an L's valley ending at a clipped gable's hip) too, but
+                // never more than half the run.
                 if !closed && path.len() >= 2 {
-                    let last = path.len() - 1;
-                    let (top, next) = if path[0].y > path[last].y {
-                        (0, 1)
-                    } else {
-                        (last, last - 1)
-                    };
-                    let stretch = path[next] - path[top];
-                    let level = stretch.x.hypot(stretch.z);
-                    if level > 1e-3 {
-                        path[top] += stretch * (FLASHING.0.min(level / 2.0) / level);
+                    if path[0].y < path[path.len() - 1].y {
+                        path.reverse();
+                    }
+                    let level = |a: Vec3, b: Vec3| (b.x - a.x).hypot(b.z - a.z);
+                    let whole: f32 = path.windows(2).map(|w| level(w[0], w[1])).sum();
+                    let mut cut = FLASHING.0.min(whole / 2.0);
+                    while cut > 1e-4 && path.len() >= 2 {
+                        let stretch = level(path[0], path[1]);
+                        if stretch > cut {
+                            path[0] = path[0] + (path[1] - path[0]) * (cut / stretch);
+                            break;
+                        }
+                        cut -= stretch;
+                        path.remove(0);
                     }
                 }
                 out.extend(sweeps::swept(
