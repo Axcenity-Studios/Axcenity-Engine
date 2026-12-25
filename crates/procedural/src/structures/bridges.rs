@@ -465,11 +465,7 @@ fn arch(span: &Span, ground: &impl Fn(DVec2) -> Option<f64>, out: &mut Vec<Piece
         let body = block(
             center,
             middle.right,
-            [
-                (r + l) / 2.0 + IMPOST_OUT,
-                IMPOST_DEEP / 2.0,
-                length / 2.0,
-            ],
+            [(r + l) / 2.0 + IMPOST_OUT, IMPOST_DEEP / 2.0, length / 2.0],
         );
         put(out, piece("ArchRings", body, Material::Granite, RING_STONE));
     }
@@ -520,14 +516,19 @@ fn arch_ring(span: &Span, opening: (f64, f64, f64, f64), side: f64, out: &mut Ve
     // inner curve's length.
     let length = (0..32)
         .map(|k| {
-            let (p, q) = (curve(PI * k as f64 / 32.0), curve(PI * (k + 1) as f64 / 32.0));
+            let (p, q) = (
+                curve(PI * k as f64 / 32.0),
+                curve(PI * (k + 1) as f64 / 32.0),
+            );
             DVec2::new(q.0 - p.0, q.1 - p.1).length()
         })
         .sum::<f64>();
     let count = ((length / VOUSSOIR).round() as usize).max(5) | 1;
     // The keystone takes a third more of the curve than the others.
     let key = count / 2;
-    let shares: Vec<f64> = (0..count).map(|k| if k == key { 1.35 } else { 1.0 }).collect();
+    let shares: Vec<f64> = (0..count)
+        .map(|k| if k == key { 1.35 } else { 1.0 })
+        .collect();
     let whole: f64 = shares.iter().sum();
     let mut stones = Body::default();
     let mut mortar = Body::default();
@@ -560,7 +561,10 @@ fn arch_ring(span: &Span, opening: (f64, f64, f64, f64), side: f64, out: &mut Ve
         add(&mut mortar, stone(from, to, RING_DEEP - 0.05, inner, far));
         from = to;
     }
-    put(out, piece("ArchRings", stones, Material::Granite, RING_STONE));
+    put(
+        out,
+        piece("ArchRings", stones, Material::Granite, RING_STONE),
+    );
     put(out, piece("ArchMortar", mortar, Material::Concrete, MORTAR));
 }
 
