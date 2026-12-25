@@ -340,13 +340,19 @@ const _: () = assert!(!cfg!(target_arch = "wasm32") || ONE_AT_A_TIME);
 /// [`builds_at_once`]'s choice: a number, 1 or more.
 pub const BUILDS_ENV: &str = "AXCENITY_PIPELINE_BUILDS";
 
-/// The computer's memory a driver may take for each pipeline building at
+/// The free memory a driver may take for each pipeline building at
 /// once, and what's left for the game and everything else. With nothing
 /// cached (the first start of every new version: its shaders' fingerprint
 /// is new) Desert Homestead's start peaked at 3.4 GB building one at a
 /// time, 4.3 GB two, 5.5 GB four and 7.6 to 8.2 GB eight, about 0.65 GB a
 /// build, and its pipelines took 31, 26, 24 and 19 to 21 s (the PC, RADV,
 /// 1440p Ultra, 2026-12-23). Warm, 0.2 s and 2.9 GB.
+///
+/// It counts the memory that's free, not all of it, and across the whole
+/// program ([`with_build_slot`]): the editor's first open with nothing
+/// cached went past 10 GB in 25 s on the same PC (2026-12-25), since its
+/// Scene view and its pictures (thumbnails, the Assets panel, previews)
+/// each start a renderer, and each built up to eight at once.
 const BUILD_MEMORY: u64 = 1 << 30;
 const MEMORY_KEPT: u64 = 4 << 30;
 
@@ -360,10 +366,11 @@ pub(super) fn is_software(device: &wgpu::Device) -> bool {
 }
 
 /// How many of `jobs` pipelines to build at once: [`BUILDS_ENV`] if set,
-/// else one for each [`BUILD_MEMORY`] of the computer's memory past
-/// [`MEMORY_KEPT`] (all eight from 12 GB; 4 at 8 GB), 2 when the memory
-/// can't be read, 1 on a `software` GPU ([`is_software`]), and always 1 on
-/// a phone.
+/// else one for each [`BUILD_MEMORY`] of free memory past [`MEMORY_KEPT`]
+/// (all eight from 12 GB free; 4 at 8 GB), 2 when the memory can't be
+/// read, 1 on a `software` GPU ([`is_software`]), and always 1 on a phone.
+/// It's read when each renderer starts, so one that starts while another
+/// is building sees what that one has taken.
 pub(super) fn builds_at_once(jobs: usize, software: bool) -> usize {
     if ONE_AT_A_TIME {
         return 1;
@@ -371,7 +378,7 @@ pub(super) fn builds_at_once(jobs: usize, software: bool) -> usize {
     let asked = std::env::var(BUILDS_ENV)
         .ok()
         .and_then(|value| value.trim().parse::<usize>().ok());
-    at_once(asked, (!software).then(total_memory), jobs)
+    at_once(asked, (!software).then(free_memory), jobs)
 }
 
 /// [`builds_at_once`] from what was `asked` and the computer's `memory`
@@ -388,13 +395,14 @@ fn at_once(asked: Option<usize>, memory: Option<Option<u64>>, jobs: usize) -> us
     chosen.clamp(1, jobs.max(1))
 }
 
-/// The computer's memory, in bytes, where it can be read.
-fn total_memory() -> Option<u64> {
+/// The memory free for programs to take now, in bytes, where it can be
+/// read (Linux's MemAvailable: what can be had without swapping).
+fn free_memory() -> Option<u64> {
     #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
     {
         let mut system = sysinfo::System::new().ok()?;
         system.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
-        Some(system.total_memory()).filter(|&bytes| bytes > 0)
+        Some(system.available_memory()).filter(|&bytes| bytes > 0)
     }
     #[cfg(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))]
     {
@@ -402,9 +410,44 @@ fn total_memory() -> Option<u64> {
     }
 }
 
+/// Pipeline builds [`in_parallel`] is running now, in every renderer of
+/// the program, and the signal that one has finished.
+static BUILDING: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+static BUILD_DONE: std::sync::Condvar = std::sync::Condvar::new();
+
+/// Runs `job` once fewer than `most` pipeline builds are running in the
+/// whole program, counting it among them while it runs. So two renderers
+/// starting together share one limit instead of each taking its own; and
+/// when they build the same pipeline, the second often finds it in the
+/// driver's cache by its turn.
+fn with_build_slot<T>(most: usize, job: impl FnOnce() -> T) -> T {
+    let lock = || BUILDING.lock().unwrap_or_else(|poison| poison.into_inner());
+    {
+        let mut running = lock();
+        while *running >= most.max(1) {
+            running = BUILD_DONE
+                .wait(running)
+                .unwrap_or_else(|poison| poison.into_inner());
+        }
+        *running += 1;
+    }
+    // Let the slot go however the job ends, a panic included.
+    struct Slot;
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            let mut running = BUILDING.lock().unwrap_or_else(|poison| poison.into_inner());
+            *running -= 1;
+            BUILD_DONE.notify_all();
+        }
+    }
+    let _slot = Slot;
+    job()
+}
+
 /// Runs each of `jobs` and gives back their results in the same order, on
 /// [`builds_at_once`] threads of their own taking the next job as each
-/// finishes. For GPU objects that take long to make, such as pipelines
+/// finishes, each job waiting for a slot ([`with_build_slot`]) so that
+/// all the program's renderers together build no more at once. For GPU objects that take long to make, such as pipelines
 /// (wgpu's `Device` can be used from any thread). A panic in a job carries
 /// on in the caller.
 ///
@@ -417,7 +460,7 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
 ) -> [T; N] {
     let threads = builds_at_once(N, software);
     if threads <= 1 {
-        return jobs.map(|job| job());
+        return jobs.map(|job| with_build_slot(1, job));
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done: Vec<std::sync::Mutex<Option<T>>> =
@@ -431,7 +474,7 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
                         let Some(job) = jobs.get(index) else {
                             break;
                         };
-                        let result = job();
+                        let result = with_build_slot(threads, job);
                         *done[index]
                             .lock()
                             .unwrap_or_else(|poison| poison.into_inner()) = Some(result);
@@ -474,6 +517,38 @@ mod builds_at_once_tests {
         assert_eq!(at_once(Some(20), Some(None), 8), 8);
         assert_eq!(at_once(Some(4), None, 8), 4);
         assert_eq!(at_once(Some(0), Some(Some(8 * GIB)), 8), 4);
+    }
+
+    /// Two renderers building at once share one limit: with room for two,
+    /// no more than two of their eight jobs ever run together.
+    #[test]
+    fn renderers_building_together_share_one_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let running = AtomicUsize::new(0);
+        let most = AtomicUsize::new(0);
+        let job = || {
+            super::with_build_slot(2, || {
+                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                running.fetch_sub(1, Ordering::SeqCst);
+            })
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    std::thread::scope(|inner| {
+                        for _ in 0..4 {
+                            inner.spawn(job);
+                        }
+                    })
+                });
+            }
+        });
+        // Other tests may hold a slot meanwhile, so fewer is fine; without
+        // the shared limit all eight would run together.
+        let most = most.load(Ordering::SeqCst);
+        assert!((1..=2).contains(&most), "{most} ran at once");
     }
 
     #[test]
