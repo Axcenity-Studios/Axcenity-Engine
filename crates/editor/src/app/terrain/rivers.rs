@@ -6,6 +6,7 @@
 
 use axcenity_terrain::river::{self, BANK, River, RiverPlan};
 
+use super::grading::{length_label, volume_label};
 use super::*;
 use crate::terrain_studio::{RiverTool, TerrainStudio};
 use crate::viewport::TerrainGhost;
@@ -64,7 +65,8 @@ fn strip_outline(line: &[Vec3], half: f32) -> Vec<Vec3> {
         .map(|i| {
             let before = flat(line[i]) - flat(line[i.saturating_sub(1)]);
             let after = flat(line[(i + 1).min(line.len() - 1)]) - flat(line[i]);
-            let along = (before.normalize_or_zero() + after.normalize_or_zero()).normalize_or_zero();
+            let along =
+                (before.normalize_or_zero() + after.normalize_or_zero()).normalize_or_zero();
             let side = Vec2::new(-along.y, along.x);
             let one = Vec2::new(-after.y, after.x).normalize_or_zero();
             let one = if one == Vec2::ZERO {
@@ -187,10 +189,10 @@ impl EditorApp {
         );
         self.output.info(format!(
             "River: {} long, falls {}, {} dug, {} built up.",
-            axcenity_editor_kit::lengths::text(f64::from(made.length())),
-            axcenity_editor_kit::lengths::text(f64::from(planned.fall)),
-            axcenity_editor_kit::lengths::volume_text(f64::from(planned.ground.cut)),
-            axcenity_editor_kit::lengths::volume_text(f64::from(planned.ground.fill)),
+            length_label(made.length()),
+            length_label(planned.fall),
+            volume_label(planned.ground.cut),
+            volume_label(planned.ground.fill),
         ));
     }
 
@@ -270,9 +272,17 @@ pub(super) fn river_ghost(
         .collect();
     let reach = farthest_change(&planned, &banks, half, data, placement);
     let label = river_label(made, &planned);
+    // Drawn on the ground, kept to the terrain's edge.
+    let (low, high) = (
+        Vec2::new(placement.position.x, placement.position.z)
+            - Vec2::new(placement.size.x, placement.size.z) / 2.0,
+        Vec2::new(placement.position.x, placement.position.z)
+            + Vec2::new(placement.size.x, placement.size.z) / 2.0,
+    );
     let ground = |p: Vec3| {
-        let y = placement.ground_y(data, p.x, p.z).unwrap_or(p.y);
-        Vec3::new(p.x, y, p.z)
+        let (x, z) = (p.x.clamp(low.x, high.x), p.z.clamp(low.y, high.y));
+        let y = placement.ground_y(data, x, z).unwrap_or(p.y);
+        Vec3::new(x, y, z)
     };
     TerrainGhost {
         outline: strip_outline(&banks, half),
@@ -299,10 +309,10 @@ pub(super) fn river_ghost(
 fn river_label(made: &River, planned: &RiverPlan) -> String {
     format!(
         "{} long · falls {} · dig {} · build up {}",
-        axcenity_editor_kit::lengths::text(f64::from(made.length())),
-        axcenity_editor_kit::lengths::text(f64::from(planned.fall)),
-        axcenity_editor_kit::lengths::volume_text(f64::from(planned.ground.cut)),
-        axcenity_editor_kit::lengths::volume_text(f64::from(planned.ground.fill)),
+        length_label(made.length()),
+        length_label(planned.fall),
+        volume_label(planned.ground.cut),
+        volume_label(planned.ground.fill),
     )
 }
 

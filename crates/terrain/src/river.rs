@@ -69,7 +69,10 @@ impl River {
 
     /// Its length along the line, in units.
     pub fn length(&self) -> f32 {
-        self.line.windows(2).map(|pair| pair[0].distance(pair[1])).sum()
+        self.line
+            .windows(2)
+            .map(|pair| pair[0].distance(pair[1]))
+            .sum()
     }
 }
 

@@ -25,7 +25,8 @@ fn app_with_slope(name: &str) -> (EditorApp, InstanceId, std::path::PathBuf) {
     for z in 0..size_z {
         for x in 0..size_x {
             let world_x = placement.position.x + x as f32 * 2.0 - 128.0;
-            heights[z * size_x + x] = placement.height_of(placement.position.y + 30.0 - world_x * 0.05);
+            heights[z * size_x + x] =
+                placement.height_of(placement.position.y + 30.0 - world_x * 0.05);
         }
     }
     app.terrain.pick(Some(TerrainTool::River));
@@ -60,7 +61,7 @@ fn water_cells(app: &EditorApp, terrain: InstanceId) -> usize {
 #[test]
 fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     let (mut app, terrain, folder) = app_with_slope("dig");
-    let before = ground_point(&app, terrain, 0.0, 0.0).y;
+    let before = ground_point(&app, terrain, 30.0, -5.0).y;
     for (x, z) in [(-90.0, 10.0), (-20.0, -10.0)] {
         let point = ground_point(&app, terrain, x, z);
         app.terrain_pointer(pointer(point, true));
@@ -81,15 +82,18 @@ fn clicks_then_a_double_click_dig_a_river_shown_first_and_undone_as_one_step() {
     // A third point, then the double-click's second click on it.
     app.terrain_pointer(pointer(end, true));
     app.terrain_pointer(pointer(end, true));
-    assert!(app.terrain.river.points.is_empty(), "ready for the next river");
+    assert!(
+        app.terrain.river.points.is_empty(),
+        "ready for the next river"
+    );
     assert_eq!(app.terrain.tool, Some(TerrainTool::River), "still armed");
     assert!(water_cells(&app, terrain) > 100);
-    let dug = ground_point(&app, terrain, 0.0, 0.0).y;
+    let dug = ground_point(&app, terrain, 30.0, -5.0).y;
     assert!(dug < before - 2.0, "the bed is dug in: {before} -> {dug}");
     assert_eq!(app.history.undo_label(), Some("Dig River"));
     app.undo();
     assert_eq!(water_cells(&app, terrain), 0);
-    assert!((ground_point(&app, terrain, 0.0, 0.0).y - before).abs() < 1e-3);
+    assert!((ground_point(&app, terrain, 30.0, -5.0).y - before).abs() < 1e-3);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -104,7 +108,10 @@ fn backspace_takes_back_a_point_and_esc_lets_go_before_putting_the_tool_down() {
     assert_eq!(app.terrain.river.points.len(), 1);
     assert!(app.cancel_river(), "Esc had points to let go of");
     assert!(app.river_view.shown(&app.terrain).is_none());
-    assert!(!app.cancel_river(), "nothing left: the next Esc puts the tool down");
+    assert!(
+        !app.cancel_river(),
+        "nothing left: the next Esc puts the tool down"
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }
 

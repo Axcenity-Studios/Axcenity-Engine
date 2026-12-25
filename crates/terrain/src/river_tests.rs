@@ -55,7 +55,10 @@ fn a_river_down_a_slope_is_dug_in_with_water_that_falls_smoothly() {
         let level = water(&data, &placement, x, 0.0).expect("water down the middle");
         // Below the old ground, by about the bank's height.
         let old = ground(&before, &placement, x, 0.0);
-        assert!(level < old && level > old - 1.5, "water at {x}: {level}, ground {old}");
+        assert!(
+            level < old && level > old - 1.5,
+            "water at {x}: {level}, ground {old}"
+        );
         // The bed is under it, deepest in the middle.
         let bed = ground(&data, &placement, x, 0.0);
         assert!((level - bed - river.depth).abs() < 0.3, "bed at {x}: {bed}");
@@ -70,7 +73,10 @@ fn a_river_down_a_slope_is_dug_in_with_water_that_falls_smoothly() {
     assert!(bed(0.0) < bed(4.0) && bed(4.0) < bed(6.5));
     assert!(water(&data, &placement, 0.0, 9.0).is_none());
     // Far away nothing changed.
-    assert_eq!(ground(&before, &placement, 0.0, 60.0), ground(&data, &placement, 0.0, 60.0));
+    assert_eq!(
+        ground(&before, &placement, 0.0, 60.0),
+        ground(&data, &placement, 0.0, 60.0)
+    );
 }
 
 #[test]
