@@ -22,7 +22,7 @@ use std::sync::Arc;
 use axcenity_mesh_edit::profile::Body;
 
 use super::*;
-use crate::building::Swept;
+use crate::building::{Swept, TILE_SIZE, TexturePlace};
 
 /// Units in a foot: 1 unit is 0.35 m.
 const FOOT: f32 = 0.3048 / 0.35;
@@ -32,9 +32,14 @@ const OVER_THROUGH: f32 = 3.0 * FOOT;
 const OVER_NEAR: f32 = 2.0 * FOOT;
 const NEAR: f32 = 10.0 * FOOT;
 /// One course of the built-in Brick, mortar included: its photo's 28
-/// courses repeat every 4 units up a part (`assets/surfaces/README.md`),
-/// from the world's 0, so a course here lines up with a wall's.
-const COURSE: f32 = 4.0 / 28.0;
+/// courses repeat every `TILE_SIZE` (8 units) up a part.
+const COURSE: f32 = TILE_SIZE / 28.0;
+/// Where a bed joint's middle is in that photo: this far down from a
+/// copy's top. A part's texture starts at its own corner, so each piece
+/// is placed (`coursed`) to read the photo from the plan's 0, as a wall's
+/// skin does (`wall_sides::lined_up_on_face`); then the joints are at
+/// `-JOINT` plus whole courses, on the chimney and the wall alike.
+const JOINT: f32 = 8.9 / 1024.0 * TILE_SIZE;
 /// How far each corbel course steps out past the one under it (a quarter
 /// brick, 56 mm), and how many there are.
 const CORBEL_STEP: f32 = 0.056 / 0.35;
@@ -45,6 +50,8 @@ const CROWN: (f32, f32) = (0.1 / 0.35, 0.05 / 0.35);
 /// A clay pot: its radius at the foot and how tall it is (220 mm and
 /// 600 mm).
 const POT: (f32, f32) = (0.125 / 0.35, 0.6 / 0.35);
+/// Units between pots side by side, at least.
+const POT_GAP: f32 = 0.25;
 /// Every other pot a little taller, as a row of them seldom matches.
 const POT_TALLER: f32 = 0.15;
 /// The mortar bedding round a pot's foot (flaunching): how far out from
@@ -58,8 +65,8 @@ const FLUE: (f32, f32) = (0.2 / 0.35, 0.1 / 0.35);
 /// roof below (150 mm, 5 mm and 120 mm).
 const FLASH_UP: f32 = 0.15 / 0.35;
 const FLASH_OFF: f32 = 0.005 / 0.35;
-/// Counter-flashing's top steps up the stack two courses at a time.
-const FLASH_STEP: f32 = 2.0 * COURSE;
+/// Counter-flashing's top steps up the stack a course at a time.
+const FLASH_STEP: f32 = COURSE;
 const APRON: f32 = 0.12 / 0.35;
 /// The apron on its downhill side, dressed down over the covering (250 mm).
 const APRON_FRONT: f32 = 0.25 / 0.35;
@@ -109,6 +116,36 @@ struct Placed {
 /// long), the place nearest `at` for a chimney `half` across whose whole
 /// width misses the doors and windows in that wall, so none is hidden
 /// How tall its corbel courses stand, all of them.
+/// The first bed joint at or over `y` (on the plan), for joints `every`
+/// (a whole number of courses) apart.
+fn on_joint(y: f32, every: f32) -> f32 {
+    ((y + JOINT) / every).ceil() * every - JOINT
+}
+
+/// `block` (brick, upright) with its texture placed so its courses read
+/// the photo from the plan's 0: down its sides from the top, as a wall's
+/// skin does, so its joints are where [`on_joint`] puts them.
+fn coursed(mut block: Block) -> Block {
+    if let Look::Part {
+        place,
+        wedge: false,
+        ..
+    } = &mut block.look
+    {
+        let top = block.center.y + block.size.y / 2.0;
+        *place = Some(TexturePlace {
+            degrees: 0.0,
+            offset: Vec2::new(0.0, (-top).rem_euclid(TILE_SIZE)),
+        });
+    }
+    block
+}
+
+/// How wide a stack must be for `pots` pots side by side on its crown.
+pub fn width_for_pots(pots: usize) -> f32 {
+    pots as f32 * (POT.0 * 2.0 + POT_GAP)
+}
+
 fn corbels(chimney: &Chimney) -> f32 {
     if chimney.corbel {
         COURSE * CORBEL_COURSES as f32
@@ -336,12 +373,11 @@ impl Chimney {
             (Some(high), None) => high + OVER_THROUGH,
             (None, None) => wall_top + OVER_THROUGH,
         };
-        // Its corbel courses (or its crown) on the wall's brick lines: up
-        // to the next course line in the world, so it still stands as high.
-        let origin = plan.settings.origin.y;
+        // Its corbel courses (or its crown) on the brick's joints: up to
+        // the next one, so it still stands as high.
         let crown_and_corbels = CROWN.0 + corbels(self);
         let under = least + self.extra_height.max(0.0) - crown_and_corbels;
-        let top = ((under + origin) / COURSE).ceil() * COURSE - origin + crown_and_corbels;
+        let top = on_joint(under, COURSE) + crown_and_corbels;
         Some(Placed {
             middle,
             along,
@@ -399,7 +435,6 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
     let mut blocks = Vec::new();
     // Where its stack starts: an outside one's on its shoulders, an inside
     // one's under the roof.
-    let origin = plan.settings.origin.y;
     let corbels = corbels(chimney);
     let crown_under = top - CROWN.0;
     let corbel_under = crown_under - corbels;
@@ -417,13 +452,13 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
             .max(plan.ground + plan.settings.wall_height * 0.5)
             .min(corbel_under - rise - 1.0);
         let base_middle = middle;
-        blocks.push(Block {
+        blocks.push(coursed(Block {
             name: "ChimneyBase",
             center: at(base_middle, (ground + shoulder) / 2.0),
             rotation: turned,
             size: Vec3::new(base_w, shoulder - ground, d),
             look: look.clone(),
-        });
+        }));
         // A sloped shoulder each side, from the base's edge in to the
         // stack: a wedge whose tall side stands against the stack.
         for side in [-1.0f32, 1.0] {
@@ -448,13 +483,13 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
     // Above the roof, a model of its own in place of the stack's top.
     let model_from = roof_low.unwrap_or(stack_foot).max(stack_foot) - 0.5;
     if let Some(model) = &chimney.model {
-        blocks.push(Block {
+        blocks.push(coursed(Block {
             name: "ChimneyStack",
             center: at(middle, (stack_foot + model_from) / 2.0),
             rotation: turned,
             size: Vec3::new(w, (model_from - stack_foot).max(0.05), d),
             look: look.clone(),
-        });
+        }));
         blocks.push(Block {
             name: "Chimney",
             center: at(middle, (model_from + top) / 2.0),
@@ -463,26 +498,26 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
             look: Look::Model(model.clone()),
         });
     } else {
-        blocks.push(Block {
+        blocks.push(coursed(Block {
             name: "ChimneyStack",
             center: at(middle, (stack_foot + crown_under) / 2.0),
             rotation: turned,
             size: Vec3::new(w, crown_under - stack_foot, d),
             look: look.clone(),
-        });
+        }));
         // Corbel courses, each a step further out than the one under it.
         let mut reach = 0.0;
         if chimney.corbel {
             for k in 0..CORBEL_COURSES {
                 reach = CORBEL_STEP * (k + 1) as f32;
                 let y = corbel_under + COURSE * k as f32;
-                blocks.push(Block {
+                blocks.push(coursed(Block {
                     name: "ChimneyCorbel",
                     center: at(middle, y + COURSE / 2.0),
                     rotation: turned,
                     size: Vec3::new(w + reach * 2.0, COURSE, d + reach * 2.0),
                     look: look.clone(),
-                });
+                }));
             }
         }
         let crown = Look::Part {
@@ -505,7 +540,7 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
     }
     // Flashing where the roof meets it, and a cricket on its high side.
     if roof_high.is_some() {
-        blocks.extend(flashing(chimney, &faces, origin, middle, along, out));
+        blocks.extend(flashing(chimney, &faces, middle, along, out));
     }
     blocks
 }
@@ -519,7 +554,9 @@ fn flues(chimney: &Chimney, middle: Vec2, along: Vec2, top: f32, turned: Quat) -
     } else {
         FLUE.0
     };
-    let room = (chimney.width / (across + 0.25)).floor().max(1.0) as usize;
+    let room = ((chimney.width + 1e-3) / (across + POT_GAP))
+        .floor()
+        .max(1.0) as usize;
     let count = chimney.pots.clamp(1, 4).min(room);
     let spacing = chimney.width / count as f32;
     let clay = Color3::new(0.56, 0.28, 0.18);
@@ -695,7 +732,6 @@ fn rain_cap(foot: Vec2, at: f32, half: f32, turned: Quat) -> Vec<Block> {
 fn flashing(
     chimney: &Chimney,
     faces: &[RoofFace],
-    origin: f32,
     middle: Vec2,
     along: Vec2,
     out: Vec2,
@@ -768,9 +804,9 @@ fn flashing(
                 continue;
             };
             let up = Vec3::new(normal.x, 0.0, normal.y);
-            // Its top tucked into a joint: level, stepping up a course pair
-            // at a time where the roof climbs along the side.
-            let top = ((h0.max(h1) + FLASH_UP + origin) / FLASH_STEP).ceil() * FLASH_STEP - origin;
+            // Its top tucked into a joint: level, stepping up a course at
+            // a time where the roof climbs along the side.
+            let top = on_joint(h0.max(h1) + FLASH_UP, FLASH_STEP);
             mesh.quad(
                 [
                     Vec3::new(p0.x, h0 - 0.02, p0.y),

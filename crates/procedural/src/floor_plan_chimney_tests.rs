@@ -5,7 +5,7 @@
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector2, World};
 use glam::Vec2;
 
-use crate::building::Block;
+use crate::building::{Block, Look};
 use crate::floor_plan::{FaceKind, Layout, Plan, chimney_blocks, chimney_footprint, roof_faces};
 use crate::floor_plan_tests::{floor_plan, wall};
 
@@ -179,26 +179,54 @@ fn a_chimney_outside_stands_on_the_gable_wall_from_the_ground_with_shoulders() {
     );
 }
 
-/// One course of the built-in Brick (`chimneys::COURSE`).
-const COURSE: f32 = 4.0 / 28.0;
+/// One course of the built-in Brick (`chimneys::COURSE`): its photo's 28
+/// courses to a `TileSize` of 8 units.
+const COURSE: f32 = 8.0 / 28.0;
+/// Where its bed joints' middles are in the photo, down from its top.
+const JOINT: f32 = 8.9 / 1024.0 * 8.0;
+
+/// Where the brick photo is, up and down, on `block`'s sides at height
+/// `y`: units down the photo from a copy's top (the renderer starts a
+/// part's texture at the top of each side, plus its offset).
+fn photo_at(block: &Block, y: f32) -> f32 {
+    let Look::Part { place, .. } = &block.look else {
+        panic!("{} is a part", block.name);
+    };
+    let top = block.center.y + block.size.y / 2.0;
+    (top - y + place.map_or(0.0, |p| p.offset.y)).rem_euclid(8.0)
+}
 
 #[test]
-fn its_corbel_courses_lie_on_the_bricks_courses() {
+fn its_corbel_courses_are_whole_courses_of_the_stacks_bricks() {
     let mut world = World::new();
     let plan = house(&mut world);
     chimney(&mut world, plan, (15.0, 8.0), &[]);
     let (blocks, ..) = made(&world, plan);
+    let stack = blocks.iter().find(|b| b.name == "ChimneyStack").unwrap();
     let corbels: Vec<&Block> = blocks
         .iter()
         .filter(|b| b.name == "ChimneyCorbel")
         .collect();
     assert_eq!(corbels.len(), 3);
     for corbel in corbels {
-        // A whole course tall, its foot on a course line (the plan is at
-        // the world's 0).
+        // As tall as one of the stack's courses (the PC's pictures showed
+        // them half as tall), its foot and top on bed joints...
         assert!((corbel.size.y - COURSE).abs() < 1e-4, "{}", corbel.size.y);
-        let lines = (corbel.center.y - corbel.size.y / 2.0) / COURSE;
-        assert!((lines - lines.round()).abs() < 1e-3, "{lines}");
+        let (foot, top) = (
+            corbel.center.y - corbel.size.y / 2.0,
+            corbel.center.y + corbel.size.y / 2.0,
+        );
+        for y in [foot, top] {
+            let joints = (photo_at(corbel, y) - JOINT) / COURSE;
+            assert!((joints - joints.round()).abs() < 1e-3, "{joints}");
+        }
+        // ...and its bricks the stack's: the photo at the same place at
+        // the same height, so the joints run on round the step.
+        let (a, b) = (photo_at(corbel, foot), photo_at(stack, foot));
+        assert!(
+            (a - b).abs() < 1e-3 || (a - b).abs() > 8.0 - 1e-3,
+            "{a} {b}"
+        );
     }
 }
 
@@ -369,4 +397,21 @@ fn a_chimney_model_is_drawn_above_the_roof_at_the_stacks_size() {
     assert!((model.size.x - 2.6).abs() < 1e-3 && (model.size.z - 1.8).abs() < 1e-3);
     assert_eq!(count(&blocks, "ChimneyCrown"), 0);
     assert_eq!(count(&blocks, "ChimneyFlashing"), 1);
+}
+
+#[test]
+fn three_pots_widen_a_default_stack_to_fit_them() {
+    let mut world = World::new();
+    let plan = house(&mut world);
+    chimney(
+        &mut world,
+        plan,
+        (15.0, 8.0),
+        &[("Pots", Value::Number(3.0))],
+    );
+    let (blocks, ..) = made(&world, plan);
+    assert_eq!(count(&blocks, "ChimneyPot"), 3);
+    let stack = blocks.iter().find(|b| b.name == "ChimneyStack").unwrap();
+    // 2.6 asked for, but three pots need 2.89.
+    assert!(stack.size.x > 2.85, "{}", stack.size.x);
 }

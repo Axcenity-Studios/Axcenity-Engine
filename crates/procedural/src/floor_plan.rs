@@ -820,14 +820,17 @@ impl Plan {
                 ClassName::PlanChimney => chimneys.push(Chimney {
                     id: child,
                     at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
-                    width: number(item, "Width", 2.6).clamp(0.5, 40.0),
+                    // Wide enough for the pots asked for.
+                    width: number(item, "Width", 2.6)
+                        .clamp(0.5, 40.0)
+                        .max(chimneys::width_for_pots(chimney_pots(item))),
                     depth: number(item, "Depth", 1.8).clamp(0.5, 40.0),
                     extra_height: number(item, "ExtraHeight", 0.0).clamp(0.0, 100.0),
                     material: material(item, "Material", Material::Brick),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.3, 0.22)),
                     corbel: !matches!(item.property("Corbel"), Some(Value::Bool(false))),
-                    pots: number(item, "Pots", 2.0).round().clamp(0.0, 4.0) as usize,
+                    pots: chimney_pots(item),
                     cap: matches!(item.property("Cap"), Some(Value::Bool(true))),
                     model: path(item, "Model"),
                 }),
@@ -2103,4 +2106,9 @@ pub fn gutters_laid_out(plan: &Plan, layout: &Layout, roof: &Roof) -> LaidOut {
             }
         }
     })
+}
+
+/// A PlanChimney's `Pots` (0 to 4).
+fn chimney_pots(item: &axcenity_core::Instance) -> usize {
+    number(item, "Pots", 2.0).round().clamp(0.0, 4.0) as usize
 }
