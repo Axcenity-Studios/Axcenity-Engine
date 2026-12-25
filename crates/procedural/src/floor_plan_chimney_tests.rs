@@ -188,7 +188,10 @@ fn its_corbel_courses_lie_on_the_bricks_courses() {
     let plan = house(&mut world);
     chimney(&mut world, plan, (15.0, 8.0), &[]);
     let (blocks, ..) = made(&world, plan);
-    let corbels: Vec<&Block> = blocks.iter().filter(|b| b.name == "ChimneyCorbel").collect();
+    let corbels: Vec<&Block> = blocks
+        .iter()
+        .filter(|b| b.name == "ChimneyCorbel")
+        .collect();
     assert_eq!(corbels.len(), 3);
     for corbel in corbels {
         // A whole course tall, its foot on a course line (the plan is at
@@ -217,16 +220,80 @@ fn a_chimney_against_a_wall_moves_along_it_clear_of_a_window() {
         })
         .unwrap();
     let window = crate::floor_plan_tests::opening(&mut world, plan, west, "Window");
-    world.set_property(window, "Offset", Value::Number(10.5)).unwrap();
-    world.set_property(window, "Width", Value::Number(4.0)).unwrap();
+    world
+        .set_property(window, "Offset", Value::Number(10.5))
+        .unwrap();
+    world
+        .set_property(window, "Width", Value::Number(4.0))
+        .unwrap();
     chimney(&mut world, plan, (-1.0, 9.0), &[]);
     let (blocks, ..) = made(&world, plan);
-    // Its base (the widest part) misses the window and a little round it.
+    // Its base (the widest part) misses the window (Y 7.5 to 11.5) and
+    // keeps a unit of brick from it.
     let base = blocks.iter().find(|b| b.name == "ChimneyBase").unwrap();
-    let (low, high) = (base.center.z - base.size.x / 2.0, base.center.z + base.size.x / 2.0);
-    assert!(high <= 7.25 + 1e-3 || low >= 11.75 - 1e-3, "{low} {high}");
+    let (low, high) = (
+        base.center.z - base.size.x / 2.0,
+        base.center.z + base.size.x / 2.0,
+    );
+    assert!(high <= 6.5 + 1e-3 || low >= 12.5 - 1e-3, "{low} {high}");
     // The nearer way: below it.
-    assert!((high - 7.25).abs() < 1e-3, "{low} {high}");
+    assert!((high - 6.5).abs() < 1e-3, "{low} {high}");
+}
+
+#[test]
+fn a_chimney_on_a_level_above_keeps_clear_of_a_window_on_the_level_below() {
+    let mut world = World::new();
+    let lower = floor_plan(&mut world);
+    let mut west = None;
+    for (a, b) in [
+        ((0.0, 0.0), (30.0, 0.0)),
+        ((30.0, 0.0), (30.0, 20.0)),
+        ((30.0, 20.0), (0.0, 20.0)),
+        ((0.0, 20.0), (0.0, 0.0)),
+    ] {
+        let id = wall(&mut world, lower, a, b);
+        if a == (0.0, 20.0) {
+            west = Some(id);
+        }
+    }
+    let window = crate::floor_plan_tests::opening(&mut world, lower, west.unwrap(), "Window");
+    world
+        .set_property(window, "Offset", Value::Number(10.5))
+        .unwrap();
+    world
+        .set_property(window, "Width", Value::Number(4.0))
+        .unwrap();
+    // The level above: the same walls and a gable roof, the chimney on it.
+    let upper = world.create(ClassName::FloorPlan).unwrap();
+    world.set_parent(upper, Some(lower)).unwrap();
+    for (a, b) in [
+        ((0.0, 0.0), (30.0, 0.0)),
+        ((30.0, 0.0), (30.0, 20.0)),
+        ((30.0, 20.0), (0.0, 20.0)),
+        ((0.0, 20.0), (0.0, 0.0)),
+    ] {
+        wall(&mut world, upper, a, b);
+    }
+    let roof = world.create(ClassName::PlanRoof).unwrap();
+    world
+        .set_property(
+            roof,
+            "Shape",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanRoofShape".to_owned(),
+                item: "Gable".to_owned(),
+            }),
+        )
+        .unwrap();
+    world.set_parent(roof, Some(upper)).unwrap();
+    chimney(&mut world, upper, (-1.0, 9.0), &[]);
+    let (blocks, ..) = made(&world, upper);
+    let base = blocks.iter().find(|b| b.name == "ChimneyBase").unwrap();
+    let (low, high) = (
+        base.center.z - base.size.x / 2.0,
+        base.center.z + base.size.x / 2.0,
+    );
+    assert!((high - 6.5).abs() < 1e-3, "{low} {high}");
 }
 
 #[test]

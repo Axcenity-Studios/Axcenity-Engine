@@ -117,7 +117,10 @@ fn corbels(chimney: &Chimney) -> f32 {
     }
 }
 
-/// behind it; `at` where none is clear.
+/// Where along a wall face (from `a`, running `along`, `length` long) an
+/// outside chimney `half` wide each side stands nearest `at` clear of the
+/// doors and windows in the wall behind it, on its level and the levels
+/// below; `at` where none is clear.
 fn clear_of_openings(
     plan: &Plan,
     (a, along): (Vec2, Vec2),
@@ -125,18 +128,24 @@ fn clear_of_openings(
     half: f32,
     length: f32,
 ) -> f32 {
-    let margin = 0.25;
-    let busy: Vec<(f32, f32)> = plan
-        .openings
-        .iter()
-        .filter_map(|opening| {
-            let wall = plan.walls.iter().find(|w| Some(w.id) == opening.wall)?;
-            let d = wall.direction();
-            let near = (wall.start - a).perp_dot(along).abs() < wall.thickness;
-            (d.perp_dot(along).abs() < 0.01 && near).then(|| {
-                let middle = (wall.start + d * opening.offset - a).dot(along);
-                let reach = opening.width / 2.0 + margin;
-                (middle - reach, middle + reach)
+    // A course or two of brick between it and a window's trim.
+    let margin = CLEAR_OF_OPENINGS;
+    let own = plan.openings.iter().filter_map(|opening| {
+        let wall = plan.walls.iter().find(|w| Some(w.id) == opening.wall)?;
+        let d = wall.direction();
+        let middle = wall.start + d * opening.offset;
+        let half = d * opening.width / 2.0;
+        Some((middle - half, middle + half, wall.thickness))
+    });
+    let busy: Vec<(f32, f32)> = own
+        .chain(plan.openings_below.iter().copied())
+        .filter_map(|(from, to, thickness)| {
+            let run = to - from;
+            let parallel = run.perp_dot(along).abs() < 0.01 * run.length().max(1.0);
+            let near = (from - a).perp_dot(along).abs() < thickness;
+            (parallel && near).then(|| {
+                let (low, high) = ((from - a).dot(along), (to - a).dot(along));
+                (low.min(high) - margin, low.max(high) + margin)
             })
         })
         .collect();
@@ -156,6 +165,10 @@ fn clear_of_openings(
         .min_by(|x, y| (x - at).abs().total_cmp(&(y - at).abs()))
         .unwrap_or(at)
 }
+
+/// Units an outside chimney keeps from the side of a door or window in
+/// its wall (about 35 cm), so their trim and ledges stand clear of it.
+const CLEAR_OF_OPENINGS: f32 = 1.0;
 
 /// An outside chimney's base's width under a stack `width` across.
 fn base_width(width: f32) -> f32 {
