@@ -73,10 +73,20 @@ fn outer_faces(plan: &Plan, layout: &Layout) -> Vec<Vec<Vec2>> {
                     .perp()
             };
             let mut out: Vec<Vec2> = (0..n)
-                .map(|k| {
+                .flat_map(|k| {
                     let before = (k + n - 1) % n;
-                    outline[k]
-                        - roofs::velocity((normal(before), half(before)), (normal(k), half(k)))
+                    let (a, b) = ((normal(before), half(before)), (normal(k), half(k)));
+                    // Running straight on into a wall of another
+                    // thickness, the face steps out (or in) square there:
+                    // one face down the thicker wall's end.
+                    if a.0.perp_dot(b.0).abs() < 1e-6
+                        && a.0.dot(b.0) > 0.0
+                        && (a.1 - b.1).abs() > 1e-3
+                    {
+                        vec![outline[k] - a.0 * a.1, outline[k] - b.0 * b.1]
+                    } else {
+                        vec![outline[k] - roofs::velocity(a, b)]
+                    }
                 })
                 .collect();
             out.reverse();
@@ -85,17 +95,117 @@ fn outer_faces(plan: &Plan, layout: &Layout) -> Vec<Vec<Vec2>> {
         .collect()
 }
 
+/// How a skin ends at one of its face's corners (`skin_ends`): `cut`
+/// short of the corner up to `height`, and `above` short of it over that.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SkinEnd {
+    pub cut: f32,
+    pub height: f32,
+    pub above: f32,
+}
+
+impl SkinEnd {
+    /// Right to the corner, all the way up.
+    pub(super) const CORNER: SkinEnd = SkinEnd {
+        cut: 0.0,
+        height: f32::INFINITY,
+        above: 0.0,
+    };
+
+    /// How far short of the corner it stops at `y` up.
+    pub(super) fn at(self, y: f32) -> f32 {
+        if y >= self.height - 1e-4 {
+            self.above
+        } else {
+            self.cut
+        }
+    }
+}
+
+/// How the skins of one kind (a cladding, a plinth, a room's finish) on
+/// `faces` (an outline's, in order round it) end at the two corners of
+/// `faces[k]`, standing `far` out of their faces, `cover` being how high
+/// that kind's skin on a face reaches at a corner of it (`None`: it has
+/// none).
+///
+/// Where the wall behind a face ends square at one of its corners
+/// (`floor_plan::square_ends`), the skin's end would lie in the plane of
+/// the wall's own end face and flicker against it wherever that end shows
+/// (z-fighting): above a lower wall meeting it, beside a thinner wall
+/// running on from it, where the next wall has no skin. So there:
+/// - at an inside corner it stops `far` short, against the next face's
+///   skin, which runs into the corner (where neither wall ends square
+///   there, the face ending at the corner stops short, so the two skins
+///   never overlap);
+/// - at an outside corner the next face's skin covers the wall's end as
+///   high as it reaches; over that the skin stops `SHORT` of the end,
+///   which shows the wall's own.
+pub(super) fn skin_ends(
+    plan: &Plan,
+    layout: &Layout,
+    faces: &[Face],
+    k: usize,
+    far: f32,
+    cover: &dyn Fn(&Face, Vec2) -> Option<f32>,
+) -> (SkinEnd, SkinEnd) {
+    let face = &faces[k];
+    let flush = |face: &Face, corner: Vec2| {
+        face.wall.is_some_and(|index| {
+            let wall = &plan.walls[index];
+            let along = (corner - wall.start).dot(wall.direction());
+            square_ends(plan, layout, index)
+                .into_iter()
+                .any(|end| (end - along).abs() < 2e-3)
+        })
+    };
+    let end = |corner: Vec2, reflex: bool, next: Option<&Face>, last: bool| {
+        let flush_here = flush(face, corner);
+        if !reflex {
+            let next_flush = next.is_some_and(|next| flush(next, corner));
+            let next_skin = next.is_some_and(|next| cover(next, corner).is_some());
+            let cut = if flush_here || (last && !next_flush && next_skin) {
+                far
+            } else {
+                0.0
+            };
+            SkinEnd {
+                cut,
+                height: f32::INFINITY,
+                above: cut,
+            }
+        } else if flush_here {
+            SkinEnd {
+                cut: 0.0,
+                height: next
+                    .and_then(|next| cover(next, corner))
+                    .unwrap_or(f32::NEG_INFINITY),
+                above: SHORT,
+            }
+        } else {
+            SkinEnd::CORNER
+        }
+    };
+    let before = faces.iter().find(|f| f.b.distance(face.a) < 1e-3);
+    let after = faces.iter().find(|f| f.a.distance(face.b) < 1e-3);
+    (
+        end(face.a, face.reflex.0, before, false),
+        end(face.b, face.reflex.1, after, true),
+    )
+}
+
 /// A skin over `face` (the outside on its left), from `near` (negative:
 /// in behind the face) to `far` out of it, from `bottom` to `top` up,
 /// cut round the holes in it that reach into that height; `round_trim`
 /// cuts it round a door's casing too (the casing's reach past the hole's
-/// sides), for a skin standing prouder than the casing's foot.
+/// sides), for a skin standing prouder than the casing's foot. `ends`
+/// says how it ends at the face's corners (`skin_ends`).
 pub(super) fn skin(
     face: &Face,
     name: &'static str,
     (bottom, top): (f32, f32),
     (near, far): (f32, f32),
     round_trim: bool,
+    ends: (SkinEnd, SkinEnd),
     look: &Look,
 ) -> Vec<Block> {
     let length = face.a.distance(face.b);
@@ -108,28 +218,53 @@ pub(super) fn skin(
     // same planes as the other's face and top and flickered (z-fighting).
     let (start, end) = (0.0, length);
     let mut out = Vec::new();
-    if face.reflex.0 && far > 0.0 && top - bottom >= 0.01 {
+    // The post goes only as high as the skin runs right to the corner.
+    let post_top = if ends.0.cut == 0.0 {
+        top.min(ends.0.height)
+    } else {
+        bottom
+    };
+    if face.reflex.0 && far > 0.0 && post_top - bottom >= 0.01 {
         let middle = face.a + d * (-far / 2.0) + normal * (far / 2.0);
         out.push(Block {
             name,
-            center: Vec3::new(middle.x, (bottom + top) / 2.0, middle.y),
+            center: Vec3::new(middle.x, (bottom + post_top) / 2.0, middle.y),
             rotation: turn(d),
-            size: Vec3::new(far, top - bottom, far),
+            size: Vec3::new(far, post_top - bottom, far),
             look: look.clone(),
         });
     }
     let mut piece = |from: f32, to: f32, low: f32, high: f32| {
-        if to - from < 0.01 || high - low < 0.01 {
-            return;
+        // A piece at a corner ends there as `ends` says, in bands split
+        // where that changes.
+        let (at_start, at_end) = (from <= start + 1e-4, to >= end - 1e-4);
+        let mut cuts = vec![low, high];
+        for (here, e) in [(at_start, ends.0), (at_end, ends.1)] {
+            if here && e.height > low + 0.01 && e.height < high - 0.01 {
+                cuts.push(e.height);
+            }
         }
-        let middle = face.a + d * ((from + to) / 2.0) + normal * ((near + far) / 2.0);
-        out.push(Block {
-            name,
-            center: Vec3::new(middle.x, (low + high) / 2.0, middle.y),
-            rotation: turn(d),
-            size: Vec3::new(to - from, high - low, far - near),
-            look: look.clone(),
-        });
+        cuts.sort_by(f32::total_cmp);
+        for band in cuts.windows(2) {
+            let (low, high) = (band[0], band[1]);
+            let from = if at_start {
+                start + ends.0.at(low)
+            } else {
+                from
+            };
+            let to = if at_end { end - ends.1.at(low) } else { to };
+            if to - from < 0.01 || high - low < 0.01 {
+                continue;
+            }
+            let middle = face.a + d * ((from + to) / 2.0) + normal * ((near + far) / 2.0);
+            out.push(Block {
+                name,
+                center: Vec3::new(middle.x, (low + high) / 2.0, middle.y),
+                rotation: turn(d),
+                size: Vec3::new(to - from, high - low, far - near),
+                look: look.clone(),
+            });
+        }
     };
     let mut at = start;
     // Shaped tops: what a shaped hole leaves of its box, on the skin.
@@ -238,8 +373,30 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
     let wall = &plan.walls[index];
     let base = -s.floor_thickness;
     let mut out = Vec::new();
+    // How high each kind of skin reaches at a corner of a face, for
+    // `skin_ends`.
+    let top_at = |face: &Face, corner: Vec2| {
+        face.wall.map(|i| {
+            let wall = &plan.walls[i];
+            (wall.top_at((corner - wall.start).dot(wall.direction())), i)
+        })
+    };
+    let cladding_cover = |face: &Face, corner: Vec2| {
+        top_at(face, corner)
+            .filter(|&(_, i)| outside_layer(plan, i).is_some())
+            .map(|(top, _)| top - TOP_LIP)
+    };
+    let plinth_cover = |face: &Face, corner: Vec2| {
+        let (height, _) = s.plinth.as_ref()?;
+        top_at(face, corner).map(|(top, _)| height.min(top - base))
+    };
     for outer in outer_faces(plan, layout) {
-        for face in faces(plan, &outer).iter().filter(|f| f.wall == Some(index)) {
+        let all = faces(plan, &outer);
+        for (k, face) in all
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.wall == Some(index))
+        {
             let along = |p: Vec2| (p - wall.start).dot(wall.direction());
             // Under the wall's top all along the face.
             let top = wall.top_at(along(face.a)).min(wall.top_at(along(face.b)));
@@ -253,12 +410,14 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
             let skin_top = top - TOP_LIP;
             if let Some(layer) = &cladding {
                 let depth = layer.thickness.min(wall.thickness / 2.0);
+                let ends = skin_ends(plan, layout, &all, k, PROUD, &cladding_cover);
                 let pieces = skin(
                     face,
                     "Cladding",
                     (above, skin_top),
                     (-depth, PROUD),
                     false,
+                    ends,
                     &outside_look(layer),
                 );
                 let d = (face.b - face.a).normalize_or_zero();
@@ -290,6 +449,7 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                         skin_top,
                         tops,
                         (-depth, PROUD),
+                        ends,
                         &outside_look(layer),
                     ));
                 }
@@ -308,6 +468,7 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                     // runs down to the threshold and the plinth stops at
                     // its side.
                     true,
+                    skin_ends(plan, layout, &all, k, PLINTH_PROUD, &plinth_cover),
                     &outside_look(layer),
                 ));
             }

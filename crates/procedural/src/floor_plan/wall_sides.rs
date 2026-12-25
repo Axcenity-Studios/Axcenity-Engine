@@ -24,8 +24,8 @@ mod relief;
 pub use relief::Relief;
 pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
-use super::cladding::{Layer, TOP_LIP, skin};
-use super::finish::faces;
+use super::cladding::{Layer, TOP_LIP, skin, skin_ends};
+use super::finish::{Face, faces};
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
 
@@ -390,15 +390,34 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             continue;
         };
         let ceiling = room.is_some_and(|room| room.ceiling);
-        for face in faces(plan, &inner).iter().filter(|f| f.wall == Some(index)) {
-            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
-            let mut top = wall.top_at(along(face.a)).min(wall.top_at(along(face.b)));
+        // Under a ceiling, up to it; else just under the wall's own top
+        // (`cladding::TOP_LIP`).
+        let finish_top = |top: f32| {
             if ceiling {
-                top = top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0);
+                top.min(plan.settings.wall_height) - plan.settings.floor_thickness.max(0.0)
             } else {
-                // Just under the wall's own top (`cladding::TOP_LIP`).
-                top -= TOP_LIP;
+                top - TOP_LIP
             }
+        };
+        // How high the finish on a face round the room reaches at a corner
+        // of it (`skin_ends`).
+        let cover = |face: &Face, corner: Vec2| {
+            let i = face.wall?;
+            inside_finish(plan, i, room)?;
+            let wall = &plan.walls[i];
+            Some(finish_top(
+                wall.top_at((corner - wall.start).dot(wall.direction())),
+            ))
+        };
+        let all = faces(plan, &inner);
+        for (k, face) in all
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.wall == Some(index))
+        {
+            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
+            let top = finish_top(wall.top_at(along(face.a)).min(wall.top_at(along(face.b))));
+            let ends = skin_ends(plan, layout, &all, k, PROUD, &cover);
             let d = (face.b - face.a).normalize_or_zero();
             // Each band up the face: wainscoting stops at its chair rail,
             // with painted drywall above it to the top.
@@ -422,11 +441,18 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 let look =
                     part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref());
                 let depth = layer.thickness.min(wall.thickness / 2.0);
-                let pieces: Vec<Block> =
-                    skin(face, "Finish", (low, high), (-depth, PROUD), false, &look)
-                        .into_iter()
-                        .map(|block| lined_up_on_face(block, d))
-                        .collect();
+                let pieces: Vec<Block> = skin(
+                    face,
+                    "Finish",
+                    (low, high),
+                    (-depth, PROUD),
+                    false,
+                    ends,
+                    &look,
+                )
+                .into_iter()
+                .map(|block| lined_up_on_face(block, d))
+                .collect();
                 out.extend(
                     band.finish
                         .relief()
@@ -446,6 +472,7 @@ pub fn blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                         top,
                         tops,
                         (-depth, PROUD),
+                        ends,
                         &look,
                     ));
                 }

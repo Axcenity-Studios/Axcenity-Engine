@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Wall skins no longer flicker against the wall's own end** (`procedural` `floor_plan/cladding.rs` `skin_ends`, `floor_plan.rs` `square_ends`): an outside or inside finish ended in the plane of its wall's square end, which flickered (z-fighting) wherever that end shows: above a lower wall at a corner, at a step into a thinner wall, beside a wall without a finish. Skins now stop short there (0.01 at an inside corner, 0.005 above what the next face's skin covers at an outside one); a wall running straight on into another thickness gets its own cladding (`outer_faces` steps instead of running a slanted face no wall backed); window and door jambs stand on the frame's bottom or the threshold instead of overlapping it. Test `floor_plan_flicker_tests.rs` finds faces lying over each other in one plane across 11 house layouts. `docs/editor/floor-plans.md`.

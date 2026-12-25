@@ -515,15 +515,19 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     } else {
         (-depth, depth)
     };
+    // The jambs stand on what lies across the hole's foot (a window's
+    // sill piece, a door's threshold), not through it: overlapping, its
+    // faces and theirs lay in the same planes and flickered.
+    let foot = match opening.kind {
+        OpeningKind::Window => (hole.sill + frame).min(head),
+        OpeningKind::Door if opening.leaves > 0 || opening.operation == DoorOperation::RollUp => {
+            (hole.sill + THRESHOLD).min(head)
+        }
+        _ => hole.sill,
+    };
     let mut out = Vec::new();
-    out.extend(on_wall.block(
-        "Frame",
-        (from, from + frame),
-        (hole.sill, head),
-        across,
-        &trim,
-    ));
-    out.extend(on_wall.block("Frame", (to - frame, to), (hole.sill, head), across, &trim));
+    out.extend(on_wall.block("Frame", (from, from + frame), (foot, head), across, &trim));
+    out.extend(on_wall.block("Frame", (to - frame, to), (foot, head), across, &trim));
     // The head lies across: its grain runs along it.
     out.extend(on_wall.block(
         "Frame",
