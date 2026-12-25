@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Downspout head": "Rinnenkessel",
+    "Downspout pieces": "Fallrohrteile",
+    "Head": "Kopf",
+    "Head model": "Kopfmodell",
+    "Strap model": "Rohrschellenmodell"
+  },
+  "es": {
+    "Downspout head": "Cabezal de bajante",
+    "Downspout pieces": "Piezas de bajante",
+    "Head": "Cabezal",
+    "Head model": "Modelo de cabezal",
+    "Strap model": "Modelo de abrazadera"
+  },
+  "fr": {
+    "Downspout head": "Boîte à eau",
+    "Downspout pieces": "Pièces de descente",
+    "Head": "Tête",
+    "Head model": "Modèle de tête",
+    "Strap model": "Modèle de collier"
+  },
+  "it": {
+    "Downspout head": "Testa del pluviale",
+    "Downspout pieces": "Pezzi del pluviale",
+    "Head": "Testa",
+    "Head model": "Modello di testa",
+    "Strap model": "Modello di collare"
+  },
+  "ja": {
+    "Downspout head": "縦樋のじょうご",
+    "Downspout pieces": "縦樋の部品",
+    "Head": "ヘッド",
+    "Head model": "ヘッドのモデル",
+    "Strap model": "留め金具のモデル"
+  },
+  "ko": {
+    "Downspout head": "선홈통 깔때기",
+    "Downspout pieces": "선홈통 부품",
+    "Head": "헤드",
+    "Head model": "헤드 모델",
+    "Strap model": "고정 밴드 모델"
+  },
+  "pl": {
+    "Downspout head": "Kosz rury spustowej",
+    "Downspout pieces": "Elementy rury spustowej",
+    "Head": "Kosz",
+    "Head model": "Model kosza",
+    "Strap model": "Model obejmy"
+  },
+  "pt-BR": {
+    "Downspout head": "Cabeça do condutor",
+    "Downspout pieces": "Peças do condutor",
+    "Head": "Cabeça",
+    "Head model": "Modelo de cabeça",
+    "Strap model": "Modelo de abraçadeira"
+  },
+  "ru": {
+    "Downspout head": "Водосточная воронка",
+    "Downspout pieces": "Детали водостока",
+    "Head": "Воронка",
+    "Head model": "Модель воронки",
+    "Strap model": "Модель хомута"
+  },
+  "tr": {
+    "Downspout head": "İniş borusu başlığı",
+    "Downspout pieces": "İniş borusu parçaları",
+    "Head": "Başlık",
+    "Head model": "Başlık modeli",
+    "Strap model": "Kelepçe modeli"
+  },
+  "zh-Hans": {
+    "Downspout head": "落水管雨水斗",
+    "Downspout pieces": "落水管配件",
+    "Head": "雨水斗",
+    "Head model": "雨水斗模型",
+    "Strap model": "管卡模型"
+  }
+}

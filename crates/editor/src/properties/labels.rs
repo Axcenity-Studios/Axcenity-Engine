@@ -550,7 +550,11 @@ pub const LAYOUTS: &[Layout] = &[
         class: ClassName::PlanDownspout,
         sections: &[(
             tr_key("Downspout"),
-            &[("Point", tr_key("Under the gutter at"))],
+            &[
+                ("Point", tr_key("Under the gutter at")),
+                ("Head", tr_key("Head")),
+                ("HeadModel", tr_key("Head model")),
+            ],
         )],
         advanced: &[],
     },
@@ -683,6 +687,15 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Downspout heads and straps.
+            (
+                tr_key("Downspout pieces"),
+                &[
+                    ("DownspoutHead", tr_key("Downspout head")),
+                    ("DownspoutHeadModel", tr_key("Head model")),
+                    ("DownspoutStrapModel", tr_key("Strap model")),
+                ],
+            ),
         ],
         advanced: &[
             ("Thickness", tr_key("Thickness")),
@@ -690,6 +703,8 @@ pub const LAYOUTS: &[Layout] = &[
             MATERIAL_FILE,
             // Drawn roofs.
             ("Outline", tr_key("Drawn outline")),
+            // Roof trim and flashing choices (the Roof step's rows).
+            ("Trim", tr_key("Trim and flashing")),
         ],
     },
     Layout {

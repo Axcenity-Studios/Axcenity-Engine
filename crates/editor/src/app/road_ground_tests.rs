@@ -1,0 +1,105 @@
+//! The ground a road leaves when it's deleted or a point is dragged away
+//! (`app/road_ground.rs`): put back between the land either side, in the
+//! same undo step.
+
+use axcenity_procedural::PathPreset;
+use axcenity_render::glam::Vec3;
+
+use super::roads_tests::{ground_at, sloped_ground};
+use super::*;
+use crate::viewport::SplineAction;
+
+/// The land of `sloped_ground` at world X: 0.1 a unit from 20 at X = 0,
+/// placed by the terrain (its middle height at world 0, 100 units tall).
+fn land(app: &EditorApp, terrain: InstanceId, x: f32) -> f32 {
+    // Far from any road, the land's own height at this X.
+    ground_at(app, terrain, x, 120.0)
+}
+
+/// The most the ground within 20 units of X = `x` (Z -30 to 30) is off the
+/// land.
+fn off_land(app: &EditorApp, terrain: InstanceId, x: f32) -> f32 {
+    let mut most = 0.0_f32;
+    for dx in (-20..=20).step_by(2) {
+        for z in (-30..=30).step_by(5) {
+            let at = x + dx as f32;
+            let off = ground_at(app, terrain, at, z as f32) - land(app, terrain, at);
+            most = most.max(off.abs());
+        }
+    }
+    most
+}
+
+/// A Street along Z at X = 0, across the slope (the land is level along
+/// it), so its Apply levels it across, cutting the uphill side and filling
+/// the downhill one.
+fn road_across(app: &mut EditorApp, terrain: InstanceId) -> (InstanceId, InstanceId) {
+    let y = land(app, terrain, 0.0);
+    let line = [
+        Vec3::new(0.0, y, -60.0),
+        Vec3::new(0.0, y, 0.0),
+        Vec3::new(0.0, y, 60.0),
+    ];
+    let path = app.draw_road(PathPreset::Street, &line).expect("a road");
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    app.history.seal();
+    (path, spline)
+}
+
+#[test]
+fn deleting_a_road_lays_its_ground_back_in_the_same_step() {
+    let (mut app, terrain) = sloped_ground();
+    let (path, _) = road_across(&mut app, terrain);
+    let applied = off_land(&app, terrain, 0.0);
+    assert!(applied > 0.5, "the road levelled its strip: {applied}");
+    app.select_from_viewport(Some(path));
+    app.delete_selected();
+    let left = off_land(&app, terrain, 0.0);
+    assert!(left < 0.1, "{left} off the land after the road went");
+    assert_eq!(
+        app.history.undo_label().map(|l| l.starts_with("Delete")),
+        Some(true)
+    );
+    // One undo brings back the road and its levelled strip.
+    app.undo();
+    assert!(app.world.get(path).and_then(|p| p.parent()).is_some());
+    assert!((off_land(&app, terrain, 0.0) - applied).abs() < 1e-3);
+}
+
+#[test]
+fn dragging_a_roads_point_away_lays_the_old_ground_back_and_the_new_down() {
+    let (mut app, terrain) = sloped_ground();
+    let (_, spline) = road_across(&mut app, terrain);
+    let points = crate::splines::points(&app.world, spline);
+    let before = off_land(&app, terrain, 0.0);
+    // The whole road dragged 70 units along X (up the slope), a point at
+    // a time.
+    let y = land(&app, terrain, 70.0);
+    for (&point, z) in points.iter().zip([-60.0, 0.0, 60.0]) {
+        app.spline_action(SplineAction::Pick(point));
+        for step in 1..=5 {
+            app.spline_action(SplineAction::Move {
+                point,
+                to: Vec3::new(step as f32 * 14.0, y, z),
+            });
+        }
+        app.spline_action(SplineAction::Moved(point));
+        app.history.seal();
+    }
+    app.generate_frame();
+    // Each drag lays its ground back between banks that the road's earlier
+    // places (bent across the slope half way through) may have eased a
+    // little, so the old strip comes back within a few centimetres, smooth.
+    let old = off_land(&app, terrain, 0.0);
+    assert!(old < 0.4, "the old strip is {old} off the land");
+    assert!(
+        off_land(&app, terrain, 70.0) > 0.5,
+        "the new strip is levelled"
+    );
+    // Each point's drag, ground and all, is one step.
+    app.undo();
+    app.undo();
+    app.undo();
+    assert!((off_land(&app, terrain, 0.0) - before).abs() < 1e-3);
+    assert!(off_land(&app, terrain, 70.0) < 0.1);
+}
