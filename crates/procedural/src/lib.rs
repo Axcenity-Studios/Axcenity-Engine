@@ -1013,24 +1013,66 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     }
     .map_err(|err| format!("can't be made: {err:?}"))?;
     if let Some(wire) = &swept.wire {
+        let (center, size) = (model.center, model.size);
         let full = &mut model.primitives[0];
         full.lods = wire
             .simpler
             .iter()
-            .map(|simpler| fitted_copy(simpler, &model.center, &model.size, full))
+            .map(|simpler| fitted_copy(simpler, &center, &size, &full.material))
             .collect();
+        // Farthest off, the haze in its place: a second primitive drawn
+        // only at the level past the wire's last.
+        if let Some(haze) = &wire.haze {
+            full.lods.push(nothing(full));
+            let material = axcenity_assets::ModelMaterial {
+                name: "WireHaze".to_owned(),
+                base_color: {
+                    let [r, g, b, _] = full.material.base_color;
+                    [r, g, b, haze.opacity.clamp(0.0, 0.999)]
+                },
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                wire_radius: 0.0,
+                ..full.material.clone()
+            };
+            let sheet = fitted_copy(&haze.sheet, &center, &size, &material);
+            let mut far = nothing(&sheet);
+            far.lods = (0..wire.simpler.len()).map(|_| nothing(&sheet)).collect();
+            far.lods.push(sheet);
+            model.primitives.push(far);
+        }
     }
     Ok(model)
 }
 
-/// `body` as a simpler copy of the model `full` was fitted into the unit
-/// cube from (`center` and `size`, as `Model` keeps them), in its
-/// material.
+/// One triangle with no area in `primitive`'s material: nothing drawn,
+/// though every mesh path still has a mesh. A small primitive (a haze's
+/// sheet) keeps its corners, so it's sized as the sheet is.
+fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive {
+    let (positions, normals, uvs) = if (3..=8).contains(&primitive.positions.len()) {
+        (
+            primitive.positions.clone(),
+            primitive.normals.clone(),
+            primitive.uvs.clone(),
+        )
+    } else {
+        let corner = primitive.positions.first().copied().unwrap_or_default();
+        (vec![corner; 3], vec![[0.0, 0.0, 1.0]; 3], vec![[0.0, 0.0]; 3])
+    };
+    let corners = positions.len();
+    let mut nothing =
+        axcenity_assets::Primitive::new(positions, normals, uvs, vec![0, 0, 0], primitive.material.clone());
+    nothing.tangents = vec![[1.0, 0.0, 0.0, 1.0]; corners];
+    nothing
+}
+
+/// `body` as a simpler copy of a model fitted into the unit cube from
+/// `center` and `size` (as `Model` keeps them), in `material`.
 fn fitted_copy(
     body: &axcenity_mesh_edit::profile::Body,
     center: &[f32; 3],
     size: &[f32; 3],
-    full: &axcenity_assets::Primitive,
+    material: &axcenity_assets::ModelMaterial,
 ) -> axcenity_assets::Primitive {
     let (center, size) = (glam::Vec3::from(*center), glam::Vec3::from(*size));
     // A flat axis was left as it was (`Model::size` 0 there).
@@ -1052,7 +1094,7 @@ fn fitted_copy(
             .collect(),
         body.uvs.clone(),
         body.indices.clone(),
-        full.material.clone(),
+        material.clone(),
     )
 }
 

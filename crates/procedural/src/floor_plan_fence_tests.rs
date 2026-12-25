@@ -181,7 +181,9 @@ fn a_gate_hangs_between_gate_posts_with_hinges_and_a_latch() {
                 - posts[1].size.x / 2.0;
             assert!((clear - gate.width()).abs() < 0.1, "{style:?}: {clear}");
             assert_eq!(named(&blocks, "Hinge").len(), leaves * 2);
-            assert_eq!(named(&blocks, "Latch").len(), leaves);
+            // A chain link double gate's one fork latch catches both.
+            let latches = if style == FenceStyle::ChainLink { 1 } else { leaves };
+            assert_eq!(named(&blocks, "Latch").len(), latches);
             // Its leaves fill the opening, clear of the ground and the
             // posts, and no fence stands in it.
             let leaf = named(&blocks, "Gate");
@@ -373,11 +375,22 @@ fn chain_link_is_real_wire_kept_a_pixel_wide_and_dull_grey_far_away() {
     assert!(swept.color.r > 0.6 && (swept.color.b - swept.color.r).abs() < 0.03);
     // A simpler copy far off, every wire still there (so its haze stays
     // as thick), and a bay near no more than ~75,000 triangles.
-    assert_eq!(full.lods.len(), 1);
+    assert_eq!(full.lods.len(), 3);
     let near = full.indices.len() / 3;
     let far = full.lods[0].indices.len() / 3;
     assert!(far * 3 < near, "{near} {far}");
     assert!(near < 75_000, "{near}");
+    // Farthest off (the last level) no wire at all but a see-through
+    // sheet as opaque as the share of it the wire covers.
+    assert_eq!(full.lods[2].indices.len(), 3);
+    let haze = &model.primitives[1];
+    assert_eq!(haze.indices.len(), 3);
+    assert_eq!(haze.lods.len(), 3);
+    assert!(haze.lods[..2].iter().all(|l| l.indices.len() == 3));
+    assert_eq!(haze.lods[2].indices.len(), 6);
+    assert!(matches!(haze.material.alpha_mode, axcenity_assets::AlphaMode::Blend));
+    let opacity = haze.material.base_color[3];
+    assert!(opacity > 0.08 && opacity < 0.25, "{opacity}");
     // Its posts, rails and fittings are dull galvanized too.
     for name in ["FencePost", "FenceRail", "TensionBand", "TensionBar"] {
         let Look::Swept(swept) = &named(&blocks, name)[0].look else {

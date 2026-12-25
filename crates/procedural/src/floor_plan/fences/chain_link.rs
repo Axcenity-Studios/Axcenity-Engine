@@ -11,7 +11,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use axcenity_mesh_edit::profile::Body;
 use glam::{Vec2, Vec3};
 
-use super::{MM, centred, extrude, triangle};
+use super::{MM, TILE, centred, triangle};
 
 /// A picket's radius: 10 gauge wire, 3.4 mm across.
 pub(super) const WIRE_RADIUS: f32 = 1.7 * MM;
@@ -40,8 +40,8 @@ const CURL: f32 = 0.5;
 /// Sides round a near picket, and a far one.
 const NEAR_SIDES: usize = 3;
 const FAR_SIDES: usize = 3;
-/// Sides round a pipe.
-const ROUND: usize = 12;
+/// Sides round a pipe or post.
+const ROUND: usize = 16;
 
 /// A diamond's height and width, corner to corner.
 pub(super) const DIAMOND: f32 = MESH * std::f32::consts::SQRT_2;
@@ -59,8 +59,9 @@ pub(super) struct Tie {
 
 /// Woven fabric from `from` to `to` along X, from `bottom` to `top` over
 /// a line rising `slope` a unit along X from 0, in the plane Z = 0, with
-/// `ties` holding it on (`pickets`): (near, far), the far copy its
-/// pickets straight between their bends. In the fabric's own place (not
+/// `ties` holding it on (`pickets`): (near, far, haze), the far copy its
+/// pickets straight between their bends, the haze a flat sheet over it
+/// with the share of it the wire covers. In the fabric's own place (not
 /// centred).
 pub(super) fn fabric(
     from: f32,
@@ -69,10 +70,12 @@ pub(super) fn fabric(
     top: f32,
     slope: f32,
     ties: &[Tie],
-) -> (Body, Body) {
+) -> (Body, Body, (Body, f32)) {
     let mut near = Body::default();
     let mut far = Body::default();
+    let mut wire = 0.0;
     for (bent, straight) in pickets(from, to, bottom, top, slope) {
+        wire += bent.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
         tube(&mut near, &bent, WIRE_RADIUS, NEAR_SIDES);
         tube(&mut far, &straight, WIRE_RADIUS, FAR_SIDES);
     }
@@ -95,7 +98,16 @@ pub(super) fn fabric(
             .flat_map(|&p| [(p + Vec3::Z * thin).into(), (p - Vec3::Z * thin).into()])
             .collect(),
     );
-    (near, far)
+    // Seen straight on, the share of the fabric its wire covers.
+    let covered = (wire * WIRE_RADIUS * 2.0 / ((to - from) * (top - bottom)).max(1e-6)).min(1.0);
+    let mut sheet = Body::default();
+    for p in corners {
+        sheet.positions.push(p.into());
+        sheet.normals.push([0.0, 0.0, 1.0]);
+        sheet.uvs.push([p.x, p.y]);
+    }
+    sheet.indices.extend([0, 1, 2, 0, 2, 3]);
+    (near, far, (sheet, covered))
 }
 
 /// The middle lines of the fabric's pickets (see [`fabric`]), each
@@ -266,56 +278,64 @@ pub(super) fn moved_back(mut body: Body, middle: Vec3) -> Body {
 
 /// A round pipe `radius` round, `length` long along Z, round its middle.
 pub(super) fn pipe(radius: f32, length: f32) -> Body {
-    extrude(&circle(radius), length)
-}
-
-/// The points round a circle `radius` round, anticlockwise.
-fn circle(radius: f32) -> Vec<Vec2> {
-    (0..ROUND)
-        .map(|i| {
-            let t = i as f32 / ROUND as f32 * TAU;
-            Vec2::new(t.cos(), t.sin()) * radius
-        })
-        .collect()
+    // Stood up, then laid along Z (a turn about X: Y to Z, Z to -Y).
+    let mut body = round_stack(&[(radius, 0.0), (radius, length)]);
+    let lay = |p: &mut [f32; 3]| *p = [p[0], -p[2], p[1]];
+    body.positions.iter_mut().for_each(lay);
+    body.normals.iter_mut().for_each(lay);
+    body.pieces.iter_mut().flatten().for_each(lay);
+    body
 }
 
 /// A round solid of rings stacked up, each (radius, height) from its
-/// foot; a ring of no size is a point. Its texture runs up it.
+/// foot; a ring of no size is a point. Its sides are shaded smooth round
+/// it (each ring to the next its own band), its ends flat. Its texture
+/// runs up it.
 pub(super) fn round_stack(section: &[(f32, f32)]) -> Body {
     let mut body = Body::default();
-    let ring = |(r, y): (f32, f32)| -> Vec<Vec3> {
-        circle(r)
-            .into_iter()
-            .map(|p| Vec3::new(p.x, y, -p.y))
-            .collect()
+    let at = |i: usize, (r, y): (f32, f32)| {
+        let t = i as f32 / ROUND as f32 * TAU;
+        Vec3::new(t.cos() * r, y, -t.sin() * r)
     };
-    let face = |p: Vec3| Vec2::new(p.x + p.z, p.y);
+    let uv = |p: Vec3| [(p.x + p.z) / TILE, p.y / TILE];
     for w in section.windows(2) {
-        let (low, high) = (ring(w[0]), ring(w[1]));
-        for i in 0..ROUND {
-            let j = (i + 1) % ROUND;
-            if w[0].0 > 1e-6 {
-                triangle(&mut body, [low[i], low[j], high[j]], face);
-            }
-            if w[1].0 > 1e-6 {
-                triangle(&mut body, [low[i], high[j], high[i]], face);
+        let (low, high) = (w[0], w[1]);
+        let (rise, grow) = (high.1 - low.1, high.0 - low.0);
+        let first = body.positions.len() as u32;
+        for i in 0..=ROUND {
+            let t = i as f32 / ROUND as f32 * TAU;
+            let out = Vec3::new(t.cos(), 0.0, -t.sin());
+            let normal = (out * rise - Vec3::Y * grow).normalize_or(Vec3::Y);
+            for ring in [low, high] {
+                let p = at(i, ring);
+                body.positions.push(p.into());
+                body.normals.push(normal.into());
+                body.uvs.push(uv(p));
             }
         }
-        let mut piece: Vec<[f32; 3]> = low.iter().map(|&p| p.into()).collect();
-        piece.extend(high.iter().map(|&p| <[f32; 3]>::from(p)));
+        for i in 0..ROUND as u32 {
+            let (l, h) = (first + i * 2, first + i * 2 + 1);
+            let (nl, nh) = (l + 2, h + 2);
+            if low.0 > 1e-6 {
+                body.indices.extend([l, nl, nh]);
+            }
+            if high.0 > 1e-6 {
+                body.indices.extend([l, nh, h]);
+            }
+        }
+        let mut piece: Vec<[f32; 3]> = (0..ROUND).map(|i| at(i, low).into()).collect();
+        piece.extend((0..ROUND).map(|i| <[f32; 3]>::from(at(i, high))));
         body.pieces.push(piece);
     }
     let flat = |p: Vec3| Vec2::new(p.x, p.z);
     if let Some(&last) = section.last().filter(|s| s.0 > 1e-6) {
-        let top = ring(last);
         for i in 1..ROUND - 1 {
-            triangle(&mut body, [top[0], top[i], top[i + 1]], flat);
+            triangle(&mut body, [at(0, last), at(i, last), at(i + 1, last)], flat);
         }
     }
     if let Some(&first) = section.first().filter(|s| s.0 > 1e-6) {
-        let foot = ring(first);
         for i in 1..ROUND - 1 {
-            triangle(&mut body, [foot[0], foot[i + 1], foot[i]], flat);
+            triangle(&mut body, [at(0, first), at(i + 1, first), at(i, first)], flat);
         }
     }
     centred(body)

@@ -33,7 +33,7 @@ mod chain_link;
 use super::openings::across_grain;
 use super::railings::beam;
 use super::*;
-use crate::building::{Swept, Wire};
+use crate::building::{Haze, Swept, Wire};
 use chain_link::Tie;
 
 /// Units in a millimetre (1 unit is 0.35 m).
@@ -1040,11 +1040,16 @@ impl<'a> Builder<'a> {
         let (swept, middle) = match self.fabrics.get(&key) {
             Some(found) => found.clone(),
             None => {
-                let (near, far) = chain_link::fabric(from, to, bottom, top, slope, ties);
-                let (near, far) = if self.side < 0.0 {
-                    (chain_link::mirrored(near), chain_link::mirrored(far))
+                let (near, far, (sheet, opacity)) =
+                    chain_link::fabric(from, to, bottom, top, slope, ties);
+                let (near, far, sheet) = if self.side < 0.0 {
+                    (
+                        chain_link::mirrored(near),
+                        chain_link::mirrored(far),
+                        chain_link::mirrored(sheet),
+                    )
                 } else {
-                    (near, far)
+                    (near, far, sheet)
                 };
                 let middle = chain_link::middle_of(&near);
                 let swept = Arc::new(Swept {
@@ -1057,7 +1062,14 @@ impl<'a> Builder<'a> {
                     transparency: 0.0,
                     wire: Some(Wire {
                         radius: chain_link::WIRE_RADIUS,
-                        simpler: vec![chain_link::moved_back(far, middle)],
+                        // The straight copy at the renderer's middle two
+                        // levels (past ~10 m for a bay), the haze past
+                        // ~57 m.
+                        simpler: vec![chain_link::moved_back(far, middle); 2],
+                        haze: Some(Haze {
+                            sheet: chain_link::moved_back(sheet, middle),
+                            opacity,
+                        }),
                     }),
                     dull: true,
                 });
@@ -1236,13 +1248,21 @@ impl<'a> Builder<'a> {
             let ground = (0..=4)
                 .map(|k| (self.ground)(start + d * width * k as f32 / 4.0))
                 .fold(f32::MIN, f32::max);
-            self.leaf(start, d, width, ground, mirrored);
+            self.leaf(start, d, width, ground, (mirrored, double));
         }
     }
 
     /// One gate leaf from `start` along `d`, `width` wide, standing on
-    /// `ground`; hinged at its start, or at its end if `mirrored`.
-    fn leaf(&mut self, start: Vec2, d: Vec2, width: f32, ground: f32, mirrored: bool) {
+    /// `ground`; hinged at its start, or at its end if `mirrored` (the
+    /// second of a `double` gate's leaves).
+    fn leaf(
+        &mut self,
+        start: Vec2,
+        d: Vec2,
+        width: f32,
+        ground: f32,
+        (mirrored, double): (bool, bool),
+    ) {
         let n = d.perp() * self.side;
         let h = self.height;
         let at = |s: f32, y: f32, z: f32| {
@@ -1444,8 +1464,101 @@ impl<'a> Builder<'a> {
                     );
                     self.out.push(block);
                 }
-                self.hardware(at, hinge_s, latch_s, (low + 0.1, high - 0.1), -r);
+                self.pipe_hardware(&at, (hinge_s, latch_s), (low, high), r, (mirrored, double));
             }
+        }
+    }
+
+    /// A chain link gate's galvanized fittings, on a leaf with pipe
+    /// uprights `r` round at `hinge_s` and `latch_s` (its ends) and rails
+    /// at `rails`: two hinges, each a band round the hinge post and a
+    /// clamp round the upright joined by a pin, and a fork latch round the
+    /// latch upright, its prongs either side of the latch post (or, on a
+    /// `double` gate, the other leaf's upright: only the first leaf, not
+    /// the `mirrored` one, has it).
+    fn pipe_hardware(
+        &mut self,
+        at: &impl Fn(f32, f32, f32) -> Vec3,
+        (hinge_s, latch_s): (f32, f32),
+        (low, high): (f32, f32),
+        r: f32,
+        (mirrored, double): (bool, bool),
+    ) {
+        let toward = (latch_s - hinge_s).signum();
+        let post = self.style.gate_post_half();
+        let facing = {
+            let p = at(1.0, 0.0, 0.0) - at(0.0, 0.0, 0.0);
+            turn(Vec2::new(p.x, p.z).normalize_or(Vec2::X))
+        };
+        let ring = |builder: &mut Self, name, radius: f32, tall: f32| {
+            builder.solid(name, radius * 1000.0 + tall, 0, || {
+                chain_link::round_stack(&[(radius, 0.0), (radius, tall)])
+            })
+        };
+        let flat = |builder: &mut Self, name, (wide, tall, thick): (f32, f32, f32)| {
+            builder.solid(name, wide * 1000.0 + tall, 1, || {
+                let w = wide / 2.0;
+                let outline = [(-w, 0.0), (w, 0.0), (w, tall), (-w, tall)];
+                extrude(&outline.map(|(x, y)| Vec2::new(x, y)), thick)
+            })
+        };
+        // The hinge post's middle, past the swing gap, and the upright's.
+        let post_s = hinge_s - toward * (SWING_GAP + post);
+        let upright_s = hinge_s + toward * r;
+        let pin_s = hinge_s - toward * SWING_GAP / 2.0;
+        let band = 25.0 * MM;
+        for y in [low + 0.1, high - 0.1] {
+            for (s, radius, tall) in [(post_s, post + 3.0 * MM, band), (upright_s, r + 3.0 * MM, band * 2.0)] {
+                let swept = ring(self, "GateFitting", radius, tall);
+                self.out.push(solid_block("GateFitting", &swept, at(s, y - tall / 2.0, 0.0), facing));
+            }
+            // The pin, and the straps from it round each pipe's side.
+            let pin = ring(self, "Hinge", 8.0 * MM, band * 2.6);
+            let pin_at = at(pin_s, y - band * 1.3, 0.0);
+            self.out.push(solid_block("Hinge", &pin, pin_at, facing));
+            for (from, to) in [(post_s, pin_s), (pin_s, upright_s)] {
+                let wide = (to - from).abs();
+                let strap = flat(self, "GateFitting", (wide, band, 5.0 * MM));
+                self.out.push(solid_block(
+                    "GateFitting",
+                    &strap,
+                    at((from + to) / 2.0, y - band / 2.0, 0.0),
+                    facing,
+                ));
+            }
+        }
+        if mirrored {
+            return;
+        }
+        // The fork latch: a clamp round the latch upright, a bar across the
+        // gap and two prongs either side of what it catches.
+        let y = high - 150.0 * MM;
+        let clamp_s = latch_s - toward * r;
+        let (target_s, target) = if double {
+            (latch_s + toward * (SWING_GAP * 1.5 + r), r)
+        } else {
+            (latch_s + toward * (SWING_GAP / 2.0 + post), post)
+        };
+        let clamp = ring(self, "Latch", r + 3.0 * MM, 40.0 * MM);
+        self.out.push(solid_block("Latch", &clamp, at(clamp_s, y - 20.0 * MM, 0.0), facing));
+        // The fork's base, just short of what it catches.
+        let base_s = target_s - toward * (target + 8.0 * MM);
+        let reach = (base_s - clamp_s).abs();
+        let bar = flat(self, "GateFitting", (reach, 20.0 * MM, 6.0 * MM));
+        let bar_s = clamp_s + toward * reach / 2.0;
+        self.out.push(solid_block("GateFitting", &bar, at(bar_s, y - 10.0 * MM, 0.0), facing));
+        let long = target * 1.6 + 8.0 * MM;
+        let prong = flat(self, "GateFitting", (long, 20.0 * MM, 6.0 * MM));
+        let back = flat(self, "GateFitting", (6.0 * MM, 20.0 * MM, (target + 9.0 * MM) * 2.0));
+        self.out.push(solid_block("GateFitting", &back, at(base_s, y - 10.0 * MM, 0.0), facing));
+        for side in [-1.0, 1.0] {
+            let z = side * (target + 6.0 * MM);
+            self.out.push(solid_block(
+                "GateFitting",
+                &prong,
+                at(base_s + toward * long / 2.0, y - 10.0 * MM, z),
+                facing,
+            ));
         }
     }
 

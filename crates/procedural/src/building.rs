@@ -267,11 +267,24 @@ pub struct Swept {
 /// (`floor_plan::chain_link`): the renderer keeps each wire at least a
 /// pixel wide and fades it by how much of that pixel it really covers, so
 /// far away its wires blend into an even haze rather than breaking up.
-/// `simpler` are copies with fewer corners to draw farther away.
+/// `simpler` are copies with fewer corners to draw farther away (at
+/// most 3, the renderer's simpler levels); past the last of them its
+/// `haze`, if any, is drawn instead.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wire {
     pub radius: f32,
     pub simpler: Vec<axcenity_mesh_edit::profile::Body>,
+    pub haze: Option<Haze>,
+}
+
+/// What a [`Wire`] solid is drawn as farthest off, where each wire is a
+/// small share of a pixel: a flat see-through `sheet` as opaque as the
+/// share of it its wires cover, `opacity`. A few triangles in place of
+/// thousands, and the same light haze.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Haze {
+    pub sheet: axcenity_mesh_edit::profile::Body,
+    pub opacity: f32,
 }
 
 impl Look {
