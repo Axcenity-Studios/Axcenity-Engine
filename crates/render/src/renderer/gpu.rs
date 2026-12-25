@@ -419,6 +419,23 @@ fn free_memory() -> Option<u64> {
 static BUILDING: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
 static BUILD_DONE: std::sync::Condvar = std::sync::Condvar::new();
 
+/// Pipeline builds asked of [`in_parallel`] so far, in every renderer of
+/// the program, and how many of them have finished: what the editor's
+/// loading screen counts while the shaders are set up.
+static BUILDS_ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static BUILDS_FINISHED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// How many of the program's pipeline builds have finished, of how many
+/// were asked for, while some are still to do; `None` when none are. On a
+/// first start with nothing cached each takes seconds, so a count says the
+/// wait is moving.
+pub fn pipeline_builds() -> Option<(usize, usize)> {
+    use std::sync::atomic::Ordering::Relaxed;
+    let asked = BUILDS_ASKED.load(Relaxed);
+    let finished = BUILDS_FINISHED.load(Relaxed).min(asked);
+    (finished < asked).then_some((finished, asked))
+}
+
 /// Runs `job` once fewer than `most` pipeline builds are running in the
 /// whole program, counting it among them while it runs. So two renderers
 /// starting together share one limit instead of each taking its own; and
@@ -441,6 +458,7 @@ fn with_build_slot<T>(most: usize, job: impl FnOnce() -> T) -> T {
         fn drop(&mut self) {
             let mut running = BUILDING.lock().unwrap_or_else(|poison| poison.into_inner());
             *running -= 1;
+            BUILDS_FINISHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             BUILD_DONE.notify_all();
         }
     }
@@ -462,6 +480,7 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
     software: bool,
     jobs: [&(dyn Fn() -> T + Sync); N],
 ) -> [T; N] {
+    BUILDS_ASKED.fetch_add(N, std::sync::atomic::Ordering::Relaxed);
     let threads = builds_at_once(N, software);
     if threads <= 1 {
         return jobs.map(|job| with_build_slot(1, job));
@@ -502,7 +521,7 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
 
 #[cfg(test)]
 mod builds_at_once_tests {
-    use super::{at_once, in_parallel};
+    use super::{at_once, in_parallel, pipeline_builds};
 
     const GIB: u64 = 1 << 30;
 
@@ -554,6 +573,29 @@ mod builds_at_once_tests {
         // the shared limit all eight would run together.
         let most = most.load(Ordering::SeqCst);
         assert!((1..=2).contains(&most), "{most} ran at once");
+    }
+
+    /// While a build runs, the count says some are left (other tests may
+    /// be building too, so only that).
+    #[test]
+    fn the_count_says_builds_are_left_while_one_runs() {
+        let (started, has_started) = std::sync::mpsc::channel();
+        let (go, can_go) = std::sync::mpsc::channel::<()>();
+        let can_go = std::sync::Mutex::new(can_go);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let job = || {
+                    started.send(()).unwrap();
+                    can_go.lock().unwrap().recv().unwrap();
+                };
+                let jobs: [&(dyn Fn() + Sync); 1] = [&job];
+                in_parallel(false, jobs);
+            });
+            has_started.recv().unwrap();
+            let (finished, asked) = pipeline_builds().expect("one still building");
+            assert!(finished < asked);
+            go.send(()).unwrap();
+        });
     }
 
     #[test]
