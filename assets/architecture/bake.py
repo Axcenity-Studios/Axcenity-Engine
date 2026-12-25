@@ -48,7 +48,8 @@ PHOTOS = {
     "loop_carpet": ("ambientcg:Carpet015", 0.4, 0.95, (0.42, 0.40, 0.37), 0.95, 0.0),
     "garage_epoxy": ("polyhaven:garage_floor", 1.89, 0.95, (0.22, 0.23, 0.24), 0.12, 0.0),
     "vinyl_sheet": ("polyhaven:linoleum_brown", 2.0, 0.9, (0.62, 0.60, 0.56), 0.35, 0.0),
-    # Trim & doors. Wood grain runs across each map (along a baseboard).
+    # Trim & doors. Wood grain runs up each map, as the built-in Wood's
+    # does, so a door's is upright and the plan turns pieces lying across.
     "painted_satin_wood": ("polyhaven:white_maple_veneer", 1.0, 0.98, (0.80, 0.79, 0.76), 0.4, 0.0),
     "stained_oak": ("polyhaven:oak_veneer_01", 1.83, 0.6, None, 0.45, 0.0),
     "dark_walnut": ("polyhaven:american_walnut_veneer", 1.0, 0.6, (0.10, 0.052, 0.024), 0.4, 0.0),
@@ -316,8 +317,8 @@ def photo(name: str, folder: Path, out: Path) -> None:
         ao = 0.85 + 0.15 * ao
         mean = color.reshape(-1, 3).mean(axis=0)
         color = mean + 0.12 * (color - mean)
-    if name == "stained_oak":
-        # Its grain runs down the photo: turned to run across like the rest.
+    if name in ("painted_satin_wood", "dark_walnut"):
+        # Its grain runs across the photo: turned to run up like the rest.
         color, rough, ao = (np.rot90(m) for m in (color, rough, ao))
         n = np.rot90(normal) * 2 - 1
         normal = (np.stack([-n[..., 1], n[..., 0], n[..., 2]], axis=-1) + 1) / 2
@@ -376,8 +377,8 @@ def polished_concrete(out: Path) -> None:
 
 
 def brushed(name: str, color, rough_mean: float, seed: int, out: Path) -> None:
-    """Brushed metal: fine scratches all one way (across the map), a soft
-    satin sheen."""
+    """Brushed metal: fine scratches all one way (up the map, as wood's
+    grain), a soft satin sheen."""
     rng = np.random.default_rng(seed)
     rows = rng.standard_normal(SIZE).astype(np.float32)
     rows = np.real(np.fft.ifft(np.fft.fft(rows) * np.exp(-((np.fft.fftfreq(SIZE) * 3.0) ** 2))))
@@ -385,6 +386,7 @@ def brushed(name: str, color, rough_mean: float, seed: int, out: Path) -> None:
     streaks += 0.4 * np.real(np.fft.ifft(np.fft.fft(rng.standard_normal((SIZE, SIZE)), axis=1)
                                        * np.exp(-((np.fft.fftfreq(SIZE) * 60.0) ** 2))[None, :], axis=1))
     streaks /= max(np.abs(streaks).max(), 1e-6)
+    streaks = np.ascontiguousarray(streaks.T)
     tone = np.array(color, dtype=np.float32) * (1 + 0.05 * streaks + 0.03 * noise(rng, 300.0))[..., None]
     save(to_srgb(tone), out / f"{name}_color.jpg")
     save(normals_of(0.15 * streaks, 1.0), out / f"{name}_normal.jpg")

@@ -4133,6 +4133,11 @@ impl ClassName {
                     "InsideFinishColor",
                     Value::Color3(Color3::new(1.0, 1.0, 1.0)),
                 ),
+                // Architectural materials: a material file the trims round
+                // its openings and rooms (frames, casings, sills,
+                // baseboards and crown) are drawn with, as pictured, its
+                // grain along each piece. "" for TrimColor's paint.
+                ("TrimMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -4230,6 +4235,10 @@ impl ClassName {
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
                 ("ShapePoints", Value::String(String::new())),
+                // Architectural materials: a material file a door's leaves
+                // are drawn with, as pictured, its grain up the leaf. ""
+                // for LeafColor's paint.
+                ("LeafMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space

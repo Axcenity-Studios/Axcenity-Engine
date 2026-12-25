@@ -155,6 +155,7 @@ mod group_mesh;
 mod inventory;
 mod physics_drop;
 mod plan_drawing;
+mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
 mod plan_presets;
@@ -3155,6 +3156,8 @@ mod palette_tests;
 mod panel_gallery;
 #[cfg(test)]
 mod plan_drawing_tests;
+#[cfg(test)]
+mod plan_materials_tests;
 #[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
