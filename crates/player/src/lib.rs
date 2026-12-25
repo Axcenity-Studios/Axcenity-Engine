@@ -1187,6 +1187,9 @@ struct App {
     /// shown.
     #[cfg(target_os = "ios")]
     in_scene: bool,
+    /// The safe area last logged, to log only its changes.
+    #[cfg(target_os = "ios")]
+    logged_safe_area: Option<[f32; 4]>,
     /// The on-screen keyboard is asked for (a TextBox has focus).
     keyboard_shown: bool,
     /// The game's own touch layout (`touch_controls.json` over the
@@ -1387,6 +1390,8 @@ impl App {
             backgrounded: false,
             #[cfg(target_os = "ios")]
             in_scene: false,
+            #[cfg(target_os = "ios")]
+            logged_safe_area: None,
             keyboard_shown: false,
             touch_layout,
             ui_mouse_down: false,
@@ -1742,10 +1747,9 @@ impl App {
             if pressed == self.ui_mouse_down {
                 continue;
             }
-            let layout = axcenity_ui::layout_ui_interactive(
+            let layout = axcenity_ui::layout_ui_interactive_inset(
                 &self.sim.world,
-                size.0,
-                size.1,
+                (size.0, size.1, self.ui_safe_insets()),
                 &self.stylesheets,
                 UiInput {
                     pointer: self.pointer,
@@ -1885,6 +1889,13 @@ impl App {
         }
     }
 
+    /// The screen's unsafe edges as the game's UI takes them: top, right,
+    /// bottom, left (the touch controls' are left, top, right, bottom).
+    fn ui_safe_insets(&self) -> axcenity_ui::SafeInsets {
+        let [left, top, right, bottom] = self.input.touch.safe_area();
+        [top, right, bottom, left]
+    }
+
     /// Whether a finger landing at `at` is the game GUI's: on a button,
     /// text box, Slider, Toggle, Dropdown (or its open list) or scrolling
     /// frame.
@@ -1893,10 +1904,9 @@ impl App {
             return true;
         }
         let camera = self.vr_ui_camera().unwrap_or_else(|| self.shown_camera());
-        let layout = axcenity_ui::layout_ui_interactive(
+        let layout = axcenity_ui::layout_ui_interactive_inset(
             &self.sim.world,
-            size.0,
-            size.1,
+            (size.0, size.1, self.ui_safe_insets()),
             &self.stylesheets,
             UiInput {
                 pointer: Some(at),

@@ -408,6 +408,10 @@ pub(crate) fn fit_canvas(window: &Window, size: winit::dpi::PhysicalSize<u32>) {
     let _ = (window, size);
 }
 
+/// Whether the window's surface lasts while the app is in the background
+/// (iOS), rather than being given up and made again (Android).
+const KEEPS_SURFACE_IN_BACKGROUND: bool = cfg!(target_os = "ios");
+
 pub(crate) fn drawn_size(window: &Window) -> winit::dpi::PhysicalSize<u32> {
     if cfg!(target_os = "ios") {
         window.outer_size()
@@ -464,11 +468,19 @@ fn phone_key(code: KeyCode) -> KeyCode {
 }
 
 impl ApplicationHandler for App {
-    /// Android and iOS: the app went to the background and its window's
-    /// surface is going away. The game keeps its GPU device and everything
-    /// on it, and draws nothing until `resumed`; it also stands still and
-    /// silent meanwhile (`go_to_background`).
+    /// Android and iOS: the app went to the background. The game draws
+    /// nothing until `resumed`, and stands still and silent meanwhile
+    /// (`go_to_background`). On Android the window's surface is going
+    /// away: the game keeps its GPU device and everything on it, and takes
+    /// the new surface when it's back.
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        // iOS keeps the view and its Metal layer, so the surface stays: a
+        // new one for the same view stacks another layer on it, and the
+        // game came back from the background at 3.5 frames a second.
+        if KEEPS_SURFACE_IN_BACKGROUND {
+            self.go_to_background();
+            return;
+        }
         if let Some(renderer) = &mut self.renderer {
             renderer.release_surface();
         }
@@ -868,10 +880,14 @@ impl ApplicationHandler for App {
             && let Some(window) = &self.window
         {
             self.in_scene = crate::ios_scene::place(window);
-            // Its safe area means something only in a scene.
-            if self.in_scene {
-                self.update_safe_area();
-            }
+        }
+        // UIKit settles the safe area after the window's layout, and turns
+        // it with the phone without a `Resized` every time, so it's read
+        // each turn (a few cheap UIKit calls) once the window is in its
+        // scene, where it means something.
+        #[cfg(target_os = "ios")]
+        if self.in_scene {
+            self.update_safe_area();
         }
         if !self.take_started(event_loop) {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + STARTING_CHECK));
@@ -1054,7 +1070,8 @@ impl App {
 
     /// Asks the phone host what its system bars and notch cover
     /// ([`Launch::safe_area`]; on iOS winit says, `ios_safe_area`) and
-    /// keeps the touch controls clear of it.
+    /// keeps the touch controls, and game GUIs whose `ScreenInsets` is
+    /// `DeviceSafeInsets`, clear of it.
     pub(crate) fn update_safe_area(&mut self) {
         let insets = match &mut self.safe_area {
             Some(ask) => ask(),
@@ -1062,9 +1079,15 @@ impl App {
         };
         if let Some(insets) = insets {
             self.input.touch.set_safe_area(insets);
+            // Game GUIs with `DeviceSafeInsets` keep inside them too.
+            let ui_insets = self.ui_safe_insets();
+            self.ui.set_safe_insets(ui_insets);
         }
         #[cfg(target_os = "ios")]
-        if let Some(window) = &self.window {
+        if insets != self.logged_safe_area
+            && let Some(window) = &self.window
+        {
+            self.logged_safe_area = insets;
             log::info!(
                 "window {:?} at scale {}, safe area {insets:?} (left, top, right, bottom)",
                 window.outer_size(),
