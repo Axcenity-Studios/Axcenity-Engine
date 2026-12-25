@@ -36,6 +36,7 @@ use crate::viewport::{TerrainBrush, TerrainPointer};
 
 mod biomes;
 mod built_in;
+mod coasts;
 mod disk;
 mod grading;
 mod grass;
@@ -51,6 +52,7 @@ mod world_presets;
 
 pub(super) use world_presets::WorldPresets;
 
+pub(super) use coasts::CoastView;
 pub(super) use disk::terrain_revisions;
 use disk::*;
 pub(super) use grading::GradeView;

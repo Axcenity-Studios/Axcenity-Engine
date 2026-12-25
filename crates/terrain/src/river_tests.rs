@@ -219,6 +219,12 @@ fn it_fades_in_at_its_source_and_its_width_wanders() {
     let source = even.halves[0];
     let middle = even.halves[n / 2];
     assert!(source < middle * 0.5, "source {source}, middle {middle}");
+    assert!(source < middle * 0.2, "a spring, not a full river: {source}");
+    // Its first stretch is a damp groove; water shows a little way on.
+    let (mut dug, placement) = (data.clone(), placement);
+    write(&mut dug, &even);
+    assert!(water(&dug, &placement, -148.0, 0.0).is_none());
+    assert!(water(&dug, &placement, -120.0, 0.0).is_some());
     let beyond = (n * 3 / 10)..(n * 7 / 10);
     let spread = |halves: &[f32]| {
         let part = &halves[beyond.clone()];
@@ -261,9 +267,25 @@ fn reaching_a_lake_it_spreads_into_it_and_stops_at_its_level() {
     let n = planned.halves.len();
     assert!(planned.halves[n - 1] > planned.halves[n / 2] * 1.5);
     assert_waterline_on_the_ground(&data, &placement, Some(45.0));
-    // It paints no water of its own under the lake.
-    assert!(water(&data, &placement, 140.0, 0.0).is_none());
+    // No water of its own over the lake: what it paints there is at the
+    // lake's own level (not drawn, but its water beside it meets it).
+    assert!(water(&data, &placement, 140.0, 0.0).is_none_or(|level| (level - 45.0).abs() < 1e-3));
     assert!(water(&data, &placement, 0.0, 0.0).is_some());
+    // It comes down to the lake's level as it reaches it: no step where
+    // the two meet.
+    let levels: Vec<(f32, f32)> = (0..=150)
+        .filter_map(|x| water(&data, &placement, x as f32, 0.0).map(|w| (x as f32, w)))
+        .collect();
+    let meets = levels
+        .windows(2)
+        .find(|pair| pair[1].1 <= 45.0 + 1e-3)
+        .expect("its water reaches the lake's level");
+    assert!(
+        meets[0].1 - 45.0 < 0.15,
+        "{:?} then {:?}",
+        meets[0],
+        meets[1]
+    );
 }
 
 #[test]

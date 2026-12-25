@@ -1,0 +1,161 @@
+use super::*;
+
+/// A terrain 256 units square falling 1 in 20 along +X, with the Coast
+/// tool picked; with `sea`, its Water on at the height the ground has at
+/// x = 0, so the water's edge runs along Z there.
+fn app_with_shore(name: &str, sea: bool) -> (EditorApp, InstanceId, std::path::PathBuf) {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-coast-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Coast Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.terrain_action(TerrainAction::Create {
+        width: 256.0,
+        length: 256.0,
+        height: 64.0,
+        samples: 129,
+    });
+    let terrain = app.terrain.target.expect("the new terrain is the target");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let world_x = x as f32 * 2.0 - 128.0;
+            heights[z * size_x + x] =
+                placement.height_of(placement.position.y + 30.0 - world_x * 0.05);
+        }
+    }
+    if sea {
+        let level = f64::from(placement.position.y + 30.0);
+        app.world
+            .set_property(terrain, "Water", Value::Bool(true))
+            .unwrap();
+        app.world
+            .set_property(terrain, "WaterLevel", Value::Number(level))
+            .unwrap();
+    }
+    app.terrain.pick(Some(TerrainTool::Coast));
+    (app, terrain, parent)
+}
+
+fn ground_point(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> Vec3 {
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain(terrain).unwrap();
+    let (x, z) = (placement.position.x + x, placement.position.z + z);
+    Vec3::new(x, placement.ground_y(data, x, z).unwrap(), z)
+}
+
+fn pointer(point: Vec3, pressed: bool) -> TerrainPointer {
+    TerrainPointer {
+        point: Some(point),
+        pressed,
+        down: pressed,
+        seconds: 1.0 / 60.0,
+        ..Default::default()
+    }
+}
+
+/// Clicks along the water's edge (x = 0) from z = -80 to 80.
+fn click_along(app: &mut EditorApp, terrain: InstanceId) -> Vec3 {
+    for z in [-80.0, 0.0] {
+        let point = ground_point(app, terrain, 0.0, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    let end = ground_point(app, terrain, 0.0, 80.0);
+    app.terrain_pointer(pointer(end, false));
+    end
+}
+
+#[test]
+fn clicks_then_a_double_click_shape_a_beach_shown_first_and_undone_as_one_step() {
+    let (mut app, terrain, folder) = app_with_shore("beach", true);
+    let before = app.world.terrain(terrain).unwrap().clone();
+    let end = click_along(&mut app, terrain);
+    let ghost = app
+        .coast_view
+        .shown(&app.terrain)
+        .expect("a preview")
+        .clone();
+    assert!(ghost.fits, "{}", ghost.label);
+    assert!(ghost.label.starts_with("Beach"), "{}", ghost.label);
+    assert!(!ghost.outline.is_empty());
+    assert!(app.terrain.coast.earth.is_some());
+    assert_eq!(
+        app.world.terrain(terrain).unwrap().heights(),
+        before.heights()
+    );
+    app.terrain_pointer(pointer(end, true));
+    app.terrain_pointer(pointer(end, true));
+    assert_eq!(app.history.undo_label(), Some("Shape Beach"));
+    assert_eq!(app.terrain.tool, Some(TerrainTool::Coast), "still armed");
+    assert!(app.terrain.coast.points.is_empty());
+    // The land side (-X) rises evenly from the water to the beach's top.
+    let water = Placement::of(app.world.get(terrain).unwrap())
+        .unwrap()
+        .position
+        .y
+        + 30.0;
+    let top = ground_point(&app, terrain, -30.0, 0.0).y;
+    assert!((top - (water + 2.5)).abs() < 0.2, "{top} over {water}");
+    let edge = ground_point(&app, terrain, 0.0, 0.0).y;
+    assert!((edge - water).abs() < 0.2, "{edge} at {water}");
+    app.undo();
+    assert_eq!(
+        app.world.terrain(terrain).unwrap().heights(),
+        before.heights()
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_quay_is_shaped_with_enter_and_named_for_what_it_is() {
+    let (mut app, terrain, folder) = app_with_shore("quay", true);
+    app.terrain.coast.shore = axcenity_terrain::coast::Shore::Quay;
+    click_along(&mut app, terrain);
+    let label = app.coast_view.shown(&app.terrain).unwrap().label.clone();
+    assert!(label.starts_with("Quay"), "{label}");
+    app.finish_coast(terrain);
+    assert_eq!(app.history.undo_label(), Some("Shape Quay"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn with_no_sea_it_shows_red_and_shapes_nothing() {
+    let (mut app, terrain, folder) = app_with_shore("dry", false);
+    let before = app.world.terrain(terrain).unwrap().clone();
+    let end = click_along(&mut app, terrain);
+    let ghost = app.coast_view.shown(&app.terrain).unwrap().clone();
+    assert!(!ghost.fits);
+    assert!(ghost.label.contains("Water"), "{}", ghost.label);
+    app.terrain_pointer(pointer(end, true));
+    app.terrain_pointer(pointer(end, true));
+    assert_eq!(
+        app.world.terrain(terrain).unwrap().heights(),
+        before.heights()
+    );
+    assert!(
+        !app.history
+            .undo_label()
+            .is_some_and(|l| l.starts_with("Shape"))
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn along_high_ground_it_shows_red_with_why() {
+    let (mut app, terrain, folder) = app_with_shore("high", true);
+    for z in [-80.0, 80.0] {
+        let point = ground_point(&app, terrain, -100.0, z);
+        app.terrain_pointer(pointer(point, z < 0.0));
+    }
+    let ghost = app.coast_view.shown(&app.terrain).unwrap().clone();
+    assert!(!ghost.fits, "{}", ghost.label);
+    assert!(ghost.label.contains("water's edge"), "{}", ghost.label);
+    std::fs::remove_dir_all(folder).unwrap();
+}

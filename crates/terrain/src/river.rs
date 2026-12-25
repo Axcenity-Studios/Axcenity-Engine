@@ -21,11 +21,14 @@
 //! lower than the water, with their tops and toes rounded over
 //! [`BANK_ROUNDING`] so they blend in over several cells.
 //!
-//! At its source the river fades in, narrow and shallow, over
-//! [`SOURCE_WIDTHS`] of its widths. Where its lower end reaches water
-//! already there (painted water, or the terrain's flood), its surface
-//! comes down to that water's level and no lower, and it spreads out over
-//! the last [`MOUTH_WIDTHS`] widths into it.
+//! At its source the river fades in, from [`SOURCE_NARROW`] of its width
+//! and shallow, over [`SOURCE_WIDTHS`] of its widths, its first
+//! [`SOURCE_DRY`] widths a damp groove with no water, as a spring starts.
+//! Where its lower end reaches water already there (painted water, or the
+//! terrain's flood), its surface comes down to that water's level over the
+//! last [`MOUTH_WIDTHS`] widths, spreading out into it, and where the
+//! flood stands as high its cells are painted at the flood's own level, so
+//! the two meet as one surface.
 //!
 //! [`River::edge`] paints a layer (sand, gravel, mud) along the water's
 //! edge, a band from a little under the water to a little above it, wider
@@ -63,6 +66,11 @@ pub const BANK_ROUNDING: f32 = 1.5;
 pub const WANDER: f32 = 0.12;
 /// Over how many of its widths the river fades in at its source.
 pub const SOURCE_WIDTHS: f32 = 4.0;
+/// How narrow it is at its source, for its width.
+pub const SOURCE_NARROW: f32 = 0.15;
+/// How many of its widths at its source are a damp groove before water
+/// shows.
+pub const SOURCE_DRY: f32 = 0.5;
 /// Over how many of its widths it spreads out where it reaches water.
 pub const MOUTH_WIDTHS: f32 = 3.0;
 /// How much wider it is where it meets that water.
@@ -178,6 +186,8 @@ struct Station {
     /// How hard it bends: -1 to 1, positive turning left (towards
     /// `along.perp()`).
     bend: f32,
+    /// Units downstream from its source.
+    from_source: f32,
 }
 
 impl Station {
@@ -189,6 +199,7 @@ impl Station {
             half: self.half + (other.half - self.half) * t,
             depth: self.depth + (other.depth - self.depth) * t,
             bend: self.bend + (other.bend - self.bend) * t,
+            from_source: self.from_source + (other.from_source - self.from_source) * t,
         }
     }
 }
@@ -278,7 +289,7 @@ fn nearest(stations: &[Station], at: Vec2) -> Option<(f32, f32, Station)> {
     })
 }
 
-fn smoothstep(t: f32) -> f32 {
+pub(crate) fn smoothstep(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -295,7 +306,7 @@ fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
 
 /// Value noise from 0 to 1 at a world point, `size` units across, the
 /// same every run.
-fn speckle(at: Vec2, size: f32) -> f32 {
+pub(crate) fn speckle(at: Vec2, size: f32) -> f32 {
     let scaled = at / size;
     let cell = scaled.floor();
     let f = scaled - cell;
@@ -353,17 +364,17 @@ pub fn curve(points: &[Vec2], step: f32) -> Vec<Vec2> {
 
 /// The smallest rectangle round some samples.
 #[derive(Default)]
-struct Bounds(Option<(usize, usize, usize, usize)>);
+pub(crate) struct Bounds(Option<(usize, usize, usize, usize)>);
 
 impl Bounds {
-    fn add(&mut self, x: usize, z: usize) {
+    pub(crate) fn add(&mut self, x: usize, z: usize) {
         self.0 = Some(match self.0 {
             None => (x, z, x + 1, z + 1),
             Some((x0, z0, x1, z1)) => (x0.min(x), z0.min(z), x1.max(x + 1), z1.max(z + 1)),
         });
     }
 
-    fn rect(&self) -> SampleRect {
+    pub(crate) fn rect(&self) -> SampleRect {
         self.0
             .map(|(x0, z0, x1, z1)| SampleRect::new(x0, z0, x1, z1))
             .unwrap_or_default()
@@ -381,6 +392,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     out.reversed = reversed;
     out.mouth = mouth;
     let base = river.sides;
+    let base_width = river.width.max(NARROWEST);
     // A flat top a cell or so wide along each bank, so blending it in
     // (`soften`) rounds it without sinking it under the water.
     let berm = placement.cell_size(data).max_element() * 1.5;
@@ -454,18 +466,23 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
         if across(offset, past, &station, &base, 0.0).away > reach {
             return None;
         }
-        if lowest_corner(x, z) >= station.water
-            || river.flood.is_some_and(|flood| flood >= station.water)
-        {
+        // A spring: the first stretch is a damp groove with no water.
+        if lowest_corner(x, z) >= station.water || station.from_source < SOURCE_DRY * base_width {
             return None;
         }
+        // Where the flood stands as high, painted at the flood's level:
+        // not drawn there, but the river's own water beside it meets it
+        // as one surface, not a step with foam along it.
+        let level = match river.flood {
+            Some(flood) if flood >= station.water => flood,
+            _ => station.water,
+        };
         let there = data
             .water()
             .get(z * size_x + x)
             .copied()
             .unwrap_or(NO_WATER);
-        (there == NO_WATER || placement.world_y(there) < station.water - 1e-4)
-            .then_some(station.water)
+        (there == NO_WATER || placement.world_y(there) < level - 1e-4).then_some(level)
     };
     let (w, d) = (cx1.saturating_sub(x0), cz1.saturating_sub(z0));
     let mut seen = vec![false; w * d];
@@ -763,28 +780,31 @@ fn stations(
             let before = ease.saturating_sub(i) as f64 * f64::from(banks[0]);
             let after = (i + ease + 1).saturating_sub(n) as f64 * f64::from(banks[n - 1]);
             let eased = ((sums[to] - sums[from] + before + after) / (2 * ease + 1) as f64) as f32;
-            let mut water = eased.min(banks[i]) - BANK;
-            if let Some(mouth) = mouth {
-                water = water.max(mouth);
-            }
             let s = along[i];
             // Narrow and shallow at the source, spreading at a mouth.
             let source = smoothstep(s / (SOURCE_WIDTHS * width));
             let spread = mouth.map_or(0.0, |_| {
                 smoothstep(1.0 - (length - s) / (MOUTH_WIDTHS * width))
             });
+            let mut water = eased.min(banks[i]) - BANK;
+            if let Some(mouth) = mouth {
+                // Down to the lake's own level by the time it gets there,
+                // so the two waters meet as one surface.
+                water = (water + (mouth - water) * spread).max(mouth);
+            }
             let wander = 1.0 + river.wander.clamp(0.0, 0.5) * wobble(s, width * 2.5, seed);
             let half = width / 2.0
                 * wander
-                * (0.35 + 0.65 * source)
+                * (SOURCE_NARROW + (1.0 - SOURCE_NARROW) * source)
                 * (1.0 + (MOUTH_SPREAD - 1.0) * spread);
             Station {
                 at: line[i],
                 along: (line[(i + 1).min(n - 1)] - line[i.saturating_sub(1)]).normalize_or(Vec2::X),
                 water,
                 half: half.max(NARROWEST / 2.0),
-                depth: depth * (0.25 + 0.75 * source),
+                depth: depth * (0.2 + 0.8 * source),
                 bend: 0.0,
+                from_source: s,
             }
         })
         .collect();

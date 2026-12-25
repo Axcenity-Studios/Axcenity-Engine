@@ -20,6 +20,7 @@
 //! undo steps. Generating and eroding run on another thread; their result
 //! is previewed in the viewport (without touching the world) until Apply.
 
+mod coast;
 mod grade;
 mod mouth;
 mod presets;
@@ -59,6 +60,7 @@ use crate::widgets::{self, Role};
 
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
+pub use coast::{CoastTool, shore_label};
 pub use grade::{GradeShape, GradeTool, side_text};
 pub use grass::GrassPreset;
 pub use mouth::MouthTool;
@@ -307,6 +309,8 @@ pub struct TerrainStudio {
     pub river: RiverTool,
     /// The Tunnel Mouth tool's settings.
     pub mouth: MouthTool,
+    /// The Coast tool's settings and points.
+    pub coast: CoastTool,
     pub noise_amplitude: f32,
     pub noise_scale: f32,
     pub noise_seed: u64,
@@ -386,6 +390,7 @@ impl Default for TerrainStudio {
             grade: GradeTool::default(),
             river: RiverTool::default(),
             mouth: MouthTool::default(),
+            coast: CoastTool::default(),
             noise_amplitude: 4.0,
             noise_scale: 12.0,
             noise_seed: 1,
@@ -611,6 +616,7 @@ impl TerrainStudio {
             TerrainTool::Grade => self.grade_settings(ui),
             TerrainTool::River => self.river_settings(ui, cx.world, terrain),
             TerrainTool::Mouth => self.mouth_settings(ui),
+            TerrainTool::Coast => self.coast_settings(ui, cx.world, terrain),
             TerrainTool::Sculpt => self.sculpt_settings(ui),
             TerrainTool::Stamp => self.stamp_settings(ui, actions),
             TerrainTool::Noise => self.noise_settings(ui),
