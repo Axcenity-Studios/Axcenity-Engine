@@ -265,6 +265,10 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        // Which StreetFixtures string their lines to each one, worked out
+        // the first time one needs it and again after a road stands its
+        // poles.
+        let mut strung: Option<street_kit::standing::StrungTo> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -302,7 +306,9 @@ impl Generators {
                     sketch::turned_inputs(world, id, &mut hasher)
                 }
                 None if class == ClassName::StreetFixture => {
-                    street_kit::standing::inputs(world, id, &mut hasher)
+                    let strung =
+                        strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
+                    street_kit::standing::inputs(world, id, strung, &mut hasher)
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -374,7 +380,11 @@ impl Generators {
                 ClassName::WorkZoneDevice => {
                     signals::work_zone::make_device(world, assets, id, &mut self.signals)
                 }
-                ClassName::StreetFixture => street_kit::standing::make_fixture(world, assets, id),
+                ClassName::StreetFixture => {
+                    let strung =
+                        strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
+                    street_kit::standing::make_fixture(world, assets, id, strung)
+                }
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -385,6 +395,9 @@ impl Generators {
                 _ => make_scatter(world, assets, id),
             };
             problems.extend(problem);
+            if class == ClassName::TerrainPath {
+                strung = None;
+            }
             let signature = if class == ClassName::TerrainPath {
                 poles(world)
             } else {
