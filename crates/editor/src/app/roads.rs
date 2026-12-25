@@ -955,6 +955,7 @@ impl EditorApp {
                 self.laying_road = None;
                 self.viewport.road_tool.stop();
             }
+            RoadAction::Pick(at) => self.pick_road_kind(at),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
                     self.lay_more(preset, &points);

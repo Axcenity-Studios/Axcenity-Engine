@@ -544,7 +544,7 @@ impl ScatterPane {
                         .to_owned()
                 }
                 (Some(name), ScatterMode::Paint) => format!(
-                    "Drag on {name} to scatter. Shift+drag erases. [ and ] change the size."
+                    "Drag on {name} to scatter. Shift+drag erases. Alt+click picks up a painted item. [ and ] change the size."
                 ),
                 (Some(name), ScatterMode::Single) => tr_args(
                     "Click on {name} to place one item. Each click places another.",

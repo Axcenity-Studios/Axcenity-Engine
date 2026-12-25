@@ -14,12 +14,12 @@
 //! ProjectedDecals instead: `decal_scatter.rs`.
 
 use axcenity_core::FoliageSource;
-use axcenity_locale::tr_args;
+use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::obstacles::{Obstacle, Obstacles};
 use axcenity_project::{
     ScatterPalette, WORLD_PRESETS_FOLDER, list_scatter_palettes, save_scatter_palette,
 };
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Vec2, Vec3};
 use axcenity_terrain::brush::{Brush, EditRecorder, Operation, Scatter, ScatterErase, Stroke};
 use axcenity_terrain::keep_out::{KeepOut, PartBox};
 
@@ -263,6 +263,53 @@ impl EditorApp {
                 "{name} is already in this palette.",
                 &[("name", &source.name())],
             ));
+        }
+    }
+
+    /// Alt+click with the brush: the painted item nearest `point`, within
+    /// the brush's reach, goes into the palette shown (as a click on it in
+    /// Assets does), so it can be painted elsewhere.
+    pub(in crate::app) fn pick_scatter_item(&mut self, terrain: InstanceId, point: Vec3) {
+        let Some(placement) = self
+            .world
+            .get(terrain)
+            .and_then(axcenity_terrain::Placement::of)
+        else {
+            return;
+        };
+        let Some(data) = self.world.terrain(terrain) else {
+            return;
+        };
+        let at = Vec2::new(point.x, point.z);
+        let reach = self.scatter.radius.max(0.5);
+        let nearest = data
+            .foliage()
+            .iter()
+            .map(|instance| {
+                let xz = placement.to_world_xz(data, Vec2::new(instance.x, instance.z));
+                (xz.distance(at), &instance.source)
+            })
+            .filter(|(distance, _)| *distance <= reach)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, source)| source.clone());
+        match nearest {
+            Some(source) => {
+                self.refresh_scatter_palettes();
+                if self.scatter.add(source.clone()) {
+                    self.output.info(tr_args(
+                        "Picked up {name}: it's in this palette now.",
+                        &[("name", &source.name())],
+                    ));
+                } else {
+                    self.output.info(tr_args(
+                        "{name} is already in this palette.",
+                        &[("name", &source.name())],
+                    ));
+                }
+            }
+            None => self.output.info(tr(
+                "Nothing painted there to pick up. Alt+click on a painted plant or prop.",
+            )),
         }
     }
 
@@ -540,6 +587,14 @@ impl EditorApp {
         let Some(terrain) = self.scatter_terrain() else {
             return;
         };
+        // Alt+click picks up what's painted there (shared rule 17), in
+        // every mode.
+        if pointer.picked {
+            if let Some(point) = pointer.point {
+                self.pick_scatter_item(terrain, point);
+            }
+            return;
+        }
         if self.scatter.mode != ScatterMode::Paint {
             self.place_pointer(terrain, pointer);
             return;
