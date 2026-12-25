@@ -54,12 +54,24 @@ const WING_STEPS: usize = 8;
 /// than the sky under the terrain: how far out from the apron's outline
 /// (past a wall's line) it's looked for, and the ground's paint is its
 /// layer. A cell along a wall reaches at most its diagonal past the wall,
-/// so it covers cells up to 2 units.
-const BACKFILL: f64 = 3.5;
-/// Units under the ground the soil lies over a holed cell, where none of
-/// the ground is drawn: just under, so it meets the cells round it with
-/// no step.
-const BACKFILL_ON_HOLES: f64 = 0.02;
+/// and the ring round those (see [`BENT_DEGREES`]) a cell further, so it
+/// covers cells up to 2 units.
+const BACKFILL: f64 = 5.0;
+/// Units over the ground the soil lies over a holed cell, where none of
+/// the ground is drawn: just over, so it meets the cells round it with no
+/// step, and no sky shows through under the ground's edge (the soil's
+/// sides hang down past it).
+const BACKFILL_OVER_HOLES: f64 = 0.01;
+/// Units the soil stays under where Apply grades the ground round the
+/// walls, so it never shows through a wall's top.
+const UNDER_CAP: f64 = 0.02;
+/// Degrees the ground's drawn light may bend at a cell's corner from the
+/// cell's own surface before Apply holes the cell too (for the soil to
+/// cover). The renderer lights each corner by the slope across its
+/// neighbours, so a corner next to the dug-out apron, below a wall, is lit
+/// as if it leaned into the dip: a sawtooth of dark and bright cells along
+/// each wall.
+const BENT_DEGREES: f64 = 20.0;
 /// Pieces each side a holed cell's soil is cut into, so it can bend over
 /// the box behind the headwall.
 const HOLE_PIECES: usize = 4;
@@ -601,7 +613,8 @@ fn backfill(
     let long = c.apron_long();
     let spread = c.width / 2.0 + long * FLARE_DEGREES.to_radians().tan();
     let outline = c.apron_outline(side);
-    let reach = WING + BACKFILL;
+    // (and a cell further, for the ring round them Apply holes too)
+    let reach = WING + BACKFILL + FINEST_OPENED;
     let beside = c.width / 2.0 + WALL + HEADWALL_PAST;
     let box_top = c.bed[side] + c.rise + SLAB;
     let flat = |out_by: f64, aside: f64| {
@@ -632,7 +645,7 @@ fn backfill(
     let off_apron = |p: DVec2| (!on_apron(p)).then(|| ground(p)).flatten();
     let height = |cell: &[DVec2; 4], p: DVec2| -> Option<f64> {
         if !on_apron(p) {
-            return ground(p).map(|y| y - BACKFILL_ON_HOLES);
+            return ground(p).map(|y| y + BACKFILL_OVER_HOLES);
         }
         // The mean of the corners next to it off the apron (along the
         // cell's sides, else across its diagonals).
@@ -641,7 +654,7 @@ fn backfill(
             let heights: Vec<f64> = near.iter().filter_map(|&d| off_apron(p + d)).collect();
             if !heights.is_empty() {
                 let mean = heights.iter().sum::<f64>() / heights.len() as f64;
-                return Some(mean - BACKFILL_ON_HOLES);
+                return Some(mean + BACKFILL_OVER_HOLES);
             }
         }
         None
@@ -667,9 +680,17 @@ fn backfill(
         // none pokes up through a wall's top (but along a side the
         // ground's drawn beyond, where its corners are graded, straight
         // between them as the ground's edge is, so no gap opens under it).
+        let over_walls = c.over_walls(DVec2::new(p.x, p.z));
         let cap = capped_at(std::slice::from_ref(c), p.x as f32, p.z as f32)
-            .filter(|_| !open || c.over_walls(DVec2::new(p.x, p.z)));
-        let y = cap.map_or(y, |cap| y.min(f64::from(cap) - BACKFILL_ON_HOLES));
+            .filter(|_| !open || over_walls);
+        // (just under it over a wall's top, else just over, as over the
+        // ground)
+        let lift = if over_walls {
+            -UNDER_CAP
+        } else {
+            BACKFILL_OVER_HOLES
+        };
+        let y = cap.map_or(y, |cap| y.min(f64::from(cap) + lift));
         DVec3::new(p.x, y, p.z)
     };
     for cell in cells {
@@ -1001,13 +1022,14 @@ pub(crate) fn hole_mouths(
         for side in [0, 1] {
             let (at, way, across) = c.mouth(side);
             let outline = c.apron_outline(side);
-            // Every cell near the mouth and the apron, a cell over.
+            // Every cell near the mouth and the apron, a cell over, and
+            // two more for the ring whose light the dig bends.
             let spread = c.width / 2.0 + c.apron_long() * FLARE_DEGREES.to_radians().tan();
             let corners = [
-                at - way * (HEADWALL + 2.0 * step) - across * (spread + 2.0 * step),
-                at - way * (HEADWALL + 2.0 * step) + across * (spread + 2.0 * step),
-                at + way * (c.apron_long() + 2.0 * step) - across * (spread + 2.0 * step),
-                at + way * (c.apron_long() + 2.0 * step) + across * (spread + 2.0 * step),
+                at - way * (HEADWALL + 4.0 * step) - across * (spread + 4.0 * step),
+                at - way * (HEADWALL + 4.0 * step) + across * (spread + 4.0 * step),
+                at + way * (c.apron_long() + 4.0 * step) - across * (spread + 4.0 * step),
+                at + way * (c.apron_long() + 4.0 * step) + across * (spread + 4.0 * step),
             ];
             let (mut low, mut high) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
             for p in corners {
@@ -1078,6 +1100,28 @@ pub(crate) fn hole_mouths(
     if cells.is_empty() {
         return 0;
     }
+    // And the cells round them whose drawn light the dig bends.
+    if step <= FINEST_OPENED {
+        let near_walls = |cx: usize, cz: usize| {
+            let centre = placement.to_world_xz(data, Vec2::new(cx as f32 + 0.5, cz as f32 + 0.5));
+            let centre = DVec2::new(f64::from(centre.x), f64::from(centre.y));
+            culverts.iter().any(|c| {
+                [0, 1]
+                    .into_iter()
+                    .any(|side| outline_distance(&c.apron_outline(side), centre) <= 4.5 * step)
+            })
+        };
+        for cz in rect.z0..rect.z1.saturating_sub(1) {
+            for cx in rect.x0..rect.x1.saturating_sub(1) {
+                if !data.is_hole(cx, cz)
+                    && near_walls(cx, cz)
+                    && bent_light(data, placement, cx, cz) > BENT_DEGREES
+                {
+                    cells.push(cz * size_x + cx);
+                }
+            }
+        }
+    }
     cells.sort_unstable();
     cells.dedup();
     let holes = data.holes_mut_in(rect);
@@ -1085,6 +1129,50 @@ pub(crate) fn hole_mouths(
         holes[cell] = true;
     }
     cells.len()
+}
+
+/// The most degrees the ground's drawn light bends at any corner of cell
+/// (`cx`, `cz`) of `data` (placed by `placement`) from the cell's own
+/// triangles there: the renderer lights a corner by the slope across its
+/// neighbours (`Placement::normal`), the cell is drawn flat between its
+/// corners, split from (x, z+1) to (x+1, z).
+fn bent_light(data: &TerrainData, placement: &Placement, cx: usize, cz: usize) -> f64 {
+    let cell = placement.cell_size(data);
+    let at = |x: usize, z: usize| {
+        let y = data.height(x as isize, z as isize) * placement.size.y;
+        DVec3::new(
+            x as f64 * f64::from(cell.x),
+            f64::from(y),
+            z as f64 * f64::from(cell.y),
+        )
+    };
+    let (a, b, c, d) = (
+        at(cx, cz),
+        at(cx, cz + 1),
+        at(cx + 1, cz),
+        at(cx + 1, cz + 1),
+    );
+    // Each triangle's upward normal.
+    let up = |p: DVec3, q: DVec3, r: DVec3| {
+        let n = (q - p).cross(r - p).normalize_or_zero();
+        if n.y < 0.0 { -n } else { n }
+    };
+    let (first, second) = (up(a, b, c), up(b, d, c));
+    let bend = |x: usize, z: usize, faces: &[DVec3]| {
+        let lit = placement.normal(data, x, z).as_dvec3();
+        faces
+            .iter()
+            .map(|f| f.dot(lit).clamp(-1.0, 1.0).acos().to_degrees())
+            .fold(0.0, f64::max)
+    };
+    [
+        bend(cx, cz, &[first]),
+        bend(cx, cz + 1, &[first, second]),
+        bend(cx + 1, cz, &[first, second]),
+        bend(cx + 1, cz + 1, &[second]),
+    ]
+    .into_iter()
+    .fold(0.0, f64::max)
 }
 
 /// How far `p` is from the convex `outline`'s nearest edge.
