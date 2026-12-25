@@ -1667,6 +1667,45 @@ fn a_roof_saved_before_gutter_layout_keeps_a_gutter_on_every_eave() {
     );
 }
 
+#[test]
+fn an_opening_saved_before_heads_and_sills_keeps_no_head_and_its_ledge() {
+    let styles = |world: &World| {
+        let plan = world.find_first_child(world.workspace(), "House").unwrap();
+        let opening = world.find_first_child(plan, "PlanOpening").unwrap();
+        let item = |name: &str| match world.get(opening).unwrap().property(name) {
+            Some(Value::EnumItem(item)) => item.item.clone(),
+            other => panic!("{other:?}"),
+        };
+        (item("HeadStyle"), item("SillStyle"))
+    };
+    let older = parse_world(
+        r#"{
+                "format_version": 1,
+                "workspace": { "children": [
+                    { "class": "FloorPlan", "name": "House", "children": [
+                        { "class": "PlanOpening", "properties": { "Width": 4 } }
+                    ] }
+                ] }
+            }"#,
+    )
+    .unwrap();
+    assert_eq!(styles(&older), ("None".into(), "Ledge".into()));
+    // One made now goes by its wall, and keeps that once saved.
+    let mut world = World::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_name(plan, "House").unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let opening = world.create(ClassName::PlanOpening).unwrap();
+    world.set_parent(opening, Some(plan)).unwrap();
+    assert_eq!(styles(&world), ("Auto".into(), "Auto".into()));
+    let reloaded = parse_world(&write_world(&world)).unwrap();
+    assert_eq!(styles(&reloaded), ("Auto".into(), "Auto".into()));
+    assert_eq!(
+        styles(&parse_world(&write_world(&older)).unwrap()),
+        ("None".into(), "Ledge".into())
+    );
+}
+
 /// A Camera saved while its rig's shake was called `Shake` (from 2026-12-23)
 /// loads with it as `ShakeStyle`, and saves it under that name.
 #[test]
@@ -1698,6 +1737,9 @@ fn a_camera_saved_with_shake_loads_it_as_shake_style() {
     assert_eq!(camera.property("ShakeStyle"), Some(&drone));
     assert_eq!(camera.property("ShakeAmount"), Some(&Value::Number(0.5)));
     let saved = write_world(&loaded);
-    assert!(saved.contains("\"ShakeStyle\": \"CameraShake.Drone\""), "{saved}");
+    assert!(
+        saved.contains("\"ShakeStyle\": \"CameraShake.Drone\""),
+        "{saved}"
+    );
     assert!(!saved.contains("\"Shake\""), "{saved}");
 }

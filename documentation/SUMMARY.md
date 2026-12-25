@@ -265,6 +265,7 @@
     * [PlanColumn](api/classes/PlanColumn.md)
     * [PlanBeam](api/classes/PlanBeam.md)
     * [PlanSkylight](api/classes/PlanSkylight.md)
+    * [PlanChimney](api/classes/PlanChimney.md)
     * [PlanGutter](api/classes/PlanGutter.md)
     * [PlanDownspout](api/classes/PlanDownspout.md)
     * [PlanPorch](api/classes/PlanPorch.md)

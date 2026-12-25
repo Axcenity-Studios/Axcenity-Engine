@@ -104,6 +104,9 @@ mod nav_overlay;
 mod next_step;
 mod open;
 mod openers;
+mod opening_surrounds;
+#[cfg(test)]
+mod opening_surrounds_tests;
 mod opening_tops;
 #[cfg(test)]
 mod opening_tops_tests;
@@ -174,6 +177,9 @@ mod plan_drawing;
 mod plan_drawn_roofs;
 mod stair_pictures;
 mod stair_styles;
+// Stair handles and railings at creation.
+mod new_railings;
+mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
 mod plan_gutters;
@@ -855,6 +861,8 @@ pub struct EditorApp {
     grade_view: terrain::GradeView,
     /// The River tool's hover and preview (`app/terrain/rivers.rs`).
     river_view: terrain::RiverView,
+    /// The Tunnel Mouth tool's hover and preview (`app/terrain/mouths.rs`).
+    mouth_view: terrain::MouthView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1710,6 +1718,7 @@ impl EditorApp {
             terrain: TerrainStudio::default(),
             grade_view: terrain::GradeView::default(),
             river_view: terrain::RiverView::default(),
+            mouth_view: terrain::MouthView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),

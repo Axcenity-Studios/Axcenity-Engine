@@ -61,10 +61,16 @@ pub enum Elevation {
     Bridge,
     /// Under the ground, which Apply leaves alone over it.
     Tunnel,
+    /// Picked from the point's height over what's under it (the Roads
+    /// panel's default): on the ground when it's on it, at its own height
+    /// when it's raised (on fill, or a bridge where it's high enough over
+    /// a dip) or lowered (in a cutting, or a tunnel where it's deep
+    /// enough), as `axcenity_procedural::elevation` decides.
+    Automatic,
 }
 
 impl Elevation {
-    pub const NAMES: [&'static str; 4] = ["Ground", "Embankment", "Bridge", "Tunnel"];
+    pub const NAMES: [&'static str; 5] = ["Ground", "Embankment", "Bridge", "Tunnel", "Automatic"];
 
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -72,6 +78,7 @@ impl Elevation {
             "Embankment" => Some(Self::Embankment),
             "Bridge" => Some(Self::Bridge),
             "Tunnel" => Some(Self::Tunnel),
+            "Automatic" => Some(Self::Automatic),
             _ => None,
         }
     }
@@ -552,7 +559,7 @@ pub fn facing(direction: Vector3) -> Vector3 {
 /// A SplineMesh or SplineScatter (Phase 74), a BuildingGenerator
 /// (procedural worlds PW6), or a FloorPlan's PlanWall, PlanOpening or
 /// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanFence, PlanRamp, PlanColumn,
-/// PlanBeam, PlanSkylight or PlanPorch (world building), or a
+/// PlanBeam, PlanSkylight, PlanChimney or PlanPorch (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
 /// TerrainPath's road surface, curbs, sidewalks and lane paint, or a
 /// StreetFixture's piece and lines: its
@@ -577,6 +584,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanPorch
             | ClassName::Extrude
             | ClassName::Sweep

@@ -106,7 +106,7 @@ impl Paved {
         if plan.len() < 2 {
             return None;
         }
-        let lifted = Elevation::of_points(world, spline)
+        let lifted = crate::paths::point_elevations(world, &settings, spline)
             .iter()
             .any(|&e| e != Elevation::Ground);
         let closed = world
