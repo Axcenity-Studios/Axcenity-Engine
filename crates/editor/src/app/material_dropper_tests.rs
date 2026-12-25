@@ -79,11 +79,17 @@ fn an_alt_click_picks_up_and_never_drops_the_loaded_material() {
     app.dropper.hover = Some(spot(pad, Vec3::Y, &app));
     // Alt held: the Scene view's own pass picks up; the click drops nothing.
     app.dropper.alt = true;
-    app.material_dropper_clicked(pad);
+    assert!(
+        app.material_dropper_clicked(pad),
+        "the click is the dropper's"
+    );
     assert_eq!(material(&app, pad, "Material"), before);
     // Without Alt the same click drops.
     app.dropper.alt = false;
-    app.material_dropper_clicked(pad);
+    assert!(
+        app.material_dropper_clicked(pad),
+        "so it doesn't select too"
+    );
     assert_eq!(
         material(&app, pad, "Material"),
         Some(Value::Material(Material::Marble))
@@ -259,6 +265,92 @@ fn on_a_floor_plan_a_floor_goes_to_its_room_and_one_face_of_a_wall_stays_after_r
     assert_eq!(paint_layers(&app, wall).len(), 1, "the plan keeps it");
     app.undo();
     assert!(paint_layers(&app, wall).is_empty());
+}
+
+#[test]
+fn one_face_of_a_plan_wall_covers_only_its_rooms_side_in_that_rooms_colour() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![
+            Vec2::new(0.0, 0.0),
+            Vec2::new(20.0, 0.0),
+            Vec2::new(20.0, 20.0),
+            Vec2::new(0.0, 20.0),
+        ],
+        closed: true,
+    });
+    // A wall across the middle: a room each side.
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![Vec2::new(10.0, 0.0), Vec2::new(10.0, 20.0)],
+        closed: false,
+    });
+    app.generate_frame();
+    let of = |app: &EditorApp, class: ClassName| -> Vec<InstanceId> {
+        app.world
+            .get(plan)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .filter(|&id| app.world.get(id).unwrap().class() == class)
+            .collect()
+    };
+    let rooms = of(&app, ClassName::PlanRoom);
+    assert_eq!(rooms.len(), 2, "two rooms");
+    let pink = axcenity_core::Color3::new(0.9, 0.6, 0.7);
+    for &room in &rooms {
+        let _ = app
+            .world
+            .set_property(room, "PaintWalls", Value::Bool(true));
+        let _ = app
+            .world
+            .set_property(room, "WallPaint", Value::Color3(pink));
+    }
+    app.generate_frame();
+    app.history.seal();
+    // The front wall (0,0) to (20,0): its inside face borders both rooms.
+    let front = of(&app, ClassName::PlanWall)[0];
+    let frame = axcenity_procedural::paint_frame::frame_of(&app.world, front).unwrap();
+    let thickness = 2.0 * frame.half.z.min(frame.half.x);
+    let origin = app
+        .world
+        .get(plan)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap_or_default();
+    let inside = |x: f32| Vec3::new(origin.x + x, origin.y + 2.0, origin.z + thickness / 2.0);
+    let piece = app.world.get(front).unwrap().children()[0];
+    app.dropper.reach = Reach::OneFace;
+    let at = DropSpot {
+        part: piece,
+        point: inside(5.0),
+        normal: Vec3::Z,
+    };
+    let (landing, _) = landing(&app.world, &at, Reach::OneFace);
+    assert!(
+        matches!(landing, Landing::Face { owner, .. } if owner == front),
+        "{landing:?}"
+    );
+    app.drop_material(&at, &PickedMaterial::BuiltIn(Material::Brick));
+    let layers = paint_layers(&app, front);
+    assert_eq!(layers.len(), 1);
+    // In the room's colour, not plain.
+    assert_eq!(
+        material(&app, layers[0], "Color"),
+        Some(Value::Color3(pink))
+    );
+    let paint = axcenity_procedural::paint_frame::surface_paint_in(&app.world, front).unwrap();
+    let mask = axcenity_procedural::paint_frame::mask_of(&app.world, paint);
+    let share = |x: f32| {
+        let local = frame.to_local(inside(x));
+        mask.shares_at(local.to_array(), [0.0, 0.0, 1.0])[1]
+    };
+    assert!(share(5.0) > 0.99, "this room's side is brick");
+    assert!(share(15.0) < 0.01, "the next room's side isn't");
 }
 
 #[test]

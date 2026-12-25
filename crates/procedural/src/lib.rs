@@ -68,6 +68,10 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_drawn_roof_tests;
+#[cfg(test)]
+mod floor_plan_ramp_tests;
+#[cfg(test)]
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
@@ -761,7 +765,7 @@ fn make_plan_item(
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
             }
             ClassName::PlanRamp => {
-                floor_plan::ramp_blocks(plan.ramps.iter().find(|r| r.id == item)?)
+                floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)
             }
             ClassName::PlanColumn => {
                 floor_plan::column_blocks(&plan, plan.columns.iter().find(|c| c.id == item)?)

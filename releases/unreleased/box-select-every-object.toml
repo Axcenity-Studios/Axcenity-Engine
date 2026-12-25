@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "A selection box picks roads, joints and every other kind of object"
+details = "Ctrl+Alt+drag in the Scene View now also works while the Draw Road tool is on, and picks joints, gears and movers by the middle of what they join, splines anywhere along their curve, and Checkpoints, decal boxes and empty floor plans by where they stand. With View > Overlays showing them, Attachments and spatial Sounds are picked by their markers too. A selected gear is drawn as a line between its joints."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

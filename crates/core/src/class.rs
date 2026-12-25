@@ -4373,8 +4373,9 @@ impl ClassName {
                 ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
-                // The most units between balusters.
-                ("Spacing", Value::Number(0.5)),
+                // The most units between balusters' middles: 0.39 leaves
+                // gaps under 100 mm, as building codes ask of a guard.
+                ("Spacing", Value::Number(0.39)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -4485,6 +4486,22 @@ impl ClassName {
                 // Degrees its roof falls; flatter where that would bring
                 // its beam lower than 6.5 over the deck.
                 ("RoofPitch", Value::Number(14.0)),
+                // Simple porches:
+                // Its floor at the rooms' floor (a deck or porch, on a
+                // skirt or piers, with steps down); off, on the ground (a
+                // patio of pavers or concrete).
+                ("Raised", Value::Bool(true)),
+                // Posts along its front carrying a beam; off, none (an open
+                // patio or deck, or a roof held out from the wall).
+                ("Posts", Value::Bool(true)),
+                // A railing round a raised floor's open sides.
+                ("Railings", Value::Bool(false)),
+                // Its roof's shape when Roof is on.
+                ("RoofShape", enum_item("PlanPorchRoof", "Shed")),
+                // Its roof covered like the house's main roof; off, in
+                // RoofCovering.
+                ("MatchHouseRoof", Value::Bool(true)),
+                ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
             ],
             ClassName::PlanUnderlay => vec![
                 // The drawing, a project file such as
@@ -4578,6 +4595,11 @@ impl ClassName {
                     "GutterLayout",
                     enum_item("PlanRoofGutterLayout", "Automatic"),
                 ),
+                // Drawn roofs: the outline it covers, drawn by hand (plan
+                // points `x z`, split by commas, along the walls' middles
+                // where it stands on walls; its eaves reach past it by the
+                // Overhang). "" covers the walls' outline, or its rooms'.
+                ("Outline", Value::String(String::new())),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -4668,6 +4690,7 @@ impl ClassName {
                 ("ShellOpen", enum_item("ShellOpen", "Top")),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::SketchHole => vec![
@@ -4707,6 +4730,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::Revolve => vec![
@@ -4726,6 +4750,7 @@ impl ClassName {
                 ("CastShadow", Value::Bool(true)),
             ]
             .into_iter()
+            .chain(shapes_property())
             .chain(pattern_properties())
             .collect(),
             ClassName::RoadSign => vec![
@@ -6463,6 +6488,16 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
         ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+    ]
+}
+
+/// Which of its sketch's closed shapes a sketch feature (Extrude, Sweep,
+/// Revolve) is made from.
+fn shapes_property() -> Vec<(&'static str, Value)> {
+    vec![
+        // The names of the sketch's shapes it uses, one per line; shapes
+        // inside one of them go with it (holes). "" uses every shape.
+        ("Shapes", Value::String(String::new())),
     ]
 }
 

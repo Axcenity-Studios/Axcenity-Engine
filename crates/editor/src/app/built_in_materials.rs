@@ -95,6 +95,7 @@ pub(crate) fn install_as(
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(file, contents)?;
+        super::project_materials::wrote(path);
         wrote = true;
         Ok(())
     };
