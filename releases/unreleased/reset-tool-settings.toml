@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Terrain Studio and Scatter settings have a reset button"
+details = "A Terrain Studio or Scatter setting you changed now shows a reset button after its name, as Properties does. Hover it to see the value it goes back to, and click it to set the setting back to how it starts. A range such as Size or Slope resets both ends."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = [1658]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

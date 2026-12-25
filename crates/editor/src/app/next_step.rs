@@ -251,7 +251,7 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         PlanTool::Window => tr("Click a wall to put a window in it."),
         PlanTool::Opening => tr("Click a wall to cut an opening in it."),
         PlanTool::Stairs => tr("Drag from the foot of the stairs up their first flight."),
-        PlanTool::Ramp => tr("Drag from the foot of the ramp to its top."),
+        PlanTool::Ramp => tr("Click the foot of the ramp, then a point at each turn."),
         PlanTool::Column => tr("Click to stand a column there."),
         PlanTool::Beam => tr("Drag from one end of the beam to the other."),
         PlanTool::Porch => {
@@ -307,16 +307,10 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
         Tool::Material => {
             tr("Pick a material, then click a surface to apply it. Alt+click picks one up.")
         }
-        Tool::Anchor if none => tr("Click a part to anchor it or let it fall."),
-        Tool::Anchor => {
-            tr("Click Anchor or Unanchor in the panel, or press Enter to switch them all.")
-        }
         Tool::Lighting if none => tr("Click a part to give it a light."),
         Tool::Lighting => {
             tr("Add a PointLight, SpotLight or RectLight to the selected parts in the panel.")
         }
-        Tool::Emission if none => tr("Click a part to make it glow."),
-        Tool::Emission => tr("Set the glow's color and strength in the panel."),
         Tool::Angular if none => tr("Click a part to place copies of it round a bend."),
         Tool::Angular => {
             tr("Pick the face, the bend and the angle in the panel, then press Enter or Extend.")

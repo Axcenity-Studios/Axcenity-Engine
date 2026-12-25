@@ -1,5 +1,5 @@
 //! How much one click of the Material tool's dropper covers: its reach,
-//! picked as a picture in its panel (`reach_pictures.rs`), as The Sims'
+//! picked with a picture in its panel (`ribbon_pictures::PanelPicture`), as The Sims'
 //! and SketchUp's paint tools have them. **Whole object** covers the part
 //! (or the floor plan item that keeps its look); **This face** one side of
 //! it; **This wall** both sides of one floor plan wall; **This room** a
@@ -60,6 +60,19 @@ impl Reach {
             Reach::Room => tr("This room"),
             Reach::Joined => tr("Joined parts"),
             Reach::Everywhere => tr("Everywhere"),
+        }
+    }
+
+    /// Its picture in the panel.
+    pub(crate) fn picture(self) -> super::ribbon_pictures::PanelPicture {
+        use super::ribbon_pictures::PanelPicture as P;
+        match self {
+            Reach::WholeObject => P::WholeObject,
+            Reach::OneFace => P::OneFace,
+            Reach::Wall => P::Wall,
+            Reach::Room => P::Room,
+            Reach::Joined => P::Joined,
+            Reach::Everywhere => P::Everywhere,
         }
     }
 

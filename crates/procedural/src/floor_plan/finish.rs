@@ -47,7 +47,12 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
     let n = inner.len();
     let corner_reflex = |k: usize| {
         let (prev, here, next) = (inner[(k + n - 1) % n], inner[k], inner[(k + 1) % n]);
-        (here - prev).perp_dot(next - here) < -1e-6
+        // By the turn's angle, so a straight run on a turned plan (off by
+        // rounding) isn't taken for a corner.
+        (here - prev)
+            .normalize_or_zero()
+            .perp_dot((next - here).normalize_or_zero())
+            < -1e-4
     };
     (0..n)
         .filter_map(|i| {

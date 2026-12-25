@@ -1538,7 +1538,7 @@ pub(crate) fn field_name_with_reset(
 }
 
 /// A default short enough to say in a tooltip.
-fn default_text(value: &Value) -> Option<String> {
+pub(crate) fn default_text(value: &Value) -> Option<String> {
     let number = |n: f64| {
         let text = format!("{n:.3}");
         text.trim_end_matches('0').trim_end_matches('.').to_owned()

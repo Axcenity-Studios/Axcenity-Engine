@@ -537,7 +537,9 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Deck"),
                 &[
                     ("Deck", tr_key("Deck")),
+                    ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
+                    ("Railings", tr_key("Railings")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -545,6 +547,7 @@ pub const LAYOUTS: &[Layout] = &[
             (
                 tr_key("Posts"),
                 &[
+                    ("Posts", tr_key("Posts")),
                     ("PostShape", tr_key("Shape")),
                     ("PostWidth", tr_key("Width")),
                     ("PostSpacing", tr_key("Most apart")),
@@ -554,7 +557,13 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             (
                 tr_key("Roof"),
-                &[("Roof", tr_key("Roof")), ("RoofPitch", tr_key("Pitch"))],
+                &[
+                    ("Roof", tr_key("Roof")),
+                    ("RoofShape", tr_key("Shape")),
+                    ("RoofPitch", tr_key("Pitch")),
+                    ("MatchHouseRoof", tr_key("Same as house")),
+                    ("RoofCovering", tr_key("Covering")),
+                ],
             ),
         ],
         advanced: &[
@@ -720,6 +729,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             ("StartOffset", tr_key("Start offset")),
             FORMULAS,
             MATERIAL_FILE,
@@ -745,6 +755,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
@@ -767,6 +778,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            ("Shapes", tr_key("Shapes")),
             FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),

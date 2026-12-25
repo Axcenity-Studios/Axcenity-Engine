@@ -96,6 +96,7 @@ pub mod underlay;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
+pub mod paper;
 mod view_cube;
 mod view_mode;
 mod wind_dial;
@@ -899,6 +900,9 @@ pub struct Viewport {
     /// (two-point perspective, [`axcenity_render::Camera::straight_verticals`]).
     /// Never the game's camera during Play. Not saved between runs.
     pub straight_verticals: bool,
+    /// The Sketch view's paper (the viewport bar's paper menu; the app
+    /// saves the choice).
+    pub sketch_paper: paper::Paper,
     keys: MoveKeys,
     /// True while right-dragging, when the cursor is hidden and held.
     looking: bool,
@@ -1170,6 +1174,7 @@ impl Viewport {
             camera: start_camera(),
             looking_through: None,
             straight_verticals: false,
+            sketch_paper: Default::default(),
             keys: MoveKeys::default(),
             looking: false,
             target: None,
@@ -1971,6 +1976,11 @@ impl Viewport {
                 sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
             self.sketch.sized =
                 sketch_editing.and_then(|sketch| sketch::sized_profile(world, sketch, selected));
+            self.sketch.shape_face = match (sketch_editing, self.sketch.extrude) {
+                (Some(sketch), None) => sketch::picked_shape(world, sketch, selected)
+                    .and_then(|profile| pull::shape_cap(world, sketch, profile)),
+                _ => None,
+            };
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
@@ -2089,6 +2099,7 @@ impl Viewport {
             target.renderer.set_graphics(graphics);
         }
         target.renderer.set_debug_view(view_mode.debug_view());
+        target.renderer.set_sketch_style(self.sketch_paper.style());
         target.renderer.set_illuminance(legend::illuminance());
         target.renderer.preview_lod(self.lod_preview);
         self.frozen_culling = (overlays.culling || view_mode.holds_culling())
@@ -2189,7 +2200,12 @@ impl Viewport {
             let now = ui.input(|input| input.time);
             let glowing = self.grid_glow.update(world, camera.position, now);
             let tint = grid::tint(world, selected, glowing);
-            grid::plane(spec, camera.position, grid_strength, tint)
+            let mut plane = grid::plane(spec, camera.position, grid_strength, tint);
+            // On the Sketch view's paper the grid is drawn in its ink.
+            if view_mode == ViewMode::Debug(axcenity_render::DebugView::Sketch) {
+                plane.color = grid::sketch_line_color(&self.sketch_paper.style());
+            }
+            plane
         });
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
         // The game's Screens: hidden while editing unless asked for, so
@@ -2493,7 +2509,13 @@ impl Viewport {
                 }
             }
         }
-        gizmo::paint(&ui.painter_at(rect), &drag.shapes, drag.highlighted);
+        // On the Sketch view's paper the handles get a dark edge, so the
+        // blue one reads on Blueprint and every one on Grey.
+        if view_mode == ViewMode::Debug(axcenity_render::DebugView::Sketch) {
+            gizmo::paint_outlined(&ui.painter_at(rect), &drag.shapes, drag.highlighted);
+        } else {
+            gizmo::paint(&ui.painter_at(rect), &drag.shapes, drag.highlighted);
+        }
         if let Some((pivot, editing_pivot)) = drag.pivot_indicator {
             gizmo::paint_pivot_indicator(&ui.painter_at(rect), &screen, pivot, editing_pivot);
         }

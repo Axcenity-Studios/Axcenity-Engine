@@ -61,7 +61,7 @@ impl TerrainStudio {
                 .spacing([8.0, 4.0])
                 .show(ui, |ui| {
                     if on {
-                        field(ui, tr("Level"));
+                        if let Some(start) = field_property(ui, tr("Level"), instance, "WaterLevel") { set("WaterLevel", start); }
                         let mut level = number("WaterLevel", 0.0);
                         if numeric::slider(ui, "level", &mut level, bottom..=top, "Y")
                             .on_hover_text(tr("The world height of the flood's surface at rest."))
@@ -71,7 +71,7 @@ impl TerrainStudio {
                         }
                         ui.end_row();
                     }
-                    field(ui, tr("Color"));
+                    if let Some(start) = field_property(ui, tr("Color"), instance, "WaterColor") { set("WaterColor", start); }
                     let color = instance
                         .property("WaterColor")
                         .and_then(Value::as_color3)
@@ -86,7 +86,7 @@ impl TerrainStudio {
                         set("WaterColor", Value::Color3(Color3::new(r, g, b)));
                     }
                     ui.end_row();
-                    field(ui, tr("Silt color"));
+                    if let Some(start) = field_property(ui, tr("Silt color"), instance, "TurbidityColor") { set("TurbidityColor", start); }
                     let held = instance
                         .property("TurbidityColor")
                         .and_then(Value::as_color3)
@@ -114,7 +114,7 @@ impl TerrainStudio {
                         ("SwellLength", "Swell length", 160.0, 20.0..=600.0, " units", tr("From one crest of the swell to the next: far longer than the waves.")),
                         ("SwellDirection", "Swell direction", 0.0, -180.0..=180.0, "°", tr("Which way the swell rolls; it needn't be the wind's way.")),
                     ] {
-                        field(ui, label);
+                        if let Some(start) = field_property(ui, label, instance, name) { set(name, start); }
                         let mut value = number(name, otherwise);
                         if numeric::slider(ui, name, &mut value, range, suffix)
                             .on_hover_text(tip)
@@ -129,7 +129,7 @@ impl TerrainStudio {
                         ("FluidDensity", "Density", 1.0, 0.1..=10.0, tr("How heavy the water is, in parts' Density units: 1 is fresh water, where Wood floats, Plastic hovers and Metal sinks.")),
                         ("FluidDrag", "Drag", 1.0, 0.0..=5.0, tr("How hard the water slows what moves in it. 1 is water's own; more is like mud.")),
                     ] {
-                        field(ui, label);
+                        if let Some(start) = field_property(ui, label, instance, name) { set(name, start); }
                         let mut value = number(name, otherwise);
                         if numeric::slider(ui, name, &mut value, range, "")
                             .on_hover_text(tip)
