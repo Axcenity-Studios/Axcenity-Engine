@@ -940,3 +940,83 @@ fn girder_bridges_end_on_panel_walls_under_their_bearings() {
     let pieces = structure(&world, path);
     assert!(pieces.iter().all(|p| p.name != "AbutmentPanels"));
 }
+
+#[test]
+fn a_girder_deck_has_finger_joints_drains_and_approach_slabs() {
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    let pieces = structure(&world, path);
+    for name in [
+        "DeckJoints",
+        "DeckJointSeals",
+        "DeckDrains",
+        "DeckDrainPockets",
+        "ApproachSlabs",
+        "ApproachJointSeals",
+    ] {
+        assert!(named(&pieces, name).body.volume() > 0.0, "{name}");
+    }
+    // A joint where the deck meets each approach slab and over each bent:
+    // clusters of steel along the road.
+    let mut xs: Vec<f64> = points(named(&pieces, "DeckJoints")).map(|p| p.x).collect();
+    xs.sort_by(f64::total_cmp);
+    let clusters = 1 + xs.windows(2).filter(|w| w[1] - w[0] > 3.0).count();
+    let bents = points(named(&pieces, "BridgePiers"))
+        .map(|p| (p.x / 5.0).round() as i64)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert!(clusters >= 3, "{clusters}");
+    assert!(bents.len() >= clusters - 2, "{clusters} {bents:?}");
+    // The joints stand just over the road, never in it.
+    let surface = 30.0 + f64::from(crate::paths::SURFACE_RISE);
+    let joint_top = points(named(&pieces, "DeckJoints"))
+        .filter(|p| p.x.abs() < 30.0)
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        joint_top > surface && joint_top < surface + 0.05,
+        "{joint_top}"
+    );
+    // Each approach slab lies past the deck's ends on the fill, level with
+    // the road but for a few millimetres, and ends at a sealed joint.
+    let slab = named(&pieces, "ApproachSlabs");
+    let slab_top = points(slab).map(|p| p.y).fold(f64::MIN, f64::max);
+    let seal_top = points(named(&pieces, "ApproachJointSeals"))
+        .map(|p| p.y)
+        .fold(f64::MIN, f64::max);
+    assert!(
+        slab_top - surface < 0.02 && slab_top > surface,
+        "{slab_top}"
+    );
+    assert!((seal_top - slab_top).abs() < 1e-6, "{seal_top} {slab_top}");
+    let deck_ends = points(named(&pieces, "BridgeDeck"))
+        .map(|p| p.x.abs())
+        .fold(0.0, f64::max);
+    assert!(points(slab).all(|p| p.x.abs() > deck_ends - 0.01));
+    assert!(points(slab).any(|p| p.x.abs() > deck_ends + 15.0));
+    // The deck's soffit sits below the road's buried underside, so the
+    // asphalt never shows through it.
+    let soffit = points(named(&pieces, "BridgeDeck"))
+        .filter(|p| p.x.abs() < 30.0)
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(soffit < 30.0 - crate::roads::BURY - 0.03, "{soffit}");
+    // Downspouts reach down under the deck.
+    let lowest = points(named(&pieces, "DeckDrains"))
+        .map(|p| p.y)
+        .fold(f64::MAX, f64::min);
+    assert!(lowest < 30.0 - 4.0, "{lowest}");
+    // A viaduct has none of them.
+    set(
+        &mut world,
+        path,
+        "Bridge",
+        item("TerrainPathBridge", "Viaduct"),
+    );
+    let pieces = structure(&world, path);
+    assert!(
+        pieces
+            .iter()
+            .all(|p| !p.name.starts_with("Deck") && !p.name.starts_with("Approach"))
+    );
+}

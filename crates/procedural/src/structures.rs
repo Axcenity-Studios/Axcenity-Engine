@@ -361,7 +361,9 @@ pub(crate) fn pieces(
     for stretch in stretches(line, held, ground) {
         let run = &frames[stretch.from..=stretch.to];
         match stretch.part {
-            Part::Span => bridges::bridge(path, settings.bridge, props, run, ground, &mut out),
+            Part::Span => {
+                bridges::bridge(path, settings.bridge, props, run, &frames, ground, &mut out);
+            }
             Part::Bore => tunnels::tunnel(path, settings, run, ground, &mut out),
             Part::Fill if settings.embankment == EmbankmentSides::Riprap => {
                 causeway::riprap(path, run, ground, &mut out, copied);
