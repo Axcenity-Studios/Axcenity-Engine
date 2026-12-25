@@ -7227,6 +7227,10 @@ declare extern type FaceControls extends Instance with
 	LipSyncSmoothing: number
 	--- Seconds before its time each viseme starts, since mouths move a little before the sound comes.
 	LipSyncAnticipation: number
+	--- How a lip sync's mouth shapes run together. `Natural`: the jaw, the lips and the tongue each follow the sounds that need them most, as a real mouth does (the lips round early for an "oo", and always close on an M, B or P). `Simple`: each shape cross-fades into the next over LipSyncSmoothing seconds.
+	LipSyncStyle: string
+	--- How much the brows and head mark the stressed words of a spoken line and its questions, from 0 (not at all) through 1 (normal) to 2 (strong). The marks come from the line's lip sync: a typed line's (Say) or one made from a recording.
+	SpeechExpressiveness: number
 	--- If false, the face doesn't blink, look about or move by itself: it shows only its controls, expressions, lip sync and overrides. For background characters, or a face a cutscene keys whole.
 	ProceduralEnabled: boolean
 	--- Units from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
@@ -7356,6 +7360,8 @@ declare extern type FaceControls extends Instance with
 	function SetLayer(self, layer: string, weight: number?, blend: string?, mask: (string | { string })?): ()
 	--- Plays the lip sync `path` (a `*.lipsync.json` file of timed visemes) on the face's Dialogue layer, through its VisemeMap. Given a Sound, it keeps time with it: it moves on only while the Sound plays (at its PlaybackSpeed) and fades out when the Sound has played and stopped, so call it just before `sound:Play()`. `options` may set `Speed` (1), `Weight` (0 to 1, how much it counts over the layers under it), `FadeTime` (seconds to fade in and out, 0.1) and `TimePosition` (where to start). A new line replaces the one playing.
 	function PlayLipSync(self, path: string, sound: Sound?, options: { Speed: number?, Weight: number?, FadeTime: number?, TimePosition: number? }?): ()
+	--- Says `text` on the face: its mouth shapes, the words said with weight and the pauses at punctuation are worked out from the words (mark a word to stress with `*stars*` or CAPITALS), and the line plays on the Dialogue layer as `PlayLipSync` would. `options` may set `Mood` (an expression the face wears under the mouth while it speaks, such as "Happy" or "Angry"), `Rate` (speaking speed, 1), `Weight` (0 to 1) and `Sound`, a voice line to keep time with (call it just before `sound:Play()`). Silent without a Sound, for speech bubbles and placeholder lines. Returns the line's length in seconds.
+	function Say(self, text: string, options: { Mood: string?, Rate: number?, Weight: number?, Sound: Sound? }?): number
 	--- Fades the lip sync out over `fadeTime` seconds (its own fade time if left out); the mouth goes back to the layers under it.
 	function StopLipSync(self, fadeTime: number?): ()
 	--- The lip sync playing, as a table of `Path`, `TimePosition`, `Speed`, `Weight` and `Sound` (if it keeps time with one), or nil.
@@ -8985,6 +8991,8 @@ declare extern type FloorPlan extends Instance with
 	InsideFinish: any
 	--- The color the inside finish is tinted; white (the default) shows it as pictured.
 	InsideFinishColor: Color
+	--- A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.
+	TrimMaterialVariant: string
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -9089,6 +9097,8 @@ declare extern type PlanOpening extends Instance with
 	TopRise: number
 	--- A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0"` is a half round over straight sides.
 	ShapePoints: string
+	--- A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
+	LeafMaterialVariant: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
 	Opened: Signal
 	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.

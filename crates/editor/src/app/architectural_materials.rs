@@ -250,7 +250,7 @@ impl Entry {
         format!("{MATERIAL_FOLDER}/{}.material.json", self.name)
     }
 
-    /// Whether its grain or brushing runs one way, across its maps, so a
+    /// Whether its grain or brushing runs one way, up its maps, so a
     /// part it's put on is turned to run it along its length
     /// ([`turn_grain`]).
     pub(crate) fn runs_along(&self) -> bool {
@@ -291,12 +291,13 @@ impl Entry {
     }
 }
 
-/// Turns `id`'s textures so a material whose grain or brushing runs across
-/// its maps (wood, brushed metal) runs along the part: upright (90°) on a
-/// part taller than it is wide and deep, such as a door, a casing's leg or
-/// a post, and across (0°) on one lying down, such as a baseboard or a
-/// rail. A part's faces take their coordinates from its own sides, so this
-/// is the one turn that puts the grain along the length of each long face.
+/// Turns `id`'s textures so a material whose grain or brushing runs up
+/// its maps (wood, brushed metal, as the built-in Wood's grain does) runs
+/// along the part: across (90°) on a part lying down, such as a baseboard
+/// or a rail, and left upright on one taller than it is wide and deep,
+/// such as a door, a casing's leg or a post. A part's faces take their
+/// coordinates from its own sides, so this is the one turn that puts the
+/// grain along the length of each long face.
 /// A part already turned (by hand, or by an earlier wood) keeps its turn,
 /// and every other material leaves it alone.
 pub(crate) fn turn_grain(
@@ -327,11 +328,9 @@ pub(crate) fn turn_grain(
         return;
     }
     let upright = size.y > size.x && size.y > size.z;
-    let _ = world.set_property(
-        id,
-        "TextureRotation",
-        Value::Number(if upright { 90.0 } else { 0.0 }),
-    );
+    if !upright {
+        let _ = world.set_property(id, "TextureRotation", Value::Number(90.0));
+    }
 }
 
 /// Whether `path` is one of these materials' files (the picker shows them
@@ -489,8 +488,8 @@ mod tests {
                 .property("TextureRotation")
                 .and_then(Value::as_number)
         };
-        assert_eq!(turn(door), Some(90.0));
-        assert_eq!(turn(baseboard), Some(0.0));
+        assert_eq!(turn(door), Some(0.0));
+        assert_eq!(turn(baseboard), Some(90.0));
         assert_eq!(turn(turned), Some(30.0));
         assert_eq!(turn(tile), Some(45.0));
     }

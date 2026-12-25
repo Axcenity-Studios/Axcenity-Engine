@@ -509,6 +509,9 @@ fn command_description(command: &Command) -> String {
         Command::PrintFloorPlan => tr_key(
             "Lay the building's floor plans out on paper at a drawing scale, with a title block, north arrow, room areas and the door and window schedule, and save them as PDF or SVG.",
         ),
+        Command::ExportPanorama => tr_key(
+            "Save the scene all round the editor's camera as one 360° picture, for photo sphere viewers, websites and headsets.",
+        ),
         Command::BuildGame(_) => {
             tr_key("Package the game so it runs without the editor, for the chosen computer.")
         }

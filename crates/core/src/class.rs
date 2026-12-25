@@ -4133,6 +4133,11 @@ impl ClassName {
                     "InsideFinishColor",
                     Value::Color3(Color3::new(1.0, 1.0, 1.0)),
                 ),
+                // Architectural materials: a material file the trims round
+                // its openings and rooms (frames, casings, sills,
+                // baseboards and crown) are drawn with, as pictured, its
+                // grain along each piece. "" for TrimColor's paint.
+                ("TrimMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -4230,6 +4235,10 @@ impl ClassName {
                 ("Top", enum_item("PlanOpeningTop", "Flat")),
                 ("TopRise", Value::Number(0.0)),
                 ("ShapePoints", Value::String(String::new())),
+                // Architectural materials: a material file a door's leaves
+                // are drawn with, as pictured, its grain up the leaf. ""
+                // for LeafColor's paint.
+                ("LeafMaterialVariant", Value::String(String::new())),
             ],
             ClassName::PlanRoom => vec![
                 // A point inside it, on the plan: the room is the space
@@ -5052,6 +5061,12 @@ impl ClassName {
                     ("VisemeMap", Value::String(String::new())),
                     ("LipSyncSmoothing", Value::Number(0.06)),
                     ("LipSyncAnticipation", Value::Number(0.04)),
+                    // Speech: how mouth shapes run together (Natural or
+                    // Simple, the cross-fade lip syncs had before), and how
+                    // much the brows and head mark a line's stressed words
+                    // (0 none, 1 normal, 2 strong).
+                    ("LipSyncStyle", Value::String("Natural".to_owned())),
+                    ("SpeechExpressiveness", Value::Number(1.0)),
                     // Blinking, gaze and idle motion together (F7): off,
                     // the face shows only what's set and played on it.
                     ("ProceduralEnabled", Value::Bool(true)),
