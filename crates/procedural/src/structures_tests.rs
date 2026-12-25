@@ -535,11 +535,12 @@ fn apply_opens_a_culverts_mouths_and_finds_the_same_culvert_after() {
         .map(|(x, z)| (x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0))
         .collect();
     assert!(!holed.is_empty());
-    // (the mouths, and along the wing walls flaring out to 20 across).
+    // (the mouths, and along the wing walls flaring out to 20 across, and
+    // a cell round them).
     assert!(
         holed
             .iter()
-            .all(|&(x, z)| x.abs() < 20.0 && z.abs() > 8.0 && z.abs() < 50.0),
+            .all(|&(x, z)| x.abs() < 26.0 && z.abs() > 6.0 && z.abs() < 56.0),
         "{holed:?}"
     );
     aprons_are_clear(&world, land, &after);
@@ -650,12 +651,58 @@ fn a_culverts_concrete_hides_the_ground_round_it() {
     hides_the_ground(|x, z| wide(x) + 0.3 * (z / 23.0).sin(), 25.0, true);
 }
 
+/// The most degrees the renderer's light at a corner of cell (`cx`, `cz`)
+/// (its slope across its neighbours, `Placement::normal`) bends from the
+/// cell's own triangles there (split from (x, z+1) to (x+1, z)), on a
+/// terrain of 2-unit cells 100 high.
+fn light_bend(
+    data: &TerrainData,
+    placement: &axcenity_terrain::Placement,
+    cx: usize,
+    cz: usize,
+) -> f64 {
+    let at = |gx: usize, gz: usize| {
+        DVec3::new(
+            gx as f64 * 2.0,
+            f64::from(data.height(gx as isize, gz as isize)) * 100.0,
+            gz as f64 * 2.0,
+        )
+    };
+    let up = |p: DVec3, q: DVec3, r: DVec3| {
+        let n = (q - p).cross(r - p).normalize();
+        if n.y < 0.0 { -n } else { n }
+    };
+    let (a, b, c, d) = (
+        at(cx, cz),
+        at(cx, cz + 1),
+        at(cx + 1, cz),
+        at(cx + 1, cz + 1),
+    );
+    let faces = [up(a, b, c), up(b, d, c)];
+    [
+        (cx, cz, 0..1),
+        (cx, cz + 1, 0..2),
+        (cx + 1, cz, 0..2),
+        (cx + 1, cz + 1, 1..2),
+    ]
+    .into_iter()
+    .map(|(gx, gz, on)| {
+        let lit = placement.normal(data, gx, gz).as_dvec3();
+        faces[on]
+            .iter()
+            .map(|f| f.dot(lit).clamp(-1.0, 1.0).acos().to_degrees())
+            .fold(0.0, f64::max)
+    })
+    .fold(0.0, f64::max)
+}
+
 /// Units under the ground the cover over a holed cell may be.
 const HOLE_STEP: f64 = 0.15;
 
 fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: bool) {
     let mut world = World::new();
     let land = terrain_xz(&mut world, ground);
+    let untouched = TerrainData::clone(world.terrain(land).unwrap());
     let path = road(
         &mut world,
         &[(-100.0, high, "Embankment"), (100.0, high, "Embankment")],
@@ -823,6 +870,38 @@ fn hides_the_ground(ground: impl Fn(f32, f32) -> f32, high: f32, guardrails: boo
         }
     }
     assert!(over.is_empty(), "ground over the wing walls {over:?}");
+    // Round the aprons, no drawn cell is lit as if it leaned into the dig:
+    // the renderer lights a corner by the slope across its neighbours, and
+    // that stays near the cell's own slope (no sawtooth of dark and bright
+    // cells along a wall).
+    let (low, high) = points(aprons[0]).fold(
+        (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN)),
+        |(l, h), p| (l.min(p), h.max(p)),
+    );
+    let mut bent = Vec::new();
+    for cz in 0..127usize {
+        for cx in 0..127usize {
+            let (x, z) = (cx as f64 * 2.0 - 127.0, cz as f64 * 2.0 - 127.0);
+            if data.is_hole(cx, cz)
+                || x < low.x - 8.0
+                || x > high.x + 8.0
+                || z < low.z - 8.0
+                || z > high.z + 8.0
+            {
+                continue;
+            }
+            // (much more than it bent before Apply: the stream's own bed
+            // may bend it too)
+            let (now, was) = (
+                light_bend(data, &placement, cx, cz),
+                light_bend(&untouched, &placement, cx, cz),
+            );
+            if now > 25.0 && now > was + 5.0 {
+                bent.push((x, z, now.round()));
+            }
+        }
+    }
+    assert!(bent.is_empty(), "lit as if leaning into the dig: {bent:?}");
     // No soil pokes up through a wall's top.
     // (but inside the headwall, which stands higher)
     let walls = [named(&pieces, "CulvertWingWalls")];
