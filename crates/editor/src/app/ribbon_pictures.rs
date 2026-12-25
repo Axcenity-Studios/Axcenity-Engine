@@ -25,8 +25,8 @@ mod tools;
 mod world;
 
 pub(crate) use build::{BuildPicture, draw_build, draw_part_tool};
-pub(crate) use code::{CodePicture, draw_code};
 pub(crate) use building::{draw_floor_plan, draw_plan_tool, draw_roof};
+pub(crate) use code::{CodePicture, draw_code};
 pub(crate) use interface::{
     draw_assets, draw_console, draw_explorer, draw_properties, draw_scene_panels,
 };
@@ -87,9 +87,18 @@ pub(super) fn silver(painter: &Painter, rect: Rect, draw: impl FnOnce(&Painter, 
     draw(painter, rect);
     let end = painter.ctx().graphics_mut(|g| g.entry(layer).next_idx());
     let look = look(painter);
-    let tone = Tone::new(&look);
     painter.ctx().graphics_mut(|g| {
         let list = g.entry(layer);
+        // First how much of the picture each bright colour covers, so the
+        // accent goes only on the small bright bit that tells the story
+        // (a road's centre line, a car's windows), never on the whole body.
+        let mut areas = [0.0; BUCKETS];
+        for index in start.0..end.0 {
+            list.mutate_shape(egui::layers::ShapeIdx(index), |clipped| {
+                measure(&clipped.shape, &mut areas);
+            });
+        }
+        let tone = Tone::new(&look, areas, rect.area());
         for index in start.0..end.0 {
             list.mutate_shape(egui::layers::ShapeIdx(index), |clipped| {
                 tone.shape(&mut clipped.shape);
@@ -98,23 +107,145 @@ pub(super) fn silver(painter: &Painter, rect: Rect, draw: impl FnOnce(&Painter, 
     });
 }
 
+/// How many hues [`silver`] tells apart.
+const BUCKETS: usize = 6;
+
+/// Which hue a bright, strong colour has, or `None` for a grey, a dark
+/// colour (a brown trunk reads as dark metal) or a see-through one.
+fn bucket(color: Color32) -> Option<usize> {
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    if a < 40 {
+        return None;
+    }
+    let (r, g, b) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+    let high = r.max(g).max(b);
+    let low = r.min(g).min(b);
+    if high < 0.55 || (high - low) / high < 0.45 {
+        return None;
+    }
+    let d = high - low;
+    let hue = if high == r {
+        ((g - b) / d).rem_euclid(6.0)
+    } else if high == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    Some((hue as usize).min(BUCKETS - 1))
+}
+
+/// Adds how much of the picture `shape` covers in each bright colour.
+fn measure(shape: &Shape, areas: &mut [f32; BUCKETS]) {
+    let mut add = |color: Color32, area: f32| {
+        if let Some(k) = bucket(color) {
+            areas[k] += area.abs();
+        }
+    };
+    let polygon = |points: &[Pos2]| -> f32 {
+        let n = points.len();
+        (0..n)
+            .map(|i| {
+                let (a, b) = (points[i], points[(i + 1) % n]);
+                a.x * b.y - b.x * a.y
+            })
+            .sum::<f32>()
+            / 2.0
+    };
+    let length = |points: &[Pos2]| -> f32 { points.windows(2).map(|w| w[0].distance(w[1])).sum() };
+    match shape {
+        Shape::Vec(shapes) => shapes.iter().for_each(|shape| measure(shape, areas)),
+        Shape::Circle(circle) => {
+            add(
+                circle.fill,
+                std::f32::consts::PI * circle.radius * circle.radius,
+            );
+            add(
+                circle.stroke.color,
+                std::f32::consts::TAU * circle.radius * circle.stroke.width,
+            );
+        }
+        Shape::Ellipse(ellipse) => {
+            add(
+                ellipse.fill,
+                std::f32::consts::PI * ellipse.radius.x * ellipse.radius.y,
+            );
+        }
+        Shape::LineSegment { points, stroke } => {
+            add(stroke.color, points[0].distance(points[1]) * stroke.width);
+        }
+        Shape::Path(path) => {
+            if path.closed {
+                add(path.fill, polygon(&path.points));
+            }
+            if let egui::epaint::ColorMode::Solid(color) = path.stroke.color {
+                add(color, length(&path.points) * path.stroke.width);
+            }
+        }
+        Shape::Rect(rect) => add(rect.fill, rect.rect.area()),
+        Shape::Mesh(mesh) => {
+            for tri in mesh.indices.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|i| &mesh.vertices[tri[i] as usize]);
+                add(
+                    a.color,
+                    (b.pos - a.pos).x * (c.pos - a.pos).y / 2.0
+                        - (b.pos - a.pos).y * (c.pos - a.pos).x / 2.0,
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The colours [`silver`] turns a picture to.
 struct Tone {
     dark: Color32,
     light: Color32,
     accent: Color32,
     edge: Color32,
+    /// The bright hue that becomes the accent: the one covering least.
+    accent_hue: Option<usize>,
+    /// The bright hue that covers most, when it's the picture's body: kept
+    /// silver, with a hint of the accent.
+    body_hue: Option<usize>,
 }
 
 impl Tone {
-    fn new(look: &Look) -> Tone {
+    fn new(look: &Look, areas: [f32; BUCKETS], picture: f32) -> Tone {
         let mix = crate::theme::mix;
+        let shown: Vec<usize> = (0..BUCKETS)
+            .filter(|&k| areas[k] > picture * 0.004)
+            .collect();
+        let least = shown
+            .iter()
+            .copied()
+            .min_by(|&a, &b| areas[a].total_cmp(&areas[b]));
+        let most = shown
+            .iter()
+            .copied()
+            .max_by(|&a, &b| areas[a].total_cmp(&areas[b]));
+        // A colour covering a quarter of the picture is its body, not a mark.
+        let accent_hue = least.filter(|&k| areas[k] < picture * 0.25);
+        let body_hue = most.filter(|&k| Some(k) != accent_hue);
         Tone {
-            dark: mix(look.body, Color32::BLACK, 0.7),
+            dark: mix(look.body, Color32::BLACK, 0.58),
             light: mix(look.body, Color32::WHITE, 0.35),
             accent: look.accent,
             edge: look.edge.color,
+            accent_hue,
+            body_hue,
         }
+    }
+
+    /// A filled face's colour: as [`Tone::color`], but a black face (a
+    /// screen, a panel) turns dark metal rather than the outline's ink, so
+    /// it still reads on the dark ribbon.
+    fn fill(&self, color: Color32) -> Color32 {
+        let [r, g, b, a] = color.to_srgba_unmultiplied();
+        if a > 0 && (r as u32 + g as u32 + b as u32) < 100 {
+            let dark = self.dark;
+            return Color32::from_rgba_unmultiplied(dark.r(), dark.g(), dark.b(), a);
+        }
+        self.color(color)
     }
 
     fn color(&self, color: Color32) -> Color32 {
@@ -128,18 +259,29 @@ impl Tone {
         let light = 0.3 * r + 0.59 * g + 0.11 * b;
         let saturation = if high > 0.0 { (high - low) / high } else { 0.0 };
         let mix = crate::theme::mix;
+        let hue = bucket(color);
+        // Strong colours are darker than greys of the same brightness;
+        // lift them so a green hill isn't a dark one in silver.
+        let metal_light = if saturation > 0.4 {
+            (light * 1.25 + 0.1).min(1.0)
+        } else {
+            light
+        };
+        let metal = mix(self.dark, self.light, metal_light.powf(0.8));
         let out = if light < 0.13 && saturation < 0.5 {
             self.edge
-        } else if saturation > 0.45 && high > 0.35 {
-            // A strong colour: the accent, as light or dark as it was.
+        } else if hue.is_some() && hue == self.accent_hue {
+            // The story's mark: the accent, as light or dark as it was.
             let t = (light / 0.6).clamp(0.0, 1.6);
             if t < 1.0 {
                 mix(mix(self.accent, Color32::BLACK, 0.55), self.accent, t)
             } else {
                 mix(self.accent, Color32::WHITE, (t - 1.0) * 0.6)
             }
+        } else if hue.is_some() && hue == self.body_hue {
+            mix(metal, self.accent, 0.18)
         } else {
-            mix(self.dark, self.light, light.powf(0.8))
+            metal
         };
         Color32::from_rgba_unmultiplied(out.r(), out.g(), out.b(), a)
     }
@@ -156,16 +298,16 @@ impl Tone {
         match shape {
             Shape::Vec(shapes) => shapes.iter_mut().for_each(|shape| self.shape(shape)),
             Shape::Circle(circle) => {
-                circle.fill = self.color(circle.fill);
+                circle.fill = self.fill(circle.fill);
                 self.stroke(&mut circle.stroke);
             }
             Shape::Ellipse(ellipse) => {
-                ellipse.fill = self.color(ellipse.fill);
+                ellipse.fill = self.fill(ellipse.fill);
                 self.stroke(&mut ellipse.stroke);
             }
             Shape::LineSegment { stroke, .. } => self.stroke(stroke),
             Shape::Path(path) => {
-                path.fill = self.color(path.fill);
+                path.fill = self.fill(path.fill);
                 if let egui::epaint::ColorMode::Solid(color) = &mut path.stroke.color {
                     *color = self.color(*color);
                 }
@@ -174,13 +316,13 @@ impl Tone {
                 }
             }
             Shape::Rect(rect) => {
-                rect.fill = self.color(rect.fill);
+                rect.fill = self.fill(rect.fill);
                 self.stroke(&mut rect.stroke);
             }
             Shape::Mesh(mesh) => {
                 let mesh = std::sync::Arc::make_mut(mesh);
                 for vertex in &mut mesh.vertices {
-                    vertex.color = self.color(vertex.color);
+                    vertex.color = self.fill(vertex.color);
                 }
             }
             Shape::Text(text) => {
@@ -210,6 +352,21 @@ pub(crate) fn group_picture(group: crate::ribbon_tabs::RibbonGroup) -> Option<fn
         RibbonGroup::Lights => draw_light,
         RibbonGroup::Effects => draw_effect,
         RibbonGroup::Gameplay => draw_character,
+        RibbonGroup::Build => {
+            |painter, rect| draw_part_tool(painter, rect, crate::gizmo::Tool::Paint)
+        }
+        RibbonGroup::Solid => |painter, rect| draw_build(painter, rect, BuildPicture::Union),
+        RibbonGroup::Sketch => |painter, rect| draw_build(painter, rect, BuildPicture::NewSketch),
+        RibbonGroup::Measure => |painter, rect| draw_build(painter, rect, BuildPicture::Measure),
+        RibbonGroup::Constraints => {
+            |painter, rect| draw_build(painter, rect, BuildPicture::Constraint)
+        }
+        RibbonGroup::Import => |painter, rect| draw_build(painter, rect, BuildPicture::Import),
+        RibbonGroup::Ui => draw_screen,
+        RibbonGroup::Studios => draw_animation,
+        RibbonGroup::Scripts => |painter, rect| draw_code(painter, rect, CodePicture::Script),
+        RibbonGroup::Check => |painter, rect| draw_code(painter, rect, CodePicture::CheckAssets),
+        RibbonGroup::Overlays => |painter, rect| draw_code(painter, rect, CodePicture::Overlays),
         _ => return None,
     })
 }

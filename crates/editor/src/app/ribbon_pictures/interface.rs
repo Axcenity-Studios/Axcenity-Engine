@@ -427,7 +427,7 @@ pub(super) fn board<F: FnOnce(&mut Face, &Look)>(painter: &Painter, rect: Rect, 
 
 /// A panel's dark face.
 pub(super) fn inset(look: &Look) -> Color32 {
-    crate::theme::mix(look.body, Color32::BLACK, 0.72)
+    crate::theme::mix(look.body, Color32::BLACK, 0.36)
 }
 
 /// A light bar of "text" in the look's line colour.

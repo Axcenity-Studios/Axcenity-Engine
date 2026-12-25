@@ -197,13 +197,7 @@ fn the_ribbon_pictures_draw_in_both_themes() {
         } else {
             1920.0
         };
-        let height = if compact {
-            420.0
-        } else if name.contains("wide") {
-            1000.0
-        } else {
-            640.0
-        };
+        let height = if compact { 420.0 } else { 1000.0 };
         let size = egui::vec2(width, height);
         crate::snapshot::snapshot(
             &folder.join(format!("{name}.png")),
