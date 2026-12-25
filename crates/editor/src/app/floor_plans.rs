@@ -289,6 +289,34 @@ impl EditorApp {
                 shape,
                 outline,
             } => self.add_drawn_roof(plan, shape, &outline),
+            PlanAction::TurnRidge { roof } => {
+                let Some(instance) = self.world.get(roof) else {
+                    return;
+                };
+                let name = instance.name().to_owned();
+                let turned = matches!(instance.property("RidgeTurned"), Some(Value::Bool(true)));
+                self.change(
+                    roof,
+                    Field::Property("RidgeTurned"),
+                    format!("Turn the Ridge of {name}"),
+                    vec![Edit::Property("RidgeTurned", Value::Bool(!turned))],
+                );
+                self.generate_frame();
+            }
+            PlanAction::SetRoofOutline {
+                roof,
+                outline,
+                what,
+            } => {
+                let name = self.world.get(roof).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    roof,
+                    Field::Property("Outline"),
+                    format!("{what} {name}"),
+                    vec![Edit::Property("Outline", Value::String(outline))],
+                );
+                self.generate_frame();
+            }
             PlanAction::AddRailing { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Railing");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));

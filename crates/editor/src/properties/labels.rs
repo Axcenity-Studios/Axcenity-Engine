@@ -567,6 +567,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
                     ("ValleyFlashing", tr_key("Valley flashing")),
+                    // Roof handles.
+                    ("RidgeTurned", tr_key("Ridge turned across")),
                 ],
             ),
             (

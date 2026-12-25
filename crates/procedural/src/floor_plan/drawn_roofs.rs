@@ -7,10 +7,12 @@
 //! reach past it by the roof's Overhang.
 
 use axcenity_core::InstanceId;
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 
 use super::roofs::{Roof, RoofShape, UnderEaves, roof_base};
-use super::{Color3, Material, Plan, RoofLine, roof_edges, roof_lines, roofing};
+use super::{
+    Color3, Layout, Material, Plan, RoofLine, roof_edges, roof_faces, roof_lines, roofing,
+};
 
 /// The fewest corners a drawn roof has.
 pub const DRAWN_FEWEST: usize = 3;
@@ -102,6 +104,35 @@ pub fn drawn_preview(
     ))
 }
 
+/// Where `roof`'s handles stand in the Scene view (the editor's
+/// `roof_handles.rs`): the outlines it covers, the height its eaves' foot
+/// stands at over the plan's ground, and its highest point on the plan
+/// (none for a flat roof).
+pub struct Reach {
+    pub outlines: Vec<Vec<Vec2>>,
+    pub base: f32,
+    pub peak: Option<Vec3>,
+}
+
+/// `roof`'s [`Reach`] in `plan`.
+pub fn roof_reach(plan: &Plan, roof: &Roof) -> Reach {
+    let outlines = Layout::of(plan).roof_outlines(plan, roof);
+    let base = roof_base(plan, &outlines, roof);
+    let peak = (roof.shape != RoofShape::Flat)
+        .then(|| {
+            roof_faces(plan, &outlines, roof)
+                .iter()
+                .flat_map(|face| face.corners)
+                .max_by(|a, b| a.y.total_cmp(&b.y))
+        })
+        .flatten();
+    Reach {
+        outlines,
+        base,
+        peak,
+    }
+}
+
 /// A new drawn roof of `shape` in `plan`: the plan's first roof's
 /// settings (its pitch, overhang, covering and colours, so the house's
 /// roofs match), else a new PlanRoof's; standing on the walls under it
@@ -134,6 +165,7 @@ fn new_roof(plan: &Plan, id: InstanceId, shape: RoofShape) -> Roof {
         belly_band: true,
         gutter_layout: roof_edges::GutterLayout::Automatic,
         outline: Vec::new(),
+        ridge_turned: false,
     });
     // From or to a mansard, its default pitch swaps.
     let pitch = match (

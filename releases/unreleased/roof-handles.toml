@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Adjust floor plan roofs with handles in the Scene view"
+details = "Select a roof to drag its peak up or down, raise the whole roof, pull its eaves in or out, and move a drawn roof's corners and sides (click a side to add a corner, Ctrl-click a corner to remove it). A turn handle turns a gable roof's ridge across, so its gables face the long sides."
+features = ["editor.floor-plans"]
+prs = []

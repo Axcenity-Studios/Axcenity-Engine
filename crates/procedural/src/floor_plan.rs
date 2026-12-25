@@ -59,7 +59,8 @@ mod trims;
 mod wall_sides;
 pub use brackets::Brackets;
 pub use drawn_roofs::{
-    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, drawn_outline, drawn_preview, outline_text,
+    DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, drawn_outline, drawn_preview,
+    outline_text, roof_reach,
 };
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
@@ -755,6 +756,8 @@ impl Plan {
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
                     // Drawn roofs:
                     outline: drawn_roofs::drawn_outline(&path(item, "Outline").unwrap_or_default()),
+                    // Roof handles:
+                    ridge_turned: flag(item, "RidgeTurned", false),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,

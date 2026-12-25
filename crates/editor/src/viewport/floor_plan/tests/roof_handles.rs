@@ -1,0 +1,185 @@
+//! A selected roof's handles in the Scene view: its peak, its corners
+//! and sides, and turning its ridge.
+
+use super::*;
+use crate::viewport::floor_plan::roof_handles::{Handle, handles};
+
+/// A plan with walls round a 30 by 20 house and a gable roof, drawn
+/// round `outline` ("" for the walls'), selected.
+fn house(outline: &str) -> (egui::Context, World, InstanceId, InstanceId) {
+    let (ctx, mut world, plan) = setup();
+    let corners = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+    for k in 0..4 {
+        let (a, b) = (corners[k], corners[(k + 1) % 4]);
+        add_wall(&mut world, plan, Vec2::new(a.0, a.1), Vec2::new(b.0, b.1));
+    }
+    let roof = world.create(ClassName::PlanRoof).unwrap();
+    world
+        .set_property(roof, "Outline", Value::String(outline.to_owned()))
+        .unwrap();
+    world.set_parent(roof, Some(plan)).unwrap();
+    (ctx, world, plan, roof)
+}
+
+/// Seen from the front, a little above, so up and down drag.
+fn side_screen() -> Screen {
+    let camera = Camera {
+        position: Vec3::new(15.0, 30.0, -45.0),
+        look_at: Vec3::new(15.0, 10.0, 10.0),
+        fov_y_degrees: 60.0,
+    };
+    Screen::new(camera, egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE))
+}
+
+/// Where `handle` of the plan's first roof is on `screen`.
+fn handle_at(world: &World, plan: InstanceId, handle: Handle, screen: &Screen) -> egui::Pos2 {
+    let read = Plan::of(world, plan).unwrap();
+    let (_, at) = handles(&read, &read.roofs[0])
+        .into_iter()
+        .find(|(h, _)| *h == handle)
+        .unwrap_or_else(|| panic!("no {handle:?}"));
+    screen.point(at).unwrap()
+}
+
+/// The actions of a press at `from`, a drag to `to` and a let go, on
+/// `screen` with `roof` selected.
+fn drag_on(
+    ctx: &egui::Context,
+    (screen, roof): (&Screen, InstanceId),
+    input: &mut PlanInput,
+    world: &World,
+    plan: InstanceId,
+    (from, to): (egui::Pos2, egui::Pos2),
+) -> Vec<PlanAction> {
+    let selection = [roof];
+    [
+        vec![egui::Event::PointerMoved(from)],
+        vec![button(from, true)],
+        vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+        vec![egui::Event::PointerMoved(to)],
+        vec![button(to, false)],
+        vec![],
+    ]
+    .into_iter()
+    .filter_map(|events| frame_on(ctx, (screen, &selection), input, world, plan, events).0)
+    .collect()
+}
+
+#[test]
+fn dragging_a_selected_roofs_peak_up_sets_its_height() {
+    let (ctx, world, plan, roof) = house("");
+    let screen = side_screen();
+    let mut input = PlanInput::default();
+    let from = handle_at(&world, plan, Handle::Peak, &screen);
+    let made = drag_on(
+        &ctx,
+        (&screen, roof),
+        &mut input,
+        &world,
+        plan,
+        (from, from - egui::vec2(0.0, 60.0)),
+    );
+    let Some(PlanAction::SetNumbers { label, values }) = made.last() else {
+        panic!("{made:?}");
+    };
+    assert_eq!(*label, "Set Roof Height");
+    let [(id, "Height", height)] = values.as_slice() else {
+        panic!("{values:?}");
+    };
+    assert_eq!(*id, roof);
+    // At 30° over a 20 wide house the peak is about 6 up; dragged higher.
+    assert!(*height > 7.0, "{height}");
+    assert!(input.released);
+}
+
+#[test]
+fn dragging_a_drawn_roofs_corner_and_side_reshapes_its_outline() {
+    let (ctx, world, plan, roof) = house("0 0, 30 0, 30 20, 0 20");
+    let screen = screen();
+    let mut input = PlanInput::default();
+    let base = 10.0;
+    let spot_up = |at: (f32, f32)| screen.point(Vec3::new(at.0, base, at.1)).unwrap();
+    let from = handle_at(&world, plan, Handle::Corner(2), &screen);
+    let made = drag_on(
+        &ctx,
+        (&screen, roof),
+        &mut input,
+        &world,
+        plan,
+        (from, spot_up((34.0, 24.0))),
+    );
+    let Some(PlanAction::SetRoofOutline { outline, what, .. }) = made.last() else {
+        panic!("{made:?}");
+    };
+    assert_eq!(*what, "Move a corner of");
+    assert_eq!(outline, "0 0, 30 0, 34 24, 0 20");
+    // A side's bar drags the side out, both its corners with it.
+    let from = handle_at(&world, plan, Handle::Side(0), &screen);
+    let made = drag_on(
+        &ctx,
+        (&screen, roof),
+        &mut input,
+        &world,
+        plan,
+        (from, spot_up((15.0, -5.0))),
+    );
+    let Some(PlanAction::SetRoofOutline { outline, .. }) = made.last() else {
+        panic!("{made:?}");
+    };
+    assert_eq!(outline, "0 -5, 30 -5, 30 20, 0 20");
+}
+
+#[test]
+fn clicking_a_drawn_roofs_side_adds_a_corner_and_ctrl_clicking_one_takes_it_away() {
+    let (ctx, world, plan, roof) = house("0 0, 30 0, 30 20, 0 20");
+    let screen = screen();
+    let mut input = PlanInput::default();
+    let at = handle_at(&world, plan, Handle::Side(1), &screen);
+    let made = drag_on(&ctx, (&screen, roof), &mut input, &world, plan, (at, at));
+    let Some(PlanAction::SetRoofOutline { outline, what, .. }) = made.last() else {
+        panic!("{made:?}");
+    };
+    assert_eq!(*what, "Add a corner to");
+    assert_eq!(outline, "0 0, 30 0, 30 10, 30 20, 0 20");
+    let at = handle_at(&world, plan, Handle::Corner(3), &screen);
+    let selection = [roof];
+    // Ctrl (Cmd on a Mac) held.
+    let held = egui::Event::ModifiersChanged(egui::Modifiers::COMMAND);
+    let made: Vec<PlanAction> = [
+        vec![held.clone(), egui::Event::PointerMoved(at)],
+        vec![held.clone(), button(at, true)],
+        vec![held.clone(), button(at, false)],
+    ]
+    .into_iter()
+    .filter_map(|events| {
+        frame_on(
+            &ctx,
+            (&screen, &selection),
+            &mut input,
+            &world,
+            plan,
+            events,
+        )
+        .0
+    })
+    .collect();
+    let Some(PlanAction::SetRoofOutline { outline, what, .. }) = made.last() else {
+        panic!("{made:?}");
+    };
+    assert_eq!(*what, "Take a corner away from");
+    assert_eq!(outline, "0 0, 30 0, 30 20");
+}
+
+#[test]
+fn clicking_a_gable_roofs_turn_handle_turns_its_ridge() {
+    let (ctx, world, plan, roof) = house("");
+    let screen = side_screen();
+    let mut input = PlanInput::default();
+    let at = handle_at(&world, plan, Handle::Ridge, &screen);
+    let made = drag_on(&ctx, (&screen, roof), &mut input, &world, plan, (at, at));
+    assert!(
+        made.iter()
+            .any(|a| matches!(a, PlanAction::TurnRidge { roof: r } if *r == roof)),
+        "{made:?}"
+    );
+}

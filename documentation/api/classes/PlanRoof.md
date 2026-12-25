@@ -230,3 +230,11 @@ PlanRoof.Outline: string
 
 A roof drawn by hand (the floor plan panel's Draw Roof tool): the outline it covers, as plan points `x z` split by commas ("0 0, 30 0, 30 20, 0 20"), along the walls' middles where it stands on walls; its eaves reach past it by its Overhang. It needn't follow rooms or walls: it can cover part of a house, reach past it or stand on posts, at the height of the lowest wall under its edges (or its own Base). Empty (the default) covers the outside of the plan's walls, or the rooms whose Roof names it. An outline with fewer than three corners, more than 64 or crossing itself is left empty.
 
+#### RidgeTurned
+
+```luau
+PlanRoof.RidgeTurned: boolean
+```
+
+If true, a gable, gambrel, saltbox, clipped gable or Dutch gable roof over four corners has its gable ends on its two long sides, its ridge running across the short way (the Scene view's turn handle switches it). False (the default) puts them on the short sides. Other outlines keep their own ends.
+

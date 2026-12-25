@@ -187,6 +187,9 @@ pub struct Roof {
     /// The outline it covers, drawn by hand (`Outline`; anticlockwise, as
     /// the plan's outlines are); empty for the walls' or its rooms'.
     pub outline: Vec<Vec2>,
+    // Roof handles:
+    /// Over four corners, its gable ends on its long sides (`RidgeTurned`).
+    pub ridge_turned: bool,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -590,7 +593,7 @@ pub(super) struct Pitched {
 /// walls `half` thick each side: from the walls' outer faces, run on past
 /// the gable ends by the overhang (the rakes).
 pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
-    let gables = roof_shapes::gable_edges(roof.shape, outline);
+    let gables = roof_shapes::gable_edges(roof, outline);
     let ends = if roof_shapes::has_gable_feet(roof.shape) {
         gables.clone()
     } else {

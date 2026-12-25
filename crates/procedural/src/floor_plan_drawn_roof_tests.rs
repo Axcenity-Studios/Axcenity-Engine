@@ -177,3 +177,59 @@ fn an_empty_outline_keeps_the_walls_roof() {
     let read = Plan::of(&world, plan).unwrap();
     assert_eq!(outlines, Layout::of(&read).outlines(&read));
 }
+
+#[test]
+fn a_turned_ridge_puts_a_gable_roofs_ends_on_its_long_sides() {
+    let mut world = World::new();
+    let plan = house(&mut world);
+    let roof = drawn(&mut world, plan, "Gable", "");
+    let ends = |world: &World| -> Vec<Vec3> {
+        made(world, plan, roof)
+            .0
+            .iter()
+            .filter(|b| b.name == "Gable")
+            .map(|b| b.center)
+            .collect()
+    };
+    // Along the long sides, the ridge runs from end to end: its gables
+    // stand over the short walls (x 0 and 30).
+    let along = ends(&world);
+    assert!(!along.is_empty());
+    assert!(along.iter().all(|c| c.x < 2.0 || c.x > 28.0), "{along:?}");
+    world
+        .set_property(roof, "RidgeTurned", Value::Bool(true))
+        .unwrap();
+    let across = ends(&world);
+    assert!(!across.is_empty());
+    assert!(across.iter().all(|c| c.z < 2.0 || c.z > 18.0), "{across:?}");
+    // Its peak is higher: the slopes climb half the long way.
+    let read = Plan::of(&world, plan).unwrap();
+    let turned = crate::floor_plan::roof_reach(&read, &read.roofs[0]);
+    world
+        .set_property(roof, "RidgeTurned", Value::Bool(false))
+        .unwrap();
+    let read = Plan::of(&world, plan).unwrap();
+    let plain = crate::floor_plan::roof_reach(&read, &read.roofs[0]);
+    assert!(turned.peak.unwrap().y > plain.peak.unwrap().y + 2.0);
+}
+
+#[test]
+fn a_roofs_reach_has_its_peak_its_height_over_its_eaves() {
+    let mut world = World::new();
+    let plan = house(&mut world);
+    let roof = drawn(&mut world, plan, "Hip", "0 0, 30 0, 30 20, 0 20");
+    world
+        .set_property(roof, "Height", Value::Number(6.0))
+        .unwrap();
+    let read = Plan::of(&world, plan).unwrap();
+    let reach = crate::floor_plan::roof_reach(&read, &read.roofs[0]);
+    assert_eq!(reach.outlines.len(), 1);
+    let peak = reach.peak.unwrap();
+    // The top surface: a little over the Height, by the slab.
+    let over = peak.y - reach.base;
+    assert!((6.0..7.0).contains(&over), "{over}");
+    assert!(
+        (peak.x - 15.0).abs() < 5.5 && (peak.z - 10.0).abs() < 0.5,
+        "{peak}"
+    );
+}

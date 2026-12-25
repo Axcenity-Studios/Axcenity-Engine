@@ -47,6 +47,8 @@ use guides::{Guide, Guides, NO_GUIDES};
 mod opening_shape;
 // Drawn roofs: the Roof tool.
 mod roof_draw;
+// Roof handles: a selected roof's height, eaves and outline.
+mod roof_handles;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -317,6 +319,16 @@ pub enum PlanAction {
         shape: RoofShape,
         outline: Vec<Vec2>,
     },
+    /// A drawn roof's `Outline` (a drag of its corner or side: one step;
+    /// a click adding or taking a corner), called `what` and its name.
+    SetRoofOutline {
+        roof: InstanceId,
+        outline: String,
+        what: &'static str,
+    },
+    /// Turn a gable roof's ridge across (its `RidgeTurned` switched), as
+    /// one step.
+    TurnRidge { roof: InstanceId },
     /// Move ends of stairs (a drag: one step): each stair, whether it's
     /// its Start (else its End), and where it goes. A column's only point
     /// is its Start here.
@@ -523,6 +535,11 @@ pub struct PlanInput {
     /// The corners clicked so far with the Roof tool, for an outline of
     /// any shape.
     roof_points: Vec<Vec2>,
+    // Roof handles:
+    /// The selected roof's handle being dragged, and the one under the
+    /// mouse.
+    roof_drag: Option<roof_handles::RoofDrag>,
+    roof_hot: Option<roof_handles::Handle>,
 }
 
 impl Default for PlanInput {
@@ -558,6 +575,8 @@ impl Default for PlanInput {
             gutter_hover: gutters::Hover::Nothing,
             roof_shape: RoofShape::Gable,
             roof_points: Vec::new(),
+            roof_drag: None,
+            roof_hot: None,
         }
     }
 }
@@ -719,6 +738,7 @@ impl PlanInput {
         self.arrow_hot = None;
         self.typed.clear();
         self.roof_points.clear();
+        self.roof_drag = None;
     }
 
     /// Whether the keyboard types a length now (a run of walls or
@@ -1499,6 +1519,18 @@ impl PlanInput {
         (pressed, down, moved): (bool, bool, bool),
         modifiers: egui::Modifiers,
     ) -> (Option<PlanAction>, bool) {
+        // A selected roof's handles come first.
+        if let Some(done) = roof_handles::input(
+            self,
+            screen,
+            plan,
+            selection,
+            over,
+            (pressed, down),
+            modifiers,
+        ) {
+            return done;
+        }
         // The Move arrows: of the clicked point, else of what's selected.
         let target = self
             .point
@@ -2317,6 +2349,7 @@ pub fn paint(
     if let Some(id) = editing {
         gutters::paint(painter, screen, world, id, input);
         roof_draw::paint(painter, screen, &plan, id, input);
+        roof_handles::paint(painter, screen, &plan, selection, input);
     }
     let lift = 0.05;
     let line = |a: Vec2, b: Vec2| screen.line(plan.to_world(a, lift), plan.to_world(b, lift));
@@ -2863,6 +2896,8 @@ mod tests {
     use axcenity_render::Camera;
     // Drawn roofs:
     mod roof_draw;
+    // Roof handles:
+    mod roof_handles;
 
     const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
 

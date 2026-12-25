@@ -4564,6 +4564,10 @@ impl ClassName {
                 // where it stands on walls; its eaves reach past it by the
                 // Overhang). "" covers the walls' outline, or its rooms'.
                 ("Outline", Value::String(String::new())),
+                // Roof handles: a gable roof over four corners has its
+                // gable ends on its long sides, not its short ones (its
+                // ridge turned across).
+                ("RidgeTurned", Value::Bool(false)),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

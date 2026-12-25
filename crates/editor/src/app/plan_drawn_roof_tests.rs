@@ -113,3 +113,39 @@ fn drawing_the_automatic_roof_by_hand_keeps_it_as_it_was() {
     let read = Plan::of(&app.world, plan).unwrap();
     assert!(read.roofs[0].outline.is_empty());
 }
+
+#[test]
+fn turning_a_ridge_and_moving_a_drawn_corner_are_one_step_each() {
+    let mut app = EditorApp::new(None);
+    let plan = house(&mut app);
+    let roof = roofs(&app, plan)[0];
+    app.plan_action(PlanAction::TurnRidge { roof });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Turn the Ridge of Roof"));
+    assert_eq!(
+        app.world.get(roof).unwrap().property("RidgeTurned"),
+        Some(&Value::Bool(true))
+    );
+    // A corner's drag sends its outline each frame: one step.
+    app.draw_roof_by_hand(plan, roof);
+    app.history.seal();
+    for x in [22.0, 24.0, 26.0] {
+        app.plan_action(PlanAction::SetRoofOutline {
+            roof,
+            outline: format!("0 0, 20 0, {x} 20, 0 20"),
+            what: "Move a corner of",
+        });
+    }
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move a corner of Roof"));
+    app.undo();
+    let read = Plan::of(&app.world, plan).unwrap();
+    assert!(
+        read.roofs[0]
+            .outline
+            .iter()
+            .any(|p| p.distance(Vec2::new(20.0, 20.0)) < 1e-3),
+        "{:?}",
+        read.roofs[0].outline
+    );
+}
