@@ -441,6 +441,9 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "SplitRail",
             "Metal",
             "ChainLink",
+            "BrickWall",
+            "StoneWall",
+            "StuccoWall",
         ],
     },
     // How a floor plan fence meets a slope.

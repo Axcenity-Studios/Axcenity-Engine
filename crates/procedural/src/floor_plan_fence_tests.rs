@@ -47,7 +47,7 @@ fn slope(p: Vec2) -> f32 {
 
 #[test]
 fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
-    for style in FenceStyle::ALL {
+    for style in FenceStyle::ALL.into_iter().filter(|s| !s.is_wall()) {
         let look = FenceLook::new(style);
         let blocks = fence_along(&[Vec2::ZERO, Vec2::new(20.0, 0.0)], &|_| 0.0, &look, &[]);
         let posts = named(&blocks, "FencePost");
@@ -88,6 +88,7 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
                 let room = 20.0 / bays as f32 - 51.0 * MM;
                 assert!(room / per_bay - 16.0 * MM < 102.0 * MM, "{per_bay}");
             }
+            FenceStyle::BrickWall | FenceStyle::StoneWall | FenceStyle::StuccoWall => {}
             FenceStyle::ChainLink => {
                 // A top rail and a tension wire a bay, woven wire between
                 // them, and a tension bar at each end of the run.
@@ -116,7 +117,7 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
 
 #[test]
 fn on_a_slope_posts_stand_in_the_ground_and_the_fence_follows_or_steps() {
-    for style in FenceStyle::ALL {
+    for style in FenceStyle::ALL.into_iter().filter(|s| !s.is_wall()) {
         for way in [FenceSlope::Follow, FenceSlope::Step] {
             let look = FenceLook {
                 slope: way,
@@ -164,7 +165,7 @@ fn on_a_slope_posts_stand_in_the_ground_and_the_fence_follows_or_steps() {
 
 #[test]
 fn a_gate_hangs_between_gate_posts_with_hinges_and_a_latch() {
-    for style in FenceStyle::ALL {
+    for style in FenceStyle::ALL.into_iter().filter(|s| !s.is_wall()) {
         for (gate, leaves) in [(FenceGate::Walk, 1), (FenceGate::Drive, 2)] {
             let look = FenceLook::new(style);
             let opening = FenceOpening::gate(10.0, gate, style);
@@ -182,7 +183,11 @@ fn a_gate_hangs_between_gate_posts_with_hinges_and_a_latch() {
             assert!((clear - gate.width()).abs() < 0.1, "{style:?}: {clear}");
             assert_eq!(named(&blocks, "Hinge").len(), leaves * 2);
             // A chain link double gate's one fork latch catches both.
-            let latches = if style == FenceStyle::ChainLink { 1 } else { leaves };
+            let latches = if style == FenceStyle::ChainLink {
+                1
+            } else {
+                leaves
+            };
             assert_eq!(named(&blocks, "Latch").len(), latches);
             // Its leaves fill the opening, clear of the ground and the
             // posts, and no fence stands in it.
@@ -388,7 +393,10 @@ fn chain_link_is_real_wire_kept_a_pixel_wide_and_dull_grey_far_away() {
     assert_eq!(haze.lods.len(), 3);
     assert!(haze.lods[..2].iter().all(|l| l.indices.len() == 3));
     assert_eq!(haze.lods[2].indices.len(), 6);
-    assert!(matches!(haze.material.alpha_mode, axcenity_assets::AlphaMode::Blend));
+    assert!(matches!(
+        haze.material.alpha_mode,
+        axcenity_assets::AlphaMode::Blend
+    ));
     let opacity = haze.material.base_color[3];
     assert!(opacity > 0.08 && opacity < 0.25, "{opacity}");
     // Its posts, rails and fittings are dull galvanized too.
@@ -452,4 +460,210 @@ fn chain_link_ends_on_tension_bars_banded_to_heavier_end_posts() {
             "{x}"
         );
     }
+}
+
+const WALLS: [FenceStyle; 3] = [
+    FenceStyle::BrickWall,
+    FenceStyle::StoneWall,
+    FenceStyle::StuccoWall,
+];
+
+/// The material file a block is drawn with, if any.
+fn file_of(block: &Block) -> Option<&str> {
+    match &block.look {
+        Look::Swept(swept) => swept.variant.as_deref(),
+        Look::Part { variant, .. } => variant.as_deref(),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_garden_wall_is_laid_in_its_finish_with_piers_and_a_coping() {
+    for style in WALLS {
+        let look = FenceLook::new(style);
+        let blocks = fence_along(&[Vec2::ZERO, Vec2::new(20.0, 0.0)], &|_| 0.0, &look, &[]);
+        let finish = match style {
+            FenceStyle::BrickWall => "Red brick",
+            FenceStyle::StoneWall => "Fieldstone",
+            _ => "Stucco",
+        };
+        let file = format!("assets/materials/finishes/{finish}.material.json");
+        // Both faces, in the wall finish's own file.
+        let faces = named(&blocks, "GardenWall");
+        assert!(faces.len() >= 2, "{style:?}");
+        assert!(faces.iter().all(|b| file_of(b) == Some(file.as_str())));
+        // Brick's bricks and stone's stones stand out of the mortar;
+        // render is flat.
+        let relief = named(&blocks, "Relief");
+        assert_eq!(
+            relief.is_empty(),
+            style == FenceStyle::StuccoWall,
+            "{style:?}"
+        );
+        // Piers at every post for brick and stucco, only at the ends for
+        // stone, each capped.
+        let bays = (20.0 / style.bay()).ceil() as usize;
+        let piers = if style == FenceStyle::StoneWall {
+            2
+        } else {
+            bays + 1
+        };
+        assert_eq!(named(&blocks, "PierCap").len(), piers, "{style:?}");
+        // Its coping's top at its height, its piers over it.
+        let coping = ["Coping", "CopeStone", "WallCap"]
+            .into_iter()
+            .flat_map(|name| named(&blocks, name))
+            .map(|b| reach(b).1)
+            .fold(f32::MIN, f32::max);
+        assert!(
+            (coping - look.height).abs() < 0.12,
+            "{style:?}: coping at {coping}, not {}",
+            look.height
+        );
+        let caps = named(&blocks, "PierCap");
+        assert!(caps.iter().all(|c| reach(c).1 > coping), "{style:?}");
+        // Thick as a real wall: 9 inches of brick or render, 18 of stone.
+        let across = faces
+            .iter()
+            .map(|b| b.center.z.abs() + b.size.z / 2.0)
+            .fold(0.0f32, f32::max)
+            * 2.0;
+        let real = if style == FenceStyle::StoneWall {
+            450.0
+        } else {
+            220.0
+        };
+        assert!(
+            (across / MM - real).abs() < 30.0,
+            "{style:?}: {}",
+            across / MM
+        );
+    }
+}
+
+#[test]
+fn a_garden_wall_stands_in_the_ground_on_a_slope_and_steps_or_follows() {
+    for style in WALLS {
+        for way in [FenceSlope::Follow, FenceSlope::Step] {
+            let look = FenceLook {
+                slope: way,
+                ..FenceLook::new(style)
+            };
+            let blocks = fence_along(&[Vec2::ZERO, Vec2::new(24.0, 0.0)], &slope, &look, &[]);
+            // Its faces reach under the ground at both their ends.
+            for face in named(&blocks, "GardenWall") {
+                let (from, to) = (
+                    face.center.x - face.size.x / 2.0,
+                    face.center.x + face.size.x / 2.0,
+                );
+                let low = reach(face).0;
+                assert!(low < slope(Vec2::new(from, 0.0)) - 0.1, "{style:?} {way:?}");
+                assert!(low < slope(Vec2::new(to, 0.0)), "{style:?} {way:?}");
+            }
+            // Its coping as high as it says over the ground under it.
+            for top in ["Coping", "CopeStone", "WallCap"]
+                .into_iter()
+                .flat_map(|name| named(&blocks, name))
+            {
+                let ground = slope(flat(top));
+                let height = reach(top).1 - ground;
+                assert!(
+                    height > look.height - 0.3 && height < look.height + 1.2,
+                    "{style:?} {way:?}: {height}"
+                );
+            }
+            if way == FenceSlope::Step {
+                // Level bays: every cap of a bay at one height.
+                for cap in named(&blocks, "WallCap") {
+                    let (low, high) = reach(cap);
+                    assert!(high - low < 0.2, "{style:?}: racked");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_garden_wall_gate_hangs_between_gate_piers() {
+    for style in WALLS {
+        for (gate, leaves) in [(FenceGate::Walk, 1), (FenceGate::Drive, 2)] {
+            let look = FenceLook::new(style);
+            let opening = FenceOpening::gate(10.0, gate, style);
+            let blocks = fence_along(
+                &[Vec2::ZERO, Vec2::new(20.0, 0.0)],
+                &|_| 0.0,
+                &look,
+                &[opening],
+            );
+            // Two gate piers, their faces the gate's width apart.
+            let caps = named(&blocks, "PierCap");
+            let gate_faces: Vec<f32> = named(&blocks, "GatePier")
+                .iter()
+                .flat_map(|b| [b.center.x - b.size.x / 2.0, b.center.x + b.size.x / 2.0])
+                .collect();
+            assert!(!gate_faces.is_empty(), "{style:?}");
+            let inner_left = gate_faces
+                .iter()
+                .copied()
+                .filter(|&x| x < 10.0)
+                .fold(f32::MIN, f32::max);
+            let inner_right = gate_faces
+                .iter()
+                .copied()
+                .filter(|&x| x > 10.0)
+                .fold(f32::MAX, f32::min);
+            let clear = inner_right - inner_left;
+            assert!(
+                (clear - gate.width()).abs() < 0.15,
+                "{style:?} {gate:?}: {clear}"
+            );
+            assert!(caps.len() >= 2);
+            // A brick wall's gate piers carry stone balls.
+            let balls = named(&blocks, "PierFinial").len();
+            assert_eq!(balls > 0, style == FenceStyle::BrickWall, "{style:?}");
+            // Its leaves hang in the opening, on hinges, with a latch, and
+            // no wall stands in it.
+            assert_eq!(named(&blocks, "Hinge").len(), leaves * 2, "{style:?}");
+            assert_eq!(named(&blocks, "Latch").len(), leaves, "{style:?}");
+            let leaf = named(&blocks, "Gate");
+            assert!(!leaf.is_empty());
+            for piece in &leaf {
+                assert!(reach(piece).0 > 0.0, "{style:?}: drags");
+                assert!((piece.center.x - 10.0).abs() < gate.width() / 2.0 + 0.05);
+            }
+            for face in named(&blocks, "GardenWall") {
+                let (from, to) = (
+                    face.center.x - face.size.x / 2.0,
+                    face.center.x + face.size.x / 2.0,
+                );
+                assert!(to < 10.0 - gate.width() / 2.0 || from > 10.0 + gate.width() / 2.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_garden_wall_round_a_corner_has_a_pier_on_its_turn() {
+    let look = FenceLook::new(FenceStyle::StoneWall);
+    let path = [Vec2::ZERO, Vec2::new(15.0, 0.0), Vec2::new(15.0, 15.0)];
+    let blocks = fence_along(&path, &|_| 0.0, &look, &[]);
+    let caps = named(&blocks, "PierCap");
+    assert_eq!(caps.len(), 3, "its ends and its turn");
+    assert!(
+        caps.iter()
+            .any(|p| flat(p).distance(Vec2::new(15.0, 0.0)) < 1e-3)
+    );
+    // A wall of another material is drawn plain, without the finish's
+    // bricks.
+    let plain = FenceLook {
+        material: axcenity_core::Material::Concrete,
+        ..FenceLook::new(FenceStyle::BrickWall)
+    };
+    let blocks = fence_along(&path, &|_| 0.0, &plain, &[]);
+    assert!(named(&blocks, "Relief").is_empty());
+    assert!(
+        named(&blocks, "GardenWall")
+            .iter()
+            .all(|b| file_of(b).is_none())
+    );
 }

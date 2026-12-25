@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "editor"
+title = "Garden walls"
+details = "The Fence tool can now build garden walls: brick with piers, a tile and brick coping and stone-capped piers with a ball on each gate pier; mortared fieldstone with cope stones on edge and stone piers at its ends, corners and gates; or rendered stucco with pilasters and a precast cap. Their bricks and stones stand out like the house's wall finishes, they follow or step down slopes, and gates hang between the piers."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
