@@ -1,7 +1,8 @@
 //! Editing Splines (Phase 73): Insert > Spline, and what the viewport's
 //! point editing does to them (`viewport::SplineAction`). Every edit is one
 //! undo step: a point's drag, an added point, a deleted one (Delete goes
-//! through `delete_selected`, as anything selected does).
+//! through `delete_selected`, as anything selected does). Deleting a road
+//! takes its Spline and points with it ([`EditorApp::delete_target`]).
 
 use super::*;
 use crate::viewport::SplineAction;
@@ -18,8 +19,54 @@ impl EditorApp {
         match self.world.get(selected)?.class() {
             ClassName::Spline => Some(selected),
             ClassName::SplinePoint => crate::splines::spline_of(&self.world, selected),
+            // A road clicked in the Scene view shows its points too.
+            ClassName::TerrainPath => self.road_spline(selected),
             _ => None,
         }
+    }
+
+    /// The Spline `path` (a TerrainPath) lays its road along, if it's in one.
+    fn road_spline(&self, path: InstanceId) -> Option<InstanceId> {
+        let spline = self.world.get(path)?.parent()?;
+        (self.world.get(spline)?.class() == ClassName::Spline).then_some(spline)
+    }
+
+    /// What deleting `id` deletes, so nothing of a road is left behind:
+    /// a road (its TerrainPath) takes its Spline and points with it when
+    /// the Spline holds nothing else, and so does a road's point when the
+    /// road would be left with fewer than two. Anything else is itself.
+    pub(super) fn delete_target(&self, id: InstanceId) -> InstanceId {
+        let Some(instance) = self.world.get(id) else {
+            return id;
+        };
+        let spline = match instance.class() {
+            ClassName::TerrainPath => self.road_spline(id),
+            ClassName::SplinePoint => crate::splines::spline_of(&self.world, id),
+            _ => None,
+        };
+        let Some(spline) = spline.and_then(|s| self.world.get(s).map(|i| (s, i))) else {
+            return id;
+        };
+        let (spline_id, spline) = spline;
+        let classes: Vec<ClassName> = spline
+            .children()
+            .iter()
+            .filter_map(|&child| self.world.get(child).map(|c| c.class()))
+            .collect();
+        let points = classes
+            .iter()
+            .filter(|&&class| class == ClassName::SplinePoint)
+            .count();
+        let paths = classes
+            .iter()
+            .filter(|&&class| class == ClassName::TerrainPath)
+            .count();
+        let only_a_road = paths == 1 && points + paths == classes.len();
+        let whole = match instance.class() {
+            ClassName::TerrainPath => only_a_road,
+            _ => paths > 0 && only_a_road && points <= 2,
+        };
+        if whole { spline_id } else { id }
     }
 
     /// Does what the mouse did to a Spline in the viewport.
@@ -33,6 +80,16 @@ impl EditorApp {
             }
             SplineAction::Move { point, to } => self.move_spline_point(point, to),
             SplineAction::Add { after, at } => self.add_spline_point(after, at),
+            // A road's point that was dragged gives the road back the
+            // selection, so Delete then deletes the road and not the point.
+            // A point that's only clicked stays selected.
+            SplineAction::Moved(point) => {
+                if let Some(spline) = crate::splines::spline_of(&self.world, point)
+                    && crate::splines::is_road(&self.world, spline)
+                {
+                    self.select_from_viewport(Some(spline));
+                }
+            }
         }
     }
 

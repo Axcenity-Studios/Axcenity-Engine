@@ -41,7 +41,7 @@ pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PL
 pub(crate) mod steel;
 pub use guardrails::Ends;
 use guardrails::Rail;
-pub use steel::{GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
+pub use steel::{DULL_GALVANIZED_MATERIAL, GALVANIZED_MATERIAL, WEATHERED_MATERIAL};
 
 /// Units a prop's foot reaches below the ground it stands on, so it shows
 /// no gap where the ground beside the road isn't quite level.
@@ -463,22 +463,29 @@ pub fn shelf_sides(instance: &Instance) -> [f32; 2] {
     let Some(path) = PathSettings::of(instance) else {
         return [0.0; 2];
     };
-    let span = f64::from(path.span());
     let Some(props) = PropSettings::of(instance) else {
-        return [span as f32; 2];
+        return [path.span(); 2];
     };
+    shelf_of(&path, &props).map(|out| out as f32)
+}
+
+/// Each side's (right, then left) units from the line `path`'s road keeps
+/// the ground level for what `props` stand beside it, as
+/// [`shelf_sides`] says: where its raised or sunk sides start sloping.
+pub(crate) fn shelf_of(path: &PathSettings, props: &PropSettings) -> [f64; 2] {
+    let span = f64::from(path.span());
     [0, 1].map(|side| {
         let mut out = span;
         if props.barrier_on(side) {
-            out = out.max(barrier_anchor(&path) + barrier_depth(props.barrier) + SHELF_MARGIN);
+            out = out.max(barrier_anchor(path) + barrier_depth(props.barrier) + SHELF_MARGIN);
         }
         if props.lights != Lights::None && on_side(props.light_sides, side) {
-            out = out.max(pole_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(pole_anchor(path, props, side) + SHELF_MARGIN);
         }
         if props.poles_on(side) {
-            out = out.max(utility_anchor(&path, &props, side) + SHELF_MARGIN);
+            out = out.max(utility_anchor(path, props, side) + SHELF_MARGIN);
         }
-        out as f32
+        out
     })
 }
 
@@ -1675,6 +1682,25 @@ pub(crate) fn streetlight_fixture(kind: Lights, base: LightBase) -> Fixture {
         lights: shine(kind, &light, DEFAULT_LIGHT_COLOR)
             .into_iter()
             .collect(),
+    }
+}
+
+/// Reads the highest corner of the terrains' cell round each point (see
+/// [`crate::paths::cell_top_at`]).
+pub(crate) fn cell_top_reader(world: &World) -> impl Fn(DVec2) -> Option<f64> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::cell_top_at(&terrains, Vec2::new(at.x as f32, at.y as f32)).map(f64::from)
+    }
+}
+
+/// The corners (world X, Z, in order round it) of the holed terrain cell
+/// in `world` round world (X, Z), if it's holed.
+pub(crate) fn hole_cell_reader(world: &World) -> impl Fn(DVec2) -> Option<[DVec2; 4]> + use<> {
+    let terrains = crate::paths::ground(world);
+    move |at: DVec2| {
+        crate::paths::holed_cell_at(&terrains, Vec2::new(at.x as f32, at.y as f32))
+            .map(|cell| cell.map(|c| c.as_dvec2()))
     }
 }
 

@@ -15,7 +15,7 @@ use super::*;
 use crate::viewport::floor_plan::PlanTool;
 use crate::widgets::Tip;
 use axcenity_procedural::floor_plan::{
-    Opening, OpeningKind, Plan, Preset, Roof, RoofShape, Room, STYLES, StairShape,
+    Opening, OpeningKind, Plan, Preset, Roof, RoofShape, Room, STYLES, StairShape, pyramid_fits,
 };
 
 /// A step of the panel: one part of the building's work.
@@ -135,6 +135,7 @@ impl Step {
             Step::Structure => &[
                 PlanTool::Select,
                 PlanTool::Porch,
+                PlanTool::Fence,
                 PlanTool::Column,
                 PlanTool::Beam,
             ],
@@ -161,9 +162,10 @@ impl Step {
             | ClassName::PlanSkylight
             | ClassName::PlanGutter
             | ClassName::PlanDownspout => Some(Step::Roof),
-            ClassName::PlanPorch | ClassName::PlanColumn | ClassName::PlanBeam => {
-                Some(Step::Structure)
-            }
+            ClassName::PlanPorch
+            | ClassName::PlanFence
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam => Some(Step::Structure),
             ClassName::PlanWall | ClassName::PlanRoom => Some(Step::Walls),
             _ => None,
         }
@@ -707,6 +709,15 @@ impl EditorApp {
                                 }
                             }
                         });
+                        if roof.shape == RoofShape::Pyramid
+                            && Plan::of(&self.world, plan)
+                                .is_some_and(|read| !pyramid_fits(&read, roof))
+                        {
+                            hint_line(
+                                ui,
+                                "This plan has an inside corner, so its slopes can't all meet in one point: it's built as a hip roof.",
+                            );
+                        }
                         ui.horizontal_wrapped(|ui| {
                             asks.roof_covering =
                                 super::roof_coverings::covering_menu(ui, roof.covering);

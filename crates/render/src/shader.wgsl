@@ -1674,8 +1674,19 @@ fn lit_pixel(
 // How dark an ambient occlusion map must be (times this) for water to
 // gather there as in the deepest crack (`light_surface_low`).
 const WET_CAVITY_FROM_OCCLUSION: f32 = 1.6;
-// The smoothest a film of water leaves a leaf (`lit_leaf`).
-const WET_LEAF_ROUGHNESS: f32 = 0.3;
+// The smoothest a film of water leaves a leaf (`lit_leaf`). A wet leaf has
+// a sheen, not a shine: at 0.3 (until 2026-12-25) the soaked leaves and
+// grass of Paul's rainy forest mirrored the overcast sky as a chalky grey.
+const WET_LEAF_ROUGHNESS: f32 = 0.45;
+// How far over its plant's foot (units) a leaf starts to be part of the
+// canopy, and from where it wholly is: there a crown's outer leaves see the
+// sky over them (`crown_sky_share`), while an undergrowth plant's leaves,
+// and a crown's inner ones, are under the canopy's shade.
+const CROWN_SKY_HEIGHTS: vec2<f32> = vec2<f32>(8.0, 20.0);
+// How much of the sky over a leaf the crowns hide from its mirror
+// (`canopy_mirror_shade`): more than from the ground's, since a wet leaf
+// mirroring the canopy's gaps was a pale, chalky leaf.
+const LEAF_MIRROR_SHADE: f32 = 0.9;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
@@ -1990,10 +2001,18 @@ fn lit_leaf(
     }
     // A wet leaf has a sheen, never a mirror's shine.
     weather.roughness = max(weather.roughness, min(rough, WET_LEAF_ROUGHNESS));
+    // Under the canopy its leaves mirror the crowns' shade, not the sky,
+    // but for a crown's own outer leaves up in it (`sky_open_under_crowns`).
+    let over_foot = in.world_position.y - foot;
+    crown_sky_share = 1.0 - canopy.openness
+        * smoothstep(CROWN_SKY_HEIGHTS.x, CROWN_SKY_HEIGHTS.y, over_foot);
+    canopy_mirror_shade = LEAF_MIRROR_SHADE;
     // `bent` leans by the crown, not by bumps: no bump shadowing.
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion * mix(open, 1.0, weather.snow), dielectric, solid, false);
+    crown_sky_share = 1.0;
+    canopy_mirror_shade = CANOPY_MIRROR_SHADE;
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
@@ -2069,7 +2088,8 @@ fn through_thin(
         / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * toward_sun, 1e-4), 1.5));
     let from_sun = frame.sun_radiance.rgb * sun_visible * reach
         * mix(1.0 / PI, forward, light.x);
-    let from_sky = surrounding_diffuse_unseen(world_position, far, frame.sky_top.w) * open;
+    let from_sky = surrounding_diffuse_unseen_roofed(world_position, far, frame.sky_top.w,
+        surface_roofs) * open;
     let reflects = base_color * (1.0 - LEAF_REFLECTION_LOSS * amount);
     let passes = min(amount * base_color * tint, max(vec3<f32>(1.0) - reflects, vec3<f32>(0.0)));
     return passes * mix(1.0, occlusion, 0.5) * (from_sun + from_sky);

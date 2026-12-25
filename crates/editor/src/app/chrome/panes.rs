@@ -1407,7 +1407,7 @@ impl EditorApp {
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
         if self.road_tool.is_some() {
-            self.road_lines.refresh(&self.world);
+            self.road_lines.refresh(&self.world, self.laying_road);
         }
         self.refresh_utility_line();
         self.update_sequence_preview();
@@ -1603,6 +1603,7 @@ impl EditorApp {
                                 .filter(|_| sequence.is_none())
                                 .and_then(|play| play.headless_character()),
                             terrain_brush,
+                            terrain_ghost: self.grade_view.shown(&self.terrain),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()
@@ -1685,7 +1686,7 @@ impl EditorApp {
             }
             if !has_sequence {
                 self.surface_brush_viewport(&ctx, rect);
-                self.material_dropper_viewport(&ctx, rect);
+                self.material_dropper_viewport(&ctx, rect, ui.layer_id());
                 self.photo_match_viewport(&ctx, rect);
             }
             if !self.playing()

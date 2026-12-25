@@ -492,10 +492,13 @@ impl Viewport {
 
     /// The box a clicked handle number is typed in, over where it was:
     /// Enter sets it (one undo step), Escape or a click elsewhere leaves
-    /// it as it was. Returns the change on the frame Enter is pressed.
+    /// it as it was. Tab sets it and opens the light's next number, and
+    /// Shift+Tab its previous one (shared tool rule 8). Returns the change
+    /// on the frame it is set.
     pub(super) fn light_typing_box(
         &mut self,
         ui: &egui::Ui,
+        screen: &Screen,
         handles: &[LightHandle],
     ) -> Option<LightEdit> {
         let typing = self.light_handle_typing.as_mut()?;
@@ -506,6 +509,12 @@ impl Viewport {
             self.light_handle_typing = None;
             return None;
         };
+        if typing.text.is_empty() && !typing.focused {
+            // Opened by Tab: read the value now, after the last one was set.
+            typing.text = handle
+                .measure
+                .typing_text(handle.measure.value(handle.distance));
+        }
         let id = egui::Id::new("light handle typing");
         let mut done = None;
         egui::Area::new(id.with("area"))
@@ -521,36 +530,83 @@ impl Viewport {
                     if !typing.focused {
                         edit.request_focus();
                         typing.focused = true;
-                    } else if edit.lost_focus() {
-                        let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
-                        done = Some(entered);
+                    } else if edit.has_focus() || edit.lost_focus() {
+                        // A one-line box lets the keyboard go on Tab, in the
+                        // same frame. Shift+Tab first: a plain Tab check
+                        // matches it too.
+                        let tab = ui.input_mut(|input| {
+                            if input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab) {
+                                Some(Typed::Step(-1))
+                            } else if input.consume_key(egui::Modifiers::NONE, egui::Key::Tab) {
+                                Some(Typed::Step(1))
+                            } else {
+                                None
+                            }
+                        });
+                        done = tab.or_else(|| {
+                            edit.lost_focus().then(|| {
+                                let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
+                                if entered { Typed::Set } else { Typed::Leave }
+                            })
+                        });
                     }
                 });
             });
-        match done {
-            None => None,
-            Some(false) => {
+        let step = match done? {
+            Typed::Leave => {
                 self.light_handle_typing = None;
-                None
+                return None;
             }
-            Some(true) => {
-                let current = handle.measure.value(handle.distance);
-                let value = handle.measure.typed(&typing.text, current);
-                // A number it can't read stays open to be put right.
-                let Some(value) = value else {
-                    typing.focused = false;
-                    return None;
-                };
-                self.light_handle_typing = None;
-                Some(LightEdit {
-                    id: handle.id,
-                    property: handle.measure.property(),
-                    value,
-                    ended: true,
-                })
-            }
+            Typed::Set => None,
+            Typed::Step(step) => Some(step),
+        };
+        let current = handle.measure.value(handle.distance);
+        // A number it can't read stays open to be put right.
+        let Some(value) = handle.measure.typed(&typing.text, current) else {
+            typing.focused = false;
+            return None;
+        };
+        let was_at = typing.at;
+        self.light_handle_typing = None;
+        if let Some(step) = step {
+            let own: Vec<LightHandle> = handles
+                .iter()
+                .copied()
+                .filter(|other| other.id == handle.id)
+                .collect();
+            let at = own
+                .iter()
+                .position(|other| other.measure.property() == handle.measure.property())
+                .unwrap_or(0);
+            let next = own[(at as isize + step).rem_euclid(own.len() as isize) as usize];
+            let at = screen
+                .point(next.at())
+                .map_or(was_at, |point| point + egui::vec2(12.0, -12.0));
+            self.light_handle_typing = Some(LightTyping {
+                handle: next,
+                text: String::new(),
+                at,
+                focused: false,
+            });
         }
+        Some(LightEdit {
+            id: handle.id,
+            property: handle.measure.property(),
+            value,
+            ended: true,
+        })
     }
+}
+
+/// How typing in a handle's box ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Typed {
+    /// Enter: set it.
+    Set,
+    /// Tab (1) or Shift+Tab (-1): set it and open the next or previous one.
+    Step(isize),
+    /// Escape or a click elsewhere: leave it as it was.
+    Leave,
 }
 
 /// "Point at Here" on the Scene view's right-click menu: turn the light so
@@ -931,6 +987,73 @@ mod tests {
         assert!((start - 0.2).abs() < 1e-5, "{start}");
         // Pulled into the beam's middle, it fades all the way.
         assert_eq!(drag_to(inner, Vec3::new(0.0, -along, 0.0)), 1.0);
+    }
+
+    #[test]
+    fn tab_sets_a_typed_number_and_opens_the_next_one_and_shift_tab_goes_back() {
+        let mut world = World::new();
+        let id = light(&mut world, ClassName::SpotLight);
+        let handles = handles_for(&world, &marker(&world, id), Vec3::NEG_Z, 0.05);
+        let own: Vec<&str> = handles.iter().map(|h| h.measure.property()).collect();
+        let reach = own.iter().position(|&name| name == "Range").unwrap();
+        let after = own[(reach + 1) % own.len()];
+        let screen = Screen::new(
+            axcenity_render::Camera {
+                position: Vec3::new(0.0, -16.0, 60.0),
+                look_at: Vec3::new(0.0, -16.0, 0.0),
+                fov_y_degrees: 50.0,
+            },
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0)),
+        );
+        let mut viewport = Viewport::new();
+        viewport.start_typing(find(&handles, "Range"));
+        let ctx = egui::Context::default();
+        let key = |shift: bool| egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: if shift {
+                egui::Modifiers::SHIFT
+            } else {
+                egui::Modifiers::NONE
+            },
+        };
+        let frame = |viewport: &mut Viewport, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut edit = None;
+            ctx.run_ui(input, |ui| {
+                edit = viewport.light_typing_box(ui, &screen, &handles);
+            })
+            .textures_delta
+            .clear();
+            edit
+        };
+        // It opens, then has the keyboard.
+        for _ in 0..2 {
+            assert_eq!(frame(&mut viewport, Vec::new()), None);
+        }
+        viewport.light_handle_typing.as_mut().unwrap().text = "10".into();
+        let edit = frame(&mut viewport, vec![key(false)]).expect("Tab sets it");
+        assert_eq!((edit.property, edit.value), ("Range", 10.0));
+        let next = viewport.light_handle_typing.as_ref().unwrap().handle;
+        assert_eq!(next.measure.property(), after);
+        // Opened empty, it reads its own value once shown.
+        for _ in 0..2 {
+            assert_eq!(frame(&mut viewport, Vec::new()), None);
+        }
+        let typing = viewport.light_handle_typing.as_ref().unwrap();
+        assert_eq!(
+            typing.text,
+            next.measure.typing_text(next.measure.value(next.distance))
+        );
+        let back = frame(&mut viewport, vec![key(true)]).expect("Shift+Tab sets it");
+        assert_eq!(back.property, after);
+        let typing = viewport.light_handle_typing.as_ref().unwrap();
+        assert_eq!(typing.handle.measure.property(), "Range");
     }
 
     #[test]

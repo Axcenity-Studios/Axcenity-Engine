@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Keep my options when picking another kind of road"
+details = "The Roads panel has a Keep my options switch, on by default. Picking another kind of road now keeps the options you changed, such as lanes, lights, barriers or wear, and takes the rest from the new kind. The new kind's surface and ground always come with it. Turn the switch off to have each kind start with its own options, as before."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
