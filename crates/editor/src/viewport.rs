@@ -342,6 +342,9 @@ pub struct TerrainGhost {
     pub fits: bool,
     /// The earth it digs and builds up (cubic units), for the tool's panel.
     pub earth: Option<(f32, f32)>,
+    /// The outline is convex, so it's filled faintly too (a winding
+    /// river's isn't).
+    pub convex: bool,
 }
 
 /// The mouse and left button over the terrain being brushed this frame.
