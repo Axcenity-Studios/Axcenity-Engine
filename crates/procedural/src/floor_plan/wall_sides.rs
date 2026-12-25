@@ -24,7 +24,7 @@ mod relief;
 pub use relief::Relief;
 pub(in crate::floor_plan) use relief::{relief_block, sloped_top};
 
-use super::cladding::{Layer, TOP_LIP, skin, skin_ends};
+use super::cladding::{Layer, TOP_LIP, skin, skin_ends, wall_faces};
 use super::finish::{Face, faces};
 use super::*;
 use crate::building::{TILE_SIZE, TexturePlace};
@@ -336,7 +336,7 @@ pub(super) fn room_in<'a>(
 }
 
 /// Each space the walls close, with its PlanRoom and its outline at the
-/// walls' faces.
+/// walls' faces (each wall's own thickness in from its middle line).
 pub(super) fn rooms_and_faces<'a>(
     plan: &'a Plan,
     layout: &Layout,
@@ -347,7 +347,7 @@ pub(super) fn rooms_and_faces<'a>(
         .map(|space| {
             (
                 room_in(plan, &spaces, space),
-                shrink(space, plan.settings.wall_thickness / 2.0),
+                wall_faces(plan, space, false),
             )
         })
         .collect()

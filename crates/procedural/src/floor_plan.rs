@@ -57,6 +57,7 @@ mod sweeps;
 mod trims;
 mod wall_sides;
 pub use brackets::Brackets;
+pub(crate) use cladding::wall_faces;
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
@@ -1958,7 +1959,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     let thickness = plan.settings.floor_thickness;
     // In from the walls' middles to their faces: the walls run down
     // through the floor and up to the ceiling.
-    let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+    let inner = wall_faces(plan, &outline, false);
     let mut out = finish_blocks(plan, &inner, room);
     guard_blocks(&mut out, &inner, &plan.guards_below);
     if thickness < 0.01 {

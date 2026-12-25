@@ -48,49 +48,54 @@ fn outer_faces(plan: &Plan, layout: &Layout) -> Vec<Vec<Vec2>> {
         .into_iter()
         .filter(|outline| outline.len() >= 3)
         .map(|outline| {
-            let n = outline.len();
-            // Half the thickness of the wall under edge `i`.
-            let half = |i: usize| {
-                let (a, b) = (outline[i], outline[(i + 1) % n]);
-                let middle = (a + b) / 2.0;
-                plan.walls
-                    .iter()
-                    .find(|wall| {
-                        let d = wall.direction();
-                        let along = (middle - wall.start).dot(d);
-                        along > -0.01
-                            && along < wall.length() + 0.01
-                            && (middle - wall.start).perp_dot(d).abs() < 0.01
-                    })
-                    .map_or(plan.settings.wall_thickness, |wall| wall.thickness)
-                    / 2.0
-            };
-            // Anticlockwise, the inside is each edge's left: out is its
-            // right.
-            let normal = |i: usize| {
-                (outline[(i + 1) % n] - outline[i])
-                    .normalize_or_zero()
-                    .perp()
-            };
-            let mut out: Vec<Vec2> = (0..n)
-                .flat_map(|k| {
-                    let before = (k + n - 1) % n;
-                    let (a, b) = ((normal(before), half(before)), (normal(k), half(k)));
-                    // Running straight on into a wall of another
-                    // thickness, the face steps out (or in) square there:
-                    // one face down the thicker wall's end.
-                    if a.0.perp_dot(b.0).abs() < 1e-6
-                        && a.0.dot(b.0) > 0.0
-                        && (a.1 - b.1).abs() > 1e-3
-                    {
-                        vec![outline[k] - a.0 * a.1, outline[k] - b.0 * b.1]
-                    } else {
-                        vec![outline[k] - roofs::velocity(a, b)]
-                    }
-                })
-                .collect();
+            let mut out = wall_faces(plan, &outline, true);
             out.reverse();
             out
+        })
+        .collect()
+}
+
+/// `outline` (anticlockwise: a building's outline, or a space the walls
+/// close) with each edge moved off its wall's middle line by half that
+/// wall's own thickness: out of the building (`outward`), or into the
+/// space. Running straight on into a wall of another thickness, the face
+/// steps square there: one face down the thicker wall's end.
+pub(crate) fn wall_faces(plan: &Plan, outline: &[Vec2], outward: bool) -> Vec<Vec2> {
+    let n = outline.len();
+    // Half the thickness of the wall under edge `i`.
+    let half = |i: usize| {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        let middle = (a + b) / 2.0;
+        plan.walls
+            .iter()
+            .find(|wall| {
+                let d = wall.direction();
+                let along = (middle - wall.start).dot(d);
+                along > -0.01
+                    && along < wall.length() + 0.01
+                    && (middle - wall.start).perp_dot(d).abs() < 0.01
+            })
+            .map_or(plan.settings.wall_thickness, |wall| wall.thickness)
+            / 2.0
+    };
+    // Anticlockwise, the inside is each edge's left: out is its right.
+    // Each corner moves against `normal` (`roofs::velocity`).
+    let side = if outward { 1.0 } else { -1.0 };
+    let normal = |i: usize| {
+        (outline[(i + 1) % n] - outline[i])
+            .normalize_or_zero()
+            .perp()
+            * side
+    };
+    (0..n)
+        .flat_map(|k| {
+            let before = (k + n - 1) % n;
+            let (a, b) = ((normal(before), half(before)), (normal(k), half(k)));
+            if a.0.perp_dot(b.0).abs() < 1e-6 && a.0.dot(b.0) > 0.0 && (a.1 - b.1).abs() > 1e-3 {
+                vec![outline[k] - a.0 * a.1, outline[k] - b.0 * b.1]
+            } else {
+                vec![outline[k] - roofs::velocity(a, b)]
+            }
         })
         .collect()
 }

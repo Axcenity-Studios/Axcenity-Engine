@@ -301,6 +301,13 @@ fn a_house_s_wall_faces_never_lie_over_each_other() {
             }),
         ),
         (
+            "a thicker wall and a thinner one",
+            Box::new(|world, _, walls| {
+                set(world, walls[0], "Thickness", Value::Number(1.6));
+                set(world, walls[1], "Thickness", Value::Number(0.5));
+            }),
+        ),
+        (
             "a lower wall running on straight",
             Box::new(|world, plan, walls| {
                 set(
@@ -375,4 +382,29 @@ fn a_thinner_wall_running_on_straight_gets_its_own_cladding() {
         (from - 10.01).abs() < 1e-3 && (to - 20.5).abs() < 1e-3,
         "{from} {to}"
     );
+}
+
+#[test]
+fn a_thicker_wall_s_inside_finish_lies_on_its_own_inner_face() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    set(&mut world, walls[0], "Thickness", Value::Number(1.6));
+    set(&mut world, plan, "InsideFinish", finish("Drywall"));
+    make(&mut world);
+    let plan = Plan::of(&world, plan).unwrap();
+    let layout = Layout::of(&plan);
+    let skins: Vec<Block> = floor_plan::wall_blocks(&plan, &layout, 0)
+        .into_iter()
+        .filter(|block| block.name == "Finish" && block.size.x > 1.0)
+        .collect();
+    // 0.01 proud of its inner face (z 0.8), not of where a wall of the
+    // plan's thickness would have it.
+    assert!(!skins.is_empty(), "no finish");
+    for skin in &skins {
+        assert!(
+            (skin.center.z + skin.size.z / 2.0 - 0.81).abs() < 1e-3,
+            "{skin:?}"
+        );
+    }
 }

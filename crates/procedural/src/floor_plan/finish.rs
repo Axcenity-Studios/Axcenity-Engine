@@ -180,7 +180,7 @@ pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
         let Some(outline) = layout.room(plan, room.point) else {
             continue;
         };
-        let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+        let inner = wall_faces(plan, &outline, false);
         let top = finish_top(plan, room);
         // A finish (`wall_sides`) covers the paint: none goes under it.
         out.extend(
