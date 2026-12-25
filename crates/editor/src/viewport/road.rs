@@ -464,6 +464,8 @@ impl RoadToolInput {
         // from a digit, so the camera's keys still fly.
         if !self.points.is_empty() && self.mode == DrawMode::Line {
             typed_line::take_typing(ui, &mut self.typed);
+            // Tab from the length on to the angle (shared tool rule 8).
+            typed_line::take_tab(ui, &mut self.typed);
         }
         let mut typed = None;
         let mut finish = false;

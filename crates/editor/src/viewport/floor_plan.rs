@@ -54,6 +54,8 @@ mod room_arrows;
 mod roof_draw;
 // Roof handles: a selected roof's height, eaves and outline.
 mod roof_handles;
+// Tab between typed boxes.
+mod tab_values;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -1370,6 +1372,7 @@ impl PlanInput {
         let mut typed_length = None;
         if self.run_takes_keys() {
             typed_line::take_typing(ui, &mut self.typed);
+            typed_line::take_tab(ui, &mut self.typed);
             if !self.typed.is_empty() {
                 if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
                 {
@@ -1926,6 +1929,13 @@ impl PlanInput {
         }
         if self.pick == PickMode::Edge {
             self.point = None;
+        }
+        // Tab from one typed box to the next (shared tool rule 8).
+        if self.arrow_drag.is_none()
+            && self.drag.is_none()
+            && let Some(taken) = self.tab_input(ui, screen, plan, selection)
+        {
+            return taken;
         }
         // A selected wall's or opening's distances, clicked and typed
         // into.
