@@ -60,7 +60,7 @@ Units its handrail is above what it stands on (3).
 PlanRailing.Spacing: number
 ```
 
-The most units between balusters (0.5).
+The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.
 
 #### Material
 
