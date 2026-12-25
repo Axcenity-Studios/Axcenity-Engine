@@ -37,6 +37,7 @@ mod foundation;
 mod gable_accents;
 mod gables;
 mod grade;
+mod hoppers;
 mod openings;
 mod porches;
 mod railings;
@@ -60,6 +61,7 @@ pub use brackets::Brackets;
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
+pub use hoppers::{Fittings as DownspoutFittings, Head as DownspoutHead, Piece as DownspoutPiece};
 pub use openings::OpeningTop;
 pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
@@ -477,6 +479,10 @@ pub struct Plan {
     /// Gutters and downspouts placed by hand (PlanGutter, PlanDownspout),
     /// for roofs whose GutterLayout is ByHand.
     pub by_hand: roof_edges::ByHand,
+    // Downspout heads:
+    /// Hand-placed downspouts (PlanDownspout) with a head of their own,
+    /// each with its point on the plan.
+    pub own_heads: Vec<(Vec2, hoppers::Head)>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -749,6 +755,8 @@ impl Plan {
                     belly_band: flag(item, "BellyBand", true),
                     // Gutter layout:
                     gutter_layout: roof_edges::GutterLayout::of(item.property("GutterLayout")),
+                    // Downspout heads and straps:
+                    downspouts: hoppers::Fittings::of(item),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -903,6 +911,12 @@ impl Plan {
             guards_below: Vec::new(),
             ground: 0.0,
             grade: None,
+            // Downspout heads:
+            own_heads: by_hand
+                .downspouts
+                .iter()
+                .filter_map(|&(id, at)| Some((at, hoppers::own_head(world.get(id)?)?)))
+                .collect(),
             by_hand,
         };
         // A level above: the level below's stairs come up through it.

@@ -183,6 +183,10 @@ pub struct Roof {
     // Gutter layout:
     /// How its gutters and downspouts are laid out (`roof_edges.rs`).
     pub gutter_layout: super::roof_edges::GutterLayout,
+    // Downspout heads and straps:
+    /// What its downspouts have at the top of their run down the wall and
+    /// what holds them to it (`hoppers.rs`).
+    pub downspouts: super::hoppers::Fittings,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -649,18 +653,56 @@ fn parapet_blocks(
         shrink(outline, half + cope),
     );
     let metal = part(Material::Metal, s.trim_color, 0.0);
+    // A scupper through the parapet a little before the longest wall's
+    // end, if that wall is long enough for one.
+    let long = (0..n)
+        .max_by(|&a, &b| {
+            let length = |i: usize| outline[(i + 1) % n].distance(outline[i]);
+            length(a).total_cmp(&length(b))
+        })
+        .unwrap_or(0);
+    let (a, b) = (outline[long], outline[(long + 1) % n]);
+    let along = (b - a).normalize_or_zero();
+    let scupper = (a.distance(b) >= 3.0 * (half + 1.0)).then(|| b - along * (half + 1.0));
     for i in 0..n {
         let j = (i + 1) % n;
         let side = [outside[i], outside[j], inside[j], inside[i]];
         let wall = super::gables::gable_look(plan, (outline[i], outline[j]));
-        out.extend(slab_blocks(
-            "Parapet",
-            &side,
-            top,
-            crown - top,
-            is_rectangle(&side),
-            &wall,
-        ));
+        if i == long
+            && let Some(at) = scupper
+        {
+            // Open round the scupper's channel: either side of it, under
+            // it and over it.
+            let gap = (SCUPPER.0 / 2.0 + SCUPPER_SHEET) * along;
+            let cut = |line: Vec2, at: Vec2| line + along * (at - line).dot(along);
+            let (o0, o1) = (cut(outside[i], at - gap), cut(outside[i], at + gap));
+            let (i0, i1) = (cut(inside[i], at - gap), cut(inside[i], at + gap));
+            let middle = [o0, o1, i1, i0];
+            for (piece, from, tall) in [
+                ([outside[i], o0, i0, inside[i]], top, crown - top),
+                ([o1, outside[j], inside[j], i1], top, crown - top),
+                (middle, top, deck - top - 0.005),
+                (middle, deck + SCUPPER.1, crown - deck - SCUPPER.1),
+            ] {
+                out.extend(slab_blocks(
+                    "Parapet",
+                    &piece,
+                    from,
+                    tall,
+                    is_rectangle(&piece),
+                    &wall,
+                ));
+            }
+        } else {
+            out.extend(slab_blocks(
+                "Parapet",
+                &side,
+                top,
+                crown - top,
+                is_rectangle(&side),
+                &wall,
+            ));
+        }
         let cap = [cope_out[i], cope_out[j], cope_in[j], cope_in[i]];
         out.extend(slab_blocks(
             "Coping",
@@ -671,39 +713,59 @@ fn parapet_blocks(
             &metal,
         ));
     }
-    // A scupper through the parapet a little before the longest wall's
-    // end, its lip out past the wall's face.
-    let long = (0..n)
-        .max_by(|&a, &b| {
-            let length = |i: usize| outline[(i + 1) % n].distance(outline[i]);
-            length(a).total_cmp(&length(b))
-        })
-        .unwrap_or(0);
-    let (a, b) = (outline[long], outline[(long + 1) % n]);
-    let along = (b - a).normalize_or_zero();
-    if a.distance(b) < 3.0 * (half + 1.0) {
+    let Some(at) = scupper else {
         return;
-    }
+    };
+    // Its channel: a floor and two sides, open on top, through the
+    // parapet and its lip out past the wall's face.
     let out_dir = -along.perp();
-    let at = b - along * (half + 1.0);
-    let lip = 0.15;
-    let (wide, high) = (0.6, 0.3);
     let x = Vec3::new(along.x, 0.0, along.y);
     let z = x.cross(Vec3::Y);
-    let centre = at + out_dir * lip / 2.0;
+    let rotation = Quat::from_mat3(&glam::Mat3::from_cols(x, Vec3::Y, z));
+    let (wide, high) = SCUPPER;
+    let sheet = SCUPPER_SHEET;
+    let depth = s.wall_thickness + SCUPPER_LIP;
+    let centre = at + out_dir * (SCUPPER_LIP / 2.0);
+    let floor = lift(centre, deck + sheet / 2.0);
     out.push(Block {
         name: "Scupper",
-        center: Vec3::new(centre.x, deck + high / 2.0, centre.y),
-        rotation: Quat::from_mat3(&glam::Mat3::from_cols(x, Vec3::Y, z)),
-        size: Vec3::new(wide, high, s.wall_thickness + lip + 0.02),
-        look: metal,
+        center: floor,
+        rotation,
+        size: Vec3::new(wide + 2.0 * sheet, sheet, depth),
+        look: metal.clone(),
     });
+    for side in [-1.0, 1.0] {
+        let middle = centre + along * (side * (wide + sheet) / 2.0);
+        out.push(Block {
+            name: "Scupper",
+            center: lift(middle, deck + high / 2.0),
+            rotation,
+            size: Vec3::new(sheet, high, depth),
+            look: metal.clone(),
+        });
+    }
     if roof.gutters {
+        // Down the wall from a head just under its lip, which always has
+        // one to spill into.
         let face = at + out_dir * half;
-        let head = lift(face + out_dir * super::roof_edges::OFF_WALL, deck);
-        super::roof_edges::downspout(out, plan, &[head], out_dir, None, roof.splash_blocks);
+        let head = lift(face + out_dir * super::roof_edges::OFF_WALL, deck - 0.05);
+        super::roof_edges::downspout_with(
+            out,
+            plan,
+            &[head],
+            out_dir,
+            None,
+            roof.splash_blocks,
+            &roof.downspouts.with_a_head(),
+        );
     }
 }
+
+/// A parapet's scupper channel: how wide and high it's open, how thick
+/// its sheet is, and how far its lip reaches past the wall's face.
+const SCUPPER: (f32, f32) = (0.6, 0.3);
+const SCUPPER_SHEET: f32 = 0.03;
+const SCUPPER_LIP: f32 = 0.15;
 
 /// How far a wall piece `half` thick, centred on `outline`'s edges, runs
 /// past `corner` along each edge so its outside face reaches the walls'

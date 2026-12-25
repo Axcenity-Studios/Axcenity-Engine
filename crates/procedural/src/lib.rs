@@ -48,6 +48,8 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_downspout_head_tests;
+#[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
@@ -685,6 +687,12 @@ fn make_plan_item(
                 if let Some(brackets) = &mut roof.brackets {
                     brackets.size = assets
                         .model_blocking(&brackets.model)
+                        .map(|model| Vec3::from_array(model.size));
+                }
+                // Downspout head and strap models' own sizes.
+                for piece in roof.downspouts.models_mut() {
+                    piece.size = assets
+                        .model_blocking(&piece.model)
                         .map(|model| Vec3::from_array(model.size));
                 }
                 // A gable accent's two objects, or the whole model as its

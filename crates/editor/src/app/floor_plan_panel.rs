@@ -249,6 +249,8 @@ struct Asks {
     // Gutter layout:
     fewer_gutters: bool,
     gutters: Option<super::plan_gutters::GutterChoice>,
+    // Downspout pieces:
+    gutter_pieces: Option<super::plan_gutter_pieces::PieceAsk>,
 }
 
 impl EditorApp {
@@ -678,6 +680,12 @@ impl EditorApp {
                                 super::roof_coverings::covering_menu(ui, roof.covering);
                         });
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        asks.gutter_pieces = super::plan_gutter_pieces::Pieces {
+                            browser: &mut self.asset_browser,
+                            world: &self.world,
+                            selection: &self.selection,
+                        }
+                        .rows(ui, roof);
                         if older_gutters {
                             asks.fewer_gutters = super::plan_gutters::fewer_gutters_button(ui);
                         }
@@ -908,6 +916,9 @@ impl EditorApp {
         }
         if let (Some(choice), Some(roof)) = (asks.gutters, roof) {
             self.choose_gutters(plan, roof.id, choice);
+        }
+        if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
+            self.do_piece_ask(roof.id, ask);
         }
     }
 }

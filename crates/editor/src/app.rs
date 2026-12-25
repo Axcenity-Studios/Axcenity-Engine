@@ -160,6 +160,7 @@ mod plan_drawing;
 mod plan_materials;
 mod plan_elevations;
 mod plan_gutters;
+mod plan_gutter_pieces;
 mod plan_presets;
 mod plan_print;
 mod plan_sheet;
