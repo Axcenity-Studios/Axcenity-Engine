@@ -430,6 +430,10 @@ const RIPRAP_STONE_MAPS: [(&str, &str); 3] = [
     ),
 ];
 
+/// The pea gravel under riprap's stones, darkened to the grey-brown of
+/// gravel in the stones' shade (the library's is a pale path gravel).
+const RIPRAP_BEDDING_TINT: [f32; 3] = [0.6, 0.57, 0.53];
+
 /// Units a copy of the granite photograph covers (1.5 m).
 const RIPRAP_STONE_COVERS: f32 = 1.5 / 0.35;
 
@@ -969,12 +973,14 @@ impl EditorApp {
     }
 
     /// Writes the riprap stones' granite and its material file
-    /// ([`axcenity_procedural::structures::RIPRAP_STONE_MATERIAL`]) into
+    /// ([`axcenity_procedural::structures::RIPRAP_STONE_MATERIAL`]) and
+    /// the bedding's darkened pea gravel
+    /// ([`axcenity_procedural::structures::RIPRAP_BEDDING_MATERIAL`]) into
     /// the project once a road lays riprap, and the gabions' grey granite
     /// ([`axcenity_procedural::structures::GABION_STONE_MATERIAL`]) once
     /// one lays gabions, where they aren't there (a project's own edit is
-    /// kept). Until then the stones are plain grey. Run after the
-    /// generators; looked for on disk once a project.
+    /// kept). Until then the stones are plain grey and the bedding dark.
+    /// Run after the generators; looked for on disk once a project.
     pub(super) fn install_used_riprap(&mut self) {
         use axcenity_procedural::structures::{GABION_STONE_MATERIAL, RIPRAP_STONE_MATERIAL};
         let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
@@ -990,6 +996,40 @@ impl EditorApp {
             }
             if self.install_stone(&project, material) {
                 done.push((project.clone(), material));
+            }
+        }
+    }
+
+    /// Writes riprap's bedding, the architecture library's pea gravel
+    /// darkened ([`axcenity_procedural::structures::RIPRAP_BEDDING_MATERIAL`]),
+    /// into `project` where it isn't there. Whether it's there now.
+    fn install_riprap_bedding(&mut self, project: &Path) -> bool {
+        use axcenity_procedural::structures::RIPRAP_BEDDING_MATERIAL;
+        let Some(gravel) = super::architectural_materials::entry("pea_gravel") else {
+            return true;
+        };
+        let bedding = super::built_in_materials::BuiltInMaterial {
+            material_file: RIPRAP_BEDDING_MATERIAL.to_owned(),
+            tint: RIPRAP_BEDDING_TINT,
+            ..gravel.built_in()
+        };
+        let mut file = bedding.file();
+        file.tiling = Some([gravel.tiling(); 2]);
+        match super::built_in_materials::install_as(project, &bedding, &file) {
+            Ok(wrote) => {
+                if wrote {
+                    for path in bedding.paths() {
+                        self.assets.forget(path);
+                    }
+                }
+                true
+            }
+            Err(err) => {
+                self.output.error(tr_args(
+                    "Could not write the riprap's stone pictures: {err}",
+                    &[("err", &err)],
+                ));
+                false
             }
         }
     }
@@ -1011,6 +1051,11 @@ impl EditorApp {
                 child.property("MaterialVariant").and_then(Value::as_str) == Some(material)
             });
         if !laid {
+            return false;
+        }
+        if material == axcenity_procedural::structures::RIPRAP_STONE_MATERIAL
+            && !self.install_riprap_bedding(project)
+        {
             return false;
         }
         let mut maps: Vec<(&str, std::borrow::Cow<[u8]>)> = Vec::new();

@@ -195,61 +195,66 @@ fn points(piece: &Piece) -> impl Iterator<Item = DVec3> + '_ {
         .map(|p| DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])))
 }
 
-/// Looking along -z at points 0.02 apart over `xs` and `ys`, how many
-/// first meet one of `bodies` other than the last, and how many meet any.
-fn first_seen_along_z(
-    bodies: &[&axcenity_mesh_edit::profile::Body],
-    xs: (f64, f64),
-    ys: (f64, f64),
+/// Looking at `bodies` from far off toward `-toward`, at points 0.02
+/// apart over `us` along `u` and `vs` along `v` (both square to
+/// `toward`): how many first meet one of `front` (not `behind`), and how
+/// many meet any.
+fn first_seen(
+    front: &[&axcenity_mesh_edit::profile::Body],
+    behind: &[&axcenity_mesh_edit::profile::Body],
+    [toward, u, v]: [DVec3; 3],
+    us: (f64, f64),
+    vs: (f64, f64),
 ) -> (usize, usize) {
     const STEP: f64 = 0.02;
-    let (nx, ny) = (
-        ((xs.1 - xs.0) / STEP) as usize,
-        ((ys.1 - ys.0) / STEP) as usize,
+    let (nu, nv) = (
+        ((us.1 - us.0) / STEP) as usize,
+        ((vs.1 - vs.0) / STEP) as usize,
     );
-    // (nearest z, from which body)
-    let mut seen = vec![(f64::MIN, usize::MAX); nx * ny];
-    for (b, body) in bodies.iter().enumerate() {
+    // (nearest, whether in front)
+    let mut seen = vec![(f64::MIN, None); nu * nv];
+    for (is_front, body) in front
+        .iter()
+        .map(|b| (true, b))
+        .chain(behind.iter().map(|b| (false, b)))
+    {
         let at = |i: u32| {
-            let p = body.positions[i as usize];
-            DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+            let p = DVec3::from(body.positions[i as usize].map(f64::from));
+            DVec3::new(p.dot(u), p.dot(v), p.dot(toward))
         };
         for t in body.indices.chunks_exact(3) {
             let [p, q, r] = [at(t[0]), at(t[1]), at(t[2])];
-            let low = p.min(q).min(r);
-            let high = p.max(q).max(r);
-            if high.x < xs.0 || low.x > xs.1 || high.y < ys.0 || low.y > ys.1 {
+            let (low, high) = (p.min(q).min(r), p.max(q).max(r));
+            if high.x < us.0 || low.x > us.1 || high.y < vs.0 || low.y > vs.1 {
                 continue;
             }
-            let i0 = ((low.x - xs.0) / STEP).ceil().max(0.0) as usize;
-            let i1 = (((high.x - xs.0) / STEP).floor() as usize).min(nx - 1);
-            let j0 = ((low.y - ys.0) / STEP).ceil().max(0.0) as usize;
-            let j1 = (((high.y - ys.0) / STEP).floor() as usize).min(ny - 1);
             let area = (q.x - p.x) * (r.y - p.y) - (r.x - p.x) * (q.y - p.y);
             if area.abs() < 1e-12 {
                 continue;
             }
+            let i0 = ((low.x - us.0) / STEP).ceil().max(0.0) as usize;
+            let i1 = (((high.x - us.0) / STEP).floor() as usize).min(nu - 1);
+            let j0 = ((low.y - vs.0) / STEP).ceil().max(0.0) as usize;
+            let j1 = (((high.y - vs.0) / STEP).floor() as usize).min(nv - 1);
             for i in i0..=i1 {
                 for j in j0..=j1 {
-                    let (x, y) = (xs.0 + i as f64 * STEP, ys.0 + j as f64 * STEP);
+                    let (x, y) = (us.0 + i as f64 * STEP, vs.0 + j as f64 * STEP);
                     let w1 = ((x - p.x) * (r.y - p.y) - (r.x - p.x) * (y - p.y)) / area;
                     let w2 = ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / area;
                     if w1 < 0.0 || w2 < 0.0 || w1 + w2 > 1.0 {
                         continue;
                     }
-                    let z = p.z + w1 * (q.z - p.z) + w2 * (r.z - p.z);
-                    let cell = &mut seen[i * ny + j];
-                    if z > cell.0 {
-                        *cell = (z, b);
+                    let depth = p.z + w1 * (q.z - p.z) + w2 * (r.z - p.z);
+                    let cell = &mut seen[i * nv + j];
+                    if depth > cell.0 {
+                        *cell = (depth, Some(is_front));
                     }
                 }
             }
         }
     }
-    let last = bodies.len() - 1;
-    let met = seen.iter().filter(|(_, b)| *b != usize::MAX);
-    let rays = met.clone().count();
-    (met.filter(|(_, b)| *b != last).count(), rays)
+    let met = seen.iter().filter_map(|(_, front)| *front);
+    (met.clone().filter(|&front| front).count(), met.count())
 }
 
 /// The children of `path` (what the road maker made), by name.
@@ -1257,6 +1262,33 @@ fn riprap_lines_an_embankments_sides_only_when_asked() {
     // causeway.
     let stones_seen = lods.iter().map(|l| l[1].positions.len()).sum::<usize>();
     assert!(stones_seen > 2000, "{stones_seen}");
+    // Packed tight: looking straight at the slope (it falls 1 in 2 out
+    // from the road), between the soil and the foot, the stones hide
+    // nearly all of the bedding under them.
+    let bedding: Vec<&axcenity_mesh_edit::profile::Body> = pieces
+        .iter()
+        .filter(|p| p.name == "Riprap" || p.name == "RiprapSoil")
+        .map(|p| &p.body)
+        .collect();
+    let stone_bodies: Vec<&axcenity_mesh_edit::profile::Body> =
+        sections.iter().map(|s| &s.body).collect();
+    let toward = DVec3::new(0.0, 2.0, 1.0).normalize();
+    let down = DVec3::new(0.0, -1.0, 2.0).normalize();
+    // (down the slope from 14 to 24 out: under the soil, over the foot)
+    let road_edge = points(riprap)
+        .filter(|p| p.x.abs() < 5.0 && p.z > 0.0)
+        .map(|p| p.y + (p.z - 10.0) / 2.0)
+        .fold(f64::MIN, f64::max);
+    let at = |z: f64| DVec3::new(0.0, road_edge - (z - 10.0) / 2.0, z).dot(down);
+    let (stone_first, rays) = first_seen(
+        &stone_bodies,
+        &bedding,
+        [toward, DVec3::X, down],
+        (-3.0, 3.0),
+        (at(14.0), at(24.0)),
+    );
+    let hidden = stone_first as f64 / rays as f64;
+    assert!(hidden > 0.93, "stones hide {hidden:.2} of the bedding");
     // Packed: no spot of the slope is far from a stone.
     let near_stone: Vec<DVec2> = stone_points().map(|p| DVec2::new(p.x, p.z)).collect();
     for z in 13..26 {
@@ -1461,12 +1493,15 @@ fn gabions_step_down_an_embankments_sides_in_wire_baskets_of_stone() {
     }
     // Packed tight: looking straight at the top basket's face, stones hide
     // nearly all of the dark core behind them.
-    let near: Vec<&axcenity_mesh_edit::profile::Body> = stones
-        .iter()
-        .map(|c| &c.piece.body)
-        .chain([&core.body])
-        .collect();
-    let (stone_seen, rays) = first_seen_along_z(&near, (-2.0, 2.0), (top - 1.0, top - 0.2));
+    let near: Vec<&axcenity_mesh_edit::profile::Body> =
+        stones.iter().map(|c| &c.piece.body).collect();
+    let (stone_seen, rays) = first_seen(
+        &near,
+        &[&core.body],
+        [DVec3::Z, DVec3::X, DVec3::Y],
+        (-2.0, 2.0),
+        (top - 1.0, top - 0.2),
+    );
     let hidden = stone_seen as f64 / rays as f64;
     assert!(hidden > 0.95, "stones hide {hidden:.2} of the core");
 
