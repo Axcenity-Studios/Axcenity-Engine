@@ -32,6 +32,9 @@ const PORTAL_OUT: f64 = 0.6;
 /// the face comes down to, for the portal's top: the lining's roof and a
 /// little ground over it.
 const HEADWALL: f64 = ROOF;
+
+/// How far a wing wall's tip goes down into the ground at its end.
+const TIP_SINK: f64 = 0.5;
 /// A road tunnel's lining and portal concrete, and the dark far end.
 const LINING_CONCRETE: [f32; 3] = [0.72, 0.71, 0.68];
 const PORTAL_CONCRETE: [f32; 3] = [0.64, 0.63, 0.6];
@@ -440,10 +443,21 @@ pub(super) fn bore_pieces(
         if end <= reach + 0.1 {
             continue;
         }
-        // Within a hair of the portal's top, all block.
-        let level = Some(slope_at(end))
-            .filter(|&level| level < crown - 0.05)
-            .unwrap_or(crown);
+        // Its tip comes down into the ground, the lowest of the cutting's
+        // side there as planned, as cut (rounded) in front of the wing and
+        // behind it, by TIP_SINK, so it neither hangs over the ground nor
+        // stands out of the slope.
+        let front = |s: f64| {
+            let at = base + out * (portal_out.1 + 0.3) + side * (way * s);
+            placement
+                .ground_y(data, at.x as f32, at.y as f32)
+                .map(f64::from)
+        };
+        let ground = [land(end), front(end)]
+            .into_iter()
+            .flatten()
+            .fold(slope_at(end), f64::min);
+        let level = (ground - TIP_SINK).max(foot).min(crown - 0.05);
         let middle = base + out * along + side * (way * (reach + end) / 2.0);
         // Its +Z points in, toward the opening: a wedge is high at +Z.
         let inward = side * -way;
@@ -459,9 +473,7 @@ pub(super) fn bore_pieces(
         if level > foot + 0.05 {
             pieces.push(wing(foot, level, PartType::Block));
         }
-        if crown > level {
-            pieces.push(wing(level, crown, PartType::Wedge));
-        }
+        pieces.push(wing(level, crown, PartType::Wedge));
     }
     pieces
 }
