@@ -193,6 +193,17 @@ pub(super) struct SettingsWindow {
 const WINDOW_SIZE: egui::Vec2 = egui::vec2(780.0, 540.0);
 const NAV_WIDTH: f32 = 172.0;
 
+/// The Viewport page's Guides switches and the grid's strength
+/// (`EditorApp::guides`).
+type Guides = ([bool; 8], f32);
+
+/// How the Guides start in a new install, as `EditorApp::new` sets them:
+/// light cones and the game's UI off, the rest on.
+const GUIDES_START: Guides = (
+    [false, false, true, true, true, true, true, true],
+    DEFAULT_GRID_STRENGTH,
+);
+
 /// The Settings window's size: [`WINDOW_SIZE`], or as tall as
 /// [`tall_settings_window`] asked.
 fn window_size(ctx: &egui::Context) -> egui::Vec2 {
@@ -582,13 +593,48 @@ impl EditorApp {
 
     /// What the Scene view draws over the world: the same toggles as the
     /// menu bar's Viewport menu, and the grid's strength.
+    /// The Viewport page's Guides: light cones, the game's UI, the grid,
+    /// the view cube, the wind dial, the viewport bar, the ray tracing badge
+    /// and the movement guide, then the grid's strength.
+    fn guides(&self) -> Guides {
+        (
+            [
+                self.light_cones,
+                self.game_ui,
+                self.grid,
+                self.view_cube,
+                self.wind_dial,
+                self.viewport_bar,
+                self.ray_badge,
+                self.move_guide,
+            ],
+            self.grid_strength,
+        )
+    }
+
+    fn set_guides(&mut self, (on, strength): Guides) {
+        [
+            self.light_cones,
+            self.game_ui,
+            self.grid,
+            self.view_cube,
+            self.wind_dial,
+            self.viewport_bar,
+            self.ray_badge,
+            self.move_guide,
+        ] = on;
+        self.grid_strength = strength;
+    }
+
     fn viewport_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
             tr("Viewport"),
             tr("What the Scene view draws while you edit. Yours, for every project."),
         );
-        section(ui, tr_key("Guides"));
+        let mut guides = self.guides();
+        section_with_reset(ui, tr_key("Guides"), &mut guides, &GUIDES_START);
+        self.set_guides(guides);
         let row = ui
             .checkbox(
                 &mut self.light_cones,
@@ -675,7 +721,9 @@ impl EditorApp {
             .tip(MOVE_GUIDE_HINT);
         found(ui, &row, "Show the movement guide");
         ui.add_space(space::L);
-        section(ui, tr_key("Units"));
+        let mut shown = axcenity_editor_kit::lengths::shown();
+        section_with_reset(ui, tr_key("Units"), &mut shown, &Default::default());
+        axcenity_editor_kit::lengths::set(shown);
         let row = ui
             .horizontal(|ui| {
                 use axcenity_core::units::LengthUnit;
@@ -698,7 +746,12 @@ impl EditorApp {
             ));
         found(ui, &row, "Show lengths in");
         ui.add_space(space::L);
-        section(ui, tr_key("Overlays"));
+        section_with_reset(
+            ui,
+            tr_key("Overlays"),
+            &mut self.overlays,
+            &OverlayToggles::default(),
+        );
         // Two columns, so the list fits without scrolling: what parts and
         // physics do, and sound, AI, streaming and rendering.
         let o = &mut self.overlays;

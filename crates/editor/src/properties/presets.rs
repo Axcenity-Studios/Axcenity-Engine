@@ -174,6 +174,51 @@ pub const ATMOSPHERE: &[Preset] = &[
     },
 ];
 
+/// How an Atmosphere's sun colors as it sets (`SunsetWarmth`,
+/// `SunsetTint`). Natural is the class's own.
+pub const SUN_COLOR: &[Preset] = &[
+    Preset {
+        name: tr_key("Natural"),
+        about: tr_key("As the air colors it: gold low down, orange-red at the horizon."),
+        values: &[
+            ("SunsetWarmth", Setting::Number(1.0)),
+            ("SunsetTint", Setting::Color([255, 255, 255])),
+        ],
+    },
+    Preset {
+        name: tr_key("Golden"),
+        about: tr_key("A long golden hour: warm yellow light with less red."),
+        values: &[
+            ("SunsetWarmth", Setting::Number(0.8)),
+            ("SunsetTint", Setting::Color([255, 228, 170])),
+        ],
+    },
+    Preset {
+        name: tr_key("Soft Pink"),
+        about: tr_key("A gentle pink and peach sunset."),
+        values: &[
+            ("SunsetWarmth", Setting::Number(0.7)),
+            ("SunsetTint", Setting::Color([255, 200, 222])),
+        ],
+    },
+    Preset {
+        name: tr_key("Cool"),
+        about: tr_key("A pale, cool sunset with little color, as on a cold day."),
+        values: &[
+            ("SunsetWarmth", Setting::Number(0.4)),
+            ("SunsetTint", Setting::Color([222, 232, 255])),
+        ],
+    },
+    Preset {
+        name: tr_key("Fiery"),
+        about: tr_key("A deep orange-red sunset."),
+        values: &[
+            ("SunsetWarmth", Setting::Number(1.8)),
+            ("SunsetTint", Setting::Color([255, 205, 165])),
+        ],
+    },
+];
+
 /// Clouds' skies: how much of it is cloud and how thick. Partly Cloudy is
 /// the class's own.
 pub const CLOUDS: &[Preset] = &[
@@ -273,6 +318,7 @@ pub fn of(class: ClassName, title: &str) -> Option<&'static [Preset]> {
     match (class, title) {
         (ClassName::Lighting, "Exposure") => Some(EXPOSURE),
         (ClassName::Atmosphere, "Atmosphere") => Some(ATMOSPHERE),
+        (ClassName::Atmosphere, "Sun Color") => Some(SUN_COLOR),
         (ClassName::Clouds, "Clouds") => Some(CLOUDS),
         (ClassName::ColorCorrectionEffect, "Color Correction") => Some(GRADE),
         _ => None,

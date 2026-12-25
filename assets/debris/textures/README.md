@@ -1,6 +1,6 @@
 # Debris stone and moss photographs
 
-The photographed stone and moss the rocks and wood generator bakes each piece's own textures from (`crates/procedural/src/debris/bake.rs`, `MapSet` in `looks.rs`). The editor embeds them (`crates/editor/src/app/debris.rs`); they are never written into a project, only the maps baked from them (`assets/debris/<Name>_color.jpg`, `_normal.jpg`, `_orm.jpg`). Sand and snow come from the terrain's own maps (`assets/terrain/textures`), so a sandy rock matches the sand it lies on, and bark from the trees' (`assets/trees/textures`).
+The photographed stone and moss the rocks and wood generator bakes each piece's own textures from (`crates/procedural/src/debris/bake.rs`, `MapSet` in `looks.rs`). The editor embeds them (`crates/editor/src/app/debris.rs`); the generator never writes them into a project, only the maps baked from them (`assets/debris/<Name>_color.jpg`, `_normal.jpg`, `_orm.jpg`). The granite is also a causeway's riprap stones' material: the editor copies its three maps into a project as `assets/roads/textures/riprap_granite_*.jpg` once a road lays riprap (`crates/editor/src/app/roads.rs`). Sand and snow come from the terrain's own maps (`assets/terrain/textures`), so a sandy rock matches the sand it lies on, and bark from the trees' (`assets/trees/textures`).
 
 Every set is from Poly Haven, CC0 1.0 Universal (see `LICENSE.txt`; credit isn't required, but appreciated). `bake.py` makes the files from Poly Haven's 1K JPEG maps:
 

@@ -1,7 +1,8 @@
 //! The roadside hardware's materials (galvanized steel, the same
 //! weathered, precast concrete, worn moulded plastic, and the storm
 //! drains' cast iron, the same grimy and worn:
-//! `procedural::road_props::GALVANIZED_MATERIAL`, `WEATHERED_MATERIAL`,
+//! `procedural::road_props::GALVANIZED_MATERIAL`, the same dulled for a
+//! gabion's mesh (`DULL_GALVANIZED_MATERIAL`), `WEATHERED_MATERIAL`,
 //! `PRECAST_CONCRETE_MATERIAL`, `ORANGE_PLASTIC_MATERIAL` and
 //! `WHITE_PLASTIC_MATERIAL` (one set of maps in two colours),
 //! `CAST_IRON_MATERIAL`, `GRIMY_CAST_IRON_MATERIAL` (its maps, darker)
@@ -12,17 +13,19 @@
 //! ([`project_materials`](super::project_materials)).
 
 use axcenity_procedural::road_props::{
-    CAST_IRON_MATERIAL, GALVANIZED_MATERIAL, GRIMY_CAST_IRON_MATERIAL, ORANGE_PLASTIC_MATERIAL,
-    PLASTIC_ORANGE, PLASTIC_WHITE, PRECAST_CONCRETE_MATERIAL, WEATHERED_MATERIAL,
-    WHITE_PLASTIC_MATERIAL, WORN_CAST_IRON_MATERIAL,
+    CAST_IRON_MATERIAL, DULL_GALVANIZED_MATERIAL, GALVANIZED_MATERIAL, GRIMY_CAST_IRON_MATERIAL,
+    ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, PRECAST_CONCRETE_MATERIAL,
+    WEATHERED_MATERIAL, WHITE_PLASTIC_MATERIAL, WORN_CAST_IRON_MATERIAL,
 };
 
 use super::built_in_materials::BuiltInMaterial;
 
 /// Each material's stem (its maps' names), its material file, and its
 /// colour over the maps.
-const MATERIALS: [(&str, &str, [f32; 3]); 8] = [
+const MATERIALS: [(&str, &str, [f32; 3]); 9] = [
     ("galvanized", GALVANIZED_MATERIAL, [1.0; 3]),
+    // A gabion's mesh: the same zinc, dull and darker.
+    ("galvanized", DULL_GALVANIZED_MATERIAL, [0.55; 3]),
     ("galvanized_weathered", WEATHERED_MATERIAL, [1.0; 3]),
     ("precast_concrete", PRECAST_CONCRETE_MATERIAL, [1.0; 3]),
     (
@@ -103,6 +106,7 @@ mod tests {
     fn each_roadside_material_has_its_maps_built_in() {
         for file in [
             GALVANIZED_MATERIAL,
+            DULL_GALVANIZED_MATERIAL,
             WEATHERED_MATERIAL,
             PRECAST_CONCRETE_MATERIAL,
             ORANGE_PLASTIC_MATERIAL,

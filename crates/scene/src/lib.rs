@@ -73,7 +73,7 @@ pub use camera::{FlyCamera, MoveKeys};
 pub use draw_list::{
     LightMarker, MarkerKind, Mount, Poses, UiFrame, attach_ui_textures, build_draw_list,
     build_draw_list_posed, build_draw_list_with_ui, build_draw_list_with_ui_interaction,
-    instance_box, item_id, item_ids, light_markers, mount_of,
+    instance_box, item_id, item_ids, keeps_its_place, light_markers, mount_of,
 };
 pub use foliage::brush_color as foliage_brush_color;
 pub use grass::paint_slot as grass_paint_slot;
@@ -87,7 +87,8 @@ pub use particles::{
 };
 pub use pick::{
     CameraView, Hit, Occluders, Ray, part_box_edges, part_half_extent, part_hit,
-    parts_in_screen_box, pick, pick_hit, pick_hit_skipping, pick_hit_where, visible_box_edges,
+    parts_in_screen_box, parts_wholly_in_screen_box, pick, pick_hit, pick_hit_skipping,
+    pick_hit_where, visible_box_edges,
 };
 pub use preload::{AssetFile, asset_files};
 pub use streaming::Streaming;

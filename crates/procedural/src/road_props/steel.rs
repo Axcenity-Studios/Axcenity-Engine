@@ -17,6 +17,10 @@ pub(crate) const MM: f64 = 1.0 / 350.0;
 /// editor the first time a road uses it): zinc spangle, soft mottling and
 /// roughness that varies with them.
 pub const GALVANIZED_MATERIAL: &str = "assets/materials/roadside/Galvanized steel.material.json";
+/// The same zinc dulled with age, darker and evenly grey: a gabion
+/// basket's wire mesh.
+pub const DULL_GALVANIZED_MATERIAL: &str =
+    "assets/materials/roadside/Dull galvanized steel.material.json";
 /// The same zinc weathered: rusting along its texture's foot, which a
 /// post's texture coordinates put at the ground ([`bar`]'s `v_from`).
 pub const WEATHERED_MATERIAL: &str =

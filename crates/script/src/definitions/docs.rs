@@ -2472,6 +2472,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PointLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::PointLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
+    ),
+    (
+        ClassName::PointLight,
         "Range",
         "How far the light reaches, in units.",
     ),
@@ -2508,6 +2518,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::SpotLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::SpotLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
+    ),
+    (
+        ClassName::SpotLight,
         "Range",
         "How far the light reaches, in units.",
     ),
@@ -2515,6 +2535,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SpotLight,
         "Angle",
         "The full width of the cone, in degrees.",
+    ),
+    (
+        ClassName::SpotLight,
+        "ConeSoftness",
+        "How much of the cone, from its edge in, fades out: 0 is a hard edge, 1 fades all the way from the middle. 0.2 (the default) fades the outer fifth. The editor's inner cone handle shows where the fade starts.",
     ),
     (
         ClassName::SpotLight,
@@ -2591,6 +2616,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::RectLight,
         "Lumens",
         "How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
+    ),
+    (
+        ClassName::RectLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::RectLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part (from the face it looks out of); false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
     ),
     (
         ClassName::RectLight,
@@ -2686,6 +2721,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Atmosphere,
         "NightGlow",
         "Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm gray lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.",
+    ),
+    (
+        ClassName::Atmosphere,
+        "SunsetWarmth",
+        "How deep the sun's color and the sky round it go as the sun nears the horizon, from 0 (a white sun at any height) to 2 (a deep red one); 1, the default, is as the air makes them. The sun is as bright either way.",
+    ),
+    (
+        ClassName::Atmosphere,
+        "SunsetTint",
+        "Tints the sun's light as it sets: none while it stands over 30 degrees up, all of it from about 6 degrees down to the horizon. White (the default) leaves it as it is.",
     ),
     (
         ClassName::Atmosphere,
@@ -4795,8 +4840,23 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "UtilityPolesSeparate",
+        "If true, its utility poles stand as StreetFixtures inside it, each one to select, move or delete, instead of being drawn as part of the road. False in a road saved before there were separate poles, so it looks as it did; the Roads panel turns it on.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "UtilityPolesOtherSide",
+        "If true, separate poles on one edge stand on the other edge from the one UtilityPoleSides picks. The side is picked the same way whichever way the road was drawn. False by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlacedPoles",
+        "The spots it has stood a separate pole on, so a pole deleted from it stays gone. The road keeps it; it isn't set by hand. \"\" by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Bridge",
-        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
+        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on prestressed concrete girders, on bents of round columns about 16 m apart), `SteelGirder` (steel plate girders, stiffened and braced, on hammerhead piers about 25 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Girders rest on rubber bearing pads, and columns stand on stepped pedestals. Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
     ),
     (
         ClassName::TerrainPath,
@@ -4810,8 +4870,18 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "Culverts",
+        "What the road lays through its fill where the fill crosses a low point of the ground (a stream's bed), for water to pass under it: `Enum.TerrainPathCulvert.None` (the default) or `Box` (a precast concrete box culvert, sized to the fill's height, with a headwall, flared wing walls and a concrete apron at each end; Apply lowers the ground to each apron and opens the box's mouths). Only where the road stands off the ground on an embankment or a ramp's fill.",
+    ),
+    (
+        ClassName::TerrainPath,
         "EmbankmentSides",
-        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).",
+        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it), `Riprap` (rough stone, as a causeway over wetland or water has) or `Gabions` (stepped welded-wire baskets of stone, as a road over a stream or soft ground has).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RiprapDensity",
+        "How much of a `Riprap` side's slope its loose stones cover, from 0.2 (a few stones scattered over the dark bedding) to 1 (the default: packed, no spot of the slope far from a stone). The row of bigger stones along the slope's foot is always laid, and the same stones stay as it changes.",
     ),
     (
         ClassName::TerrainPath,
@@ -5002,6 +5072,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::StreetFixture,
         "CanCollide",
         "Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "JoinsRun",
+        "If false, the road it stands in strings no lines to or from it, so it is left out of the road's run of poles. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "RoadSpot",
+        "Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -5881,6 +5961,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
     ),
     (
+        ClassName::PlanStair,
+        "Style",
+        "How its treads, risers and sides are built (`PlanStairStyle`): Basic (the default, the plain look of stairs from before styles), Residential (hardwood treads, painted risers and skirt boards on cut stringers), Industrial (grating treads between steel channel stringers), Concrete (cast steps with a nosing lip), Stone (stone treads and risers on a concrete core clad in the same stone), Modern (thick treads on brackets off one steel spine) or Deck (boards on sawtooth stringers). Setting it from the Floor Plan panel also sets its materials, colors, Nosing and railing look; setting it from a script changes only how it's built.",
+    ),
+    (
+        ClassName::PlanStair,
+        "Underside",
+        "What's under its flights and landings (`PlanUnderside`): Solid (the default) fills them in down to the floor, Supports stands them on posts and beams that suit its Style, Open leaves nothing under them (a finished underside), and Custom leaves room for your own PlanColumns and PlanBeams: a column under it with no Height of its own reaches up to its underside. Stairs from before undersides with Solid off are Supports.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserColor",
+        "Its risers' color (the riser boards, or a stone stair's riser faces), for styles that have them.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserMaterialVariant",
+        "A material file its risers are drawn with, tinted by RiserColor. Empty for paint.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideColor",
+        "Its sides' color: the stringers, skirt boards, spine or core, and the supports under it.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideMaterialVariant",
+        "A material file its sides are drawn with, tinted by SideColor. Empty for paint.",
+    ),
+    (
         ClassName::PlanRamp,
         "Start",
         "The middle of its foot, on the plan (X across, Y deep, in units).",
@@ -5943,6 +6053,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanRamp, "Color", "Its color."),
     (
+        ClassName::PlanRamp,
+        "Underside",
+        "What's under it (`PlanUnderside`): Solid (the default) fills it in down to the ground, Supports stands it on concrete posts and beams, Open leaves nothing under it, and Custom leaves room for your own PlanColumns and PlanBeams.",
+    ),
+    (
         ClassName::PlanColumn,
         "Point",
         "The middle of its foot, on the plan (X across, Y deep, in units).",
@@ -5955,7 +6070,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanColumn,
         "Height",
-        "How tall it is. 0 (the default) stands it as high as the plan's walls.",
+        "How tall it is. 0 (the default) reaches up to the lowest beam, stairs or ramp over it, else as high as the plan's walls.",
     ),
     (
         ClassName::PlanColumn,
@@ -6225,6 +6340,44 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRailing,
         "Color",
         "The color of its posts, balusters and handrail.",
+    ),
+    (ClassName::PlanFence, "Start", "One end, on the plan."),
+    (ClassName::PlanFence, "End", "The other end, on the plan."),
+    (
+        ClassName::PlanFence,
+        "Style",
+        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts) or Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal).",
+    ),
+    (
+        ClassName::PlanFence,
+        "Height",
+        "Units from the ground to the top of its pickets, boards or top rail (3.05: 3 1/2 ft). Its posts stand on the ground under them and reach a little into it.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Slope",
+        "On sloping ground (`PlanFenceSlope`): Follow (the default: racked, its rails parallel to the ground from post to post) or Step (each bay level on the higher ground at its ends, stepping down the slope).",
+    ),
+    (
+        ClassName::PlanFence,
+        "Gate",
+        "A gate in it (`PlanFenceGate`): None (the default), Walk (one leaf 40 inches wide) or Drive (two leaves, 12 ft across), between heavier gate posts, on strap hinges with a latch.",
+    ),
+    (
+        ClassName::PlanFence,
+        "GateAt",
+        "Where the gate's middle is along it: 0 at its Start, 1 at its End (0.5, the middle). A gate keeps clear of its end posts.",
+    ),
+    (ClassName::PlanFence, "Material", "What it's made of."),
+    (
+        ClassName::PlanFence,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Color",
+        "The color of its posts, rails and pickets or boards (white paint by default).",
     ),
     (
         ClassName::PlanStair,
@@ -10950,6 +11103,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRailing => {
             "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanFence => {
+            "Inside a FloorPlan: a fence from Start to End on the plan, round its plot, standing on the ground under it (terrain, or the part it stands on): posts at its ends and evenly between, no more than its Style's bay apart, its rails and its pickets, boards or rails, following the ground or stepping down it (Slope), with a walk or drive Gate if it has one. Fences that meet share the post there. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRamp => {
             "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."

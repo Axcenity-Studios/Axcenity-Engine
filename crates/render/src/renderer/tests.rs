@@ -94,6 +94,7 @@ mod water;
 mod water_sea;
 mod water_shore;
 mod weather;
+mod wet_scenery;
 mod wind;
 mod wires;
 
@@ -576,6 +577,7 @@ fn spot_lights_describe_their_cone() {
         cone: Some(Cone {
             direction: Vec3::new(0.0, -2.0, 0.0),
             angle_degrees: 90.0,
+            softness: 0.2,
             shadows: None,
         }),
         ..point_light(Vec3::ZERO, 10.0)
@@ -727,6 +729,7 @@ fn a_spot_light_lights_only_inside_its_cone() {
     light.cone = Some(Cone {
         direction: Vec3::NEG_Z,
         angle_degrees: 40.0,
+        softness: 0.2,
         shadows: None,
     });
     list.lights.push(light);
@@ -738,6 +741,7 @@ fn a_spot_light_lights_only_inside_its_cone() {
     list.lights[0].cone = Some(Cone {
         direction: Vec3::X,
         angle_degrees: 40.0,
+        softness: 0.2,
         shadows: None,
     });
     assert_eq!(middle_pixel(&device, &queue, &list)[..3], [0, 0, 0]);
@@ -1929,6 +1933,7 @@ fn spot_light(position: Vec3, direction: Vec3, range: f32, shadows: bool) -> Lig
         cone: Some(Cone {
             direction,
             angle_degrees: 90.0,
+            softness: 0.2,
             shadows: shadows.then_some(crate::SpotShadows { near: 0.0 }),
         }),
         ..point_light(position, range)
