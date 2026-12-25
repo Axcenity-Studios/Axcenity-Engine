@@ -405,6 +405,7 @@ fn every_tool_menus_tab_fits_a_narrow_column_and_a_short_strip() {
                                 Pane::Sketch => app.sketch_pane(ui),
                                 Pane::PhysicsDrop => app.physics_drop_pane(ui),
                                 Pane::Section => app.section_pane(ui),
+                                Pane::LaneLines => app.lane_lines_pane(ui),
                                 _ => unreachable!(),
                             }
                             fit = Some((ui.min_rect(), room));

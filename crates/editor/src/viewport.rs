@@ -288,8 +288,8 @@ pub struct ViewportOutput {
     pub utility_line: Option<utility_line::UtilityLineAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
-    /// With a road selected: one of its painted lines picked, or changed
-    /// from the bar (`lane_lines.rs`).
+    /// With a road selected: one of its painted lines picked, or a picked
+    /// stretch's end dragged (`lane_lines.rs`).
     pub lane_line: Option<lane_lines::LaneAction>,
     /// What the Floor Plan tools did to the plan being edited.
     pub plan: Option<floor_plan::PlanAction>,
@@ -1120,8 +1120,7 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
-    /// The selected road's lines: a drag of a picked stretch's end, the
-    /// bar's More options.
+    /// The selected road's lines: a drag of a picked stretch's end.
     pub lane_lines: lane_lines::LaneState,
     /// The Utility line tool: the road side pointed at, the drag's roads.
     pub utility_line: utility_line::UtilityLineInput,
@@ -2606,7 +2605,6 @@ impl Viewport {
                 }
             }
         }
-        let mut lane_line_from_bar = None;
         if tool.is_some() {
             let adding = self
                 .spline_drag
@@ -2623,12 +2621,8 @@ impl Viewport {
             if let Some(reshaping) = &self.road_reshaping {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
             }
-            let lane_line_bar = lane_lines.as_ref().and_then(|view| {
+            if lane_lines.is_some() {
                 self.lane_lines.paint(&ui.painter_at(rect));
-                self.lane_lines.bar(ui, &screen, view, SELECTION_COLOR)
-            });
-            if lane_line_bar.is_some() {
-                lane_line_from_bar = lane_line_bar;
             }
             floor_plan::paint(
                 &ui.painter_at(rect),
@@ -3042,7 +3036,7 @@ impl Viewport {
             road_tool: road_action,
             utility_line: utility_action,
             spline,
-            lane_line: lane_line_from_bar.or(lane_line),
+            lane_line,
             plan,
             sketch,
             plugin_mouse,
