@@ -15,15 +15,19 @@
 //!   landing (or top) it climbs to, keeping its length.
 //!
 //! The points themselves (a foot, a top, a landing) are dragged as before,
-//! with their round dots. Hovering a handle shows its value. Flat drags
-//! round to the panel's grid, heights to the Move step and swings to 15°;
-//! Shift drags free. Each change is one undo step.
+//! with their round dots. Hovering a handle shows its value, beside it and
+//! clear of the rest; a click picks a width, height or swing handle, and
+//! typing a value (a length in any unit, a swing in degrees) and Enter
+//! sets it, Esc lets go. Flat drags round to the panel's grid, heights to
+//! the Move step and swings to 15°; Shift drags free. Each change is one
+//! undo step.
 
 use axcenity_core::InstanceId;
 use axcenity_procedural::floor_plan::{JOIN, Plan, StairShape, ramp_pieces};
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
+use super::typed_line;
 use super::{
     GHOST_COLOR, PlanAction, PlanInput, PlanTool, SELECTED_COLOR, label, length_text, round_to,
 };
@@ -39,6 +43,13 @@ const RING_BAND: f32 = 5.0;
 const ARROW_OUT: f32 = 0.8;
 /// Units over a landing its height arrow stands.
 const ARROW_UP: f32 = 1.2;
+/// How far a handle's value stands off it on the screen, in points: out
+/// the way it points, clear of it and the piece.
+const LABEL_OFF: f32 = 34.0;
+/// Units back from a piece's foot its own label stands, past the ring.
+const SUMMARY_BACK: f32 = 2.5;
+/// How far up a piece its width arrows stand.
+const WIDTH_AT: f32 = 0.18;
 /// How far up a piece its bend dot stands.
 const BEND_AT: f32 = 0.65;
 /// Degrees a swing rounds to, unless Shift is held.
@@ -181,9 +192,9 @@ fn handles(plan: &Plan, selection: &[InstanceId]) -> Vec<(Handle, Vec3)> {
         if along == Vec2::ZERO {
             continue;
         }
-        // The width arrows a third of the way up, clear of the Move arrows
-        // in its middle.
-        let (middle, up) = piece.at(1.0 / 3.0);
+        // The width arrows near its foot, well clear of the Move arrows in
+        // its middle, which point out the same ways.
+        let (middle, up) = piece.at(WIDTH_AT);
         for side in [-1i8, 1] {
             // `perp` is to the left going up.
             let out_of = -along.perp() * f32::from(side);
@@ -369,6 +380,11 @@ pub(super) fn input(
             if let (Handle::Bend(piece), Some(at), true) = (drag.handle, drag.bend, drag.moved) {
                 return Some((Some(PlanAction::BendRun { piece, at }), true));
             }
+            // A click picks the handle, for a typed value.
+            if !drag.moved && takes_a_value(drag.handle) {
+                input.stair_picked = Some(drag.handle);
+                input.typed.clear();
+            }
             return Some((None, true));
         }
         let pointer = over?;
@@ -387,8 +403,20 @@ pub(super) fn input(
         return Some((action, true));
     }
     let all = handles(plan, selection);
+    if input
+        .stair_picked
+        .is_some_and(|picked| !all.iter().any(|(h, _)| *h == picked))
+    {
+        input.stair_picked = None;
+    }
     input.stair_hot = over.and_then(|pointer| under(&all, screen, pointer));
-    let hot = input.stair_hot?;
+    let Some(hot) = input.stair_hot else {
+        // A press off the handles lets go of the picked one.
+        if pressed {
+            input.stair_picked = None;
+        }
+        return None;
+    };
     if !pressed {
         return Some((None, true));
     }
@@ -408,6 +436,148 @@ pub(super) fn input(
     Some((Some(PlanAction::Pick(piece.id)), true))
 }
 
+/// Whether a click on `handle` picks it for a typed value: a bend is
+/// dragged out, not typed.
+fn takes_a_value(handle: Handle) -> bool {
+    !matches!(handle, Handle::Bend(_))
+}
+
+/// The picked handle's keys: typing a value and Enter sets it, Esc lets
+/// go (or clears what's typed). What happened, if a key did something.
+pub(super) fn keys(
+    input: &mut PlanInput,
+    ui: &egui::Ui,
+    plan: &Plan,
+) -> Option<(Option<PlanAction>, bool)> {
+    let handle = input.stair_picked?;
+    if input.tool != PlanTool::Select {
+        input.stair_picked = None;
+        return None;
+    }
+    typed_line::take_typing(ui, &mut input.typed);
+    let key = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+    if key(egui::Key::Escape) {
+        if input.typed.is_empty() {
+            input.stair_picked = None;
+        } else {
+            input.typed.clear();
+        }
+        return Some((None, true));
+    }
+    if key(egui::Key::Enter) {
+        let typed = std::mem::take(&mut input.typed);
+        let action = typed_value(plan, handle, &typed);
+        input.released = action.is_some();
+        return Some((action, true));
+    }
+    None
+}
+
+/// Degrees typed (`45`, `-30°`, `90/2`): left round is more than 0.
+fn degrees_of(text: &str) -> Option<f32> {
+    let text = text.trim().trim_end_matches('°');
+    let value = axcenity_core::formula::evaluate(text)?;
+    (value.is_finite() && value.abs() <= 360.0).then_some(value as f32)
+}
+
+/// What `typed` sets `handle` to: a width, a landing's height (how high
+/// it stands) or a swing (degrees round from where the foot is now).
+fn typed_value(plan: &Plan, handle: Handle, typed: &str) -> Option<PlanAction> {
+    let piece = pieces(plan).into_iter().find(|p| p.id == handle.piece())?;
+    match handle {
+        Handle::Width { piece: id, .. } => {
+            let width = typed_line::length_of(typed)?.max(NARROWEST);
+            Some(PlanAction::SetNumbers {
+                label: if piece.ramp {
+                    "Set Ramp Width"
+                } else {
+                    "Set Stairs Width"
+                },
+                values: vec![(id, "Width", width)],
+            })
+        }
+        Handle::Landing(id) => {
+            let top = typed_line::length_of(typed)?.max(piece.foot + 0.25);
+            Some(PlanAction::SetNumbers {
+                label: "Set Landing Height",
+                values: vec![(id, "Rise", top - piece.foot)],
+            })
+        }
+        Handle::Swing(id) => {
+            let turn = degrees_of(typed)?;
+            let from = piece.start - piece.end;
+            let start = piece.end + Vec2::from_angle(turn.to_radians()).rotate(from);
+            Some(PlanAction::SwingFoot {
+                piece: id,
+                start: Vec2::new(round_to(start.x, 0.01), round_to(start.y, 0.01)),
+            })
+        }
+        Handle::Bend(_) => None,
+    }
+}
+
+/// Where a handle's value, a box `size` across, goes on the screen (the
+/// point [`label`] draws it over): its near edge `LABEL_OFF` out from
+/// `point` the way the handle points away from its piece (past a width
+/// arrow's tip, beside a height arrow or the bend dot, below the foot's
+/// ring), so it covers neither the handle nor the piece's other handles.
+fn label_spot(
+    plan: &Plan,
+    screen: &Screen,
+    (handle, point): (Handle, egui::Pos2),
+    size: egui::Vec2,
+) -> egui::Pos2 {
+    // `label` draws its box's middle 14 above the point it's given.
+    let given = |middle: egui::Pos2| middle + egui::vec2(0.0, 14.0);
+    let Some(piece) = pieces(plan).into_iter().find(|p| p.id == handle.piece()) else {
+        return given(point + egui::vec2(0.0, -LABEL_OFF));
+    };
+    let along = piece.along();
+    let to_screen = |from: Vec3, way: Vec2| {
+        let tip = screen.point(from + plan.to_world(way, 0.0) - plan.to_world(Vec2::ZERO, 0.0))?;
+        let from = screen.point(from)?;
+        let way = tip - from;
+        (way.length() > 0.5).then(|| way.normalized())
+    };
+    let (middle, up) = piece.at(0.5);
+    let centre = plan.to_world(middle, up);
+    let (way, extra) = match handle {
+        Handle::Width { side, .. } => (to_screen(centre, -along.perp() * f32::from(side)), 0.0),
+        // Beside an up arrow or a dot: off to the piece's right.
+        Handle::Landing(_) | Handle::Bend(_) => (to_screen(centre, along.perp() * -1.0), 0.0),
+        // Past the ring, the way down the piece.
+        Handle::Swing(_) => (to_screen(centre, -along), RING),
+    };
+    let way = way.unwrap_or(egui::vec2(0.0, -1.0));
+    // Half the box, the way it goes out.
+    let half = way.x.abs() * (size.x / 2.0 + 4.0) + way.y.abs() * (size.y / 2.0 + 2.0);
+    given(point + way * (LABEL_OFF + extra + half))
+}
+
+/// The piece whose handle is held, under the mouse or picked: its own
+/// label gives way to that handle's value.
+pub(super) fn lit_piece(input: &PlanInput) -> Option<InstanceId> {
+    if input.tool != PlanTool::Select {
+        return None;
+    }
+    let held = input.stair_drag.as_ref().map(|d| d.handle);
+    held.or(input.stair_hot)
+        .or(input.stair_picked)
+        .map(Handle::piece)
+}
+
+/// Where a selected flight's or ramp piece's own label ("up 9′ · 14
+/// steps") goes, in the world: on the floor past its foot, beyond the
+/// foot's ring, where none of its handles or Move arrows stand.
+pub(super) fn summary_spot(plan: &Plan, id: InstanceId, lift: f32) -> Option<Vec3> {
+    let piece = pieces(plan).into_iter().find(|p| p.id == id)?;
+    let along = piece.along();
+    if along == Vec2::ZERO {
+        return None;
+    }
+    Some(plan.to_world(piece.start - along * SUMMARY_BACK, lift))
+}
+
 /// The selected stairs' and ramps' handles, with the Select tool: each
 /// one (the one under the mouse or held lit) and the lit one's value, and
 /// a bend's ghost while one is dragged out.
@@ -422,14 +592,15 @@ pub(super) fn paint(
         return;
     }
     let held = input.stair_drag.as_ref().map(|d| d.handle);
-    let lit = held.or(input.stair_hot);
+    let picked = input.stair_picked;
+    let lit = held.or(input.stair_hot).or(picked);
     let all = handles(plan, selection);
     let ink = egui::Stroke::new(1.5, SELECTED_COLOR);
     for &(handle, at) in &all {
         let Some(point) = screen.point(at) else {
             continue;
         };
-        let on = lit == Some(handle);
+        let on = lit == Some(handle) || picked == Some(handle);
         let fill = if on {
             SELECTED_COLOR
         } else {
@@ -492,9 +663,26 @@ pub(super) fn paint(
     };
     let text = match input.stair_drag.as_ref().and_then(|d| d.now.clone()) {
         Some(now) => now,
+        None if picked == Some(handle) && !input.typed.is_empty() => format!("{}|", input.typed),
+        None if picked == Some(handle) => {
+            let what = if matches!(handle, Handle::Swing(_)) {
+                "degrees"
+            } else {
+                "a value"
+            };
+            format!("{} (type {what}, Enter)", value_text(plan, handle))
+        }
         None => value_text(plan, handle),
     };
-    label(painter, point + egui::vec2(0.0, -24.0), text);
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+    let size = painter
+        .layout_no_wrap(text.clone(), font, egui::Color32::WHITE)
+        .size();
+    label(
+        painter,
+        label_spot(plan, screen, (handle, point), size),
+        text,
+    );
 }
 
 /// What `handle` stands at now, in words, for its label.
@@ -622,6 +810,109 @@ mod tests {
             assert_eq!(width, Some((id, "Width", 8.0)), "{class:?} {made:?}");
             world.destroy(id).unwrap();
         }
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Clicks `at`, types `text` and presses Enter: what that sets.
+    fn click_and_type(
+        world: &World,
+        plan: InstanceId,
+        (screen, selected): (&Screen, InstanceId),
+        at: egui::Pos2,
+        text: &str,
+        input: &mut PlanInput,
+    ) -> Option<PlanAction> {
+        let ctx = crate::theme::test_context();
+        let mut frames = vec![
+            vec![egui::Event::PointerMoved(at)],
+            vec![button(at, true)],
+            vec![button(at, false)],
+        ];
+        frames.extend(text.chars().map(|c| vec![egui::Event::Text(c.to_string())]));
+        frames.push(vec![key(egui::Key::Enter)]);
+        frames
+            .into_iter()
+            .filter_map(|events| {
+                frame_on(&ctx, (screen, &[selected]), input, world, plan, events).0
+            })
+            .filter(|action| !matches!(action, PlanAction::Pick(_)))
+            .last()
+    }
+
+    #[test]
+    fn a_clicked_handle_takes_a_typed_width_height_or_swing() {
+        let (_, mut world, plan) = setup();
+        let screen = screen();
+        // A width: both sides alike, in any unit.
+        let id = piece(
+            &mut world,
+            plan,
+            ClassName::PlanStair,
+            Vec2::ZERO,
+            Vec2::new(0.0, 20.0),
+        );
+        let (_, at) = handle_at(
+            &world,
+            plan,
+            id,
+            Handle::Width { piece: id, side: 1 },
+            &screen,
+        );
+        let mut input = PlanInput::default();
+        let made = click_and_type(&world, plan, (&screen, id), at, "6", &mut input);
+        let Some(PlanAction::SetNumbers { label, values }) = made else {
+            panic!("{made:?}");
+        };
+        assert_eq!(label, "Set Stairs Width");
+        assert_eq!(values[0].0, id);
+        assert!((values[0].2 - 6.0).abs() < 0.01, "{values:?}");
+        assert!(input.takes_keys(), "picked, it keeps the keys till Esc");
+        // A swing, in degrees round its top.
+        let (_, middle) = handle_at(&world, plan, id, Handle::Swing(id), &screen);
+        let ring = middle + egui::vec2(RING, 0.0);
+        let mut input = PlanInput::default();
+        let made = click_and_type(&world, plan, (&screen, id), ring, "90", &mut input);
+        let Some(PlanAction::SwingFoot { start, .. }) = made else {
+            panic!("{made:?}");
+        };
+        assert!(start.distance(Vec2::new(20.0, 20.0)) < 0.02, "{start}");
+        world.destroy(id).unwrap();
+        // A landing's height: how high it stands.
+        let low = piece(
+            &mut world,
+            plan,
+            ClassName::PlanRamp,
+            Vec2::ZERO,
+            Vec2::new(0.0, 12.0),
+        );
+        world.set_property(low, "Rise", Value::Number(1.0)).unwrap();
+        piece(
+            &mut world,
+            plan,
+            ClassName::PlanRamp,
+            Vec2::new(0.0, 12.0),
+            Vec2::new(12.0, 12.0),
+        );
+        let (_, at) = handle_at(&world, plan, low, Handle::Landing(low), &screen);
+        let mut input = PlanInput::default();
+        let made = click_and_type(&world, plan, (&screen, low), at, "0.7m", &mut input);
+        let Some(PlanAction::SetNumbers { label, values }) = made else {
+            panic!("{made:?}");
+        };
+        assert_eq!(label, "Set Landing Height");
+        assert!(
+            (values[0].2 - 2.0).abs() < 0.01,
+            "0.7 m is 2 units up: {values:?}"
+        );
     }
 
     #[test]
@@ -754,8 +1045,9 @@ mod tests {
         assert!(handles(&read, &[]).is_empty());
     }
 
-    /// Pictures of the handles, a bend being dragged out and the Stairs
-    /// tool's ghost, saved when `AXCENITY_SNAPSHOTS` names a folder.
+    /// Pictures of the handles, a bend being dragged out, a value being
+    /// typed and a selected flight's own label, saved when
+    /// `AXCENITY_SNAPSHOTS` names a folder.
     #[test]
     fn pictures_of_stair_handles() {
         let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from)
@@ -773,7 +1065,13 @@ mod tests {
         );
         // Each picture: its name, ramps or stairs, the tool, and where the
         // mouse is each frame (held down when `true`).
-        type Shot = (&'static str, ClassName, PlanTool, Vec<(Vec3, bool)>);
+        type Shot = (
+            &'static str,
+            ClassName,
+            PlanTool,
+            Vec<(Vec3, bool)>,
+            &'static str,
+        );
         let (_, mut world, plan) = setup();
         let mut shots: Vec<Shot> = Vec::new();
         for class in [ClassName::PlanStair, ClassName::PlanRamp] {
@@ -807,7 +1105,26 @@ mod tests {
                 class,
                 PlanTool::Select,
                 vec![(width, false); 3],
+                "",
             ));
+            if name == "stair" {
+                // Clicked, then 6 typed: what Enter will set.
+                shots.push((
+                    "stair-typed-width",
+                    class,
+                    PlanTool::Select,
+                    vec![(width, false), (width, true), (width, false)],
+                    "6",
+                ));
+                // Nothing lit: its own label, beside it.
+                shots.push((
+                    "stair-selected",
+                    class,
+                    PlanTool::Select,
+                    vec![(Vec3::new(20.0, 0.0, -6.0), false); 2],
+                    "",
+                ));
+            }
             shots.push((
                 if name == "ramp" {
                     "ramp-bend"
@@ -822,34 +1139,13 @@ mod tests {
                     (bend + Vec3::new(-5.0, 0.0, 0.0), true),
                     (bend + Vec3::new(-5.0, 0.0, 0.0), true),
                 ],
+                "",
             ));
             for id in world.get(plan).unwrap().children().to_vec() {
                 world.destroy(id).unwrap();
             }
         }
-        shots.push((
-            "stair-ghost-too-steep",
-            ClassName::PlanStair,
-            PlanTool::Stairs,
-            vec![
-                (Vec3::ZERO, false),
-                (Vec3::ZERO, true),
-                (Vec3::new(0.0, 0.0, 5.0), true),
-                (Vec3::new(0.0, 0.0, 5.0), true),
-            ],
-        ));
-        shots.push((
-            "stair-ghost",
-            ClassName::PlanStair,
-            PlanTool::Stairs,
-            vec![
-                (Vec3::ZERO, false),
-                (Vec3::ZERO, true),
-                (Vec3::new(0.0, 0.0, 16.0), true),
-                (Vec3::new(0.0, 0.0, 16.0), true),
-            ],
-        ));
-        for (name, class, tool, mouse) in shots {
+        for (name, class, tool, mouse, typed) in shots {
             let (_, mut world, plan) = setup();
             let mut selection = Vec::new();
             if tool == PlanTool::Select {
@@ -873,7 +1169,7 @@ mod tests {
                 ..PlanInput::default()
             };
             let mut held = false;
-            let frames: Vec<Vec<egui::Event>> = mouse
+            let mut frames: Vec<Vec<egui::Event>> = mouse
                 .iter()
                 .map(|&(at, down)| {
                     let p = view.point(at).unwrap();
@@ -885,6 +1181,12 @@ mod tests {
                     events
                 })
                 .collect();
+            for c in typed.chars() {
+                frames.push(vec![egui::Event::Text(c.to_string())]);
+            }
+            if !typed.is_empty() {
+                frames.push(Vec::new());
+            }
             crate::snapshot::snapshot(&folder.join(format!("{name}.png")), size, frames, |ui| {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)

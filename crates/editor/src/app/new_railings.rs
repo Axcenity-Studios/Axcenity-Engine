@@ -7,7 +7,7 @@
 use axcenity_procedural::floor_plan::RailingStyle;
 use eframe::egui;
 
-use super::floor_plan_panel::toggle_pill;
+use super::stair_pictures;
 use crate::widgets::Tip;
 
 /// What each style is, for its pill's tip.
@@ -29,32 +29,31 @@ fn tip(style: RailingStyle) -> &'static str {
     }
 }
 
-/// A "Railing" row: None, then each style. `railing` is what the next
-/// one gets (None for no railing); returns whether it changed. `none_tip`
-/// says what None leaves off.
+/// A "Railing" row: None, then each style, as cards with a picture of
+/// the railing it builds (the coordinator's review: "Porch" and "Turned"
+/// mean little as words alone). `railing` is what the next one gets (None
+/// for no railing); returns whether it changed. `none_tip` says what None
+/// leaves off.
 pub(super) fn railing_row(
     ui: &mut egui::Ui,
     railing: &mut Option<RailingStyle>,
     none_tip: &str,
 ) -> bool {
     let mut changed = false;
+    ui.label(egui::RichText::new("Railing").strong());
     ui.horizontal_wrapped(|ui| {
-        ui.label("Railing");
-        if toggle_pill(ui, "None", railing.is_none())
-            .tip(none_tip)
-            .clicked()
-            && railing.is_some()
-        {
-            *railing = None;
-            changed = true;
-        }
-        for style in RailingStyle::ALL {
-            if toggle_pill(ui, style.name(), *railing == Some(style))
-                .tip(tip(style))
+        let choices = std::iter::once(None).chain(RailingStyle::ALL.map(Some));
+        for choice in choices {
+            let text: &str = match choice {
+                Some(style) => tip(style),
+                None => none_tip,
+            };
+            if stair_pictures::railing_button(ui, *railing == choice, choice)
+                .tip(text)
                 .clicked()
-                && *railing != Some(style)
+                && *railing != choice
             {
-                *railing = Some(style);
+                *railing = choice;
                 changed = true;
             }
         }
