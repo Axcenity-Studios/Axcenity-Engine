@@ -179,6 +179,12 @@ pub struct RoadDrawing<'a> {
     pub lay_as_you_go: bool,
 }
 
+/// How near on screen (points) the mouse must come to a road's end, point,
+/// middle or junction to snap to it, whatever the zoom.
+const CATCH: f32 = 14.0;
+/// How many times [`CATCH`] the mouse may move from what it caught before
+/// letting go of it.
+const HOLD: f32 = 1.6;
 /// Units between the points a curve stretch is laid through.
 const CURVE_STEP: f32 = 10.0;
 /// Units the mouse moves while drawing freehand before the next point.
@@ -202,6 +208,9 @@ pub struct RoadToolInput {
     pub blocked: Option<Blocked>,
     /// What `hover` snapped to, if anything.
     pub snapped: Option<Snapped>,
+    /// The end, point, middle or junction the mouse caught, held while it
+    /// stays near ([`HOLD`]), so it doesn't flick to another beside it.
+    caught: Option<(Vec3, Snapped)>,
     /// Drawing curves: where the stretch being drawn bends towards.
     pub bend: Option<Vec3>,
     /// The mode the points so far were drawn in: changing it starts again.
@@ -214,26 +223,44 @@ impl RoadToolInput {
         *self = Self::default();
     }
 
-    /// Where the mouse puts the next point: on a road or its end, then
-    /// beside a road, then at a whole turn, as `drawing`'s snaps allow
-    /// (Shift draws freely).
+    /// Where the mouse puts the next point: on a road's end, point, middle
+    /// or junction within `reach` units (what [`CATCH`] is on screen
+    /// there), or anywhere on a road, then beside a road, then at a whole
+    /// turn, as `drawing`'s snaps allow. Shift draws freely: no snaps.
     fn place(
-        &self,
+        &mut self,
         world: &World,
         at: Vec3,
         free: bool,
         step: f32,
+        reach: f32,
         drawing: &RoadDrawing,
     ) -> (Vec3, Option<Snapped>) {
-        if let Some((point, kind)) = road_draw::snap_to_roads(at, drawing.roads, drawing.snaps) {
+        if free {
+            self.caught = None;
+            return (at, None);
+        }
+        // What it caught, while it stays near.
+        let near =
+            |spot: Vec3, within: f32| Vec2::new(spot.x - at.x, spot.z - at.z).length() <= within;
+        if let Some((spot, kind)) = self.caught
+            && near(spot, reach * HOLD)
+        {
+            return (spot, Some(kind));
+        }
+        self.caught = None;
+        if let Some((point, kind)) =
+            road_draw::snap_to_roads_within(at, drawing.roads, drawing.snaps, reach)
+        {
+            if kind != Snapped::Road {
+                self.caught = Some((point, kind));
+            }
             return (point, Some(kind));
         }
-        if free
-            || matches!(
-                drawing.mode,
-                DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout
-            )
-        {
+        if matches!(
+            drawing.mode,
+            DrawMode::Free | DrawMode::Grid | DrawMode::Roundabout
+        ) {
             return (at, None);
         }
         // A curve's heading is its bend's.
@@ -314,7 +341,10 @@ impl RoadToolInput {
         let raw = pointer
             .filter(|_| response.contains_pointer())
             .and_then(|pointer| surface_point(world, screen.ray(pointer)));
-        let placed = raw.map(|at| self.place(world, at, free, step, &drawing));
+        let placed = raw.map(|at| {
+            let reach = CATCH * screen.studs_per_point(at);
+            self.place(world, at, free, step, reach, &drawing)
+        });
         self.hover = placed.map(|(at, _)| at);
         self.snapped = placed.and_then(|(_, kind)| kind);
         self.blocked = self
@@ -512,7 +542,7 @@ impl RoadToolInput {
                 // Laying as it's drawn: each leg goes down when it's
                 // clicked, and one ending on a road joins it and finishes.
                 if drawing.lay_as_you_go && !finish && self.points.len() > had.max(1) {
-                    if matches!(self.snapped, Some(Snapped::End | Snapped::Road)) {
+                    if self.snapped.is_some_and(Snapped::joins) {
                         finish = true;
                     } else {
                         return Some(RoadAction::Lay(self.points.clone()));
@@ -804,10 +834,39 @@ fn paint_grid(
     paint_card(painter, at, text, false);
 }
 
-/// The small mark at the mouse saying what it snapped to.
+/// The small mark at the mouse saying what it snapped to, and its name
+/// beside it ("End", "Point", "Middle", "Junction", "On road").
 fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped) {
     let stroke = Stroke::new(2.0, Color32::WHITE);
+    let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
+    let galley = painter.layout_no_wrap(kind.label().to_owned(), font, Color32::WHITE);
+    let place = egui::Rect::from_min_size(at + egui::vec2(12.0, 6.0), galley.size())
+        .expand2(egui::vec2(4.0, 2.0));
+    painter.rect_filled(place, 3.0, Color32::from_black_alpha(170));
+    painter.galley(place.min + egui::vec2(4.0, 2.0), galley, Color32::WHITE);
     match kind {
+        // A ring on one of a road's points, a small triangle on the middle
+        // between two, a cross where roads cross.
+        Snapped::Point => {
+            painter.circle_stroke(at, 6.0, stroke);
+        }
+        Snapped::Middle => {
+            let r = 7.0;
+            let points = vec![
+                at + egui::vec2(0.0, -r),
+                at + egui::vec2(r * 0.87, r * 0.5),
+                at + egui::vec2(-r * 0.87, r * 0.5),
+            ];
+            painter.add(egui::Shape::closed_line(points, stroke));
+        }
+        Snapped::Junction => {
+            for (a, b) in [
+                (egui::vec2(-7.0, -7.0), egui::vec2(7.0, 7.0)),
+                (egui::vec2(-7.0, 7.0), egui::vec2(7.0, -7.0)),
+            ] {
+                painter.line_segment([at + a, at + b], stroke);
+            }
+        }
         // A square on an end, a diamond on a road's middle.
         Snapped::End => {
             painter.rect_stroke(
@@ -883,6 +942,49 @@ pub fn card_text(input: &RoadToolInput, last: Vec3, hover: Vec3) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_caught_point_holds_until_the_mouse_moves_off_and_shift_lets_go() {
+        let world = World::new();
+        let mut road = NearbyRoad {
+            line: vec![Vec3::new(-50.0, 0.0, 0.0), Vec3::new(50.0, 0.0, 0.0)],
+            half: 4.0,
+            closed: false,
+            targets: Vec::new(),
+        };
+        road.targets = vec![
+            (Vec3::new(0.0, 0.0, 0.0), Snapped::Point),
+            (Vec3::new(4.0, 0.0, 0.0), Snapped::Middle),
+        ];
+        let roads = [road];
+        let drawing = RoadDrawing {
+            limits: RoadLimits {
+                width: 8.0,
+                steepest: 0.1,
+            },
+            mode: DrawMode::Line,
+            snaps: RoadSnaps::default(),
+            block: 100.0,
+            roads: &roads,
+            lay_as_you_go: true,
+        };
+        let mut input = RoadToolInput::default();
+        let reach = 2.0;
+        let at = |x: f32| Vec3::new(x, 0.0, 0.5);
+        let (spot, kind) = input.place(&world, at(0.5), false, 15.0, reach, &drawing);
+        assert_eq!((spot, kind), (Vec3::ZERO, Some(Snapped::Point)));
+        // Nearer the middle now, but still near the point: held.
+        let (_, kind) = input.place(&world, at(2.6), false, 15.0, reach, &drawing);
+        assert_eq!(kind, Some(Snapped::Point));
+        // Farther: the middle.
+        let (spot, kind) = input.place(&world, at(3.5), false, 15.0, reach, &drawing);
+        assert_eq!((spot.x, kind), (4.0, Some(Snapped::Middle)));
+        // Shift: nothing snaps.
+        assert_eq!(
+            input.place(&world, at(3.5), true, 15.0, reach, &drawing),
+            (at(3.5), None)
+        );
+    }
 
     /// The turn at the end of the last leg towards `next`, in degrees (left
     /// positive, seen from above), if there's a leg before it.
