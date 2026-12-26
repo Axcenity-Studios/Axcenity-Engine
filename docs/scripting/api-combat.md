@@ -55,12 +55,21 @@ A Script can call these on any Fighter; a ClientScript only on the player's own 
   - **Heavy**: `HitHead` (a blow to the head) or `HitReact`, a longer stagger, pushed back further.
   - **Knockdown**: `Knockback` (it lies there), a knock off its feet, then `GetUp` after 1.8 s.
 - A guard facing the blow (70° each side) blocks it: no damage, and the blocker is held a moment. A heavy blow breaks the guard: a quarter of the damage, and it staggers. A guard raised within 0.18 s of the blow parries it: the attacker reels back and can't act for a moment. A character rolling (its controller's `Roll`) isn't touched.
-- While attacking, the character moves at 0.3 of its speed and turns at most 270° a second; blocking, at 0.45. The fight sets the controller's `LookTarget` (where the character has one) to the opponent and eases its Animator's `combat_weight` to 1 while it owns the pose, so foot placement keeps the feet planted and hand placement lets go.
+- While attacking, the character moves at 0.65 of its speed for a light blow, 0.5 for a medium one and 0.3 for a heavy one, and turns at most 270° a second; blocking, at 0.45. Walking, an attack or the guard plays over the upper body only (the track's `LowerBodyWeight` eases to 0), so the legs keep walking under the punch; standing, or stepping in at a target, the clip's own footwork plays. The fight sets the controller's `LookTarget` (where the character has one) to the opponent and eases its Animator's `combat_weight` to 1 while it owns the pose, so foot placement keeps the feet planted and hand placement lets go.
+
+## What a blow looks and sounds like
+
+Fights aim to look like real ones, so a hit shows no sparks or flashes:
+
+- **A dull thud** where the blow landed, by its weight: the `Light` set for a light blow (and, quieter and duller, for a blow on a raised guard), `Body` for a medium one (and a parry), `Heavy` for a heavy blow or a knockdown, and `Fall` as a knocked-down body meets the ground. Each take differs a little in pitch and loudness. The takes are the game's: put a Folder named `Hits` in SoundService with Sounds named after the set (several Sounds of one name are takes picked among; the SoundGroup of the first is used). With none, a blow is silent; built-in takes are waiting on a licence check.
+- **A wince**: the one struck shows the `Pain` expression for a moment (stronger and longer the harder the blow), and the attacker's face sets (`Determined`, lightly) while it throws a blow. This needs a FaceControls in the character, as Character Studio characters have; the expressions sit at priority 5, over a script's at the default 0.
+- **The camera**: in first person, the body camera of the one struck snaps with the blow and settles, and the attacker's gives a little as its blow lands. It is part of the controller's `BodyCamera` motion, so the player's Camera motion setting turns it down or off with the rest.
+- **The body giving way** is the reaction's: the ragdoll's flinch at the bone struck, then the reaction clip and the stagger (above).
 
 Attacks and reactions play as AnimationTracks over the state machine (each one an `Animation` the Fighter adds to the Animator, named after its clip), so a project's own clips work: give the state machine states with the names above, or a state machine whose states play your clips.
 
 ## Limits now
 
-- Attacks play on the whole body: an attack while walking stops the walk's legs (an upper-body layer is stage C4).
+- Jumping and sliding attacks, and finishers, aren't made yet.
 - The sword's blade is a capsule along the forearm, as long as the Tool's longest side.
 - In a game with a server, a joined player's attack starts when the server hears of it (no prediction yet, stage C5); `Hit`, `Blocked` and `Parried` fire on the server and, in a game on one device, its ClientScripts.

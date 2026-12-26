@@ -212,6 +212,29 @@ impl Game {
     }
 }
 
+impl Game {
+    /// A `Hits` Folder in SoundService with a Sound for each set, whose
+    /// SoundId is `hits/<set>.ogg`.
+    fn own_hit_sounds(&mut self) {
+        let service = self.world.sound_service();
+        let folder = self.world.create(ClassName::Folder).unwrap();
+        self.world.set_name(folder, "Hits").unwrap();
+        self.world.set_parent(folder, Some(service)).unwrap();
+        for set in ["Light", "Body", "Heavy", "Fall"] {
+            let sound = self.world.create(ClassName::Sound).unwrap();
+            self.world.set_name(sound, set).unwrap();
+            self.world
+                .set_property(
+                    sound,
+                    "SoundId",
+                    Value::String(format!("hits/{}.ogg", set.to_lowercase())),
+                )
+                .unwrap();
+            self.world.set_parent(sound, Some(folder)).unwrap();
+        }
+    }
+}
+
 impl Drop for Game {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.parent);
@@ -361,6 +384,7 @@ fn an_attack_out_of_reach_swings_at_nothing() {
 #[test]
 fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
     let mut game = Game::new("charge", 5.0, false);
+    game.own_hit_sounds();
     game.frames(20);
     let before = game.health("Target");
     game.run(&format!("{WATCH}\nattacker:HeavyAttack()"));
@@ -396,6 +420,22 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
     assert_eq!(game.fighter_state("Target"), "Ready");
     let weight = game.world.animator(animator).unwrap().combat_weight;
     assert!(weight < 0.1, "{weight}");
+    // A heavy thud as it landed, then the body meeting the ground.
+    let heard: Vec<String> = game
+        .scripts
+        .take_sound_actions()
+        .into_iter()
+        .filter_map(|action| match action {
+            axcenity_core::sound::SoundAction::PlayAt { sound_id, .. } => Some(
+                sound_id
+                    .trim_start_matches("hits/")
+                    .trim_end_matches(".ogg")
+                    .to_owned(),
+            ),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard, ["heavy", "fall"]);
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
 }
 
@@ -433,4 +473,161 @@ fn a_jab_thrown_while_walking_leaves_the_legs_walking() {
         "standing, the clip moves the legs: {playing:?}"
     );
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
+}
+
+/// A blow sounds and shows as a real one does: a dull thud where it lands
+/// (the light set for a jab), and the face of the one struck
+/// winces, then lets go. The attacker's face sets while it punches.
+#[test]
+fn a_jab_thuds_where_it_lands_and_the_one_struck_winces() {
+    let mut game = Game::new("feel", 4.0, false);
+    game.own_hit_sounds();
+    let faces: Vec<InstanceId> = ["Attacker", "Target"]
+        .into_iter()
+        .map(|name| {
+            let body = game
+                .world
+                .find_first_child(game.character(name), "Body")
+                .unwrap();
+            let face = game.world.create(ClassName::FaceControls).unwrap();
+            game.world.set_parent(face, Some(body)).unwrap();
+            face
+        })
+        .collect();
+    let showing = |game: &Game, face: InstanceId, name: &str| {
+        game.world
+            .face(face)
+            .and_then(|state| state.expressions.iter().find(|p| p.name == name).cloned())
+            .filter(|play| play.target_presence > 0.0)
+            .map(|play| play.target_intensity)
+    };
+    game.frames(20);
+    let _ = game.scripts.take_sound_actions();
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(5);
+    assert!(
+        showing(&game, faces[0], "Determined").is_some(),
+        "the attacker's face sets"
+    );
+    let mut thuds = Vec::new();
+    let mut winced = None;
+    for _ in 0..30 {
+        game.frame();
+        thuds.extend(game.scripts.take_sound_actions().into_iter().filter_map(
+            |action| match action {
+                axcenity_core::sound::SoundAction::PlayAt {
+                    sound_id, position, ..
+                } => Some((sound_id, position)),
+                _ => None,
+            },
+        ));
+        winced = winced.or(showing(&game, faces[1], "Pain"));
+    }
+    assert_eq!(game.printed_starting("hit"), ["hit Target 6 Light"]);
+    assert_eq!(thuds.len(), 1, "{thuds:?}");
+    assert_eq!(thuds[0].0, "hits/light.ogg", "{thuds:?}");
+    // Where the fist met the other body: between the two, at chest or
+    // head height.
+    assert!(thuds[0].1.z < -0.5 && thuds[0].1.y > 2.5, "{thuds:?}");
+    let winced = winced.expect("the one struck winces");
+    assert!(winced > 0.3 && winced < 0.6, "a jab's wince {winced}");
+    game.frames(90);
+    assert_eq!(showing(&game, faces[1], "Pain"), None, "and lets go");
+    assert_eq!(showing(&game, faces[0], "Determined"), None);
+}
+
+/// Films a short exchange for review (not a check): a jab and a cross
+/// that land, a blow on a raised guard, the other's jab back, and a
+/// charge that knocks it down and it gets up. Writes `frame_NNNN.png` at
+/// 30 frames a second into `AXCENITY_FILM_DIR`:
+///
+/// ```text
+/// AXCENITY_FILM_DIR=/tmp/exchange cargo test -p axcenity-player --release -- --ignored film_a_short_exchange --nocapture
+/// ```
+#[test]
+#[ignore = "films for review; needs a GPU and AXCENITY_FILM_DIR"]
+fn film_a_short_exchange() {
+    use axcenity_render::glam::Vec3;
+    use axcenity_render::{Camera, GraphicsSettings, Quality, TextureRenderer};
+    let Some(out) = std::env::var_os("AXCENITY_FILM_DIR").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let Some((device, queue)) = tests::test_gpu() else {
+        eprintln!("no GPU");
+        return;
+    };
+    std::fs::create_dir_all(&out).unwrap();
+    let size: (u32, u32) = std::env::var("AXCENITY_FILM_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or((960, 540));
+    let mut game = Game::new("film", 4.0, true);
+    for name in ["Attacker", "Target"] {
+        let body = game
+            .world
+            .find_first_child(game.character(name), "Body")
+            .unwrap();
+        let face = game.world.create(ClassName::FaceControls).unwrap();
+        game.world.set_parent(face, Some(body)).unwrap();
+    }
+    game.frames(30);
+    game.run(&format!(
+        "{WATCH}\n\
+         target.Hit:Connect(function(model, damage, weight) print('hit', model.Name, damage, weight) end)\n\
+         attacker:Attack()\n\
+         task.delay(0.35, function() attacker:Attack() end)\n\
+         task.delay(1.3, function() target:Block(true) end)\n\
+         task.delay(1.7, function() attacker:Attack() end)\n\
+         task.delay(2.4, function() target:Block(false) end)\n\
+         task.delay(2.6, function() target:Attack() end)\n\
+         task.delay(3.6, function() attacker:HeavyAttack() end)"
+    ));
+    let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
+    renderer.set_graphics(&GraphicsSettings::preset(
+        match std::env::var("AXCENITY_FILM_QUALITY").as_deref() {
+            Ok("Medium") => Quality::Medium,
+            Ok("High") => Quality::High,
+            _ => Quality::Low,
+        },
+    ));
+    let mut cache = axcenity_scene::TerrainCache::new();
+    let seconds = std::env::var("AXCENITY_FILM_SECONDS")
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(6.5);
+    let frames = (seconds / FRAME) as usize;
+    for index in 0..frames {
+        game.frame();
+        if index % 2 != 0 {
+            continue;
+        }
+        // From the side, a little above, keeping both in the picture.
+        let a = game.root("Attacker");
+        let b = game.root("Target");
+        let middle = Vec3::new((a.x + b.x) / 2.0, 2.6, (a.z + b.z) / 2.0);
+        let camera = Camera {
+            position: middle + Vec3::new(11.0, 1.6, 1.5),
+            look_at: middle,
+            fov_y_degrees: 40.0,
+        };
+        let list = axcenity_scene::build_draw_list_posed(
+            &game.world,
+            &game.assets,
+            camera,
+            game.animators.poses(),
+            &mut cache,
+        );
+        renderer.render(&list).unwrap();
+        tests::write_png(
+            &out.join(format!("frame_{:04}.png", index / 2)),
+            &renderer.read_pixels(),
+            size,
+        );
+    }
+    for line in &game.printed {
+        eprintln!("{line}");
+    }
 }

@@ -58,6 +58,7 @@ use crate::combat::{
     self, Attack, Defender, Fighter, FighterEvent, Moveset, Outcome, Phase, Press, Striker, Timing,
     Weight,
 };
+use crate::combat_feel::Feel;
 use crate::health::{self, HealthEvent};
 
 /// The request a player's device sends for its Fighter
@@ -165,6 +166,8 @@ struct State {
     plays: BTreeMap<InstanceId, Play>,
     /// Characters reacting to a blow, by character.
     reactions: BTreeMap<InstanceId, Reaction>,
+    /// The blows' thuds, winces and camera jolts (`combat_feel.rs`).
+    feel: Feel,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -562,6 +565,16 @@ pub fn step_combat(
     if !health_events.is_empty() {
         crate::character_system::queue_health_events(runtime, health_events);
     }
+    // The blows' thuds, played where scripts' one-shots are (and shared
+    // with the devices of a multiplayer game like a server Script's).
+    let sounds = shared.0.borrow_mut().feel.take_sounds();
+    if !sounds.is_empty() {
+        runtime.run_on(Side::Server, world, |lua| {
+            for sound in sounds {
+                system::play_sound(lua, sound);
+            }
+        });
+    }
     runtime.fire_changes(world);
 }
 
@@ -727,6 +740,7 @@ impl State {
             health_events.extend(self.land(world, assets, controllers, blow));
         }
         self.step_reactions(world, assets, seconds);
+        self.feel.step(world, controllers, seconds);
         self.step_plays(world, seconds);
         self.step_weights(world, seconds);
         self.show_all(world);
@@ -807,6 +821,8 @@ impl State {
             .and_then(|c| controllers.intent(c))
             .map_or(0.0, |intent| intent.velocity.x.hypot(intent.velocity.z));
         self.sync_legs(world, fighter, walk, seconds);
+        let attacking = matches!(self.runs[&fighter].fighter.phase, Phase::Attacking { .. });
+        self.feel.effort(world, me.holder, attacking);
         // The sweep.
         let run = self.runs.get_mut(&fighter).expect("made above");
         let (Some(attack), Some(now)) = (run.fighter.attack().cloned(), run.fighter.clip_time())
@@ -1203,13 +1219,7 @@ impl State {
     /// standing, or lunging at a target, the clip's own footwork plays.
     /// `walk` is how fast its controller means to walk (units a second:
     /// the player's keys or its `MoveDirection`, not a lunge or a push).
-    fn sync_legs(
-        &mut self,
-        world: &mut World,
-        fighter: InstanceId,
-        walk: f32,
-        seconds: f32,
-    ) {
+    fn sync_legs(&mut self, world: &mut World, fighter: InstanceId, walk: f32, seconds: f32) {
         let Some(run) = self.runs.get_mut(&fighter) else {
             return;
         };
@@ -1324,6 +1334,15 @@ impl State {
                     run.fighter.stun(weight.stun(), weight);
                 }
                 self.react(world, assets, controllers, &blow, weight);
+                self.feel.hit(
+                    world,
+                    controllers,
+                    blow.attacker.controller,
+                    (blow.target.holder, blow.target.controller),
+                    blow.point,
+                    blow.travel,
+                    weight,
+                );
                 self.fired.push(Fired::Hit {
                     fighter: blow.fighter,
                     model: blow.target.holder,
@@ -1351,6 +1370,14 @@ impl State {
                 if broke {
                     self.react(world, assets, controllers, &blow, Weight::Medium);
                 }
+                self.feel.blocked(
+                    world,
+                    controllers,
+                    (blow.target.holder, blow.target.controller),
+                    blow.point,
+                    blow.travel,
+                    broke,
+                );
                 self.fired.push(Fired::Blocked {
                     fighter: blow.fighter,
                     model: blow.target.holder,
@@ -1372,6 +1399,13 @@ impl State {
                     bone: String::new(),
                 };
                 self.react(world, assets, controllers, &recoil, Weight::Light);
+                self.feel.parried(
+                    world,
+                    controllers,
+                    (recoil.target.holder, recoil.target.controller),
+                    recoil.point,
+                    recoil.travel,
+                );
                 self.fired.push(Fired::Parried {
                     fighter: blow.fighter,
                     model: blow.target.holder,
