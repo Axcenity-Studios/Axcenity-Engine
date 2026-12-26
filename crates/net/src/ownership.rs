@@ -893,13 +893,14 @@ impl CharacterCheck {
             let Some(&before) = self.carriers.get(&part) else {
                 continue;
             };
-            // Over it, where it was, with room for a turned part and a
-            // character's height above its top.
+            // On it or in it (a train's car, a lift's cabin), where it
+            // was, with room for a turned part and a character's height
+            // above its top.
             let reach = 0.5 * size.x.max(size.z) + 2.0;
-            let above = at.y - (before.y + 0.5 * size.y);
+            let above = at.y - (before.y - 0.5 * size.y);
             if (at.x - before.x).abs() <= reach
                 && (at.z - before.z).abs() <= reach
-                && (-1.0..=10.0).contains(&above)
+                && (-1.0..=size.y + 10.0).contains(&above)
             {
                 let across = horizontal(before, position);
                 if across >= carried.0 {
@@ -1139,7 +1140,7 @@ fn rides(world: &World, part: InstanceId, before: Vector3, at: Vector3) -> bool 
 }
 
 /// The parts SplineFollowers move: a follower's part and the parts welded
-/// to it, or the parts in its Model.
+/// to it, or the parts in its Model; and the cars of each Train.
 fn carriers(world: &World) -> Vec<InstanceId> {
     let mut parts = Vec::new();
     for id in world.all_below(world.workspace(), |class| {
@@ -1154,6 +1155,15 @@ fn carriers(world: &World) -> Vec<InstanceId> {
         parts.extend(
             std::iter::once(target)
                 .chain(world.descendants_iter(target))
+                .filter(|&part| world.get(part).is_some_and(|i| i.class().is_base_part())),
+        );
+    }
+    // A Train's cars and doors, which it moves along its railway by the
+    // shared clock, on the server as on the device.
+    for train in world.all_below(world.workspace(), |class| class == ClassName::Train) {
+        parts.extend(
+            world
+                .descendants_iter(train)
                 .filter(|&part| world.get(part).is_some_and(|i| i.class().is_base_part())),
         );
     }

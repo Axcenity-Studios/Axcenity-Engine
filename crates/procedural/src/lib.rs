@@ -51,6 +51,8 @@ mod floor_plan_chimney_tests;
 #[cfg(test)]
 mod floor_plan_cladding_tests;
 #[cfg(test)]
+mod floor_plan_door_detail_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_downspout_head_tests;
@@ -249,6 +251,8 @@ pub struct Generators {
     doors: doors::Doors,
     /// Every TrafficSignal's lamps (`signals`).
     signals: signals::Signals,
+    /// Every Train's cars (`rail::train`).
+    trains: rail::train::Trains,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -272,6 +276,7 @@ impl Generators {
     /// a model that can't be loaded, once each time it's made.
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
         self.signals.use_assets(assets);
+        self.trains.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -292,6 +297,7 @@ impl Generators {
             }
             self.doors.forget(id);
             self.signals.forget(id);
+            self.trains.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -346,6 +352,13 @@ impl Generators {
                     let strung =
                         strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                     street_kit::standing::inputs(world, id, strung, &mut hasher)
+                }
+                // A train stands on whichever railway is nearest, so it's
+                // made again when any of them changes.
+                None if class == ClassName::Train => {
+                    rail::train::inputs(world, id, &mut hasher);
+                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
+                    roads.hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -464,6 +477,7 @@ impl Generators {
                 let strung = strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                 street_kit::standing::make_fixture(world, assets, id, strung)
             }
+            ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -522,6 +536,16 @@ impl Generators {
         self.signals.run(world, now, report);
     }
 
+    /// Puts each Train's cars where they are `now` (seconds of the clock
+    /// every device shares, as for [`Generators::run_signals`]), after
+    /// [`Generators::update`]. With `playing` (in a game) each runs, and
+    /// with `leads` (on the device running the game) a train that hasn't
+    /// yet set off sets off now; while editing, each stands where it was
+    /// put.
+    pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
+        self.trains.run(world, now, playing, leads);
+    }
+
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its
     /// own, if one ever does: when to draw again while editing.
     pub fn next_signal_change(&self, world: &World, now: f64) -> Option<f64> {
@@ -550,6 +574,9 @@ impl Drop for Generators {
         if let Some(assets) = &self.assets {
             for lens in self.signals.models() {
                 assets.forget(lens);
+            }
+            for car in self.trains.models() {
+                assets.forget(car);
             }
             for made in self.made.values() {
                 forget(assets, &made.models);
@@ -802,6 +829,7 @@ fn make_plan_item(
 ) -> Outcome {
     let mut door = None;
     let mut shutter_tint = None;
+    let mut lights = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let (_, shared, grade) = entry?;
@@ -837,6 +865,18 @@ fn make_plan_item(
                 }
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
                 let blocks = floor_plan::opening_blocks(&plan, layout, opening);
+                // Its porch lights' lights, carried into the world as its
+                // blocks are.
+                lights = floor_plan::door_lights(&plan, layout, opening)
+                    .into_iter()
+                    .map(|light| floor_plan::DoorLight {
+                        at: plan.to_world(Vec2::new(light.at.x, light.at.z), light.at.y),
+                        toward: light.toward.map(|t| {
+                            plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
+                        }),
+                        ..light
+                    })
+                    .collect();
                 door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
                 blocks
             }
@@ -1008,6 +1048,14 @@ fn make_plan_item(
     let keys = breakable::keys(&blocks);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
     plan_sketches::finish(world, &results, &cuts);
+    // A house number's figures stand 3 mm off the wall: a shadow map
+    // can't draw a shadow that close, only a soft box round them, so
+    // they cast none.
+    for &id in &results {
+        if world.get(id).is_some_and(|part| part.name() == "HouseNumber") {
+            let _ = world.set_property(id, "CastShadow", Value::Bool(false));
+        }
+    }
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
         let mesh = world
@@ -1066,7 +1114,49 @@ fn make_plan_item(
         }
         None => doors.forget(item),
     }
+    let mut results = results;
+    results.extend(add_door_lights(world, item, lights));
     (results, models, problem)
+}
+
+/// The lights a door's porch lights shine, in the world, in `item`: free
+/// PointLights (a lantern's) or SpotLights (a cylinder's), named
+/// PorchLight, casting shadows. Never part of the door's moving rig.
+fn add_door_lights(
+    world: &mut World,
+    item: InstanceId,
+    lights: Vec<floor_plan::DoorLight>,
+) -> Vec<InstanceId> {
+    lights
+        .into_iter()
+        .filter_map(|light| {
+            let mut properties = vec![("Position", Value::Vector3(vector3(light.at)))];
+            if let Some(toward) = light.toward {
+                properties.push(("Direction", Value::Vector3(vector3(toward))));
+                properties.push(("Angle", Value::Number(light.angle)));
+                // A beam fading from its middle out, as a frosted lens's
+                // does, with no edge on the wall.
+                properties.push(("ConeSoftness", Value::Number(1.0)));
+            }
+            properties.extend([
+                ("Range", Value::Number(light.range)),
+                ("Brightness", Value::Number(light.brightness)),
+                ("Lumens", Value::Number(light.lumens)),
+                ("Temperature", Value::Number(light.kelvin)),
+                // The house shadows it (so it doesn't light the rooms
+                // inside); its own fixture doesn't.
+                ("Shadows", Value::Bool(true)),
+                ("ShadowStart", Value::Number(light.shadow_start)),
+                ("SourceRadius", Value::Number(light.source_radius)),
+            ]);
+            let class = if light.toward.is_some() {
+                ClassName::SpotLight
+            } else {
+                ClassName::PointLight
+            };
+            add_instance(world, item, class, "PorchLight", properties)
+        })
+        .collect()
 }
 
 /// A swept floor plan piece's model, drawn with its material and colour:
