@@ -458,7 +458,6 @@ fn with_build_slot<T>(most: usize, job: impl FnOnce() -> T) -> T {
         fn drop(&mut self) {
             let mut running = BUILDING.lock().unwrap_or_else(|poison| poison.into_inner());
             *running -= 1;
-            BUILDS_FINISHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             BUILD_DONE.notify_all();
         }
     }
@@ -481,9 +480,24 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
     jobs: [&(dyn Fn() -> T + Sync); N],
 ) -> [T; N] {
     BUILDS_ASKED.fetch_add(N, std::sync::atomic::Ordering::Relaxed);
+    // Each job counts as finished however it ends, a panic included. Only
+    // these: a slot taken for anything else isn't one of the builds asked
+    // for. Until 2026-12-26 every slot counted, so after a test took eight
+    // slots of its own the count said none were left while one ran, and
+    // the test of that waited for ever.
+    struct Finished;
+    impl Drop for Finished {
+        fn drop(&mut self) {
+            BUILDS_FINISHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    let counted = |job: &(dyn Fn() -> T + Sync)| {
+        let _finished = Finished;
+        job()
+    };
     let threads = builds_at_once(N, software);
     if threads <= 1 {
-        return jobs.map(|job| with_build_slot(1, job));
+        return jobs.map(|job| with_build_slot(1, || counted(job)));
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done: Vec<std::sync::Mutex<Option<T>>> =
@@ -497,7 +511,7 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
                         let Some(job) = jobs.get(index) else {
                             break;
                         };
-                        let result = with_build_slot(threads, job);
+                        let result = with_build_slot(threads, || counted(job));
                         *done[index]
                             .lock()
                             .unwrap_or_else(|poison| poison.into_inner()) = Some(result);
@@ -592,9 +606,12 @@ mod builds_at_once_tests {
                 in_parallel(false, jobs);
             });
             has_started.recv().unwrap();
-            let (finished, asked) = pipeline_builds().expect("one still building");
-            assert!(finished < asked);
+            let count = pipeline_builds();
+            // Let the build finish before asserting, so a failure fails
+            // rather than leaving the build waiting for ever.
             go.send(()).unwrap();
+            let (finished, asked) = count.expect("one still building");
+            assert!(finished < asked);
         });
     }
 

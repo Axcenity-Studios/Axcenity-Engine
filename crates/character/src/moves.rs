@@ -114,6 +114,10 @@ pub(crate) fn warp_step(warp: Warp, body: &Body, dt: f32) -> ((f32, f32), Option
     ((sx, sz), (left.seconds > 0.0).then_some(left))
 }
 
+/// A body with further than this (radians) still to turn toward its walk
+/// is turning round to it, not walking backward.
+pub const TURNING_ROUND: f32 = 45.0 * std::f32::consts::PI / 180.0;
+
 /// The facing (radians, 0 is -Z) from the body toward `point`.
 pub(crate) fn facing_toward(body: &Body, point: Vector3) -> Option<f32> {
     let (dx, dz) = (point.x - body.pivot_x, point.z - body.pivot_z);
@@ -137,6 +141,9 @@ pub(crate) struct Seen<'a> {
     /// Where its body faces (radians about up; 0 faces -Z), when the
     /// controller turns it.
     pub(crate) facing: Option<f32>,
+    /// How far the body still turns to face where it goes (radians), when
+    /// it's turning toward its walk (`Intent::turn`).
+    pub(crate) turning: Option<f32>,
 }
 
 /// The kind a character's state reads as, before phases.
@@ -281,9 +288,19 @@ pub(crate) fn next(
         .facing
         .filter(|_| velocity.x.hypot(velocity.z) > HEADING_FROM)
         .map(|facing| wrap_angle((-velocity.x).atan2(-velocity.z) - facing));
-    let backward = heading.is_some_and(|heading| {
-        heading.abs() > if last.frame.backward { BACK_UNTIL } else { BACK_FROM }
-    });
+    // A body turning round to face its new way (third person) walks
+    // round, not backward: only one that keeps facing ahead (first person,
+    // a strafe) backs away.
+    let turning_round = seen.turning.is_some_and(|turn| turn.abs() > TURNING_ROUND);
+    let backward = !turning_round
+        && heading.is_some_and(|heading| {
+            heading.abs()
+                > if last.frame.backward {
+                    BACK_UNTIL
+                } else {
+                    BACK_FROM
+                }
+        });
     Tracked {
         frame: MoveFrame {
             kind,

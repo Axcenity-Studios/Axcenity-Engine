@@ -552,6 +552,8 @@ impl EditorApp {
                             self.opening_top_row(ui, chosen);
                             // Heads and sills outside: by the wall, or picked.
                             self.opening_surround_rows(ui, chosen);
+                            // Awnings and canopies over them outside.
+                            self.opening_canopy_rows(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
                         },
@@ -741,6 +743,7 @@ impl EditorApp {
                             super::roof_coverings::covering_menu(ui, roof.covering);
                         self.roof_trim_rows(ui, roof);
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        self.plan_vent_rows(ui, plan, roof);
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
                         }

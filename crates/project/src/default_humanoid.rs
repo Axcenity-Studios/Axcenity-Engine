@@ -133,7 +133,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 90] = {
+const STATES: [State; 92] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -159,6 +159,10 @@ const STATES: [State; 90] = {
         s("Jump", "JumpNatural", 1.0, GoesTo("Fall")),
         s("Fall", "FallNatural", 1.0, Loops),
         s("Land", "LandNatural", 1.0, ReturnsToIdle),
+        // Stopping from a jog (2026-12-26): a braking step on the foot
+        // that comes down next, then standing (`jog_stop.py`).
+        s("JogStop", "JogStopLeft", 1.0, ReturnsToIdle),
+        s("JogStopRight", "JogStopRight", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
@@ -394,6 +398,17 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
             "WalkBack" | "CrouchWalkBack" => entry["heading"] = serde_json::json!("back"),
             _ => {}
         }
+        // Standing still after a walk blends in as the feet come together,
+        // so a stop lands on a step (2026-12-26, `anim::steps`).
+        if matches!(state.name, "Idle" | "Crouch") {
+            entry["ends_walk"] = serde_json::json!(true);
+        }
+        // The stop from a jog plays on the foot the jog swings forward.
+        match state.name {
+            "JogStop" => entry["other_foot"] = serde_json::json!("JogStopRight"),
+            "JogStopRight" => entry["other_foot"] = serde_json::json!("JogStop"),
+            _ => {}
+        }
         states.push(entry);
     }
     let machine = serde_json::json!({
@@ -435,7 +450,8 @@ fn locomotion(stroll: &str, walk: &str, run: Option<&str>) -> serde_json::Value 
         serde_json::json!({ "clip": clip(walk), "threshold": 16.0, "speed": speed(walk) }),
     ];
     if let Some(run) = run {
-        children.push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
+        children
+            .push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
     }
     serde_json::json!({ "blend_tree": { "parameter": "Speed", "children": children } })
 }
@@ -690,7 +706,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 92);
+        assert_eq!(takes.len(), 94);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -824,11 +840,9 @@ mod tests {
         }
     }
 
-    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
-    /// smaller: the feet tuck up less in the air, the arms stay lower,
-    /// the landing squats a quarter of the way rather than half, and from
-    /// `walk_back.py`: each backward take is its source played from the end,
-    /// and the backward walks turn toward where they go, as the forward ones.
+    /// The backward walks (`walk_back.py`, 2026-12-26): each backward take
+    /// is its source played from the end, and the backward walks turn
+    /// toward where they go, as the forward ones.
     #[test]
     fn the_backward_walks_are_the_librarys_played_backward() {
         let takes = axcenity_assets::load_takes(
@@ -843,7 +857,11 @@ mod tests {
             ("CrouchWalkBack", "CrouchWalk"),
         ] {
             let (back, ahead) = (take(back), take(ahead));
-            assert!((back.duration - ahead.duration).abs() < 1e-4, "{}", back.name);
+            assert!(
+                (back.duration - ahead.duration).abs() < 1e-4,
+                "{}",
+                back.name
+            );
             for step in 0..=10 {
                 let time = back.duration * step as f32 / 10.0;
                 for track in &back.tracks {
@@ -853,8 +871,18 @@ mod tests {
                         track.sample(time, rest),
                         other.sample(ahead.duration - time, rest),
                     );
-                    assert!(now.rotation.dot(then.rotation).abs() > 0.9999, "{} {}", back.name, track.bone);
-                    assert!(now.translation.distance(then.translation) < 1e-4, "{} {}", back.name, track.bone);
+                    assert!(
+                        now.rotation.dot(then.rotation).abs() > 0.9999,
+                        "{} {}",
+                        back.name,
+                        track.bone
+                    );
+                    assert!(
+                        now.translation.distance(then.translation) < 1e-4,
+                        "{} {}",
+                        back.name,
+                        track.bone
+                    );
                 }
             }
         }
@@ -867,11 +895,228 @@ mod tests {
         }
         for name in ["WalkBack", "CrouchWalkBack"] {
             assert_eq!(heading(name), Some(HeadingTurn::Back), "{name}");
-            assert!(matches!(machine.state(name).unwrap().motion, Motion::BlendTree(_)), "{name}");
+            assert!(
+                matches!(machine.state(name).unwrap().motion, Motion::BlendTree(_)),
+                "{name}"
+            );
         }
         assert_eq!(heading("Idle"), None);
     }
 
+    /// The walks' arms (`relaxed_arms.py`, 2026-12-26): the walk holds its
+    /// upper arms about 11 degrees out from the body and the jog 30 (the
+    /// library's 17 and 49), the wrists clear of the thighs, and the
+    /// standing takes hold the hands half open instead of in fists.
+    #[test]
+    fn the_walks_hang_the_arms_close_with_the_hands_open() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let bone = |name: &str| rig.bone(name).unwrap();
+        for (name, widest) in [
+            ("Walk", 13.0),
+            ("Run", 33.0),
+            ("StrollBack", 13.0),
+            ("JogBack", 33.0),
+        ] {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let (mut out, mut closest) = (0.0, f32::MAX);
+            for step in 0..20 {
+                let mut pose = rig.rest_pose();
+                take.sample(take.duration * step as f32 / 20.0, &bound, rig, &mut pose);
+                let world = rig.world(&pose);
+                let at = |name: &str| world[bone(name)].w_axis.truncate();
+                let middle = (at("LeftUpperLeg") + at("RightUpperLeg")) / 2.0;
+                for (side, other) in [("Left", "Right"), ("Right", "Left")] {
+                    let shoulder = at(&format!("{side}UpperArm"));
+                    let mut across = shoulder - at(&format!("{other}UpperArm"));
+                    across.y = 0.0;
+                    let across = across.normalize();
+                    let arm = (at(&format!("{side}LowerArm")) - shoulder).normalize();
+                    out += arm.dot(across).atan2(-arm.y).to_degrees() / 40.0;
+                    closest = closest.min((at(&format!("{side}Hand")) - middle).dot(across));
+                }
+            }
+            assert!(out < widest, "{name} holds its arms {out:.1} degrees out");
+            assert!(
+                closest > 0.2,
+                "{name}'s wrist comes {closest:.2} m from the hips' middle"
+            );
+        }
+        // The middle finger's middle joint: 77 degrees in the library's
+        // fist, under 40 in a relaxed hand. The sprint keeps its fist.
+        let bent = |name: &str| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let mut pose = rig.rest_pose();
+            take.sample(0.0, &bound, rig, &mut pose);
+            let turn = pose[bone("LeftMiddleIntermediate")].rotation;
+            2.0 * turn.w.abs().min(1.0).acos().to_degrees()
+        };
+        for name in [
+            "Idle",
+            "Walk",
+            "Run",
+            "StrollBack",
+            "JogBack",
+            "JumpNatural",
+            "LandNatural",
+        ] {
+            assert!(
+                bent(name) < 40.0,
+                "{name} bends its fingers {:.0} degrees",
+                bent(name)
+            );
+        }
+        assert!(bent("Sprint") > 60.0);
+    }
+
+    /// The stops from a jog (`jog_stop.py`, 2026-12-26) brake on two
+    /// steps: the foot ahead stays on the ground and glides back under the
+    /// body, the other comes down ahead and glides the rest of the way, the
+    /// glides slowing as the body does. The chest comes up past the Idle's
+    /// and the hips sink as the legs take the weight, and each ends on the
+    /// Idle's first pose, so it runs on into standing.
+    #[test]
+    fn the_jog_stops_brake_on_planted_feet_and_end_standing() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let bone = |name: &str| rig.bone(name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[bone(name)].w_axis.truncate()
+        };
+        // Degrees the body leans forward, head over hips.
+        let lean = |pose: &axcenity_assets::Pose| {
+            let up = place(pose, "Head") - place(pose, "Hips");
+            up.z.atan2(up.y).to_degrees()
+        };
+        let idle = posed("Idle", 0.0);
+        let ground = place(&idle, "LeftFoot").y;
+        for (name, side, other) in [
+            ("JogStopLeft", "Left", "Right"),
+            ("JogStopRight", "Right", "Left"),
+        ] {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let (first, second) = (format!("{side}Foot"), format!("{other}Foot"));
+            let start = posed(name, 0.0);
+            let stride = place(&start, &first).z - place(&start, &second).z;
+            assert!(stride > 0.9, "{name} starts {stride:.2} m in stride");
+            // How far each foot glides back while down, and the most it
+            // does in a step of the take after the body has stopped.
+            let (mut glides, mut after) = ([0.0f32; 2], 0.0f32);
+            let (mut back, mut low) = (f32::MAX, f32::MAX);
+            let mut landed = None;
+            let steps = 100;
+            let mut was = start;
+            for step in 1..=steps {
+                let at = take.duration * step as f32 / steps as f32;
+                let pose = posed(name, at);
+                // The foot on the ground is the lower one.
+                let standing = |pose: &axcenity_assets::Pose| {
+                    let heights = [place(pose, &first).y, place(pose, &second).y];
+                    let lower = usize::from(heights[1] < heights[0]);
+                    (heights[lower] < ground + 0.1).then_some(lower)
+                };
+                for (k, foot) in [&first, &second].into_iter().enumerate() {
+                    let (a, b) = (place(&was, foot), place(&pose, foot));
+                    let down = standing(&was) == Some(k) && standing(&pose) == Some(k);
+                    if k == 1 && down && landed.is_none() {
+                        landed = Some((at, b.z - place(&pose, "Hips").z));
+                    }
+                    if down && b.z < a.z {
+                        glides[k] += a.z - b.z;
+                        if at > 0.45 {
+                            after = after.max(a.z - b.z);
+                        }
+                    }
+                }
+                if at < 0.4 {
+                    back = back.min(lean(&pose));
+                }
+                low = low.min(place(&pose, "Hips").y);
+                was = pose;
+            }
+            let (landed, ahead) = landed.unwrap();
+            assert!(
+                (0.12..0.26).contains(&landed),
+                "{name}'s second foot lands at {landed:.2} s"
+            );
+            assert!(
+                ahead > 0.05,
+                "{name}'s second foot lands {ahead:.2} m ahead of the hips"
+            );
+            assert!(
+                (0.7..0.85).contains(&glides[0]) && (0.28..0.42).contains(&glides[1]),
+                "{name}'s feet glide {glides:?} m"
+            );
+            assert!(
+                after < 0.01,
+                "{name}'s feet still glide {after:.3} m a step at the end"
+            );
+            assert!(
+                back < lean(&idle) - 3.0,
+                "{name} leans {back:.1} degrees at most back, the Idle {:.1}",
+                lean(&idle)
+            );
+            assert!(
+                low < place(&idle, "Hips").y - 0.1,
+                "{name}'s hips sink to {low:.3} m"
+            );
+            let end = posed(name, take.duration);
+            for (i, (a, b)) in end.iter().zip(&idle).enumerate() {
+                let off = 2.0
+                    * a.rotation
+                        .dot(b.rotation)
+                        .abs()
+                        .min(1.0)
+                        .acos()
+                        .to_degrees();
+                assert!(
+                    off < 1.0,
+                    "{name} ends {off:.1} degrees off the Idle at bone {i}"
+                );
+                assert!((a.translation - b.translation).length() < 1e-3);
+            }
+        }
+        // The machine plays each on the foot that comes down next.
+        let files = default_humanoid_animation_files();
+        let machine = StateMachineFile::from_json(&files.last().unwrap().1).unwrap();
+        for (state, other) in [("JogStop", "JogStopRight"), ("JogStopRight", "JogStop")] {
+            let made = machine.state(state).unwrap();
+            assert_eq!(made.other_foot.as_deref(), Some(other));
+            assert_eq!(made.returns.as_ref().unwrap().to, "Idle");
+        }
+    }
+
+    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
+    /// smaller: the feet tuck up less in the air, the arms stay lower,
+    /// the landing squats a quarter of the way rather than half, and from
     /// the touch down both feet stay on the ground.
     #[test]
     fn the_natural_jump_is_smaller_than_the_librarys_and_lands_on_its_feet() {

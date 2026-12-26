@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Metro and train lines with stops"
+details = "Insert ▸ Transit Line makes a metro or train line with its own name, colour and round badge, and opens the new Lines panel. Click stations in the Scene view in the order the line calls at them: the route appears in the line's colour along the railways, keeping to its own track each way on a double track, with a red gap and a sentence where no railway joins two stops. Stops can be renamed, reordered and removed, and the line set to turn back at each end or run as a loop, with how often it comes, its cars, top speed and wait at stops. The panel says how long a round trip takes and how many trains that needs. Trains running the line, signs and announcements come next."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

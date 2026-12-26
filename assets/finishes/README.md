@@ -27,6 +27,7 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 | `old_brick_*` | ambientCG Bricks090 | 3 |
 | `wood_paneling_*` | ambientCG WoodFloor040 | 3 |
 | `subway_tile_*` | drawn by `bake.py` (3 × 6 inch tiles, running bond) | |
+| `awning_canvas_*` | drawn by `bake.py` (plain weave of 1.4 mm threads; one copy is 0.35 m, not 2.8: its material file repeats it 8 times, `crates/editor/src/app/awning_canvas.rs`) | |
 | `venetian_plaster_*` | ambientCG Plaster005, brought to warm taupe | 1 |
 | `ashlar_*` | ambientCG Bricks038 (cut limestone, 0.28 m courses), most of its small dark pits filled (`filled_pits`) | 1 |
 | `ledgestone_*` | drawn by `bake.py` (split stones 3.5 to 16 cm tall, dry-stacked almost touching (3 mm gaps), broken corners, ragged edges and stepped split faces in tan, rust, buff, brown or grey), each face the grain of ambientCG Rock030 | |

@@ -808,6 +808,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     if whole.is_shaped() {
         lights(frame, across).arch_head(&mut out);
     }
+    out.extend(super::canopies::canopy_blocks(
+        plan, opening, &whole, index, side,
+    ));
     out.truncate(MAX_BLOCKS);
     out
 }
