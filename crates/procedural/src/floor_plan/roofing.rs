@@ -992,24 +992,26 @@ fn ridge_cap(
         // mansard's hips as off its slopes.
         snow_lies_on(pieces, first, up, CAP_FACES_UP.min(na.y).min(nb.y));
         let n = butt.len();
-        // The skirts, each side's edge down into its slope.
+        // The skirts, each side's edge down into its slope, lit as the
+        // slope is (thinner than a pixel, shaded as they face they showed
+        // as a dashed dark line along the cap's edges).
         for (k, normal, outward) in [(0, na, da), (n - 1, nb, db)] {
             let (a, b) = (butt[k], tail[k]);
-            pieces.strip(
-                &[tucked(a, normal), tucked(b, normal)],
-                &[a, b],
-                outward,
-                &uv_of,
-            );
+            let (low_a, low_b) = (tucked(a, normal), tucked(b, normal));
+            pieces.triangle_shaded([low_a, low_b, b], outward, normal, &uv_of);
+            pieces.triangle_shaded([low_a, b, a], outward, normal, &uv_of);
         }
         // The butt's end: filled down into the slopes (bedded, as ridge
-        // tiles are), facing back down the line.
+        // tiles are), facing back down the line. Shaded as the cap's top
+        // is: the face is thinner than a pixel from any way off, so shaded
+        // as it faces (down the hip, out of the light) it showed as rows
+        // of dark dots along every joint rather than a butt edge.
         let base = trimmed(start + along * s0 - up * skirt);
         let mut end_row = vec![tucked(butt[0], na)];
         end_row.extend(butt.iter().copied());
         end_row.push(tucked(butt[n - 1], nb));
         for i in 0..end_row.len() - 1 {
-            pieces.triangle_facing([base, end_row[i], end_row[i + 1]], -along, &uv_of);
+            pieces.triangle_shaded([base, end_row[i], end_row[i + 1]], -along, up, &uv_of);
         }
         if s1 >= length - 1e-3 {
             let base = start + along * s1 - up * skirt;
@@ -1058,6 +1060,27 @@ fn snow_lies_on(pieces: &mut Pieces, first: usize, up: Vec3, least: f32) {
 }
 
 impl Pieces {
+    /// The triangle `corners` turned to face `outward`, lit as though it
+    /// faced `normal`.
+    fn triangle_shaded(
+        &mut self,
+        [a, b, c]: [Vec3; 3],
+        outward: Vec3,
+        normal: Vec3,
+        uv: &dyn Fn(Vec3) -> Vec2,
+    ) {
+        if (b - a).cross(c - a).length_squared() < 1e-12 {
+            return;
+        }
+        let corners = if (b - a).cross(c - a).dot(outward) >= 0.0 {
+            [a, b, c]
+        } else {
+            [a, c, b]
+        };
+        let ids = corners.map(|p| self.vertex(p, normal, uv(p)));
+        self.body.indices.extend(ids);
+    }
+
     /// The triangle `corners` turned to face `outward`.
     fn triangle_facing(&mut self, [a, b, c]: [Vec3; 3], outward: Vec3, uv: &dyn Fn(Vec3) -> Vec2) {
         if (b - a).cross(c - a).dot(outward) >= 0.0 {
