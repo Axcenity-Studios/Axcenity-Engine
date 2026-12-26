@@ -2478,15 +2478,22 @@ fn react_body(world: &World, owner: InstanceId, running: &Running) -> crate::fac
                     .flatten()
             })
         });
-    let gravity = world
-        .get(world.workspace())
-        .and_then(|workspace| workspace.property("Gravity"))
-        .and_then(Value::as_number)
-        .unwrap_or(0.0) as f32;
+    let moving = world
+        .get(owner)
+        .and_then(|part| {
+            part.children().iter().copied().find(|&child| {
+                world
+                    .get(child)
+                    .is_some_and(|child| child.class() == ClassName::Animator)
+            })
+        })
+        .and_then(|animator| world.animator(animator)?.movement)
+        .map(|frame| frame.kind);
     crate::face_react::Body {
         at: ik_control::frame_of(world, owner).map(|frame| frame.position),
         health,
-        gravity,
+        pace: crate::pace::Pace::of(world, owner),
+        moving,
         ragdoll: running.ragdoll.on,
     }
 }

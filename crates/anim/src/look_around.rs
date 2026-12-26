@@ -51,10 +51,11 @@ const DWELL: (f32, f32) = (2.0, 5.0);
 /// A turn this far between the way the character goes and the way it
 /// faces (radians) is looked into.
 const TURN_LOOK: f32 = 0.3;
-/// Faster than this (units a second) it looks where it's going.
-const RUNNING: f32 = 24.0;
-/// Slower than this, it isn't going anywhere.
-const MOVING: f32 = 3.0;
+/// Faster than this share of its controller's WalkSpeed (Classic: 24 units
+/// a second) it looks where it's going.
+const RUNNING: f32 = 1.5;
+/// Slower than this share (Classic: 3), it isn't going anywhere.
+const MOVING: f32 = 0.19;
 /// How far ahead a look along the way it goes or the camera's points.
 const AHEAD: f32 = 30.0;
 
@@ -247,7 +248,8 @@ pub(crate) fn choose(
         let speed = flat.length();
         let going = flat / speed.max(1e-6);
         let mine = wanted.holder.is_some() && wanted.holder == around.own;
-        if speed > MOVING && going.dot(ahead) < TURN_LOOK.cos() && going.dot(ahead) > 0.0 {
+        let walk = crate::pace::Pace::of(world, owner).walk;
+        if speed > MOVING * walk && going.dot(ahead) < TURN_LOOK.cos() && going.dot(ahead) > 0.0 {
             // Into the turn, ahead of the body.
             Some(head + going * AHEAD)
         } else if mine {
@@ -260,7 +262,7 @@ pub(crate) fn choose(
                         > 0.0
                 })
                 .map(|look| head + look * AHEAD)
-        } else if speed > RUNNING {
+        } else if speed > RUNNING * walk {
             None
         } else {
             run.dwell -= seconds;

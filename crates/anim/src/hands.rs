@@ -15,8 +15,9 @@
 //!
 //! A hand eases on in about a fifth of a second and off a little slower,
 //! and slides with the body while it's on. It leaves surroundings alone
-//! running (faster than 24 units a second), in the air (the box rising or
-//! falling faster than 12 units a second), and while the character holds a
+//! running (faster than 1.5 times its controller's WalkSpeed: 24 units a
+//! second with Classic), in the air (by the movement record, or the box
+//! rising or falling faster than three quarters of WalkSpeed), and while the character holds a
 //! Tool (its hands are the Tool's). The arm reaches as a body does, on its
 //! elbow's hinge within its joints' limits (`limb::reach_limb`).
 //!
@@ -62,10 +63,11 @@ const PALM_OFF: f32 = 0.03;
 /// A hand goes on in about this many seconds, and off in this many.
 const ON_TIME: f32 = 0.18;
 const OFF_TIME: f32 = 0.3;
-/// Faster than this across, or this up or down (units a second), hands
-/// leave the surroundings alone.
-const RUNNING: f32 = 24.0;
-const AIRBORNE: f32 = 12.0;
+/// Faster than this share of the character's walk across, or this share
+/// up or down (Classic: 24 and 12 units a second), hands leave the
+/// surroundings alone.
+const RUNNING: f32 = 1.5;
+const AIRBORNE: f32 = 0.75;
 /// A hand takes hold of a ledge in about this many seconds.
 const LEDGE_ON_TIME: f32 = 0.06;
 /// How far onto a ledge's top from its edge a hand goes (shares of the
@@ -320,11 +322,18 @@ pub(crate) fn place(
         run.at = Some(now);
     }
     let across = Vec3::new(run.velocity.x, 0.0, run.velocity.z).length();
+    let walk = crate::pace::Pace::of(world, owner).walk;
+    // Off the ground by the movement record when there is one.
+    let in_air = moving
+        .frame
+        .map_or(run.velocity.y.abs() > AIRBORNE * walk, |frame| {
+            !frame.grounded
+        });
     let free = on
         && ledge.is_none()
         && combat < 1.0
-        && across <= RUNNING
-        && run.velocity.y.abs() <= AIRBORNE
+        && across <= RUNNING * walk
+        && !in_air
         && !holds_a_tool(world, holder);
 
     let joints = rig.world(pose);
