@@ -317,7 +317,7 @@ pub const LEAF_LOOKS: [LeafLook; 14] = [
         cells: textures::spray_cells,
         stem_right: false,
         width: 0.5,
-        color: [0.26, 0.42, 0.08],
+        color: [0.29, 0.4, 0.17],
         roughness: 1.0,
         translucency: 0.25,
         paintable: true,

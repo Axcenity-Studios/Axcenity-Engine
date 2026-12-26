@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: white pine and pine sapling read as pines from a distance"
+details = "The white pine keeps feathery tier edges and a tapering top from 24 m away, both pines are a softer grey-green, and the pine sapling's straight, upswept shoots stay joined to it in the farther copies."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

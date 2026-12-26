@@ -2186,7 +2186,7 @@ impl TreeRecipe {
                 let [boughs, twigs] = &mut recipe.levels[..] else {
                     unreachable!("the pine has boughs and twigs");
                 };
-                (boughs.count, boughs.whorls) = (40, 10);
+                (boughs.count, boughs.whorls) = (48, 12);
                 (boughs.start, boughs.bare_below) = (0.22, 0.22);
                 (boughs.length, boughs.gravity, boughs.upward) = (0.34, 0.25, 0.3);
                 boughs.length_along = Curve::new(&[
@@ -2201,15 +2201,18 @@ impl TreeRecipe {
                     [0.9, 0.35],
                     [1.0, 0.15],
                 ]);
-                (twigs.count, twigs.start) = (16, 0.3);
-                // Soft, drooping bundles of long needles in fans along the
-                // twigs, a yellow-green that reads deep green in the shade.
+                (twigs.count, twigs.start) = (16, 0.15);
+                // Bundles of long needles in fans along the twigs, from
+                // near the trunk out, a soft grey-green yellower at the lit
+                // tips. Stiff (two triangles a card) so the budget holds
+                // many smaller cards and each tier's edge stays feathery
+                // 24 m off, where big cards read as a maple's leaves.
                 LeafLook::named("Long pine needles (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.droop, leaves.clusters) = (2.4, 0.2, 3.8);
-                (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.45, 0.35, 0.7);
+                (leaves.size, leaves.droop, leaves.clusters) = (1.8, 0.0, 6.2);
+                (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.45, 0.15, 0.7);
                 leaves.spread = 35.0;
-                (leaves.color, leaves.translucency) = ([0.26, 0.42, 0.08], 0.6);
+                (leaves.color, leaves.translucency) = ([0.29, 0.4, 0.17], 0.6);
                 (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
                 recipe
             }
@@ -2306,14 +2309,15 @@ impl TreeRecipe {
                 // years' growth.
                 recipe.levels.truncate(1);
                 let boughs = &mut recipe.levels[0];
-                (boughs.count, boughs.whorls) = (16, 4);
+                (boughs.count, boughs.whorls) = (20, 4);
                 (boughs.start, boughs.bare_below) = (0.12, 0.12);
-                (boughs.angle, boughs.upward, boughs.gravity) = (65.0, 0.55, 0.0);
+                (boughs.angle, boughs.upward, boughs.gravity) = (62.0, 0.2, 0.0);
+                boughs.randomness = 0.15;
                 (boughs.length, boughs.radius) = (0.47, 0.4);
                 boughs.length_along =
                     Curve::new(&[[0.0, 1.0], [0.4, 0.9], [0.8, 0.55], [1.0, 0.35]]);
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.per_cluster, leaves.clusters) = (0.9, 2, 14.0);
+                (leaves.size, leaves.per_cluster, leaves.clusters) = (0.9, 3, 14.0);
                 (leaves.spread, leaves.droop, leaves.face_out) = (35.0, 0.0, 0.0);
                 (leaves.flat, leaves.crossed, leaves.limb_start) = (1.0, 1.0, 0.05);
                 (leaves.top_lift, leaves.top_scale) = (0.9, 1.0);
@@ -2321,8 +2325,16 @@ impl TreeRecipe {
                 recipe.mesh.triangles = 20_000;
                 // Its stiff needle cards are as cheap near as far, so the
                 // farther copies keep fewer, to draw fewer layers.
-                for (lod, keep) in recipe.mesh.lods.iter_mut().zip([0.5, 0.3, 0.2]) {
-                    lod.leaves = keep;
+                // Its shoots are thinner than a big tree's twigs: the
+                // farther copies keep their wood, or the brushes float.
+                for (lod, (keep, thinnest)) in
+                    recipe
+                        .mesh
+                        .lods
+                        .iter_mut()
+                        .zip([(0.5, 0.01), (0.3, 0.015), (0.2, 0.02)])
+                {
+                    (lod.leaves, lod.min_radius) = (keep, thinnest);
                 }
                 recipe
             }
