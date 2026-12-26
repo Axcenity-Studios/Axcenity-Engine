@@ -322,3 +322,31 @@ fn nothing_inside_the_sedan_comes_through_its_body() {
         outside.len()
     );
 }
+
+/// The sedan's body shell is the same on both sides: every point of each
+/// look has its mirror image across the middle.
+#[test]
+fn the_sedans_body_is_the_same_on_both_sides() {
+    use std::collections::BTreeSet;
+    let mesh = vehicles::sedan::body();
+    let key = |p: [f32; 3]| {
+        let q = |v: f32| (v * 2000.0).round() as i64;
+        (q(p[0]), q(p[1]), q(p[2]))
+    };
+    let mut unmatched = Vec::new();
+    for (look, body) in &mesh.bodies {
+        let points: BTreeSet<_> = body.positions.iter().map(|&p| key(p)).collect();
+        let missing = body
+            .positions
+            .iter()
+            .filter(|p| !points.contains(&key([-p[0], p[1], p[2]])))
+            .count();
+        if missing > 0 {
+            unmatched.push(format!("{look:?}: {missing} of {}", body.positions.len()));
+        }
+    }
+    assert!(
+        unmatched.is_empty(),
+        "points with no mirror image: {unmatched:?}"
+    );
+}

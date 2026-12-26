@@ -270,6 +270,11 @@ pub fn sedan_trim() -> Mesh {
     let (front, front_out) = sedan::surface(Zone::Front(0.0), 10.0);
     let (back, back_out) = sedan::surface(Zone::Rear(0.0), 15.0);
     for (on, n) in [(front, front_out), (back - back_out * 0.012, back_out)] {
+        // Square to the car, on its middle line.
+        let (on, n) = (
+            on * DVec3::new(0.0, 1.0, 1.0),
+            (n * DVec3::new(0.0, 1.0, 1.0)).normalize(),
+        );
         let right = DVec3::Y.cross(n).normalize();
         let up = n.cross(right);
         // The holder: a black tray from the body out to the plate.
