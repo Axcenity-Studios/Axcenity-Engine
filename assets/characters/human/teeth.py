@@ -218,6 +218,14 @@ SHADE_KEPT = 0.9
 #: and canines two thirds as wide as the middle teeth, turned away; ours
 #: faced forward as wide as the middle ones).
 ARCH_FROM, ARCH_BEND = 0.008, 0.001
+#: The upper teeth's faces laid on one smooth arch (late on 2026-12-25,
+#: the coordinator beside Paul's smiles: the teeth beside the middle pair
+#: sat back and turned away, catching a bright edge each, so the row read
+#: as stepped): the front teeth out to `ARCH_TURN_TO` from the middle (the
+#: middle pair, the two beside them and the canines) each turned about its
+#: face's middle, `ARCH_TURN` of the way, to face along the curve through
+#: those middles (even in x, to the fourth power), and moved onto it.
+ARCH_TURN, ARCH_TURN_TO = 1.0, 0.017
 #: How far each upper tooth's sides are drawn back from its face's middle
 #: (metres), and how much wider it is at its biting edge than at its gum.
 CONVEX, EDGE_WIDER = 0.0002, 0.3
@@ -344,6 +352,66 @@ def narrower(model, teeth, moved, lower):
                 xz = xz @ np.array([[c, s_], [-s_, c]])
                 moved[np.nonzero(at)[0], 0] = target[0] + xz[:, 0] - side * inward
                 moved[np.nonzero(at)[0], 2] = target[1] + xz[:, 1]
+
+
+def on_arch(model, teeth, moved, lower):
+    """The upper teeth's faces on one smooth arch (`ARCH_TURN`,
+    `ARCH_TURN_TO`), in place on `moved`; returns the most a face's middle
+    moved and the most a tooth turned (metres, degrees)."""
+    piece = teeth_of(model, teeth)
+    sizes = np.bincount(piece)
+    gums = sizes.argmax()
+    ids = [tooth for tooth in np.unique(piece[~lower])
+           if tooth != gums and ((piece == tooth) & ~lower).sum() == sizes[tooth]]
+    crowns = {}
+    for tooth in ids:
+        at = piece == tooth
+        y = moved[at, 1]
+        low = (y - y.min()) / max(y.max() - y.min(), 1e-9)
+        crowns[tooth] = moved[at][low < 0.6][:, [0, 2]]
+    middles = np.array([crowns[tooth].mean(axis=0) for tooth in ids])
+
+    def fitted(points):
+        x = np.abs(points[:, 0])
+        basis = np.stack([np.ones_like(x), x ** 2, x ** 4], axis=1)
+        return np.linalg.lstsq(basis, points[:, 1], rcond=None)[0]
+
+    def slope(curve, x):
+        return np.sign(x) * (2.0 * curve[1] * np.abs(x) + 4.0 * curve[2] * np.abs(x) ** 3)
+
+    # Each crown's face: its corners farthest out across a first curve
+    # through the crowns' middles; then the curve through the faces.
+    rough = fitted(middles)
+    faces, angles = [], []
+    for tooth, middle in zip(ids, middles):
+        tangent = np.array([1.0, slope(rough, middle[0])])
+        out = np.array([-tangent[1], tangent[0]]) / np.linalg.norm(tangent)
+        if out[1] < 0:
+            out = -out
+        reach = (crowns[tooth] - middle) @ out
+        face = crowns[tooth][reach > np.percentile(reach, 70)]
+        centre = face.mean(axis=0)
+        across = np.linalg.svd(face - centre, full_matrices=False)[2][0]
+        if across @ tangent < 0:
+            across = -across
+        faces.append(centre)
+        angles.append(np.arctan2(across[1], across[0]))
+    faces = np.array(faces)
+    front = np.abs(faces[:, 0]) < ARCH_TURN_TO
+    curve = fitted(faces[front])
+    most_moved = most_turned = 0.0
+    for tooth, centre, angle in zip(np.array(ids)[front], faces[front], np.array(angles)[front]):
+        at = np.nonzero(piece == tooth)[0]
+        turn = ARCH_TURN * (np.arctan(slope(curve, centre[0])) - angle)
+        c, s = np.cos(turn), np.sin(turn)
+        xz = moved[at][:, [0, 2]] - centre
+        xz = np.stack([c * xz[:, 0] - s * xz[:, 1], s * xz[:, 0] + c * xz[:, 1]], axis=1)
+        on = curve[0] + curve[1] * centre[0] ** 2 + curve[2] * centre[0] ** 4
+        moved[at, 0] = centre[0] + xz[:, 0]
+        moved[at, 2] = on + xz[:, 1]
+        most_moved = max(most_moved, abs(on - centre[1]))
+        most_turned = max(most_turned, abs(np.degrees(turn)))
+    return most_moved, most_turned
 
 
 def round_edges(model, teeth, moved, lower):
@@ -697,6 +765,7 @@ def main():
     # The arch bent back toward the corners, so the side teeth turn away.
     bend = np.maximum(np.abs(moved[:, 0]) - ARCH_FROM, 0.0)
     moved[:, 2] -= ARCH_BEND * (bend / 0.01) ** 2
+    arch_moved, arch_turned = on_arch(model, teeth, moved, lower)
     # `mouth.py` darkened the map by each texel's depth behind the teeth's
     # front, on the teeth as they were: moved, its shares fall across the
     # back teeth as a dark band with an edge. It is taken out again here
@@ -739,7 +808,8 @@ def main():
     print(f"Teeth: upper edge {(teeth[~lower, 1].min() - edge) * 1000:.1f} mm lower, "
           f"{crown.sum()} crown corners {LONGER}x longer, {lower.sum()} lower corners and the tongue "
           f"{LOWER * 1000:.1f} mm down, the front {FORWARD * 1000:.1f} mm forward, {rounded} edges rounded, {closed} upper teeth brought down to the bite, "
-          f"{evened_out} onto the smile's curve")
+          f"{evened_out} onto the smile's curve, faces onto one arch (moved up to "
+          f"{arch_moved * 1000:.1f} mm, turned up to {arch_turned:.0f} degrees)")
     report = {}
     for _ in range(DIVISIONS):
         divide_mesh(model, "Teeth", lambda names, top, corners: np.ones(len(corners), dtype=bool), report)
