@@ -50,6 +50,8 @@ import mh  # noqa: E402
 import wardrobe  # noqa: E402
 
 MATERIAL = "Hair"
+# The body's shapes, by name, that no hairstyle follows.
+BODY_SHAPES = ("Body_", "Bust_")
 # Names for people, where the asset's own name is a file name, and what a
 # person would search for.
 LABELS = {
@@ -63,6 +65,13 @@ LABELS = {
     "short02": ("Short and tousled", ["short"]),
     "short03": ("Short, swept to the side", ["short"]),
     "short04": ("Short, brushed forward", ["short"]),
+    # Margaret Toigo's bobs (Hair 01 pack, CC0 in every file).
+    "bob_blunt": ("Long bob, parted to the side", ["medium", "straight"]),
+    "bob_blunt_bangs": ("Long blunt bob with a fringe", ["medium", "straight", "fringe"]),
+    "bob_curled_under": ("Bob curled under", ["medium", "straight"]),
+    "bob_curled_under_bangs": ("Bob curled under, with a fringe", ["medium", "straight", "fringe"]),
+    "bob_inverted": ("Inverted bob, swept to the side", ["medium", "straight"]),
+    "bob_inverted_bangs": ("Inverted bob with a fringe", ["medium", "straight", "fringe"]),
 }
 # The Hair model's values a person may set on a painted texture: the ones
 # that need a data map (roots, tips, streaks) have nothing to read.
@@ -197,8 +206,9 @@ def add_flow(path, flow_path):
 
 
 def label_of(name):
-    if name in LABELS:
-        return LABELS[name]
+    for key in (name, wardrobe.folder_name(name)):
+        if key in LABELS:
+            return LABELS[key]
     return wardrobe.label_of(name), []
 
 
@@ -248,6 +258,11 @@ def main():
         # bound to the brow would rise with it, and a bob's sides part with
         # a smile.
         shapes = {name: moves for name, moves in shapes.items() if name not in build.expressions}
+        # Nor to the body's: a hairstyle hangs from the head, and long hair
+        # doesn't follow a wider torso (README, "What it can't do yet").
+        # Since the body got its shoulder and bust shapes, MakeHuman's
+        # clothes files tie the ends of a bob to them too.
+        shapes = {name: moves for name, moves in shapes.items() if not name.startswith(BODY_SHAPES)}
         groups, loose = body_build.humanoid_weights(piece.weights, build.names, build.parent_of)
         if loose.any():
             left.append({"file": path, "reason": f"{int(loose.sum())} corners with no weights"})
@@ -263,7 +278,7 @@ def main():
         # A hairstyle lies on the head: a shell, lit as one (`hair.md`).
         extras = {"axcenity_shading": "hair", "axcenity_hair_shell": True} if args.shading == "hair" else None
         for clothes, entry, (licence, author, url), piece, points, shapes, groups, mhmat in work:
-            key = clothes.name.lower().replace(" ", "-")
+            key = wardrobe.folder_name(clothes.name)
             name = "Hair" + wardrobe.object_name(clothes.name)
             folder = os.path.join(args.out, key)
             os.makedirs(folder, exist_ok=True)

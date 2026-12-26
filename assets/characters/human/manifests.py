@@ -67,6 +67,7 @@ SLOTS = [
     {"id": "legwear", "label": "Socks and stockings", "category": "clothing"},
     {"id": "gloves", "label": "Gloves", "category": "clothing"},
     {"id": "headwear", "label": "Headwear", "category": "accessories"},
+    {"id": "eyewear", "label": "Glasses", "category": "accessories"},
 ]
 SOCKETS = [
     {"name": "HeadSocket", "bone": "Head"}, {"name": "BackSocket", "bone": "UpperChest"},

@@ -970,7 +970,16 @@ def character(credited: set[str], problems: Problems) -> list[str]:
             continue
         by_licence[licence] += 1
         where = folder.relative_to(HUMAN).as_posix() + "/"
-        if entry["id"].startswith("axcenity/"):
+        if entry["id"].startswith("axcenity/hair-"):
+            # Our own hairstyles, made from one of MakeHuman's
+            # (`hair_variants.py`): their source names it.
+            made_from = author.split("from MakeHuman's ", 1)[-1].split(" (", 1)[0]
+            text = (
+                f"{entry['label']} ({entry['id']}, {where}): made for the engine by "
+                f"hair_variants.py from MakeHuman's {made_from} hairstyle, by "
+                f"{MAKEHUMAN_TEAM}. {licence}."
+            )
+        elif entry["id"].startswith("axcenity/"):
             text = (
                 f"{entry['label']} ({entry['id']}, {where}): cut from MakeHuman's "
                 f"base mesh for the engine by underwear.py. {licence}."

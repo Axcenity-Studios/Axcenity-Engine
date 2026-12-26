@@ -768,6 +768,26 @@ scripts beside it with MPFB: re-posed, re-skinned to the Axcenity Humanoid
 skeleton and given the body's shapes; its textures are as its author made
 them unless the entry says otherwise. The packs:
 https://static.makehumancommunity.org/assets/assetpacks.html.
+- Short curls (axcenity/hair-afro01-short-curls, hair/afro01_short_curls/):
+  made for the engine by hair_variants.py from MakeHuman's afro01 hairstyle,
+  by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0.
+- Short at the sides, bald on top (axcenity/hair-short01-bald-top,
+  hair/short01_bald_top/): made for the engine by hair_variants.py from
+  MakeHuman's short01 hairstyle, by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0.
+- Short, thin on top (axcenity/hair-short02-thin-top,
+  hair/short02_thin_top/): made for the engine by hair_variants.py from
+  MakeHuman's short02 hairstyle, by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0.
+- Short with a side parting (axcenity/hair-short03-side-part,
+  hair/short03_side_part/): made for the engine by hair_variants.py from
+  MakeHuman's short03 hairstyle, by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0.
+- Short, receding at the temples (axcenity/hair-short04-receding,
+  hair/short04_receding/): made for the engine by hair_variants.py from
+  MakeHuman's short04 hairstyle, by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0.
 - Bandeau top (axcenity/human-bandeau, items/bandeau/): cut from MakeHuman's
   base mesh for the engine by underwear.py. CC0 1.0.
 - Boxer briefs (axcenity/human-boxer-briefs, items/boxer-briefs/): cut from
@@ -856,6 +876,24 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Afro (makehuman/hair-afro01, hair/afro01/): by The MakeHuman team (Data
   Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
   makehuman_system_assets. http://www.makehumancommunity.org.
+- Long bob, parted to the side (makehuman/hair-bob-blunt, hair/bob_blunt/):
+  by MargaretToigo. CC0 1.0. Pack hair01.
+  http://www.makehumancommunity.org/node/1669.
+- Long blunt bob with a fringe (makehuman/hair-bob-blunt-bangs,
+  hair/bob_blunt_bangs/): by MargaretToigo. CC0 1.0. Pack hair01.
+  http://www.makehumancommunity.org/node/1681.
+- Bob curled under (makehuman/hair-bob-curled-under,
+  hair/bob_curled_under/): by MargaretToigo. CC0 1.0. Pack hair01.
+  http://www.makehumancommunity.org/node/1677.
+- Bob curled under, with a fringe (makehuman/hair-bob-curled-under-bangs,
+  hair/bob_curled_under_bangs/): by MargaretToigo. CC0 1.0. Pack hair01.
+  http://www.makehumancommunity.org/node/1689.
+- Inverted bob, swept to the side (makehuman/hair-bob-inverted,
+  hair/bob_inverted/): by MargaretToigo. CC0 1.0. Pack hair01.
+  http://www.makehumancommunity.org/node/1673.
+- Inverted bob with a fringe (makehuman/hair-bob-inverted-bangs,
+  hair/bob_inverted_bangs/): by MargaretToigo. CC0 1.0. Pack hair01.
+  http://www.makehumancommunity.org/node/1685.
 - Bob (makehuman/hair-bob01, hair/bob01/): by The MakeHuman team (Data
   Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
   makehuman_system_assets. http://www.makehumancommunity.org.
@@ -940,6 +978,21 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   http://www.makehumancommunity.org/node/1194.
 - Polo shirt (makehuman/polo-t-shirt, wardrobe/polo-t-shirt/): by namuhekam.
   CC0 1.0. Pack shirts01. http://www.makehumancommunity.org/node/2909.
+- Round tinted glasses (makehuman/roundglasses-leopard,
+  wardrobe/roundglasses_leopard/): by MargaretToigo. CC0 1.0. Pack
+  glasses01. http://www.makehumancommunity.org/node/1070.
+- Angular red glasses (makehuman/sagerfrogs-glasses-01,
+  wardrobe/sagerfrogs-glasses-01/): by spamrakuen. CC0 1.0. Pack glasses01.
+  http://www.makehumancommunity.org/node/3331.
+- Narrow red glasses (makehuman/sagerfrogs-glasses-02,
+  wardrobe/sagerfrogs-glasses-02/): by spamrakuen. CC0 1.0. Pack glasses01.
+  http://www.makehumancommunity.org/node/3332.
+- Thin metal glasses (makehuman/sagerfrogs-glasses-03,
+  wardrobe/sagerfrogs-glasses-03/): by spamrakuen. CC0 1.0. Pack glasses01.
+  http://www.makehumancommunity.org/node/3333.
+- Rimless glasses (makehuman/sagerfrogs-glasses-04,
+  wardrobe/sagerfrogs-glasses-04/): by spamrakuen. CC0 1.0. Pack glasses01.
+  http://www.makehumancommunity.org/node/3334.
 - Brown leather shoes (makehuman/shoes01, wardrobe/shoes01/): by The
   MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
   CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
@@ -998,11 +1051,14 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Keyhole tank top (makehuman/tank-keyhole-neck,
   wardrobe/tank_keyhole_neck/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1606.
+- Black square glasses (makehuman/tbm-glasses-frames-01,
+  wardrobe/tbm-glasses-frames-01/): by spamrakuen. CC0 1.0. Pack glasses01.
+  http://www.makehumancommunity.org/node/3330.
 - Halter turtleneck (makehuman/turtleneck-halter,
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 71 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 88 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

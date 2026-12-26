@@ -82,6 +82,25 @@ CUT = {
     "hair-bob02": "feminine",
     "hair-braid01": "feminine",
     "hair-ponytail01": "feminine",
+    "hair-bob-blunt": "feminine",
+    "hair-bob-blunt-bangs": "feminine",
+    "hair-bob-curled-under": "feminine",
+    "hair-bob-curled-under-bangs": "feminine",
+    "hair-bob-inverted": "feminine",
+    "hair-bob-inverted-bangs": "feminine",
+    # Our own, made from MakeHuman's (`hair_variants.py`).
+    "hair-short04-receding": "masculine",
+    "hair-short01-bald-top": "masculine",
+    "hair-short02-thin-top": "unisex",
+    "hair-short03-side-part": "unisex",
+    "hair-afro01-short-curls": "unisex",
+    # Glasses: either face.
+    "roundglasses-leopard": "unisex",
+    "sagerfrogs-glasses-01": "unisex",
+    "sagerfrogs-glasses-02": "unisex",
+    "sagerfrogs-glasses-03": "unisex",
+    "sagerfrogs-glasses-04": "unisex",
+    "tbm-glasses-frames-01": "unisex",
 }
 
 # MakeHuman's own words for it.
