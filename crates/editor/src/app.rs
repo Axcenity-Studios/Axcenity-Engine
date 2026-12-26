@@ -3407,6 +3407,8 @@ mod road_structures_project_tests;
 #[cfg(test)]
 mod road_pick_tests;
 #[cfg(test)]
+mod road_panel_tests;
+#[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
 mod lane_lines_tests;
