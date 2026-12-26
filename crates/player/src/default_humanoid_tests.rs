@@ -255,8 +255,10 @@ fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() 
     let idle = game.animators.poses()[&body].joints().to_vec();
     game.frames(30, walk());
     let moved = game.vector(root, "Position");
+    // Half a second at the Natural preset's walk (5 units a second, a
+    // person's 1.75 m/s) less the ease in.
     assert!(
-        moved.z < start.z - 4.0,
+        moved.z < start.z - 1.5,
         "walked forward: {start:?} → {moved:?}"
     );
     assert!(

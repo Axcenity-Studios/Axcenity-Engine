@@ -154,12 +154,7 @@ const STATES: [State; 84] = {
         s("Land", "Land", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
-        s(
-            "CrouchWalk",
-            "CrouchWalk",
-            16.0 * CROUCH_SPEED_SCALE / (CROUCH_WALK_SPEED * STUDS),
-            Loops,
-        ),
+        s("CrouchWalk", "CrouchWalk", 1.0, Loops),
         s("Swim", "Swim", 1.0, Loops),
         s("Push", "Push", 1.0, Loops),
         s("PickUp", "PickUp", 1.0, ReturnsToIdle),
@@ -370,6 +365,9 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
             entry["motion"] = locomotion();
             entry["speed"] = serde_json::json!(1.0);
         }
+        if state.name == "CrouchWalk" {
+            entry["motion"] = crouch_locomotion();
+        }
         states.push(entry);
     }
     let machine = serde_json::json!({
@@ -404,9 +402,29 @@ fn locomotion() -> serde_json::Value {
     serde_json::json!({ "blend_tree": {
         "parameter": "Speed",
         "children": [
+            // Slower than the library's walk, the same walk slowed, so the
+            // feet don't slide at a creep (2026-12-25).
+            { "clip": clip("Stroll"), "threshold": 0.5 * STROLL_SPEED * STUDS, "speed": 0.5 },
             { "clip": clip("Stroll"), "threshold": STROLL_SPEED * STUDS },
             { "clip": clip("Walk"), "threshold": 16.0, "speed": speed("Walk") },
             { "clip": clip("Run"), "threshold": 32.0, "speed": speed("Run") },
+        ],
+    }})
+}
+
+/// The default CrouchWalk's motion (2026-12-25): its one take at half,
+/// whole and twice its speed at half, once and twice the ground it covers
+/// (0.75 m a second), so its steps keep up at any crouched pace a
+/// creator's `WalkSpeed`, `RunSpeed` and `CrouchSpeedScale` give.
+fn crouch_locomotion() -> serde_json::Value {
+    let clip = format!("{DEFAULT_HUMANOID_CLIPS_FOLDER}/CrouchWalk.anim.json");
+    let covers = CROUCH_WALK_SPEED * STUDS;
+    serde_json::json!({ "blend_tree": {
+        "parameter": "Speed",
+        "children": [
+            { "clip": clip, "threshold": 0.5 * covers, "speed": 0.5 },
+            { "clip": clip, "threshold": covers },
+            { "clip": clip, "threshold": 2.0 * covers, "speed": 2.0 },
         ],
     }})
 }
@@ -417,8 +435,14 @@ fn pretty(value: &serde_json::Value) -> String {
     text
 }
 
-/// The default character's `CrouchSpeedScale`.
-const CROUCH_SPEED_SCALE: f64 = 0.25;
+/// The default character's `CrouchSpeedScale`: under its Natural
+/// `WalkSpeed` (5 units/s) a crouched walk goes 2.25 units/s (0.8 m/s),
+/// about the pace of the library's crouched walk (0.75 m/s).
+const CROUCH_SPEED_SCALE: f64 = 0.45;
+/// The movement preset a new default character starts on (2026-12-25):
+/// a person's pace, eased starts and stops, a sprint that builds, ledges
+/// and slides. Saved characters keep what they have.
+pub const DEFAULT_MOVEMENT_PRESET: &str = "Natural";
 
 /// The `HandSize` body slider a new default character's `Body` starts
 /// with. The body as modelled has large hands for its 1.75 m: 201 mm from
@@ -515,9 +539,15 @@ pub fn default_character(world: &mut World, position: Vector3) -> InstanceId {
             ("Part1", Value::Instance(Some(body))),
         ],
     );
-    // A quarter of WalkSpeed crouched (4 units/s, 1.4 m/s at this scale),
-    // so CrouchWalk's steps keep up at about the pace Walk's do.
-    let controller_properties = vec![("CrouchSpeedScale", Value::Number(CROUCH_SPEED_SCALE))];
+    // Natural movement first (it writes the speeds), then the crouched
+    // pace that keeps CrouchWalk's steps on the ground.
+    let controller_properties = vec![
+        (
+            "MovementPreset",
+            Value::String(DEFAULT_MOVEMENT_PRESET.to_owned()),
+        ),
+        ("CrouchSpeedScale", Value::Number(CROUCH_SPEED_SCALE)),
+    ];
     for (class, name, properties) in [
         (ClassName::Humanoid, "Avatar", Vec::new()),
         (
@@ -603,9 +633,26 @@ mod tests {
         };
         assert_eq!(tree.parameter, "Speed");
         let thresholds: Vec<f64> = tree.children.iter().map(|c| c.threshold).collect();
-        assert!((thresholds[0] - 2.77).abs() < 0.01, "{thresholds:?}");
-        assert_eq!(thresholds[1..], [16.0, 32.0]);
-        assert!(tree.children[2].speed > tree.children[1].speed);
+        assert!((thresholds[0] - 1.385).abs() < 0.01, "{thresholds:?}");
+        assert!((thresholds[1] - 2.77).abs() < 0.01, "{thresholds:?}");
+        assert_eq!(thresholds[2..], [16.0, 32.0]);
+        assert_eq!(tree.children[0].speed, 0.5);
+        assert!(tree.children[3].speed > tree.children[2].speed);
+        // CrouchWalk keeps its steps on the ground at any crouched pace.
+        let Motion::BlendTree(crouched) = &machine.state("CrouchWalk").unwrap().motion else {
+            panic!("CrouchWalk is a blend tree");
+        };
+        let rates: Vec<f64> = crouched
+            .children
+            .iter()
+            .map(|c| c.speed / c.threshold)
+            .collect();
+        assert!(
+            rates
+                .windows(2)
+                .all(|pair| (pair[0] - pair[1]).abs() < 1e-9),
+            "{rates:?}"
+        );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
         assert_eq!(takes.len(), 86);

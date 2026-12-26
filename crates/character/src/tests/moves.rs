@@ -355,6 +355,68 @@ fn an_interrupt_drops_a_hang_ignores_input_pushes_back_and_ends() {
     assert_eq!(kind(&controllers, controller), Some(MoveKind::Stagger));
 }
 
+#[test]
+fn holding_run_builds_into_a_sprint_only_with_a_sprint_speed() {
+    let speed_after = |sprint: f64, frames: usize| {
+        let (mut world, controller, body) = standing();
+        set(&mut world, controller, "RunSpeed", 12.0);
+        set(&mut world, controller, "SprintSpeed", sprint);
+        let mut controllers = Controllers::default();
+        run(&mut world, &mut controllers, MoveInput::default(), 5);
+        run(&mut world, &mut controllers, running(), frames);
+        let start = pos(&world, body).z;
+        run(&mut world, &mut controllers, running(), 6);
+        (start - pos(&world, body).z) * 10.0
+    };
+    // Off by default: Run stays at RunSpeed however long it's held.
+    assert!((speed_after(0.0, 120) - 12.0).abs() < 0.1);
+    // A second of holding Run (SprintBuildTime 1) reaches SprintSpeed,
+    // eased: at the start it's still the jog.
+    assert!(
+        (speed_after(17.0, 1) - 12.0).abs() < 0.5,
+        "{}",
+        speed_after(17.0, 1)
+    );
+    let half = speed_after(17.0, 27);
+    assert!(half > 13.5 && half < 15.5, "{half}");
+    assert!((speed_after(17.0, 90) - 17.0).abs() < 0.1);
+    // Letting go of Run starts it again from the jog.
+    let (mut world, controller, body) = standing();
+    set(&mut world, controller, "RunSpeed", 12.0);
+    set(&mut world, controller, "SprintSpeed", 17.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, running(), 90);
+    run(&mut world, &mut controllers, forward(), 1);
+    let start = pos(&world, body).z;
+    run(&mut world, &mut controllers, running(), 1);
+    let first = (start - pos(&world, body).z) * 60.0;
+    assert!((first - 12.0).abs() < 0.5, "{first}");
+}
+
+#[test]
+fn the_natural_preset_walks_jogs_and_sprints_at_a_persons_pace() {
+    let (mut world, controller, body) = standing();
+    world
+        .set_property(
+            controller,
+            "MovementPreset",
+            Value::String("Natural".into()),
+        )
+        .unwrap();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    // Eased in: after a second it walks at 5 units a second (1.75 m/s).
+    run(&mut world, &mut controllers, forward(), 60);
+    let walk = controllers.movement(controller).unwrap().velocity;
+    assert!((walk.x.hypot(walk.z) - 5.0).abs() < 0.1, "{walk:?}");
+    run(&mut world, &mut controllers, running(), 120);
+    let start = pos(&world, body).z;
+    run(&mut world, &mut controllers, running(), 6);
+    let sprint = (start - pos(&world, body).z) * 10.0;
+    assert!((sprint - 17.0).abs() < 0.2, "{sprint}");
+    assert_eq!(kind(&controllers, controller), Some(MoveKind::Run));
+}
+
 /// Found by the combat thread with two fighters: a controller no input
 /// drives and that hasn't moved yet (an idle NPC) is stepped once combat
 /// asks it to move, so a hit staggers and pushes it and a lunge moves it.

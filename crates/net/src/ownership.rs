@@ -254,6 +254,18 @@ fn number(world: &World, id: InstanceId, name: &str) -> Option<f64> {
     world.get(id)?.property(name)?.as_number()
 }
 
+/// The fastest a running character goes: its `RunSpeed`, or the
+/// `SprintSpeed` holding Run builds up to when that's faster.
+fn run_speed(world: &World, controller: InstanceId) -> Option<f64> {
+    let run = number(world, controller, "RunSpeed")?;
+    let sprint = number(world, controller, "SprintSpeed").unwrap_or(0.0);
+    Some(if sprint.is_finite() {
+        run.max(sprint)
+    } else {
+        run
+    })
+}
+
 fn horizontal(a: Vector3, b: Vector3) -> f64 {
     f64::from((a.x - b.x).hypot(a.z - b.z))
 }
@@ -697,9 +709,9 @@ impl CharacterCheck {
             .is_some_and(|seat| rides_in(world, seat, controller, to));
         let speed = match mode.as_str() {
             _ if seated => None,
-            "Run" => number(world, controller, "RunSpeed"),
+            "Run" => run_speed(world, controller),
             "Crouch" => number(world, controller, "WalkSpeed"),
-            "" | "Walk" if running => number(world, controller, "RunSpeed"),
+            "" | "Walk" if running => run_speed(world, controller),
             "" | "Walk" => number(world, controller, "WalkSpeed"),
             // Seated, or a custom mode scripts move: only teleports are
             // checked.
