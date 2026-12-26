@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Rural access pieces: tube farm gates and a cattle guard"
+details = "Terrain, Street kit has a new Rural access group, each at its real size: a galvanized tube farm gate, 12 ft or 16 ft across, six bars closer together near the ground and 50 in tall, hung on two bolt-through hinge pins in a wooden post and chained shut round the other; and a 16 ft cattle guard to lay across a country road where a fence crosses it, with flat-topped rails over a dark pit, their tops worn bare and their sides rusted, in a channel frame with a yellow wing at each end for the fence to tie into."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

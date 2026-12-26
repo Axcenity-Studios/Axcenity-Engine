@@ -111,6 +111,92 @@ fn curbside_pieces_stand_on_the_ground_at_their_real_heights() {
 }
 
 #[test]
+fn a_farm_gate_hangs_level_between_its_posts_and_a_cattle_guard_lies_flat_across_the_road() {
+    let span = |fixture: &street_kit::Fixture, name: &str| {
+        let points: Vec<DVec3> = fixture
+            .parts
+            .iter()
+            .filter(|p| p.name == name)
+            .flat_map(|p| corners(&p.body))
+            .collect();
+        assert!(!points.is_empty(), "no {name}");
+        let lo = points.iter().fold(DVec3::MAX, |a, &b| a.min(b));
+        let hi = points.iter().fold(DVec3::MIN, |a, &b| a.max(b));
+        (lo * 0.35, hi * 0.35)
+    };
+    for (name, wide) in [("FarmGate", 3.658), ("WideFarmGate", 4.877)] {
+        let piece = KIT.iter().find(|p| p.name == name).unwrap();
+        assert_eq!(piece.group, "Rural access");
+        let gate = (piece.build)();
+        // The leaf: 50 in tall, its bottom 0.2 m off the ground, filling
+        // the opening but for its hinges' and latch's gaps.
+        let (lo, hi) = span(&gate, "FarmGate");
+        assert!(
+            (hi.y - lo.y - 1.27 - 0.044).abs() < 0.01,
+            "{name} {lo} {hi}"
+        );
+        assert!((lo.y - (0.2 - 0.022)).abs() < 0.005, "{name} {lo}");
+        let leaf = hi.x - lo.x;
+        assert!(
+            leaf > wide - 0.08 && leaf < wide - 0.02,
+            "{name} leaf {leaf}"
+        );
+        assert!(lo.z.abs() < 0.03 && hi.z.abs() < 0.03, "{name} leans");
+        // Its posts stand in the ground past each end, taller than it,
+        // and are what a car hits.
+        let (post_lo, post_hi) = span(&gate, "FarmGatePosts");
+        assert!(
+            post_lo.y < -0.2 && post_hi.y > hi.y,
+            "{name} posts {post_lo} {post_hi}"
+        );
+        assert!(post_lo.x < lo.x && post_hi.x > hi.x, "{name}");
+        let posts = gate
+            .parts
+            .iter()
+            .find(|p| p.name == "FarmGatePosts")
+            .unwrap();
+        assert!(posts.collides && posts.body.volume() > 0.0, "{name} posts");
+        // The chain wraps round the latch post (the leaf's +X end).
+        let (chain_lo, chain_hi) = span(&gate, "FarmGateChain");
+        assert!(
+            chain_lo.x < hi.x && chain_hi.x > post_hi.x - 0.02,
+            "{name} chain"
+        );
+    }
+    let guard = (KIT.iter().find(|p| p.name == "CattleGuard").unwrap().build)();
+    // The worn rail tops lie level 60 mm up, across a 16 ft road.
+    let (lo, hi) = span(&guard, "CattleGuardRailTops");
+    assert!(
+        (hi.y - 0.06).abs() < 1e-3 && (lo.y - 0.057).abs() < 1e-3,
+        "{lo} {hi}"
+    );
+    assert!((hi.x - lo.x - 4.877).abs() < 0.01);
+    // A hoof can't stand across the gaps: more than 4 in between rails,
+    // less than a wheel's width.
+    let rails = guard
+        .parts
+        .iter()
+        .find(|p| p.name == "CattleGuardRails")
+        .unwrap();
+    assert!(rails.collides && rails.body.volume() > 0.0);
+    let mut tops: Vec<f64> = rails
+        .body
+        .positions
+        .iter()
+        .filter(|p| (f64::from(p[1]) * 0.35 - 0.058).abs() < 1e-3)
+        .map(|p| f64::from(p[2]) * 0.35)
+        .collect();
+    tops.sort_by(f64::total_cmp);
+    tops.dedup_by(|a, b| (*a - *b).abs() < 0.002);
+    let widest = tops.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+    assert!(widest > 0.1 && widest < 0.15, "gap {widest} in {tops:?}");
+    // Its wings stand past the road's edges, 1.3 m tall, painted.
+    let (wing_lo, wing_hi) = span(&guard, "CattleGuardWings");
+    assert!(wing_lo.x < -4.877 / 2.0 - 1.0 && wing_hi.x > 4.877 / 2.0 + 1.0);
+    assert!((wing_hi.y - 1.32).abs() < 0.02, "wings {wing_hi}");
+}
+
+#[test]
 fn a_pole_faces_out_and_collides_as_its_shaft() {
     for kind in [PoleKind::Wood, PoleKind::Concrete] {
         let pole = poles::pole(kind, true);
