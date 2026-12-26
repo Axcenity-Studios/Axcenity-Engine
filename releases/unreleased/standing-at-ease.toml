@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "The default character stands at ease"
+details = "New projects' default character now stands the way a person at ease does, in third and first person: facing ahead with the feet under the hips, one a little ahead, the back upright and the head over the shoulders, the weight on one leg and shifting to the other now and then. It used to stand turned in a ready stance with one foot far behind, the back rounded and the head pushed forward."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
