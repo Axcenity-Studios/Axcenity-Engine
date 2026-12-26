@@ -251,6 +251,9 @@ every set: CC0 1.0 Universal
 - Forest Ground 01 by Rob Tuytel
   (https://polyhaven.com/a/forrest_ground_01): forest_moss_color.jpg,
   forest_moss_height_rough_ao.jpg, forest_moss_normal.jpg.
+- Sand 02 by Charlotte Baglioni (https://polyhaven.com/a/sand_02):
+  beach_sand_color.jpg, beach_sand_height_rough_ao.jpg,
+  beach_sand_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -523,6 +526,18 @@ Licence of every set: CC0 1.0 Universal
 - concrete_wall_006 by Dario Barresi, Charlotte Baglioni
   (https://polyhaven.com/a/concrete_wall_006): poured_concrete_color.jpg,
   poured_concrete_normal.jpg, poured_concrete_rough_ao.jpg.
+- concrete_wall_008 by Dario Barresi, Charlotte Baglioni
+  (https://polyhaven.com/a/concrete_wall_008): formed_concrete_color.jpg,
+  formed_concrete_normal.jpg, formed_concrete_rough_ao.jpg.
+- Granite002A by Lennart Demes (https://ambientcg.com/a/Granite002A):
+  honed_granite_color.jpg, honed_granite_normal.jpg,
+  honed_granite_rough_ao.jpg.
+- Drawn by assets/architecture/bake.py (Axcenity Engine's own):
+  galvanized_steel_color.jpg, galvanized_steel_normal.jpg,
+  galvanized_steel_rough_ao.jpg.
+- wood_floor_deck by Dimitrios Savva
+  (https://polyhaven.com/a/wood_floor_deck): new_deck_boards_color.jpg,
+  new_deck_boards_normal.jpg, new_deck_boards_rough_ao.jpg.
 - white_maple_veneer by Jenelle van Heerden
   (https://polyhaven.com/a/white_maple_veneer):
   painted_lap_siding_color.jpg, painted_lap_siding_normal.jpg,

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A dragged road point shows when the road passes too close over another"
+details = "While a road's point is dragged, its strip is drawn in the same blue and red as every other preview of what a tool will make, and a road dragged too low over or under another road turns red with how far apart they are and how much room it needs, as it does while drawing."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -124,6 +124,7 @@ Instance classes: everything that can be in the tree.
 | [PromptStyle](classes/PromptStyle.md) | How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
+| [Fighter](classes/Fighter.md) | Inside a character's Model: makes it fight hand to hand. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
 | [ItemContainer](classes/ItemContainer.md) | Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. |
@@ -207,3 +208,4 @@ Instance classes: everything that can be in the tree.
 | [PedestrianSignal](classes/PedestrianSignal.md) | A pedestrian signal standing where it is (traffic control): a 16 inch head with the raised hand in orange and the walking person in white, and a countdown of the seconds left to cross, on its own aluminium post or clamped to a pole, with a push button and its sign. |
 | [SignalCabinet](classes/SignalCabinet.md) | A traffic signal controller cabinet standing where it is (traffic control): a mill-finish aluminium (or painted) box with a full-height door on a continuous hinge, a three-point latch handle and its lock, the small police door, filtered louvres at the door's foot and a roof that overhangs to shed rain, on a concrete pad or strapped to a pole, with a battery backup cabinet or the power meter beside it if you like. |
 | [WorkZoneDevice](classes/WorkZoneDevice.md) | A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. |
+| [Train](classes/Train.md) | A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. |

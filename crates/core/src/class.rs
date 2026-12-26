@@ -443,6 +443,14 @@ pub enum ClassName {
     /// seconds from where they're placed (`Openness` open, normally 0), and
     /// with `Interactive` players open and close it with an InteractPrompt.
     Mechanism,
+    /// A character's hand combat (hand combat C2, `docs/scripting/api-combat.md`),
+    /// in its Model beside its Avatar and Health: it plays the attacks of
+    /// its `Moveset` from the player's Primary (held for a heavy attack) and
+    /// the Block action, or from scripts (`Attack`, `HeavyAttack`,
+    /// `Block`); the server finds what each blow touches, deals its damage
+    /// through Health and plays the reaction. Fires `AttackStarted`, `Hit`,
+    /// `Blocked` and `Parried`.
+    Fighter,
     /// Something a character can carry (Phase 45), a Model of parts with
     /// one `Handle`: touching a dropped one puts it in the character's
     /// Inventory, and equipping holds it in the right hand by its `Grip`.
@@ -764,6 +772,13 @@ pub enum ClassName {
     /// lights that flash. Its `Position` is the ground under its middle;
     /// its front, toward traffic, looks along -Z.
     WorkZoneDevice,
+    /// A train on a railway (a TerrainPath with a Track surface): a
+    /// regional diesel unit of `Cars` cars standing on the track nearest
+    /// its `Position`. In a game it sets off along the railway at `Speed`,
+    /// stops at each station's platforms for `StopTime` seconds and turns
+    /// back at each end of the line; every device shows it in the same
+    /// place. Its cars are made again whenever it changes and never saved.
+    Train,
 }
 
 impl ClassName {
@@ -897,6 +912,7 @@ impl ClassName {
         ClassName::PromptStyle,
         ClassName::ClickDetector,
         ClassName::Mechanism,
+        ClassName::Fighter,
         ClassName::Tool,
         ClassName::Inventory,
         ClassName::ItemContainer,
@@ -980,6 +996,7 @@ impl ClassName {
         ClassName::PedestrianSignal,
         ClassName::SignalCabinet,
         ClassName::WorkZoneDevice,
+        ClassName::Train,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1103,6 +1120,7 @@ impl ClassName {
             ClassName::PromptStyle => "PromptStyle",
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
+            ClassName::Fighter => "Fighter",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
             ClassName::ItemContainer => "ItemContainer",
@@ -1181,6 +1199,7 @@ impl ClassName {
             ClassName::TrafficSignal => "TrafficSignal",
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
+            ClassName::Train => "Train",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
         }
     }
@@ -4201,6 +4220,25 @@ impl ClassName {
                 ("TrackSpacing", Value::Number(4.1 / 0.35)),
                 ("Ties", enum_item("TerrainPathTies", "Concrete")),
                 ("RailRust", Value::Number(0.0)),
+                // The speed (km/h) it's laid for: how much its curves are
+                // canted, and the tightest it may bend. A buffer stop at
+                // each end of its track unless BufferStops is false.
+                ("LineSpeed", Value::Number(100.0)),
+                ("BufferStops", Value::Bool(true)),
+                // A station on it: Platforms on its Right, Left or Both
+                // sides of its tracks, PlatformLength units long, their
+                // middle PlatformAt of the way along it (0 to 1), and the
+                // StationName its name boards show (none when empty),
+                // under a PlatformCanopy of steel (Modern), of cast iron
+                // and slate (Traditional) or none.
+                ("Platforms", enum_item("TerrainPathPlatforms", "None")),
+                (
+                    "PlatformCanopy",
+                    enum_item("TerrainPathPlatformCanopy", "Modern"),
+                ),
+                ("PlatformLength", Value::Number(100.0 / 0.35)),
+                ("PlatformAt", Value::Number(0.5)),
+                ("StationName", Value::String(String::new())),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -5201,6 +5239,31 @@ impl ClassName {
                 ("Reflectivity", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::Train => vec![
+                // Where it was put: it stands on the railway's track
+                // nearest here, and sets off from here in a game.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Its top speed, km/h, kept to the railway's LineSpeed
+                // where that's lower.
+                ("Speed", Value::Number(100.0)),
+                // Seconds it waits at each station, and at each end of the
+                // line before it turns back.
+                ("StopTime", Value::Number(30.0)),
+                // Forward sets off toward the railway's last point,
+                // Backward toward its first.
+                ("Direction", enum_item("TrainDirection", "Forward")),
+                // The TerrainPath it runs on; None takes the railway
+                // nearest its Position.
+                ("Railway", Value::Instance(None)),
+                // How many cars: a cab at each end, the rest between.
+                ("Cars", Value::Number(2.0)),
+                // Seconds it lets go by before it sets off.
+                ("StartDelay", Value::Number(0.0)),
+                ("CanCollide", Value::Bool(true)),
+                // When it set off, seconds of the clock every device
+                // shares (set by the game as it starts; 0 while editing).
+                ("Departed", Value::Number(0.0)),
+            ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
                 ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
@@ -5652,6 +5715,31 @@ impl ClassName {
                 // (closed) to 1. The parts are placed at this much open
                 // (0 unless the editor left it open).
                 ("Openness", Value::Number(0.0)),
+            ],
+            ClassName::Fighter => vec![
+                // Off, it doesn't attack, block or react.
+                ("Enabled", Value::Bool(true)),
+                // The attacks it plays: "Unarmed" (jab, cross, hook and a
+                // charge) or "Sword" (three slashes and a heavy combo, with
+                // a Tool in the right hand).
+                ("Moveset", enum_item("FighterMoveset", "Unarmed")),
+                // On, the player whose character it's in fights with
+                // Primary (held for a heavy attack) and Block.
+                ("PlayerControlled", Value::Bool(true)),
+                // Times every blow's damage.
+                ("DamageScale", Value::Number(1.0)),
+                // On, an attack turns to the nearest opponent ahead within
+                // TargetRange and steps in to reach it.
+                ("AutoTarget", Value::Bool(true)),
+                // Units it looks for an opponent within (12 is about 4 m).
+                ("TargetRange", Value::Number(12.0)),
+                // Read-only in scripts: "Ready", "Attacking", "Blocking" or
+                // "Stunned".
+                ("State", Value::String("Ready".to_owned())),
+                // Read-only: the attack playing, or empty.
+                ("CurrentAttack", Value::String(String::new())),
+                // Read-only: the opponent it last turned to.
+                ("Target", Value::Instance(None)),
             ],
             ClassName::Tool => vec![
                 // The part that's held and touched to pick it up. Empty is
@@ -6267,6 +6355,7 @@ impl ClassName {
             | ClassName::PedestrianSignal
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
+            | ClassName::Train
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
@@ -6346,6 +6435,12 @@ impl ClassName {
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],
+            // `AttackStarted` with the attack's name; `Hit` with the Model
+            // struck, the damage and the blow's weight ("Light", "Medium",
+            // "Heavy", "Knockdown"); `Blocked` with the Model that blocked
+            // and whether its guard broke; `Parried` with the Model that
+            // parried it.
+            ClassName::Fighter => &["AttackStarted", "Hit", "Blocked", "Parried"],
             // `Activated` with the Player who activated it (nil for a
             // Script), `Ended` with whether it was cancelled, and
             // `CooldownChanged` with the seconds left, as a cooldown starts
@@ -6840,6 +6935,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // On, a skinned character plants its feet on slopes and stairs and
         // lowers its hips to match, on each device.
         ("FootPlacement", Value::Bool(false)),
+        // 0 to 1: how much a skinned character's body leans the way it
+        // moves (into turns, forward setting off, back pulling up, into a
+        // climb); 0 doesn't lean.
+        ("BodyLean", Value::Number(0.0)),
         // "Walk", "Run" or "Crouch". Any other name is a custom mode that
         // scripts move; "" clears it back to the built-in mode it replaced.
         ("Movement", Value::String("Walk".to_owned())),
@@ -6848,6 +6947,14 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // Classic (these defaults), Realistic, Arcade, Platformer or
         // Shooter. Custom, or the name it has, writes nothing.
         ("MovementPreset", Value::String("Classic".to_owned())),
+        // On, a skinned character looks around while it plays: into its
+        // turns, at people near it, and, for the player's own character,
+        // where the camera looks. Its head, neck and eyes turn.
+        ("LookAround", Value::Bool(false)),
+        // What the character looks at above all else (a Part, an
+        // Attachment, or a Model's head), even with LookAround off; none
+        // for none.
+        ("LookTarget", Value::Instance(None)),
         // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),

@@ -28,6 +28,9 @@
 //! is one whose curve bends tighter than the road is wide, crosses the
 //! road's own line or runs along inside another road ([`shape_blocked`],
 //! by the shape check every road tool shares).
+//! A railway curving tighter than its line speed lets it is blocked too
+//! (`procedural::rail::cant`), measured on the smooth line its Spline
+//! will take through the last points and the mouse.
 //!
 //! The Roads panel picks how it draws (`road_draw.rs`): a line of clicks,
 //! curves (a click for where each stretch bends towards, then one for its
@@ -63,6 +66,9 @@ pub struct RoadLimits {
     pub width: f32,
     /// The steepest a leg may climb, rise over run (0.1 is 10%).
     pub steepest: f32,
+    /// The tightest a railway may curve (radius, units), from the speed
+    /// it's laid for; 0 for any other kind.
+    pub tightest: f32,
 }
 
 /// Why the next leg can't go where the mouse is.
@@ -82,6 +88,9 @@ pub enum Blocked {
     /// Meeting another road `angle` degrees from its heading, less than
     /// `least`: too shallow for a junction.
     SharpMeeting { angle: f32, least: f32 },
+    /// A railway curving round `radius` units, tighter than its line
+    /// speed lets it (`most`).
+    TightForSpeed { radius: f32, most: f32 },
     /// Passing over or under another road (or itself) `have` units from
     /// it: too far to join it, too close to pass with `need` between.
     Clearance { have: f32, need: f32 },
@@ -100,6 +109,13 @@ impl Blocked {
                 &[
                     ("turn", &format!("{turn:.0}°")),
                     ("most", &format!("{most:.0}°")),
+                ],
+            ),
+            Blocked::TightForSpeed { radius, most } => axcenity_locale::tr_args(
+                "Too tight for its line speed: a {radius} curve, the tightest is {most}",
+                &[
+                    ("radius", &format!("{:.0} m", radius * 0.35)),
+                    ("most", &format!("{:.0} m", most * 0.35)),
                 ],
             ),
             Blocked::Tight { radius, least } => axcenity_locale::tr_args(
@@ -212,7 +228,42 @@ pub fn blocked(points: &[Vec3], next: Vec3, limits: RoadLimits) -> Option<Blocke
             }
         }
     }
+    if limits.tightest > 0.0
+        && let Some(radius) = tightest_curve(points, next)
+        && radius < limits.tightest * 0.98
+    {
+        return Some(Blocked::TightForSpeed {
+            radius,
+            most: limits.tightest,
+        });
+    }
     None
+}
+
+/// The tightest radius (units) the smooth line through the last few of
+/// `points` and on to `next` bends at, as a path's Spline curves through
+/// them, or `None` where it runs straight.
+fn tightest_curve(points: &[Vec3], next: Vec3) -> Option<f32> {
+    use axcenity_core::{
+        Vector3,
+        spline::{ControlPoint, SplineCurve},
+    };
+    let from = points.len().saturating_sub(3);
+    let controls: Vec<ControlPoint> = points[from..]
+        .iter()
+        .chain([&next])
+        .map(|p| ControlPoint::at(Vector3::new(p.x, p.y, p.z)))
+        .collect();
+    if controls.len() < 3 {
+        return None;
+    }
+    let curve = SplineCurve::new(&controls, false)?;
+    let line: Vec<axcenity_render::glam::DVec3> = curve
+        .polyline(1.0)
+        .into_iter()
+        .map(|p| axcenity_render::glam::DVec3::new(f64::from(p.x), f64::from(p.y), f64::from(p.z)))
+        .collect();
+    axcenity_procedural::rail::tightest_bend(&line).map(|r| r as f32)
 }
 
 /// Why the road through `points` and on through `ahead` can't be built
@@ -330,7 +381,7 @@ const FREE_STEP: f32 = 6.0;
 const GRID_STEP: f32 = 30.0;
 const RING_STEP: f32 = 8.0;
 /// How many steps Page Up or Page Down moves with Shift held.
-const RAISE_SHIFT_STEPS: f64 = 5.0;
+pub(crate) const RAISE_SHIFT_STEPS: f64 = 5.0;
 
 /// The road being drawn and where the next point would go.
 #[derive(Default)]
@@ -1001,18 +1052,16 @@ pub struct Reshaping {
     pub blocked: Option<Blocked>,
 }
 
-/// The road being reshaped fits.
-const RESHAPE_FITS: Color32 = Color32::from_rgb(90, 170, 255);
-const RESHAPE_FITS_EDGE: Color32 = Color32::from_rgba_premultiplied(50, 100, 160, 170);
-
-/// Draws `reshaping`: the strip its road will have, and why not.
+/// Draws `reshaping`: the strip its road will have, and why not, in the
+/// colours every ghost of what a tool would make shares (`ghost::FITS`
+/// and `ghost::BLOCKED`), its edges fainter.
 pub fn paint_reshaping(painter: &egui::Painter, screen: &Screen, reshaping: &Reshaping) {
-    let red = reshaping.blocked.is_some();
-    let (line_color, edge_color) = if red {
-        (BLOCKED_COLOR, BLOCKED_EDGE)
+    let line_color = if reshaping.blocked.is_some() {
+        super::ghost::BLOCKED
     } else {
-        (RESHAPE_FITS, RESHAPE_FITS_EDGE)
+        super::ghost::FITS
     };
+    let edge_color = line_color.gamma_multiply(0.65);
     for pair in reshaping.line.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let along = Vec2::new(b.x - a.x, b.z - a.z).normalize_or_zero();
@@ -1261,6 +1310,7 @@ mod tests {
             limits: RoadLimits {
                 width: 8.0,
                 steepest: 0.1,
+                tightest: 0.0,
             },
             mode: DrawMode::Line,
             snaps: RoadSnaps::default(),
@@ -1302,6 +1352,7 @@ mod tests {
             limits: RoadLimits {
                 width: 8.0,
                 steepest: 0.1,
+                tightest: 0.0,
             },
             mode: DrawMode::Line,
             snaps: RoadSnaps::default(),
@@ -1363,6 +1414,7 @@ mod tests {
         let limits = RoadLimits {
             width: 12.0,
             steepest: 0.1,
+            tightest: 0.0,
         };
         let points = [Vec3::ZERO, Vec3::new(30.0, 0.0, 0.0)];
         // A short leg turning hard bends tighter than the road is wide.
@@ -1412,6 +1464,7 @@ mod tests {
         let limits = RoadLimits {
             width: 12.0,
             steepest: 0.2,
+            tightest: 0.0,
         };
         let other = [NearbyRoad {
             line: (0..=100)
@@ -1446,6 +1499,7 @@ mod tests {
         let limits = RoadLimits {
             width: 20.0,
             steepest: 0.1,
+            tightest: 0.0,
         };
         let points = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(20.0, 0.0, 0.0)];
         // 1 up in 20 is 5%: fine.
@@ -1479,6 +1533,41 @@ mod tests {
             assert_eq!(lines[2], "Too steep: 15%, the most is 10%");
         }
         assert_eq!(slope_text(0.0), axcenity_locale::tr("Level"));
+    }
+
+    #[test]
+    fn a_railway_curving_tighter_than_its_line_speed_lets_it_is_blocked() {
+        // A main line at 100 km/h curves no tighter than 455 m round.
+        let tightest = (axcenity_procedural::rail::tightest_radius(100.0) / 0.35) as f32;
+        let limits = RoadLimits {
+            width: 20.0,
+            steepest: 0.025,
+            tightest,
+        };
+        let points = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(200.0, 0.0, 0.0)];
+        // A gentle bend is fine; a 17° one over 70 m legs is too tight.
+        assert_eq!(blocked(&points, Vec3::new(400.0, 0.0, 6.0), limits), None);
+        let tight = blocked(&points, Vec3::new(400.0, 0.0, 60.0), limits).unwrap();
+        let Blocked::TightForSpeed { radius, most } = tight else {
+            panic!("{tight:?}");
+        };
+        assert!(radius < most && most == tightest, "{radius} {most}");
+        assert!(
+            tight.text().starts_with("Too tight for its line speed: a "),
+            "{}",
+            tight.text()
+        );
+        assert!(
+            tight.text().ends_with("the tightest is 456 m"),
+            "{}",
+            tight.text()
+        );
+        // A road has no such limit.
+        let road = RoadLimits {
+            tightest: 0.0,
+            ..limits
+        };
+        assert_eq!(blocked(&points, Vec3::new(400.0, 0.0, 60.0), road), None);
     }
 
     #[test]

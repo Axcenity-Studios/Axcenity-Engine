@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "editor"
+title = "Stair styles that look like real stairs"
+details = "Industrial stairs are galvanized light grey, Stone stairs are honed granite, Concrete stairs show the forms they were cast in down their sides and underneath, and Deck stairs are new light lumber. Four new materials come with them in the Porch & site list: Galvanized steel, Formed concrete, Honed granite and New deck boards."
+features = ["editor.floor-plans"]

@@ -83,6 +83,7 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0067](ADR-0067-Section-Views-Cut-In-The-Pixel-Shader-And-Fill-Back-Faces.md) | Section views (`DrawList::section`, up to six planes) cut by `discard` in the pixel shaders; solid one-sided items draw from both sides with back faces filled flat (`fs_capped`); only the editor sets one | Accepted | 2026-12-23 |
 | [ADR-0068](ADR-0068-Web-Player-On-WebGPU-With-A-Platform-File-Layer.md) | Web player: `wasm32-unknown-unknown` on WebGPU (`crates/player-web`), Luau's C++ through wasi-sdk; player crates use `axcenity_platform::fs`, `web_time::Instant`, `system_now`, `process_id`; the web check lints std calls | Accepted | 2026-12-23 |
 | [ADR-0069](ADR-0069-Voices-Are-An-Optional-Add-On-Downloaded-From-Hugging-Face.md) | Voices are an optional editor add-on (`axcenity-voice`): Qwen3 and ZONOS3 downloaded from Hugging Face at pinned commits on request, run in a Python of its own made by `uv` (ZONOS3 built from source); characters keep their voice, games play saved lines only | Accepted | 2026-12-24 |
+| [ADR-0070](ADR-0070-The-Cameras-Depth-Is-Reversed.md) | The camera's depth is reversed (1 near, 0 far, `Greater`, cleared to 0) so a float's fine steps fall far off; shadow maps keep theirs | Proposed | 2026-12-25 |
 
 ## Superseded and changed decisions found in the plans
 
