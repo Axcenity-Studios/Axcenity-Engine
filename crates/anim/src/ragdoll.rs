@@ -340,7 +340,7 @@ fn find_limbs(rig: &Rig) -> Result<HashMap<Limb, usize>, String> {
 
 /// Where a MeshPart's model's file space is in the world: its `Position`,
 /// `Orientation` and `Size`, then the rig's fit into the 1×1×1 box.
-pub(crate) fn placement(world: &World, part: InstanceId, rig: &Rig) -> Option<Mat4> {
+pub fn placement(world: &World, part: InstanceId, rig: &Rig) -> Option<Mat4> {
     placement_with(world, part, rig.fit)
 }
 

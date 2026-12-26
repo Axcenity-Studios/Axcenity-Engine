@@ -171,7 +171,23 @@ pub struct MoveFrame {
     pub grounded: bool,
     /// What the hands hold or go over, while [`MoveKind::holds_on`].
     pub ledge: Option<Ledge>,
+    /// Which way it goes across the ground next to where it faces, in
+    /// radians: 0 straight ahead, positive to its left, ±π straight back.
+    /// `None` while it stands (or creeps slower than half a unit a
+    /// second), or when the controller doesn't turn the body.
+    pub heading: Option<f32>,
+    /// Going more back than ahead: set once [`heading`](Self::heading) is
+    /// past [`BACK_FROM`] either way and kept until it comes back within
+    /// [`BACK_UNTIL`], so a strafe straight to the side doesn't flicker
+    /// between walking ahead and walking back.
+    pub backward: bool,
 }
+
+/// How far (radians) a character's heading turns from straight ahead
+/// before it counts as going backward (105°), and how close it comes back
+/// before it no longer does (75°).
+pub const BACK_FROM: f32 = 105.0 * std::f32::consts::PI / 180.0;
+pub const BACK_UNTIL: f32 = 75.0 * std::f32::consts::PI / 180.0;
 
 /// A lunge: the body goes to `to` over `seconds` through the controller's
 /// own wall and ground probes, never further than `max_distance` in all,

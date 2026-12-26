@@ -53,11 +53,12 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 89 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 92 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
-/// with root motion, and a natural jump, fall and landing made from its
-/// own (`assets/characters/human/jump_natural.py`, 2026-12-25).
+/// with root motion, a natural jump, fall and landing made from its own
+/// (`assets/characters/human/jump_natural.py`, 2026-12-25), and its walk,
+/// jog and crouched walk played backward (`walk_back.py`, 2026-12-26).
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -132,7 +133,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 87] = {
+const STATES: [State; 90] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -150,6 +151,9 @@ const STATES: [State; 87] = {
         s("Idle", "Idle", 1.0, Loops),
         s("Walk", "Run", 16.0 / (JOG_SPEED * STUDS), Loops),
         s("Run", "Sprint", 32.0 / (SPRINT_SPEED * STUDS), Loops),
+        // Walking backward (2026-12-26): the library's walk and jog played
+        // backward (`walk_back.py`), a blend tree by Speed like Walk.
+        s("WalkBack", "JogBack", 16.0 / (JOG_SPEED * STUDS), Loops),
         // A person's hop, fall and landing (2026-12-25): the library's,
         // smaller, from the push off the ground (`jump_natural.py`).
         s("Jump", "JumpNatural", 1.0, GoesTo("Fall")),
@@ -158,6 +162,7 @@ const STATES: [State; 87] = {
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
+        s("CrouchWalkBack", "CrouchWalkBack", 1.0, Loops),
         s("Swim", "Swim", 1.0, Loops),
         s("Push", "Push", 1.0, Loops),
         s("PickUp", "PickUp", 1.0, ReturnsToIdle),
@@ -166,6 +171,7 @@ const STATES: [State; 87] = {
         s("HitReact", "HitReact", 1.0, ReturnsToIdle),
         // The library's other takes (`mocap.TAKES`), each under its name.
         s("Stroll", "Walk", 1.0, Loops),
+        t("StrollBack", Loops),
         t("WalkFormal", Loops),
         t("WalkCarry", Loops),
         t("IdleTalking", Loops),
@@ -368,12 +374,25 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
         if let Some(next) = state.end.next() {
             entry["returns"] = serde_json::json!({ "to": next, "when": "finished", "blend": 0.2 });
         }
-        if state.name == "Walk" {
-            entry["motion"] = locomotion();
-            entry["speed"] = serde_json::json!(1.0);
+        match state.name {
+            "Walk" => {
+                entry["motion"] = locomotion("Stroll", "Walk", Some("Run"));
+                entry["speed"] = serde_json::json!(1.0);
+            }
+            "WalkBack" => {
+                entry["motion"] = locomotion("StrollBack", "WalkBack", None);
+                entry["speed"] = serde_json::json!(1.0);
+            }
+            "CrouchWalk" | "CrouchWalkBack" => entry["motion"] = crouch_locomotion(state.name),
+            _ => {}
         }
-        if state.name == "CrouchWalk" {
-            entry["motion"] = crouch_locomotion();
+        // A walk turns its hips toward the way the character goes, so a
+        // strafe or a backward walk doesn't slide its feet (2026-12-26,
+        // `anim::heading_turn`).
+        match state.name {
+            "Walk" | "Run" | "CrouchWalk" => entry["heading"] = serde_json::json!("ahead"),
+            "WalkBack" | "CrouchWalkBack" => entry["heading"] = serde_json::json!("back"),
+            _ => {}
         }
         states.push(entry);
     }
@@ -398,7 +417,9 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
 /// so the strides keep up with the ground at every speed between and the
 /// character eases from a walk into a run (2026-11-26). All three put the
 /// left foot forward at the start of their cycle, so they mix in step.
-fn locomotion() -> serde_json::Value {
+/// `WalkBack` is the same tree of the backward takes (`stroll`, `walk`
+/// and `run`: the states whose clips it mixes; there is no backward run).
+fn locomotion(stroll: &str, walk: &str, run: Option<&str>) -> serde_json::Value {
     let clip = |name: &str| format!("{DEFAULT_HUMANOID_CLIPS_FOLDER}/{name}.anim.json");
     let speed = |name: &str| {
         STATES
@@ -406,25 +427,26 @@ fn locomotion() -> serde_json::Value {
             .find(|state| state.name == name)
             .map_or(1.0, |state| state.speed)
     };
-    serde_json::json!({ "blend_tree": {
-        "parameter": "Speed",
-        "children": [
-            // Slower than the library's walk, the same walk slowed, so the
-            // feet don't slide at a creep (2026-12-25).
-            { "clip": clip("Stroll"), "threshold": 0.5 * STROLL_SPEED * STUDS, "speed": 0.5 },
-            { "clip": clip("Stroll"), "threshold": STROLL_SPEED * STUDS },
-            { "clip": clip("Walk"), "threshold": 16.0, "speed": speed("Walk") },
-            { "clip": clip("Run"), "threshold": 32.0, "speed": speed("Run") },
-        ],
-    }})
+    let mut children = vec![
+        // Slower than the library's walk, the same walk slowed, so the
+        // feet don't slide at a creep (2026-12-25).
+        serde_json::json!({ "clip": clip(stroll), "threshold": 0.5 * STROLL_SPEED * STUDS, "speed": 0.5 }),
+        serde_json::json!({ "clip": clip(stroll), "threshold": STROLL_SPEED * STUDS }),
+        serde_json::json!({ "clip": clip(walk), "threshold": 16.0, "speed": speed(walk) }),
+    ];
+    if let Some(run) = run {
+        children.push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
+    }
+    serde_json::json!({ "blend_tree": { "parameter": "Speed", "children": children } })
 }
 
 /// The default CrouchWalk's motion (2026-12-25): its one take at half,
 /// whole and twice its speed at half, once and twice the ground it covers
 /// (0.75 m a second), so its steps keep up at any crouched pace a
 /// creator's `WalkSpeed`, `RunSpeed` and `CrouchSpeedScale` give.
-fn crouch_locomotion() -> serde_json::Value {
-    let clip = format!("{DEFAULT_HUMANOID_CLIPS_FOLDER}/CrouchWalk.anim.json");
+/// `CrouchWalkBack`'s is the same of its own take (`state`).
+fn crouch_locomotion(state: &str) -> serde_json::Value {
+    let clip = format!("{DEFAULT_HUMANOID_CLIPS_FOLDER}/{state}.anim.json");
     let covers = CROUCH_WALK_SPEED * STUDS;
     serde_json::json!({ "blend_tree": {
         "parameter": "Speed",
@@ -668,7 +690,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 89);
+        assert_eq!(takes.len(), 92);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -805,6 +827,51 @@ mod tests {
     /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
     /// smaller: the feet tuck up less in the air, the arms stay lower,
     /// the landing squats a quarter of the way rather than half, and from
+    /// `walk_back.py`: each backward take is its source played from the end,
+    /// and the backward walks turn toward where they go, as the forward ones.
+    #[test]
+    fn the_backward_walks_are_the_librarys_played_backward() {
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        for (back, ahead) in [
+            ("StrollBack", "Walk"),
+            ("JogBack", "Run"),
+            ("CrouchWalkBack", "CrouchWalk"),
+        ] {
+            let (back, ahead) = (take(back), take(ahead));
+            assert!((back.duration - ahead.duration).abs() < 1e-4, "{}", back.name);
+            for step in 0..=10 {
+                let time = back.duration * step as f32 / 10.0;
+                for track in &back.tracks {
+                    let other = ahead.tracks.iter().find(|t| t.bone == track.bone).unwrap();
+                    let rest = axcenity_assets::BoneTransform::IDENTITY;
+                    let (now, then) = (
+                        track.sample(time, rest),
+                        other.sample(ahead.duration - time, rest),
+                    );
+                    assert!(now.rotation.dot(then.rotation).abs() > 0.9999, "{} {}", back.name, track.bone);
+                    assert!(now.translation.distance(then.translation) < 1e-4, "{} {}", back.name, track.bone);
+                }
+            }
+        }
+        let files = default_humanoid_animation_files();
+        let machine = StateMachineFile::from_json(&files.last().unwrap().1).unwrap();
+        let heading = |name: &str| machine.state(name).unwrap().heading;
+        use axcenity_anim::files::HeadingTurn;
+        for name in ["Walk", "Run", "CrouchWalk"] {
+            assert_eq!(heading(name), Some(HeadingTurn::Ahead), "{name}");
+        }
+        for name in ["WalkBack", "CrouchWalkBack"] {
+            assert_eq!(heading(name), Some(HeadingTurn::Back), "{name}");
+            assert!(matches!(machine.state(name).unwrap().motion, Motion::BlendTree(_)), "{name}");
+        }
+        assert_eq!(heading("Idle"), None);
+    }
+
     /// the touch down both feet stay on the ground.
     #[test]
     fn the_natural_jump_is_smaller_than_the_librarys_and_lands_on_its_feet() {

@@ -82,6 +82,11 @@ pub struct AnimatorState {
     /// ...), copied from the controller by the Humanoid for animation's
     /// post-pass (feet, hands, head) to read. `None` without a controller.
     pub movement: Option<crate::locomotion::MoveFrame>,
+    /// How much a fight move (an attack, a block, a hit reaction) owns the
+    /// pose now, 0 to 1, eased in and out by the combat system: animation's
+    /// post-pass fades hand placement and leaning by it and keeps the feet
+    /// planted. Live, not saved.
+    pub combat_weight: f32,
 }
 
 /// One Ragdoll's live state: the hits scripts gave it with `Hit` that the
