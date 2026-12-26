@@ -10338,7 +10338,7 @@ declare extern type Train extends Instance with
 	[string]: any
 end
 
---- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. In the editor, the Lines panel makes one: click its stations in the Scene view in order.
+--- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order.
 declare extern type TransitLine extends Instance with
 	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
 	LineName: string

@@ -367,6 +367,13 @@ impl Generators {
                     let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
                     roads.hash(&mut hasher);
                 }
+                // A line's signs show every line calling at its stations,
+                // along railways that may change.
+                None if class == ClassName::TransitLine => {
+                    transit::signs::inputs(world, &mut hasher);
+                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
+                    roads.hash(&mut hasher);
+                }
                 None => inputs(world, assets, id, &mut hasher),
             }
             if class == ClassName::SplineScatter {
@@ -486,6 +493,7 @@ impl Generators {
                 street_kit::standing::make_fixture(world, assets, id, strung)
             }
             ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
+            ClassName::TransitLine => transit::signs::make_line_signs(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),

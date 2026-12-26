@@ -1,0 +1,4 @@
+---
+date: 2026-12-26
+---
+- **Transit line station signs** (`core::spline` TransitLine is a generator, TransitStop kept; `procedural` `transit/signs.rs`, faces `signs/faces/transit.rs`): stage L2 (first part) of the transit lines plan. Each station a line calls at gets a StationPylon beyond its platforms' start (name, each line's disc and name) and an ArrivalBoard over each platform (each line's disc, where its trains go from that platform, how often). **Decision:** a station's signs belong to the first line in the tree calling there, so lines sharing a station share one set, and every line's settings are each line's inputs. **Decision:** the transit line places its own signs rather than the railway's platform furniture, which the trains thread is reshaping for metro stations; the board stands 44% along the platform, clear of the name boards, clock and benches. `docs/editor/transit-lines.md`.

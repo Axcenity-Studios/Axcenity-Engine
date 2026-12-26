@@ -11,6 +11,7 @@
 //! made up.
 
 pub mod route;
+pub(crate) mod signs;
 
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DVec3, Vec3};

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Station signs for transit lines"
+details = "A metro or train line now puts up its stations' signs by itself: a pylon at the end of each station's platforms with the station's name and every line calling there, and a lit arrival board over each platform listing where each line's trains go from it and how often. Lines sharing a station share one set of signs, and the signs follow when a line's stops, colour or name change. The look is Axcenity's own: a disc in the line's colour with its letter, a charcoal pylon and amber words on a black board."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

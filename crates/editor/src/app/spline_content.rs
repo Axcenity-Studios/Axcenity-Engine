@@ -166,6 +166,7 @@ impl EditorApp {
                     | ClassName::SignalCabinet
                     | ClassName::WorkZoneDevice
                     | ClassName::Train
+                    | ClassName::TransitLine
             )
         {
             return;

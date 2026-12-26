@@ -1,6 +1,6 @@
 # Transit lines
 
-Metro, train and bus lines: a **TransitLine** (its name, colour, badge, what runs it and how often) and its stops, the **TransitStop**s inside it in the order it calls at them. Stage L1 of the transit lines plan: lines and stops on railways, the Lines panel and the route in the Scene view. Trains running a line, signs, announcements, bus lines and driving come in later stages.
+Metro, train and bus lines: a **TransitLine** (its name, colour, badge, what runs it and how often) and its stops, the **TransitStop**s inside it in the order it calls at them. Stage L1 of the transit lines plan: lines and stops on railways, the Lines panel and the route in the Scene view; stage L2 (first part): the stations' signs. Trains running a line, headsigns and in-car signs, announcements, bus lines and driving come in later stages.
 
 ## Code
 
@@ -14,6 +14,17 @@ Metro, train and bus lines: a **TransitLine** (its name, colour, badge, what run
 
 A stop is at the railway nearest its `Position` within 25 m (`STOP_REACH`), or at its `Station` railway when that's set. Within 25 m of the railway's platforms it snaps to their middle and opens the doors on the platforms' sides; elsewhere trains stop but no doors open. Its name is its `StopName`, else the railway's `StationName`, else "Stop N".
 
+## Station signs
+
+A TransitLine is a generator (`core::spline::is_generator`; its TransitStops are kept, `kept_in_generator`). At each station it calls at it puts up, as MeshParts it makes again when any line or railway changes:
+
+- **StationPylon**: 1.5 m beyond the platforms' start (or their end, when they start at the railway's), behind the first platform, its two faces turned along the line. A charcoal pylon (30 by 100 in) with a train-front pictogram on a white tile, the station's name, and each line calling there as its disc and name.
+- **ArrivalBoard**: on each platform, 44% along it, on a post at its back, the board (60 by 20 in, lit) held out over the platform with its lowest edge 2.3 m up, both faces turned along the platform. Each row is a line's disc, where its trains go from that platform (the leg's last stop; "Loop via" the next stop on a loop; "Terminates here" for a line whose trains only end at that platform), and "every N min". With no rows it says "No service"; a line with no route yet says "Not in service".
+
+A station's signs belong to the first line in the tree calling there, so lines sharing it share one set; delete that line and the next one puts them up. The look is our own (`procedural/src/signs/faces/transit.rs`): a disc in the line's colour with a thin ring and its badge letters, amber words on a black board. Minutes to the next train come once trains run the line.
+
+Code: `procedural/src/transit/signs.rs` (`inputs`, `make_line_signs`, `board_rows`); faces `signs::faces::{station_pylon, arrival_board}`.
+
 ## The Lines panel
 
 Insert ▸ Transit Line (or **New metro line** / **New train line** in the panel) makes a line with a made-up name, colour and badge (Copper Line C, Teal Line T, Plum Line P, …, never a real system's), selects it, opens the Lines panel and turns **Add stops** on. Steps:
@@ -26,4 +37,4 @@ Bus lines wait for the city bus (the button is greyed with a note).
 
 ## Tests
 
-`procedural/src/transit_tests.rs` (routes on double track, joins either way round, gaps, sharp joins, loops, names from stations, problems in words) and `editor/src/app/transit_lines_tests.rs` (`a_new_line_takes_its_stops_from_clicks_and_draws_its_route`, `stops_trade_places_and_gaps_are_drawn_where_no_railway_joins`).
+`procedural/src/transit_tests.rs` (routes on double track, joins either way round, gaps, sharp joins, loops, names from stations, problems in words) `procedural/src/transit/signs_tests.rs` (a pylon and a board per platform at each station, one set where lines share a station, each board's rows), and `editor/src/app/transit_lines_tests.rs` (`a_new_line_takes_its_stops_from_clicks_and_draws_its_route`, `stops_trade_places_and_gaps_are_drawn_where_no_railway_joins`).
