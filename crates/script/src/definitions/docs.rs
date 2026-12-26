@@ -4765,6 +4765,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "MedianGlareScreen",
+        "If true (and MedianBarrier is), a glare screen runs along the median barrier's top: dark green plastic paddles 30 inches tall and 9 inches wide, 2 ft apart, each turned 20 degrees to the road in a galvanized channel along each barrier segment, so the other way's headlights are hidden from a driver looking ahead. False by default. Pieces GlareScreenPaddles and GlareScreenChannels.",
+    ),
+    (
+        ClassName::TerrainPath,
         "StreetLights",
         "The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.",
     ),

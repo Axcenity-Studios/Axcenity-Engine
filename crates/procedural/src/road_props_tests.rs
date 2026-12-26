@@ -468,6 +468,54 @@ fn barriers_keep_to_their_sides_and_stop_where_a_side_road_joins() {
 }
 
 #[test]
+fn a_glare_screen_stands_on_the_median_barriers_top_turned_to_the_road() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)]);
+    country(&mut world, path);
+    set(&mut world, path, "MedianBarrier", Value::Bool(true));
+    set(&mut world, path, "MedianGlareScreen", Value::Bool(true));
+    let (path_settings, props) = settings(&world, path);
+    let line = straight(-100.0, 100.0);
+    let mut cuts = Cuts::default();
+    cuts.paint.push((95.0, 105.0));
+    let pieces = road_props::pieces(&path_settings, &props, &line, false, &cuts, |_| None).unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).expect(name);
+    let paddles = points(find("GlareScreenPaddles"));
+    let channels = points(find("GlareScreenChannels"));
+    let mm = 1.0 / 350.0;
+    let line_y = straight(-100.0, 100.0)[0].y + f64::from(crate::paths::SURFACE_RISE);
+    // On the barrier's top (813 mm) in its 60 mm channel, 760 mm tall.
+    let low = paddles.iter().map(|p| p.y).fold(f64::MAX, f64::min) - line_y;
+    let high = paddles.iter().map(|p| p.y).fold(f64::MIN, f64::max) - line_y;
+    assert!((low - 843.0 * mm).abs() < 2.0 * mm, "{}", low / mm);
+    assert!((high - 1603.0 * mm).abs() < 2.0 * mm, "{}", high / mm);
+    let channel_low = channels.iter().map(|p| p.y).fold(f64::MAX, f64::min) - line_y;
+    assert!(
+        (channel_low - 813.0 * mm).abs() < 2.0 * mm,
+        "{}",
+        channel_low / mm
+    );
+    // Down the middle, stopping where the barrier does.
+    assert!(paddles.iter().all(|p| p.z.abs() < 150.0 * mm));
+    assert!(paddles.iter().all(|p| p.x < -7.99 || p.x > 7.99));
+    // About 2 ft apart: 36 corners a paddle.
+    let count = paddles.len() / 36;
+    let room = (200.0 - 16.0) * 350.0 / 610.0;
+    assert!((count as f64 - room).abs() < 12.0, "{count}");
+    // Each turned about 20° to the road: its width spans across a little.
+    let first = &paddles[..36];
+    let across = first.iter().map(|p| p.z).fold(f64::MIN, f64::max)
+        - first.iter().map(|p| p.z).fold(f64::MAX, f64::min);
+    let turned = (230.0 * 20f64.to_radians().sin() + 10.0 * 20f64.to_radians().cos()) * mm;
+    assert!((across - turned).abs() < 2.0 * mm, "{}", across / mm);
+    // Nothing without the barrier.
+    set(&mut world, path, "MedianBarrier", Value::Bool(false));
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(&path_settings, &props, &line, false, &cuts, |_| None).unwrap();
+    assert!(pieces.iter().all(|p| !p.name.starts_with("GlareScreen")));
+}
+
+#[test]
 fn concrete_barriers_are_precast_jersey_segments_pinned_and_flared() {
     let mut world = World::new();
     let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
