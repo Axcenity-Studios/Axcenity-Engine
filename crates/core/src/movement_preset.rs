@@ -14,7 +14,7 @@
 use crate::Value;
 
 /// The properties every preset writes, in the order it writes them.
-pub const PRESET_PROPERTIES: [&str; 24] = [
+pub const PRESET_PROPERTIES: [&str; 27] = [
     "WalkSpeed",
     "RunSpeed",
     "JumpHeight",
@@ -39,6 +39,9 @@ pub const PRESET_PROPERTIES: [&str; 24] = [
     "WallJump",
     "SlopeSlide",
     "SwimSpeed",
+    "SprintSpeed",
+    "SprintBuildTime",
+    "GravityScale",
 ];
 
 /// One preset's value for one property.
@@ -66,7 +69,7 @@ pub struct MovementPreset {
     /// One line on how it moves, for the Properties panel and the docs.
     pub summary: &'static str,
     /// A value for each of [`PRESET_PROPERTIES`], in that order.
-    pub values: [PresetValue; 24],
+    pub values: [PresetValue; 27],
 }
 
 impl MovementPreset {
@@ -85,7 +88,7 @@ pub const CUSTOM: &str = "Custom";
 use PresetValue::{Bool as B, Number as N, Text as T};
 
 /// The built-in presets, in the order the Properties panel lists them.
-pub const MOVEMENT_PRESETS: [MovementPreset; 5] = [
+pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
     MovementPreset {
         name: "Classic",
         summary: "How characters always moved: instant starts and stops, full air control, one jump.",
@@ -114,6 +117,9 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 5] = [
             B(false),
             B(false),
             N(12.0),
+            N(0.0),
+            N(1.0),
+            N(1.0),
         ],
     },
     MovementPreset {
@@ -144,6 +150,9 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 5] = [
             B(false),
             B(true),
             N(8.0),
+            N(0.0),
+            N(1.0),
+            N(1.0),
         ],
     },
     MovementPreset {
@@ -174,6 +183,9 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 5] = [
             B(false),
             B(false),
             N(16.0),
+            N(0.0),
+            N(1.0),
+            N(1.0),
         ],
     },
     MovementPreset {
@@ -204,6 +216,9 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 5] = [
             B(true),
             B(true),
             N(14.0),
+            N(0.0),
+            N(1.0),
+            N(1.0),
         ],
     },
     MovementPreset {
@@ -234,6 +249,49 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 5] = [
             B(false),
             B(false),
             N(12.0),
+            N(0.0),
+            N(1.0),
+            N(1.0),
+        ],
+    },
+    MovementPreset {
+        name: "Natural",
+        summary: "Moves like a person: a brisk walk, a jog that builds to a sprint while Run is held, eased starts and stops, a low jump, and it climbs ledges, hangs from them and slides down steep slopes.",
+        values: [
+            // A brisk walk (1.75 m/s) and a jog (4.2 m/s); the sprint
+            // (6 m/s) is SprintSpeed, at the end.
+            N(5.0),
+            N(12.0),
+            // 0.55 m.
+            N(1.6),
+            N(45.0),
+            N(1.0),
+            N(400.0),
+            N(1500.0),
+            // Full speed in about a quarter second, stopped in a fifth.
+            N(24.0),
+            N(36.0),
+            N(0.3),
+            N(0.08),
+            N(0.1),
+            N(1.0),
+            N(0.0),
+            N(160.0),
+            N(1.0),
+            T("Sweep"),
+            N(5.0),
+            B(false),
+            // Chest high (1.4 m).
+            N(4.0),
+            B(true),
+            B(false),
+            B(true),
+            N(4.0),
+            N(17.0),
+            N(1.0),
+            // About 1.75 times real gravity, as first-person games use so a
+            // jump doesn't float: a 0.55 m jump is half a second in the air.
+            N(0.25),
         ],
     },
 ];

@@ -155,6 +155,21 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathTies",
         items: &["Concrete", "Wood"],
     },
+    // Which sides of a railway TerrainPath a station's platforms stand on.
+    PropertyEnum {
+        name: "TerrainPathPlatforms",
+        items: &["None", "Right", "Left", "Both"],
+    },
+    // Which way a Train sets off along its railway.
+    PropertyEnum {
+        name: "TrainDirection",
+        items: &["Forward", "Backward"],
+    },
+    // The canopy over a railway station's platforms.
+    PropertyEnum {
+        name: "TerrainPathPlatformCanopy",
+        items: &["None", "Modern", "Traditional"],
+    },
     PropertyEnum {
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],
@@ -303,6 +318,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanOpeningTop",
         items: &["Flat", "Segmental", "Round", "Pointed", "Circle", "Free"],
+    },
+    // What crowns a PlanOpening outside (world building): Auto goes by
+    // its wall's outside (brick, stone or neither).
+    PropertyEnum {
+        name: "PlanOpeningHead",
+        items: &[
+            "Auto", "None", "Soldier", "FlatArch", "Lintel", "Keystone", "Crown", "Pediment",
+        ],
+    },
+    // What a PlanOpening's window stands on outside (world building).
+    PropertyEnum {
+        name: "PlanOpeningSill",
+        items: &["Auto", "Ledge", "Stone", "Brick", "None"],
     },
     // The finish on one side of a FloorPlan's walls (world building):
     // Default takes the room's or plan's, Plain is none.
@@ -540,6 +568,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "EffectStackPolicy",
         items: &["Refresh", "Extend", "Independent", "Strongest"],
+    },
+    // The attacks a Fighter plays (hand combat).
+    PropertyEnum {
+        name: "FighterMoveset",
+        items: &["Unarmed", "Sword"],
     },
     // How a Mechanism moves (interactive props).
     PropertyEnum {
@@ -996,6 +1029,22 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "LeafLitter",
         "Climate.LeafLitter is read-only: the climate works it out during Play",
+    ),
+    // Hand combat.
+    (
+        ClassName::Fighter,
+        "State",
+        "Fighter.State is read-only: call Attack, HeavyAttack or Block, and it changes as the fight goes",
+    ),
+    (
+        ClassName::Fighter,
+        "CurrentAttack",
+        "Fighter.CurrentAttack is read-only: call Attack or HeavyAttack to start one",
+    ),
+    (
+        ClassName::Fighter,
+        "Target",
+        "Fighter.Target is read-only: it turns to the nearest opponent ahead as an attack starts (AutoTarget)",
     ),
     // Mechanisms (interactive props).
     (

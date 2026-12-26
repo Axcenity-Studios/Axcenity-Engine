@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Page Up and Page Down raise roads, and the height picks bridges and tunnels"
+details = "The Roads panel's Height is now Automatic by default, or On the ground. While drawing, Page Up and Page Down raise and lower the next point a step at a time (1 m, five steps with Shift), and the card shows how high it is. What holds each stretch up is picked from its height over the ground or a block's top: on the ground, on raised earth, a bridge where it stands high enough over a dip, a cutting, or a tunnel where it runs deep enough. A raised point passes over a road well under it instead of joining it. Bridge type, Tunnel type and Sides are set on every road drawn."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

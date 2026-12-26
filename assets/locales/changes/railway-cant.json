@@ -1,0 +1,79 @@
+{
+  "de": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Ein Prellbock an jedem Ende des Gleises. Ausschalten für Gleise, die über den Kartenrand hinaus weiterlaufen.",
+    "Buffer stops": "Prellböcke",
+    "Line speed": "Streckengeschwindigkeit",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "Die Geschwindigkeit der Züge in km/h: Kurven neigen sie dafür nach innen, und eine schnellere Strecke kann nicht so eng kurven.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Zu eng für die Streckengeschwindigkeit: eine Kurve mit {radius}, am engsten {most}"
+  },
+  "es": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Una topera en cada extremo de la vía. Desactívalo para una vía que sigue más allá del borde del mapa.",
+    "Buffer stops": "Toperas",
+    "Line speed": "Velocidad de la línea",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "La velocidad de los trenes, en km/h: las curvas los inclinan hacia dentro para ella, y una línea más rápida no puede curvar tan cerrado.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Demasiado cerrada para la velocidad de la línea: una curva de {radius}, la más cerrada es {most}"
+  },
+  "fr": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Un heurtoir à chaque bout de la voie. Désactivez-le pour une voie qui continue au-delà du bord de la carte.",
+    "Buffer stops": "Heurtoirs",
+    "Line speed": "Vitesse de la ligne",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "La vitesse des trains, en km/h : les courbes les inclinent vers l'intérieur pour elle, et une ligne plus rapide ne peut pas tourner aussi serré.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Trop serrée pour la vitesse de la ligne : une courbe de {radius}, la plus serrée est {most}"
+  },
+  "it": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Un paraurti a ogni estremità del binario. Disattivalo per un binario che prosegue oltre il bordo della mappa.",
+    "Buffer stops": "Respingenti",
+    "Line speed": "Velocità della linea",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "La velocità dei treni, in km/h: le curve li inclinano verso l'interno per essa, e una linea più veloce non può curvare così stretta.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Troppo stretta per la velocità della linea: una curva di {radius}, la più stretta è {most}"
+  },
+  "ja": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "線路の両端に車止めを置きます。地図の端より先へ続く線路ではオフにします。",
+    "Buffer stops": "車止め",
+    "Line speed": "線路の速度",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "列車の走る速度(km/h)。カーブはそれに合わせて列車を内側に傾け、速い線路ほど急なカーブにできません。",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "線路の速度には急すぎます:{radius}のカーブ、最も急なのは{most}"
+  },
+  "ko": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "선로 양 끝에 차막이를 둡니다. 지도 가장자리 너머로 이어지는 선로라면 끄세요.",
+    "Buffer stops": "차막이",
+    "Line speed": "선로 속도",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "열차가 달리는 속도(km/h): 곡선은 그에 맞춰 열차를 안쪽으로 기울이며, 빠른 선로일수록 급하게 굽을 수 없습니다.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "선로 속도에 비해 너무 급합니다: {radius} 곡선, 가장 급한 것은 {most}"
+  },
+  "pl": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Kozioł oporowy na każdym końcu toru. Wyłącz dla toru, który biegnie dalej poza krawędź mapy.",
+    "Buffer stops": "Kozły oporowe",
+    "Line speed": "Prędkość linii",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "Prędkość pociągów w km/h: łuki przechylają je do środka pod nią, a szybsza linia nie może skręcać tak ciasno.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Zbyt ciasny dla prędkości linii: łuk {radius}, najciaśniejszy to {most}"
+  },
+  "pt-BR": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Um para-choque em cada ponta da via. Desligue para uma via que continua além da borda do mapa.",
+    "Buffer stops": "Para-choques de via",
+    "Line speed": "Velocidade da linha",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "A velocidade dos trens, em km/h: as curvas os inclinam para dentro para ela, e uma linha mais rápida não pode curvar tão fechado.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Fechada demais para a velocidade da linha: uma curva de {radius}, a mais fechada é {most}"
+  },
+  "ru": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Упор на каждом конце пути. Выключите для пути, который идёт дальше за край карты.",
+    "Buffer stops": "Упоры",
+    "Line speed": "Скорость линии",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "Скорость поездов в км/ч: кривые наклоняют их внутрь под неё, а более быстрая линия не может поворачивать так круто.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Слишком крутая для скорости линии: кривая {radius}, самая крутая — {most}"
+  },
+  "tr": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "Hattın her ucunda bir tampon durağı. Haritanın kenarından öteye devam eden hat için kapatın.",
+    "Buffer stops": "Tampon durakları",
+    "Line speed": "Hat hızı",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "Trenlerin gittiği hız, km/sa: virajlar onları buna göre içe yatırır ve daha hızlı bir hat o kadar keskin dönemez.",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "Hat hızı için fazla keskin: {radius} bir viraj, en keskini {most}"
+  },
+  "zh-Hans": {
+    "A buffer stop at each end of the track. Turn it off for track that runs on past the edge of the map.": "在轨道两端各设一个车挡。轨道延伸到地图边缘之外时关闭。",
+    "Buffer stops": "车挡",
+    "Line speed": "线路速度",
+    "The speed trains run at, in km/h: curves lean them in for it, and a faster line can't curve as tightly.": "列车运行的速度(km/h):弯道为此让列车向内倾斜,速度越高的线路弯道不能越急。",
+    "Too tight for its line speed: a {radius} curve, the tightest is {most}": "对线路速度来说太急:{radius} 的弯道,最急为 {most}"
+  }
+}

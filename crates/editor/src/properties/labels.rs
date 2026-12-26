@@ -282,6 +282,13 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (
+                tr_key("Head and sill"),
+                &[
+                    ("HeadStyle", tr_key("Head outside")),
+                    ("SillStyle", tr_key("Sill outside")),
+                ],
+            ),
+            (
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),
@@ -611,6 +618,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
                     ("Railings", tr_key("Railings")),
+                    // Stair handles and railings at creation.
+                    ("RailingStyle", tr_key("Railing style")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -1027,6 +1036,29 @@ pub const LAYOUTS: &[Layout] = &[
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A train: the few settings for how it runs, where it was put, and
+    // the rest folded away.
+    Layout {
+        class: ClassName::Train,
+        sections: &[
+            (
+                tr_key("Train"),
+                &[
+                    ("Speed", tr_key("Speed (km/h)")),
+                    ("StopTime", tr_key("Stop time (seconds)")),
+                    ("Direction", tr_key("Direction")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION]),
+        ],
+        advanced: &[
+            ("Railway", tr_key("Railway")),
+            ("Cars", tr_key("Cars")),
+            ("StartDelay", tr_key("Start delay (seconds)")),
+            ("CanCollide", tr_key("Can collide")),
+            ("Departed", tr_key("Set off at")),
+        ],
     },
     // A work zone device: which one, its lights, its stripes.
     Layout {

@@ -1017,7 +1017,7 @@ fn the_starter_animations_play_on_the_human_bases_own_skeleton() {
     let human = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
     let takes = std::fs::read(human.join("HumanoidAnimations.glb")).unwrap();
     let takes = Arc::new(load_takes(&takes, ModelFormat::Gltf).unwrap());
-    assert_eq!(takes.len(), 86);
+    assert_eq!(takes.len(), 92);
     for file in ["HumanParts.glb", "Humanoid.glb"] {
         let bytes = std::fs::read(human.join(file)).unwrap();
         let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];

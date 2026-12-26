@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Trains run on railways"
+details = "Insert ▸ Train puts a two-car regional train on a railway. Press Play and it runs along the line, stops at the station for its Stop time and turns back at each end of the line. Speed, Stop time and Direction are its few settings; the number of cars, a start delay and which railway it runs on are under More options. The train is modeled at a real regional car's size, checked against photos: see-through windows with seats inside, wipers, lights, a gangway, bogies with springs and the engine and tanks under its floor, in a made-up grey and yellow livery. Every player sees it in the same place. Players can ride it: standing in a car, you're carried along with it. At the station the doors on the platform side slide open and shut again before it leaves, and the leading end shows white headlights and the last red tail lights, swapping when it turns back. Doors never shut anyone in: someone standing in a closing doorway is moved clear first."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
