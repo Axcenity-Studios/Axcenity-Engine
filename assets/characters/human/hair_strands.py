@@ -22,12 +22,14 @@ fit, the parting and the way the hair falls stay MakeHuman's:
   as real hair gathers into locks. Then each strand gets a little frizz
   (`FRIZZ`) and the curly styles their curl.
 - **The file.** `docs/development/character-studio/architecture.md`
-  section 11's groom file, version 1: the strands in a random order (so
+  section 11's groom file, version 2: the strands in a random order (so
   the engine's simpler copies are its first strands), each point's place
-  and width (`ROOT_WIDTH` tapering to `TIP_WIDTH`), roots not bound to a
-  body triangle (the engine binds each point to the hairstyle's own
-  model, which already follows the body), the clump each strand is in
-  and a small melanin variation per strand. No guides yet.
+  (16-bit steps between the file's bounds) and width (`ROOT_WIDTH`
+  tapering to `TIP_WIDTH`, an 8-bit share of the widest), no roots (the
+  engine binds each point to the hairstyle's own model, which already
+  follows the body), the clump each strand is in and a small melanin
+  variation per strand. No guides yet. (Version 1, before 2026-12-26,
+  stored places and widths as floats, and roots: twice the size.)
 
 The engine reads the file when it loads the hairstyle's model: a file
 named as the model with `.groom` for `.glb`, beside it
@@ -60,9 +62,7 @@ FOLDER = "hair"
 PARTS = "HumanParts.glb"
 SEED = 20261223
 MAGIC = b"AXGROOM\0"
-VERSION = 1
-#: Not bound to a body triangle (the root's triangle in the file).
-UNBOUND = 0xFFFFFFFF
+VERSION = 2
 
 #: Each hairstyle: how many strands, how long the longest is (metres),
 #: how much shorter a strand may be (a share), how strongly strands gather
@@ -401,27 +401,68 @@ def grow(model, style, scalp, rng):
 
 
 def groom_bytes(strands, clump_of, melanin):
-    """Section 11's groom file, version 1, for `strands` (no guides)."""
+    """Section 11's groom file, version 2, for `strands` (no guides)."""
     first = np.zeros(len(strands) + 1, dtype=np.uint32)
     first[1:] = np.cumsum([len(points) for points, _ in strands])
     points = np.concatenate([p for p, _ in strands]).astype(np.float32)
     widths = np.concatenate([w for _, w in strands]).astype(np.float32)
-    low, high = points.min(axis=0), points.max(axis=0)
-    out = bytearray()
-    out += MAGIC
-    out += struct.pack("<5I", VERSION, 0, len(strands), len(points), 0)
-    out += struct.pack("<6f", *low, *high)
-    out += first.astype("<u4").tobytes()
-    out += points.astype("<f4").tobytes()
-    out += widths.astype("<f4").tobytes()
-    roots = np.zeros(len(strands), dtype=[("triangle", "<u4"), ("bary", "<f4", 2)])
-    roots["triangle"] = UNBOUND
-    out += roots.tobytes()
     attributes = np.zeros(len(strands), dtype=[("clump", "<u2"), ("reserved", "<u2"), ("melanin", "<f4")])
     attributes["clump"] = np.minimum(clump_of, 0xFFFF)
     attributes["melanin"] = melanin
-    out += attributes.tobytes()
+    return small_groom(first, points, widths, attributes)
+
+
+def small_groom(first, points, widths, attributes):
+    """Version 2's bytes: each place three 16-bit steps between the bounds,
+    each width an 8-bit share of the widest, no roots (nothing reads them:
+    the engine binds strands to the hairstyle's own model)."""
+    low, high = points.min(axis=0), points.max(axis=0)
+    # The bounds as the file stores them (f32), so the steps land on them.
+    low, high = low.astype(np.float32), high.astype(np.float32)
+    span = np.maximum(high - low, np.float32(1e-9))
+    steps = np.round((points - low) / span * 65535.0).clip(0, 65535).astype("<u2")
+    widest = np.float32(max(float(widths.max()), 1e-9))
+    shares = np.round(np.clip(widths, 0.0, None) / widest * 255.0).clip(0, 255).astype(np.uint8)
+    out = bytearray()
+    out += MAGIC
+    out += struct.pack("<5I", VERSION, 0, len(first) - 1, len(points), 0)
+    out += struct.pack("<7f", *low, *high, widest)
+    out += np.asarray(first, dtype="<u4").tobytes()
+    out += steps.tobytes()
+    out += shares.tobytes()
+    out += np.asarray(attributes).tobytes()
     return bytes(out)
+
+
+def read_groom(data):
+    """A groom file's strands (either version): first, points, widths and
+    the per-strand attributes."""
+    if data[:8] != MAGIC:
+        raise ValueError("not a groom file")
+    version, _, strands, count, _guides = struct.unpack_from("<5I", data, 8)
+    at = 28
+    low = np.array(struct.unpack_from("<3f", data, at), dtype=np.float32)
+    high = np.array(struct.unpack_from("<3f", data, at + 12), dtype=np.float32)
+    at += 24
+    widest = None
+    if version >= 2:
+        widest = struct.unpack_from("<f", data, at)[0]
+        at += 4
+    first = np.frombuffer(data, "<u4", strands + 1, at)
+    at += 4 * (strands + 1)
+    if version >= 2:
+        steps = np.frombuffer(data, "<u2", 3 * count, at).reshape(-1, 3).astype(np.float32)
+        at += 6 * count
+        points = low + steps / 65535.0 * (high - low)
+        widths = np.frombuffer(data, np.uint8, count, at).astype(np.float32) / 255.0 * widest
+        at += count
+    else:
+        points = np.frombuffer(data, "<f4", 3 * count, at).reshape(-1, 3)
+        at += 12 * count
+        widths = np.frombuffer(data, "<f4", count, at)
+        at += 4 * count + 12 * strands
+    attributes = np.frombuffer(data, [("clump", "<u2"), ("reserved", "<u2"), ("melanin", "<f4")], strands, at)
+    return first, points, widths, attributes
 
 
 def name_in_manifest(folder, model_file, groom_file):

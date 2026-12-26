@@ -89,6 +89,10 @@ def read(model, index):
         values = np.frombuffer(model.bin, dtype=kind, count=n * width,
                                offset=vview.get("byteOffset", 0) + sparse["values"].get("byteOffset", 0))
         rows[idx.astype(np.int64)] = values.reshape(n, width)
+    if accessor.get("normalized") and kind in (np.int16, np.int8):
+        # A shape stored in 16 or 8 bits (`pack_shapes.py`,
+        # KHR_mesh_quantization): back to metres.
+        return np.maximum(rows.astype(np.float32) / np.float32(np.iinfo(kind).max), np.float32(-1.0))
     return rows
 
 
