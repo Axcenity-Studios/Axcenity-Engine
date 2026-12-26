@@ -52,6 +52,8 @@
     "Wait at stops": "Halt an Stationen",
     "What its signs say and its announcements read, such as \"Copper Line\".": "Was ihre Schilder zeigen und ihre Ansagen sagen, etwa „Copper Line“.",
     "this station": "diese Station",
+    "{name} · 1 stop": "{name} · 1 Halt",
+    "{name} · no stops": "{name} · keine Halte",
     "{name} · {count} stops": "{name} · {count} Halte"
   },
   "es": {
@@ -107,6 +109,8 @@
     "Wait at stops": "Espera en paradas",
     "What its signs say and its announcements read, such as \"Copper Line\".": "Lo que dicen sus letreros y sus anuncios, como \"Copper Line\".",
     "this station": "esta estación",
+    "{name} · 1 stop": "{name} · 1 parada",
+    "{name} · no stops": "{name} · sin paradas",
     "{name} · {count} stops": "{name} · {count} paradas"
   },
   "fr": {
@@ -162,6 +166,8 @@
     "Wait at stops": "Attente aux arrêts",
     "What its signs say and its announcements read, such as \"Copper Line\".": "Ce qu'affichent ses panneaux et ce que disent ses annonces, comme « Copper Line ».",
     "this station": "cette gare",
+    "{name} · 1 stop": "{name} · 1 arrêt",
+    "{name} · no stops": "{name} · aucun arrêt",
     "{name} · {count} stops": "{name} · {count} arrêts"
   },
   "it": {
@@ -217,6 +223,8 @@
     "Wait at stops": "Sosta alle fermate",
     "What its signs say and its announcements read, such as \"Copper Line\".": "Ciò che mostrano i suoi cartelli e dicono i suoi annunci, come \"Copper Line\".",
     "this station": "questa stazione",
+    "{name} · 1 stop": "{name} · 1 fermata",
+    "{name} · no stops": "{name} · nessuna fermata",
     "{name} · {count} stops": "{name} · {count} fermate"
   },
   "ja": {
@@ -272,6 +280,8 @@
     "Wait at stops": "停車時間",
     "What its signs say and its announcements read, such as \"Copper Line\".": "標識に表示され、案内放送で読み上げられる名前です（例:「Copper Line」）。",
     "this station": "この駅",
+    "{name} · 1 stop": "{name} · 停留所 1 か所",
+    "{name} · no stops": "{name} · 停留所なし",
     "{name} · {count} stops": "{name} · 停留所 {count} か所"
   },
   "ko": {
@@ -327,6 +337,8 @@
     "Wait at stops": "정차 시간",
     "What its signs say and its announcements read, such as \"Copper Line\".": "표지판에 표시되고 안내 방송에서 읽는 이름입니다(예: \"Copper Line\").",
     "this station": "이 역",
+    "{name} · 1 stop": "{name} · 정류장 1개",
+    "{name} · no stops": "{name} · 정류장 없음",
     "{name} · {count} stops": "{name} · 정류장 {count}개"
   },
   "pl": {
@@ -382,6 +394,8 @@
     "Wait at stops": "Postój na przystankach",
     "What its signs say and its announcements read, such as \"Copper Line\".": "To, co pokazują jej tablice i mówią jej zapowiedzi, np. „Copper Line”.",
     "this station": "ta stacja",
+    "{name} · 1 stop": "{name} · 1 przystanek",
+    "{name} · no stops": "{name} · brak przystanków",
     "{name} · {count} stops": "{name} · przystanki: {count}"
   },
   "pt-BR": {
@@ -437,6 +451,8 @@
     "Wait at stops": "Espera nas paradas",
     "What its signs say and its announcements read, such as \"Copper Line\".": "O que suas placas mostram e seus anúncios dizem, como \"Copper Line\".",
     "this station": "esta estação",
+    "{name} · 1 stop": "{name} · 1 parada",
+    "{name} · no stops": "{name} · sem paradas",
     "{name} · {count} stops": "{name} · {count} paradas"
   },
   "ru": {
@@ -492,6 +508,8 @@
     "Wait at stops": "Стоянка на остановках",
     "What its signs say and its announcements read, such as \"Copper Line\".": "То, что показывают её указатели и произносят объявления, например «Copper Line».",
     "this station": "эта станция",
+    "{name} · 1 stop": "{name} · 1 остановка",
+    "{name} · no stops": "{name} · нет остановок",
     "{name} · {count} stops": "{name} · остановок: {count}"
   },
   "tr": {
@@ -547,6 +565,8 @@
     "Wait at stops": "Duraklarda bekleme",
     "What its signs say and its announcements read, such as \"Copper Line\".": "Tabelalarının gösterdiği ve anonslarının okuduğu ad, örneğin \"Copper Line\".",
     "this station": "bu istasyon",
+    "{name} · 1 stop": "{name} · 1 durak",
+    "{name} · no stops": "{name} · durak yok",
     "{name} · {count} stops": "{name} · {count} durak"
   },
   "zh-Hans": {
@@ -602,6 +622,8 @@
     "Wait at stops": "停站时间",
     "What its signs say and its announcements read, such as \"Copper Line\".": "它的标牌显示、广播播报的名称，例如“Copper Line”。",
     "this station": "此车站",
+    "{name} · 1 stop": "{name} · 1 个站点",
+    "{name} · no stops": "{name} · 无站点",
     "{name} · {count} stops": "{name} · {count} 个站点"
   }
 }

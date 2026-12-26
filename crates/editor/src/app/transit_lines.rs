@@ -109,6 +109,14 @@ pub(in crate::app) fn badge(
     response
 }
 
+/// What keeps a line from running, in red, each sentence in full.
+fn problem_lines(ui: &mut egui::Ui, problems: &[transit::Problem]) {
+    let red = theme::palette(ui.ctx()).error;
+    for problem in problems {
+        ui.add(egui::Label::new(egui::RichText::new(&problem.text).color(red)).wrap());
+    }
+}
+
 /// Every TransitLine in the world.
 pub(in crate::app) fn lines(world: &World) -> Vec<InstanceId> {
     world.all_below(world.workspace(), |class| class == ClassName::TransitLine)
@@ -402,10 +410,14 @@ impl EditorApp {
                 let picked = ui
                     .horizontal(|ui| {
                         badge(ui, settings.color, &settings.badge, 22.0);
-                        let text = tr_args(
-                            "{name} · {count} stops",
-                            &[("name", &settings.name), ("count", &stops)],
-                        );
+                        let text = match stops {
+                            0 => tr_args("{name} · no stops", &[("name", &settings.name)]),
+                            1 => tr_args("{name} · 1 stop", &[("name", &settings.name)]),
+                            _ => tr_args(
+                                "{name} · {count} stops",
+                                &[("name", &settings.name), ("count", &stops)],
+                            ),
+                        };
                         ui.add(egui::Button::selectable(edited == Some(line), text))
                             .clicked()
                     })
@@ -445,6 +457,15 @@ impl EditorApp {
             let Some(line) = edited else {
                 return;
             };
+            // What keeps it from running, first, so a short panel shows it.
+            let problems = self
+                .edited_route()
+                .map(|(_, found)| found.problems.clone())
+                .unwrap_or_default();
+            if !problems.is_empty() {
+                ui.add_space(6.0);
+                problem_lines(ui, &problems);
+            }
             ui.add_space(10.0);
             self.line_look_section(ui, line, playing);
             ui.add_space(10.0);
@@ -554,6 +575,10 @@ impl EditorApp {
             for (k, stop) in found.stops.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(format!("{}", k + 1)).strong());
+                    if let Some(problem) = found.problems.iter().find(|p| p.stop == Some(stop.id)) {
+                        ui.colored_label(theme::palette(ui.ctx()).error, icons::WARNING)
+                            .tip(&problem.text);
+                    }
                     let mut name = stop.name.clone();
                     let edit = ui
                         .add(egui::TextEdit::singleline(&mut name).desired_width(120.0))
@@ -593,12 +618,6 @@ impl EditorApp {
                             .weak(),
                     );
                 }
-                for problem in found.problems.iter().filter(|p| p.stop == Some(stop.id)) {
-                    ui.colored_label(theme::palette(ui.ctx()).error, &problem.text);
-                }
-            }
-            for problem in found.problems.iter().filter(|p| p.stop.is_none()) {
-                ui.colored_label(theme::palette(ui.ctx()).error, &problem.text);
             }
         });
     }
@@ -647,8 +666,15 @@ impl EditorApp {
                 });
             }
         });
-        let found = self.edited_route().map(|(_, f)| f.clone());
-        if let Some(route) = found.and_then(|f| f.route) {
+        let found = self
+            .edited_route()
+            .map(|(_, f)| f.clone())
+            .unwrap_or_default();
+        if found.route.is_none() && !found.problems.is_empty() {
+            // Beside Loop and Turn back too, for a panel scrolled down here.
+            problem_lines(ui, &found.problems);
+        }
+        if let Some(route) = found.route {
             let seconds =
                 transit::round_trip_seconds(&route, settings.speed_kmh, settings.stop_secs);
             let trains = if route.single_track {

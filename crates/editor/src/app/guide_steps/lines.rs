@@ -1,7 +1,8 @@
 //! A hand test of the Lines panel on a computer with a graphics card:
 //! three railways with stations, then World ▸ Vehicle ▸ Transit Line, a
 //! click on each station in the Scene view, Esc, Loop (the railways don't
-//! join up, so the panel says so), Turn back again and Ctrl+Z. Saves a
+//! join up, so the panel says so), Turn back again, Ctrl+Z four times and
+//! a second Esc (which clears the selection). Saves a
 //! picture at each step and `lines-result.txt` with what the line ended
 //! up as:
 //!
@@ -71,19 +72,26 @@ fn railway(app: &mut EditorApp, points: &[(f32, f32)], station: &str, at: f64) {
         .unwrap();
 }
 
-/// What the edited line is now, in words.
+/// What the line is now, in words.
 fn line_state(app: &EditorApp, step: &str, report: &mut String) {
-    let Some(line) = app.edited_line() else {
-        let _ = writeln!(report, "{step}: no line selected");
+    let Some(&line) = crate::app::transit_lines::lines(&app.world).first() else {
+        let _ = writeln!(report, "{step}: no line");
         return;
     };
+    let selected = app.edited_line() == Some(line);
+    let ends = app
+        .world
+        .get(line)
+        .and_then(|i| i.property("Ends"))
+        .map(|v| format!("{v:?}"))
+        .unwrap_or_default();
     let found = transit::line_route(&app.world, line);
     let names: Vec<&str> = found.stops.iter().map(|s| s.name.as_str()).collect();
     let legs = found.route.as_ref().map_or(0, |r| r.legs.len());
     let problems: Vec<&str> = found.problems.iter().map(|p| p.text.as_str()).collect();
     let _ = writeln!(
         report,
-        "{step}: stops {names:?}, legs {legs}, adding {}, problems {problems:?}",
+        "{step}: selected {selected}, stops {names:?}, legs {legs}, ends {ends}, adding {}, problems {problems:?}",
         app.transit.adding
     );
 }
@@ -110,8 +118,13 @@ pub(super) fn lines(flow: &FlowFn) {
     let nothing = Box::new(|_: &mut EditorApp| {});
     flow("lines", "hand", Some("part"), &setup, nothing, &|f| {
         let mut report = String::new();
-        // The railways are made over the first frames.
+        // The railways are made over the first frames, on other threads.
         f.draw(20);
+        for _ in 0..30 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            f.input(Vec::new());
+        }
+        f.draw(4);
         f.rest();
         f.shot("railways", &[]);
 
@@ -163,31 +176,59 @@ pub(super) fn lines(flow: &FlowFn) {
         f.rest();
         f.shot("stops-added", &[]);
 
-        // Esc puts Add stops away; the route stays drawn.
+        // Esc puts Add stops away; the line stays selected and drawn.
+        // A point in the Lines panel to scroll it with, found while its
+        // top shows.
+        let panel = f.rec.find("Add stops").map(|r| r.center());
         f.key(egui::Key::Escape);
         f.draw(3);
+        f.rest();
         f.shot("route", &[]);
         line_state(&f.app, "after Esc", &mut report);
 
-        // Loop: the railways don't come round, so the panel says why.
+        // Loop: the railways don't come round, so the panel says why, at
+        // its top and beside Loop.
+        if let Some(at) = panel {
+            f.scroll_until("Loop", at, 6);
+        }
         if f.click("Loop") {
             f.draw(3);
             f.rest();
-            f.shot("loop", &[]);
+            f.shot("loop-beside", &[Text("No railway joins")]);
+            if let Some(at) = panel {
+                f.scroll_at(at, -3000.0);
+            }
+            f.rest();
+            f.shot("loop-top", &[Text("No railway joins")]);
             line_state(&f.app, "Loop", &mut report);
+            if let Some(at) = panel {
+                f.scroll_until("Turn back at each end", at, 6);
+            }
             f.click("Turn back at each end");
             f.draw(3);
+            f.rest();
+            f.shot("turn-back", &[]);
+            line_state(&f.app, "Turn back", &mut report);
+            if let Some(at) = panel {
+                f.scroll_at(at, -3000.0);
+            }
         }
 
-        // Ctrl+Z takes back one step at a time.
-        f.keys(egui::Key::Z, egui::Modifiers::COMMAND);
-        f.draw(3);
-        line_state(&f.app, "after one undo", &mut report);
-        f.keys(egui::Key::Z, egui::Modifiers::COMMAND);
-        f.draw(3);
+        // Ctrl+Z takes back one step at a time: Turn back, Loop, then the
+        // last two stops.
+        for k in 1..=4 {
+            f.keys(egui::Key::Z, egui::Modifiers::COMMAND);
+            f.draw(3);
+            line_state(&f.app, &format!("after undo {k}"), &mut report);
+        }
         f.rest();
         f.shot("undone", &[]);
-        line_state(&f.app, "after two undos", &mut report);
+
+        // With Add stops away, Esc clears the selection.
+        f.key(egui::Key::Escape);
+        f.draw(3);
+        f.shot("deselected", &[]);
+        line_state(&f.app, "after a second Esc", &mut report);
         std::fs::write(f.out.join("lines-result.txt"), &report).unwrap();
         eprint!("{report}");
     });

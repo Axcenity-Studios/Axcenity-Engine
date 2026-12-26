@@ -83,9 +83,14 @@ fn a_new_line_takes_its_stops_from_clicks_and_draws_its_route() {
     app.redo();
     assert_eq!(stop_names(&app, line), ["Elm Park", "Harbor Point"]);
 
-    // A second line gets the next made-up name; Esc puts Add stops away.
+    // While adding, Esc puts Add stops away before it clears the
+    // selection, like any other tool; a second Esc clears it.
+    assert!(app.tool_armed());
     app.line_tool_action(LineToolAction::Done);
     assert!(!app.transit.adding);
+    assert!(!app.tool_armed());
+    assert_eq!(app.edited_line(), Some(line));
+    // A second line gets the next made-up name.
     app.insert_transit_line(Mode::Train);
     let second = app.edited_line().unwrap();
     assert_ne!(second, line);
