@@ -3571,6 +3571,13 @@ impl ClassName {
                         // when Throttle is against the way it rolls; 0 and
                         // Throttle pushes back instead.
                         ("BrakeStrength", Value::Number(0.0)),
+                        // A part alone in its body (unwelded, as a
+                        // WheelPart is) that physics turns round its own Z
+                        // as the car steers, SteeringRatio times as far
+                        // as the steering wheels turn: the steering wheel
+                        // in the cabin. None for none.
+                        ("SteeringWheel", Value::Instance(None)),
+                        ("SteeringRatio", Value::Number(14.0)),
                         // Written by physics every frame (read-only to
                         // scripts): units a second forward (negative
                         // backward), the gear (-1 reverse, 0 none) and the

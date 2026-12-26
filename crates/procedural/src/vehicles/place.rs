@@ -10,9 +10,9 @@
 use axcenity_assets::Primitive;
 use axcenity_core::{ClassName, Color3, InstanceId, Value, Vector3, World};
 use axcenity_mesh_edit::MaterialMaps;
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 
-use super::{units, Look, Mesh, Vehicle, PAINT, UPHOLSTERY};
+use super::{Look, Mesh, PAINT, UPHOLSTERY, Vehicle, units};
 use crate::street_kit::m;
 
 /// The model files a vehicle is drawn from, by file name.
@@ -100,6 +100,33 @@ fn moved(mesh: &Mesh, by: DVec3) -> Mesh {
     out
 }
 
+/// `mesh` turned `pitch` degrees about X (round the origin).
+fn pitched(mesh: &Mesh, pitch: f64) -> Mesh {
+    let turn = DQuat::from_rotation_x(pitch.to_radians());
+    let mut out = mesh.clone();
+    let apply = |p: &mut [f32; 3]| {
+        let v = turn * DVec3::new(p[0].into(), p[1].into(), p[2].into());
+        *p = [v.x as f32, v.y as f32, v.z as f32];
+    };
+    for (_, body) in &mut out.bodies {
+        body.positions.iter_mut().for_each(apply);
+        body.normals.iter_mut().for_each(apply);
+        for piece in &mut body.pieces {
+            piece.iter_mut().for_each(apply);
+        }
+    }
+    out
+}
+
+/// The steering wheel turned so its column runs along +Z (toward the
+/// driver), as physics turns a VehicleSeat's `SteeringWheel` round its
+/// own Z, and the degrees about X that tip it back to where it's held.
+fn upright_steering_wheel(vehicle: &Vehicle) -> (Mesh, f64) {
+    let axis = vehicle.steering_axis;
+    let tip = axis.y.atan2(axis.z).to_degrees();
+    (pitched(&vehicle.steering_wheel, tip), -tip)
+}
+
 /// `mesh` as glTF objects in units: one object named `name` with a
 /// primitive per look, and an object `<name>_COL<n>` per convex piece it
 /// collides as (only the corners of a piece are read).
@@ -158,7 +185,8 @@ fn objects(mesh: &Mesh, name: &str) -> Vec<(String, Vec<Primitive>)> {
 /// wheel on its axle).
 pub fn files(vehicle: &Vehicle) -> Vec<(&'static str, Vec<u8>)> {
     let (body_middle, _) = bounds(&vehicle.body);
-    let (steering_middle, _) = bounds(&vehicle.steering_wheel);
+    let (steering, _) = upright_steering_wheel(vehicle);
+    let (steering_middle, _) = bounds(&steering);
     let maps: Vec<(String, MaterialMaps)> = TEXTURED
         .iter()
         .filter_map(|(look, _, _)| Some((look.name().to_owned(), maps_of(*look)?.0)))
@@ -171,10 +199,7 @@ pub fn files(vehicle: &Vehicle) -> Vec<(&'static str, Vec<u8>)> {
         (WHEEL_FILE, glb(&wheel_centred(vehicle), "Wheel")),
         (
             STEERING_FILE,
-            glb(
-                &moved(&vehicle.steering_wheel, -steering_middle),
-                "SteeringWheel",
-            ),
+            glb(&moved(&steering, -steering_middle), "SteeringWheel"),
         ),
     ]
 }
@@ -266,8 +291,12 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             ("ClearCoatRoughness", Value::Number(0.04)),
         ],
     );
-    // The steering wheel turns nowhere yet: welded where it's held.
-    let (steering_middle, steering_size) = bounds(&vehicle.steering_wheel);
+    // The steering wheel: unwelded and anchored, as a wheel's part is, so
+    // the driver's seat turns it as the car steers (its file's Z is the
+    // column, tipped back here to where it's held).
+    let (upright, tip) = upright_steering_wheel(vehicle);
+    let (upright_middle, steering_size) = bounds(&upright);
+    let steering_middle = DQuat::from_rotation_x(tip.to_radians()) * upright_middle;
     let steering = make(
         world,
         ClassName::MeshPart,
@@ -277,11 +306,14 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             ("MeshId", file(STEERING_FILE)),
             ("Size", Value::Vector3(v3(units_of(steering_size)))),
             ("Position", Value::Vector3(place(steering_middle))),
-            ("Anchored", Value::Bool(false)),
+            (
+                "Orientation",
+                Value::Vector3(Vector3::new(tip as f32, 0.0, 0.0)),
+            ),
+            ("Anchored", Value::Bool(true)),
             ("CanCollide", Value::Bool(false)),
         ],
     );
-    weld(world, body, steering, "SteeringWeld");
 
     // The wheels: springs most of a radius long, stiff enough that the
     // car's weight squashes them a third, so it sits as it was modelled
@@ -360,6 +392,7 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
         ];
         if spot.driver {
             properties.push(("VehiclePreset", Value::String(vehicle.preset.to_owned())));
+            properties.push(("SteeringWheel", Value::Instance(Some(steering))));
         }
         let seat = make(world, class, spot.name, model, properties);
         weld(world, body, seat, "SeatWeld");

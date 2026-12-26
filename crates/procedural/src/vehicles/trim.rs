@@ -129,20 +129,62 @@ pub fn sedan_trim() -> Mesh {
         let axes = [n, DVec3::Y, n.cross(DVec3::Y).normalize()];
         side.add(Look::Chrome, blob(p, axes, [0.012, 0.016, 0.085], 4.0, 20));
     }
-    // The headlamps' two projectors each, deep in the housing.
-    for a in [0.52, 0.72] {
-        let (p, n) = sedan::surface(Zone::Front(a), 15.7);
-        let base = p - n * 0.045;
-        let lens = [
+    // The headlamps' two projectors each, deep in the dark housing: a
+    // silvered bowl with a clear glass lens in a black ring.
+    for a in [0.5, 0.71] {
+        let (p, n) = sedan::surface(Zone::Front(a), 16.1);
+        let base = p - n * 0.062;
+        let bowl = [
             DVec2::new(0.0, 0.0),
-            DVec2::new(0.0, 0.028),
-            DVec2::new(0.02, 0.03),
-            DVec2::new(0.035, 0.024),
-            DVec2::new(0.04, 0.0),
+            DVec2::new(0.0, 0.036),
+            DVec2::new(0.018, 0.038),
+            DVec2::new(0.03, 0.034),
         ];
-        let mut body = revolve(&lens, 24, |_, _, _| 0.0);
+        let mut body = revolve(&bowl, 28, |_, _, _| 0.0);
         orient_x_to(&mut body, base, n);
         side.add(Look::LampChrome, body);
+        let ring = [
+            DVec2::new(0.03, 0.034),
+            DVec2::new(0.034, 0.03),
+            DVec2::new(0.036, 0.024),
+            DVec2::new(0.03, 0.022),
+        ];
+        let mut body = revolve(&ring, 28, |_, _, _| 0.0);
+        orient_x_to(&mut body, base, n);
+        side.add(Look::GlossBlack, body);
+        let lens = [
+            DVec2::new(0.03, 0.023),
+            DVec2::new(0.042, 0.016),
+            DVec2::new(0.047, 0.0),
+        ];
+        let mut body = revolve(&lens, 28, |_, _, _| 0.0);
+        orient_x_to(&mut body, base, n);
+        side.add(Look::Glass, body);
+    }
+    // The running lamp: a thin light guide along the headlamp's foot,
+    // turning up its outer end.
+    let mut guide: Vec<DVec3> = (0..=14)
+        .map(|k| {
+            let a = 0.34 + 0.6 * k as f64 / 14.0;
+            let (p, n) = sedan::surface(Zone::Front(a), 15.3);
+            p - n * 0.03
+        })
+        .collect();
+    for row in [15.8, 16.4, 17.0] {
+        let (p, n) = sedan::surface(Zone::Front(0.95), row);
+        guide.push(p - n * 0.03);
+    }
+    side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
+    // The tail lamps' light bars, behind their lenses.
+    for row in [16.35, 17.0] {
+        let bar: Vec<DVec3> = (0..=16)
+            .map(|k| {
+                let a = 0.25 + 0.75 * k as f64 / 16.0;
+                let (p, n) = sedan::surface(Zone::Rear(a), row);
+                p - n * 0.022
+            })
+            .collect();
+        side.add(Look::TailGlow, beam(&bar, &|_| 0.008, 0.01, DVec3::Z));
     }
     // The exhaust tip, under the rear bumper.
     let (tip, n) = sedan::surface(Zone::Rear(0.62), 7.5);
@@ -169,11 +211,16 @@ pub fn sedan_trim() -> Mesh {
                 .collect();
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
-    for row in [8.35, 8.85, 9.35, 9.85] {
-        bars(row, 0.022, 0.6, Look::BlackPlastic, 0.008, 0.03, &mut side);
+    for row in [7.35, 7.85, 8.4] {
+        bars(row, 0.028, 0.55, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
-    bars(14.92, -0.002, 0.30, Look::Chrome, 0.012, 0.008, &mut side);
-    bars(13.5, 0.012, 0.32, Look::GlossBlack, 0.01, 0.025, &mut side);
+    // The grille's slats, set back in its opening, with a bright strip
+    // along its top.
+    for k in 0..7 {
+        let row = 10.7 + 0.88 * k as f64;
+        bars(row, 0.034, 0.28, Look::GlossBlack, 0.0045, 0.03, &mut side);
+    }
+    bars(16.95, -0.002, 0.285, Look::Chrome, 0.01, 0.008, &mut side);
     let mut mesh = side.mirrored_too();
     // Number plates, front and back, in their frames.
     let (front, fn_) = sedan::surface(Zone::Front(0.0), 12.0);
@@ -252,9 +299,10 @@ pub fn sedan_headlights() -> Vec<KitLight> {
     [-1.0, 1.0]
         .into_iter()
         .map(|side| {
-            let (p, _) = sedan::surface(Zone::Front(0.6), 15.7);
+            let (p, n) = sedan::surface(Zone::Front(0.6), 16.1);
+            let p = p - n * 0.05;
             KitLight {
-                at: DVec3::new(p.x * side, p.y, p.z + 0.05),
+                at: DVec3::new(p.x * side, p.y, p.z),
                 toward: DVec3::new(0.0, -0.05, -1.0).normalize(),
                 angle: 70.0,
                 range: 60.0,

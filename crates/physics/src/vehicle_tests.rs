@@ -193,6 +193,79 @@ fn steer_turns_the_front_wheels_and_the_car_and_the_wheel_parts_follow() {
     assert!((turned - 30.0).abs() < 1.0, "front {front}, back {back}");
 }
 
+#[test]
+fn a_seats_steering_wheel_turns_round_its_column_as_the_car_steers() {
+    let mut world = World::new();
+    floor(&mut world);
+    let car = car(&mut world, Vector3::new(0.0, 2.5, 0.0));
+    // A wheel above the seat, its column (its Z) tipped back 20° toward
+    // the driver, left unwelded and anchored as a wheel's part is.
+    let at = Vector3::new(0.0, 4.5, -1.0);
+    let wheel = part(&mut world, at, Vector3::new(2.0, 2.0, 0.3), true);
+    set(&mut world, wheel, "CanCollide", Value::Bool(false));
+    set(
+        &mut world,
+        wheel,
+        "Orientation",
+        Value::Vector3(Vector3::new(-20.0, 0.0, 0.0)),
+    );
+    set(
+        &mut world,
+        car.seat,
+        "SteeringWheel",
+        Value::Instance(Some(wheel)),
+    );
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 1.0);
+    let column = |world: &World| {
+        rotate(
+            vector(world, wheel, "Orientation"),
+            Vector3::new(0.0, 0.0, 1.0),
+        )
+    };
+    let spoke = |world: &World| {
+        rotate(
+            vector(world, wheel, "Orientation"),
+            Vector3::new(1.0, 0.0, 0.0),
+        )
+    };
+    let (rest_column, rest_spoke) = (column(&world), spoke(&world));
+    let settled = vector(&world, car.chassis, "Position");
+    let held = vector(&world, wheel, "Position");
+    assert!(
+        (held.y - settled.y - 2.0).abs() < 0.05 && (held.z - settled.z + 1.0).abs() < 0.05,
+        "it rides with the car where it was: {held:?} on {settled:?}"
+    );
+
+    // Steering left, standing still: the front wheels turn 30°, the
+    // steering wheel 14 times as far (420°, so 60° past a whole turn),
+    // anticlockwise as the driver (behind it, up its column) sees it.
+    set(&mut world, car.seat, "Steer", Value::Number(-1.0));
+    run(&mut physics, &mut world, 1.0);
+    let (turned_column, turned_spoke) = (column(&world), spoke(&world));
+    let dot = |a: Vector3, b: Vector3| a.x * b.x + a.y * b.y + a.z * b.z;
+    assert!(
+        dot(rest_column, turned_column) > 0.999,
+        "the column stays put"
+    );
+    let cross = |a: Vector3, b: Vector3| {
+        Vector3::new(
+            a.y * b.z - a.z * b.y,
+            a.z * b.x - a.x * b.z,
+            a.x * b.y - a.y * b.x,
+        )
+    };
+    let angle = dot(cross(rest_spoke, turned_spoke), rest_column)
+        .atan2(dot(rest_spoke, turned_spoke))
+        .to_degrees();
+    assert!((angle - 60.0).abs() < 2.0, "{angle}");
+
+    // Straight again, it comes back.
+    set(&mut world, car.seat, "Steer", Value::Number(0.0));
+    run(&mut physics, &mut world, 1.0);
+    assert!(dot(rest_spoke, spoke(&world)) > 0.999);
+}
+
 /// `v` turned by an Orientation in degrees: Z first, then X, then Y.
 pub(crate) fn rotate(orientation: Vector3, v: Vector3) -> Vector3 {
     let (sx, cx) = orientation.x.to_radians().sin_cos();

@@ -24,7 +24,7 @@ Ray-cast vehicle simulation, built-in driving presets, one-click `Make Drivable`
 ## Architecture
 
 - **Data model (`crates/core/src/class.rs`, `crates/core/src/vehicle_preset.rs`)**:
-  - `VehicleSeat`: extends `Seat` with `Throttle`, `Steer`, `HandBrake`, `MaxSpeed`, `Torque`, `TurnSpeed`, `SteerAngle`, `Gears`, `IdleRpm`, `RedlineRpm`, `Ackermann`, `SteerAtSpeed`, `AntiRoll`, `BodyRoll`, `BrakeStrength`, `CenterOfMassOffset`, and `VehiclePreset`.
+  - `VehicleSeat`: extends `Seat` with `Throttle`, `Steer`, `HandBrake`, `MaxSpeed`, `Torque`, `TurnSpeed`, `SteerAngle`, `Gears`, `IdleRpm`, `RedlineRpm`, `Ackermann`, `SteerAtSpeed`, `AntiRoll`, `BodyRoll`, `BrakeStrength`, `CenterOfMassOffset`, `SteeringWheel` (a part turned round its own Z as the car steers, `SteeringRatio` times the wheels' angle), and `VehiclePreset`.
   - `VEHICLE_PRESETS`: five coordinated presets (`Classic`, `Car`, `Truck`, `Sports`, `OffRoad`) applied atomically via `World::set_property` when `VehiclePreset` changes.
   - `VehicleWheel`: relative attachment point on the chassis (`Position`, `Orientation`), `Radius`, `SuspensionRestLength`, `SuspensionStiffness`, `SuspensionDamping`, `Friction`, `Steers`, `Driven`, `Brakes`, `WheelPart`, and `WheelPartOrientation`.
 - **Physics solver (`crates/physics/src/vehicles.rs`)**:
@@ -37,7 +37,7 @@ Ray-cast vehicle simulation, built-in driving presets, one-click `Make Drivable`
 - **Built-in vehicles (`crates/procedural/src/vehicles/`)**:
   - Each kind (`KINDS`; so far `Sedan`) is built in code in metres, our own design from reference photos: a lofted body shell (`shell.rs`: a station-by-row grid, each cell a panel, glass, lamp or recess with real gaps and dark returns, mirrored for the left), trim, a cabin (lining from the same grid, dashboard, seats, console) and one wheel.
   - `place::files` writes `Body.glb` (collision as `_COL` convex pieces), `Wheel.glb` and `SteeringWheel.glb` in units; `place::build` makes ordinary Instances (Body MeshPart chassis with a `Paint` SurfaceAppearance, wheel MeshParts, VehicleSeat + Seats with prompts and `Exit`s, VehicleWheels as Make Drivable sets them). The editor writes the files and the CC0 cabin maps (from `assets/vehicles/textures/`, into `assets/vehicles/<Name>/textures/`) into the project on Insert ▸ Vehicle ▸ Sedan.
-  - Limitation: the steering wheel is welded and doesn't turn with the steering yet; no headlight beams yet.
+  - Limitation: no headlight beams yet. The steering wheel's turn is placed from where it was when the car was first seen moving (not saved), so a world saved mid-turn starts from that turn.
 - **Surface effects (`crates/scene/src/particles/wheels.rs`)**:
   - `WheelSpray` samples terrain layers, part materials, and `Weather` under each rolling `WheelPart` to emit sand/dirt/gravel dust, rain spray, mud, or snow powder (and stamps wheel ruts into lying snow).
 

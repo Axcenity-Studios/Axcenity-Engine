@@ -1,11 +1,11 @@
 category = "feature"
 subsystem = "editor"
 title = "A ready-to-drive sedan in Insert ▸ Vehicle"
-details = "Insert ▸ Vehicle now has a Sedan: a detailed four-door family car of our own design at its real size, with panel gaps, glass, lamps, mirrors and a full cabin (dashboard with screens, seats with headrests, console, carpet, a steering wheel), photographed seat cloth, dash grain and carpet, and clear-coated paint you change with one Color. It drives at once: walk up, press E to drive, or sit in any of the four passenger seats. Its model files are written into the project, so it saves and shares like any other model."
+details = "Insert ▸ Vehicle now has a Sedan: a detailed four-door family car of our own design at its real size, with panel gaps, glass, lamps, mirrors and a full cabin (a dashboard with lit dials, a centre screen, vents and switches, seats with headrests and belts, console, gear lever, carpet, and a steering wheel that turns as you steer), photographed seat cloth, dash grain and carpet, and clear-coated paint you change with one Color. It drives at once: walk up, press E to drive, or sit in any of the four passenger seats. Its model files are written into the project, so it saves and shares like any other model. Any car can turn its own steering wheel the same way: point its VehicleSeat's new SteeringWheel at the part."
 features = ["physics.vehicles"]
 fixes = []
 introduces_issues = []
-prs = []
+prs = [1787]
 commits = []
 stability = "experimental"
 public = true

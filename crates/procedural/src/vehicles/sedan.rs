@@ -1,21 +1,22 @@
 //! The four-door family sedan: our own design, sized as a mid-size sedan
 //! is (4.86 m long, 1.85 m wide, 1.445 m tall on a 2.82 m wheelbase,
-//! 235/45 R18 tyres), shaped after photographs of the kind (a long low
-//! hood, a fast windshield, a roof that runs down into a short deck)
+//! 245/45 R19 tyres), shaped after photographs of the kind (a long low
+//! hood, a fast windshield, a long roof whose rear glass runs well back
+//! over a short deck, a shoulder crease, full-size rear door windows)
 //! without any one maker's lines.
 
 use glam::{DVec2, DVec3};
 
-use super::shell::{self, curve, skin, smoothstep, Grid, Region};
-use super::{cabin, trim, wheel, Look, Mesh, SeatSpot, Vehicle, WheelSpot};
+use super::shell::{self, Grid, Region, curve, skin, smoothstep};
+use super::{Look, Mesh, SeatSpot, Vehicle, WheelSpot, cabin, trim, wheel};
 
 /// Where the axles are (Z) and the wheels' middles across (X), metres.
 pub const FRONT_AXLE: f64 = -1.41;
 pub const REAR_AXLE: f64 = 1.41;
 pub const TRACK: f64 = 0.80;
 /// The tyre's radius and width.
-pub const TYRE_RADIUS: f64 = 0.335;
-pub const TYRE_WIDTH: f64 = 0.235;
+pub const TYRE_RADIUS: f64 = 0.35;
+pub const TYRE_WIDTH: f64 = 0.245;
 
 /// The body's plan: its half width at the bumpers' height, its nose and
 /// tail, and how deep the rounded corners at each end are.
@@ -33,23 +34,25 @@ const WELL: f64 = 0.30;
 /// The sills' bottom edge.
 const SILL: f64 = 0.21;
 /// The wheel arches: their radius and the height of their middle.
-const ARCH: f64 = 0.378;
-const ARCH_MIDDLE: f64 = 0.348;
+const ARCH: f64 = 0.382;
+const ARCH_MIDDLE: f64 = 0.358;
 
 /// Where the windshield meets the hood (its middle), where the roof
 /// starts and ends, and where the rear glass meets the trunk lid.
-const COWL: f64 = -0.95;
-const ROOF_FRONT: f64 = -0.20;
-const ROOF_BACK: f64 = 0.50;
-const DECK: f64 = 1.55;
+const COWL: f64 = -0.98;
+const ROOF_FRONT: f64 = -0.24;
+const ROOF_BACK: f64 = 0.95;
+const DECK: f64 = 1.80;
 /// Where the front door's leading edge is, where the doors meet (inside
 /// the B-pillar), the rear door's trailing edge, and where the side
 /// glass stops at the C-pillar.
 const DOOR_FRONT: f64 = -0.86;
 const MIRROR_SAIL: f64 = -0.70;
-const B_PILLAR: (f64, f64) = (-0.035, 0.065);
-const DOOR_BACK: f64 = 0.96;
-const GLASS_BACK: f64 = 0.84;
+const B_PILLAR: (f64, f64) = (-0.045, 0.075);
+const DOOR_BACK: f64 = 1.0;
+const GLASS_BACK: f64 = 1.55;
+/// The rear door's window frame, between its glass and the quarter glass.
+const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.035, DOOR_BACK + 0.012);
 /// Where the bumpers end at the sides.
 const FRONT_BUMPER_END: f64 = -1.79;
 const REAR_BUMPER_END: f64 = 1.79;
@@ -79,6 +82,8 @@ mod panel {
     pub const INTAKE: u16 = 21;
     pub const PLATE: u16 = 22;
     pub const DIFFUSER: u16 = 23;
+    pub const GLASS_QUARTER: u16 = 24;
+    pub const WINDOW_CHROME: u16 = 25;
 }
 
 /// The beltline (where the side glass starts; over the front wheels, the
@@ -86,13 +91,13 @@ mod panel {
 fn belt(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.80),
-            (-1.41, 0.842),
-            (-0.84, 0.918),
-            (0.0, 0.942),
-            (1.0, 0.968),
-            (1.6, 0.982),
-            (2.01, 0.985),
+            (-1.84, 0.79),
+            (-1.41, 0.828),
+            (-0.84, 0.892),
+            (0.0, 0.912),
+            (1.0, 0.938),
+            (1.6, 0.958),
+            (2.01, 0.965),
         ],
         z,
     )
@@ -103,24 +108,24 @@ fn belt(z: f64) -> f64 {
 fn top(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.80),
-            (-1.40, 0.866),
-            (-1.0, 0.928),
-            (COWL, 0.936),
-            (-0.70, 1.112),
-            (-0.45, 1.252),
-            (-0.30, 1.338),
-            (ROOF_FRONT, 1.392),
-            (-0.05, 1.428),
-            (0.15, 1.442),
-            (0.40, 1.436),
+            (-1.84, 0.79),
+            (-1.40, 0.858),
+            (-1.05, 0.918),
+            (COWL, 0.93),
+            (-0.75, 1.095),
+            (-0.50, 1.25),
+            (-0.36, 1.33),
+            (ROOF_FRONT, 1.385),
+            (-0.05, 1.425),
+            (0.20, 1.445),
+            (0.55, 1.442),
             (ROOF_BACK, 1.415),
-            (0.75, 1.312),
-            (1.05, 1.18),
-            (1.35, 1.07),
-            (DECK, 1.02),
-            (1.80, 1.022),
-            (2.01, 1.016),
+            (1.15, 1.345),
+            (1.40, 1.235),
+            (1.60, 1.135),
+            (DECK, 1.05),
+            (1.95, 1.045),
+            (2.01, 1.04),
         ],
         z,
     )
@@ -129,23 +134,24 @@ fn top(z: f64) -> f64 {
 /// The top of the side glass at the side (the A-pillar, the roof rail,
 /// the C-pillar), never below the beltline.
 fn glass_top(z: f64) -> f64 {
-    if !(-0.86..=1.58).contains(&z) {
+    if !(-0.86..=1.68).contains(&z) {
         return belt(z);
     }
     let y = curve(
         &[
-            (-0.86, 0.94),
-            (-0.60, 1.09),
-            (-0.40, 1.22),
-            (-0.22, 1.315),
-            (-0.08, 1.365),
-            (0.10, 1.382),
-            (0.40, 1.372),
-            (0.60, 1.32),
-            (0.90, 1.20),
-            (1.20, 1.09),
-            (1.45, 1.005),
-            (1.58, 0.975),
+            (-0.86, 0.92),
+            (-0.60, 1.075),
+            (-0.40, 1.205),
+            (-0.22, 1.31),
+            (-0.05, 1.362),
+            (0.20, 1.385),
+            (0.60, 1.382),
+            (0.95, 1.35),
+            (1.15, 1.28),
+            (1.35, 1.18),
+            (1.50, 1.095),
+            (1.62, 1.02),
+            (1.68, 0.99),
         ],
         z,
     );
@@ -156,12 +162,12 @@ fn glass_top(z: f64) -> f64 {
 fn glass_foot(z: f64) -> f64 {
     curve(
         &[
-            (-0.95, 0.73),
+            (-0.98, 0.73),
             (-0.80, 0.79),
             (-0.30, 0.802),
             (0.60, 0.80),
-            (1.20, 0.78),
-            (1.58, 0.74),
+            (1.30, 0.785),
+            (1.68, 0.74),
         ],
         z,
     )
@@ -234,11 +240,7 @@ fn station(zone: Zone) -> Station {
         );
         let t = q - p;
         let n = DVec3::new(t.z, 0.0, -t.x).normalize_or_zero();
-        if front {
-            n
-        } else {
-            -n
-        }
+        if front { n } else { -n }
     };
     match zone {
         Zone::Front(a) => Station {
@@ -287,6 +289,8 @@ fn stations() -> Vec<Station> {
         ROOF_BACK,
         GLASS_BACK,
         DOOR_BACK,
+        DOOR_FRAME.0,
+        DOOR_FRAME.1,
         DECK,
         REAR_BUMPER_END,
         rear_end,
@@ -391,9 +395,9 @@ fn side_ring(z: f64) -> [DVec2; RING] {
         v(-0.034, 0.31),
         v(-0.014, 0.42),
         v(-0.002, 0.55),
-        v(0.0, crease - 0.05),
-        v(0.006, crease),
-        v(-0.002, crease + 0.01),
+        v(0.0, crease - 0.06),
+        v(0.012, crease),
+        v(-0.004, crease + 0.008),
         v(-0.013, belt - 0.055),
     ];
     let lifted_to = (crease - 0.01).max(arch + 0.09);
@@ -615,28 +619,30 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
     }
     let k = j - UNDER_ROWS;
     let headlamp = Region {
-        cavity: 0.05,
-        flange_look: Look::LampChrome,
+        cavity: 0.065,
+        flange_look: Look::LampHousing,
         ..Region::glass(Look::HeadLens, HEADLAMP, 0.002)
     };
     let tail_lamp = Region {
-        cavity: 0.035,
-        flange_look: Look::TailGlow,
+        cavity: 0.05,
+        flange_look: Look::TailHousing,
         gap: 0.002,
         ..Region::glass(Look::TailLens, TAIL_LAMP, 0.001)
     };
+    let grille = Region::recessed(Look::GlossBlack, GRILLE, 0.055, Look::BlackPlastic);
+    let intake = Region::recessed(Look::BlackPlastic, INTAKE, 0.05, Look::BlackPlastic);
     Some(match zone {
+        // The face: a black lip, a wide lower intake with a pocket at
+        // each corner, a body-coloured bumper bar, then the grille opening
+        // between the headlamps, narrowing a little toward its foot.
         Zone::Front(a) => match k {
             0..=5 => under,
-            6..=7 => Region::plain(Look::BlackPlastic, INTAKE),
-            k if (8..=10).contains(&k) && a < 0.62 => {
-                Region::recessed(Look::GlossBlack, INTAKE, 0.04, Look::GlossBlack)
-            }
-            k if (13..=14).contains(&k) && a < 0.34 => {
-                Region::recessed(Look::GlossBlack, GRILLE, 0.03, Look::GlossBlack)
-            }
-            k if (15..=17).contains(&k) && a >= 0.30 => headlamp,
-            k if (15..=17).contains(&k) => paint(FRONT_BUMPER),
+            6 => Region::plain(Look::BlackPlastic, DIFFUSER),
+            7..=8 if a < 0.56 => intake,
+            k if (8..=10).contains(&k) && (0.64..0.86).contains(&a) => intake,
+            k if k == 10 && a < 0.25 => grille,
+            k if (11..=16).contains(&k) && a < 0.29 => grille,
+            k if (15..=17).contains(&k) && a >= 0.31 => headlamp,
             19.. => paint(HOOD),
             _ => paint(FRONT_BUMPER),
         },
@@ -644,8 +650,8 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
             0..=5 => under,
             6..=7 => Region::plain(Look::BlackPlastic, DIFFUSER),
             k if (12..=14).contains(&k) && a < 0.17 => Region {
-                flange_look: Look::Seam,
-                ..Region::recessed(Look::Paint, PLATE, 0.012, Look::Seam)
+                flange_look: Look::Paint,
+                ..Region::recessed(Look::Paint, PLATE, 0.012, Look::Paint)
             },
             k if (16..=17).contains(&k) && a >= 0.22 => tail_lamp,
             17 => black(TRIM),
@@ -663,7 +669,10 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
             } else {
                 QUARTER
             };
-            let glass = z > MIRROR_SAIL && z < GLASS_BACK && !(z > B_PILLAR.0 && z < B_PILLAR.1);
+            let glass = z > MIRROR_SAIL
+                && z < GLASS_BACK
+                && !(z > B_PILLAR.0 && z < B_PILLAR.1)
+                && !(z > DOOR_FRAME.0 && z < DOOR_FRAME.1);
             match k {
                 0..=4 if arched => Region::plain(Look::Underbody, LINER),
                 0..=5 if !arched => under,
@@ -673,11 +682,7 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
                 _ if z > REAR_BUMPER_END && k < 16 => paint(REAR_BUMPER),
                 k if (5..=8).contains(&k) && !arched => paint(ROCKER),
                 k if (5..=18).contains(&k) => paint(if arched && (5..=8).contains(&k) {
-                    if z < 0.0 {
-                        FENDER
-                    } else {
-                        QUARTER
-                    }
+                    if z < 0.0 { FENDER } else { QUARTER }
                 } else {
                     body
                 }),
@@ -686,17 +691,25 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
                 19 => paint(body),
                 20 if glass => black(TRIM),
                 20 => paint(if z < DOOR_FRONT { FENDER } else { QUARTER }),
-                21 | 26 if glass => black(TRIM),
+                21 if glass => Region {
+                    gap: 0.002,
+                    flange: 0.008,
+                    ..Region::plain(Look::Chrome, WINDOW_CHROME)
+                },
+                26 if glass => black(TRIM),
                 21..=26 if glass => Region::glass(
                     Look::Glass,
                     if z < B_PILLAR.0 {
                         GLASS_SIDE_FRONT
-                    } else {
+                    } else if z < DOOR_FRAME.0 {
                         GLASS_SIDE_REAR
+                    } else {
+                        GLASS_QUARTER
                     },
                     0.006,
                 ),
                 21..=26 if z > B_PILLAR.0 && z < B_PILLAR.1 => black(TRIM),
+                21..=26 if z > DOOR_FRAME.0 && z < DOOR_FRAME.1 => black(TRIM),
                 21..=26 if z <= MIRROR_SAIL => black(TRIM),
                 _ => paint(ROOF),
             }
@@ -711,9 +724,9 @@ fn lamp_back(stations: &[Station], i: usize, j: usize) -> Option<Region> {
     let r = region(stations, i, j)?;
     let k = j.checked_sub(UNDER_ROWS)?;
     match r.look {
-        Look::HeadLens if k == 17 => Some(Region::sunk(Look::RunningLamp, 31, 0.022)),
-        Look::HeadLens => Some(Region::sunk(Look::LampChrome, 30, 0.05)),
-        Look::TailLens => Some(Region::sunk(Look::TailGlow, 32, 0.035)),
+        Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.065)),
+        Look::TailLens if k == 16 => Some(Region::sunk(Look::TailHousing, 32, 0.05)),
+        Look::TailLens => Some(Region::sunk(Look::TailGlow, 33, 0.03)),
         _ => None,
     }
 }
@@ -776,7 +789,9 @@ pub(super) fn lining() -> Mesh {
         }
         Some(match j {
             j if j < UNDER_ROWS + 8 => Look::Carpet,
-            j if j < UNDER_ROWS + 16 => Look::InteriorPlastic,
+            j if j < UNDER_ROWS + 12 => Look::InteriorPlastic,
+            // A cloth insert along the doors.
+            j if j < UNDER_ROWS + 16 => Look::Upholstery,
             j if j < UNDER_ROWS + 22 => Look::DashSoft,
             _ => Look::Headliner,
         })
@@ -840,7 +855,7 @@ pub fn sedan() -> Vehicle {
         name: "Sedan",
         preset: "Car",
         body,
-        wheel: wheel::wheel(TYRE_RADIUS, TYRE_WIDTH, 0.2286),
+        wheel: wheel::wheel(TYRE_RADIUS, TYRE_WIDTH, 0.2413),
         wheel_radius: TYRE_RADIUS,
         wheel_width: TYRE_WIDTH,
         wheels,

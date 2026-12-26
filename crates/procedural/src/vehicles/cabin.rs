@@ -19,13 +19,53 @@ use super::{Look, Mesh};
 pub const DRIVER_HIP: DVec3 = DVec3::new(-0.37, 0.50, 0.04);
 pub const REAR_HIP: DVec3 = DVec3::new(-0.38, 0.53, 0.92);
 /// The steering wheel's middle and how far its rim reaches.
-const WHEEL_AT: DVec3 = DVec3::new(-0.37, 0.90, -0.40);
+const WHEEL_AT: DVec3 = DVec3::new(-0.37, 0.87, -0.40);
 const WHEEL_RADIUS: f64 = 0.185;
 
 /// Axes turned `pitch` degrees about X (positive tips +Y back toward +Z).
 fn pitched(pitch: f64) -> [DVec3; 3] {
     let (s, c) = pitch.to_radians().sin_cos();
     [DVec3::X, DVec3::new(0.0, c, s), DVec3::new(0.0, -s, c)]
+}
+
+/// The way the steering column points, toward the driver.
+fn column_axis() -> DVec3 {
+    DVec3::new(0.0, 0.42, 1.0).normalize()
+}
+
+/// A thin ring round `center` in the plane of `right` and `up`, `tube`
+/// thick.
+fn ring(center: DVec3, right: DVec3, up: DVec3, radius: f64, tube: f64, around: usize) -> Body {
+    let mut body = Body::default();
+    let axis = right.cross(up).normalize_or_zero();
+    let sides = 8usize;
+    for k in 0..=around {
+        let a = k as f64 / around as f64 * std::f64::consts::TAU;
+        let radial = right * a.cos() + up * a.sin();
+        for t in 0..=sides {
+            let b = t as f64 / sides as f64 * std::f64::consts::TAU;
+            let n = radial * b.cos() + axis * b.sin();
+            push(
+                &mut body,
+                center + radial * radius + n * tube,
+                n,
+                [k as f64, t as f64],
+            );
+        }
+    }
+    let w = sides as u32 + 1;
+    for k in 0..around as u32 {
+        for t in 0..sides as u32 {
+            let (a, b, c, d) = (
+                k * w + t,
+                k * w + t + 1,
+                (k + 1) * w + t + 1,
+                (k + 1) * w + t,
+            );
+            body.indices.extend([a, c, b, a, d, c]);
+        }
+    }
+    body
 }
 
 /// A flat rectangle facing `out`.
@@ -211,24 +251,63 @@ pub fn sedan_cabin() -> Mesh {
     mesh.add(
         Look::DashSoft,
         blob(
-            DVec3::new(-0.37, 0.885, -0.62),
+            DVec3::new(-0.37, 0.965, -0.62),
             pitched(0.0),
-            [0.2, 0.05, 0.12],
+            [0.2, 0.065, 0.12],
             3.0,
             28,
         ),
     );
     let face = DVec3::new(0.0, 0.17, 1.0).normalize();
     let up = DVec3::new(0.0, 1.0, -0.17).normalize();
+    let cluster = DVec3::new(-0.37, 0.955, -0.497);
     mesh.add(
         Look::Screen,
-        plate(
-            DVec3::new(-0.37, 0.845, -0.523),
-            DVec3::X,
-            up,
-            DVec2::new(0.15, 0.045),
-        ),
+        plate(cluster, DVec3::X, up, DVec2::new(0.15, 0.05)),
     );
+    // Its two dials, a ring of marks each with a needle, either side of
+    // a small screen.
+    for (dx, sweep) in [(-0.085f64, 0.35f64), (0.085, 0.6)] {
+        let middle = cluster + DVec3::X * dx + face * 0.002;
+        mesh.add(
+            Look::GaugeLight,
+            ring(middle, DVec3::X, up, 0.04, 0.0016, 48),
+        );
+        for k in 0..=10 {
+            let a = (225.0 - 270.0 * k as f64 / 10.0).to_radians();
+            let dir = DVec3::X * a.cos() + up * a.sin();
+            mesh.add(
+                Look::GaugeLight,
+                beam(
+                    &[middle + dir * 0.031, middle + dir * 0.037],
+                    &|_| 0.0022,
+                    0.001,
+                    face,
+                ),
+            );
+        }
+        let a = (225.0 - 270.0 * sweep).to_radians();
+        let dir = DVec3::X * a.cos() + up * a.sin();
+        mesh.add(
+            Look::TailGlow,
+            beam(
+                &[middle - dir * 0.006, middle + dir * 0.034],
+                &|_| 0.003,
+                0.0015,
+                face,
+            ),
+        );
+        mesh.add(
+            Look::Switch,
+            blob(
+                middle + face * 0.002,
+                [DVec3::X, up, face],
+                [0.007, 0.007, 0.003],
+                2.0,
+                12,
+            ),
+        );
+    }
     // The centre screen standing on the dash, in a gloss black frame.
     let screen_at = DVec3::new(0.02, 0.97, -0.6);
     let tilt = DVec3::new(0.0, 1.0, -0.25).normalize();
@@ -251,15 +330,102 @@ pub fn sedan_cabin() -> Mesh {
             DVec2::new(0.125, 0.07),
         ),
     );
-    // Air vents across the face.
-    for x in [-0.68, -0.09, 0.13, 0.69] {
+    // The screen's soft keys along its foot and a status line on top.
+    let screen_up = tilt;
+    for k in 0..5 {
+        let x = -0.08 + 0.04 * k as f64;
         mesh.add(
-            Look::GlossBlack,
+            Look::GaugeLight,
             plate(
-                DVec3::new(x, 0.795, -0.527),
+                screen_at + face * 0.002 + DVec3::X * x - screen_up * 0.052,
+                DVec3::X,
+                screen_up,
+                DVec2::new(0.008, 0.006),
+            ),
+        );
+    }
+    mesh.add(
+        Look::GaugeLight,
+        plate(
+            screen_at + face * 0.002 + screen_up * 0.062,
+            DVec3::X,
+            screen_up,
+            DVec2::new(0.11, 0.0015),
+        ),
+    );
+    // Air vents across the face: a bright surround, a dark throat and
+    // slats across it.
+    for x in [-0.68, -0.09, 0.13, 0.69] {
+        let at = DVec3::new(x, 0.795, -0.527);
+        mesh.add(
+            Look::Chrome,
+            plate(
+                at - DVec3::Z * 0.002,
                 DVec3::X,
                 DVec3::Y,
-                DVec2::new(0.06, 0.025),
+                DVec2::new(0.066, 0.031),
+            ),
+        );
+        mesh.add(
+            Look::GlossBlack,
+            plate(at, DVec3::X, DVec3::Y, DVec2::new(0.06, 0.025)),
+        );
+        for k in 0..4 {
+            let y = -0.018 + 0.012 * k as f64;
+            mesh.add(
+                Look::Switch,
+                beam(
+                    &[
+                        at + DVec3::new(-0.058, y, 0.004),
+                        at + DVec3::new(0.058, y, 0.004),
+                    ],
+                    &|_| 0.004,
+                    0.012,
+                    DVec3::new(0.0, 1.0, -0.4).normalize(),
+                ),
+            );
+        }
+    }
+    // Climate buttons under the centre vents, with a knob at each end.
+    for k in 0..6 {
+        let x = -0.075 + 0.03 * k as f64;
+        mesh.add(
+            Look::Switch,
+            blob(
+                DVec3::new(x, 0.735, -0.526),
+                [DVec3::X, DVec3::Y, DVec3::Z],
+                [0.012, 0.007, 0.005],
+                4.0,
+                12,
+            ),
+        );
+    }
+    for x in [-0.125, 0.125] {
+        mesh.add(
+            Look::Chrome,
+            blob(
+                DVec3::new(x, 0.735, -0.522),
+                [DVec3::X, DVec3::Y, DVec3::Z],
+                [0.02, 0.02, 0.01],
+                2.4,
+                20,
+            ),
+        );
+    }
+    // The stalks either side of the column (they stay put as the wheel
+    // turns).
+    let column = WHEEL_AT - column_axis() * 0.13;
+    for side in [-1.0, 1.0] {
+        mesh.add(
+            Look::Switch,
+            beam(
+                &[
+                    column + DVec3::new(side * 0.035, 0.0, 0.0),
+                    column + DVec3::new(side * 0.15, -0.01, 0.03),
+                ],
+                &|t| 0.014 - 0.004 * t,
+                0.012,
+                DVec3::Y,
             ),
         );
     }
@@ -304,16 +470,103 @@ pub fn sedan_cabin() -> Mesh {
             20,
         ),
     );
+    // The gear lever: a stem out of its gate, a leather knob with a bright
+    // ring, and buttons beside it.
     mesh.add(
-        Look::Chrome,
-        blob(
-            DVec3::new(0.0, 0.63, -0.25),
-            pitched(-10.0),
-            [0.022, 0.045, 0.03],
-            2.6,
-            16,
+        Look::Switch,
+        beam(
+            &[DVec3::new(0.0, 0.59, -0.26), DVec3::new(0.0, 0.655, -0.245)],
+            &|_| 0.018,
+            0.018,
+            DVec3::Z,
         ),
     );
+    mesh.add(
+        Look::Chrome,
+        ring(
+            DVec3::new(0.0, 0.656, -0.244),
+            DVec3::X,
+            DVec3::Z,
+            0.017,
+            0.003,
+            20,
+        ),
+    );
+    mesh.add(
+        Look::DashSoft,
+        blob(
+            DVec3::new(0.0, 0.685, -0.24),
+            pitched(-8.0),
+            [0.026, 0.034, 0.032],
+            2.4,
+            20,
+        ),
+    );
+    for (x, z) in [(-0.06, -0.33), (-0.06, -0.29), (0.06, -0.33), (0.06, -0.29)] {
+        mesh.add(
+            Look::Switch,
+            blob(
+                DVec3::new(x, 0.597, z),
+                [DVec3::X, DVec3::Y, DVec3::Z],
+                [0.016, 0.005, 0.012],
+                4.0,
+                12,
+            ),
+        );
+    }
+    // Seat belts: each front one stowed down its B-pillar from the
+    // height adjuster, the rear ones down the bench back from the parcel
+    // shelf, and a buckle by each seat.
+    for side in [-1.0, 1.0] {
+        let points = [
+            DVec3::new(side * 0.735, 1.19, 0.03),
+            DVec3::new(side * 0.745, 0.9, 0.045),
+            DVec3::new(side * 0.755, 0.62, 0.06),
+            DVec3::new(side * 0.76, 0.44, 0.065),
+        ];
+        mesh.add(Look::Belt, beam(&points, &|_| 0.046, 0.003, DVec3::X));
+        mesh.add(
+            Look::Switch,
+            blob(
+                points[0] + DVec3::new(-side * 0.008, 0.02, 0.0),
+                [DVec3::X, DVec3::Y, DVec3::Z],
+                [0.01, 0.03, 0.035],
+                3.0,
+                14,
+            ),
+        );
+        // The front buckle, inboard of the seat.
+        mesh.add(
+            Look::Switch,
+            blob(
+                DVec3::new(side * 0.12, 0.56, 0.1),
+                pitched(20.0),
+                [0.016, 0.04, 0.02],
+                3.0,
+                14,
+            ),
+        );
+        let lean = DVec3::new(0.0, -0.407, 0.914);
+        let rear = [
+            DVec3::new(side * 0.56, 1.0, 1.32),
+            DVec3::new(side * 0.56, 1.06, 1.2),
+            DVec3::new(side * 0.57, 0.85, 1.105),
+            DVec3::new(side * 0.6, 0.63, 1.0),
+        ];
+        mesh.add(Look::Belt, beam(&rear, &|_| 0.046, 0.003, lean));
+        for x in [side * 0.2, side * 0.6] {
+            mesh.add(
+                Look::Switch,
+                blob(
+                    DVec3::new(x, 0.55, 0.99),
+                    pitched(30.0),
+                    [0.016, 0.035, 0.018],
+                    3.0,
+                    14,
+                ),
+            );
+        }
+    }
     // The seats.
     front_seat(DRIVER_HIP.x, &mut mesh);
     front_seat(-DRIVER_HIP.x, &mut mesh);
@@ -355,16 +608,16 @@ pub fn sedan_cabin() -> Mesh {
     mesh.add(
         Look::Carpet,
         blob(
-            DVec3::new(0.0, 0.985, 1.42),
-            pitched(-4.0),
-            [0.72, 0.016, 0.17],
+            DVec3::new(0.0, 0.99, 1.53),
+            pitched(-3.0),
+            [0.72, 0.016, 0.27],
             6.0,
             24,
         ),
     );
     // Door armrests and pulls.
     for side in [-1.0, 1.0] {
-        for (z0, z1) in [(-0.55, -0.05), (0.32, 0.78)] {
+        for (z0, z1) in [(-0.55, -0.05), (0.32, 0.86)] {
             mesh.add(
                 Look::DashSoft,
                 blob(
@@ -431,7 +684,7 @@ pub fn sedan_cabin() -> Mesh {
 /// the column back to the dash), its middle and the way its column
 /// points (toward the driver).
 pub fn steering_wheel() -> (Mesh, DVec3, DVec3) {
-    let axis = DVec3::new(0.0, 0.42, 1.0).normalize();
+    let axis = column_axis();
     let right = DVec3::X;
     let up = axis.cross(right).normalize() * -1.0;
     let up = if up.y < 0.0 { -up } else { up };
@@ -469,7 +722,7 @@ pub fn steering_wheel() -> (Mesh, DVec3, DVec3) {
         blob(
             WHEEL_AT - axis * 0.02,
             [right, up, axis],
-            [0.085, 0.07, 0.035],
+            [0.075, 0.06, 0.035],
             3.4,
             28,
         ),
@@ -482,6 +735,22 @@ pub fn steering_wheel() -> (Mesh, DVec3, DVec3) {
             Look::InteriorPlastic,
             beam(&[from, to], &|_| 0.05, 0.018, axis),
         );
+    }
+    // Buttons on the left and right spokes.
+    for dir in [right, -right] {
+        for k in 0..3 {
+            let along = 0.1 + 0.025 * k as f64;
+            mesh.add(
+                Look::Switch,
+                blob(
+                    WHEEL_AT - axis * 0.004 + dir * along + up * 0.012,
+                    [right, up, axis],
+                    [0.008, 0.008, 0.004],
+                    3.0,
+                    10,
+                ),
+            );
+        }
     }
     // The column back into the dash.
     let column_from = WHEEL_AT - axis * 0.05;

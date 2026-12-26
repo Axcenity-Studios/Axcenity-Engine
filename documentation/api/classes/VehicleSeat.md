@@ -430,6 +430,22 @@ VehicleSeat.BrakeStrength: number
 
 Units a second squared the brakes slow the car when Throttle is against the way it rolls (S while going forward); once it has all but stopped, it reverses. 0: Throttle pushes back instead.
 
+#### SteeringWheel
+
+```luau
+VehicleSeat.SteeringWheel: Instance?
+```
+
+A part in the cabin that turns as the car steers, as a steering wheel does: physics turns it round its own Z axis (point Z along the column, toward the driver) from where it was when the car started moving. Leave it unwelded and Anchored, as a VehicleWheel's WheelPart is. None for none.
+
+#### SteeringRatio
+
+```luau
+VehicleSeat.SteeringRatio: number
+```
+
+How many times as far the SteeringWheel turns as the steering wheels do: about 14 in a car, so it turns about one and a quarter times each way at a SteerAngle of 30.
+
 #### Speed
 
 ```luau

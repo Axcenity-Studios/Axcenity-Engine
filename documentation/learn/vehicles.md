@@ -17,7 +17,7 @@ There are three ways to add a vehicle to your game:
 
 ## 1. Fastest start: insert a ready-to-drive Car or Sedan
 
-**Sedan.** On the **World** ribbon tab, click **Vehicle** › **Sedan** for a detailed family car: real size, glass you can see through, lamps, mirrors and a full cabin with seats, dashboard and steering wheel. The driver sits on the left; the other four seats each have a **Sit** prompt. To repaint it, select its **Body** › **Paint** in the Explorer and change **Color**. The project must be saved first, because the sedan's model files and cabin textures are written into its `assets/vehicles/Sedan/` folder.
+**Sedan.** On the **World** ribbon tab, click **Vehicle** › **Sedan** for a detailed family car: real size, glass you can see through, lamps, mirrors and a full cabin with seats, seat belts, a dashboard with lit dials and a centre screen, and a steering wheel that turns as you steer. The driver sits on the left; the other four seats each have a **Sit** prompt. To repaint it, select its **Body** › **Paint** in the Explorer and change **Color**. The project must be saved first, because the sedan's model files and cabin textures are written into its `assets/vehicles/Sedan/` folder.
 
 **Car.** For a simple block car to test with:
 
@@ -81,6 +81,7 @@ Select the vehicle's `VehicleSeat` and choose a **`VehiclePreset`** in Propertie
 - **`Gears` > 0** enables an automatic multi-gear transmission with `IdleRpm` and `RedlineRpm`, so acceleration feels weighted and `S` applies dedicated brakes (`BrakeStrength`) before shifting into reverse.
 - **`Ackermann`** turns the inside front wheel sharper than the outside wheel through corners.
 - **`SteerAtSpeed`** narrows the maximum steering angle at highway speed so the vehicle stays planted instead of spinning out.
+- **`SteeringWheel`** turns a steering wheel in the cabin as you steer: point it at an unwelded, anchored part whose Z axis runs up the column toward the driver (as a wheel's `WheelPart` is left unwelded). **`SteeringRatio`** (14 by default) is how many times as far it turns as the wheels.
 - **`AntiRoll`** reduces body lean in corners without making bumps feel harsh; **`OffRoad`** keeps it soft so every tire stays in contact on uneven terrain.
 
 ---

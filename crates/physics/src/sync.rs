@@ -509,7 +509,14 @@ impl Physics {
         self.movers = movers::read(world, &self.parts);
         self.gears = crate::gears::read(world);
         movers::forget(&mut self.learned, &moved);
-        self.vehicles = vehicles::read(world, &self.parts, &self.rapier.bodies, &self.rolling);
+        self.vehicles = vehicles::read(
+            world,
+            &self.parts,
+            &self.rapier.bodies,
+            &self.rolling,
+            &mut self.steering_homes,
+        );
+        self.steering_homes.retain(|id, _| world.contains(*id));
         self.rolling.retain(|id, _| world.contains(*id));
         self.engines.retain(|id, _| world.contains(*id));
         self.breakables = fracture::breakables(world, &self.parts);
