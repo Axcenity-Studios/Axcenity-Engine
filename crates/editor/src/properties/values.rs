@@ -492,6 +492,7 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             "AirControl" | "CrouchSpeedScale" | "SnowSpeedScale" | "SwimDepth" | "JumpCutoff",
         ) if class.is_character_controller() => rule([0.0, 1.0], "", Linear),
         (class, "GravityScale") if class.is_character_controller() => rule([0.0, 2.0], "×", Linear),
+        (class, "BodyCamera") if class.is_character_controller() => rule([0.0, 1.0], "", Linear),
         (class, "SprintBuildTime") if class.is_character_controller() => {
             rule([0.0, 5.0], "s", Linear)
         }

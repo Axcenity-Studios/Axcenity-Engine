@@ -5234,6 +5234,9 @@ impl ClassName {
                     ("CameraMaxZoomDistance", Value::Number(128.0)),
                     // How far above the character's feet the camera looks, in units.
                     ("CameraHeight", Value::Number(4.0)),
+                    // 0 to 1: how much the camera at the eyes moves as one
+                    // worn on the body does (a bodycam). 0, off, holds still.
+                    ("BodyCamera", Value::Number(0.0)),
                 ]);
                 properties
             }
@@ -5241,6 +5244,9 @@ impl ClassName {
                 let mut properties = movement_properties();
                 // How far above the character's feet its eyes are, in units.
                 properties.push(("EyeHeight", Value::Number(4.5)));
+                // 0 to 1: how much the camera moves as one worn on the body
+                // does (a bodycam). 0, off, holds still.
+                properties.push(("BodyCamera", Value::Number(0.0)));
                 properties
             }
             ClassName::NavigationAgent => vec![

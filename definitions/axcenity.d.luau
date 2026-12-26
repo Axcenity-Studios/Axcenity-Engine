@@ -975,6 +975,8 @@ declare extern type UserGameSettings with
 	GamepadLookSensitivity: number
 	--- True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.
 	InvertLook: boolean
+	--- How much of a first-person controller's BodyCamera motion the player sees, from 0 (the camera holds still) to 1 (all of it, the usual). The game menu's Camera motion slider sets it, for players who feel sick. nil sets it back to 1. Kept as the SaveService setting `Look/CameraMotion`.
+	CameraMotion: number
 	--- How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.
 	CloudQuality: EnumCloudQuality
 	--- How far a Terrain's GrassLayers stay full before they thin out, and how far they're drawn: Low, Medium, High or Ultra, the preset's own by default. Higher hides the ground under far grass and costs more.
@@ -6941,6 +6943,8 @@ declare extern type ThirdPersonController extends Instance with
 	CameraMaxZoomDistance: number
 	--- How far above the character's feet the camera looks, in units.
 	CameraHeight: number
+	--- 0 to 1: how much the camera, zoomed all the way in to the eyes, moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.
+	BodyCamera: number
 	--- Fires when the character sits down (true and the Seat) or stands up (false and the Seat it left).
 	Seated: Signal
 	--- Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.
@@ -7034,6 +7038,8 @@ declare extern type FirstPersonController extends Instance with
 	TurnSpeed: number
 	--- How far above the character's feet its eyes are, in units. The camera sits there during Play.
 	EyeHeight: number
+	--- 0 to 1: how much the first-person camera moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.
+	BodyCamera: number
 	--- Fires when the character sits down (true and the Seat) or stands up (false and the Seat it left).
 	Seated: Signal
 	--- Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.

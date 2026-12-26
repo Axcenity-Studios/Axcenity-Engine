@@ -450,6 +450,11 @@ const CROUCH_SPEED_SCALE: f64 = 0.45;
 /// a person's pace, eased starts and stops, a sprint that builds, ledges
 /// and slides. Saved characters keep what they have.
 pub const DEFAULT_MOVEMENT_PRESET: &str = "Natural";
+/// How much a new default character's camera moves with its body when
+/// zoomed in to the eyes (2026-12-25, a bodycam look): half, so it reads
+/// as worn on the body without rocking much. Players turn it down with
+/// the game menu's Camera motion.
+pub const DEFAULT_BODY_CAMERA: f64 = 0.5;
 
 /// The `HandSize` body slider a new default character's `Body` starts
 /// with. The body as modelled has large hands for its 1.75 m: 201 mm from
@@ -554,6 +559,7 @@ pub fn default_character(world: &mut World, position: Vector3) -> InstanceId {
             Value::String(DEFAULT_MOVEMENT_PRESET.to_owned()),
         ),
         ("CrouchSpeedScale", Value::Number(CROUCH_SPEED_SCALE)),
+        ("BodyCamera", Value::Number(DEFAULT_BODY_CAMERA)),
     ];
     for (class, name, properties) in [
         (ClassName::Humanoid, "Avatar", Vec::new()),

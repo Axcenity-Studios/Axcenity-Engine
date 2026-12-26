@@ -2714,6 +2714,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.",
             },
             Field {
+                name: "CameraMotion",
+                ty: "number",
+                doc: "How much of a first-person controller's BodyCamera motion the player sees, from 0 (the camera holds still) to 1 (all of it, the usual). The game menu's Camera motion slider sets it, for players who feel sick. nil sets it back to 1. Kept as the SaveService setting `Look/CameraMotion`.",
+            },
+            Field {
                 name: "CloudQuality",
                 ty: "EnumCloudQuality",
                 doc: "How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.",

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Body camera for first person"
+details = "A new Body Camera setting on character controllers makes the first-person camera move like one worn on the body: it dips with each step, sways with each stride, leans into strafes and turns, dips on landing and breathes while standing. 0 turns it off. Players can turn it down or off with the new Camera motion slider in the game menu's Controls settings. New projects' default character starts at half strength."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

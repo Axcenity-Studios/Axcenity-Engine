@@ -350,6 +350,14 @@ FirstPersonController.EyeHeight: number
 
 How far above the character's feet its eyes are, in units. The camera sits there during Play.
 
+#### BodyCamera
+
+```luau
+FirstPersonController.BodyCamera: number
+```
+
+0 to 1: how much the first-person camera moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.
+
 ### Events
 
 #### Seated
