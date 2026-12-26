@@ -199,11 +199,13 @@ fn on_screen(p: vec2<i32>, size: vec2<i32>) -> bool {
     return all(p >= vec2<i32>(0)) && all(p < size);
 }
 
-// The view-space distance of a depth-buffer `depth`, in view units.
+// The view-space distance of a depth-buffer `depth`, in view units. Depth
+// is reversed (renderer/types.rs `DEPTH_CLEAR`: 1 near, 0 far), as FSR's
+// own `FFX_FSR3UPSCALER_ENABLE_DEPTH_INVERTED`.
 fn view_depth(device_depth: f32) -> f32 {
     let near = u.depth.x;
     let far = u.depth.y;
-    return near * far / max(far - device_depth * (far - near), 1e-6);
+    return near * far / max(device_depth * (far - near) + near, 1e-6);
 }
 
 fn view_depth_in_meters(device_depth: f32) -> f32 {
@@ -268,7 +270,9 @@ fn reconstruct_previous_depth(p: vec2<i32>, nearest: f32, motion_vector: vec2<f3
     let mv = motion_vector * f32(velocity_4k(motion_vector) > threshold);
     let uv = (vec2<f32>(p) + 0.5) * u.render.zw;
     let sampling = bilinear(uv + mv, size);
-    let stored = bitcast<u32>(1.0 - clamp(nearest, 0.0, 1.0));
+    // The nearest is kept (`atomicMax`): reversed, it's the greatest depth,
+    // and a positive float's bits keep its order.
+    let stored = bitcast<u32>(clamp(nearest, 0.0, 1.0));
     for (var index = 0; index < 4; index++) {
         if sampling.weights[index] > RECONSTRUCTED_DEPTH_WEIGHT_THRESHOLD {
             let at = sampling.base + bilinear_offset(index);
@@ -296,7 +300,7 @@ fn cs_prepare_inputs(@builtin(global_invocation_id) id: vec3<u32>) {
         let at = p + neighbors[index];
         if on_screen(at, size) {
             let sample_depth = textureLoad(scene_depth, at, 0);
-            if sample_depth < nearest {
+            if sample_depth > nearest {
                 nearest_at = at;
                 nearest = sample_depth;
             }
@@ -451,7 +455,7 @@ fn cs_shading_change(@builtin(global_invocation_id) id: vec3<u32>) {
 // ---- 4. Prepare reactivity (ffx_fsr3upscaler_prepare_reactivity.h) ----
 
 fn reconstructed_previous_depth(p: vec2<i32>) -> f32 {
-    return 1.0 - bitcast<f32>(reconstructed_depth[reconstructed_index(p)]);
+    return bitcast<f32>(reconstructed_depth[reconstructed_index(p)]);
 }
 
 fn disocclusion(uv: vec2<f32>, motion_vector: vec2<f32>, current_view_depth: f32) -> f32 {

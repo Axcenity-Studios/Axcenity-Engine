@@ -1,0 +1,35 @@
+{
+  "de": {
+    "{count} points": "{count} Punkte"
+  },
+  "es": {
+    "{count} points": "{count} puntos"
+  },
+  "fr": {
+    "{count} points": "{count} points"
+  },
+  "it": {
+    "{count} points": "{count} punti"
+  },
+  "ja": {
+    "{count} points": "{count} 個のポイント"
+  },
+  "ko": {
+    "{count} points": "점 {count}개"
+  },
+  "pl": {
+    "{count} points": "Punkty: {count}"
+  },
+  "pt-BR": {
+    "{count} points": "{count} pontos"
+  },
+  "ru": {
+    "{count} points": "Точек: {count}"
+  },
+  "tr": {
+    "{count} points": "{count} nokta"
+  },
+  "zh-Hans": {
+    "{count} points": "{count} 个点"
+  }
+}
