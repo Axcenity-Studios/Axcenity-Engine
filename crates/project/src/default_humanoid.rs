@@ -870,6 +870,64 @@ mod tests {
         assert_eq!(heading("Idle"), None);
     }
 
+    /// The walks' arms (`relaxed_arms.py`, 2026-12-26): the walk holds its
+    /// upper arms about 11 degrees out from the body and the jog 30 (the
+    /// library's 17 and 49), the wrists clear of the thighs, and the
+    /// standing takes hold the hands half open instead of in fists.
+    #[test]
+    fn the_walks_hang_the_arms_close_with_the_hands_open() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let bone = |name: &str| rig.bone(name).unwrap();
+        for (name, widest) in [("Walk", 13.0), ("Run", 33.0), ("StrollBack", 13.0), ("JogBack", 33.0)] {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let (mut out, mut closest) = (0.0, f32::MAX);
+            for step in 0..20 {
+                let mut pose = rig.rest_pose();
+                take.sample(take.duration * step as f32 / 20.0, &bound, rig, &mut pose);
+                let world = rig.world(&pose);
+                let at = |name: &str| world[bone(name)].w_axis.truncate();
+                let middle = (at("LeftUpperLeg") + at("RightUpperLeg")) / 2.0;
+                for (side, other) in [("Left", "Right"), ("Right", "Left")] {
+                    let shoulder = at(&format!("{side}UpperArm"));
+                    let mut across = shoulder - at(&format!("{other}UpperArm"));
+                    across.y = 0.0;
+                    let across = across.normalize();
+                    let arm = (at(&format!("{side}LowerArm")) - shoulder).normalize();
+                    out += arm.dot(across).atan2(-arm.y).to_degrees() / 40.0;
+                    closest = closest.min((at(&format!("{side}Hand")) - middle).dot(across));
+                }
+            }
+            assert!(out < widest, "{name} holds its arms {out:.1} degrees out");
+            assert!(closest > 0.2, "{name}'s wrist comes {closest:.2} m from the hips' middle");
+        }
+        // The middle finger's middle joint: 77 degrees in the library's
+        // fist, under 40 in a relaxed hand. The sprint keeps its fist.
+        let bent = |name: &str| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let mut pose = rig.rest_pose();
+            take.sample(0.0, &bound, rig, &mut pose);
+            let turn = pose[bone("LeftMiddleIntermediate")].rotation;
+            2.0 * turn.w.abs().min(1.0).acos().to_degrees()
+        };
+        for name in ["Idle", "Walk", "Run", "StrollBack", "JogBack", "JumpNatural", "LandNatural"] {
+            assert!(bent(name) < 40.0, "{name} bends its fingers {:.0} degrees", bent(name));
+        }
+        assert!(bent("Sprint") > 60.0);
+    }
+
     /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
     /// smaller: the feet tuck up less in the air, the arms stay lower,
     /// the landing squats a quarter of the way rather than half, and from

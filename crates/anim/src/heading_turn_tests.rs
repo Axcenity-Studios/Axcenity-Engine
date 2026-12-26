@@ -11,7 +11,7 @@ use glam::{Mat4, Quat};
 
 use crate::anatomy::{Anatomy, Joint};
 use crate::files::HeadingTurn;
-use crate::heading_turn::{EASE, MOST, Turning, apply, wanted};
+use crate::heading_turn::{EASE, MOST, SHORTER, Turning, apply, shortening, wanted};
 
 const MODEL: &str = "assets/models/Humanoid/Humanoid.glb";
 
@@ -55,7 +55,7 @@ fn a_strafe_turns_the_hips_toward_it_and_the_chest_back_ahead() {
     let mut turning = Turning::default();
     let mut turn = None;
     for _ in 0..60 {
-        turn = turning.step(&rig, angle, 1.0 / 60.0);
+        turn = turning.step(&rig, angle, 0.0, 1.0 / 60.0);
     }
     let mut pose = rest_pose.clone();
     apply(&rig, &mut pose, turn.as_ref().unwrap());
@@ -105,12 +105,47 @@ fn only_a_walk_on_the_ground_turns_and_a_backward_walk_turns_toward_behind() {
     let mut turn = None;
     let frames = (EASE * 60.0).round() as usize;
     for _ in 0..frames {
-        turn = turning.step(&rig, 0.5, 1.0 / 60.0);
+        turn = turning.step(&rig, 0.5, 0.0, 1.0 / 60.0);
     }
     assert!(turn.is_some());
     // And lets go once it isn't wanted.
     for _ in 0..120 {
-        turn = turning.step(&rig, 0.0, 1.0 / 60.0);
+        turn = turning.step(&rig, 0.0, 0.0, 1.0 / 60.0);
     }
     assert!(turn.is_none());
+}
+
+/// Going sideways at a walk the steps are a share shorter and as much
+/// quicker; going ahead, or at a jog, they are as played.
+#[test]
+fn a_sideways_walk_takes_shorter_quicker_steps() {
+    let ahead = Some(HeadingTurn::Ahead);
+    let sideways = shortening(ahead, Some(&walking(-90f32.to_radians())));
+    assert!((sideways - SHORTER).abs() < 1e-5, "{sideways}");
+    let half = shortening(ahead, Some(&walking(30f32.to_radians())));
+    assert!((half - SHORTER / 2.0).abs() < 1e-4, "{half}");
+    assert_eq!(shortening(ahead, Some(&walking(0.0))), 0.0);
+    let jogging = MoveFrame {
+        velocity: Vector3::new(-12.0, 0.0, 0.0),
+        ..walking(-90f32.to_radians())
+    };
+    assert_eq!(shortening(ahead, Some(&jogging)), 0.0);
+    assert_eq!(shortening(None, Some(&walking(1.5))), 0.0);
+    // The legs swing in by the share; the clock runs as much faster.
+    let rig = rig();
+    let anatomy = Anatomy::of(&rig).unwrap();
+    let mut turning = Turning::default();
+    let mut turn = None;
+    for _ in 0..120 {
+        turn = turning.step(&rig, 0.0, SHORTER, 1.0 / 60.0);
+    }
+    assert!((turning.quicker() - 1.0 / f64::from(1.0 - SHORTER)).abs() < 1e-3);
+    let hip = anatomy.get(Joint::Hip(crate::retarget::Side::Left)).unwrap().bone;
+    let mut pose = rig.rest_pose();
+    let forward = Quat::from_axis_angle(anatomy.up.cross(anatomy.ahead).normalize(), 0.5);
+    pose[hip].rotation = forward * pose[hip].rotation;
+    let rest = rig.bones[hip].rest.rotation;
+    apply(&rig, &mut pose, turn.as_ref().unwrap());
+    let swung = pose[hip].rotation.angle_between(rest);
+    assert!((swung - 0.5 * (1.0 - SHORTER)).abs() < 0.01, "{swung}");
 }

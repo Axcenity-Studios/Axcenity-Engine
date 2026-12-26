@@ -1159,6 +1159,8 @@ impl Animators {
                 machine.machine.desired = desired(world, owner, animator, rig);
             }
         }
+        // Shorter, quicker steps going sideways (`heading_turn`).
+        let quicker = running.heading.quicker();
         if let (Some(animator), Some(machine)) = (parts.animator, &mut running.machine) {
             self.run_machine(
                 world,
@@ -1166,7 +1168,7 @@ impl Animators {
                 animator,
                 machine,
                 rig.as_deref(),
-                dt,
+                (dt, quicker),
                 enabled,
                 events,
             );
@@ -1364,11 +1366,10 @@ impl Animators {
                         .state(&live?.current_state)?
                         .heading
                 });
-                let wanted = crate::heading_turn::wanted(
-                    heading,
-                    live.and_then(|live| live.movement.as_ref()),
-                );
-                let turn = running.heading.step(rig, wanted, game_dt as f32);
+                let movement = live.and_then(|live| live.movement.as_ref());
+                let wanted = crate::heading_turn::wanted(heading, movement);
+                let shorter = crate::heading_turn::shortening(heading, movement);
+                let turn = running.heading.step(rig, wanted, shorter, game_dt as f32);
                 // Nothing after the clips reads the World: the pose can be
                 // made on another thread, with the others (`update`).
                 let only_clips = parts.ragdoll.is_none()
@@ -1557,7 +1558,7 @@ impl Animators {
         animator: InstanceId,
         running: &mut RunningMachine,
         rig: Option<&Rig>,
-        dt: f64,
+        (dt, quicker): (f64, f64),
         enabled: bool,
         events: &mut Vec<AnimatorEvent>,
     ) {
@@ -1601,7 +1602,11 @@ impl Animators {
             .unwrap_or_default();
         let mut markers = Vec::new();
         if enabled {
-            let advanced = running.machine.advance(&compiled, rig, &parameters, dt);
+            // Its own clock runs quicker for shorter steps; the layers'
+            // don't.
+            let advanced = running
+                .machine
+                .advance(&compiled, rig, &parameters, dt * quicker);
             markers = advanced.events;
             running.motion = advanced.motion;
             if let Some(rig) = rig {
