@@ -6012,6 +6012,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "PorchLight",
+        "A light beside a door in an outside wall (`PlanPorchLight`), its top just under the door's top, that really shines (free PointLights or SpotLights named PorchLight, made with the door): None (the default), Lantern (a coach lantern 39 cm tall on the side the door opens from, a 450 lm warm bulb inside its glass), Lanterns (one either side), Cylinder (a 28 cm up-and-down cylinder washing the wall with two 300 lm beams) or Cylinders. A light that would run off the wall or into another opening is left out.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Doorbell",
+        "A doorbell beside a door's casing on the side it opens from, 1.22 m (48 in) up (`PlanDoorbell`): None (the default), Button (a narrow plate with a lit push button) or Video (a video doorbell, its camera over its button).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "HouseNumber",
+        "The house number put up beside a door, on the side away from its doorbell, in figures 12.7 cm (5 in) tall cut from flat metal and standing off the wall, painted FixtureColor. Its figures are drawn and anything else leaves a gap; up to 8 characters. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Mailbox",
+        "A wall mailbox beside a door, under its house number: a box 38 cm wide with a sloping lid hinged at the back and two newspaper hooks, painted FixtureColor. False by default.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "FixtureColor",
+        "The paint of a door's porch lights, house number and mailbox. Near black by default.",
+    ),
+    (
+        ClassName::PlanOpening,
         "WindowType",
         "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.",
     ),

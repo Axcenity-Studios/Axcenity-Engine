@@ -33,6 +33,7 @@ use crate::v3;
 mod brackets;
 mod chimneys;
 mod cladding;
+mod door_details;
 mod drawn_roofs;
 mod fences;
 mod finish;
@@ -68,6 +69,7 @@ mod wall_sides;
 pub use brackets::Brackets;
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub(crate) use cladding::wall_faces;
+pub use door_details::{DoorDetails, DoorLight, Doorbell, PorchLight, door_lights};
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
@@ -420,6 +422,9 @@ pub struct Opening {
     /// Model pieces it wears: a window's shutters, a door's handles,
     /// deadbolt and kickplate.
     pub fittings: Fittings,
+    /// What's by a door outside: its porch light, doorbell, house number
+    /// and mailbox.
+    pub details: DoorDetails,
     // Shaped tops:
     /// The shape of its top (`Top`): flat, an arch, or a circle.
     pub top: OpeningTop,
@@ -737,6 +742,7 @@ impl Plan {
                     glass: GlassKind::of(item.property("Glass")),
                     stool: flag(item, "Stool", true),
                     fittings: Fittings::of(item),
+                    details: DoorDetails::of(item),
                     model: match item.property("Model") {
                         Some(Value::String(model)) if !model.trim().is_empty() => {
                             Some(model.trim().to_owned())

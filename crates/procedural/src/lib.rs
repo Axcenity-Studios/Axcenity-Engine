@@ -51,6 +51,8 @@ mod floor_plan_chimney_tests;
 #[cfg(test)]
 mod floor_plan_cladding_tests;
 #[cfg(test)]
+mod floor_plan_door_detail_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_downspout_head_tests;
@@ -825,6 +827,7 @@ fn make_plan_item(
 ) -> Outcome {
     let mut door = None;
     let mut shutter_tint = None;
+    let mut lights = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let (_, shared, grade) = entry?;
@@ -860,6 +863,18 @@ fn make_plan_item(
                 }
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
                 let blocks = floor_plan::opening_blocks(&plan, layout, opening);
+                // Its porch lights' lights, carried into the world as its
+                // blocks are.
+                lights = floor_plan::door_lights(&plan, layout, opening)
+                    .into_iter()
+                    .map(|light| floor_plan::DoorLight {
+                        at: plan.to_world(Vec2::new(light.at.x, light.at.z), light.at.y),
+                        toward: light.toward.map(|t| {
+                            plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
+                        }),
+                        ..light
+                    })
+                    .collect();
                 door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
                 blocks
             }
@@ -1089,7 +1104,41 @@ fn make_plan_item(
         }
         None => doors.forget(item),
     }
+    let mut results = results;
+    results.extend(add_door_lights(world, item, lights));
     (results, models, problem)
+}
+
+/// The lights a door's porch lights shine, in the world, in `item`: free
+/// PointLights (a lantern's) or SpotLights (a cylinder's), named
+/// PorchLight. Never part of the door's moving rig.
+fn add_door_lights(
+    world: &mut World,
+    item: InstanceId,
+    lights: Vec<floor_plan::DoorLight>,
+) -> Vec<InstanceId> {
+    lights
+        .into_iter()
+        .filter_map(|light| {
+            let mut properties = vec![("Position", Value::Vector3(vector3(light.at)))];
+            if let Some(toward) = light.toward {
+                properties.push(("Direction", Value::Vector3(vector3(toward))));
+                properties.push(("Angle", Value::Number(light.angle)));
+            }
+            properties.extend([
+                ("Range", Value::Number(light.range)),
+                ("Brightness", Value::Number(1.0)),
+                ("Lumens", Value::Number(light.lumens)),
+                ("Color", Value::Color3(light.color)),
+            ]);
+            let class = if light.toward.is_some() {
+                ClassName::SpotLight
+            } else {
+                ClassName::PointLight
+            };
+            add_instance(world, item, class, "PorchLight", properties)
+        })
+        .collect()
 }
 
 /// A swept floor plan piece's model, drawn with its material and colour:

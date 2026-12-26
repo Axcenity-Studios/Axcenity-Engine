@@ -304,6 +304,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanDoorOperation",
         items: &["Hinged", "Sliding", "RollUp"],
     },
+    // The light beside a PlanOpening's door outside (world building).
+    PropertyEnum {
+        name: "PlanPorchLight",
+        items: &["None", "Lantern", "Lanterns", "Cylinder", "Cylinders"],
+    },
+    // A PlanOpening's doorbell (world building).
+    PropertyEnum {
+        name: "PlanDoorbell",
+        items: &["None", "Button", "Video"],
+    },
     // How a PlanOpening's window opens (world building).
     PropertyEnum {
         name: "PlanWindowType",

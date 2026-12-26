@@ -1,0 +1,4 @@
+---
+date: 2026-12-26
+---
+- **Door details** (`procedural` `floor_plan/door_details.rs`; PlanOpening `PorchLight`, `Doorbell`, `HouseNumber`, `Mailbox`, `FixtureColor`): a coach lantern or up-and-down cylinder beside a door that shines (PointLights or SpotLights named PorchLight, added to the door's results after its moving rig takes its parts, so a door's parts still match one by one), a lit or video doorbell on the lock side at 1.22 m, house number figures swept along single strokes and a wall mailbox on the other side, from the building gap list (Paul 2026-12-25). Modeled in centimetres with `mesh_edit::profile` extrude, revolve and sweep, then turned onto the wall; a piece that would run off the wall or into another opening is left out. Doors & Windows rows in `editor` `app/door_details.rs`. `docs/editor/floor-plans.md`.
