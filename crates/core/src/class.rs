@@ -443,6 +443,14 @@ pub enum ClassName {
     /// seconds from where they're placed (`Openness` open, normally 0), and
     /// with `Interactive` players open and close it with an InteractPrompt.
     Mechanism,
+    /// A character's hand combat (hand combat C2, `docs/scripting/api-combat.md`),
+    /// in its Model beside its Avatar and Health: it plays the attacks of
+    /// its `Moveset` from the player's Primary (held for a heavy attack) and
+    /// the Block action, or from scripts (`Attack`, `HeavyAttack`,
+    /// `Block`); the server finds what each blow touches, deals its damage
+    /// through Health and plays the reaction. Fires `AttackStarted`, `Hit`,
+    /// `Blocked` and `Parried`.
+    Fighter,
     /// Something a character can carry (Phase 45), a Model of parts with
     /// one `Handle`: touching a dropped one puts it in the character's
     /// Inventory, and equipping holds it in the right hand by its `Grip`.
@@ -904,6 +912,7 @@ impl ClassName {
         ClassName::PromptStyle,
         ClassName::ClickDetector,
         ClassName::Mechanism,
+        ClassName::Fighter,
         ClassName::Tool,
         ClassName::Inventory,
         ClassName::ItemContainer,
@@ -1111,6 +1120,7 @@ impl ClassName {
             ClassName::PromptStyle => "PromptStyle",
             ClassName::ClickDetector => "Clickable",
             ClassName::Mechanism => "Mechanism",
+            ClassName::Fighter => "Fighter",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
             ClassName::ItemContainer => "ItemContainer",
@@ -5706,6 +5716,31 @@ impl ClassName {
                 // (0 unless the editor left it open).
                 ("Openness", Value::Number(0.0)),
             ],
+            ClassName::Fighter => vec![
+                // Off, it doesn't attack, block or react.
+                ("Enabled", Value::Bool(true)),
+                // The attacks it plays: "Unarmed" (jab, cross, hook and a
+                // charge) or "Sword" (three slashes and a heavy combo, with
+                // a Tool in the right hand).
+                ("Moveset", enum_item("FighterMoveset", "Unarmed")),
+                // On, the player whose character it's in fights with
+                // Primary (held for a heavy attack) and Block.
+                ("PlayerControlled", Value::Bool(true)),
+                // Times every blow's damage.
+                ("DamageScale", Value::Number(1.0)),
+                // On, an attack turns to the nearest opponent ahead within
+                // TargetRange and steps in to reach it.
+                ("AutoTarget", Value::Bool(true)),
+                // Units it looks for an opponent within (12 is about 4 m).
+                ("TargetRange", Value::Number(12.0)),
+                // Read-only in scripts: "Ready", "Attacking", "Blocking" or
+                // "Stunned".
+                ("State", Value::String("Ready".to_owned())),
+                // Read-only: the attack playing, or empty.
+                ("CurrentAttack", Value::String(String::new())),
+                // Read-only: the opponent it last turned to.
+                ("Target", Value::Instance(None)),
+            ],
             ClassName::Tool => vec![
                 // The part that's held and touched to pick it up. Empty is
                 // its child part named "Handle".
@@ -6400,6 +6435,12 @@ impl ClassName {
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],
+            // `AttackStarted` with the attack's name; `Hit` with the Model
+            // struck, the damage and the blow's weight ("Light", "Medium",
+            // "Heavy", "Knockdown"); `Blocked` with the Model that blocked
+            // and whether its guard broke; `Parried` with the Model that
+            // parried it.
+            ClassName::Fighter => &["AttackStarted", "Hit", "Blocked", "Parried"],
             // `Activated` with the Player who activated it (nil for a
             // Script), `Ended` with whether it was cancelled, and
             // `CooldownChanged` with the seconds left, as a cooldown starts

@@ -2005,6 +2005,17 @@ declare extern type EnumMechanismMotionItems with
 	function GetEnumItems(self): { EnumMechanismMotion }
 end
 
+--- One choice of `Enum.FighterMoveset`.
+declare extern type EnumFighterMoveset extends EnumItem with
+end
+
+--- The choices of `Enum.FighterMoveset`.
+declare extern type EnumFighterMovesetItems with
+	Unarmed: EnumFighterMoveset
+	Sword: EnumFighterMoveset
+	function GetEnumItems(self): { EnumFighterMoveset }
+end
+
 --- One choice of `Enum.GearDirection`.
 declare extern type EnumGearDirection extends EnumItem with
 end
@@ -2458,6 +2469,7 @@ declare extern type EnumLibrary with
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
 	MechanismMotion: EnumMechanismMotionItems
+	FighterMoveset: EnumFighterMovesetItems
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
@@ -7675,6 +7687,43 @@ declare extern type Mechanism extends Instance with
 	function Unlock(self): ()
 end
 
+--- Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+declare extern type Fighter extends Instance with
+	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
+	Enabled: boolean
+	--- The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays the Animator state of the same name, such as PunchJab, from the character's state machine.
+	Moveset: EnumFighterMoveset | "Unarmed" | "Sword"
+	--- On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.
+	PlayerControlled: boolean
+	--- Times every blow's damage: 2 hits twice as hard. The damage goes through the struck character's Health.
+	DamageScale: number
+	--- On, each attack turns to the nearest opponent ahead within TargetRange and steps in to reach it, so blows land without exact aiming.
+	AutoTarget: boolean
+	--- How far it looks for an opponent to turn to, in units (12 is about 4 m).
+	TargetRange: number
+	--- Read-only: "Ready", "Attacking", "Blocking" or "Stunned" (reeling from a hit, a blocked blow or a parry, or knocked down).
+	State: string
+	--- Read-only: the name of the attack playing, such as "Jab", or empty.
+	CurrentAttack: string
+	--- Read-only: the character it last turned to, or nil.
+	Target: Instance?
+	--- Fires as an attack starts, with its name (such as "Jab").
+	AttackStarted: Signal
+	--- Fires when a blow lands, with the character struck, the damage dealt and the blow's weight: "Light", "Medium", "Heavy" or "Knockdown". On the server, and in a game on one device its ClientScripts too.
+	Hit: Signal
+	--- Fires when a blow is blocked, with the character that blocked it and whether its guard broke (a heavy blow breaks it).
+	Blocked: Signal
+	--- Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.
+	Parried: Signal
+	[string]: any
+	--- Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as "Hook"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.
+	function Attack(self, name: string?): ()
+	--- A heavy attack: the combo's heavy finisher, or the moveset's heavy attack from rest.
+	function HeavyAttack(self): ()
+	--- Raises the guard (true, the default) or lowers it (false). A guard raised just before a blow arrives parries it.
+	function Block(self, held: boolean?): ()
+end
+
 --- Something a character carries: a Model of parts with a Handle. Touching a dropped Tool puts it in the character's Inventory, if there's room; equipping it holds its Grip in the right hand (a skinned character's right hand bone, a part named RightHand, or beside the body). Activated fires on the Primary action while it's in hand. Drop with the Drop action (Backspace, or Y) or tool:Drop().
 declare extern type Tool extends Instance with
 	--- The part held in the hand and touched to pick the Tool up. nil uses its child part named "Handle".
@@ -10374,6 +10423,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PromptStyle") -> PromptStyle)
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
+		& ((className: "Fighter") -> Fighter)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
 		& ((className: "ItemContainer") -> ItemContainer)
