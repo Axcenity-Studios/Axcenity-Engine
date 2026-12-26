@@ -21,7 +21,7 @@ use super::{
 use crate::street_kit::{Part, shapes};
 use axcenity_assets::{AlphaMode, Channel, ChannelTexture, ModelMaterial};
 
-const WALLS: Color3 = Color3::new(0.62, 0.62, 0.61);
+const WALLS: Color3 = Color3::new(0.45, 0.455, 0.46);
 const CEILINGS: Color3 = Color3::new(0.74, 0.74, 0.73);
 const LIGHTS: Color3 = Color3::new(1.0, 0.97, 0.9);
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
@@ -43,6 +43,9 @@ pub(super) const AISLE_EDGE: f64 = 0.47;
 /// The grab rails overhead, where every pole meets them: 1.94 m over the
 /// floor, at a standing rider's reach.
 pub(super) const RAIL_AT: f64 = FLOOR + 1.94;
+/// How far out from the car's middle the rails run: a little in from
+/// the poles, which bend in at their tops to meet them.
+pub(super) const RAIL_LINE: f64 = POLE_LINE - 0.13;
 /// How far from a doorway's edge the glass screens beside it stand, and
 /// how high their glass is over the floor: from the cushions' height to
 /// a little over the seat backs, as measured on the photograph.
@@ -114,11 +117,10 @@ pub(super) struct Saloon {
 /// the other end when it has no cab).
 pub(super) fn fit(cab: bool) -> Vec<Part> {
     let mut saloon = layout(cab);
-    saloon.parts.push(Part::new(
+    saloon.parts.push(Part::finished(
         "CarSeatHandles",
         std::mem::take(&mut saloon.handles),
-        Material::Metal,
-        POLES,
+        super::stainless(POLES),
     ));
     saloon.parts
 }
@@ -360,7 +362,7 @@ pub(super) fn layout(cab: bool) -> Saloon {
     // aisle: each end bent up to a flange on the ceiling, and hangers
     // down to it between the poles that already hold it up.
     for s in [-1.0, 1.0] {
-        let z = s * POLE_LINE;
+        let z = s * RAIL_LINE;
         let (xa, xb) = (x0 + 0.3, x1 - 0.3);
         steel.bar(
             &[
@@ -462,8 +464,8 @@ pub(super) fn layout(cab: bool) -> Saloon {
             Material::SmoothPlastic,
             FRAMES,
         ),
-        looked("CarGrabPoles", bars, Material::Metal, POLES),
-        looked("CarPoleFittings", fittings, Material::Metal, POLES),
+        Part::finished("CarGrabPoles", bars, super::stainless(POLES)),
+        Part::finished("CarPoleFittings", fittings, super::stainless(POLES)),
         Part::finished(
             "CarScreens",
             screens,
@@ -544,10 +546,20 @@ fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
         steel.tee(on_frame, DVec3::Y, TUBE);
         steel.tee(on_pole, DVec3::Y, POLE);
     }
+    // The pole, bent in at its top to the rail.
     let foot = DVec3::new(x, FLOOR, zp);
-    let top = DVec3::new(x, RAIL_AT, zp);
+    let top = DVec3::new(x, RAIL_AT, s * RAIL_LINE);
     steel.flange(foot, DVec3::Y, POLE);
-    steel.bar(&[foot, top], POLE);
+    steel.bent(
+        &[
+            foot,
+            DVec3::new(x, RAIL_AT - 0.22, zp),
+            top - DVec3::Y * 0.06,
+            top,
+        ],
+        POLE,
+        0.06,
+    );
     steel.tee(top, DVec3::X, POLE);
 }
 

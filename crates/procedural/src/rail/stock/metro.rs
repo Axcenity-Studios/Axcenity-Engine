@@ -14,7 +14,7 @@
 //! [`super`]): metres made units, X toward its front, Y up from the rails'
 //! tops, Z across.
 
-use axcenity_assets::ModelMaterial;
+use axcenity_assets::{Channel, ChannelTexture, ModelMaterial};
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
@@ -85,13 +85,13 @@ const SCREEN_RAKE: f64 = 6.0;
 
 /// Our own colours: bare brushed aluminium with one teal line under the
 /// windows, the cab's face black inside an aluminium rim.
-const BODY: Color3 = Color3::new(0.74, 0.735, 0.72);
+const BODY: Color3 = Color3::new(0.6, 0.605, 0.61);
 const ROOF: Color3 = Color3::new(0.42, 0.43, 0.44);
 const LINE: Color3 = Color3::new(0.0, 0.5, 0.52);
 const MASK: Color3 = Color3::new(0.03, 0.035, 0.04);
 const GLASS: Color3 = Color3::new(0.3, 0.36, 0.38);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
-const DOORS: Color3 = Color3::new(0.76, 0.77, 0.78);
+const DOORS: Color3 = Color3::new(0.62, 0.625, 0.63);
 const UNDER: Color3 = Color3::new(0.13, 0.13, 0.14);
 const EQUIPMENT: Color3 = Color3::new(0.22, 0.22, 0.23);
 const COOLERS: Color3 = Color3::new(0.55, 0.56, 0.57);
@@ -343,12 +343,31 @@ pub fn saloon_lights(cab: bool) -> Vec<DVec3> {
 /// Bare aluminium, brushed along the car: a little metal, a little
 /// rough, so it catches the light without going dark as a mirror would.
 fn brushed() -> ModelMaterial {
-    let c = BODY;
+    stainless(BODY)
+}
+
+/// Brushed stainless steel of colour `c`: grey metal whose shine runs
+/// soft and streaky along its grain.
+pub(super) fn stainless(c: Color3) -> ModelMaterial {
     ModelMaterial {
         base_color: [c.r, c.g, c.b, 1.0],
         base_color_texture: Some(super::looks::brushed()),
-        metalness: 0.2,
-        roughness: 0.42,
+        metalness: 0.8,
+        roughness: 0.45,
+        roughness_texture: Some(ChannelTexture::new(
+            super::looks::brushed_roughness(),
+            Channel::Red,
+        )),
+        ..ModelMaterial::default()
+    }
+}
+
+/// The cab end's glossy black paint.
+pub(super) fn gloss_black() -> ModelMaterial {
+    ModelMaterial {
+        base_color: [MASK.r, MASK.g, MASK.b, 1.0],
+        metalness: 0.0,
+        roughness: 0.14,
         ..ModelMaterial::default()
     }
 }
@@ -479,7 +498,7 @@ fn leaf(x: f64, s: f64) -> Vec<Part> {
         );
     }
     vec![
-        Part::new("CarDoors", panel, Material::SmoothPlastic, DOORS),
+        Part::finished("CarDoors", panel, stainless(DOORS)),
         Part::new("CarDoorGlass", glass, Material::Glass, GLASS),
         Part::new("CarDoorRubbers", rubber, Material::Rubber, RUBBER),
     ]

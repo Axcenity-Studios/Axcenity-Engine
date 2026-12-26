@@ -16,7 +16,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::FLOOR;
-use super::inside::{AISLE_EDGE, RAIL_AT, WALL, wall_at};
+use super::inside::{AISLE_EDGE, RAIL_AT, RAIL_LINE, WALL, wall_at};
 use super::steel::{POLE, Steel, TRIM, TUBE};
 use crate::street_kit::shapes;
 
@@ -574,18 +574,19 @@ impl Seating {
         // overhead.
         let pole_x = back + f * pole_d;
         let zp = s * POLE_LINE;
-        // At its top it bends over its own seat into the rail, as the
-        // real ones do, a sleeve where it joins.
-        let bend = 0.15;
+        // At its top it bends in toward the aisle and over its own seat
+        // into the rail, as the real ones do, a sleeve where it joins.
+        let zr = s * RAIL_LINE;
         let pole = [
             DVec3::new(pole_x, frame_y, s * WALL),
             DVec3::new(pole_x, frame_y, zp),
-            DVec3::new(pole_x, RAIL_AT, zp),
-            DVec3::new(pole_x + f * bend * 1.6, RAIL_AT, zp),
+            DVec3::new(pole_x, RAIL_AT - 0.24, zp),
+            DVec3::new(pole_x + f * 0.14, RAIL_AT, zr),
+            DVec3::new(pole_x + f * 0.34, RAIL_AT, zr),
         ];
-        self.steel.bent(&pole, POLE, bend);
+        self.steel.bent(&pole, POLE, 0.1);
         self.steel.flange(pole[0], DVec3::new(0.0, 0.0, -s), POLE);
-        self.steel.tee(pole[3], DVec3::X, POLE);
+        self.steel.tee(pole[4], DVec3::X, POLE);
         // The handle along the backs' top: from a socket in the back's top
         // near the wall, along over the backs, and bent down at the aisle
         // end into the trim's top.

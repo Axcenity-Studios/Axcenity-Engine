@@ -32,6 +32,20 @@ pub(super) fn brushed() -> Arc<Image> {
     MADE.get_or_init(|| Arc::new(paint(brushed_at))).clone()
 }
 
+/// How rough brushed steel is along its streaks, for a roughness map (it
+/// scales the material's roughness): the same streaks as [`brushed`], so
+/// its shine runs soft and streaky along the car.
+pub(super) fn brushed_roughness() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        Arc::new(paint(|i, j| {
+            let r = 0.62 + 3.0 * (brushed_at(i, j)[0] - 0.88);
+            [r, r, r]
+        }))
+    })
+    .clone()
+}
+
 /// The ribs of a metro car's fluted lower side, as a normal map of one
 /// rib (it repeats up the side): a rounded rib over half its pitch, flat
 /// between. Drawn as a picture rather than as ribs, so far off they blur
