@@ -460,12 +460,12 @@ pub fn door_lights(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<DoorL
                 brightness: 1.0,
                 lumens: 450.0,
                 kelvin: 2700.0,
-                // Past every piece of the lantern (its cap's eaves and
-                // pan's corners some 19 cm off, its wall plate's top 27),
-                // so it throws no hard wedges of its own up and down the
-                // wall; the house beyond still shadows it, softened by a
-                // bulb 2 cm round.
-                shadow_start: f64::from(28.0 * CM),
+                // Past the lantern's cap and pan (their corners 19.5 cm
+                // off), so they throw no hard wedges up and down the wall,
+                // but short of the door's casing and a mailbox under the
+                // light (22 cm and more), which still shadow it; softened
+                // by a bulb 2 cm round.
+                shadow_start: f64::from(LANTERN_SHADOW_START * CM),
                 source_radius: f64::from(2.0 * CM),
             });
         } else {
@@ -881,6 +881,8 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
 
 /// How far out of the wall a lantern's middle is, cm.
 const LANTERN_OUT: f32 = 14.5;
+/// Centimetres round a lantern's bulb nothing casts a shadow in.
+const LANTERN_SHADOW_START: f32 = 21.0;
 /// How far over a lantern's middle its bulb's glass ball's middle is, cm.
 const BULB_MIDDLE: f32 = -0.6;
 /// A lantern bulb's glass ball's radius, cm.
