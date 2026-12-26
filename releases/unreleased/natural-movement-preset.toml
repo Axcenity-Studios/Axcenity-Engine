@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Natural movement preset and a sprint that builds up"
+details = "A new Natural movement preset moves characters at a person's pace: a 1.75 m/s walk, a jog, and holding Run builds to a 6 m/s sprint over about a second, with eased starts and stops and a low jump. New projects' default character uses it; older characters keep their values until their Movement Preset is set to Natural. The new Sprint Speed and Sprint Build Time settings are in the controller's Movement group. The default character's crouched walk now keeps its steps in time with the ground at any crouched speed."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

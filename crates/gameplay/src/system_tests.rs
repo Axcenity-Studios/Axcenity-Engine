@@ -47,6 +47,7 @@ fn described_system_methods_are_the_installed_ones_and_exist() {
         &crate::ItemService::default(),
         &crate::FirearmService::default(),
         &crate::MechanismSystem::default(),
+        &crate::CombatSystem::default(),
     ]
     .iter()
     .flat_map(|system| system.methods(&lua).unwrap())

@@ -66,9 +66,9 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     assert!((angle - 45.0).abs() < 1.0, "{angle}");
     // Every starter animation is a take for the same skeleton.
     let takes = assets.takes(ANIMATIONS).unwrap();
-    // The library's 84 takes, and the walk's and the jog's root-motion
-    // versions.
-    assert_eq!(takes.len(), 86);
+    // The library's 84 takes, the walk's and the jog's root-motion
+    // versions, and the natural jump, fall and landing made from its own.
+    assert_eq!(takes.len(), 92);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
@@ -255,8 +255,10 @@ fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() 
     let idle = game.animators.poses()[&body].joints().to_vec();
     game.frames(30, walk());
     let moved = game.vector(root, "Position");
+    // Half a second at the Natural preset's walk (5 units a second, a
+    // person's 1.75 m/s) less the ease in.
     assert!(
-        moved.z < start.z - 4.0,
+        moved.z < start.z - 1.5,
         "walked forward: {start:?} → {moved:?}"
     );
     assert!(
@@ -670,5 +672,61 @@ fn the_default_humanoid_motion_matches_its_walk_from_the_controller() {
     );
     game.frames(120, MoveInput::default());
     assert_eq!(playing(&game), "Idle.anim.json");
+    game.no_errors();
+}
+
+/// Movement stage 4 (2026-12-26): in first person, where the body faces
+/// the camera, a strafe turns the hips toward the way it goes while the
+/// shoulders face ahead, and walking backward plays the backward walk.
+#[test]
+fn in_first_person_a_strafe_turns_the_hips_and_backing_away_walks_backward() {
+    let mut game = Game::new("strafe");
+    game.frames(5, MoveInput::default());
+    let character = game.character();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    game.world
+        .set_property(controller, "CameraDistance", Value::Number(0.5))
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+    // How far the line across the hips is turned from the line across
+    // the shoulders, degrees about up (positive: hips turned left).
+    let twist = |game: &Game| {
+        let across = |left: &str, right: &str| {
+            let line = bone_world(game, body, MODEL, left) - bone_world(game, body, MODEL, right);
+            line.z.atan2(line.x)
+        };
+        let turn = across("RightUpperLeg", "LeftUpperLeg") - across("RightUpperArm", "LeftUpperArm");
+        let turn = (turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        -turn.to_degrees()
+    };
+    game.frames(40, walk());
+    assert_eq!(state(&game), "Walk");
+    let ahead = twist(&game);
+    let right = MoveInput {
+        right: true,
+        ..MoveInput::default()
+    };
+    game.frames(40, right);
+    assert_eq!(state(&game), "Walk");
+    let strafing = twist(&game);
+    // Hips 60° to the right of the shoulders (a walk's own sway is a few
+    // degrees either way).
+    assert!(strafing - ahead < -40.0, "{ahead}° walking ahead, {strafing}° strafing right");
+    let back = MoveInput {
+        back: true,
+        ..MoveInput::default()
+    };
+    game.frames(40, back);
+    assert_eq!(state(&game), "WalkBack");
+    let backing = twist(&game);
+    assert!((backing - ahead).abs() < 20.0, "{backing}° backing, {ahead}° ahead");
+    game.frames(30, MoveInput::default());
+    assert_eq!(state(&game), "Idle");
     game.no_errors();
 }

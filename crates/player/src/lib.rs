@@ -2677,6 +2677,8 @@ mod movement_tests;
 mod physics_tests;
 
 #[cfg(test)]
+mod combat_tests;
+#[cfg(test)]
 mod decal_tests;
 #[cfg(test)]
 mod health_tests;
