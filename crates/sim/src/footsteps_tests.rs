@@ -437,11 +437,13 @@ fn gaps(times: &[f32]) -> Vec<f32> {
 
 #[test]
 fn the_default_character_steps_evenly_as_it_walks_and_runs() {
-    // Its walk lands a foot every 0.43 s, its run every 0.24 s. Steps made
-    // up by stride between the landings came 0.1 s and 0.13 s apart as it
-    // ran: a gallop.
-    for (run, every) in [(false, 0.43), (true, 0.24)] {
-        let gaps = default_character_steps(run, 2.5);
+    // Since 2026-12-25 the default character moves at a person's pace (the
+    // Natural preset): its walk (5 units a second) lands a foot every
+    // 0.63 s, its run (building to a 17 unit sprint) every 0.43 s. Steps
+    // made up by stride between the landings came 0.1 s and 0.13 s apart
+    // as it ran: a gallop.
+    for (run, every) in [(false, 0.63), (true, 0.43)] {
+        let gaps = default_character_steps(run, 4.0);
         assert!(gaps.len() >= 4, "run {run}: {gaps:?}");
         for gap in &gaps {
             assert!(
@@ -514,18 +516,18 @@ fn a_slow_walk_steps_evenly_in_time_with_its_feet() {
     use axcenity_character::MoveInput;
     // A stick pushed part way walks it slower, on the stroll blend: the
     // steps still come as its feet land, evenly, slower than the walk's
-    // 0.43 s.
+    // 0.63 s.
     let plays = default_character_plays(
         |_| MoveInput {
             stick: [0.0, 0.4],
             ..MoveInput::default()
         },
-        4.0,
+        6.0,
     );
     let gaps = gaps(&plays);
     assert!(gaps.len() >= 4, "{plays:?}");
     let every = gaps.iter().sum::<f32>() / gaps.len() as f32;
-    assert!(every > 0.45, "a step every {every} s: {gaps:?}");
+    assert!(every > 0.7, "a step every {every} s: {gaps:?}");
     for gap in &gaps {
         assert!(
             (gap - every).abs() <= 0.15 * every,
@@ -554,4 +556,102 @@ fn a_body_shaking_on_the_spot_makes_no_steps() {
     // Then it walks off: steps again within a stride or two.
     walk.walk(&mut world, root, 16.0, 0.5);
     assert!(walk.footsteps.steps() >= 2, "{}", walk.footsteps.steps());
+}
+
+/// Each of the default character's steps is heard within a frame or two
+/// of its foot coming down, walking and running: until 2026-12-26 a walk
+/// at its new slower pace stepped 0.15 to 0.2 s before the foot touched
+/// the ground, and a run 0.07 s.
+#[test]
+fn the_default_characters_steps_land_with_its_feet() {
+    use axcenity_character::MoveInput;
+    for run in [false, true] {
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-footsteps-landing-{}-{run}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        axcenity_project::add_default_humanoid(&folder).unwrap();
+        let mut world = World::new();
+        block(
+            &mut world,
+            Vector3::new(1000.0, 1.0, 1000.0),
+            Vector3::new(0.0, -0.5, 0.0),
+            Material::WoodPlanks,
+        );
+        let character = axcenity_project::default_character(&mut world, Vector3::default());
+        world
+            .set_parent(character, Some(world.workspace()))
+            .unwrap();
+        let assets = Assets::new(&folder);
+        let mut scripts = crate::script_runtime();
+        scripts.set_assets(assets.clone());
+        let plan: fn(f32) -> MoveInput = if run {
+            |_| MoveInput {
+                forward: true,
+                run: true,
+                ..MoveInput::default()
+            }
+        } else {
+            |_| MoveInput {
+                forward: true,
+                ..MoveInput::default()
+            }
+        };
+        let mut host = Planned {
+            sim: crate::Sim::new(world, scripts, assets),
+            time: 0.0,
+            plan,
+        };
+        let schedule = crate::Schedule::for_host(crate::Hosts::TEST);
+        // Each foot socket's height, and when steps were heard.
+        let (mut feet, mut heard, mut steps) = (Vec::new(), 0, Vec::new());
+        for frame in 0..(4.0 / FRAME) as usize {
+            host.time = frame as f32 * FRAME;
+            schedule.run(
+                &mut crate::FrameCtx::new(f64::from(FRAME), crate::Hosts::TEST, &mut host),
+                &mut axcenity_core::bench::Laps::start(),
+            );
+            let world = &host.sim.world;
+            let body = world.find_first_child(character, "Body").unwrap();
+            let height = |name: &str| {
+                let socket = world.find_first_child(body, name).unwrap();
+                world
+                    .get(socket)
+                    .unwrap()
+                    .property("Position")
+                    .unwrap()
+                    .as_vector3()
+                    .unwrap()
+                    .y
+            };
+            feet.push([height("LeftFootSocket"), height("RightFootSocket")]);
+            if host.sim.footsteps.steps() > heard {
+                steps.push(frame);
+            }
+            heard = host.sim.footsteps.steps();
+            host.sim.footsteps.take_actions();
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+        // Where a foot came down: the lowest it gets after swinging down.
+        let low = |side: usize, frame: usize| {
+            frame > 0
+                && frame + 1 < feet.len()
+                && feet[frame][side] <= feet[frame - 1][side]
+                && feet[frame][side] < feet[frame + 1][side]
+                && (frame.saturating_sub(20)..frame)
+                    .any(|before| feet[before][side] - feet[frame][side] > 0.2)
+        };
+        assert!(steps.len() >= 5, "run {run}: {steps:?}");
+        for &step in &steps {
+            let near = (step.saturating_sub(4)..step + 5)
+                .filter(|&frame| low(0, frame) || low(1, frame))
+                .map(|frame| frame.abs_diff(step))
+                .min();
+            assert!(
+                near.is_some_and(|frames| frames <= 2),
+                "run {run}: a step at frame {step}, its foot down {near:?} frames off"
+            );
+        }
+    }
 }

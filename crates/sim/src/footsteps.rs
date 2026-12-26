@@ -37,9 +37,13 @@ pub const EARSHOT: f32 = 100.0;
 /// Full loudness within this many units of the camera, silent from the second.
 const DISTANCES: (f32, f32) = (8.0, EARSHOT);
 /// A foot is lifted once it's this share of the body's height over the
-/// lowest it has been, and lands when it's back within the second share.
+/// lowest it has been, and lands when it stops coming down within the
+/// second share (2026-12-26: it landed once back within a fixed band, but
+/// a slow walk's foot swings down for longer, and met the band 0.15 s
+/// before it touched the ground; where it stops is where it lands, at any
+/// pace).
 const LIFTED: f32 = 0.05;
-const LANDED: f32 = 0.025;
+const LANDED: f32 = 0.05;
 /// The lowest a foot has been rises by this share of the body's height a
 /// second, so it follows the character onto a crouch or a slope.
 const LOWEST_RISE: f32 = 0.08;
@@ -103,6 +107,10 @@ struct Walker {
     lowest: [Option<f32>; 2],
     lifted: [bool; 2],
     since: [f32; 2],
+    /// Each foot's height over the bottom of the body last frame, and
+    /// whether it's coming down since it lifted.
+    last: [Option<f32>; 2],
+    falling: [bool; 2],
     /// Seconds of moving since either posed foot last lifted.
     still: f32,
     /// Where the body's middle was last frame, level.
@@ -125,6 +133,8 @@ impl Default for Walker {
             lowest: [None; 2],
             lifted: [false; 2],
             since: [f32::MAX; 2],
+            last: [None; 2],
+            falling: [false; 2],
             still: 0.0,
             root: None,
             trail: Vec3::ZERO,
@@ -516,10 +526,18 @@ impl Walker {
                 });
                 self.lowest[side] = Some(lowest);
                 let up = over - lowest;
+                // Coming down this frame, as against last frame's height.
+                let coming_down = self.last[side].is_some_and(|last| over < last);
+                self.last[side] = Some(over);
                 if up > LIFTED * height {
                     self.lifted[side] = true;
                     self.still = 0.0;
-                } else if up <= LANDED * height && self.lifted[side] {
+                }
+                if self.lifted[side] && coming_down {
+                    self.falling[side] = true;
+                } else if self.falling[side] && up <= LANDED * height {
+                    // It came down and stopped near the ground: landed.
+                    self.falling[side] = false;
                     self.lifted[side] = false;
                     if moving && self.since[side] >= FOOT_GAP {
                         steps.push(step(foot, false));
