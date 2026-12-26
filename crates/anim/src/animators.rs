@@ -1188,6 +1188,8 @@ impl Animators {
                 machine.machine.desired = desired(world, owner, animator, rig);
             }
         }
+        // Shorter, quicker steps going sideways (`heading_turn`).
+        let quicker = running.heading.quicker();
         if let (Some(animator), Some(machine)) = (parts.animator, &mut running.machine) {
             self.run_machine(
                 world,
@@ -1195,7 +1197,7 @@ impl Animators {
                 animator,
                 machine,
                 rig.as_deref(),
-                dt,
+                (dt, quicker),
                 enabled,
                 events,
             );
@@ -1429,18 +1431,14 @@ impl Animators {
                     .unwrap_or_default();
                 // A walk turned toward where it goes, by the state playing
                 // and the movement record (`heading_turn`).
-                let heading = running.machine.as_ref().and_then(|machine| {
-                    machine
-                        .compiled
-                        .file
-                        .state(&live?.current_state)?
-                        .heading
-                });
-                let wanted = crate::heading_turn::wanted(
-                    heading,
-                    live.and_then(|live| live.movement.as_ref()),
-                );
-                let turn = running.heading.step(rig, wanted, game_dt as f32);
+                let heading = running
+                    .machine
+                    .as_ref()
+                    .and_then(|machine| machine.compiled.file.state(&live?.current_state)?.heading);
+                let movement = live.and_then(|live| live.movement.as_ref());
+                let wanted = crate::heading_turn::wanted(heading, movement);
+                let shorter = crate::heading_turn::shortening(heading, movement);
+                let turn = running.heading.step(rig, wanted, shorter, game_dt as f32);
                 // Nothing after the clips reads the World: the pose can be
                 // made on another thread, with the others (`update`).
                 let only_clips = parts.ragdoll.is_none()
@@ -1680,7 +1678,7 @@ impl Animators {
         animator: InstanceId,
         running: &mut RunningMachine,
         rig: Option<&Rig>,
-        dt: f64,
+        (dt, quicker): (f64, f64),
         enabled: bool,
         events: &mut Vec<AnimatorEvent>,
     ) {
@@ -1705,8 +1703,26 @@ impl Animators {
         if let Some(request) = request {
             match compiled.state_index(&request.state) {
                 Some(state) => {
-                    let blend = request.blend.unwrap_or(DEFAULT_BLEND).max(0.0);
+                    let stepped = rig.and_then(|rig| {
+                        let parameters = world.animator(animator)?.parameters.clone();
+                        in_step(
+                            &compiled,
+                            rig,
+                            &parameters,
+                            &running.machine,
+                            state,
+                            request.blend,
+                        )
+                    });
+                    let blend = stepped
+                        .and_then(|stepped| stepped.blend)
+                        .or(request.blend)
+                        .unwrap_or(DEFAULT_BLEND)
+                        .max(0.0);
                     running.machine.play(state, blend);
+                    if let Some(phase) = stepped.and_then(|stepped| stepped.phase) {
+                        running.machine.current.phase = phase;
+                    }
                 }
                 None => {
                     let name = world.full_name(animator).unwrap_or_default();
@@ -1724,7 +1740,11 @@ impl Animators {
             .unwrap_or_default();
         let mut markers = Vec::new();
         if enabled {
-            let advanced = running.machine.advance(&compiled, rig, &parameters, dt);
+            // Its own clock runs quicker for shorter steps; the layers'
+            // don't.
+            let advanced = running
+                .machine
+                .advance(&compiled, rig, &parameters, dt * quicker);
             markers = advanced.events;
             running.motion = advanced.motion;
             if let Some(rig) = rig {
@@ -2522,4 +2542,45 @@ fn move_by_root_motion(world: &mut World, part: InstanceId, rig: &Rig, motion: R
     if motion.yaw != 0.0 {
         let _ = world.set_property(part, "Orientation", Value::Vector3(turned));
     }
+}
+
+/// How a switch to `to` keeps in step with the feet (`steps`): the phase
+/// a walk starts at, and the blend a stop takes.
+#[derive(Clone, Copy, Debug, Default)]
+struct InStep {
+    phase: Option<f64>,
+    blend: Option<f64>,
+}
+
+fn in_step(
+    compiled: &Compiled,
+    rig: &Rig,
+    parameters: &crate::Parameters,
+    machine: &Machine,
+    to: usize,
+    blend: Option<f64>,
+) -> Option<InStep> {
+    let def = |state: usize| compiled.file.state(compiled.state_name(state));
+    let walks = |state: usize| def(state).is_some_and(|def| def.heading.is_some());
+    let from = match machine.fade {
+        Some(fade) if fade.weight() < 0.5 => fade.from,
+        _ => machine.current,
+    };
+    let stops = blend.is_none() && walks(from.state) && def(to).is_some_and(|def| def.ends_walk);
+    if !walks(to) && !stops {
+        return None;
+    }
+    let anatomy = crate::anatomy::Anatomy::of(rig)?;
+    let mut stepped = InStep::default();
+    if walks(to) {
+        let now = machine.pose(compiled, rig, parameters);
+        stepped.phase = crate::steps::start_phase(compiled, rig, &anatomy, parameters, to, &now);
+    } else {
+        stepped.blend = Some(
+            crate::steps::until_together(compiled, rig, &anatomy, parameters, from)
+                .unwrap_or(DEFAULT_BLEND)
+                .clamp(crate::steps::LEAST, crate::steps::MOST),
+        );
+    }
+    Some(stepped)
 }

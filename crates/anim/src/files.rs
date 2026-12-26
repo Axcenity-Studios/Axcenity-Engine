@@ -853,6 +853,12 @@ pub struct StateDef {
     /// that walks backward. `None` plays it as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<HeadingTurn>,
+    /// A state that ends a walk, such as standing (`steps`): switched to
+    /// from a walk (a state with a `heading`) with no blend of its own, it
+    /// blends in while the walk's feet come together, so a stop lands on
+    /// a step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ends_walk: bool,
 }
 
 /// Which way a walk that turns toward its heading walks
@@ -874,6 +880,7 @@ impl StateDef {
             returns: None,
             group: None,
             heading: None,
+            ends_walk: false,
         }
     }
 }

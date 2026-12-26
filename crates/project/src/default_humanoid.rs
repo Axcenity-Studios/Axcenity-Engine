@@ -394,6 +394,11 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
             "WalkBack" | "CrouchWalkBack" => entry["heading"] = serde_json::json!("back"),
             _ => {}
         }
+        // Standing still after a walk blends in as the feet come together,
+        // so a stop lands on a step (2026-12-26, `anim::steps`).
+        if matches!(state.name, "Idle" | "Crouch") {
+            entry["ends_walk"] = serde_json::json!(true);
+        }
         states.push(entry);
     }
     let machine = serde_json::json!({
@@ -435,7 +440,8 @@ fn locomotion(stroll: &str, walk: &str, run: Option<&str>) -> serde_json::Value 
         serde_json::json!({ "clip": clip(walk), "threshold": 16.0, "speed": speed(walk) }),
     ];
     if let Some(run) = run {
-        children.push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
+        children
+            .push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
     }
     serde_json::json!({ "blend_tree": { "parameter": "Speed", "children": children } })
 }
@@ -824,11 +830,9 @@ mod tests {
         }
     }
 
-    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
-    /// smaller: the feet tuck up less in the air, the arms stay lower,
-    /// the landing squats a quarter of the way rather than half, and from
-    /// `walk_back.py`: each backward take is its source played from the end,
-    /// and the backward walks turn toward where they go, as the forward ones.
+    /// The backward walks (`walk_back.py`, 2026-12-26): each backward take
+    /// is its source played from the end, and the backward walks turn
+    /// toward where they go, as the forward ones.
     #[test]
     fn the_backward_walks_are_the_librarys_played_backward() {
         let takes = axcenity_assets::load_takes(
@@ -843,7 +847,11 @@ mod tests {
             ("CrouchWalkBack", "CrouchWalk"),
         ] {
             let (back, ahead) = (take(back), take(ahead));
-            assert!((back.duration - ahead.duration).abs() < 1e-4, "{}", back.name);
+            assert!(
+                (back.duration - ahead.duration).abs() < 1e-4,
+                "{}",
+                back.name
+            );
             for step in 0..=10 {
                 let time = back.duration * step as f32 / 10.0;
                 for track in &back.tracks {
@@ -853,8 +861,18 @@ mod tests {
                         track.sample(time, rest),
                         other.sample(ahead.duration - time, rest),
                     );
-                    assert!(now.rotation.dot(then.rotation).abs() > 0.9999, "{} {}", back.name, track.bone);
-                    assert!(now.translation.distance(then.translation) < 1e-4, "{} {}", back.name, track.bone);
+                    assert!(
+                        now.rotation.dot(then.rotation).abs() > 0.9999,
+                        "{} {}",
+                        back.name,
+                        track.bone
+                    );
+                    assert!(
+                        now.translation.distance(then.translation) < 1e-4,
+                        "{} {}",
+                        back.name,
+                        track.bone
+                    );
                 }
             }
         }
@@ -867,11 +885,95 @@ mod tests {
         }
         for name in ["WalkBack", "CrouchWalkBack"] {
             assert_eq!(heading(name), Some(HeadingTurn::Back), "{name}");
-            assert!(matches!(machine.state(name).unwrap().motion, Motion::BlendTree(_)), "{name}");
+            assert!(
+                matches!(machine.state(name).unwrap().motion, Motion::BlendTree(_)),
+                "{name}"
+            );
         }
         assert_eq!(heading("Idle"), None);
     }
 
+    /// The walks' arms (`relaxed_arms.py`, 2026-12-26): the walk holds its
+    /// upper arms about 11 degrees out from the body and the jog 30 (the
+    /// library's 17 and 49), the wrists clear of the thighs, and the
+    /// standing takes hold the hands half open instead of in fists.
+    #[test]
+    fn the_walks_hang_the_arms_close_with_the_hands_open() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let bone = |name: &str| rig.bone(name).unwrap();
+        for (name, widest) in [
+            ("Walk", 13.0),
+            ("Run", 33.0),
+            ("StrollBack", 13.0),
+            ("JogBack", 33.0),
+        ] {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let (mut out, mut closest) = (0.0, f32::MAX);
+            for step in 0..20 {
+                let mut pose = rig.rest_pose();
+                take.sample(take.duration * step as f32 / 20.0, &bound, rig, &mut pose);
+                let world = rig.world(&pose);
+                let at = |name: &str| world[bone(name)].w_axis.truncate();
+                let middle = (at("LeftUpperLeg") + at("RightUpperLeg")) / 2.0;
+                for (side, other) in [("Left", "Right"), ("Right", "Left")] {
+                    let shoulder = at(&format!("{side}UpperArm"));
+                    let mut across = shoulder - at(&format!("{other}UpperArm"));
+                    across.y = 0.0;
+                    let across = across.normalize();
+                    let arm = (at(&format!("{side}LowerArm")) - shoulder).normalize();
+                    out += arm.dot(across).atan2(-arm.y).to_degrees() / 40.0;
+                    closest = closest.min((at(&format!("{side}Hand")) - middle).dot(across));
+                }
+            }
+            assert!(out < widest, "{name} holds its arms {out:.1} degrees out");
+            assert!(
+                closest > 0.2,
+                "{name}'s wrist comes {closest:.2} m from the hips' middle"
+            );
+        }
+        // The middle finger's middle joint: 77 degrees in the library's
+        // fist, under 40 in a relaxed hand. The sprint keeps its fist.
+        let bent = |name: &str| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let mut pose = rig.rest_pose();
+            take.sample(0.0, &bound, rig, &mut pose);
+            let turn = pose[bone("LeftMiddleIntermediate")].rotation;
+            2.0 * turn.w.abs().min(1.0).acos().to_degrees()
+        };
+        for name in [
+            "Idle",
+            "Walk",
+            "Run",
+            "StrollBack",
+            "JogBack",
+            "JumpNatural",
+            "LandNatural",
+        ] {
+            assert!(
+                bent(name) < 40.0,
+                "{name} bends its fingers {:.0} degrees",
+                bent(name)
+            );
+        }
+        assert!(bent("Sprint") > 60.0);
+    }
+
+    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
+    /// smaller: the feet tuck up less in the air, the arms stay lower,
+    /// the landing squats a quarter of the way rather than half, and from
     /// the touch down both feet stay on the ground.
     #[test]
     fn the_natural_jump_is_smaller_than_the_librarys_and_lands_on_its_feet() {

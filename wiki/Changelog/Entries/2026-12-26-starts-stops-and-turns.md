@@ -1,0 +1,4 @@
+---
+date: 2026-12-26
+---
+- **Starts, stops and turns in step** (`anim` `steps.rs` and `StateDef.ends_walk`, `heading_turn.rs` shorter sideways steps, `character` `moves.rs` `TURNING_ROUND` and `Intent::asked`, `gameplay` `humanoid.rs` `followed_movement`, `assets/characters/human/relaxed_arms.py`): a walk starts where the feet are as far apart as they are, a stop blends in as the walk's feet come together (feet slide 35% less setting off, 46% less stopping from a jog), sideways steps at a walk are a fifth shorter and as much quicker, turning round in third person walks round instead of blinking to Idle and backing away, other players' characters get a movement record from their replicated motion so they strafe and back away too, and the starter walk and jog hold their arms closer with the hands open. Stage 4b of Paul's 2026-12-25 movement brief. `docs/scripting/api-character.md`.
