@@ -116,6 +116,7 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::PedestrianSignal,
     Insertable::SignalCabinet,
     Insertable::WorkZoneDevice,
+    Insertable::Train,
     Insertable::FloorPlan,
     Insertable::Sketch,
     // How every prompt looks: the game's first one.
@@ -132,6 +133,7 @@ const WORKSPACE_ONLY: &[Insertable] = &[
 const MODEL: &[Insertable] = &[
     Insertable::Humanoid,
     Insertable::Health,
+    Insertable::Fighter,
     Insertable::Ability,
     Insertable::Effect,
     Insertable::Inventory,

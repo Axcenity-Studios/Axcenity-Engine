@@ -651,7 +651,7 @@ impl EditorApp {
         {
             use crate::app::point_keys::Nudge;
             ctx.input_mut(|input| {
-                [
+                let plain = [
                     (egui::Key::ArrowUp, Nudge::Ahead),
                     (egui::Key::ArrowDown, Nudge::Back),
                     (egui::Key::ArrowLeft, Nudge::Left),
@@ -661,7 +661,17 @@ impl EditorApp {
                 ]
                 .into_iter()
                 .find(|&(key, _)| input.consume_key(egui::Modifiers::NONE, key))
-                .map(|(_, nudge)| nudge)
+                .map(|(_, nudge)| (nudge, false));
+                // Shift with Page Up or Down: five steps, as while drawing.
+                plain.or_else(|| {
+                    [
+                        (egui::Key::PageUp, Nudge::Up),
+                        (egui::Key::PageDown, Nudge::Down),
+                    ]
+                    .into_iter()
+                    .find(|&(key, _)| input.consume_key(egui::Modifiers::SHIFT, key))
+                    .map(|(_, nudge)| (nudge, true))
+                })
             })
         } else {
             None
@@ -669,8 +679,8 @@ impl EditorApp {
         if keys.undo || keys.redo {
             self.finish_point_nudge();
         }
-        if let Some(nudge) = nudge {
-            self.nudge_points(nudge);
+        if let Some((nudge, shift)) = nudge {
+            self.nudge_points_by(nudge, shift);
         }
         self.settle_point_nudge(ctx);
         if keys.redo {

@@ -104,7 +104,7 @@ fn moves_and_answers_survive_the_wire() {
         rising: -4.0,
         flags: 1 | 4 | 16 | 64,
         run: [3.0, -8.0],
-        timers: [0.25, 0.1, 0.3],
+        timers: [0.25, 0.1, 0.3, 0.5],
         jumps: 2,
         hold: [0.6, -0.8, 12.5],
         kind: 1,

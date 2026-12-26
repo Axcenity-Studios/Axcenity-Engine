@@ -75,7 +75,18 @@ pub(super) fn view_matrices(camera: &Camera, view: &View, aspect: f32) -> (Mat4,
             FAR_PLANE,
         ),
     };
-    (look, projection)
+    (look, reversed_depth(projection))
+}
+
+/// `projection` (DirectX-style, depth 0 near to 1 far) with its depth
+/// reversed, 1 at the near plane and 0 at the far one ([`DEPTH_CLEAR`]).
+/// Only depth's row changes, set outright: subtracting it from `w`'s
+/// would take one nearly equal number from another and lose its last
+/// digits.
+pub(super) fn reversed_depth(mut projection: Mat4) -> Mat4 {
+    projection.z_axis.z = NEAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection.w_axis.z = NEAR_PLANE * FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection
 }
 
 /// The frame's camera matrices: [`view_matrices`] of its camera and view.
