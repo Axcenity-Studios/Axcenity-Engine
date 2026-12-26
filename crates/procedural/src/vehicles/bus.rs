@@ -1,0 +1,571 @@
+//! The built-in city bus: a 12.2 m (40 ft) low-floor transit bus of our
+//! own design, from reference photos of North American city buses. Doors
+//! are on the right (the kerb side), the driver sits front left.
+//!
+//! The body is lofted from horizontal slices: at each height, its outline
+//! in plan is a rectangle with rounded corners (its front face, back face
+//! and half width each a curve over height), so the stations of the
+//! shell's grid go round the nose, along the side and round the tail, and
+//! its rows go from under the floor's middle, up the side and over the
+//! roof's rounded edge to its middle. The two sides are built from one
+//! grid with their own windows and doors.
+
+use axcenity_mesh_edit::profile::Body;
+use glam::{DVec2, DVec3};
+
+use super::shell::{self, Grid, Region, curve, skin};
+use super::{Look, Mesh, SeatSpot, Vehicle, WheelSpot, cabin, mirror, wheel};
+
+/// Front and back of the body, metres (front is -Z).
+const FRONT: f64 = -6.1;
+const BACK: f64 = 6.1;
+/// Where the rounded corners in plan meet the straight sides.
+const FRONT_CORNER_END: f64 = -5.76;
+const BACK_CORNER_START: f64 = 5.86;
+pub const FRONT_AXLE: f64 = -3.75;
+pub const REAR_AXLE: f64 = 3.40;
+pub const TYRE_RADIUS: f64 = 0.51;
+const TYRE_WIDTH: f64 = 0.305;
+const TRACK: f64 = 1.04;
+/// The wheel arches' radius round the hubs.
+const ARCH: f64 = 0.64;
+/// The skirt's lower edge and the roof's middle.
+const BOTTOM: f64 = 0.30;
+const ROOF: f64 = 3.04;
+/// Where the side turns over into the roof, and that edge's radius.
+const EAVE: f64 = 2.88;
+const EAVE_RADIUS: f64 = 0.15;
+/// The window band: the belt below it and its top.
+const BELT: f64 = 1.12;
+const WINDOW_TOP: f64 = 2.52;
+/// The doors on the kerb side, front to back along the body.
+const FRONT_DOOR: (f64, f64) = (-5.68, -4.46);
+const REAR_DOOR: (f64, f64) = (1.0, 2.22);
+/// The driver's side window, on the left.
+const DRIVER_WINDOW: (f64, f64) = (-5.70, -4.42);
+
+/// Rows of the grid: under the floor, up the side, over the roof.
+const UNDER_ROWS: usize = 4;
+const SIDE_HEIGHTS: [f64; 19] = [
+    BOTTOM, 0.335, 0.40, 0.48, 0.58, 0.68, 0.78, 0.92, 1.04, BELT, 1.16, 1.6, 2.05, 2.45,
+    WINDOW_TOP, 2.58, 2.70, 2.80, EAVE,
+];
+const EAVE_ROWS: usize = 4;
+const ROOF_ROWS: usize = 3;
+const ROWS: usize = UNDER_ROWS + SIDE_HEIGHTS.len() + EAVE_ROWS + ROOF_ROWS;
+
+/// Panels, for gaps between them.
+const SKIRT: u16 = 1;
+const UPPER: u16 = 2;
+const FRONT_CAP: u16 = 3;
+const BACK_CAP: u16 = 4;
+const ROOF_PANEL: u16 = 5;
+const BUMPER: u16 = 6;
+const UNDER: u16 = 7;
+const GLASS: u16 = 8;
+const SIGN: u16 = 9;
+const DOOR: u16 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Zone {
+    /// Round the nose: 0 its middle, 1 where the side begins.
+    Front(f64),
+    Side(f64),
+    /// Round the tail: 0 its middle, 1 where the side ends.
+    Rear(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hand {
+    Right,
+    Left,
+}
+
+/// The front face's Z at height `y`: the bumper standing out, the
+/// windscreen leaning back a little to the sign over it.
+fn front_z(y: f64) -> f64 {
+    curve(
+        &[
+            (BOTTOM, -6.05),
+            (0.38, -6.10),
+            (0.66, -6.11),
+            (0.78, -6.075),
+            (BELT, -6.07),
+            (WINDOW_TOP, -6.01),
+            (EAVE, -5.985),
+        ],
+        y,
+    )
+}
+
+fn back_z(y: f64) -> f64 {
+    curve(
+        &[
+            (BOTTOM, 6.05),
+            (0.40, 6.10),
+            (0.70, 6.10),
+            (0.80, 6.065),
+            (EAVE, 6.045),
+        ],
+        y,
+    )
+}
+
+/// Half the width at height `y`: the sides lean in a little above the belt.
+fn half_width(y: f64) -> f64 {
+    curve(
+        &[
+            (BOTTOM, 1.272),
+            (0.40, 1.295),
+            (BELT, 1.295),
+            (WINDOW_TOP, 1.27),
+            (EAVE, 1.262),
+        ],
+        y,
+    )
+}
+
+/// The wheel arch's top at `z`, or nothing where there's no arch.
+fn arch(z: f64) -> Option<f64> {
+    [FRONT_AXLE, REAR_AXLE].iter().find_map(|&axle| {
+        let d = (z - axle).abs();
+        (d <= ARCH).then(|| TYRE_RADIUS + (ARCH * ARCH - d * d).sqrt())
+    })
+}
+
+/// A point of the outline at height `y`, and its way out in plan.
+fn outline(zone: Zone, y: f64) -> (DVec3, DVec3) {
+    let w = half_width(y);
+    let corner = |face: f64, end: f64, a: f64, sign: f64| {
+        // Straight across the face, then a quarter round to the side.
+        let r = (end - face).abs();
+        let straight = w - r;
+        let arc = std::f64::consts::FRAC_PI_2 * r;
+        let s = a * (straight + arc);
+        if s <= straight {
+            (DVec3::new(s, y, face), DVec3::new(0.0, 0.0, -sign))
+        } else {
+            let t = (s - straight) / r;
+            let out = DVec3::new(t.sin(), 0.0, -sign * t.cos());
+            (DVec3::new(straight, y, end) + out * r, out)
+        }
+    };
+    match zone {
+        Zone::Front(a) => corner(front_z(y), FRONT_CORNER_END, a, 1.0),
+        Zone::Rear(a) => corner(back_z(y), BACK_CORNER_START, a, -1.0),
+        Zone::Side(z) => (DVec3::new(w, y, z), DVec3::X),
+    }
+}
+
+fn stations() -> Vec<Zone> {
+    let mut zones: Vec<Zone> = (0..=12).map(|k| Zone::Front(k as f64 / 12.0)).collect();
+    let mut keys: Vec<f64> = vec![FRONT_CORNER_END + 0.001, BACK_CORNER_START - 0.001];
+    let mut z = FRONT_CORNER_END;
+    while z < BACK_CORNER_START {
+        keys.push(z);
+        z += 0.3;
+    }
+    for axle in [FRONT_AXLE, REAR_AXLE] {
+        for k in 0..=16 {
+            keys.push(axle - ARCH + 2.0 * ARCH * k as f64 / 16.0);
+        }
+        keys.extend([axle - ARCH - 0.003, axle + ARCH + 0.003]);
+    }
+    for (a, b) in [FRONT_DOOR, REAR_DOOR, DRIVER_WINDOW] {
+        keys.extend([a, b, a + 0.06, b - 0.06]);
+    }
+    keys.extend(window_pillars().iter().flat_map(|&(a, b)| [a, b]));
+    keys.retain(|&z| z > FRONT_CORNER_END && z < BACK_CORNER_START);
+    keys.sort_by(f64::total_cmp);
+    keys.dedup_by(|a, b| (*a - *b).abs() < 0.002);
+    zones.extend(keys.into_iter().map(Zone::Side));
+    zones.extend((0..=10).rev().map(|k| Zone::Rear(k as f64 / 10.0)));
+    zones
+}
+
+/// The side windows' pillars, front to back.
+fn window_pillars() -> Vec<(f64, f64)> {
+    [-3.0, -1.55, -0.1, 2.38, 3.83, 5.2]
+        .iter()
+        .map(|&z| (z - 0.05, z + 0.05))
+        .collect()
+}
+
+/// The middle of the roof or the floor that a station's rows run to.
+fn hub_z(zone: Zone) -> f64 {
+    match zone {
+        Zone::Front(_) => FRONT_CORNER_END,
+        Zone::Side(z) => z,
+        Zone::Rear(_) => BACK_CORNER_START,
+    }
+}
+
+fn grid(zones: &[Zone]) -> Grid {
+    let mut points = Vec::with_capacity(zones.len() * ROWS);
+    for &zone in zones {
+        let lift = match zone {
+            Zone::Side(z) => arch(z),
+            _ => None,
+        };
+        let side: Vec<DVec3> = SIDE_HEIGHTS
+            .iter()
+            .map(|&y| outline(zone, lift.map_or(y, |top| y.max(top))).0)
+            .collect();
+        let under_hub = DVec3::new(0.0, BOTTOM, hub_z(zone));
+        for k in 0..UNDER_ROWS {
+            let t = k as f64 / UNDER_ROWS as f64;
+            let first = DVec3::new(side[0].x, BOTTOM, side[0].z);
+            points.push(under_hub + (first - under_hub) * t);
+        }
+        points.extend(&side);
+        let (rim, out) = outline(zone, EAVE);
+        for k in 1..=EAVE_ROWS {
+            let phi = k as f64 / EAVE_ROWS as f64 * std::f64::consts::FRAC_PI_2;
+            let d = EAVE_RADIUS * (1.0 - phi.cos());
+            points.push(rim - out * d + DVec3::Y * (EAVE_RADIUS * phi.sin()));
+        }
+        let edge = rim - out * EAVE_RADIUS + DVec3::Y * EAVE_RADIUS;
+        let hub = DVec3::new(0.0, ROOF, hub_z(zone));
+        for k in 1..=ROOF_ROWS {
+            let t = k as f64 / ROOF_ROWS as f64;
+            points.push(edge + (hub - edge) * t);
+        }
+    }
+    Grid {
+        stations: zones.len(),
+        rows: ROWS,
+        points,
+    }
+}
+
+/// The zone of the cell after station `i`.
+fn cell_zone(zones: &[Zone], i: usize) -> Zone {
+    match (zones[i], zones[i + 1]) {
+        (Zone::Side(a), Zone::Side(b)) => Zone::Side((a + b) / 2.0),
+        (Zone::Front(a), Zone::Front(b)) => Zone::Front((a + b) / 2.0),
+        (Zone::Front(_), Zone::Side(_)) => Zone::Front(1.0),
+        (Zone::Rear(a), Zone::Rear(b)) => Zone::Rear((a + b) / 2.0),
+        (Zone::Side(_), Zone::Rear(_)) => Zone::Rear(1.0),
+        (a, _) => a,
+    }
+}
+
+/// What the cell at station `i`, row `j` is on the `hand` side.
+fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
+    let zone = cell_zone(zones, i);
+    let paint = Region::panel;
+    let glass = |panel| Region::glass(Look::TintedGlass, panel, 0.012);
+    let black = |panel| Region::plain(Look::GlossBlack, panel);
+    if j < UNDER_ROWS {
+        if let Zone::Side(z) = zone
+            && arch(z).is_some()
+        {
+            return None;
+        }
+        return Some(Region::plain(Look::Underbody, UNDER));
+    }
+    let side_row = j - UNDER_ROWS;
+    if side_row + 1 >= SIDE_HEIGHTS.len() {
+        return Some(paint(ROOF_PANEL));
+    }
+    let (y0, y1) = (SIDE_HEIGHTS[side_row], SIDE_HEIGHTS[side_row + 1]);
+    let mid = (y0 + y1) / 2.0;
+    match zone {
+        Zone::Front(a) => Some(if mid < 0.70 {
+            Region::plain(Look::BlackPlastic, BUMPER)
+        } else if mid > BELT && mid < WINDOW_TOP && a < 0.97 {
+            glass(GLASS)
+        } else if mid > WINDOW_TOP + 0.04 && mid < 2.80 && a < 0.78 {
+            black(SIGN)
+        } else {
+            paint(FRONT_CAP)
+        }),
+        Zone::Rear(_) => Some(if mid < 0.72 {
+            Region::plain(Look::BlackPlastic, BUMPER)
+        } else {
+            paint(BACK_CAP)
+        }),
+        Zone::Side(z) => {
+            if let Some(top) = arch(z)
+                && y1 <= top + 1e-6
+            {
+                return None;
+            }
+            let door = match hand {
+                Hand::Right => [FRONT_DOOR, REAR_DOOR]
+                    .into_iter()
+                    .find(|&(a, b)| z > a && z < b),
+                Hand::Left => None,
+            };
+            if let Some((a, b)) = door {
+                let inner = z > a + 0.06 && z < b - 0.06 && (z - (a + b) / 2.0).abs() > 0.012;
+                return Some(if inner && mid > 0.42 && mid < WINDOW_TOP - 0.06 {
+                    glass(DOOR)
+                } else if mid < WINDOW_TOP {
+                    black(DOOR)
+                } else {
+                    paint(UPPER)
+                });
+            }
+            let pillar = window_pillars().iter().any(|&(a, b)| z > a && z < b);
+            let windows = match hand {
+                Hand::Right => z > FRONT_DOOR.1 && z < 5.6,
+                Hand::Left => (z > DRIVER_WINDOW.0 && z < DRIVER_WINDOW.1) || (z > -4.3 && z < 5.6),
+            };
+            Some(if mid > BELT && mid < WINDOW_TOP && windows {
+                if pillar { black(GLASS) } else { glass(GLASS) }
+            } else if mid < BELT {
+                paint(SKIRT)
+            } else {
+                paint(UPPER)
+            })
+        }
+    }
+}
+
+/// The wheel wells' liners on the right: an arched roof over each wheel
+/// and an inner wall, so the arches show dark depth.
+fn wells() -> Mesh {
+    let mut body = Body::default();
+    let inner = 1.295 - 0.44;
+    for axle in [FRONT_AXLE, REAR_AXLE] {
+        let n = 24;
+        let arc: Vec<DVec2> = (0..=n)
+            .map(|k| {
+                let t = std::f64::consts::PI * k as f64 / n as f64;
+                DVec2::new(axle - ARCH * t.cos(), TYRE_RADIUS + ARCH * t.sin())
+            })
+            .collect();
+        // The roof over the wheel, facing down and in toward it.
+        let base = body.positions.len() as u32;
+        for p in &arc {
+            let down = DVec3::new(0.0, TYRE_RADIUS - p.y, axle - p.x).normalize();
+            for x in [1.29, inner] {
+                shell::push(&mut body, DVec3::new(x, p.y, p.x), down, [x, p.x]);
+            }
+        }
+        for k in 0..n as u32 {
+            let (a, b, c, d) = (
+                base + 2 * k,
+                base + 2 * k + 1,
+                base + 2 * k + 3,
+                base + 2 * k + 2,
+            );
+            body.indices.extend([a, b, c, a, c, d]);
+        }
+        // The inner wall, facing out toward the wheel.
+        let base = body.positions.len() as u32;
+        for p in &arc {
+            shell::push(&mut body, DVec3::new(inner, p.y, p.x), DVec3::X, [p.x, p.y]);
+            shell::push(
+                &mut body,
+                DVec3::new(inner, BOTTOM, p.x),
+                DVec3::X,
+                [p.x, BOTTOM],
+            );
+        }
+        for k in 0..n as u32 {
+            let (a, b, c, d) = (
+                base + 2 * k,
+                base + 2 * k + 1,
+                base + 2 * k + 3,
+                base + 2 * k + 2,
+            );
+            body.indices.extend([a, c, b, a, d, c]);
+        }
+    }
+    let mut mesh = Mesh::default();
+    mesh.add(Look::Underbody, body);
+    mesh
+}
+
+/// The fairing along the roof that hides its air conditioning and tanks:
+/// lofted like the body, smaller, its front sloping up from the roof.
+fn fairing() -> Mesh {
+    let mut body = Body::default();
+    let (front, back, half, height) = (-5.15, 4.9, 1.02, 0.30);
+    let slope = 0.9;
+    let stations = 40;
+    let section: Vec<DVec2> = vec![
+        DVec2::new(half, 0.0),
+        DVec2::new(half, height * 0.7),
+        DVec2::new(half - 0.04, height * 0.92),
+        DVec2::new(half - 0.12, height),
+        DVec2::new(0.0, height + 0.01),
+    ];
+    let z_at = |k: usize| front + (back - front) * k as f64 / stations as f64;
+    let scale = |z: f64| {
+        let t = ((z - front) / slope).clamp(0.0, 1.0);
+        let t = t * t * (3.0 - 2.0 * t);
+        let u = ((back - z) / 0.25).clamp(0.0, 1.0);
+        (t.max(0.08), u.max(0.3))
+    };
+    let r = section.len() as u32;
+    for k in 0..=stations {
+        let z = z_at(k);
+        let (rise, end) = scale(z);
+        for p in &section {
+            let q = DVec3::new(
+                p.x * (0.6 + 0.4 * rise) * (0.85 + 0.15 * end),
+                ROOF - 0.02 + p.y * rise * end,
+                z,
+            );
+            shell::push(&mut body, q, DVec3::Y, [z, p.y]);
+        }
+    }
+    for k in 0..stations as u32 {
+        for j in 0..r - 1 {
+            let (a, b, c, d) = (
+                k * r + j,
+                k * r + j + 1,
+                (k + 1) * r + j + 1,
+                (k + 1) * r + j,
+            );
+            body.indices.extend([a, b, c, a, c, d]);
+        }
+    }
+    recompute_normals(&mut body);
+    let mut mesh = Mesh::default();
+    mesh.add(Look::Paint, body);
+    mesh
+}
+
+/// Smooth normals from the triangles.
+fn recompute_normals(body: &mut Body) {
+    let mut sum = vec![DVec3::ZERO; body.positions.len()];
+    let p = |i: u32| {
+        let q = body.positions[i as usize];
+        DVec3::new(q[0].into(), q[1].into(), q[2].into())
+    };
+    for t in body.indices.chunks_exact(3) {
+        let n = (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0]));
+        for &i in t {
+            sum[i as usize] += n;
+        }
+    }
+    body.normals = sum
+        .iter()
+        .map(|n| {
+            let n = n.normalize_or(DVec3::Y);
+            [n.x as f32, n.y as f32, n.z as f32]
+        })
+        .collect();
+}
+
+/// The inside of the `hand` side: floor, walls and ceiling, leaving the
+/// glass and doors open and the arches to their liners.
+fn lining(zones: &[Zone], grid: &Grid, hand: Hand) -> Mesh {
+    shell::lining(grid, 0.05, |i, j| {
+        let r = region(zones, i, j, hand)?;
+        if matches!(r.look, Look::Glass | Look::TintedGlass) || r.panel == DOOR {
+            return None;
+        }
+        let near_arch = [i, i + 1].iter().any(|&k| match zones[k] {
+            Zone::Side(z) => [FRONT_AXLE, REAR_AXLE]
+                .iter()
+                .any(|axle| (z - axle).abs() < ARCH + 0.01),
+            _ => false,
+        });
+        if near_arch && j < UNDER_ROWS + 9 {
+            return None;
+        }
+        Some(match j {
+            j if j < UNDER_ROWS => Look::Carpet,
+            j if j < UNDER_ROWS + 18 => Look::InteriorPlastic,
+            _ => Look::Headliner,
+        })
+    })
+}
+
+/// The bus's body: both sides, the wells, the roof fairing.
+pub fn body() -> Mesh {
+    let zones = stations();
+    let grid = grid(&zones);
+    let mut mesh = skin(&grid, |i, j| region(&zones, i, j, Hand::Right));
+    let left = skin(&grid, |i, j| region(&zones, i, j, Hand::Left));
+    for (look, body) in &left.bodies {
+        mesh.add(*look, mirror(body));
+    }
+    mesh.extend(wells().mirrored_too());
+    for hand in [Hand::Right, Hand::Left] {
+        let inside = lining(&zones, &grid, hand);
+        if hand == Hand::Right {
+            mesh.extend(inside);
+        } else {
+            for (look, body) in &inside.bodies {
+                mesh.add(*look, mirror(body));
+            }
+        }
+    }
+    mesh.extend(fairing().mirrored_too());
+    // What it collides as: one box-like hull.
+    let hull: Vec<[f32; 3]> = [-1.29f64, 1.29]
+        .iter()
+        .flat_map(|&x| {
+            [
+                (BOTTOM, FRONT),
+                (BOTTOM, BACK),
+                (ROOF, FRONT + 0.15),
+                (ROOF, BACK - 0.1),
+            ]
+            .map(move |(y, z)| [x as f32, y as f32, z as f32])
+        })
+        .collect();
+    if let Some((_, paint)) = mesh.bodies.iter_mut().find(|(l, _)| *l == Look::Paint) {
+        paint.pieces = vec![hull];
+    }
+    mesh
+}
+
+/// The city bus, made.
+pub fn city_bus() -> Vehicle {
+    let body = body();
+    let wheels = [
+        ("FrontLeft", -TRACK, FRONT_AXLE, true),
+        ("FrontRight", TRACK, FRONT_AXLE, true),
+        ("BackLeft", -TRACK, REAR_AXLE, false),
+        ("BackRight", TRACK, REAR_AXLE, false),
+    ]
+    .map(|(name, x, z, front)| WheelSpot {
+        name,
+        at: DVec3::new(x, TYRE_RADIUS, z),
+        steers: front,
+        driven: !front,
+        left: x < 0.0,
+    })
+    .to_vec();
+    let driver_hip = DVec3::new(-0.72, 1.12, -4.95);
+    let seats = vec![SeatSpot {
+        name: "DriverSeat",
+        at: driver_hip,
+        driver: true,
+    }];
+    // The sedan's wheel for now, moved to the driver.
+    let (mut steering_wheel, at, axis) = cabin::steering_wheel();
+    let to = DVec3::new(-0.72, 1.55, -5.45);
+    moved(&mut steering_wheel, to - at);
+    Vehicle {
+        name: "City Bus",
+        preset: "Truck",
+        body,
+        wheel: wheel::wheel(TYRE_RADIUS, TYRE_WIDTH, 0.286),
+        wheel_radius: TYRE_RADIUS,
+        wheel_width: TYRE_WIDTH,
+        wheels,
+        seats,
+        steering_wheel,
+        steering_at: to,
+        steering_axis: axis,
+        lights: Vec::new(),
+        exit: DVec3::new(1.9, 0.0, -5.0),
+        mass: 13000.0,
+    }
+}
+
+fn moved(mesh: &mut Mesh, by: DVec3) {
+    for (_, body) in &mut mesh.bodies {
+        for p in &mut body.positions {
+            *p = [p[0] + by.x as f32, p[1] + by.y as f32, p[2] + by.z as f32];
+        }
+    }
+}

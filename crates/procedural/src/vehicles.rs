@@ -25,6 +25,7 @@ use glam::DVec3;
 
 use crate::street_kit::{Fixture, KitLight, Part};
 
+pub mod bus;
 pub mod cabin;
 pub mod place;
 pub mod sedan;
@@ -393,11 +394,18 @@ pub struct VehicleKind {
 }
 
 /// Every built-in vehicle, in the order Insert ▸ Vehicle lists them.
-pub const KINDS: &[VehicleKind] = &[VehicleKind {
-    name: "Sedan",
-    about: "A four-door family sedan: 4.85 m long, five seats, front-wheel drive",
-    build: sedan::sedan,
-}];
+pub const KINDS: &[VehicleKind] = &[
+    VehicleKind {
+        name: "Sedan",
+        about: "A four-door family sedan: 4.85 m long, five seats, front-wheel drive",
+        build: sedan::sedan,
+    },
+    VehicleKind {
+        name: "City Bus",
+        about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
+        build: bus::city_bus,
+    },
+];
 
 /// The built-in vehicle called `name`, made.
 pub fn make(name: &str) -> Option<Vehicle> {
