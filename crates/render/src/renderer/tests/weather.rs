@@ -244,8 +244,8 @@ fn clear_weather_draws_the_same_frame_and_weather_adds_no_cost() {
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     without_screen_reflections(&mut renderer);
     let mut list = block_on_floor();
-    renderer.render(&list).unwrap();
-    let clear = renderer.read_pixels();
+    // Each picture once screen-space GI's bounce has settled on it.
+    let clear = settled_pixels(&mut renderer, &list);
     let clear_stats = renderer.stats();
 
     list.weather = Weather {
@@ -260,8 +260,10 @@ fn clear_weather_draws_the_same_frame_and_weather_adds_no_cost() {
     assert_eq!(stats.target_bytes, clear_stats.target_bytes);
 
     list.weather = Weather::default();
-    renderer.render(&list).unwrap();
-    assert!(renderer.read_pixels() == clear, "dry again, as before");
+    assert!(
+        settled_pixels(&mut renderer, &list) == clear,
+        "dry again, as before"
+    );
 }
 
 #[test]
@@ -735,7 +737,11 @@ fn floor_half_under_a_crown_with(
     list.weather = Weather {
         wetness: 0.0,
         snow,
-        snow_thickness: 0.3,
+        // A thin layer, which lies on a part in patches as on the ground:
+        // a deeper one lifts the part's top as a slab, which is snow all
+        // over, thinner where the share is less (`snow_cap_cover`, since
+        // 2026-12-14), so a 0.3 layer covered all of it under the crown.
+        snow_thickness: 0.1,
         snow_shares,
         ..Weather::default()
     };
@@ -755,8 +761,7 @@ fn floor_half_under_a_crown_with(
         far: None,
         shelter: None,
     }));
-    renderer.render(&list).unwrap();
-    renderer.read_pixels()
+    settled_pixels(renderer, &list)
 }
 
 #[test]
@@ -1270,7 +1275,7 @@ fn rain_runs_down_a_trunk_under_its_crown() {
         }))
     };
     let mut list = block_on_floor();
-    let mut wall = |list: &DrawList| brightness(pixel_at(&mut renderer, list, WALL));
+    let mut wall = |list: &DrawList| brightness(settled_pixel_at(&mut renderer, list, WALL));
     list.weather_field = field(0.0);
     let dry = wall(&list);
     list.weather = Weather {
@@ -1344,10 +1349,10 @@ fn falling_rain_rings_the_water_and_wet_surfaces_are_still_without_it() {
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     without_screen_reflections(&mut renderer);
     let mut list = block_on_floor();
+    // Each frame once screen-space GI's bounce has settled on it.
     let mut frame_at = |list: &mut DrawList, time: f32| {
         list.time = time;
-        renderer.render(list).unwrap();
-        renderer.read_pixels()
+        settled_pixels(&mut renderer, list)
     };
     // Wet after the rain: nothing on it moves.
     list.weather = Weather {

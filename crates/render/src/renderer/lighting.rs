@@ -248,9 +248,9 @@ pub(super) fn frame_uniform(
         ray_shadows: [0.0; 4],
         // And while ray traced reflections are.
         ray_reflections: [0.0; 4],
-        // And while TAA is on (x and y). z: how often lightning flashes
-        // (`lightning` in lighting.wgsl).
-        noise: [0.0, 0.0, lightning_uniform(&list.weather), 0.0],
+        // And while TAA is on (x and y) and the scene upscaled (z). w: how
+        // often lightning flashes (`lightning` in lighting.wgsl).
+        noise: [0.0, 0.0, 0.0, lightning_uniform(&list.weather)],
         leaves: leaf_light(),
         season: list.season.uniform(list.weather.snow),
         weather_boxes,
@@ -485,7 +485,7 @@ fn precipitation_uniform(weather: &crate::Weather) -> [f32; 4] {
     [share(weather.rain), share(weather.snowfall), 0.0, 0.0]
 }
 
-/// How often lightning flashes, as `Frame::noise.z` holds it: 0 to 1 (a NaN
+/// How often lightning flashes, as `Frame::noise.w` holds it: 0 to 1 (a NaN
 /// counts as never).
 fn lightning_uniform(weather: &crate::Weather) -> f32 {
     if weather.lightning > 0.0 {
