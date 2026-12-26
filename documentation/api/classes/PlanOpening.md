@@ -294,6 +294,54 @@ PlanOpening.LeafMaterialVariant: string
 
 A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
 
+#### Canopy
+
+```luau
+PlanOpening.Canopy: any
+```
+
+What hangs over it outside (`PlanCanopy`): None (the default), Fabric (sloping canvas on a thin steel frame, sagging a little between its rafters, with a hemmed valance hanging from its front bar and arms from the wall up to that bar), Striped (the same in stripes of CanopyColor and CanopyStripeColor), Metal (a standing-seam sheet held up by two tie rods from the wall), Hood (a painted wooden door hood on two curved brackets, its metal cap in CanopyColor) or Chains (a flat metal canopy hung from the wall on two chains). It is as wide as the opening with a little more each side, its top just over the frame or casing (under the wall's top), its back against the wall's outside face over any cladding.
+
+#### CanopyDepth
+
+```luau
+PlanOpening.CanopyDepth: number
+```
+
+How far its Canopy reaches out from the wall, in units. 0 (the default) takes the style's own: a fabric awning 2.2 over a window and 2.8 over a door, Metal 2.6, Hood 2.0, Chains 3.0.
+
+#### CanopySides
+
+```luau
+PlanOpening.CanopySides: boolean
+```
+
+If true, a Fabric or Striped awning's ends are closed with cloth from under its slope down to a line from its valance's foot back to its arms' feet on the wall; false (the default) leaves them open, showing the frame's arms.
+
+#### CanopyValance
+
+```luau
+PlanOpening.CanopyValance: any
+```
+
+How a Fabric or Striped awning's valance (the cloth hanging from its front bar) ends (`PlanValance`): Scalloped (the default; round scallops, one to each stripe of a striped awning) or Straight, each with a hem along its foot.
+
+#### CanopyColor
+
+```luau
+PlanOpening.CanopyColor: Color
+```
+
+The Canopy's cloth, sheet or slab colour (a hood's metal cap).
+
+#### CanopyStripeColor
+
+```luau
+PlanOpening.CanopyStripeColor: Color
+```
+
+A Striped awning's other stripes.
+
 ### Events
 
 #### Opened

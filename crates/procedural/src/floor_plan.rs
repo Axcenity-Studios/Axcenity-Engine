@@ -31,6 +31,7 @@ use crate::rotation_from_orientation;
 use crate::v3;
 
 mod brackets;
+mod canopies;
 mod chimneys;
 mod cladding;
 mod drawn_roofs;
@@ -67,6 +68,7 @@ mod trims;
 mod undersides;
 mod wall_sides;
 pub use brackets::Brackets;
+pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub(crate) use cladding::wall_faces;
 pub use drawn_roofs::{
@@ -434,6 +436,8 @@ pub struct Opening {
     /// (`SillStyle`); Auto goes by its wall.
     pub head_style: openings::surrounds::Head,
     pub sill_style: openings::surrounds::Sill,
+    /// What hangs over it outside: an awning or a canopy (`Canopy`).
+    pub canopy: Canopy,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -753,6 +757,7 @@ impl Plan {
                     },
                     head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
+                    canopy: Canopy::of(item),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,

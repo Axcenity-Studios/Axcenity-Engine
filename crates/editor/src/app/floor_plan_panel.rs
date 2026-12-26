@@ -552,6 +552,8 @@ impl EditorApp {
                             self.opening_top_row(ui, chosen);
                             // Heads and sills outside: by the wall, or picked.
                             self.opening_surround_rows(ui, chosen);
+                            // Awnings and canopies over them outside.
+                            self.opening_canopy_rows(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
                         },
