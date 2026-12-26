@@ -701,8 +701,10 @@ fn in_first_person_a_strafe_turns_the_hips_and_backing_away_walks_backward() {
             let line = bone_world(game, body, MODEL, left) - bone_world(game, body, MODEL, right);
             line.z.atan2(line.x)
         };
-        let turn = across("RightUpperLeg", "LeftUpperLeg") - across("RightUpperArm", "LeftUpperArm");
-        let turn = (turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let turn =
+            across("RightUpperLeg", "LeftUpperLeg") - across("RightUpperArm", "LeftUpperArm");
+        let turn =
+            (turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
         -turn.to_degrees()
     };
     game.frames(40, walk());
@@ -717,7 +719,10 @@ fn in_first_person_a_strafe_turns_the_hips_and_backing_away_walks_backward() {
     let strafing = twist(&game);
     // Hips 60° to the right of the shoulders (a walk's own sway is a few
     // degrees either way).
-    assert!(strafing - ahead < -40.0, "{ahead}° walking ahead, {strafing}° strafing right");
+    assert!(
+        strafing - ahead < -40.0,
+        "{ahead}° walking ahead, {strafing}° strafing right"
+    );
     let back = MoveInput {
         back: true,
         ..MoveInput::default()
@@ -725,8 +730,64 @@ fn in_first_person_a_strafe_turns_the_hips_and_backing_away_walks_backward() {
     game.frames(40, back);
     assert_eq!(state(&game), "WalkBack");
     let backing = twist(&game);
-    assert!((backing - ahead).abs() < 20.0, "{backing}° backing, {ahead}° ahead");
+    assert!(
+        (backing - ahead).abs() < 20.0,
+        "{backing}° backing, {ahead}° ahead"
+    );
     game.frames(30, MoveInput::default());
     assert_eq!(state(&game), "Idle");
     game.no_errors();
+}
+
+/// Stage 4b (2026-12-26): another player's character, which this device
+/// only sees moved, strafes and backs away as it does on its own device:
+/// the Humanoid makes its movement record from the replicated motion.
+#[test]
+fn another_players_character_strafes_and_walks_backward_from_its_replicated_motion() {
+    let mut game = Game::new("replica");
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let root = game
+        .world
+        .find_first_child(character, "HumanoidRootPart")
+        .unwrap();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    // Nothing steps its controller here: a following device's.
+    let nobody = Controllers::default();
+    let seconds = 1.0 / 60.0;
+    // Moved `(x, z)` units a second, facing -Z as it spawned.
+    let moved = |game: &mut Game, x: f32, z: f32, frames: usize| {
+        for _ in 0..frames {
+            let at = game.vector(root, "Position");
+            let to = axcenity_core::Vector3::new(at.x + x * seconds, at.y, at.z + z * seconds);
+            game.world
+                .set_property(root, "Position", Value::Vector3(to))
+                .unwrap();
+            axcenity_gameplay::animate_humanoids_following(
+                &mut game.scripts,
+                &mut game.world,
+                &nobody,
+                f64::from(seconds),
+            );
+            game.animators
+                .update(&mut game.world, &game.assets, f64::from(seconds));
+        }
+    };
+    let record = |game: &Game| game.world.animator(animator).unwrap().movement.unwrap();
+    let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+    moved(&mut game, 5.0, 0.0, 40);
+    let strafing = record(&game);
+    assert!(
+        (strafing.heading.unwrap() + std::f32::consts::FRAC_PI_2).abs() < 0.1,
+        "{strafing:?}"
+    );
+    assert!(!strafing.backward);
+    assert_eq!(state(&game), "Walk");
+    moved(&mut game, 0.0, 5.0, 40);
+    assert!(record(&game).backward);
+    assert_eq!(state(&game), "WalkBack");
+    moved(&mut game, 0.0, 0.0, 40);
+    assert_eq!(record(&game).heading, None);
+    assert_eq!(state(&game), "Idle");
 }
