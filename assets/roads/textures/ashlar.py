@@ -26,10 +26,14 @@ The joints are 18 mm of pale grey-beige lime mortar, set 10 mm back. After a cha
 `python3 scripts/asset-credits.py`.
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+import tile_evening  # noqa: E402
 
 SIZE = 1024
 # Millimetres a pixel: the picture covers 3.2 m.
@@ -126,7 +130,7 @@ def make(plain):
         swell[block] * (1.0 - 4.0 * du * du) * (1.0 - 4.0 * dv * dv)
         + 0.5 * tooling
         + 0.12 * grain
-        + 0.8 * mottle
+        + 0.5 * mottle
         - 1.5 * pits
     )
     rounded = np.clip(edge / ROUND, 0.0, 1.0)
@@ -143,14 +147,39 @@ def make(plain):
     # little warmer or greyer, its grain and mottle, darker in its pits
     # and in the grime along its foot; the mortar paler and flatter.
     buff = np.array([0.42, 0.38, 0.32])
-    tint = np.stack([1.0 + warm[block], np.ones_like(warm[block]), 1.0 - warm[block]], axis=-1)
-    stone = buff * tone[block][..., None] * tint
-    stone *= (1.0 + 0.06 * grain + 0.05 * tooling + 0.1 * mottle + 0.06 * broad)[..., None]
-    stone *= (1.0 - 0.05 * streaks - 0.07 * weathered)[..., None]
-    stone *= (1.0 - 0.35 * np.clip(pits, 0.0, 1.0))[..., None]
     foot = np.clip(1.0 - (tall - v) / 120.0, 0.0, 1.0) * (not plain)
-    stone *= (1.0 - 0.18 * foot * (0.6 + 0.4 * mottle.clip(-1, 1)))[..., None]
-    stone *= (0.9 + 0.1 * rounded)[..., None]
+    fine = (1.0 - 0.35 * np.clip(pits, 0.0, 1.0)) * (0.9 + 0.1 * rounded)
+    fine *= 1.0 - 0.18 * foot * (0.6 + 0.4 * mottle.clip(-1, 1))
+    weathering = 0.05 * streaks + 0.07 * weathered
+
+    def shaded(tone, warm, broad_light, weathered):
+        tint = np.stack([1.0 + warm[block], np.ones_like(warm[block]), 1.0 - warm[block]], axis=-1)
+        return buff * tone[block][..., None] * tint * (broad_light * weathered * fine)[..., None]
+
+    # The stone as first made, whose average colour it keeps.
+    first = shaded(
+        tone,
+        warm,
+        1.0 + 0.06 * grain + 0.05 * tooling + 0.1 * mottle + 0.06 * broad,
+        1.0 - weathering,
+    )
+    # Tiled, the first stone's few broad patches and its palest and
+    # darkest blocks came back as a grid in every copy (2026-12-26). The
+    # broad mottle, patches and weathering are fainter, and each block's
+    # brightness is drawn halfway to the wall's (its mottle and weathering
+    # add up to a shade of its own), but it keeps its warmth or greyness,
+    # all but the few warmest and greyest.
+    stone = shaded(
+        tone**0.7,
+        np.clip(warm, -0.06, 0.06),
+        1.0 + 0.06 * grain + 0.05 * tooling + 0.06 * mottle + 0.02 * broad,
+        1.0 - weathering.mean() - 0.5 * (weathering - weathering.mean()),
+    )
+    if not plain:
+        light = stone @ tile_evening.LUMA
+        evened = tile_evening.regions_evened(light, np.where(inside, block, count), 0.5)
+        stone *= (evened / light)[..., None]
+    stone *= first[inside].mean(0) / stone[inside].mean(0)
     lime = np.array([0.43, 0.4, 0.35]) * (1.0 + 0.08 * grain - 0.1 * streaks)[..., None]
     linear = np.clip(np.where(inside[..., None], stone, lime), 0.0, 1.0)
     srgb = np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - 0.055)

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Built-in materials, road surfaces and bark no longer repeat a striking patch"
+details = "Marble, Wood and Wood Planks, the road's cobblestones, sidewalks, curbs and brick pavers, a bridge's concrete and dressed stone, and the Tree Studio's five barks each had a patch, streak, band, board or block that came back in every copy, so a wall, floor, street or trunk showed a grid from a distance or in a low sun. Each is evened out in all its maps and keeps its grain, joints and stones up close. A bridge's concrete has many faint rain drips instead of two dark streaks, and brick pavers are only a little redder or browner from one to the next, no longer pink, green or blue. Projects using the unchanged old road and bridge textures get the new ones when opened in the editor."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

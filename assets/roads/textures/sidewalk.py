@@ -81,7 +81,7 @@ def main():
     # sweep's strength changing across the picture and the strokes
     # wandering a few millimetres sideways as the broom was drawn.
     strokes = filtered(rng, 0.9, 40.0) + 0.6 * filtered(rng, 0.6, 18.0)
-    sweeps = 0.75 + 0.25 * np.tanh(filtered(rng, 40.0, 400.0))
+    sweeps = 0.85 + 0.15 * np.tanh(filtered(rng, 40.0, 400.0))
     wander = filtered(rng, 300.0, 120.0) * (4.0 / MM)
     strokes = sample(strokes, xs + wander, ys)
     broom = strokes * sweeps
@@ -91,8 +91,9 @@ def main():
     holes = pores(rng, 1400, 0.6, 1.6) + 0.8 * pores(rng, 140, 1.8, 3.2)
     holes = np.clip(holes, 0.0, 1.0)
 
-    # Height in millimetres.
-    height = 0.24 * broom + 0.09 * grain + 0.35 * wave - 0.7 * holes
+    # Height in millimetres. The broad wave, the sweeps and the mottle
+    # are faint: they're few to a copy, so stronger they make a grid where the map tiles (2026-12-26).
+    height = 0.24 * broom + 0.09 * grain + 0.15 * wave - 0.7 * holes
 
     # Normal: the slope across one pixel each way (OpenGL: green up).
     dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) / (2.0 * MM)
@@ -109,7 +110,7 @@ def main():
         1.0
         + 0.045 * specks
         - 0.12 * flecks
-        + 0.025 * mottle
+        + 0.012 * mottle
         + 0.022 * np.clip(broom, -2.5, 2.5)
         - 0.3 * holes
     )
