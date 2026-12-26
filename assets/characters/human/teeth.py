@@ -70,7 +70,7 @@ def material_of(model, mesh_name):
 
 def jaw_share(model, name):
     """How much of each corner of the mesh named `name` the jaw carries
-    (`face_shapes.py` and `lip_fit.py` use it)."""
+    (`face_shapes.py` uses it)."""
     for index in model.mesh_nodes():
         node = model.json["nodes"][index]
         if node["name"] == name:
