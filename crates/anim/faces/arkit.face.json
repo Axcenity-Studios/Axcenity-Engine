@@ -90,6 +90,13 @@
       { "shape": "mouthPressLeft" },
       { "shape": "mouthPressRight" }
     ],
-    "Chin_Raise": "mouthShrugLower"
+    "Chin_Raise": "mouthShrugLower",
+    "Lip_Roll_Lower": "mouthRollLower",
+    "Lip_Roll_Upper": "mouthRollUpper",
+    "Mouth_Funnel": "mouthFunnel",
+    "Brow_Outer_Raise_Left": "browOuterUpLeft",
+    "Brow_Outer_Raise_Right": "browOuterUpRight",
+    "Dimple_Left": "mouthDimpleLeft",
+    "Dimple_Right": "mouthDimpleRight"
   }
 }

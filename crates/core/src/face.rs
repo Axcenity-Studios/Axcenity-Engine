@@ -274,6 +274,110 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
         Neck,
         "Draws the neck's cords tight, 0 to 1, as in terror or strain.",
     ),
+    // Added 2026-12-24, after the others for the same reason: speech's
+    // lip shapes (lip sync asked for them) and the broad smile's fold.
+    control(
+        "Lip_Roll_Lower",
+        Mouth,
+        "Rolls the lower lip in and up under the upper teeth, 0 to 1, as in F and V.",
+    ),
+    control(
+        "Lip_Roll_Upper",
+        Mouth,
+        "Rolls the upper lip in over the upper teeth, 0 to 1, as the lips meet for M, B and P.",
+    ),
+    control(
+        "Mouth_Funnel",
+        Mouth,
+        "Pushes the lips forward and a little open in a round funnel, 0 to 1, as in SH, CH, J and R.",
+    ),
+    control(
+        "Smile_Fold_Left",
+        CheeksAndNose,
+        "Rounds the left cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.",
+    ),
+    control(
+        "Smile_Fold_Right",
+        CheeksAndNose,
+        "Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.",
+    ),
+    // Added 2026-12-24, after the others: the facial action units the
+    // controls above had no independent move for (Paul's brief to check
+    // the rig against FACS): the outer brow alone (AU2), the dimpler
+    // (AU14) and the nostrils (AU38).
+    control(
+        "Brow_Outer_Raise_Left",
+        Eyebrows,
+        "Raises the outer end of the left eyebrow alone, 0 to 1, as in doubt or a questioning look.",
+    ),
+    control(
+        "Brow_Outer_Raise_Right",
+        Eyebrows,
+        "Raises the outer end of the right eyebrow alone, 0 to 1, as in doubt or a questioning look.",
+    ),
+    control(
+        "Dimple_Left",
+        Mouth,
+        "Tightens the left corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.",
+    ),
+    control(
+        "Dimple_Right",
+        Mouth,
+        "Tightens the right corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.",
+    ),
+    control(
+        "Nostril_Flare_Left",
+        CheeksAndNose,
+        "Widens the left nostril, 0 to 1, as in anger, effort or hard breathing.",
+    ),
+    control(
+        "Nostril_Flare_Right",
+        CheeksAndNose,
+        "Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.",
+    ),
+    // Added 2026-12-24, after the others for the same reason: the moves
+    // Paul asked to place by hand (lid placement, lip thickness and the
+    // lips' arc), which the shapes are fitted to his references with.
+    control(
+        "Lower_Lid_Raise_Left",
+        Eyes,
+        "Raises the left lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.",
+    ),
+    control(
+        "Lower_Lid_Raise_Right",
+        Eyes,
+        "Raises the right lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.",
+    ),
+    control(
+        "Upper_Lip_Thin",
+        Mouth,
+        "Thins the upper lip, 0 to 1, its edge drawn up and in toward its top while the middle keeps its bow.",
+    ),
+    control(
+        "Upper_Lip_Full",
+        Mouth,
+        "Fills the upper lip out, 0 to 1, its edge rolled down and forward.",
+    ),
+    control(
+        "Lower_Lip_Thin",
+        Mouth,
+        "Thins the lower lip, 0 to 1, its foot drawn up toward its edge, which stays on the teeth.",
+    ),
+    control(
+        "Lower_Lip_Full",
+        Mouth,
+        "Fills the lower lip out, 0 to 1, its edge rolled up and forward.",
+    ),
+    control(
+        "Upper_Lip_Arc",
+        Mouth,
+        "Curves the upper lip's edge up toward the corners over the teeth, 0 to 1, as in a broad smile.",
+    ),
+    control(
+        "Lower_Lip_Arc",
+        Mouth,
+        "Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.",
+    ),
 ];
 
 /// The index of the control named `name` in [`FACE_CONTROLS`].
@@ -532,7 +636,7 @@ mod tests {
                 Some(*control)
             );
         }
-        assert_eq!(FACE_CONTROLS.len(), 51);
+        assert_eq!(FACE_CONTROLS.len(), 70);
         assert_eq!(face_control("Blink"), None);
     }
 
@@ -558,7 +662,7 @@ mod tests {
         );
         assert_eq!(FaceLayer::order("").unwrap(), FaceLayer::ALL);
         assert!(FaceLayer::order("Base, Nose").is_err());
-        assert_eq!(face_mask_controls("eyebrows").unwrap().len(), 6);
+        assert_eq!(face_mask_controls("eyebrows").unwrap().len(), 8);
         assert_eq!(
             face_mask_controls("Jaw_Open"),
             face_control("Jaw_Open").map(|i| vec![i])

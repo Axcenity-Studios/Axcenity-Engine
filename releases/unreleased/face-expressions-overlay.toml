@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "All 49 expressions matched to reference photographs, with lid, lip and brow controls"
+details = "Every built-in expression on the human base was laid over its reference photograph and measured, so brows, lids, cheeks and mouths move as far as a real face does. Brows lower and raise three to five times further and keep their thickness; a Brow thickness slider sets how full they are. The eyes look awake at rest, the iris is a lighter brown so the pupil shows, the lashes are finer, the upper lid has a crease, and a light in front of the face catches in both eyes as a small dot near the top of the iris. The teeth are MakeHuman's own again, a little warmer in colour, the lower lip curves instead of forming a V, and the cheeks lift and fold. New face controls raise a lower lid alone, thin or fill each lip and curve each lip's line. Below full strength an expression's smile and squint come in sooner, so a quarter smile already reads as friendly."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = [1383]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

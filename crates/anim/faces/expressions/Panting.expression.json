@@ -3,12 +3,16 @@
   "intensity": 1.0,
   "transition": 0.2,
   "controls": {
-    "Brow_Inward_Left": 0.3,
-    "Brow_Inward_Right": 0.3,
+    "Brow_Inward_Left": 0.5,
+    "Brow_Inward_Right": 0.5,
+    "Brow_Raise_Left": 0.05,
+    "Brow_Raise_Right": 0.05,
     "Eye_Closed_Left": 0.2,
     "Eye_Closed_Right": 0.2,
-    "Jaw_Open": 0.35,
-    "Mouth_Narrow": 0.1,
-    "Mouth_Open": 0.6
+    "Jaw_Open": 0.25,
+    "Mouth_Narrow": 0.6,
+    "Mouth_Open": 0.4,
+    "Mouth_Frown_Left": 0.3,
+    "Mouth_Frown_Right": 0.3
   }
 }

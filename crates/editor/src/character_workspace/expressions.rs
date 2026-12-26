@@ -153,6 +153,12 @@ pub const ROWS: &[Row] = &[
         Pair("Brow_Inward"),
     ),
     row(
+        Brows,
+        tr_key("Outer ends up"),
+        tr_key("Raises the brows' outer ends alone, as in doubt"),
+        Pair("Brow_Outer_Raise"),
+    ),
+    row(
         Eyes,
         tr_key("Blink"),
         tr_key("Closes both eyes"),
@@ -169,6 +175,12 @@ pub const ROWS: &[Row] = &[
         tr_key("Wide"),
         tr_key("Opens both eyes wide"),
         Pair("Eye_Wide"),
+    ),
+    row(
+        Eyes,
+        tr_key("Lower lids up"),
+        tr_key("Raises both lower eyelids alone, as in a warm smile"),
+        Pair("Lower_Lid_Raise"),
     ),
     row(
         Eyes,
@@ -196,6 +208,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Cheeks,
+        tr_key("Smile fold"),
+        tr_key("Rounds the fold from the nose to past the mouth's corners in a broad smile"),
+        Pair("Smile_Fold"),
+    ),
+    row(
+        Cheeks,
         tr_key("Puff"),
         tr_key("Puffs both cheeks out"),
         One("Cheek_Puff"),
@@ -205,6 +223,12 @@ pub const ROWS: &[Row] = &[
         tr_key("Sneer"),
         tr_key("Wrinkles the nose up, as in disgust"),
         Pair("Nose_Sneer"),
+    ),
+    row(
+        Nose,
+        tr_key("Nostrils wide"),
+        tr_key("Widens the nostrils, as in anger or hard breathing"),
+        Pair("Nostril_Flare"),
     ),
     row(
         Mouth,
@@ -256,9 +280,45 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Mouth,
+        tr_key("Upper lip thickness"),
+        tr_key("Thins the upper lip (left of the middle) or fills it out (right of it)"),
+        Signed {
+            less: "Upper_Lip_Thin",
+            more: "Upper_Lip_Full",
+        },
+    ),
+    row(
+        Mouth,
+        tr_key("Lower lip thickness"),
+        tr_key("Thins the lower lip (left of the middle) or fills it out (right of it)"),
+        Signed {
+            less: "Lower_Lip_Thin",
+            more: "Lower_Lip_Full",
+        },
+    ),
+    row(
+        Mouth,
+        tr_key("Upper lip arc"),
+        tr_key("Curves the upper lip up toward the corners over the teeth"),
+        One("Upper_Lip_Arc"),
+    ),
+    row(
+        Mouth,
+        tr_key("Lower lip arc"),
+        tr_key("Drops the lower lip in a wide, level arc under the front teeth"),
+        One("Lower_Lip_Arc"),
+    ),
+    row(
+        Mouth,
         tr_key("Corners back"),
         tr_key("Draws the corners back toward the ears"),
         Pair("Lip_Corner_Pull"),
+    ),
+    row(
+        Mouth,
+        tr_key("Dimple"),
+        tr_key("Tightens the corners back and in with a dimple, as in contempt"),
+        Pair("Dimple"),
     ),
     row(
         Mouth,
@@ -280,6 +340,24 @@ pub const ROWS: &[Row] = &[
         tr_key("Chin up"),
         tr_key("Pushes the chin up into the lower lip, as in a pout"),
         One("Chin_Raise"),
+    ),
+    row(
+        Mouth,
+        tr_key("Lower lip in"),
+        tr_key("Rolls the lower lip in under the upper teeth, as in F and V"),
+        One("Lip_Roll_Lower"),
+    ),
+    row(
+        Mouth,
+        tr_key("Upper lip in"),
+        tr_key("Rolls the upper lip in, as the lips meet for M, B and P"),
+        One("Lip_Roll_Upper"),
+    ),
+    row(
+        Mouth,
+        tr_key("Funnel"),
+        tr_key("Pushes the lips forward in a round funnel, as in SH and CH"),
+        One("Mouth_Funnel"),
     ),
     row(
         Jaw,

@@ -678,6 +678,158 @@ FaceControls.Neck_Tense: number
 
 Draws the neck's cords tight, 0 to 1, as in terror or strain.
 
+#### Lip_Roll_Lower
+
+```luau
+FaceControls.Lip_Roll_Lower: number
+```
+
+Rolls the lower lip in and up under the upper teeth, 0 to 1, as in F and V.
+
+#### Lip_Roll_Upper
+
+```luau
+FaceControls.Lip_Roll_Upper: number
+```
+
+Rolls the upper lip in over the upper teeth, 0 to 1, as the lips meet for M, B and P.
+
+#### Mouth_Funnel
+
+```luau
+FaceControls.Mouth_Funnel: number
+```
+
+Pushes the lips forward and a little open in a round funnel, 0 to 1, as in SH, CH, J and R.
+
+#### Smile_Fold_Left
+
+```luau
+FaceControls.Smile_Fold_Left: number
+```
+
+Rounds the left cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+
+#### Smile_Fold_Right
+
+```luau
+FaceControls.Smile_Fold_Right: number
+```
+
+Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+
+#### Brow_Outer_Raise_Left
+
+```luau
+FaceControls.Brow_Outer_Raise_Left: number
+```
+
+Raises the outer end of the left eyebrow alone, 0 to 1, as in doubt or a questioning look.
+
+#### Brow_Outer_Raise_Right
+
+```luau
+FaceControls.Brow_Outer_Raise_Right: number
+```
+
+Raises the outer end of the right eyebrow alone, 0 to 1, as in doubt or a questioning look.
+
+#### Dimple_Left
+
+```luau
+FaceControls.Dimple_Left: number
+```
+
+Tightens the left corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+
+#### Dimple_Right
+
+```luau
+FaceControls.Dimple_Right: number
+```
+
+Tightens the right corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+
+#### Nostril_Flare_Left
+
+```luau
+FaceControls.Nostril_Flare_Left: number
+```
+
+Widens the left nostril, 0 to 1, as in anger, effort or hard breathing.
+
+#### Nostril_Flare_Right
+
+```luau
+FaceControls.Nostril_Flare_Right: number
+```
+
+Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.
+
+#### Lower_Lid_Raise_Left
+
+```luau
+FaceControls.Lower_Lid_Raise_Left: number
+```
+
+Raises the left lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+
+#### Lower_Lid_Raise_Right
+
+```luau
+FaceControls.Lower_Lid_Raise_Right: number
+```
+
+Raises the right lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+
+#### Upper_Lip_Thin
+
+```luau
+FaceControls.Upper_Lip_Thin: number
+```
+
+Thins the upper lip, 0 to 1, its edge drawn up and in toward its top while the middle keeps its bow.
+
+#### Upper_Lip_Full
+
+```luau
+FaceControls.Upper_Lip_Full: number
+```
+
+Fills the upper lip out, 0 to 1, its edge rolled down and forward.
+
+#### Lower_Lip_Thin
+
+```luau
+FaceControls.Lower_Lip_Thin: number
+```
+
+Thins the lower lip, 0 to 1, its foot drawn up toward its edge, which stays on the teeth.
+
+#### Lower_Lip_Full
+
+```luau
+FaceControls.Lower_Lip_Full: number
+```
+
+Fills the lower lip out, 0 to 1, its edge rolled up and forward.
+
+#### Upper_Lip_Arc
+
+```luau
+FaceControls.Upper_Lip_Arc: number
+```
+
+Curves the upper lip's edge up toward the corners over the teeth, 0 to 1, as in a broad smile.
+
+#### Lower_Lip_Arc
+
+```luau
+FaceControls.Lower_Lip_Arc: number
+```
+
+Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.
+
 ### Functions
 
 #### SetExpression

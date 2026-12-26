@@ -7,11 +7,10 @@
     "Brow_Inward_Right": 0.9,
     "Brow_Lower_Left": 0.25,
     "Brow_Lower_Right": 0.25,
-    "Chin_Raise": 0.05,
     "Lip_Corner_Pull_Left": 0.15,
     "Lip_Corner_Pull_Right": 0.15,
     "Mouth_Frown_Left": 0.3,
     "Mouth_Frown_Right": 0.3,
-    "Mouth_Press": 0.1
+    "Mouth_Narrow": 0.35
   }
 }

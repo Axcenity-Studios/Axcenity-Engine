@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Eyebrows sit on the skin and look whole; smiles hide the lower teeth"
+details = "On the human base, the eyebrows sit on the brow instead of half sinking into the skin and half floating off it, and draw as whole, soft brows instead of broken dashes. Smiles show the upper teeth without baring the lower ones, and the eyes squint more with them. Frustrated presses its lips into a tense, downturned line, and Sad, Worried and Angry keep the lower lip's colour."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = [1383]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

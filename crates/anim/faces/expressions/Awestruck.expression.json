@@ -3,18 +3,21 @@
   "intensity": 1.0,
   "transition": 0.3,
   "controls": {
-    "Brow_Inward_Left": 0.3,
-    "Brow_Inward_Right": 0.3,
-    "Brow_Raise_Left": 0.8,
-    "Brow_Raise_Right": 0.8,
+    "Brow_Inward_Left": 0.25,
+    "Brow_Inward_Right": 0.25,
+    "Brow_Raise_Left": 0.55,
+    "Brow_Raise_Right": 0.55,
     "Cheek_Raise_Left": 0.2,
     "Cheek_Raise_Right": 0.2,
-    "Eye_Wide_Left": 0.6,
-    "Eye_Wide_Right": 0.6,
-    "Jaw_Open": 0.3,
-    "Mouth_Narrow": 0.1,
-    "Mouth_Open": 0.28,
-    "Mouth_Smile_Left": 0.2,
-    "Mouth_Smile_Right": 0.2
+    "Eye_Wide_Left": 0.7,
+    "Eye_Wide_Right": 0.7,
+    "Jaw_Open": 0.2,
+    "Mouth_Narrow": 0,
+    "Mouth_Open": 0.3,
+    "Mouth_Smile_Left": 0.5,
+    "Mouth_Smile_Right": 0.5,
+    "Lip_Corner_Pull_Left": 0.25,
+    "Lip_Corner_Pull_Right": 0.25,
+    "Upper_Lip_Raise": 0.25
   }
 }

@@ -204,6 +204,62 @@ impl LayerValues {
     }
 }
 
+/// The controls that part the lips and bare the teeth (FACS AU25 to AU27,
+/// and the upper lip's raise, AU10). At part strength an expression's
+/// corners and cheeks lead and these follow: each takes the strength to
+/// the power `PARTING_LATER`, so a Happy at 25 % lifts its corners a
+/// quarter of the way with the lips still nearly together. Taken alike,
+/// the lips parted before the corners lifted, and a weak smile read as
+/// unease (the coordinator beside Paul's references, 2026-12-24).
+const PARTING: &[&str] = &[
+    "Jaw_Open",
+    "Mouth_Open",
+    "Upper_Lip_Raise",
+    "Upper_Lip_Raise_Left",
+    "Upper_Lip_Raise_Right",
+    "Lower_Lip_Lower",
+    "Lower_Lip_Lower_Left",
+    "Lower_Lip_Lower_Right",
+];
+
+/// See [`PARTING`].
+pub const PARTING_LATER: f32 = 1.8;
+
+/// The controls that lift the corners and cheeks and narrow the eyes from
+/// below (FACS AU12 and AU6): at part strength they come in sooner, each
+/// taking the strength to the power `LEADING_SOONER`. At a straight share
+/// a Happy at 25 % lifted its corners too little to read and looked
+/// neutral or stern with its lips closed (the coordinator, 2026-12-24).
+const LEADING: &[&str] = &[
+    "Mouth_Smile_Left",
+    "Mouth_Smile_Right",
+    "Lip_Corner_Pull_Left",
+    "Lip_Corner_Pull_Right",
+    "Cheek_Raise_Left",
+    "Cheek_Raise_Right",
+    "Eye_Squint_Left",
+    "Eye_Squint_Right",
+];
+
+/// See [`LEADING`].
+pub const LEADING_SOONER: f32 = 0.55;
+
+/// The share of an expression's value `control` takes at `strength`: the
+/// strength itself, or between 0 and 1 its power `PARTING_LATER` for a
+/// control in [`PARTING`] and `LEADING_SOONER` for one in [`LEADING`]
+/// (full strength and past it unchanged).
+pub fn strength_for(control: &str, strength: f32) -> f32 {
+    if !(0.0..1.0).contains(&strength) {
+        strength
+    } else if PARTING.contains(&control) {
+        strength.powf(PARTING_LATER)
+    } else if LEADING.contains(&control) {
+        strength.powf(LEADING_SOONER)
+    } else {
+        strength
+    }
+}
+
 /// Eases 0 to 1 in and out.
 fn smooth(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
@@ -304,7 +360,8 @@ pub(crate) fn advance_expressions_staggered(
             let amount = (smooth(presence) * weight) as f32;
             let side = side_scale(FACE_CONTROLS[control].name, play.asymmetry as f32);
             if side > 0.0 && amount > 0.0 {
-                layer.cover(control, value * intensity * side, amount);
+                let strength = strength_for(FACE_CONTROLS[control].name, intensity);
+                layer.cover(control, value * strength * side, amount);
             }
         }
     }
@@ -900,6 +957,11 @@ mod tests {
         }
     }
 
+    /// A built-in expression's value for one control.
+    fn preset(expression: &str, control: &str) -> f32 {
+        built_in_expression(expression).unwrap().controls[control]
+    }
+
     fn at(layer: &LayerValues, name: &str) -> (f32, f32) {
         let control = face_control(name).unwrap();
         (layer.value[control], layer.cover[control])
@@ -933,10 +995,11 @@ mod tests {
         let layer = advance_expressions(&mut state, &project, 0.25, &mut unknown);
         let (value, cover) = at(&layer, "Mouth_Smile_Left");
         assert!((cover - 0.5).abs() < 1e-6, "halfway in, eased: {cover}");
-        // (Happy's smile is 0.9: the cheeks and upper lip do the rest.)
-        assert!((value - 0.9 * 0.5).abs() < 1e-6);
+        let smile = preset("Happy", "Mouth_Smile_Left");
+        // (The value grows with the fade: half the smile, halfway in.)
+        assert!((value - 0.5 * smile).abs() < 1e-6, "{value} {smile}");
         let layer = advance_expressions(&mut state, &project, 0.5, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.9, 1.0));
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (smile, 1.0));
         assert_eq!(
             at(&layer, "Blink_Left"),
             (0.0, 0.0),
@@ -948,10 +1011,11 @@ mod tests {
         sad.presence = 1.0;
         state.expressions.push(sad);
         let layer = advance_expressions(&mut state, &project, 0.0, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.7, 1.0));
+        let frown = preset("Sad", "Mouth_Frown_Left");
+        assert_eq!(at(&layer, "Mouth_Frown_Left"), (frown, 1.0));
         assert_eq!(
             at(&layer, "Mouth_Smile_Left"),
-            (0.9, 1.0),
+            (smile, 1.0),
             "Sad doesn't say"
         );
 
@@ -1012,9 +1076,11 @@ mod tests {
             0.0,
             &mut Vec::new(),
         );
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.95, 1.0));
+        let smile = preset("Excited", "Mouth_Smile_Left");
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (smile, 1.0));
         assert_eq!(at(&layer, "Mouth_Smile_Right"), (0.0, 0.0));
-        assert_eq!(at(&layer, "Jaw_Open"), (0.2, 1.0), "middle controls stay");
+        let jaw = preset("Excited", "Jaw_Open");
+        assert_eq!(at(&layer, "Jaw_Open"), (jaw, 1.0), "middle controls stay");
     }
 
     #[test]
