@@ -201,7 +201,10 @@ def carry(skin, path):
         names = (mesh.get("extras") or {}).get("targetNames") or []
         if len(mesh["primitives"]) > 1:
             raise ValueError(f"{path}: a mesh of more than one part isn't carried here")
-        kept = [k for k, name in enumerate(names) if not name.startswith(skin.prefixes)]
+        # A garment's own corrective shapes (`back_bent.py`) aren't the
+        # body's: they are kept, and it follows them from no one.
+        own = set((mesh.get("extras") or {}).get("axcenity_own_correctives") or {})
+        kept = [k for k, name in enumerate(names) if not name.startswith(skin.prefixes) or name in own]
         added = []
         for primitive in mesh["primitives"]:
             targets = primitive.get("targets") or []
@@ -224,7 +227,7 @@ def carry(skin, path):
         names = [names[k] for k in kept] + added
         mesh.setdefault("extras", {})["targetNames"] = names
         mesh["weights"] = [0.0] * len(names)
-        follows.update(names)
+        follows.update(name for name in names if name not in own)
     glb.write(path)
     return follows
 

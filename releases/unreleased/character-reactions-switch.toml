@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "New projects' characters react to their surroundings (StarterPlayer CharacterReactions)"
+details = "StarterPlayer's new CharacterReactions turns on everything that makes a player's character react to the world: feet planted on stairs and slopes, the body leaning into runs and turns, the head and eyes looking around, hands on walls and rails, and a face that strains, pants and winces. New projects start with it on. Older projects keep their characters as they were until you turn it on."
+features = ["animation.ik", "gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

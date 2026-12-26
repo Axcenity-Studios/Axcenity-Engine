@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Hand combat: a Fighter makes a character punch, block and parry"
+details = "Insert a Fighter into a character and press Play: left click throws a jab, cross and hook combo (hold it for a heavy finisher, or a knockdown charge from rest), and F blocks; a guard raised just in time parries and the attacker reels. Blows land where the fist actually touches the other body, deal their damage through its Health, freeze both for an instant and make the one struck flinch, stagger or fall and get up again. Attacks turn to the nearest opponent and step in. Scripts call Attack, HeavyAttack and Block for enemies and hear Hit, Blocked and Parried; a Sword moveset slashes with a Tool in hand."
+features = ["gameplay.framework", "animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

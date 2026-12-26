@@ -975,6 +975,8 @@ declare extern type UserGameSettings with
 	GamepadLookSensitivity: number
 	--- True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.
 	InvertLook: boolean
+	--- How much of a first-person controller's BodyCamera motion the player sees, from 0 (the camera holds still) to 1 (all of it, the usual). The game menu's Camera motion slider sets it, for players who feel sick. nil sets it back to 1. Kept as the SaveService setting `Look/CameraMotion`.
+	CameraMotion: number
 	--- How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.
 	CloudQuality: EnumCloudQuality
 	--- How far a Terrain's GrassLayers stay full before they thin out, and how far they're drawn: Low, Medium, High or Ultra, the preset's own by default. Higher hides the ground under far grass and costs more.
@@ -2003,6 +2005,17 @@ declare extern type EnumMechanismMotionItems with
 	function GetEnumItems(self): { EnumMechanismMotion }
 end
 
+--- One choice of `Enum.FighterMoveset`.
+declare extern type EnumFighterMoveset extends EnumItem with
+end
+
+--- The choices of `Enum.FighterMoveset`.
+declare extern type EnumFighterMovesetItems with
+	Unarmed: EnumFighterMoveset
+	Sword: EnumFighterMoveset
+	function GetEnumItems(self): { EnumFighterMoveset }
+end
+
 --- One choice of `Enum.GearDirection`.
 declare extern type EnumGearDirection extends EnumItem with
 end
@@ -2456,6 +2469,7 @@ declare extern type EnumLibrary with
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
 	MechanismMotion: EnumMechanismMotionItems
+	FighterMoveset: EnumFighterMovesetItems
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
@@ -2867,6 +2881,8 @@ declare extern type PlayerSetup extends Instance with
 	StarterCharacter: string
 	--- If true, each player's character spawns with its controller's FootPlacement on. If false, a StarterCharacter prefab keeps its own setting.
 	CharacterFootPlacement: boolean
+	--- If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.
+	CharacterReactions: boolean
 	[string]: any
 end
 
@@ -6463,7 +6479,7 @@ declare extern type SplinePoint extends Instance with
 	InTangent: Vector3
 	--- With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.
 	OutTangent: Vector3
-	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
+	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp; `Automatic` (what the Draw Road tool sets) is picked from the point's height over the ground or a block's top: on the ground within about 1 unit of it, a `Bridge` above it, a `Tunnel` below it. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
 	Elevation: any
 	--- When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.
 	Straight: boolean
@@ -6853,14 +6869,26 @@ end
 declare extern type ThirdPersonController extends Instance with
 	--- If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.
 	FootPlacement: boolean
+	--- 0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.
+	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: "Classic" (the default: how characters always moved), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
+	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
+	LookAround: boolean
+	--- What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.
+	LookTarget: Instance?
+	--- If true, a skinned character puts its hands on what's beside it, on each device: flat on a wall it's close beside or facing, a little below the shoulder, and resting on a top at waist height (a rail, a counter, a table). Hands ease on and off, slide with the body, and leave things alone while running, in the air or holding a Tool. It needs an Animator, a humanoid skeleton with fingers, and a host that gives foot placement its rays.
+	HandPlacement: boolean
 	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
 	--- How fast Movement "Run" moves, in units a second, on flat ground.
 	RunSpeed: number
+	--- Units a second a run builds up to while Run stays held on the ground, over SprintBuildTime seconds; the sprint holds through a jump and starts again once Run is let go or the character stops. 0, or no more than RunSpeed, never sprints.
+	SprintSpeed: number
+	--- Seconds of holding Run on the ground for a run to build from RunSpeed to SprintSpeed, eased in and out. 0 sprints at once.
+	SprintBuildTime: number
 	--- How high a jump rises, in units. Space jumps during Play.
 	JumpHeight: number
 	--- Set true to jump once if the character is on the ground. The controller sets it back to false on its next step, so a jump in the air does nothing.
@@ -6901,6 +6929,8 @@ declare extern type ThirdPersonController extends Instance with
 	JumpCutoff: number
 	--- The fastest the character falls, in units a second. 0 (the default) has no limit.
 	TerminalVelocity: number
+	--- How strongly the Workspace's Gravity pulls the character, as a share: 1 (the default) is all of it. JumpHeight stays how high a jump reaches, so below 1 a jump rises and falls more slowly over a longer arc, and falls are slower too. The Natural preset sets 0.25, about 1.75 times real gravity, so a half-metre hop is half a second in the air.
+	GravityScale: number
 	--- Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.
 	GroundFriction: number
 	--- How the character finds walls as it walks. "Rays" (the default) casts rays across at a few heights. "Sweep" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.
@@ -6935,6 +6965,8 @@ declare extern type ThirdPersonController extends Instance with
 	CameraMaxZoomDistance: number
 	--- How far above the character's feet the camera looks, in units.
 	CameraHeight: number
+	--- 0 to 1: how much the camera, zoomed all the way in to the eyes, moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.
+	BodyCamera: number
 	--- Fires when the character sits down (true and the Seat) or stands up (false and the Seat it left).
 	Seated: Signal
 	--- Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.
@@ -6946,14 +6978,26 @@ end
 declare extern type FirstPersonController extends Instance with
 	--- If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.
 	FootPlacement: boolean
+	--- 0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.
+	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: "Classic" (the default: how characters always moved), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
+	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
+	LookAround: boolean
+	--- What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.
+	LookTarget: Instance?
+	--- If true, a skinned character puts its hands on what's beside it, on each device: flat on a wall it's close beside or facing, a little below the shoulder, and resting on a top at waist height (a rail, a counter, a table). Hands ease on and off, slide with the body, and leave things alone while running, in the air or holding a Tool. It needs an Animator, a humanoid skeleton with fingers, and a host that gives foot placement its rays.
+	HandPlacement: boolean
 	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
 	--- How fast Movement "Run" moves, in units a second, on flat ground.
 	RunSpeed: number
+	--- Units a second a run builds up to while Run stays held on the ground, over SprintBuildTime seconds; the sprint holds through a jump and starts again once Run is let go or the character stops. 0, or no more than RunSpeed, never sprints.
+	SprintSpeed: number
+	--- Seconds of holding Run on the ground for a run to build from RunSpeed to SprintSpeed, eased in and out. 0 sprints at once.
+	SprintBuildTime: number
 	--- How high a jump rises, in units. Space jumps during Play.
 	JumpHeight: number
 	--- Set true to jump once if the character is on the ground. The controller sets it back to false on its next step, so a jump in the air does nothing.
@@ -6994,6 +7038,8 @@ declare extern type FirstPersonController extends Instance with
 	JumpCutoff: number
 	--- The fastest the character falls, in units a second. 0 (the default) has no limit.
 	TerminalVelocity: number
+	--- How strongly the Workspace's Gravity pulls the character, as a share: 1 (the default) is all of it. JumpHeight stays how high a jump reaches, so below 1 a jump rises and falls more slowly over a longer arc, and falls are slower too. The Natural preset sets 0.25, about 1.75 times real gravity, so a half-metre hop is half a second in the air.
+	GravityScale: number
 	--- Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.
 	GroundFriction: number
 	--- How the character finds walls as it walks. "Rays" (the default) casts rays across at a few heights. "Sweep" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.
@@ -7022,6 +7068,8 @@ declare extern type FirstPersonController extends Instance with
 	TurnSpeed: number
 	--- How far above the character's feet its eyes are, in units. The camera sits there during Play.
 	EyeHeight: number
+	--- 0 to 1: how much the first-person camera moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.
+	BodyCamera: number
 	--- Fires when the character sits down (true and the Seat) or stands up (false and the Seat it left).
 	Seated: Signal
 	--- Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.
@@ -7294,6 +7342,8 @@ declare extern type FaceControls extends Instance with
 	HeadMotion: number
 	--- The share of Liveliness, 0 to 1, that goes to breathing: the chest rising and falling 12 to 17 times a minute, the shoulders with it, and the upper body's small sway. Left alone while the character is a ragdoll.
 	Breathing: number
+	--- How much the face answers what the character's body does in play, from 0 (not at all, the default) to 1: it strains sprinting and climbing, gets out of breath the longer it runs and pants a while after it stops (its breathing quickens too, with Breathing), and winces on a hard landing or a hit that takes Health. They are the expressions Straining, Panting, Wincing and Pain (a project's own of the same name first), shown under the expressions scripts play, which win where they meet.
+	Reactions: number
 	--- How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.
 	ExpressionStagger: number
 	--- Which viseme map lip sync uses: what each of the 12 visemes (Silence, AI, E, O, U, FV, L, MBP, WQ, TH, TDN, KG) does to the controls, and how much of the opening the jaw carries. A `*.visemes.json` file's name or path in assets/faces/visemes, or empty for the built-in one.
@@ -7651,6 +7701,43 @@ declare extern type Mechanism extends Instance with
 	function Lock(self): ()
 	--- Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
 	function Unlock(self): ()
+end
+
+--- Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried.
+declare extern type Fighter extends Instance with
+	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
+	Enabled: boolean
+	--- The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays the Animator state of the same name, such as PunchJab, from the character's state machine.
+	Moveset: EnumFighterMoveset | "Unarmed" | "Sword"
+	--- On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.
+	PlayerControlled: boolean
+	--- Times every blow's damage: 2 hits twice as hard. The damage goes through the struck character's Health.
+	DamageScale: number
+	--- On, each attack turns to the nearest opponent ahead within TargetRange and steps in to reach it, so blows land without exact aiming.
+	AutoTarget: boolean
+	--- How far it looks for an opponent to turn to, in units (12 is about 4 m).
+	TargetRange: number
+	--- Read-only: "Ready", "Attacking", "Blocking" or "Stunned" (reeling from a hit, a blocked blow or a parry, or knocked down).
+	State: string
+	--- Read-only: the name of the attack playing, such as "Jab", or empty.
+	CurrentAttack: string
+	--- Read-only: the character it last turned to, or nil.
+	Target: Instance?
+	--- Fires as an attack starts, with its name (such as "Jab").
+	AttackStarted: Signal
+	--- Fires when a blow lands, with the character struck, the damage dealt and the blow's weight: "Light", "Medium", "Heavy" or "Knockdown". On the server, and in a game on one device its ClientScripts too.
+	Hit: Signal
+	--- Fires when a blow is blocked, with the character that blocked it and whether its guard broke (a heavy blow breaks it).
+	Blocked: Signal
+	--- Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.
+	Parried: Signal
+	[string]: any
+	--- Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as "Hook"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.
+	function Attack(self, name: string?): ()
+	--- A heavy attack: the combo's heavy finisher, or the moveset's heavy attack from rest.
+	function HeavyAttack(self): ()
+	--- Raises the guard (true, the default) or lowers it (false). A guard raised just before a blow arrives parries it.
+	function Block(self, held: boolean?): ()
 end
 
 --- Something a character carries: a Model of parts with a Handle. Touching a dropped Tool puts it in the character's Inventory, if there's room; equipping it holds its Grip in the right hand (a skinned character's right hand bone, a part named RightHand, or beside the body). Activated fires on the Primary action while it's in hand. Drop with the Drop action (Backspace, or Y) or tool:Drop().
@@ -8886,6 +8973,8 @@ declare extern type TerrainPath extends Instance with
 	BarrierSides: any
 	--- If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 	MedianBarrier: boolean
+	--- If true (and MedianBarrier is), a glare screen runs along the median barrier's top: dark green plastic paddles 30 inches tall and 9 inches wide, 2 ft apart, each turned 20 degrees to the road in a galvanized channel along each barrier segment, so the other way's headlights are hidden from a driver looking ahead. False by default. Pieces GlareScreenPaddles and GlareScreenChannels.
+	MedianGlareScreen: boolean
 	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.
 	StreetLights: any
 	--- Which edges have streetlights: `Enum.TerrainPathSides.Both` (the default, facing each other), `Right`, `Left` or `Staggered` (taking turns from one side to the other).
@@ -9185,6 +9274,8 @@ declare extern type FloorPlan extends Instance with
 	InsideFinishColor: Color
 	--- A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.
 	TrimMaterialVariant: string
+	--- Vents in the boxed soffits under its roofs' eaves (`PlanSoffitVents`), porch roofs' too: None (the default), Strip (a slotted aluminium strip down the middle of each soffit, stopping short of its ends) or Grilles (a louvred grille about 40 cm long every 8 units). Only under eaves boxed in (a PlanRoof's Eaves Boxed).
+	SoffitVents: any
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -9295,6 +9386,18 @@ declare extern type PlanOpening extends Instance with
 	SillStyle: any
 	--- A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
 	LeafMaterialVariant: string
+	--- What hangs over it outside (`PlanCanopy`): None (the default), Fabric (sloping canvas on a thin steel frame, sagging a little between its rafters, with a hemmed valance hanging from its front bar and arms from the wall up to that bar), Striped (the same in stripes of CanopyColor and CanopyStripeColor), Metal (a standing-seam sheet held up by two tie rods from the wall), Hood (a painted wooden door hood on two curved brackets, its metal cap in CanopyColor) or Chains (a flat metal canopy hung from the wall on two chains). It is as wide as the opening with a little more each side, its top just over the frame or casing (under the wall's top), its back against the wall's outside face over any cladding.
+	Canopy: any
+	--- How far its Canopy reaches out from the wall, in units. 0 (the default) takes the style's own: a fabric awning 2.2 over a window and 2.8 over a door, Metal 2.6, Hood 2.0, Chains 3.0.
+	CanopyDepth: number
+	--- If true, a Fabric or Striped awning's ends are closed with cloth from under its slope down to a line from its valance's foot back to its arms' feet on the wall; false (the default) leaves them open, showing the frame's arms.
+	CanopySides: boolean
+	--- How a Fabric or Striped awning's valance (the cloth hanging from its front bar) ends (`PlanValance`): Scalloped (the default; round scallops, one to each stripe of a striped awning) or Straight, each with a hem along its foot.
+	CanopyValance: any
+	--- The Canopy's cloth, sheet or slab colour (a hood's metal cap).
+	CanopyColor: Color
+	--- A Striped awning's other stripes.
+	CanopyStripeColor: Color
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
 	Opened: Signal
 	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
@@ -9476,6 +9579,10 @@ declare extern type PlanRoof extends Instance with
 	DownspoutStrapModel: string
 	--- Which edges of a gable, gambrel, saltbox, clipped gable or Dutch gable roof are gable ends, chosen by hand (the Scene view's end switches and ridge ring set it): a plan point `x z` on each end edge, split by commas ("15 0, 15 20" turns a 30 by 20 roof's ridge across). The other edges slope, so a gable roof with one end chosen is hipped at the other, and "none" slopes every edge, a hip roof. An edge is an end only if both its corners stick out and neither neighbour is already one. Empty (the default) puts them on the short ends, worked out.
 	GableEnds: string
+	--- A louvred attic vent in each of its gable ends (`PlanGableVent`), in the plan's TrimColor, with dark slats behind its frame: None (the default), Triangle (under the peak, its sides at the roof's pitch), Round, HalfRound (its flat side down) or Rectangle. Each is sized to its gable and kept clear of the rake boards and the walls' top; a gable too small for it has none.
+	GableVent: any
+	--- How many plumbing vent pipes (0, the default, to 4) come up through it: round pipes 8 cm across standing a foot clear of the roof, each in a flashing boot, spread along its back slope (the one facing away from the plan's first door) two thirds of the way up, clear of chimneys and skylights.
+	VentPipes: number
 	[string]: any
 end
 
@@ -10221,6 +10328,40 @@ declare extern type Train extends Instance with
 	[string]: any
 end
 
+--- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. In the editor, the Lines panel makes one: click its stations in the Scene view in order.
+declare extern type TransitLine extends Instance with
+	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
+	LineName: string
+	--- Its colour on its badge, signs, maps and route.
+	LineColor: Color
+	--- What runs it (Enum.TransitMode): Metro (metro cars, doors both sides, room to stand), Train (regional train cars) or Bus. Metro by default.
+	Mode: any
+	--- The letter or number on its round badge, up to 3 characters. C by default.
+	Badge: string
+	--- Minutes between one train or bus and the next at each stop, 1 to 120. 6 by default.
+	Every: number
+	--- What its trains do at the last stop (Enum.TransitLineEnds): TurnBack runs back to the first stop, Loop goes on round to the first (its railways must join up in a ring). TurnBack by default.
+	Ends: any
+	--- Cars in each train, 1 to 8. 6 by default.
+	Cars: number
+	--- Its trains' top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 90 by default.
+	Speed: number
+	--- Seconds its doors stay open at each stop, 0 to 600. 20 by default.
+	StopTime: number
+	[string]: any
+end
+
+--- One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's.
+declare extern type TransitStop extends Instance with
+	--- The name its line's signs show and its announcements read. Empty (the default) takes the name of the station it's at, else Stop and its number.
+	StopName: string
+	--- Where it was put, in units: its line stops at the station platform nearest here, within 25 m of the track.
+	Position: Vector3
+	--- The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.
+	Station: Instance?
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -10352,6 +10493,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PromptStyle") -> PromptStyle)
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Mechanism") -> Mechanism)
+		& ((className: "Fighter") -> Fighter)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
 		& ((className: "ItemContainer") -> ItemContainer)
@@ -10432,6 +10574,8 @@ declare extern type InstanceLibrary with
 		& ((className: "SignalCabinet") -> SignalCabinet)
 		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
 		& ((className: "Train") -> Train)
+		& ((className: "TransitLine") -> TransitLine)
+		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

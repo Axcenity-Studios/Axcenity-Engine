@@ -2404,6 +2404,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PromptStyle => icons::SLIDERS_HORIZONTAL,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Mechanism => icons::DOOR_OPEN,
+        ClassName::Fighter => icons::BOXING_GLOVE,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
         ClassName::ItemContainer => icons::BAG,
@@ -2486,6 +2487,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::SignalCabinet => icons::CIRCUITRY,
         ClassName::WorkZoneDevice => icons::TRAFFIC_CONE,
         ClassName::Train => icons::TRAIN,
+        ClassName::TransitLine => icons::TRAIN_SIMPLE,
+        ClassName::TransitStop => icons::MAP_PIN,
         ClassName::StreetFixture => icons::LIGHTNING,
         ClassName::Intersection => icons::ARROWS_OUT_CARDINAL,
         ClassName::FloorPlan => icons::BLUEPRINT,
@@ -2658,6 +2661,8 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SignalCabinet
         | ClassName::WorkZoneDevice
         | ClassName::Train
+        | ClassName::TransitLine
+        | ClassName::TransitStop
         | ClassName::StreetFixture
         | ClassName::Intersection
         | ClassName::FloorPlan

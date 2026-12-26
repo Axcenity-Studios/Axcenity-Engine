@@ -3,10 +3,15 @@ use axcenity_physics::Physics;
 
 use super::*;
 
+mod bodycam;
 mod climb;
 mod feel;
 mod feet;
+mod hands;
+mod lean;
 mod ledge;
+mod look;
+mod moves;
 mod pushing;
 mod riding;
 mod sweep;

@@ -160,6 +160,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathPlatforms",
         items: &["None", "Right", "Left", "Both"],
     },
+    // What runs a TransitLine.
+    PropertyEnum {
+        name: "TransitMode",
+        items: &["Metro", "Train", "Bus"],
+    },
+    // What a TransitLine does at its last stop.
+    PropertyEnum {
+        name: "TransitLineEnds",
+        items: &["TurnBack", "Loop"],
+    },
     // Which way a Train sets off along its railway.
     PropertyEnum {
         name: "TrainDirection",
@@ -314,6 +324,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
     },
+    // What hangs over a PlanOpening outside (world building).
+    PropertyEnum {
+        name: "PlanCanopy",
+        items: &["None", "Fabric", "Striped", "Metal", "Hood", "Chains"],
+    },
+    // How a fabric awning's valance ends (world building).
+    PropertyEnum {
+        name: "PlanValance",
+        items: &["Scalloped", "Straight"],
+    },
     // The shape of a PlanOpening's top (world building).
     PropertyEnum {
         name: "PlanOpeningTop",
@@ -425,6 +445,18 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanRoofGutterLayout",
         items: &["Automatic", "AtEveryEnd", "ByHand"],
+    },
+    // A louvred vent in each of a PlanRoof's gable ends (vents and
+    // service details).
+    PropertyEnum {
+        name: "PlanGableVent",
+        items: &["None", "Triangle", "Round", "HalfRound", "Rectangle"],
+    },
+    // Vents in a FloorPlan's boxed soffits: a slotted strip along each
+    // eave, or a louvred grille every few feet.
+    PropertyEnum {
+        name: "PlanSoffitVents",
+        items: &["None", "Strip", "Grilles"],
     },
     // What a PlanRoof's downspouts have at the top of their run down the
     // wall (downspout heads).
@@ -556,6 +588,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "EffectStackPolicy",
         items: &["Refresh", "Extend", "Independent", "Strongest"],
+    },
+    // The attacks a Fighter plays (hand combat).
+    PropertyEnum {
+        name: "FighterMoveset",
+        items: &["Unarmed", "Sword"],
     },
     // How a Mechanism moves (interactive props).
     PropertyEnum {
@@ -1012,6 +1049,22 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "LeafLitter",
         "Climate.LeafLitter is read-only: the climate works it out during Play",
+    ),
+    // Hand combat.
+    (
+        ClassName::Fighter,
+        "State",
+        "Fighter.State is read-only: call Attack, HeavyAttack or Block, and it changes as the fight goes",
+    ),
+    (
+        ClassName::Fighter,
+        "CurrentAttack",
+        "Fighter.CurrentAttack is read-only: call Attack or HeavyAttack to start one",
+    ),
+    (
+        ClassName::Fighter,
+        "Target",
+        "Fighter.Target is read-only: it turns to the nearest opponent ahead as an attack starts (AutoTarget)",
     ),
     // Mechanisms (interactive props).
     (

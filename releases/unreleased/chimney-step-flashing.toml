@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Chimneys have step and counter flashing"
+details = "Where a roof meets a chimney, the flashing is built as a roofer builds it: a small piece of step flashing for every course of shingles or slates up each side, under a counter flashing set into the brick's mortar joints that steps up with the roof, instead of one flat sheet on the roof and one on the brick."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

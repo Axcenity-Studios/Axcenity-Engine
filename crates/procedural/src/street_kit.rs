@@ -16,6 +16,7 @@ pub mod hydrants;
 pub mod parking;
 pub mod poles;
 pub mod railroad;
+pub mod rural;
 pub mod shapes;
 pub mod standing;
 pub mod stencil;
@@ -411,6 +412,24 @@ pub const KIT: &[KitPiece] = &[
         group: "Curbside",
         about: "Three newspaper boxes side by side, red, blue and yellow, as they stand at a corner",
         build: curbside::newspaper_boxes,
+    },
+    KitPiece {
+        name: "FarmGate",
+        group: "Rural access",
+        about: "A 12 ft galvanized tube farm gate, six bars and 50 in tall, hung on two hinge pins in a wooden post and chained shut round the other",
+        build: rural::farm_gate,
+    },
+    KitPiece {
+        name: "WideFarmGate",
+        group: "Rural access",
+        about: "The same tube gate 16 ft across, wide enough for a tractor",
+        build: rural::wide_farm_gate,
+    },
+    KitPiece {
+        name: "CattleGuard",
+        group: "Rural access",
+        about: "A 16 ft cattle guard laid across a road where a fence crosses it: rusted pipe rails over a dark pit in a channel frame, a yellow wing at each end for the fence to tie into",
+        build: rural::cattle_guard,
     },
     KitPiece {
         name: "StreetLightCobraHead",

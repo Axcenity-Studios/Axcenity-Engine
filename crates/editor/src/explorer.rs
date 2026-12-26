@@ -2055,6 +2055,12 @@ pub fn insert_hint(what: Insertable) -> String {
              Scripts call TakeDamage and Heal, and it fires Died once at 0. Turn on FallDamage \
              to hurt it when it lands hard."
         }
+        Insertable::Fighter => {
+            "Insert a Fighter into the selected character's Model to make it fight hand to \
+             hand: during Play, left click attacks (hold it for a heavy attack) and F blocks. \
+             Pick its Moveset, or turn off PlayerControlled and call Attack and Block from a \
+             Script for an enemy."
+        }
         Insertable::Ability => {
             "Insert an Ability into the selected character's Model: something it can do. Set \
              its Cooldown, its cost (CostAttribute and CostAmount, such as Mana 20), the input \
@@ -2234,6 +2240,12 @@ pub fn insert_hint(what: Insertable) -> String {
              one. Press Play and it runs along the railway, stops at each station and turns \
              back at each end of the line. Set its Speed, Stop time and Direction; more \
              cars and a start delay are under More options."
+        }
+        Insertable::TransitLine => {
+            "Insert a metro line and open the Lines panel: click its stations in the Scene \
+             view in the order it calls at them, and its route draws along the railways \
+             between them. Name it, pick its colour and how often it runs; in Play its \
+             trains run it on their own."
         }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \

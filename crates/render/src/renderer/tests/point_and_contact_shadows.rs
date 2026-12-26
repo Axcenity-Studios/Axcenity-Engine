@@ -108,7 +108,14 @@ fn a_still_lamp_keeps_its_shadow_faces_until_its_light_or_a_caster_changes() {
     };
     let (mut list, shaded) = wall_behind_a_block(Vec3::NEG_Z);
     let pixel = screen_of(&list, shaded);
+    // Without screen-space GI, whose bounce builds up over the first frames
+    // (`GI_SETTLES`), so a frame is the same whenever it's drawn.
+    let settings = GraphicsSettings {
+        screen_space_gi: Some(false),
+        ..msaa_default()
+    };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&settings);
     let lamp = |renderer: &TextureRenderer| {
         let stats = renderer.stats();
         (stats.lamp_views_kept, stats.lamp_shadow_draws > 0)
@@ -134,6 +141,7 @@ fn a_still_lamp_keeps_its_shadow_faces_until_its_light_or_a_caster_changes() {
         "the moved block's shadow went with it"
     );
     let mut fresh = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    fresh.set_graphics(&settings);
     assert!(
         frame(&mut fresh, &list) == moved,
         "as a renderer drawing it afresh"
@@ -161,6 +169,7 @@ fn a_still_lamp_keeps_its_shadow_faces_until_its_light_or_a_caster_changes() {
         let swaying = frame(&mut renderer, &list);
         assert_eq!(lamp(&renderer), (6, true), "only the plant drawn");
         let mut fresh = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+        fresh.set_graphics(&settings);
         assert!(frame(&mut fresh, &list) == swaying, "as drawing them all");
     }
     // Without wind it stays still: drawn once more without the copy, then
@@ -293,9 +302,11 @@ fn contact_shadows_darken_the_gap_by_a_resting_part_and_off_removes_only_that() 
     };
     let list = block_resting_on_a_floor();
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
-    // The floor a quarter of a unit from the block's shaded side, and far
-    // from it.
-    let gap = screen_of(&list, Vec3::new(-0.75, 0.0, 0.0));
+    // The floor a tenth of a unit from the block's shaded side, and far
+    // from it. Without TAA contact shadows reach only
+    // `STILL_CONTACT_REACH` (0.3 units) toward the sun, and toward this
+    // sun the block's side is 0.14 units from here.
+    let gap = screen_of(&list, Vec3::new(-0.6, 0.0, 0.0));
     let open = screen_of(&list, Vec3::new(-1.5, 0.0, -2.0));
     // Around the block and its gap: a contact shadow reaches 1 unit toward
     // the sun, so nothing changes past this box.
@@ -317,15 +328,17 @@ fn contact_shadows_darken_the_gap_by_a_resting_part_and_off_removes_only_that() 
             && (top.unwrap().saturating_sub(2)..=bottom.unwrap() + 2).contains(&y)
     };
 
-    // No shadow maps, so only contact shadows can darken the gap.
+    // Each picture once screen-space GI's bounce has settled on it
+    // (`GI_SETTLES`). No shadow maps, so only contact shadows can darken
+    // the gap.
     renderer.set_graphics(&with_contact(ShadowQuality::Off, true));
-    let on = frame(&mut renderer, &list);
+    let on = settled_pixels(&mut renderer, &list);
     assert!(
         renderer.scene.frame_targets.occlusion.is_some(),
         "the prepass is drawn"
     );
     renderer.set_graphics(&with_contact(ShadowQuality::Off, false));
-    let off = frame(&mut renderer, &list);
+    let off = settled_pixels(&mut renderer, &list);
     assert!(
         red_at(&on, gap) + 30 < red_at(&off, gap),
         "the gap darkens: {} vs {}",
@@ -343,9 +356,9 @@ fn contact_shadows_darken_the_gap_by_a_resting_part_and_off_removes_only_that() 
     // With the sun's shadow maps too, turning them off still changes
     // nothing away from the block.
     renderer.set_graphics(&with_contact(ShadowQuality::High, true));
-    let on = frame(&mut renderer, &list);
+    let on = settled_pixels(&mut renderer, &list);
     renderer.set_graphics(&with_contact(ShadowQuality::High, false));
-    let off = frame(&mut renderer, &list);
+    let off = settled_pixels(&mut renderer, &list);
     assert!(
         changed(&on, &off).iter().all(|&pixel| near_block(pixel)),
         "only around the block"
@@ -355,9 +368,9 @@ fn contact_shadows_darken_the_gap_by_a_resting_part_and_off_removes_only_that() 
     let mut unshadowed = list.clone();
     unshadowed.shadows.enabled = false;
     renderer.set_graphics(&with_contact(ShadowQuality::Off, true));
-    let world_off = frame(&mut renderer, &unshadowed);
+    let world_off = settled_pixels(&mut renderer, &unshadowed);
     renderer.set_graphics(&with_contact(ShadowQuality::Off, false));
-    assert!(changed(&world_off, &frame(&mut renderer, &unshadowed)).is_empty());
+    assert!(changed(&world_off, &settled_pixels(&mut renderer, &unshadowed)).is_empty());
 }
 
 #[test]
@@ -430,8 +443,8 @@ fn without_taa_soft_and_contact_shadow_edges_draw_the_same_pixels_every_frame() 
     ] {
         let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
         renderer.set_graphics(&soft_edges_with(anti_aliasing));
-        frame(&mut renderer, &list);
-        let first = frame(&mut renderer, &list);
+        // Once screen-space GI's bounce has built up (`GI_SETTLES`).
+        let first = settled_pixels(&mut renderer, &list);
         // Frames are counted, so a noise that moved would move here.
         assert!(
             renderer.scene.history.frame_index() > 0,

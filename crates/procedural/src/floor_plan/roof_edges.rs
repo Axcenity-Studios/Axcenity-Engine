@@ -113,6 +113,10 @@ pub(super) struct EaveFrame<'a> {
     pub top: f32,
     pub base: f32,
     pub foot_rise: f32,
+    /// What comes up through the roof (a chimney's stack, on the plan,
+    /// anticlockwise), which the eaves stop short of
+    /// (`roof_keep_out.rs`).
+    pub keep_out: &'a [Vec<Vec2>],
 }
 
 impl EaveFrame<'_> {
@@ -150,6 +154,7 @@ impl EaveFrame<'_> {
                 base: self.base,
                 pitch: (self.foot_rise / speed.max(1e-3)).atan(),
                 porch: false,
+                keep_out: self.keep_out,
             };
             eaves.blocks(out, plan, roof);
         }
@@ -177,6 +182,9 @@ pub(super) struct Eaves<'a> {
     /// mitre at the eaves' corner instead of stopping as at a rake. Empty
     /// where there's none.
     pub beside: &'a [Option<f32>],
+    /// What comes up through the roof, which the eaves stop short of
+    /// ([`EaveFrame::keep_out`]). Empty where there's none.
+    pub keep_out: &'a [Vec<Vec2>],
 }
 
 /// A run of eaves along the plan (anticlockwise, round to the start if
@@ -186,6 +194,13 @@ struct Run {
     points: Vec<Vec2>,
     closed: bool,
     meets: [Option<Meet>; 2],
+    /// Whether it stops at its start and at its end against something
+    /// coming up through the roof (a chimney's stack): no rake board or
+    /// return there, its trims just end.
+    stops: [bool; 2],
+    /// The longest stretch of the run it was cut from, by which an
+    /// automatic layout gives it a gutter or not.
+    longest: f32,
 }
 
 /// Where an open run of eaves meets the eave of another speed at an
@@ -257,6 +272,8 @@ impl Eaves<'_> {
                 points: loop_,
                 closed: true,
                 meets: [None, None],
+                stops: [false; 2],
+                longest: 0.0,
             }];
         };
         // How edge `i` (coming in) and `i + 1` meet at their eaves'
@@ -281,6 +298,8 @@ impl Eaves<'_> {
                         points: std::mem::take(&mut run),
                         closed: false,
                         meets,
+                        stops: [false; 2],
+                        longest: 0.0,
                     });
                 }
                 run.clear();
@@ -310,6 +329,41 @@ impl Eaves<'_> {
             });
         }
         runs
+    }
+
+    /// [`Eaves::runs`], each cut where it passes through anything coming
+    /// up through the roof ([`Eaves::keep_out`]).
+    fn kept(&self) -> Vec<Run> {
+        let mut kept = Vec::new();
+        for run in self.runs() {
+            let n = run.points.len();
+            let stretches = if run.closed { n } else { n.saturating_sub(1) };
+            let longest = (0..stretches)
+                .map(|k| run.points[k].distance(run.points[(k + 1) % n]))
+                .fold(0.0, f32::max);
+            let pieces = super::roof_keep_out::split(&run.points, run.closed, self.keep_out);
+            if let [(_, [false, false])] = &pieces[..] {
+                kept.push(Run { longest, ..run });
+                continue;
+            }
+            let count = pieces.len();
+            for (k, (points, stops)) in pieces.into_iter().enumerate() {
+                // Where it still meets another run's eave at the run's own
+                // start or end.
+                let meets = [
+                    run.meets[0].filter(|_| k == 0 && !stops[0]),
+                    run.meets[1].filter(|_| k + 1 == count && !stops[1]),
+                ];
+                kept.push(Run {
+                    points,
+                    closed: false,
+                    meets,
+                    stops,
+                    longest,
+                });
+            }
+        }
+        kept
     }
 
     /// How far the eave of edge `i` reaches, where it's another run's
@@ -370,7 +424,9 @@ impl Eaves<'_> {
             points,
             closed,
             meets,
-        } in self.runs()
+            stops,
+            longest,
+        } in self.kept()
         {
             // Round the outline as it goes (anticlockwise on the plan),
             // outward is the path's left: the profiles, drawn at its
@@ -391,11 +447,16 @@ impl Eaves<'_> {
             // covers the corner between them, and its gutter ends there
             // too.
             let board_out = fascia.iter().fold(0.0_f64, |most, p| most.max(p.x.abs())) as f32;
-            // Not where it meets another run: it ends on the mitre there.
+            // Not where it meets another run: it ends on the mitre there;
+            // nor against a chimney: it just ends there.
+            let at_rakes = [
+                meets[0].is_none() && !stops[0],
+                meets[1].is_none() && !stops[1],
+            ];
             let reaching = if closed {
                 points.clone()
             } else {
-                lengthened(&points, board_out, meets.map(|m| m.is_none()))
+                lengthened(&points, board_out, at_rakes)
             };
             if roof.fascia {
                 let path: Vec<Vec3> = reaching.iter().map(|&p| lift(p, self.top)).collect();
@@ -467,9 +528,9 @@ impl Eaves<'_> {
             if !roof.gutters {
                 continue;
             }
-            let pieces = roof
-                .gutter_layout
-                .pieces(&points, closed, &reaching, &plan.by_hand);
+            let pieces =
+                roof.gutter_layout
+                    .pieces((&points, longest), closed, &reaching, &plan.by_hand);
             record(|laid| {
                 for (corners, _, _) in &pieces {
                     let middles = corners.windows(2).map(|w| (w[0] + w[1]) / 2.0);
@@ -614,7 +675,9 @@ impl Eaves<'_> {
             points,
             closed,
             meets,
-        } in self.runs()
+            stops,
+            ..
+        } in self.kept()
         {
             // Where it meets another run's soffit, the two boards (of
             // different widths) end on the line from the eaves' corner in
@@ -627,6 +690,8 @@ impl Eaves<'_> {
             };
             let path: Vec<Vec3> = points.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();
             out.extend(sweeps::swept("Soffit", &board, &path, &how, look));
+            // Vents and service details: its soffit vents.
+            super::vents::soffit_vents(out, plan, (&points, closed), top - SOFFIT, self.overhang);
             if closed || points.len() < 2 {
                 continue;
             }
@@ -635,9 +700,14 @@ impl Eaves<'_> {
             // eave's edge back to the wall, so the box doesn't show open
             // under the rake board.
             let last = points.len() - 1;
+            // Not against a chimney, which the box runs into.
             let open_ends = [
-                (points[0], points[1], meets[0].is_none()),
-                (points[last], points[last - 1], meets[1].is_none()),
+                (points[0], points[1], meets[0].is_none() && !stops[0]),
+                (
+                    points[last],
+                    points[last - 1],
+                    meets[1].is_none() && !stops[1],
+                ),
             ];
             for (edge, toward, _) in open_ends.into_iter().filter(|e| e.2) {
                 let along = (toward - edge).normalize_or_zero();
@@ -737,6 +807,14 @@ impl Eaves<'_> {
             let first = from + (to - from - (count - 1) as f32 * RAFTER_SPACING) / 2.0;
             for k in 0..count {
                 let foot = a + d * (first + k as f32 * RAFTER_SPACING);
+                // None through a chimney's stack.
+                let sides = [-1.0, 1.0].map(|side| d * (side * RAFTER.0 / 2.0));
+                if sides.iter().any(|&side| {
+                    let (from, to) = (foot + side - inward * o, foot + side + inward * RAFTER_IN);
+                    super::roof_keep_out::crosses(from, to, self.keep_out)
+                }) {
+                    continue;
+                }
                 let tail = at(foot - inward * o, -o);
                 let back = at(foot + inward * RAFTER_IN, RAFTER_IN);
                 out.extend(railings::beam("Rafter", back, tail, RAFTER, look));
@@ -1356,37 +1434,31 @@ impl GutterLayout {
         }
     }
 
-    /// Whether the run of eaves `points` (round to the start if `closed`)
-    /// gets a gutter.
-    fn guttered(self, points: &[Vec2], closed: bool) -> bool {
+    /// Whether a run of eaves whose longest stretch is `longest` (of the
+    /// whole run, before it was cut at a chimney) gets a gutter.
+    fn guttered(self, longest: f32) -> bool {
         match self {
             GutterLayout::AtEveryEnd | GutterLayout::ByHand => true,
-            GutterLayout::Automatic => {
-                let n = points.len();
-                let stretches = if closed { n } else { n.saturating_sub(1) };
-                (0..stretches)
-                    .map(|k| points[k].distance(points[(k + 1) % n]))
-                    .fold(0.0, f32::max)
-                    >= SHORT_RUN
-            }
+            GutterLayout::Automatic => longest >= SHORT_RUN,
         }
     }
 
     /// The gutters along the run of eaves `points` (round to the start if
     /// `closed`; `reaching` is it lengthened past its rakes): each one's
     /// eave corners, whether it's closed, and its corners lengthened where
-    /// it ends at a rake. All of it or none, unless placed by hand, where
+    /// it ends at a rake. All of it or none (by `longest`, the longest
+    /// stretch of the whole run it was cut from), unless placed by hand, where
     /// it's each stretch of eaves with a PlanGutter by it, side by side
     /// ones in one gutter.
     fn pieces(
         self,
-        points: &[Vec2],
+        (points, longest): (&[Vec2], f32),
         closed: bool,
         reaching: &[Vec2],
         by_hand: &ByHand,
     ) -> Vec<(Vec<Vec2>, bool, Vec<Vec2>)> {
         if self != GutterLayout::ByHand {
-            return if self.guttered(points, closed) {
+            return if self.guttered(longest) {
                 vec![(points.to_vec(), closed, reaching.to_vec())]
             } else {
                 Vec::new()

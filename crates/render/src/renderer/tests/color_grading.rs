@@ -14,6 +14,10 @@ fn renderer(device: &wgpu::Device, queue: &wgpu::Queue, aa: AntiAliasing) -> Tex
     let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(aa),
+        // Without screen-space GI, which lights each frame from the one
+        // before (`GI_SETTLES`): these compare frames drawn one after
+        // another, and its bounce building up changed a channel by 21.
+        screen_space_gi: Some(false),
         ..msaa_preset(Quality::High)
     });
     renderer
