@@ -6953,6 +6953,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         ("JumpCutoff", Value::Number(0.0)),
         // The fastest it falls, units a second (0: no limit).
         ("TerminalVelocity", Value::Number(0.0)),
+        // How strongly the Workspace's Gravity pulls this character, as a
+        // share (1: fully). JumpHeight is still how high a jump reaches, so
+        // a lower scale is a longer, slower arc of the same height.
+        ("GravityScale", Value::Number(1.0)),
         // Above 0: speeding up and slowing down scale with how much the
         // ground grips (Ice slides), times this.
         ("GroundFriction", Value::Number(0.0)),

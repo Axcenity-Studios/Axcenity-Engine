@@ -417,6 +417,60 @@ fn the_natural_preset_walks_jogs_and_sprints_at_a_persons_pace() {
     assert_eq!(kind(&controllers, controller), Some(MoveKind::Run));
 }
 
+/// How high a character jumps from standing and how long it is in the
+/// air, at 60 steps a second.
+fn jump_arc(world: &mut World, controllers: &mut Controllers, body: InstanceId) -> (f32, f32) {
+    run(world, controllers, MoveInput::default(), 30);
+    let ground = pos(world, body).y;
+    let jump = MoveInput {
+        jump: true,
+        ..MoveInput::default()
+    };
+    run(world, controllers, jump, 1);
+    let (mut peak, mut airborne) = (0.0_f32, 1.0 / 60.0);
+    for _ in 0..240 {
+        run(world, controllers, MoveInput::default(), 1);
+        let height = pos(world, body).y - ground;
+        peak = peak.max(height);
+        if height <= 1e-3 {
+            break;
+        }
+        airborne += 1.0 / 60.0;
+    }
+    (peak, airborne)
+}
+
+#[test]
+fn a_gravity_scale_keeps_the_jumps_height_and_stretches_its_arc() {
+    let (mut world, controller, body) = standing();
+    let (full_peak, full_air) = jump_arc(&mut world, &mut Controllers::default(), body);
+    assert!((full_peak - 7.2).abs() < 0.15, "{full_peak}");
+    world
+        .set_property(controller, "GravityScale", Value::Number(0.25))
+        .unwrap();
+    let (peak, air) = jump_arc(&mut world, &mut Controllers::default(), body);
+    // The same height; a quarter of the pull takes twice as long.
+    assert!((peak - 7.2).abs() < 0.15, "{peak}");
+    assert!((air / full_air - 2.0).abs() < 0.1, "{air} vs {full_air}");
+}
+
+#[test]
+fn the_natural_preset_jumps_half_a_metre_for_half_a_second() {
+    let (mut world, controller, body) = standing();
+    world
+        .set_property(
+            controller,
+            "MovementPreset",
+            Value::String("Natural".into()),
+        )
+        .unwrap();
+    let (peak, air) = jump_arc(&mut world, &mut Controllers::default(), body);
+    // 1.6 units (0.56 m), about 0.51 s from leaving the ground to landing:
+    // a person's hop, not the old 0.25 s twitch at full gravity.
+    assert!((peak - 1.6).abs() < 0.08, "{peak}");
+    assert!((air - 0.51).abs() < 0.04, "{air}");
+}
+
 /// Found by the combat thread with two fighters: a controller no input
 /// drives and that hasn't moved yet (an idle NPC) is stepped once combat
 /// asks it to move, so a hit staggers and pushes it and a lunge moves it.

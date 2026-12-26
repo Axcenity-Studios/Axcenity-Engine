@@ -66,9 +66,9 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     assert!((angle - 45.0).abs() < 1.0, "{angle}");
     // Every starter animation is a take for the same skeleton.
     let takes = assets.takes(ANIMATIONS).unwrap();
-    // The library's 84 takes, and the walk's and the jog's root-motion
-    // versions.
-    assert_eq!(takes.len(), 86);
+    // The library's 84 takes, the walk's and the jog's root-motion
+    // versions, and the natural jump, fall and landing made from its own.
+    assert_eq!(takes.len(), 89);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);

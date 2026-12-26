@@ -14,7 +14,7 @@
 use crate::Value;
 
 /// The properties every preset writes, in the order it writes them.
-pub const PRESET_PROPERTIES: [&str; 26] = [
+pub const PRESET_PROPERTIES: [&str; 27] = [
     "WalkSpeed",
     "RunSpeed",
     "JumpHeight",
@@ -41,6 +41,7 @@ pub const PRESET_PROPERTIES: [&str; 26] = [
     "SwimSpeed",
     "SprintSpeed",
     "SprintBuildTime",
+    "GravityScale",
 ];
 
 /// One preset's value for one property.
@@ -68,7 +69,7 @@ pub struct MovementPreset {
     /// One line on how it moves, for the Properties panel and the docs.
     pub summary: &'static str,
     /// A value for each of [`PRESET_PROPERTIES`], in that order.
-    pub values: [PresetValue; 26],
+    pub values: [PresetValue; 27],
 }
 
 impl MovementPreset {
@@ -118,6 +119,7 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             N(12.0),
             N(0.0),
             N(1.0),
+            N(1.0),
         ],
     },
     MovementPreset {
@@ -149,6 +151,7 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(true),
             N(8.0),
             N(0.0),
+            N(1.0),
             N(1.0),
         ],
     },
@@ -182,6 +185,7 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             N(16.0),
             N(0.0),
             N(1.0),
+            N(1.0),
         ],
     },
     MovementPreset {
@@ -214,6 +218,7 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             N(14.0),
             N(0.0),
             N(1.0),
+            N(1.0),
         ],
     },
     MovementPreset {
@@ -245,6 +250,7 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             N(12.0),
             N(0.0),
+            N(1.0),
             N(1.0),
         ],
     },
@@ -283,6 +289,9 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             N(4.0),
             N(17.0),
             N(1.0),
+            // About 1.75 times real gravity, as first-person games use so a
+            // jump doesn't float: a 0.55 m jump is half a second in the air.
+            N(0.25),
         ],
     },
 ];
