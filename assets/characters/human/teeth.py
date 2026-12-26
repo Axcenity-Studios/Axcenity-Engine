@@ -124,7 +124,12 @@ ENAMEL_TINT = np.array([0.98, 0.97, 0.94])
 #: edge (metres) its colour goes toward `CLEAR_TINT` times itself, as the
 #: enamel there lets the mouth's dark and the sky's blue through (the
 #: coordinator beside Paul's photographs, 2026-12-25).
-CLEAR_EDGE = 0.0012
+CLEAR_EDGE = 0.0016
+#: (1.6 mm since late on 2026-12-25, from 1.2: the coordinator found the
+#: crowns one cream colour.) The crowns warmer from `WARM_FROM` above
+#: their edge, all of it `WARM_OVER` higher, toward the gum.
+WARM_FROM, WARM_OVER = 0.005, 0.005
+WARM_TINT = np.array([1.0, 0.965, 0.9])
 CLEAR_TINT = np.array([0.86, 0.9, 0.96])
 #: The teeth further back darker: their share of light kept from
 #: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
@@ -147,7 +152,10 @@ LOWER_LIGHT = 0.85
 #: flat white strip with no gaps (the coordinator, 2026-12-25, on Disgusted
 #: and Wincing). At 0.42 the gaps read as dark lines between separate
 #: pegs, where his are faint (the coordinator, 2026-12-25): half as dark.
-GAP_DARKEST, GAP_FROM = 0.8, 0.6
+GAP_DARKEST, GAP_FROM = 0.88, 0.6
+#: 0.88 since late on 2026-12-25 (0.8): with the row on one arch the
+#: teeth touch, and the painted sides still read as dark slits beside the
+#: middle pair (the coordinator beside Paul's photographs).
 #: The lower teeth darker toward the back than the upper ones (their
 #: darkest share, from how far out): with the upper row as even as Paul's,
 #: the lower side teeth stood bright and grey by the far corner in the
@@ -163,7 +171,7 @@ GUM_SHARE = 0.5
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
 #: they read as flat blocks with a straight lower edge.
-ROUND, ROUND_HEIGHT = 0.0001, 0.35
+ROUND, ROUND_HEIGHT = 0.0004, 0.35
 #: Each upper tooth's lowest `SQUARE_HEIGHT` share drawn down toward its
 #: edge by this power: MakeHuman's crowns end in a U, and the row read as
 #: a string of round lumps with dark notches between them where Paul's
@@ -218,36 +226,46 @@ SHADE_KEPT = 0.9
 #: and canines two thirds as wide as the middle teeth, turned away; ours
 #: faced forward as wide as the middle ones).
 ARCH_FROM, ARCH_BEND = 0.008, 0.001
-#: The upper teeth's faces laid on one smooth arch (late on 2026-12-25,
-#: the coordinator beside Paul's smiles: the teeth beside the middle pair
-#: sat back and turned away, catching a bright edge each, so the row read
-#: as stepped): the front teeth out to `ARCH_TURN_TO` from the middle (the
-#: middle pair, the two beside them and the canines) each turned about its
-#: face's middle, `ARCH_TURN` of the way, to face along the curve through
-#: those middles (even in x, to the fourth power), and moved onto it.
-ARCH_TURN, ARCH_TURN_TO = 1.0, 0.017
+#: The whole upper row laid on one smooth arch (late on 2026-12-25, the
+#: coordinator beside Paul's photographs, after three rounds of turning
+#: single teeth: seen from below the row should be one smooth arch, each
+#: tooth turned a little to follow it, none stepped in front of its
+#: neighbour): the curve round a point `ARCH_BEHIND` behind the farthest
+#: back tooth, each tooth moved onto it, the first `ARCH_FACING` on each
+#: side (the middle pair, the two beside them and the canines) facing
+#: along it. The teeth keep their places along the arch, where they
+#: already touch (placed again from their widths, the row came apart: the
+#: back teeth's crowns overlap seen from below).
+ARCH_BEHIND, ARCH_FACING = 0.005, 3
 #: How far each upper tooth's sides are drawn back from its face's middle
 #: (metres), and how much wider it is at its biting edge than at its gum.
-CONVEX, EDGE_WIDER = 0.0002, 0.3
+CONVEX, EDGE_WIDER = 0.0003, 0.3
+#: How far each upper face is drawn back at its edge and at its gum from
+#: its middle height (metres): a crown curves down as well as across.
+CURVE_DOWN = 0.0004
 #: 0.2 mm and 0.3 since late on 2026-12-25 (0.4 mm, 0.24): each crown read
-#: as a separate rounded block beside Paul's even row.
+#: as a separate rounded block beside Paul's even row; 0.3 mm with the row
+#: on one arch (`ARCH_OVERLAP`), where 0.2 read as flat slabs.
 #: The same for each lower tooth (its edge is its top): left square and
 #: apart, the lower row showed a dark outline round every tooth when bared.
 LOWER_CONVEX, LOWER_EDGE_WIDER = 0.0004, 0.2
 #: How far each upper tooth comes down past the lower teeth under it
 #: (metres): the rows meet when the jaw is shut.
 BITE = 0.0012
-#: The upper teeth's edges on one smooth curve (2026-12-25, the
-#: coordinator beside Paul's smiles: ours stepped up from tooth to tooth,
-#: the canines 3.3 mm and the premolars 5 mm above the middle teeth, so a
-#: smile showed a jagged row with dark gaps toward the corners where his
-#: fill it): each upper tooth's edge is brought down, from its top, to
-#: `EDGE_RISE` above the middle teeth's at `EDGE_AT` out from the middle,
-#: growing as the square, and the middle two (inside `MIDDLE_HALF`)
-#: `MIDDLE_DROP` lower than that. Made longer or shorter: kept only
-#: longer, the side teeth ended in square blocks below the curve, and the
-#: row's edge was a straight line where Paul's curves down in the middle.
-EDGE_RISE, EDGE_AT, MIDDLE_DROP = 0.0022, 0.016, 0.0
+#: The upper teeth's edges on one gentle curve: each tooth's edge brought,
+#: from its top, to this far above the middle pair's (metres), by its place
+#: from the middle (the middle pair, the two beside them, the canines, the
+#: premolars, the molars). A natural row (the coordinator beside Paul's
+#: photographs, late on 2026-12-25): the middle pair half a millimetre to a
+#: millimetre longer than the two beside them, the canines level with the
+#: middle pair, the teeth behind rising gently. Until then the edges rose
+#: as the square of the distance out (2.2 mm at 16 mm), which left the
+#: canines 1.5 mm short of the middle pair, and in Pain and Screaming the
+#: middle pair read as buck teeth. (Before that, from 2026-12-25, made
+#: longer or shorter: kept only longer, the side teeth ended in square
+#: blocks below the curve; at first ours stepped up from tooth to tooth,
+#: the canines 3.3 mm and the premolars 5 mm above the middle teeth.)
+EDGE_STEPS = (0.0, 0.0007, 0.0002, 0.0006, 0.0011, 0.0016, 0.0021, 0.0026)
 #: The curve's middle this far below the middle teeth's own edge (metres):
 #: Paul's open smiles show the upper teeth about half the opening's height.
 #: 0.5 mm since the evening of 2026-12-25 (2 mm; Paul: "some of the teeth
@@ -354,63 +372,88 @@ def narrower(model, teeth, moved, lower):
                 moved[np.nonzero(at)[0], 2] = target[1] + xz[:, 1]
 
 
-def on_arch(model, teeth, moved, lower):
-    """The upper teeth's faces on one smooth arch (`ARCH_TURN`,
-    `ARCH_TURN_TO`), in place on `moved`; returns the most a face's middle
-    moved and the most a tooth turned (metres, degrees)."""
-    piece = teeth_of(model, teeth)
+def upper_rows(model, points, lower):
+    """The upper teeth on each side in order from the middle: {side: [tooth,
+    ...]} (side 1.0 for +x), with each tooth's pieces id."""
+    piece = teeth_of(model, points)
     sizes = np.bincount(piece)
     gums = sizes.argmax()
-    ids = [tooth for tooth in np.unique(piece[~lower])
-           if tooth != gums and ((piece == tooth) & ~lower).sum() == sizes[tooth]]
-    crowns = {}
-    for tooth in ids:
+    rows = {1.0: [], -1.0: []}
+    for tooth in np.unique(piece[~lower]):
         at = piece == tooth
-        y = moved[at, 1]
-        low = (y - y.min()) / max(y.max() - y.min(), 1e-9)
-        crowns[tooth] = moved[at][low < 0.6][:, [0, 2]]
-    middles = np.array([crowns[tooth].mean(axis=0) for tooth in ids])
+        if tooth == gums or (at & ~lower).sum() != sizes[tooth]:
+            continue
+        rows[float(np.sign(points[at, 0].mean()))].append(tooth)
+    for side in rows:
+        # The arch runs from the front back, so from the middle out is
+        # from the farthest forward back.
+        rows[side].sort(key=lambda tooth: -points[piece == tooth, 2].mean())
+    return rows, piece
+
+
+def arch_row(model, teeth, moved, lower):
+    """The whole upper row laid on one smooth arch, in place on `moved`:
+    the curve through the teeth's faces, round a point behind them (its
+    distance from that point even in the angle, to the fourth power, so it
+    has no kinks and is level at the middle); each tooth moved straight out
+    or in from that point until its face is on the curve, the front ones
+    (`ARCH_FACING` on each side) turned to face along it. Both sides take
+    the same curve. Returns the most a face moved (metres) and the most a
+    tooth turned (degrees)."""
+    rows, piece = upper_rows(model, moved, lower)
+    crowns, faces, across = {}, {}, {}
+    for side, row in rows.items():
+        for tooth in row:
+            at = piece == tooth
+            y = moved[at, 1]
+            low = (y - y.min()) / max(y.max() - y.min(), 1e-9)
+            crowns[tooth] = moved[at][low < 0.5][:, [0, 2]] * [side, 1.0]
+    middles = np.array([crown.mean(axis=0) for crown in crowns.values()])
+    centre = np.array([0.0, middles[:, 1].min() - ARCH_BEHIND])
+
+    def polar(points):
+        offset = points - centre
+        return np.arctan2(offset[..., 0], offset[..., 1]), np.linalg.norm(offset, axis=-1)
 
     def fitted(points):
-        x = np.abs(points[:, 0])
-        basis = np.stack([np.ones_like(x), x ** 2, x ** 4], axis=1)
-        return np.linalg.lstsq(basis, points[:, 1], rcond=None)[0]
+        angle, reach = polar(points)
+        basis = np.stack([np.ones_like(angle), angle ** 2, angle ** 4], axis=1)
+        return np.linalg.lstsq(basis, reach, rcond=None)[0]
 
-    def slope(curve, x):
-        return np.sign(x) * (2.0 * curve[1] * np.abs(x) + 4.0 * curve[2] * np.abs(x) ** 3)
+    def on(curve, angle):
+        reach = curve[0] + curve[1] * angle ** 2 + curve[2] * angle ** 4
+        point = centre + reach * np.array([np.sin(angle), np.cos(angle)])
+        slope = 2.0 * curve[1] * angle + 4.0 * curve[2] * angle ** 3
+        tangent = slope * np.array([np.sin(angle), np.cos(angle)]) + reach * np.array([np.cos(angle), -np.sin(angle)])
+        return point, tangent / np.linalg.norm(tangent)
 
-    # Each crown's face: its corners farthest out across a first curve
-    # through the crowns' middles; then the curve through the faces.
     rough = fitted(middles)
-    faces, angles = [], []
-    for tooth, middle in zip(ids, middles):
-        tangent = np.array([1.0, slope(rough, middle[0])])
-        out = np.array([-tangent[1], tangent[0]]) / np.linalg.norm(tangent)
-        if out[1] < 0:
-            out = -out
-        reach = (crowns[tooth] - middle) @ out
-        face = crowns[tooth][reach > np.percentile(reach, 70)]
-        centre = face.mean(axis=0)
-        across = np.linalg.svd(face - centre, full_matrices=False)[2][0]
-        if across @ tangent < 0:
-            across = -across
-        faces.append(centre)
-        angles.append(np.arctan2(across[1], across[0]))
-    faces = np.array(faces)
-    front = np.abs(faces[:, 0]) < ARCH_TURN_TO
-    curve = fitted(faces[front])
+    for tooth, crown in crowns.items():
+        middle = crown.mean(axis=0)
+        _, tangent = on(rough, polar(middle)[0])
+        out = np.array([tangent[1], -tangent[0]])
+        reach = (crown - middle) @ out
+        face = crown[reach > np.percentile(reach, 70)]
+        faces[tooth] = face.mean(axis=0)
+        axis = np.linalg.svd(face - faces[tooth], full_matrices=False)[2][0]
+        across[tooth] = axis if axis @ tangent > 0 else -axis
+    curve = fitted(np.array(list(faces.values())))
     most_moved = most_turned = 0.0
-    for tooth, centre, angle in zip(np.array(ids)[front], faces[front], np.array(angles)[front]):
-        at = np.nonzero(piece == tooth)[0]
-        turn = ARCH_TURN * (np.arctan(slope(curve, centre[0])) - angle)
-        c, s = np.cos(turn), np.sin(turn)
-        xz = moved[at][:, [0, 2]] - centre
-        xz = np.stack([c * xz[:, 0] - s * xz[:, 1], s * xz[:, 0] + c * xz[:, 1]], axis=1)
-        on = curve[0] + curve[1] * centre[0] ** 2 + curve[2] * centre[0] ** 4
-        moved[at, 0] = centre[0] + xz[:, 0]
-        moved[at, 2] = on + xz[:, 1]
-        most_moved = max(most_moved, abs(on - centre[1]))
-        most_turned = max(most_turned, abs(np.degrees(turn)))
+    for side, row in rows.items():
+        for k, tooth in enumerate(row):
+            at = np.nonzero(piece == tooth)[0]
+            target, tangent = on(curve, polar(faces[tooth])[0])
+            turn = 0.0
+            if k < ARCH_FACING:
+                was = across[tooth]
+                turn = np.arctan2(tangent[1], tangent[0]) - np.arctan2(was[1], was[0])
+            c, s_ = np.cos(turn), np.sin(turn)
+            xz = moved[at][:, [0, 2]] * [side, 1.0] - faces[tooth]
+            xz = np.stack([c * xz[:, 0] - s_ * xz[:, 1], s_ * xz[:, 0] + c * xz[:, 1]], axis=1) + target
+            moved[at, 0] = side * xz[:, 0]
+            moved[at, 2] = xz[:, 1]
+            most_moved = max(most_moved, float(np.linalg.norm(target - faces[tooth])))
+            most_turned = max(most_turned, abs(float(np.degrees(turn))))
     return most_moved, most_turned
 
 
@@ -518,6 +561,10 @@ def rounder_crowns(model, teeth, moved, lower, upper=True):
         wider = 1.0 + edge_wider * (1.0 - smooth(low / 0.6))
         xz = middle + np.outer(side * wider, across) + np.outer(front, depth)
         xz -= np.outer(convex * (side / half) ** 2 * front_share, depth)
+        # And down: drawn back toward the edge and the gum from the face's
+        # middle height (`CURVE_DOWN`).
+        if upper:
+            xz -= np.outer(CURVE_DOWN * ((low - 0.5) / 0.5) ** 2 * front_share, depth)
         moved[index, 0] = xz[:, 0]
         moved[index, 2] = xz[:, 1]
         done += 1
@@ -555,28 +602,23 @@ def closed_bite(model, teeth, moved, lower):
 
 
 def even_edges(model, teeth, moved, lower):
-    """Each upper tooth whose edge is above the smile's curve
-    (`EDGE_RISE`, `EDGE_AT`, `MIDDLE_DROP`) made longer from its top until
-    it is on it (in place on `moved`); returns how many teeth."""
-    piece = teeth_of(model, teeth)
-    sizes = np.bincount(piece)
-    gums = sizes.argmax()
-    teeth_at = [tooth for tooth in np.unique(piece[~lower])
-                if tooth != gums and ((piece == tooth) & ~lower).sum() == sizes[tooth]]
-    middle_x = {tooth: abs(moved[piece == tooth, 0].mean()) for tooth in teeth_at}
-    middle = [tooth for tooth in teeth_at if middle_x[tooth] < MIDDLE_HALF]
+    """Each upper tooth's edge set, from its top, to its place in the row
+    above the middle pair's (`EDGE_STEPS`), in place on `moved`; returns
+    how many teeth."""
+    rows, piece = upper_rows(model, moved, lower)
+    middle = [row[0] for row in rows.values() if row]
     if not middle:
         return 0
     edge = np.mean([moved[piece == tooth, 1].min() for tooth in middle]) - EDGE_DOWN
     done = 0
-    for tooth in teeth_at:
-        at = piece == tooth
-        x = middle_x[tooth]
-        target = edge + EDGE_RISE * (x / EDGE_AT) ** 2 - (MIDDLE_DROP if x < MIDDLE_HALF else 0.0)
-        top, bottom = moved[at, 1].max(), moved[at, 1].min()
-        y = moved[at, 1]
-        moved[np.nonzero(at)[0], 1] = top - (top - y) * (top - target) / (top - bottom)
-        done += 1
+    for row in rows.values():
+        for k, tooth in enumerate(row):
+            at = piece == tooth
+            target = edge + EDGE_STEPS[min(k, len(EDGE_STEPS) - 1)]
+            top, bottom = moved[at, 1].max(), moved[at, 1].min()
+            y = moved[at, 1]
+            moved[np.nonzero(at)[0], 1] = top - (top - y) * (top - target) / (top - bottom)
+            done += 1
     return done
 
 
@@ -682,7 +724,8 @@ def back_light(model, size=512):
     back = back + (lower_back - back) * jaw
     sides = 1.0 - (1.0 - GAP_DARKEST) * smooth((out[..., 2] - GAP_FROM) / (1.0 - GAP_FROM))
     clear = 1.0 - smooth(out[..., 3] / CLEAR_EDGE)
-    return back * sides * (1.0 - (1.0 - LOWER_LIGHT) * jaw), clear
+    warm = smooth((out[..., 3] - WARM_FROM) / WARM_OVER)
+    return back * sides * (1.0 - (1.0 - LOWER_LIGHT) * jaw), clear, warm
 
 
 def tooth_sides(points, triangles):
@@ -765,7 +808,7 @@ def main():
     # The arch bent back toward the corners, so the side teeth turn away.
     bend = np.maximum(np.abs(moved[:, 0]) - ARCH_FROM, 0.0)
     moved[:, 2] -= ARCH_BEND * (bend / 0.01) ** 2
-    arch_moved, arch_turned = on_arch(model, teeth, moved, lower)
+    arch_moved, arch_turned = arch_row(model, teeth, moved, lower)
     # `mouth.py` darkened the map by each texel's depth behind the teeth's
     # front, on the teeth as they were: moved, its shares fall across the
     # back teeth as a dark band with an edge. It is taken out again here
@@ -780,9 +823,10 @@ def main():
     rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
     rgb = without_spots(rgb)
     rgb = rgb / np.maximum(light_kept(mouth_depth, (rgb.shape[1], rgb.shape[0])), 0.3)
-    kept, clear = back_light(model)
-    kept, clear = (np.asarray(Image.fromarray(np.clip(v * 255, 0, 255).astype(np.uint8)).resize(
-        (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0 for v in (kept, clear))
+    kept, clear, warm = back_light(model)
+    kept, clear, warm = (np.asarray(Image.fromarray(np.clip(v * 255, 0, 255).astype(np.uint8)).resize(
+        (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0
+        for v in (kept, clear, warm))
     value = rgb.max(axis=2)
     saturation = (value - rgb.min(axis=2)) / np.maximum(value, 1.0)
     gum = np.asarray(Image.fromarray(((saturation >= 0.35) * 255).astype(np.uint8)).filter(
@@ -791,6 +835,9 @@ def main():
     # The biting edges a little see-through: cooler and greyer (no light
     # passes through in the engine's shading, so it is painted).
     rgb = rgb * (1.0 + (CLEAR_TINT - 1.0) * clear * (1.0 - gum))
+    # And warmer toward the gum, where the enamel is thinner over the
+    # dentine.
+    rgb = rgb * (1.0 + (WARM_TINT - 1.0) * warm * (1.0 - gum))
     out = io.BytesIO()
     Image.fromarray(np.clip(rgb * ENAMEL_TINT + 0.5, 0, 255).astype(np.uint8)).save(out, "JPEG", quality=92)
     writer = Writer(model)
