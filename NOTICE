@@ -796,32 +796,12 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   base mesh for the engine by underwear.py. CC0 1.0.
 - Briefs (axcenity/human-briefs, items/briefs/): cut from MakeHuman's base
   mesh for the engine by underwear.py. CC0 1.0.
-- Fishnet sleeves, large (makehuman/armsleeve-fishnet-large,
-  wardrobe/armsleeve_fishnet_large/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/305.
-- Fishnet sleeves, medium (makehuman/armsleeve-fishnet-medium,
-  wardrobe/armsleeve_fishnet_medium/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/304.
-- Fishnet sleeves, small (makehuman/armsleeve-fishnet-small,
-  wardrobe/armsleeve_fishnet_small/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/303.
-- White net sleeves, large (makehuman/armsleeve-white-l,
-  wardrobe/armsleeve_white_l/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/302.
-- White net sleeves, medium (makehuman/armsleeve-white-m,
-  wardrobe/armsleeve_white_m/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/301.
-- White net sleeves, small (makehuman/armsleeve-white-s,
-  wardrobe/armsleeve_white_s/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/300.
 - Bodice top (makehuman/bodice-style-top, wardrobe/bodice_style_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1667.
 - Camisole top (makehuman/camisole-top, wardrobe/camisole_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1726.
-- Cargo pants (makehuman/cargo-pants, wardrobe/cargo_pants/): by Cortu.
-  CC0 1.0. Pack pants01. http://www.makehumancommunity.org/node/2798.
 - White T-shirt (makehuman/crude-male-shirt, wardrobe/crude_male_shirt/): by
   Elvaerwyn. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1416.
@@ -921,8 +901,6 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Short, brushed forward (makehuman/hair-short04, hair/short04/): by The
   MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
   CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
-- Jean shorts (makehuman/jean-shorts, wardrobe/jean_shorts/): by Cortu.
-  CC0 1.0. Pack pants01. http://www.makehumancommunity.org/node/2800.
 - Leg warmers (makehuman/leg-warmer-socks, wardrobe/leg_warmer_socks/): by
   MargaretToigo. CC0 1.0. Pack underwear04.
   http://www.makehumancommunity.org/node/1092.
@@ -1024,24 +1002,6 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   underwear02. http://www.makehumancommunity.org/node/749. Changed:
   converted as above by community_underwear.py, and the maker's printed name
   and logo painted out of its colour map.
-- Fishnet stockings, large (makehuman/stockings-fishnet-large,
-  wardrobe/stockings_fishnet_large/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/296.
-- Fishnet stockings, medium (makehuman/stockings-fishnet-medium,
-  wardrobe/stockings_fishnet_medium/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/295.
-- Fishnet stockings, small (makehuman/stockings-fishnet-small,
-  wardrobe/stockings_fishnet_small/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/294.
-- White net stockings, large (makehuman/stockings-white-l,
-  wardrobe/stockings_white_l/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/299.
-- White net stockings, medium (makehuman/stockings-white-m,
-  wardrobe/stockings_white_m/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/298.
-- White net stockings, small (makehuman/stockings-white-s,
-  wardrobe/stockings_white_s/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/297.
 - Fisherman sweater (makehuman/sweater-fisherman,
   wardrobe/sweater_fisherman/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1187.
@@ -1058,7 +1018,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 88 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 74 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

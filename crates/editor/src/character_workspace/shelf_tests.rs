@@ -87,14 +87,14 @@ fn the_overview_names_the_body_type_hair_and_what_it_wears() {
 
     // A character with a hairstyle and clothes names them.
     workspace.wear("hair", Some("makehuman/hair-bob02"));
-    workspace.wear("bottom", Some("makehuman/cargo-pants"));
+    workspace.wear("bottom", Some("makehuman/pants-wool"));
     let dressed = shelf::overview(workspace.description(), &library);
     assert_eq!(dressed.body, female.body);
     assert!(
         dressed.look.starts_with("Blunt bob with a fringe · "),
         "{dressed:?}"
     );
-    assert!(dressed.look.contains("Cargo pants"), "{dressed:?}");
+    assert!(dressed.look.contains("Wool trousers"), "{dressed:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }
 

@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "assets"
+title = "Fourteen garments whose mesh files say AGPL3 are taken out"
+details = "The fishnet and white net arm sleeves and stockings (six of each) and the cargo pants and jean shorts are no longer in Character Studio: their mesh files say AGPL3, though their other files say CC0. A saved character in the cargo pants now wears the wool trousers, one in the jean shorts the faded jean shorts. One that wore sleeves or stockings opens without them, and Character Studio lists what was left out."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

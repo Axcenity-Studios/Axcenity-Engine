@@ -140,6 +140,7 @@
   "quality": "draft",
   "about": "From MakeHuman's outfit \"T-shirt and jean shorts\"; worn with anything.",
   "replaces": [
-    "makehuman/female-casualsuit02"
+    "makehuman/female-casualsuit02",
+    "makehuman/jean-shorts"
   ]
 }

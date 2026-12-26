@@ -14,6 +14,15 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE_ID = "axcenity/human"
 ARMATURE = "AxcenityHuman"
+# Items that stand in for garments taken out of the library, so a saved
+# character that wore one opens wearing the nearest one we still have
+# (the item's `replaces`). The arm sleeves and stockings taken out
+# (2026-12-26: their meshes say AGPL3) have nothing near enough, and are
+# left out of a saved character, listed among its problems.
+STAND_INS = {
+    "makehuman/pants-wool": ["makehuman/cargo-pants"],
+    "makehuman/female-casualsuit02-shorts": ["makehuman/jean-shorts"],
+}
 PARTS_FILE = "HumanParts.glb"
 DATA_FILE = "Human.build.json"
 MANIFEST = "Human.base.json"
