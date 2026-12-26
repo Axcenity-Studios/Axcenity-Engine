@@ -10,10 +10,12 @@ use glam::DVec3;
 
 use crate::street_kit::{m, shapes};
 
-/// A grab pole's radius (38 mm across); the thinner tube of the seat
-/// frames and handles.
-pub(super) const POLE: f64 = 0.019;
-pub(super) const TUBE: f64 = 0.014;
+/// A grab pole's radius (32 mm across, as measured on the photographs);
+/// the thinner tube of the screen frames and handles.
+pub(super) const POLE: f64 = 0.016;
+pub(super) const TUBE: f64 = 0.012;
+/// The slim tube trimming a seat's edge.
+pub(super) const TRIM: f64 = 0.009;
 
 /// One bar: its centre line (bends already rounded), metres, and its
 /// radius.
@@ -84,10 +86,19 @@ impl Steel {
         });
     }
 
-    /// A seat's top handle through `points`.
-    pub(super) fn handle(&mut self, points: &[DVec3]) {
+    /// A bar through `points` bent round its corners over `bend`, wider
+    /// than a pole's usual bends.
+    pub(super) fn bent(&mut self, points: &[DVec3], radius: f64, bend: f64) {
+        self.bars.push(Bar {
+            points: rounded_path(points, bend),
+            radius,
+        });
+    }
+
+    /// A seat's top handle through `points`, bent round over `bend`.
+    pub(super) fn handle(&mut self, points: &[DVec3], bend: f64) {
         self.handles.push(Bar {
-            points: rounded_path(points, 0.05),
+            points: rounded_path(points, bend),
             radius: TUBE,
         });
     }

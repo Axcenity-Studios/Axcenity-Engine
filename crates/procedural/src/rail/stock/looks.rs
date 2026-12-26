@@ -251,18 +251,40 @@ fn brushed_at(i: usize, j: usize) -> [f64; 3] {
 }
 
 fn metro_floor_at(i: usize, j: usize) -> [f64; 3] {
-    const BASE: [f64; 3] = [0.4, 0.37, 0.34];
-    let fleck = noise(i / 2, j / 2, 6);
+    // Near black, a little blue, with fine specks: most grey and white,
+    // a few rust red and blue.
+    const BASE: [f64; 3] = [0.18, 0.155, 0.16];
+    let fleck = noise(i, j, 6);
     let mut c = BASE;
-    if fleck > 0.93 {
-        c = [0.58, 0.56, 0.52];
-    } else if fleck < 0.06 {
-        c = [0.22, 0.2, 0.19];
-    } else if fleck < 0.075 {
-        c = [0.5, 0.3, 0.22];
+    if fleck > 0.965 {
+        c = [0.72, 0.72, 0.7];
+    } else if fleck > 0.94 {
+        c = [0.42, 0.42, 0.43];
+    } else if fleck < 0.012 {
+        c = [0.5, 0.26, 0.22];
+    } else if fleck < 0.022 {
+        c = [0.3, 0.36, 0.55];
     }
-    let mottle = 0.93 + 0.14 * noise(i / 24, j / 24, 7);
+    let mottle = 0.95 + 0.1 * noise(i / 24, j / 24, 7);
     c.map(|v| v * mottle)
+}
+
+/// The metro seats' plain cloth, one tile: a soft violet blue, the weave
+/// only just showing.
+pub(super) fn metro_cloth() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| Arc::new(paint(metro_cloth_at))).clone()
+}
+
+fn metro_cloth_at(i: usize, j: usize) -> [f64; 3] {
+    const BASE: [f64; 3] = [0.43, 0.46, 0.67];
+    let weave = if (i / 2 + j / 2).is_multiple_of(2) {
+        1.02
+    } else {
+        0.97
+    };
+    let slub = 0.97 + 0.06 * noise(i / 3, j, 9);
+    BASE.map(|v| v * weave * slub)
 }
 
 #[cfg(test)]
@@ -276,6 +298,7 @@ mod tests {
             (floor(), 8),
             (signs(), 4),
             (metro_floor(), 8),
+            (metro_cloth(), 2),
             (brushed(), 1),
             (flutes(), 2),
         ] {

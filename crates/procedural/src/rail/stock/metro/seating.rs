@@ -1,35 +1,57 @@
 //! A metro saloon's seats, built from photographs of a big American
-//! metro's newest cars: low, wide double seats, each a padded cushion and
-//! back in a thin moulded shell of the same cloth, on a dark pan held off
-//! the wall by brackets, so the floor under them stays open. A thin
-//! stainless frame runs under each pair's aisle edge and front; at the
-//! back's aisle corner a grab pole rises from that frame to the rail
-//! overhead, and a handle along the back's top runs from a socket by the
-//! wall into it. Benches along the walls of the end bays have their backs
-//! against the wall.
+//! metro's newest cars: each pair across the car is one moulded piece in
+//! plain cloth, a thin cushion flowing round a soft crease into the back,
+//! its front rolled down, each seat's back tapering toward its top with
+//! sloping sides and a shallow dip between the two. The pair sits on a
+//! dark pan held to the wall by a plate and brackets, so the floor under
+//! it stays open. A slim stainless trim runs up the back's aisle side and
+//! round under the cushion's front to the wall; the grab pole at the
+//! back's aisle corner bends at its foot into the frame under the pan,
+//! and a handle along the backs' top bends down at the aisle end into
+//! the trim. Benches along the walls of the end bays are the same
+//! moulding along the wall.
 
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::FLOOR;
 use super::inside::{AISLE_EDGE, RAIL_AT, WALL, wall_at};
-use super::steel::{POLE, Steel, TUBE};
+use super::steel::{POLE, Steel, TRIM, TUBE};
 use crate::street_kit::shapes;
 
-/// Seat rows' pitch; the cushion's top over the floor, its depth and
-/// thickness; the back's length up its lean, its lean, and how thick its
-/// shell and padding are.
+/// Seat rows' pitch.
 pub(super) const PITCH: f64 = 0.76;
+/// The cushion's front top over the floor, its depth and thickness; how
+/// far it falls toward the back (per metre), and how far its front rolls
+/// down.
 const CUSHION: f64 = 0.45;
 const DEEP: f64 = 0.46;
-const THICK: f64 = 0.09;
-const BACK: f64 = 0.6;
+const THICK: f64 = 0.07;
+const TILT: f64 = 0.05;
+const ROLL: f64 = 0.045;
+/// The bend of the crease where cushion meets back.
+const CREASE: f64 = 0.07;
+/// The back's top over the cushion's front, its thickness and lean.
+const BACK: f64 = 0.58;
+const BACK_THICK: f64 = 0.05;
 const RECLINE: f64 = 10.0;
-const SHELL: f64 = 0.03;
-const PAD: f64 = 0.05;
+/// Each seat's back slopes in at its sides over this much; between two
+/// seats it dips to this share of its height, and at the moulding's ends
+/// falls to this height over the cushion. Each back is dished across.
+const TAPER: f64 = 0.07;
+const DIP: f64 = 0.86;
+const RIM: f64 = 0.1;
+const DISH: f64 = 0.018;
+/// The crease's height (its middle surface) over the cushion's front.
+const CREASE_AT: f64 = -THICK / 2.0 - TILT * DEEP;
+/// The pan's top under the cushion, and its thickness.
+const PAN_TOP: f64 = CREASE_AT - THICK / 2.0 - 0.004;
+const PAN: f64 = 0.012;
 /// Where the poles stand across the car: just out in the aisle from the
-/// seats' edges, under the rails overhead.
-pub(super) const POLE_LINE: f64 = AISLE_EDGE - POLE - 0.012;
+/// seats' trimmed edges, under the rails overhead.
+pub(super) const POLE_LINE: f64 = AISLE_EDGE - POLE - 0.025;
+/// Steps round each rounded end of the moulding's section.
+const CAP: usize = 5;
 
 /// A padded piece, kept to check that no bar runs through it: an
 /// oriented box (its middle, axes and half sizes), metres.
@@ -61,125 +83,329 @@ impl Solid {
     }
 }
 
-/// What the seats are drawn with: the padding (in moquette), the shells,
-/// the pans and brackets under them, and the steel; and the padded
-/// pieces kept as boxes.
+/// What the seats are drawn with: the mouldings (in cloth), the pans,
+/// plates and brackets under them, and the steel; the padded pieces kept
+/// as boxes, and each pair's middle.
 #[derive(Default)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) struct Seating {
     pub padded: Body,
-    pub shells: Body,
     pub frames: Body,
     pub steel: Steel,
     pub solids: Vec<Solid>,
+    pub pairs: Vec<DVec3>,
 }
 
-/// A soft slab at `centre`, `half` its size along each of `axes`: its
-/// outline across the first axis a rectangle with corners rounded over
-/// `corner`, its rim rounded over `edge` (half its thickness makes a
-/// cushion), added to `body` in units, its texture laid across its face.
-fn pillow(
-    body: &mut Body,
-    centre: DVec3,
-    axes: [DVec3; 3],
-    half: [f64; 3],
-    corner: f64,
-    edge: f64,
-) {
-    let [n, u, w] = axes;
-    let [t, h, b] = half;
-    let e = edge.min(t);
-    let corner = corner.min(h).min(b);
-    // The outline, inset `inset`: its points (along u and w) and normals.
-    let outline = |inset: f64| -> Vec<(DVec2, DVec2)> {
-        let r = (corner - inset).max(0.0);
-        let (hh, bb) = (h - inset, b - inset);
-        let mut points = Vec::new();
-        for (cx, cy, from) in [
-            (hh - r, bb - r, 0.0),
-            (-(hh - r), bb - r, 90.0),
-            (-(hh - r), -(bb - r), 180.0),
-            (hh - r, -(bb - r), 270.0),
-        ] {
-            for k in 0..=5 {
-                let a = (from + 90.0 * k as f64 / 5.0_f64).to_radians();
-                let dir = DVec2::new(a.cos(), a.sin());
-                points.push((DVec2::new(cx, cy) + dir * r, dir));
+/// A row of seats moulded as one: the crease (where cushion meets back,
+/// at the cushion front's height) runs from `start` along `across` for
+/// `length`, `forward` level toward whoever sits.
+struct Row {
+    start: DVec3,
+    forward: DVec3,
+    across: DVec3,
+    length: f64,
+    seats: usize,
+}
+
+/// The smaller of `a` and `b`, rounded where they meet over `k`.
+fn soft_min(a: f64, b: f64, k: f64) -> f64 {
+    let h = (k - (a - b).abs()).max(0.0) / k;
+    a.min(b) - h * h * k / 4.0
+}
+
+/// How far forward the back's middle surface is at `h` over the
+/// cushion's front (it leans back, so less than nothing).
+fn back_d(h: f64) -> f64 {
+    -(h - CREASE_AT) * RECLINE.to_radians().tan()
+}
+
+impl Row {
+    fn width(&self) -> f64 {
+        self.length / self.seats as f64
+    }
+
+    /// A place on the row: `d` forward of the crease, `h` over the
+    /// cushion's front, `u` along the row.
+    fn at(&self, d: f64, h: f64, u: f64) -> DVec3 {
+        self.start + self.forward * d + DVec3::Y * h + self.across * u
+    }
+
+    /// The back's top (its middle surface) over the cushion's front at
+    /// `u` along the row: full over most of each seat, sloping down at
+    /// its sides, to a shallow dip between seats and low at the ends.
+    fn back_top(&self, u: f64) -> f64 {
+        let w = self.width();
+        let k = ((u / w).floor().max(0.0) as usize).min(self.seats - 1);
+        let (left, right) = (u - k as f64 * w, (k + 1) as f64 * w - u);
+        let side = |e: f64, end: bool| {
+            let low = if end { RIM } else { DIP * BACK };
+            low + (BACK - low) * soft_min(e.max(0.0) / TAPER, 1.0, 0.5)
+        };
+        side(left, k == 0).min(side(right, k == self.seats - 1))
+    }
+
+    /// How far each seat's back is dished at `u`: most in its middle.
+    fn dish(&self, u: f64) -> f64 {
+        let x = (u / self.width()).fract() * 2.0 - 1.0;
+        DISH * (1.0 - x * x)
+    }
+
+    /// Where along the row to cut it: close together where the backs
+    /// slope, wider over each seat.
+    fn cuts(&self) -> Vec<f64> {
+        let w = self.width();
+        let mut us = Vec::new();
+        for k in 0..=self.seats {
+            let edge = k as f64 * w;
+            for j in -7..=7 {
+                us.push(edge + TAPER * 1.3 * j as f64 / 7.0);
             }
         }
-        points
-    };
-    // Round the rim from the front face to the back one.
-    let mut rings: Vec<(f64, f64, f64)> = Vec::new();
-    for k in 0..=4 {
-        let phi = std::f64::consts::FRAC_PI_2 * (1.0 - k as f64 / 4.0);
-        rings.push((e - e * phi.cos(), (t - e) + e * phi.sin(), phi.sin()));
+        let mut u = 0.0;
+        while u < self.length {
+            us.push(u);
+            u += 0.06;
+        }
+        us.push(self.length);
+        us.retain(|u| (0.0..=self.length).contains(u));
+        us.sort_by(f64::total_cmp);
+        us.dedup_by(|a, b| (*a - *b).abs() < 0.004);
+        us
     }
-    for k in 0..=4 {
-        let phi = std::f64::consts::FRAC_PI_2 * k as f64 / 4.0;
-        rings.push((e - e * phi.cos(), -(t - e) - e * phi.sin(), -phi.sin()));
+}
+
+/// The moulding's middle surface across the row at one place, from the
+/// foot of its rolled front up to its back's top at `top`: points
+/// (forward, up) and how thick it is at each.
+fn profile(top: f64, dish: f64) -> Vec<(DVec2, f64)> {
+    let mut points = Vec::new();
+    let front = -THICK / 2.0;
+    // The front rolled down a quarter turn.
+    let roll = DVec2::new(DEEP, front - ROLL);
+    for k in (0..=3).rev() {
+        let a = std::f64::consts::FRAC_PI_2 * k as f64 / 3.0;
+        points.push((roll + DVec2::new(a.sin(), a.cos()) * ROLL, THICK));
     }
-    let place = |p: DVec2, depth: f64| centre + n * depth + u * p.x + w * p.y;
-    let push = |body: &mut Body, at: DVec3, normal: DVec3| {
-        let q = at / 0.35;
-        body.positions.push([q.x as f32, q.y as f32, q.z as f32]);
-        body.normals
-            .push([normal.x as f32, normal.y as f32, normal.z as f32]);
-        let uv = [(at - centre).dot(w) / 0.25, (at - centre).dot(u) / 0.25];
-        body.uvs.push([uv[0] as f32, uv[1] as f32]);
-        (body.positions.len() - 1) as u32
+    // The cushion, falling a little toward the back.
+    for j in 1..=4 {
+        let d = DEEP - (DEEP - CREASE) * j as f64 / 4.0;
+        points.push((DVec2::new(d, front - TILT * (DEEP - d)), THICK));
+    }
+    // The crease, round into the back.
+    let corner = DVec2::new(0.0, CREASE_AT);
+    let up = DVec2::new(-RECLINE.to_radians().tan(), 1.0).normalize();
+    let (p0, p2) = (points.last().unwrap().0, corner + up * CREASE);
+    for j in 1..=5 {
+        let t = j as f64 / 5.0;
+        let p = p0 * (1.0 - t) * (1.0 - t) + corner * 2.0 * t * (1.0 - t) + p2 * t * t;
+        points.push((p, THICK + (BACK_THICK - THICK) * t));
+    }
+    // The back, up to its top, dished away from whoever sits.
+    let length = ((top - CREASE_AT) / up.y).max(CREASE + 0.03);
+    for j in 1..=6 {
+        let s = CREASE + (length - CREASE) * j as f64 / 6.0;
+        let lift = ((s - CREASE) / 0.15).min(1.0);
+        let p = corner + up * s - DVec2::X * dish * lift;
+        points.push((p, BACK_THICK));
+    }
+    points
+}
+
+/// Where in a section's outline round `n` profile points the rear
+/// surface's point behind profile point `i` is.
+fn rear_index(n: usize, i: usize) -> usize {
+    n + CAP - 1 + (n - 1 - i)
+}
+
+/// The section's outline round `profile`: the front surface up, round
+/// the back's top, the rear surface down, round the front's foot; points
+/// and their normals (forward, up).
+fn ring(profile: &[(DVec2, f64)]) -> Vec<(DVec2, DVec2)> {
+    let n = profile.len();
+    let tangent = |i: usize| {
+        let (a, b) = (
+            profile[i.saturating_sub(1)].0,
+            profile[(i + 1).min(n - 1)].0,
+        );
+        (b - a).normalize()
     };
-    let wind = |body: &mut Body, t: [u32; 3], out: DVec3| {
-        let p = |k: u32| DVec3::from(body.positions[k as usize].map(f64::from));
-        if (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).dot(out) >= 0.0 {
-            body.indices.extend(t);
-        } else {
-            body.indices.extend([t[0], t[2], t[1]]);
+    let normal = |i: usize| {
+        let t = tangent(i);
+        DVec2::new(t.y, -t.x)
+    };
+    let mut out = Vec::with_capacity(2 * n + 2 * (CAP - 1));
+    for (i, &(p, thick)) in profile.iter().enumerate() {
+        out.push((p + normal(i) * thick / 2.0, normal(i)));
+    }
+    let cap = |out: &mut Vec<(DVec2, DVec2)>, i: usize, sign: f64| {
+        let (p, thick) = profile[i];
+        let (nn, t) = (normal(i) * sign, tangent(i) * sign);
+        for k in 1..CAP {
+            let a = std::f64::consts::PI * k as f64 / CAP as f64;
+            let dir = nn * a.cos() + t * a.sin();
+            out.push((p + dir * thick / 2.0, dir));
         }
     };
-    let mut ids: Vec<Vec<u32>> = Vec::new();
-    for &(inset, depth, along) in &rings {
-        let across = (1.0 - along * along).max(0.0).sqrt();
-        let ring = outline(inset)
-            .into_iter()
-            .map(|(p, d)| {
-                let normal = (u * d.x + w * d.y) * across + n * along;
-                push(body, place(p, depth), normal.normalize_or(n))
-            })
+    cap(&mut out, n - 1, 1.0);
+    for i in (0..n).rev() {
+        let (p, thick) = profile[i];
+        out.push((p - normal(i) * thick / 2.0, -normal(i)));
+    }
+    cap(&mut out, 0, -1.0);
+    out
+}
+
+/// Adds a corner to `body` at `at` (metres), returning its number.
+fn push(body: &mut Body, at: DVec3, normal: DVec3, uv: DVec2) -> u32 {
+    let q = at / 0.35;
+    body.positions.push([q.x as f32, q.y as f32, q.z as f32]);
+    body.normals
+        .push([normal.x as f32, normal.y as f32, normal.z as f32]);
+    body.uvs.push([uv.x as f32, uv.y as f32]);
+    (body.positions.len() - 1) as u32
+}
+
+/// Adds the triangle `t` to `body`, wound to face `out`.
+fn wind(body: &mut Body, t: [u32; 3], out: DVec3) {
+    let p = |k: u32| DVec3::from(body.positions[k as usize].map(f64::from));
+    if (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).dot(out) >= 0.0 {
+        body.indices.extend(t);
+    } else {
+        body.indices.extend([t[0], t[2], t[1]]);
+    }
+}
+
+/// A flat-sided block whose end is the triangle `corners`, `depth` deep:
+/// a bracket's web.
+fn prism(body: &mut Body, corners: [DVec3; 3], depth: DVec3) {
+    let middle = (corners[0] + corners[1] + corners[2]) / 3.0 + depth / 2.0;
+    let face = |body: &mut Body, points: &[DVec3]| {
+        let centre = points.iter().copied().sum::<DVec3>() / points.len() as f64;
+        let mut normal = (points[1] - points[0])
+            .cross(points[2] - points[0])
+            .normalize();
+        if normal.dot(centre - middle) < 0.0 {
+            normal = -normal;
+        }
+        let ids: Vec<u32> = points
+            .iter()
+            .map(|&p| push(body, p, normal, DVec2::new(p.x + p.z, p.y) / 0.25))
             .collect();
-        ids.push(ring);
-    }
-    for r in 0..ids.len() - 1 {
-        let m = ids[r].len();
-        for i in 0..m {
-            let j = (i + 1) % m;
-            let (a, b, c, d) = (ids[r][i], ids[r][j], ids[r + 1][j], ids[r + 1][i]);
-            let out = DVec3::from(body.normals[a as usize].map(f64::from))
-                + DVec3::from(body.normals[c as usize].map(f64::from));
-            wind(body, [a, b, c], out);
-            wind(body, [a, c, d], out);
+        for k in 1..ids.len() - 1 {
+            wind(body, [ids[0], ids[k], ids[k + 1]], normal);
         }
-    }
-    // The two faces, a fan each.
-    for (ring, sign) in [(0, 1.0), (ids.len() - 1, -1.0)] {
-        let c = push(body, centre + n * sign * t, n * sign);
-        let m = ids[ring].len();
-        for i in 0..m {
-            let (a, b) = (ids[ring][i], ids[ring][(i + 1) % m]);
-            wind(body, [c, a, b], n * sign);
-        }
+    };
+    let far = corners.map(|c| c + depth);
+    face(body, &corners);
+    face(body, &far);
+    for k in 0..3 {
+        let j = (k + 1) % 3;
+        face(body, &[corners[k], corners[j], far[j], far[k]]);
     }
 }
 
 impl Seating {
-    /// A padded piece: `corner` its outline's rounding, `edge` its rim's.
-    fn pad(&mut self, centre: DVec3, axes: [DVec3; 3], half: [f64; 3], corner: f64, edge: f64) {
-        pillow(&mut self.padded, centre, axes, half, corner, edge);
-        self.solids.push(Solid { centre, axes, half });
-    }
-
-    fn shell(&mut self, centre: DVec3, axes: [DVec3; 3], half: [f64; 3], corner: f64) {
-        pillow(&mut self.shells, centre, axes, half, corner, half[0] * 0.9);
-        self.solids.push(Solid { centre, axes, half });
+    /// The moulding of `row`, in cloth, and its padded pieces kept.
+    fn moulded(&mut self, row: &Row) {
+        let body = &mut self.padded;
+        let cuts = row.cuts();
+        // Each cut's outline, placed, with the outline's own normals and
+        // how far round it each point is.
+        let mut grid: Vec<Vec<(DVec3, DVec3, f64)>> = Vec::new();
+        for &u in &cuts {
+            let outline = ring(&profile(row.back_top(u), row.dish(u)));
+            let mut around = 0.0;
+            let mut last = outline[0].0;
+            grid.push(
+                outline
+                    .iter()
+                    .map(|&(p, n)| {
+                        around += p.distance(last);
+                        last = p;
+                        let normal = row.forward * n.x + DVec3::Y * n.y;
+                        (row.at(p.x, p.y, u), normal, around)
+                    })
+                    .collect(),
+            );
+        }
+        let (columns, m) = (grid.len(), grid[0].len());
+        let mut ids = vec![vec![0u32; m]; columns];
+        for c in 0..columns {
+            for j in 0..m {
+                // The surface's normal from its neighbours, which also
+                // tips it with the backs' sloping sides.
+                let (prev, next) = (grid[c][(j + m - 1) % m].0, grid[c][(j + 1) % m].0);
+                let left = grid[c.saturating_sub(1)][j].0;
+                let right = grid[(c + 1).min(columns - 1)][j].0;
+                let (at, own, around) = grid[c][j];
+                let mut normal = (right - left).cross(next - prev);
+                if normal.dot(own) < 0.0 {
+                    normal = -normal;
+                }
+                let normal = if normal.length() > 1e-9 {
+                    normal.normalize()
+                } else {
+                    own
+                };
+                ids[c][j] = push(body, at, normal, DVec2::new(cuts[c], around) / 0.25);
+            }
+        }
+        for c in 0..columns - 1 {
+            for j in 0..m {
+                let k = (j + 1) % m;
+                let (a, b, cc, d) = (ids[c][j], ids[c][k], ids[c + 1][k], ids[c + 1][j]);
+                let out = grid[c][j].1 + grid[c + 1][k].1;
+                wind(body, [a, b, cc], out);
+                wind(body, [a, cc, d], out);
+            }
+        }
+        // The two ends, flat.
+        let n = (m - 2 * (CAP - 1)) / 2;
+        for (c, out) in [(0, -row.across), (columns - 1, row.across)] {
+            let u = cuts[c];
+            let column: Vec<u32> = grid[c]
+                .iter()
+                .map(|&(at, _, around)| push(body, at, out, DVec2::new(u, around) / 0.25))
+                .collect();
+            for i in 0..n - 1 {
+                let (f0, f1) = (column[i], column[i + 1]);
+                let (r0, r1) = (column[rear_index(n, i)], column[rear_index(n, i + 1)]);
+                wind(body, [f0, f1, r1], out);
+                wind(body, [f0, r1, r0], out);
+            }
+            // Each rounded end a fan from its front corner (the cap is
+            // a half circle on that corner's diameter, so convex).
+            for k in n..n + CAP - 1 {
+                wind(body, [column[n - 1], column[k], column[k + 1]], out);
+            }
+            for k in rear_index(n, 0)..m - 1 {
+                wind(body, [column[0], column[k], column[k + 1]], out);
+            }
+        }
+        // Each seat's cushion and back, as boxes a little inside them.
+        let lean = RECLINE.to_radians();
+        let up = (DVec3::Y * lean.cos() - row.forward * lean.sin()).normalize();
+        let out = (row.forward * lean.cos() + DVec3::Y * lean.sin()).normalize();
+        let w = row.width();
+        for k in 0..row.seats {
+            let u = (k as f64 + 0.5) * w;
+            let cushion = (CREASE_AT - THICK / 2.0) / 2.0;
+            self.solids.push(Solid {
+                centre: row.at((DEEP + CREASE) / 2.0, cushion, u),
+                axes: [DVec3::Y, row.forward, row.across],
+                half: [THICK / 2.0 - 0.005, (DEEP - CREASE) / 2.0, w / 2.0 - 0.01],
+            });
+            let h = (CREASE_AT + CREASE + BACK) / 2.0;
+            self.solids.push(Solid {
+                centre: row.at(back_d(h), h, u),
+                axes: [out, up, row.across],
+                half: [
+                    BACK_THICK / 2.0 - 0.005,
+                    (BACK - CREASE_AT - CREASE) / 2.0,
+                    w / 2.0 - TAPER * 1.3,
+                ],
+            });
+        }
     }
 
     /// Rows of seat pairs across the car from `a` to `b` along it: the
@@ -187,12 +413,11 @@ impl Seating {
     /// together in the middle.
     pub(super) fn rows(&mut self, (a, b): (f64, f64)) {
         let middle = (a + b) / 2.0;
-        let lean = BACK * RECLINE.to_radians().sin();
         // The backs in the middle far enough apart that their tops (which
         // lean back toward each other) leave room for a pole each.
-        let first = lean + SHELL + 2.0 * POLE + 0.06;
+        let first = -back_d(BACK) + BACK_THICK / 2.0 + 0.012 + 2.0 * POLE + 0.03;
         let half = (b - a) / 2.0;
-        let count = ((half - first - DEEP) / PITCH).floor() as usize + 1;
+        let count = ((half - first - DEEP - 2.0 * ROLL) / PITCH).floor() as usize + 1;
         for k in 0..count {
             for facing in [-1.0, 1.0] {
                 let back = middle + facing * (first + k as f64 * PITCH);
@@ -203,196 +428,269 @@ impl Seating {
         }
     }
 
-    /// A pair of seats across the car on side `s`, the foot of its back
+    /// A pan between opposite corners `a` and `b` of its top.
+    fn pan(&mut self, a: DVec3, b: DVec3) {
+        shapes::add(
+            &mut self.frames,
+            shapes::mbox(
+                [a.x.min(b.x), a.y - PAN, a.z.min(b.z)],
+                [a.x.max(b.x), a.y, a.z.max(b.z)],
+                0.004,
+                false,
+            ),
+        );
+    }
+
+    /// A plate on the wall on side `s` from `x0` to `x1`, from `low` up
+    /// to the pan's top at `high`, and a bracket from it under the pan at
+    /// each of `xs`, reaching `reach` out from the wall.
+    fn wall_mount(
+        &mut self,
+        s: f64,
+        (x0, x1): (f64, f64),
+        (low, high): (f64, f64),
+        xs: &[f64],
+        reach: f64,
+    ) {
+        let (wall, face) = (s * WALL, s * (WALL - 0.012));
+        shapes::add(
+            &mut self.frames,
+            shapes::mbox(
+                [x0, low, wall.min(face)],
+                [x1, high, wall.max(face)],
+                0.004,
+                false,
+            ),
+        );
+        let under = high - PAN;
+        for &x in xs {
+            prism(
+                &mut self.frames,
+                [
+                    DVec3::new(x - 0.006, under, face),
+                    DVec3::new(x - 0.006, under, face - s * reach),
+                    DVec3::new(x - 0.006, low + 0.01, face),
+                ],
+                DVec3::X * 0.012,
+            );
+        }
+    }
+
+    /// A pair of seats across the car on side `s`, the crease of its back
     /// at `back`, facing `facing` (+1 toward the car's front).
     pub(super) fn pair(&mut self, back: f64, facing: f64, s: f64) {
         let f = facing;
-        let (sin, cos) = RECLINE.to_radians().sin_cos();
-        // The back's own axes: toward whoever sits, up its lean, across.
-        let forward = DVec3::new(f * cos, sin, 0.0);
-        let up = DVec3::new(-f * sin, cos, 0.0);
-        let leaning = [forward, up, DVec3::Z];
         let seat = FLOOR + CUSHION;
-        // Across: from the aisle to the wall where it leans in highest,
-        // by the back's top.
-        let (z0, z1) = (s * AISLE_EDGE, s * (wall_at(seat + BACK) - 0.03));
-        let zc = (z0 + z1) / 2.0;
-        let span = (z1 - z0).abs() / 2.0;
-        let width = span - 0.01;
-        // Two cushions and two backs, padded, a little gap between the two
-        // seats.
-        let foot = DVec3::new(back, seat - THICK * 0.6, zc);
-        for k in [-0.5, 0.5] {
-            let z = zc + k * (width + 0.01);
-            self.pad(
-                DVec3::new(back + f * (DEEP / 2.0 + 0.01), seat - THICK / 2.0, z),
-                [DVec3::Y, DVec3::X, DVec3::Z],
-                [THICK / 2.0, DEEP / 2.0, width / 2.0],
-                0.07,
-                0.04,
-            );
-            self.pad(
-                DVec3::new(foot.x, foot.y, z) + up * (BACK / 2.0 + 0.04) + forward * (PAD / 2.0),
-                leaning,
-                [PAD / 2.0, BACK / 2.0 - 0.02, width / 2.0],
-                0.08,
-                0.024,
-            );
-        }
-        // The shell behind the backs, rolled over at its top.
-        self.shell(
-            foot + up * (BACK / 2.0 + 0.04) - forward * (SHELL / 2.0),
-            leaning,
-            [SHELL / 2.0, BACK / 2.0 + 0.01, span],
-            0.1,
+        // Across from the aisle nearly to the wall, as far as the backs'
+        // tops (in from the moulding's end) clear the wall leaning in
+        // over them.
+        let reach = (WALL - 0.02).min(wall_at(seat + BACK + 0.09) - 0.03 + TAPER);
+        let length = reach - AISLE_EDGE;
+        let row = Row {
+            start: DVec3::new(back, seat, s * AISLE_EDGE),
+            forward: DVec3::X * f,
+            across: DVec3::Z * s,
+            length,
+            seats: 2,
+        };
+        self.moulded(&row);
+        self.pairs.push(row.at(DEEP / 2.0, 0.0, length / 2.0));
+        // Behind the back's top, a pole's room.
+        let pole_d = back_d(BACK) - BACK_THICK / 2.0 - POLE - 0.012;
+        // The pan, the plate on the wall and two brackets.
+        let pan_y = seat + PAN_TOP;
+        let wall_u = WALL - 0.012 - AISLE_EDGE;
+        self.pan(
+            row.at(pole_d - 0.03, PAN_TOP, 0.0),
+            row.at(DEEP - 0.01, PAN_TOP, wall_u),
         );
-        // The pan under the cushions, and the brackets that hold it off
-        // the wall.
-        let pan = seat - THICK - 0.012;
-        let middle_x = back + f * (DEEP / 2.0 + 0.01);
-        shapes::add(
-            &mut self.frames,
-            shapes::mbox(
-                [middle_x - DEEP / 2.0, pan - 0.01, zc - span],
-                [middle_x + DEEP / 2.0, pan + 0.012, zc + span],
-                0.006,
-                false,
-            ),
+        let (xa, xb) = (back + f * (pole_d - 0.03), back + f * (DEEP - 0.01));
+        let frame_y = pan_y - PAN - POLE;
+        self.wall_mount(
+            s,
+            (xa.min(xb), xa.max(xb)),
+            (frame_y - 0.07, pan_y),
+            &[back + f * 0.1, back + f * (DEEP - 0.12)],
+            0.3,
         );
-        let (wa, wb) = (s * (WALL - 0.002), s * (WALL - 0.32));
-        for x in [middle_x - 0.12, middle_x + 0.12] {
-            shapes::add(
-                &mut self.frames,
-                shapes::mbox(
-                    [x - 0.025, pan - 0.14, wa.min(wb)],
-                    [x + 0.025, pan - 0.01, wa.max(wb)],
-                    0.006,
-                    false,
-                ),
-            );
-        }
-        // The frame: a tube from the pole's foot along under the aisle
-        // edge to the front, then under the cushions' front edge to a
-        // flange on the wall.
-        let top = foot + up * (BACK + 0.05) - forward * (SHELL / 2.0);
-        let low = pan - 0.01 - TUBE - 0.003;
-        let pole_x = top.x - f * (SHELL / 2.0 + 0.012);
-        let zp = s * POLE_LINE;
-        let front = back + f * (DEEP - 0.02);
-        let wall = s * WALL;
-        self.steel.bar(
-            &[
-                DVec3::new(pole_x, low, zp),
-                DVec3::new(front, low, zp),
-                DVec3::new(front, low, wall),
-            ],
-            TUBE,
-        );
+        // The trim: from the back's top corner by the aisle down its
+        // sloping side and its edge, along the cushion's side, round its
+        // rolled front and back under it to a flange on the wall.
+        let off = TRIM + 0.004;
+        let skin = BACK_THICK / 2.0;
+        let e0 = DVec2::new(0.0, RIM + skin);
+        let e1 = DVec2::new(TAPER, row.back_top(TAPER) + skin);
+        let v = (e1 - e0).normalize();
+        let outward = DVec2::new(-v.y, v.x);
+        let (a, b) = (e1 + outward * off, e0 + outward * off);
+        let on_back = |p: DVec2| row.at(back_d(p.y), p.y, p.x);
+        let trim_y = pan_y - PAN - TRIM;
+        let corner = on_back(a);
+        let front = DEEP - 0.02;
+        let trim = [
+            corner,
+            on_back(b),
+            row.at(0.0, CREASE_AT, -off),
+            row.at(DEEP, -THICK / 2.0, -off),
+            row.at(DEEP + ROLL, -THICK / 2.0 - ROLL, -off),
+            row.at(front, trim_y - seat, -off),
+            DVec3::new(back + f * front, trim_y, s * WALL),
+        ];
+        self.steel.bent(&trim, TRIM, 0.04);
         self.steel
-            .flange(DVec3::new(front, low, wall), DVec3::new(0.0, 0.0, -s), TUBE);
-        // The pole from that foot (a socket where the frame comes in) up
-        // to the rail overhead, held in a tee.
-        let from = DVec3::new(pole_x, low, zp);
-        self.steel.socket(from, DVec3::Y, POLE);
-        let to = DVec3::new(pole_x, RAIL_AT, zp);
-        self.steel.bar(&[from, to], POLE);
-        self.steel.tee(to, DVec3::X, POLE);
-        // The handle over the back's top, from a socket in the shell by
-        // the wall into a tee on the pole.
-        let lift = 0.06;
-        let end = DVec3::new(top.x, top.y - 0.01, z1 - s * 0.07);
-        let grip = DVec3::new(pole_x, top.y + lift, zp);
-        self.steel.handle(&[
-            end,
-            DVec3::new(top.x, top.y + lift, z1 - s * 0.07),
-            DVec3::new(top.x, top.y + lift, zp + s * 0.12),
-            grip,
-        ]);
-        self.steel.socket(end, DVec3::Y, TUBE);
-        self.steel.tee(grip, DVec3::Y, TUBE);
+            .socket(corner, (corner - trim[1]).normalize(), TRIM);
+        self.steel.flange(trim[6], DVec3::new(0.0, 0.0, -s), TRIM);
+        // The pole: from a flange on the wall under the pan's back edge,
+        // across under it, bent up at the aisle into a pole to the rail
+        // overhead.
+        let pole_x = back + f * pole_d;
+        let zp = s * POLE_LINE;
+        // At its top it bends over its own seat into the rail, as the
+        // real ones do, a sleeve where it joins.
+        let bend = 0.15;
+        let pole = [
+            DVec3::new(pole_x, frame_y, s * WALL),
+            DVec3::new(pole_x, frame_y, zp),
+            DVec3::new(pole_x, RAIL_AT, zp),
+            DVec3::new(pole_x + f * bend * 1.6, RAIL_AT, zp),
+        ];
+        self.steel.bent(&pole, POLE, bend);
+        self.steel.flange(pole[0], DVec3::new(0.0, 0.0, -s), POLE);
+        self.steel.tee(pole[3], DVec3::X, POLE);
+        // The handle along the backs' top: from a socket in the back's top
+        // near the wall, along over the backs, and bent down at the aisle
+        // end into the trim's top.
+        let lift = BACK + skin + TUBE + 0.02;
+        let near_wall = length - TAPER * 1.25 - 0.05;
+        let wall_end = on_back(DVec2::new(near_wall, row.back_top(near_wall) + skin));
+        self.steel.handle(
+            &[
+                wall_end,
+                on_back(DVec2::new(near_wall, lift)),
+                on_back(DVec2::new(a.x + 0.02, lift)),
+                corner,
+            ],
+            0.06,
+        );
+        self.steel.socket(wall_end, DVec3::Y, TUBE);
     }
 
     /// A bench along the wall on side `s` from `a` to `b`: seats facing
-    /// across the car, their backs against the wall, one shell along it,
-    /// its pan on brackets from the wall and a frame along its front.
+    /// across the car, moulded as one along the wall, its back leaning
+    /// with it, on a pan held to the wall and a frame along its front.
     pub(super) fn bench(&mut self, (a, b): (f64, f64), s: f64) {
         let count = ((b - a) / 0.46).floor().max(1.0) as usize;
-        let width = (b - a - 0.04) / count as f64;
         let seat = FLOOR + CUSHION;
-        // The back leans as the wall does above the seat.
-        let lean = (wall_at(seat) - wall_at(seat + BACK)) / BACK;
-        let up = DVec3::new(0.0, 1.0, -s * lean).normalize();
-        // Out from the back, toward whoever sits.
-        let forward = DVec3::new(0.0, s * up.z, -s * up.y);
-        let wall = s * (wall_at(seat) - SHELL - 0.012);
-        let foot = DVec3::new((a + b) / 2.0, seat - THICK * 0.6, wall);
-        for k in 0..count {
-            let x = a + 0.02 + width * (k as f64 + 0.5);
-            let w = width / 2.0 - 0.006;
-            self.pad(
-                DVec3::new(x, seat - THICK / 2.0, wall - s * (DEEP / 2.0 + 0.01)),
-                [DVec3::Y, DVec3::Z, DVec3::X],
-                [THICK / 2.0, DEEP / 2.0, w],
-                0.07,
-                0.04,
-            );
-            self.pad(
-                DVec3::new(x, foot.y, foot.z) + up * (BACK / 2.0 + 0.04) + forward * (PAD / 2.0),
-                [forward, up, DVec3::X],
-                [PAD / 2.0, BACK / 2.0 - 0.02, w],
-                0.08,
-                0.024,
-            );
-        }
-        let half = (b - a) / 2.0;
-        self.shell(
-            foot + up * (BACK / 2.0 + 0.04) - forward * (SHELL / 2.0),
-            [forward, up, DVec3::X],
-            [SHELL / 2.0, BACK / 2.0 + 0.01, half],
-            0.1,
+        // Far enough off the wall that the back's rear clears it all the
+        // way up, the wall leaning in above the waist.
+        let lean = RECLINE.to_radians().tan();
+        let off = (0..=20)
+            .map(|k| {
+                let h = CREASE_AT + (BACK + 0.03 - CREASE_AT) * k as f64 / 20.0;
+                wall_at(seat) - wall_at(seat + h) + (h - CREASE_AT) * lean
+            })
+            .fold(0.0, f64::max)
+            + BACK_THICK / 2.0
+            + 0.03;
+        let crease = s * (wall_at(seat) - off);
+        let row = Row {
+            start: DVec3::new(a, seat, crease),
+            forward: DVec3::Z * -s,
+            across: DVec3::X,
+            length: b - a,
+            seats: count,
+        };
+        self.moulded(&row);
+        let pan_y = seat + PAN_TOP;
+        self.pan(
+            DVec3::new(a, pan_y, s * (WALL - 0.012)),
+            row.at(DEEP - 0.01, PAN_TOP, b - a),
         );
-        let pan = seat - THICK - 0.012;
-        let zc = wall - s * (DEEP / 2.0 + 0.01);
-        shapes::add(
-            &mut self.frames,
-            shapes::mbox(
-                [a, pan - 0.01, zc - DEEP / 2.0],
-                [b, pan + 0.012, zc + DEEP / 2.0],
-                0.006,
-                false,
-            ),
-        );
-        let (wa, wb) = (s * (WALL - 0.002), s * (WALL - 0.32));
-        let mut x = a + 0.15;
-        while x < b - 0.1 {
-            shapes::add(
-                &mut self.frames,
-                shapes::mbox(
-                    [x - 0.025, pan - 0.14, wa.min(wb)],
-                    [x + 0.025, pan - 0.01, wa.max(wb)],
-                    0.006,
-                    false,
-                ),
-            );
-            x += 0.6;
-        }
-        // The frame along the front, under the cushions' edge, its ends
+        let frame_y = pan_y - PAN - TUBE;
+        let xs: Vec<f64> = (0..)
+            .map(|k| a + 0.15 + 0.6 * k as f64)
+            .take_while(|x| *x < b - 0.1)
+            .collect();
+        self.wall_mount(s, (a, b), (frame_y - 0.07, pan_y), &xs, off + DEEP * 0.6);
+        // The frame along the front, under the cushion's edge, its ends
         // turned back to flanges on the wall.
-        let low = pan - 0.01 - TUBE - 0.003;
-        let front = wall - s * (DEEP - 0.02);
+        let front = crease - s * (DEEP - 0.02);
         let w = s * WALL;
         self.steel.bar(
             &[
-                DVec3::new(a + 0.03, low, w),
-                DVec3::new(a + 0.03, low, front),
-                DVec3::new(b - 0.03, low, front),
-                DVec3::new(b - 0.03, low, w),
+                DVec3::new(a + 0.03, frame_y, w),
+                DVec3::new(a + 0.03, frame_y, front),
+                DVec3::new(b - 0.03, frame_y, front),
+                DVec3::new(b - 0.03, frame_y, w),
             ],
             TUBE,
         );
         for x in [a + 0.03, b - 0.03] {
             self.steel
-                .flange(DVec3::new(x, low, w), DVec3::new(0.0, 0.0, -s), TUBE);
+                .flange(DVec3::new(x, frame_y, w), DVec3::new(0.0, 0.0, -s), TUBE);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pairs_backs_taper_to_their_tops_and_dip_between_the_seats() {
+        let row = Row {
+            start: DVec3::ZERO,
+            forward: DVec3::X,
+            across: DVec3::Z,
+            length: 0.9,
+            seats: 2,
+        };
+        let w = row.width();
+        // Full over each seat's middle, low at the ends, a dip between.
+        assert!((row.back_top(w / 2.0) - BACK).abs() < 1e-9);
+        assert!((row.back_top(0.0) - RIM).abs() < 1e-9);
+        let dip = row.back_top(w);
+        assert!(dip < BACK * 0.92 && dip > BACK * 0.75, "{dip}");
+        // Sloping, not stepped: halfway up the slope halfway along it.
+        let half = row.back_top(TAPER / 2.0);
+        assert!(half > RIM + 0.15 && half < BACK - 0.15, "{half}");
+        // The section runs from the rolled front's foot to the back's
+        // top, thin in the cushion, its front rounded down.
+        let points = profile(BACK, 0.0);
+        let (foot, top) = (points[0].0, points.last().unwrap().0);
+        assert!(foot.y < -THICK / 2.0 - ROLL + 1e-9 && foot.x > DEEP);
+        assert!((top.y - BACK).abs() < 1e-6);
+        assert!(points.iter().all(|&(_, t)| t <= THICK));
+    }
+
+    #[test]
+    fn a_moulded_pair_is_closed_and_faces_out() {
+        let mut seating = Seating::default();
+        seating.pair(0.0, 1.0, 1.0);
+        let body = &seating.padded;
+        assert!(!body.indices.is_empty());
+        // Every edge is shared by an even number of triangles: no holes.
+        let mut edges = std::collections::HashMap::new();
+        let key = |k: u32| body.positions[k as usize].map(|v| (v * 1e4).round() as i64);
+        for t in body.indices.chunks(3) {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let (ka, kb) = (key(a), key(b));
+                if ka == kb {
+                    continue;
+                }
+                let e = if ka < kb { (ka, kb) } else { (kb, ka) };
+                *edges.entry(e).or_insert(0) += 1;
+            }
+        }
+        let open = edges.values().filter(|&&c| c % 2 == 1).count();
+        assert_eq!(open, 0, "{open} open edges");
+        // Wound to face out: its volume is positive.
+        let p = |k: u32| DVec3::from(body.positions[k as usize].map(f64::from));
+        let volume: f64 = body
+            .indices
+            .chunks(3)
+            .map(|t| p(t[0]).dot(p(t[1]).cross(p(t[2]))) / 6.0)
+            .sum();
+        assert!(volume > 0.0, "{volume}");
     }
 }

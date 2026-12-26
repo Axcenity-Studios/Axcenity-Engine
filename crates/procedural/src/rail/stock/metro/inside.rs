@@ -24,7 +24,6 @@ use axcenity_assets::ModelMaterial;
 const WALLS: Color3 = Color3::new(0.8, 0.8, 0.78);
 const CEILINGS: Color3 = Color3::new(0.88, 0.88, 0.86);
 const LIGHTS: Color3 = Color3::new(1.0, 0.97, 0.9);
-const SHELLS: Color3 = Color3::new(0.2, 0.26, 0.5);
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
 const POLES: Color3 = Color3::new(0.78, 0.79, 0.8);
 const SCREENS: Color3 = Color3::new(0.5, 0.56, 0.58);
@@ -96,6 +95,8 @@ fn wall(body: &mut Body, x: (f64, f64), y: (f64, f64)) {
 pub(super) struct Saloon {
     pub parts: Vec<Part>,
     pub solids: Vec<Solid>,
+    /// Each seat pair's middle.
+    pub pairs: Vec<DVec3>,
     pub lights: Vec<[DVec3; 4]>,
     pub steel: Steel,
     pub handles: Body,
@@ -313,23 +314,7 @@ pub(super) fn layout(cab: bool) -> Saloon {
                 screen(&mut screens, steel, x, s);
             }
         }
-        // A pole up the doorway's middle that splits into three under
-        // the ceiling, so more hands reach it: a flange on the floor, a
-        // hub where it splits, a flange on the ceiling for each branch.
         let c = (a + b) / 2.0;
-        let fork = FLOOR + 1.6;
-        let hub = DVec3::new(c, fork, 0.0);
-        steel.flange(DVec3::new(c, FLOOR, 0.0), DVec3::Y, POLE);
-        steel.bar(&[DVec3::new(c, FLOOR, 0.0), hub], POLE);
-        steel.tee(hub, DVec3::Y, POLE);
-        for k in 0..3 {
-            let angle = (k as f64 * 120.0 + 90.0).to_radians();
-            let (dx, dz) = (angle.cos(), angle.sin());
-            let top = DVec3::new(c + 0.28 * dx, CEILING_MIDDLE, 0.28 * dz);
-            let bend = DVec3::new(c + 0.25 * dx, fork + 0.32, 0.25 * dz);
-            steel.bar(&[hub, bend, top], POLE * 0.85);
-            steel.flange(top, -DVec3::Y, POLE * 0.85);
-        }
         // The display over the doorway, leaning out from the wall's top.
         for s in [-1.0, 1.0] {
             let z = s * (wall_at(CEILING) - 0.02);
@@ -400,8 +385,7 @@ pub(super) fn layout(cab: bool) -> Saloon {
         roughness,
         ..ModelMaterial::default()
     };
-    let mut seats = textured(looks::moquette(), 0.85, 0.95);
-    seats.base_color = [0.75, 0.8, 0.95, 1.0];
+    let seats = textured(looks::metro_cloth(), 1.0, 0.9);
     let (bars, handles) = seating.steel.draw();
     let fittings = std::mem::take(&mut seating.steel.fittings);
     let parts = vec![
@@ -415,9 +399,13 @@ pub(super) fn layout(cab: bool) -> Saloon {
         Part::finished(
             "CarFloors",
             floors,
-            textured(looks::metro_floor(), 0.82, 0.75),
+            textured(looks::metro_floor(), 1.0, 0.45),
         ),
-        Part::finished("CarAisles", aisle, textured(looks::metro_floor(), 1.0, 0.7)),
+        Part::finished(
+            "CarAisles",
+            aisle,
+            textured(looks::metro_floor(), 1.0, 0.45),
+        ),
         Part::finished("CarCeilings", ceiling, {
             // Lit through by the diffusers either side, as a real one is.
             let mut look = crate::sketch::material_look(Material::SmoothPlastic, CEILINGS);
@@ -427,12 +415,6 @@ pub(super) fn layout(cab: bool) -> Saloon {
         looked("CarCeilingLights", light_body, Material::Neon, LIGHTS),
         looked("CarCards", cards, Material::SmoothPlastic, CARDS),
         Part::finished("CarSeats", seating.padded, seats),
-        looked(
-            "CarSeatShells",
-            seating.shells,
-            Material::SmoothPlastic,
-            SHELLS,
-        ),
         looked(
             "CarSeatFrames",
             seating.frames,
@@ -447,6 +429,7 @@ pub(super) fn layout(cab: bool) -> Saloon {
     Saloon {
         parts,
         solids: seating.solids,
+        pairs: seating.pairs,
         lights: light_quads,
         steel: seating.steel,
         handles,
@@ -461,7 +444,7 @@ pub(super) fn layout(cab: bool) -> Saloon {
 fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
     let (y0, y1) = (FLOOR + 0.3, FLOOR + 1.85);
     let zp = s * POLE_LINE;
-    let aisle = s * (POLE_LINE + 0.075);
+    let aisle = s * (POLE_LINE + 0.045);
     let outer = |y: f64| s * (wall_at(y) - 0.04);
     let corners = [
         DVec3::new(x, y0, aisle),
@@ -607,7 +590,8 @@ mod tests {
                             && (j.z - z).abs() < 1e-6
                     })
                 };
-                assert!(on_floor(c, 0.0), "no pole in the doorway at {c}");
+                // The doorway itself clear, as on the real cars.
+                assert!(!on_floor(c, 0.0), "a pole in the doorway at {c}");
                 for x in [a - 0.22, b + 0.22] {
                     for s in [-1.0, 1.0] {
                         assert!(on_floor(x, s * POLE_LINE), "no screen pole at {x} {s}");
@@ -625,19 +609,12 @@ mod tests {
                         .iter()
                         .filter(|bar| {
                             let (a, b) = (bar.points[0], *bar.points.last().unwrap());
-                            inside(a)
-                                && (b.y - RAIL_AT).abs() < 1e-6
-                                && a.y < FLOOR + 0.5
-                                && (a.x - b.x).abs() < 1e-6
+                            inside(a) && (b.y - RAIL_AT).abs() < 1e-6 && a.y < FLOOR + 0.5
                         })
                         .count();
-                    let shells = saloon
-                        .solids
-                        .iter()
-                        .filter(|solid| inside(solid.centre) && solid.half[0] < 0.02)
-                        .count();
+                    let pairs = saloon.pairs.iter().filter(|p| inside(**p)).count();
                     assert!(poles >= 4, "{poles} poles in the bay at {x0}");
-                    assert_eq!(poles, shells, "a pole for each pair at {x0}");
+                    assert_eq!(poles, pairs, "a pole for each pair at {x0}");
                 }
             }
         }
