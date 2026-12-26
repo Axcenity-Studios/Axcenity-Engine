@@ -54,12 +54,19 @@ def main():
     v = ys % SHORT
     edge = np.minimum.reduce([u, LONG - u, v, SHORT - v]) - JOINT / 2.0
 
-    # Each paver's own tone, tint and tilt.
+    # Each paver's own tone, tint and tilt. The tint leans one way only,
+    # redder or browner, by its own amount: a tint of its own in each of
+    # red, green and blue made some pavers pink, green or blue. Kept
+    # close: the palest and most tinted pavers came back in diagonal bands
+    # where the map tiles (2026-12-26).
     count = courses * int(round(1200 / LONG))
     index = course % courses * int(round(1200 / LONG)) + column
-    tone = np.exp(rng.normal(0.0, 0.13, count))
+    tone = np.exp(rng.normal(0.0, 0.13, count) * 0.45)
     tint = rng.normal(0.0, 0.05, (count, 3))
     tint[:, 0] += rng.normal(0.0, 0.03, count)
+    lean = np.abs(tint[:, 0] - tint[:, 2]) * 0.45
+    browner = tint[:, 1] > 0.0
+    tint = lean[:, None] * np.where(browner[:, None], [0.3, 0.1, -0.3], [0.5, -0.1, -0.3])
     tilt = rng.normal(0.0, 0.004, (count, 2))
 
     grain = filtered(rng, 0.8)
@@ -86,7 +93,9 @@ def main():
     paver *= (0.9 + 0.1 * chamfer)[..., None]
     sand = 0.32 * (1.0 + 0.1 * grain)[..., None] * np.array([1.0, 0.97, 0.92])
     linear = np.where(inside[..., None], paver, sand)
-    linear *= 0.62 / linear.mean()
+    # Grey on average, each of red, green and blue, so the part's colour
+    # is the colour it shows.
+    linear *= 0.62 / linear.reshape(-1, 3).mean(0)
     linear = np.clip(linear, 0.0, 1.0)
     srgb = np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - 0.055)
 

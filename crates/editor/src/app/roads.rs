@@ -164,6 +164,89 @@ pub(in crate::app) const OLD_ROAD_PAINT_MAPS: [(&str, usize, u64); 1] = [
     ),
 ];
 
+/// The cobblestone, sidewalk, curb, paver and bridge stone and concrete
+/// maps older engines wrote into a project, as [`OLD_ASPHALT_MAPS`] are for
+/// the asphalt.
+pub(in crate::app) const OLD_ROAD_SURFACE_MAPS: [(&str, usize, u64); 15] = [
+    // Before their once-a-copy patches, bands and drips were evened out,
+    // 2026-12-26 (a grid where they tile).
+    (
+        "assets/roads/textures/ashlar_color.jpg",
+        220_777,
+        0x4454_2234_6824_f5f1,
+    ),
+    (
+        "assets/roads/textures/ashlar_normal.jpg",
+        229_779,
+        0x8a5c_fbca_1986_72ed,
+    ),
+    (
+        "assets/roads/textures/ashlar_plain_color.jpg",
+        212_466,
+        0x6e5a_80c9_bbd1_9321,
+    ),
+    (
+        "assets/roads/textures/ashlar_plain_normal.jpg",
+        187_621,
+        0xaee6_1de3_d8b3_7fc4,
+    ),
+    (
+        "assets/roads/textures/bridge_concrete_color.jpg",
+        261_516,
+        0x70af_d694_2e0a_bead,
+    ),
+    (
+        "assets/roads/textures/cobblestone_color.jpg",
+        395_554,
+        0x78a8_1dec_b3b8_1b03,
+    ),
+    (
+        "assets/roads/textures/cobblestone_normal.jpg",
+        286_672,
+        0x7372_dc19_626c_5d8d,
+    ),
+    (
+        "assets/roads/textures/cobblestone_rough_ao.jpg",
+        191_144,
+        0x0932_0ccf_ce4e_8491,
+    ),
+    (
+        "assets/roads/textures/curb_color.jpg",
+        147_301,
+        0x1c71_acc6_1e0d_2f71,
+    ),
+    (
+        "assets/roads/textures/curb_normal.jpg",
+        138_814,
+        0xc214_0955_ef1f_7084,
+    ),
+    (
+        "assets/roads/textures/curb_rough_ao.jpg",
+        89_061,
+        0x77dd_de09_e8ad_a19d,
+    ),
+    (
+        "assets/roads/textures/pavers_color.jpg",
+        228_232,
+        0x60b5_8fff_ce2b_356c,
+    ),
+    (
+        "assets/roads/textures/sidewalk_color.jpg",
+        204_561,
+        0x4f7b_0629_f105_6b4d,
+    ),
+    (
+        "assets/roads/textures/sidewalk_normal.jpg",
+        232_383,
+        0x852a_86dc_30c1_58a5,
+    ),
+    (
+        "assets/roads/textures/sidewalk_rough_ao.jpg",
+        149_259,
+        0x33ec_b5a4_8d55_e1ad,
+    ),
+];
+
 /// The asphalt's material file as older engines wrote it: the smoother
 /// photo every 6 units.
 pub(in crate::app) fn old_asphalt_json() -> String {
@@ -190,6 +273,9 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
         &OLD_ROAD_PAINT_MAPS,
         &mut replaced,
     );
+    for maps in ROAD_SURFACE_MAPS {
+        refresh_maps(folder, maps, &OLD_ROAD_SURFACE_MAPS, &mut replaced);
+    }
     let path = folder.join(ASPHALT_MATERIAL);
     if std::fs::read_to_string(&path).is_ok_and(|text| text == old_asphalt_json())
         && std::fs::write(&path, axcenity_assets::material_json(&asphalt_material())).is_ok()
@@ -198,6 +284,17 @@ pub(in crate::app) fn refresh_old_road_maps(folder: &Path) -> Vec<String> {
     }
     replaced
 }
+
+/// The road surface sets [`OLD_ROAD_SURFACE_MAPS`] holds old versions of.
+pub(in crate::app) static ROAD_SURFACE_MAPS: [&[(&str, &[u8])]; 7] = [
+    &COBBLESTONE_MAPS,
+    &SIDEWALK_MAPS,
+    &CURB_MAPS,
+    &PAVER_MAPS,
+    &BRIDGE_CONCRETE_MAPS,
+    &BRIDGE_STONE_MAPS,
+    &BRIDGE_PLAIN_STONE_MAPS,
+];
 
 /// Writes today's `maps` over each one in the project in `folder` that's
 /// byte for byte one of the `old` versions, adding its path to `replaced`.

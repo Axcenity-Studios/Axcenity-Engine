@@ -1193,17 +1193,21 @@ fn an_old_projects_unchanged_asphalt_material_is_brought_up_to_date_and_its_own_
 }
 
 #[test]
-fn todays_asphalt_and_paint_maps_are_none_of_the_old_ones_they_replace() {
+fn todays_road_maps_are_none_of_the_old_ones_they_replace() {
     use super::roads::{
-        ASPHALT_MAPS, OLD_ASPHALT_MAPS, OLD_ROAD_PAINT_MAPS, ROAD_PAINT_MAPS, fnv1a,
+        ASPHALT_MAPS, OLD_ASPHALT_MAPS, OLD_ROAD_PAINT_MAPS, OLD_ROAD_SURFACE_MAPS,
+        ROAD_PAINT_MAPS, ROAD_SURFACE_MAPS, fnv1a,
     };
     // Each set's maps (file and bytes) and the old maps it replaces (file,
     // length and hash).
     type Maps = &'static [(&'static str, &'static [u8])];
     type Olds = &'static [(&'static str, usize, u64)];
-    let sets: [(Maps, Olds); 2] = [
+    let surfaces: Vec<(&str, &[u8])> = ROAD_SURFACE_MAPS.concat();
+    let surfaces: Maps = surfaces.leak();
+    let sets: [(Maps, Olds); 3] = [
         (&ASPHALT_MAPS, &OLD_ASPHALT_MAPS),
         (&ROAD_PAINT_MAPS, &OLD_ROAD_PAINT_MAPS),
+        (surfaces, &OLD_ROAD_SURFACE_MAPS),
     ];
     for (maps, olds) in sets {
         for &(file, bytes) in maps {
