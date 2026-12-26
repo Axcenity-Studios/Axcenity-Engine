@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "editor"
+title = "Pergola porches"
+details = "A porch's roof can now be a pergola: a ledger board on the house wall, rafters out over the beam with rounded tails, slats across their tops and curved knee braces at the posts, all in the posts' wood. Without posts, curved brackets on the wall hold it up. Rain falls through it, so it has no gutter and the house's downspouts go on to the ground."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []

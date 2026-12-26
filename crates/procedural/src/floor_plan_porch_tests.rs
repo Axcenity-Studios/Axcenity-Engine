@@ -442,3 +442,98 @@ fn behind_a_raised_deck_the_plinth_stops_at_the_floor_and_the_cladding_comes_dow
     );
     let _ = id;
 }
+
+#[test]
+fn a_pergola_has_a_ledger_rafters_over_the_beam_slats_on_them_and_knee_braces() {
+    let mut world = World::new();
+    let (plan, _) = house(&mut world);
+    let id = porch(&mut world, plan, (4.0, 0.0), (16.0, 0.0));
+    set(
+        &mut world,
+        id,
+        &[("RoofShape", item("PlanPorchRoof", "Pergola"))],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    // Open: no covering, flashing, rakes or gutter.
+    for name in ["Roof", "Flashing", "RakeBoard", "Gutter", "Downspout"] {
+        assert!(named(&made, name).is_empty(), "{name}: {made:?}");
+    }
+    // The beam on the posts, 1 past the end ones (the porch's ends).
+    let beam = named(&made, "Beam");
+    assert_eq!(beam.len(), 1);
+    let beam_top = beam[0].1.y + beam[0].2.y / 2.0;
+    assert!((beam[0].2.x - 14.0).abs() < 1e-3, "{beam:?}");
+    assert!((beam[0].1.x - 10.0).abs() < 1e-3, "{beam:?}");
+    // The ledger on the wall's face (0.5 out), a 2x8 as long.
+    let ledger = named(&made, "Ledger");
+    assert_eq!(ledger.len(), 1, "{made:?}");
+    let (_, at, size, _) = ledger[0];
+    assert!((at.z + 0.5 + size.z / 2.0).abs() < 1e-3, "{at} {size}");
+    assert!((size.x - 14.0).abs() < 1e-3, "{at} {size}");
+    // Rafters at most 1.6 apart (10 over 14), from the ledger's face out
+    // 1.1 past the beam's front (Depth 6), level, on the beam.
+    let rafters = named(&made, "Rafter");
+    assert_eq!(rafters.len(), 10, "{made:?}");
+    let mut xs: Vec<f32> = rafters.iter().map(|(_, at, ..)| at.x).collect();
+    xs.sort_by(f32::total_cmp);
+    assert!(xs.windows(2).all(|w| w[1] - w[0] <= 1.6 + 1e-3), "{xs:?}");
+    for (_, at, size, _) in &rafters {
+        assert!(
+            (at.y - size.y / 2.0 - beam_top).abs() < 1e-3,
+            "{at} {size} {beam_top}"
+        );
+        assert!((at.z + size.x / 2.0 + 0.61).abs() < 1e-3, "{at} {size}");
+        assert!((at.z - size.x / 2.0 + 7.6).abs() < 1e-3, "{at} {size}");
+    }
+    let rafter_top = rafters[0].1.y + rafters[0].2.y / 2.0;
+    // Slats on the rafters, past the end ones, under the main roof's
+    // soffit (9.25 up at the wall).
+    let slats = named(&made, "Slat");
+    assert!(slats.len() >= 10, "{made:?}");
+    for (_, at, size, _) in &slats {
+        assert!(
+            (at.y - size.y / 2.0 - rafter_top).abs() < 1e-3,
+            "{at} {size}"
+        );
+        assert!(at.y + size.y / 2.0 < 9.25, "{at} {size}");
+        assert!((size.x - 14.0 - 1.2).abs() < 1e-3, "{at} {size}");
+    }
+    // A knee brace each side of the middle post, one inward at each end
+    // post, their tops at the beam's bottom.
+    let braces = named(&made, "KneeBrace");
+    assert_eq!(braces.len(), 4, "{made:?}");
+    let beam_bottom = beam[0].1.y - beam[0].2.y / 2.0;
+    for (_, at, size, _) in &braces {
+        assert!(
+            (at.y + size.y / 2.0 - beam_bottom).abs() < 1e-3,
+            "{at} {size}"
+        );
+        assert!(at.x > 4.0 && at.x < 16.0, "{at} {size}");
+    }
+    assert!(beam_bottom >= crate::floor_plan::PORCH_HEADROOM - 1e-3);
+
+    // Without posts: no beam, brackets on the wall hold the rafters.
+    set(&mut world, id, &[("Posts", Value::Bool(false))]);
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    assert!(named(&made, "Beam").is_empty() && named(&made, "Column").is_empty());
+    assert_eq!(named(&made, "Rafter").len(), 9);
+    assert!((named(&made, "Ledger")[0].2.x - 12.0).abs() < 1e-3);
+    assert!(named(&made, "KneeBrace").len() >= 3, "{made:?}");
+}
+
+#[test]
+fn rain_falls_through_a_pergola_so_the_main_roofs_downspouts_go_on_down() {
+    let mut world = World::new();
+    let (plan, roof) = house(&mut world);
+    let id = porch(&mut world, plan, (0.0, 0.0), (30.0, 0.0));
+    set(
+        &mut world,
+        id,
+        &[("RoofShape", item("PlanPorchRoof", "Pergola"))],
+    );
+    make(&mut world);
+    let spouts = named(&parts(&world, &[roof]), "Downspout").len();
+    assert_eq!(spouts, 4);
+}

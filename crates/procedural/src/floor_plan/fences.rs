@@ -1813,7 +1813,7 @@ fn tone_index(at: Vec2, k: u32) -> u32 {
 /// `color` in tone `k`: a little lighter or darker, warmer or cooler;
 /// bare or stained wood (`grain`) more so, each board cut from another
 /// tree, as a cedar fence is.
-fn shade(color: Color3, k: u32, grain: bool) -> Color3 {
+pub(super) fn shade(color: Color3, k: u32, grain: bool) -> Color3 {
     const PAINT: [(f32, f32); TONES as usize] = [
         (1.0, 0.0),
         (0.96, 0.012),
