@@ -22,7 +22,7 @@
 
 use axcenity_assets::Assets;
 use axcenity_core::{InstanceId, Vector3, World};
-use axcenity_physics::{GRAVITY, RayHit};
+use axcenity_physics::RayHit;
 
 use crate::{Body, Fall, Limits, SKIN, flag, ground, heading, number, solid_hit, walls};
 
@@ -426,7 +426,7 @@ pub(crate) fn climb(
         fall.regrab = REGRAB;
         fall.velocity = if leaps {
             fall.jumps = 1;
-            LEAP * (2.0 * GRAVITY * limits.jump_height).sqrt()
+            LEAP * limits.launch()
         } else {
             0.0
         };

@@ -1044,6 +1044,13 @@ impl Humanoids {
                 from_script: false,
             });
         }
+        // What its movement did (vault, hang, slide...), for animation's
+        // post-pass to place hands, feet and head by.
+        if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id)) {
+            live.movement = pieces
+                .controller
+                .and_then(|controller| controllers.movement(controller));
+        }
         let state = self.states.0.borrow().get(&humanoid).copied();
         let path = pieces
             .animator
@@ -1108,6 +1115,9 @@ impl Humanoids {
                 let walk = number(world, controller, "WalkSpeed") as f32;
                 let run = number(world, controller, "RunSpeed") as f32;
                 let crouched = controllers.crouched(controller);
+                let backing = controllers
+                    .movement(controller)
+                    .is_some_and(|frame| frame.backward);
                 // Remote characters (no locally-stepped controller intent) use
                 // eased speed so a 1-frame packet stall never flickers Walk -> Idle.
                 let (locomotion_speed, idle_cutoff) = if local_intent.is_some() {
@@ -1124,7 +1134,15 @@ impl Humanoids {
                         "Idle"
                     })
                 } else if crouched && has("CrouchWalk") {
-                    Some("CrouchWalk")
+                    Some(if backing && has("CrouchWalkBack") {
+                        "CrouchWalkBack"
+                    } else {
+                        "CrouchWalk"
+                    })
+                } else if backing && has("WalkBack") {
+                    // Going more back than ahead (the movement record's
+                    // `backward`): the walk played backward (2026-12-26).
+                    Some("WalkBack")
                 } else if run > walk && locomotion_speed > (walk + run) * 0.5 && !walk_blends() {
                     Some("Run")
                 } else {

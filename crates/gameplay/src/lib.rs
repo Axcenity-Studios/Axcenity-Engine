@@ -16,6 +16,11 @@
 //!   player's keys and ProximityPrompts.
 //! - `path_service`: `PathService`, paths on the game's navigation mesh
 //!   for scripts, and their `Blocked` checks after each rebuild.
+//! - `combat`: hand combat's rules (attacks, combos, buffered presses,
+//!   hit stop, blocks and parries, reactions by weight), pure.
+//! - `combat_system`: the Fighter Instance, the player's attack and block
+//!   keys, and the step that plays attacks, finds what they strike and
+//!   deals damage and reactions; hosts call `step_combat`.
 //! - `mechanism`: Mechanisms (doors, drawers, lids, valves), which the
 //!   server opens and closes, their prompts, locks, keys and power.
 
@@ -24,6 +29,8 @@ use axcenity_script::ScriptRuntime;
 pub mod ability;
 mod ability_system;
 mod character_system;
+pub mod combat;
+mod combat_system;
 pub mod condition;
 mod debris;
 pub mod description;
@@ -56,6 +63,8 @@ pub mod world_items;
 #[cfg(test)]
 mod ability_tests;
 #[cfg(test)]
+mod combat_tests;
+#[cfg(test)]
 mod debris_tests;
 #[cfg(test)]
 mod description_tests;
@@ -84,6 +93,9 @@ pub use ability_system::{AbilitySystem, ability_bar, ability_requests, step_abil
 pub use character_system::{
     CharacterSystem, animate_humanoids_following, fire_landed, share_nav_mesh, step_health,
     step_humanoids,
+};
+pub use combat_system::{
+    ASK_REQUEST as FIGHTER_ASK_REQUEST, CombatSystem, HEAVY_HOLD, step_combat,
 };
 pub use debris::Debris;
 pub use description_system::DescriptionSystem;
@@ -116,6 +128,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(FirearmService::default());
     runtime.add_system(DoorSystem::default());
     runtime.add_system(MechanismSystem::default());
+    runtime.add_system(CombatSystem::default());
 }
 
 /// A [`ScriptRuntime`] with every game system, for hosts and tests.

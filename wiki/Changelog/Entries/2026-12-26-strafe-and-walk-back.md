@@ -1,0 +1,4 @@
+---
+date: 2026-12-26
+---
+- **Strafing and walking backward** (`core` `locomotion.rs` `MoveFrame.heading`/`backward`, `character` `moves.rs`, `anim` `heading_turn.rs` and `StateDef.heading`, `gameplay` `humanoid.rs`, `project` `default_humanoid.rs`, `assets/characters/human/walk_back.py`): the movement record says which way the character goes next to where it faces, and whether it's going backward (held from 105° to 75°). A state with `"heading": "ahead"` or `"back"` turns the hips and legs toward that way by up to 60° and the spine back by as much, so the chest and head face ahead. The starter animations add the walk, jog and crouched walk played backward (92 takes), and the default state machine plays `WalkBack`/`CrouchWalkBack` while going backward (90 states). Old projects keep their state machine. Stage 4a of Paul's 2026-12-25 movement brief. `docs/scripting/api-character.md`.
