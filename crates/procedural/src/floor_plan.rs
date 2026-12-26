@@ -121,6 +121,7 @@ pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
 pub use vents::{GableVent, RoofVents, SoffitVents, vent_blocks};
+pub(crate) use wall_sides::relief_drawn_within;
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,

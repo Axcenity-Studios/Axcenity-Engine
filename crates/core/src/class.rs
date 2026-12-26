@@ -4679,8 +4679,9 @@ impl ClassName {
                 // Its ends, on the plan.
                 ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
-                // How it's built: Picket, Privacy, Ranch, SplitRail or
-                // Metal.
+                // How it's built: Picket, Privacy, Ranch, SplitRail,
+                // Metal or ChainLink, or a garden wall: BrickWall,
+                // StoneWall or StuccoWall.
                 ("Style", enum_item("PlanFenceStyle", "Picket")),
                 // From the ground to the top of its pickets or boards:
                 // 3.05 is 3 1/2 ft.

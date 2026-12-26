@@ -29,6 +29,7 @@ use std::sync::Arc;
 use axcenity_mesh_edit::profile::Body;
 
 mod chain_link;
+mod garden_walls;
 
 use super::openings::across_grain;
 use super::railings::beam;
@@ -84,16 +85,30 @@ pub enum Style {
     /// posts at most 10 ft apart, under a pipe top rail, a tension wire
     /// along the foot, 4 ft tall.
     ChainLink,
+    /// A garden wall of brick: one brick thick, piers a brick and a half
+    /// square at most 10 ft apart, a tile creasing and brick on edge
+    /// coping, stone caps, a ball on each gate pier, 4 ft tall.
+    BrickWall,
+    /// A garden wall of mortared fieldstone 18 inches thick, cope stones
+    /// on edge along its top, stone piers at its ends, turns and gates,
+    /// 3 1/2 ft tall.
+    StoneWall,
+    /// A garden wall of rendered block, pilasters at most 10 ft apart, a
+    /// precast cap, 5 ft tall.
+    StuccoWall,
 }
 
 impl Style {
-    pub const ALL: [Style; 6] = [
+    pub const ALL: [Style; 9] = [
         Style::Picket,
         Style::Privacy,
         Style::Ranch,
         Style::SplitRail,
         Style::Metal,
         Style::ChainLink,
+        Style::BrickWall,
+        Style::StoneWall,
+        Style::StuccoWall,
     ];
 
     /// The style a property names (`PlanFenceStyle`), Picket if none.
@@ -116,15 +131,19 @@ impl Style {
             Style::SplitRail => "SplitRail",
             Style::Metal => "Metal",
             Style::ChainLink => "ChainLink",
+            Style::BrickWall => "BrickWall",
+            Style::StoneWall => "StoneWall",
+            Style::StuccoWall => "StuccoWall",
         }
     }
 
     /// Its usual height, in units.
     pub fn height(self) -> f32 {
         MM * match self {
-            Style::Picket | Style::SplitRail => 1067.0,
+            Style::Picket | Style::SplitRail | Style::StoneWall => 1067.0,
             Style::Privacy => 1829.0,
-            Style::Ranch | Style::Metal | Style::ChainLink => 1219.0,
+            Style::Ranch | Style::Metal | Style::ChainLink | Style::BrickWall => 1219.0,
+            Style::StuccoWall => 1524.0,
         }
     }
 
@@ -134,6 +153,7 @@ impl Style {
             Style::Picket | Style::Privacy | Style::Ranch => 2438.0,
             Style::SplitRail | Style::ChainLink => 3048.0,
             Style::Metal => 1829.0,
+            Style::BrickWall | Style::StoneWall | Style::StuccoWall => 3048.0,
         }
     }
 
@@ -146,6 +166,10 @@ impl Style {
             Style::SplitRail => (Material::Wood, Color3::new(0.6, 0.56, 0.5)),
             Style::Metal => (Material::Metal, Color3::new(0.06, 0.06, 0.065)),
             Style::ChainLink => (Material::Metal, Color3::new(0.66, 0.67, 0.66)),
+            // Walls: their finish as photographed.
+            Style::BrickWall => (Material::Brick, Color3::new(1.0, 1.0, 1.0)),
+            Style::StoneWall => (Material::Slate, Color3::new(1.0, 1.0, 1.0)),
+            Style::StuccoWall => (Material::Plastic, Color3::new(1.0, 1.0, 1.0)),
         }
     }
 
@@ -157,6 +181,10 @@ impl Style {
             Style::Metal => 25.5,
             // 1 7/8 inch pipe.
             Style::ChainLink => 24.0,
+            // A brick and a half; a stone pier; a 16 inch pilaster.
+            Style::BrickWall => 169.0,
+            Style::StoneWall => 300.0,
+            Style::StuccoWall => 203.0,
         }
     }
 
@@ -168,6 +196,10 @@ impl Style {
             Style::Metal => 38.0,
             // 2 3/8 inch pipe.
             Style::ChainLink => 30.0,
+            // Two bricks; a stone pier; a 20 inch pilaster.
+            Style::BrickWall => 225.0,
+            Style::StoneWall => 300.0,
+            Style::StuccoWall => 254.0,
         }
     }
 }
@@ -265,6 +297,18 @@ impl FenceLook {
     /// painted: smooth paint in their colour, as the plan's trim is, with
     /// no grain showing through (a material file keeps its grain).
     fn finish(&self) -> (Material, Color3, Option<String>) {
+        if let Some(finish) = self.style.wall_finish() {
+            // A garden wall's own finish (its file, tinted by its colour),
+            // unless it names a file or a material of its own (Wood, the
+            // PlanFence's own default, isn't one for a wall).
+            let own = self.variant.is_none()
+                && matches!(self.material, Material::Wood) | (self.material == finish.material());
+            return if own {
+                (finish.material(), self.color, finish.material_file())
+            } else {
+                (self.material, self.color, self.variant.clone())
+            };
+        }
         match self.style {
             Style::Metal | Style::ChainLink if self.material != Material::Metal => {
                 let (material, color) = self.style.finish();
@@ -627,6 +671,8 @@ impl<'a> Builder<'a> {
                 Style::Metal => 25.0,
                 // A cap over the top rail.
                 Style::ChainLink => 20.0,
+                // Walls' piers are their own (`garden_walls`).
+                Style::BrickWall | Style::StoneWall | Style::StuccoWall => 0.0,
             };
         h + above + if gate { 50.0 * MM } else { 0.0 }
     }
@@ -648,6 +694,9 @@ impl<'a> Builder<'a> {
     /// start and end (heavier posts there), its last post left out unless
     /// `last`.
     fn run(&mut self, posts: &[Vec2], gated: (bool, bool), last: bool) {
+        if self.style.is_wall() {
+            return self.wall_run(posts, gated, last);
+        }
         if posts.len() < 2 {
             return;
         }
@@ -703,6 +752,9 @@ impl<'a> Builder<'a> {
         along: Vec2,
         fitting: Option<(Vec2, Vec2)>,
     ) {
+        if self.style.is_wall() {
+            return self.pier(at, ground, level, gate, along);
+        }
         let d = along.try_normalize().unwrap_or(Vec2::X);
         // A chain link end post is as heavy as a gate post.
         let heavy = gate || fitting.is_some();
@@ -931,6 +983,8 @@ impl<'a> Builder<'a> {
                 // 5/8 inch pickets 4 1/2 inches apart, through the rails.
                 self.metal_pickets(a, d, length, post, bases, 70.0 * MM, h);
             }
+            // Garden walls build their own (`garden_walls`).
+            Style::BrickWall | Style::StoneWall | Style::StuccoWall => {}
             Style::ChainLink => {
                 // A 1 3/8 inch top rail through the posts' caps, the fabric
                 // on the posts' outside faces from it down to a tension
@@ -1226,6 +1280,9 @@ impl<'a> Builder<'a> {
     /// meeting in the middle if `double`, hanging level above the ground
     /// under it.
     fn gate(&mut self, hinge: Vec2, latch: Vec2, double: bool) {
+        if self.style.is_wall() {
+            return self.wall_gate(hinge, latch, double);
+        }
         let Some(d) = (latch - hinge).try_normalize() else {
             return;
         };
@@ -1388,6 +1445,8 @@ impl<'a> Builder<'a> {
                 }
                 self.hardware(at, hinge_s, latch_s, (low + 0.1, high - 0.1), -frame.0);
             }
+            // Garden walls build their own (`garden_walls`).
+            Style::BrickWall | Style::StoneWall | Style::StuccoWall => {}
             Style::ChainLink => {
                 // A welded frame of 1 5/8 inch pipe, the fabric tied in
                 // inside it.
@@ -1508,9 +1567,17 @@ impl<'a> Builder<'a> {
         let pin_s = hinge_s - toward * SWING_GAP / 2.0;
         let band = 25.0 * MM;
         for y in [low + 0.1, high - 0.1] {
-            for (s, radius, tall) in [(post_s, post + 3.0 * MM, band), (upright_s, r + 3.0 * MM, band * 2.0)] {
+            for (s, radius, tall) in [
+                (post_s, post + 3.0 * MM, band),
+                (upright_s, r + 3.0 * MM, band * 2.0),
+            ] {
                 let swept = ring(self, "GateFitting", radius, tall);
-                self.out.push(solid_block("GateFitting", &swept, at(s, y - tall / 2.0, 0.0), facing));
+                self.out.push(solid_block(
+                    "GateFitting",
+                    &swept,
+                    at(s, y - tall / 2.0, 0.0),
+                    facing,
+                ));
             }
             // The pin, and the straps from it round each pipe's side.
             let pin = ring(self, "Hinge", 8.0 * MM, band * 2.6);
@@ -1540,17 +1607,36 @@ impl<'a> Builder<'a> {
             (latch_s + toward * (SWING_GAP / 2.0 + post), post)
         };
         let clamp = ring(self, "Latch", r + 3.0 * MM, 40.0 * MM);
-        self.out.push(solid_block("Latch", &clamp, at(clamp_s, y - 20.0 * MM, 0.0), facing));
+        self.out.push(solid_block(
+            "Latch",
+            &clamp,
+            at(clamp_s, y - 20.0 * MM, 0.0),
+            facing,
+        ));
         // The fork's base, just short of what it catches.
         let base_s = target_s - toward * (target + 8.0 * MM);
         let reach = (base_s - clamp_s).abs();
         let bar = flat(self, "GateFitting", (reach, 20.0 * MM, 6.0 * MM));
         let bar_s = clamp_s + toward * reach / 2.0;
-        self.out.push(solid_block("GateFitting", &bar, at(bar_s, y - 10.0 * MM, 0.0), facing));
+        self.out.push(solid_block(
+            "GateFitting",
+            &bar,
+            at(bar_s, y - 10.0 * MM, 0.0),
+            facing,
+        ));
         let long = target * 1.6 + 8.0 * MM;
         let prong = flat(self, "GateFitting", (long, 20.0 * MM, 6.0 * MM));
-        let back = flat(self, "GateFitting", (6.0 * MM, 20.0 * MM, (target + 9.0 * MM) * 2.0));
-        self.out.push(solid_block("GateFitting", &back, at(base_s, y - 10.0 * MM, 0.0), facing));
+        let back = flat(
+            self,
+            "GateFitting",
+            (6.0 * MM, 20.0 * MM, (target + 9.0 * MM) * 2.0),
+        );
+        self.out.push(solid_block(
+            "GateFitting",
+            &back,
+            at(base_s, y - 10.0 * MM, 0.0),
+            facing,
+        ));
         for side in [-1.0, 1.0] {
             let z = side * (target + 6.0 * MM);
             self.out.push(solid_block(

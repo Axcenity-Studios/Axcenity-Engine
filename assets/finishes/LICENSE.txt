@@ -1,4 +1,4 @@
-Bricks059, WoodSiding009, WoodSiding005, Bricks102, Plaster003, Concrete017,
+Bricks101, WoodSiding009, WoodSiding005, Bricks102, Plaster003, Concrete017,
 CorrugatedSteel007A, PaintedPlaster017, Bricks090, WoodFloor040 and
 Plaster005
 

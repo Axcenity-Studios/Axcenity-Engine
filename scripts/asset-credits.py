@@ -651,7 +651,7 @@ def plants(credited: set[str], problems: Problems) -> list[str]:
 # The floor plan's wall finishes (assets/finishes/bake.py): each one's
 # ambientCG set, or None for the ones the script draws itself.
 FINISH_MAPS = {
-    "brick": "Bricks059",
+    "brick": "Bricks101",
     "lap_siding": "WoodSiding009",
     "board_and_batten": "WoodSiding005",
     "fieldstone": "Bricks102",
@@ -668,7 +668,7 @@ FINISH_MAPS = {
     # Drawn by the script over a set's photo: credited to the set.
     "ledgestone": "Rock030",
     "concrete_block": "Concrete017",
-    "limewashed_brick": "Bricks059",
+    "limewashed_brick": "Bricks101",
     "shiplap": "Wood048",
     "tongue_and_groove": "Wood026",
     "fish_scale_shingles": "Wood048",
@@ -697,7 +697,7 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             "concrete's form joints and tie holes, the limewash over the brick, "
             "the ledgestone and concrete block faces, and the wood boards, "
             "shingles, timbers and logs drawn over ambientCG photos (Rock030, "
-            "Concrete017, Bricks059, Wood026, Wood048, Wood063, Plaster003). Licence "
+            "Concrete017, Bricks101, Wood026, Wood048, Wood063, Plaster003). Licence "
             f"of every set: {CC0}."
         )
     )
