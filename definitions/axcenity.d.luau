@@ -9271,13 +9271,13 @@ declare extern type PlanOpening extends Instance with
 	DeadboltModel: string
 	--- A model file in the project stretched across the foot of each leaf's outside face, 0.12 units in from its edges and 0.03 above its foot, as tall as the model (at most a quarter of the leaf). Its `Kickplate` object is used if it has one. Empty (the default) for none.
 	KickplateModel: string
-	--- A light beside a door in an outside wall (`PlanPorchLight`), its top just under the door's top, that really shines (free PointLights or SpotLights named PorchLight, made with the door): None (the default), Lantern (a coach lantern 39 cm tall on the side the door opens from, a 450 lm warm bulb inside its glass), Lanterns (one either side), Cylinder (a 28 cm up-and-down cylinder washing the wall with two 300 lm beams) or Cylinders. A light that would run off the wall or into another opening is left out.
+	--- A light beside a door in an outside wall (`PlanPorchLight`), its top just under the door's top, that really shines (free PointLights or SpotLights named PorchLight, made with the door): None (the default), Lantern (a coach lantern hung off the wall on a plate and arm, 42 cm tall, on the side the door opens from, a clear bulb with a glowing filament inside its glass), Lanterns (one either side), Cylinder (a 28 cm up-and-down cylinder washing the wall with two soft beams) or Cylinders. The lights are warm white and cast shadows, so they don't shine into the house. A light that would run off the wall or into another opening is left out.
 	PorchLight: any
 	--- A doorbell beside a door's casing on the side it opens from, 1.22 m (48 in) up (`PlanDoorbell`): None (the default), Button (a narrow plate with a lit push button) or Video (a video doorbell, its camera over its button).
 	Doorbell: any
 	--- The house number put up beside a door, on the side away from its doorbell, in figures 12.7 cm (5 in) tall cut from flat metal and standing off the wall, painted FixtureColor. Its figures are drawn and anything else leaves a gap; up to 8 characters. Empty (the default) for none.
 	HouseNumber: string
-	--- A wall mailbox beside a door, under its house number: a box 38 cm wide with a sloping lid hinged at the back and two newspaper hooks, painted FixtureColor. False by default.
+	--- A wall mailbox beside a door, under its house number: a box 38 cm wide with a steeply sloping lid on a hinge along the wall and two newspaper hooks, painted FixtureColor. False by default.
 	Mailbox: boolean
 	--- The paint of a door's porch lights, house number and mailbox. Near black by default.
 	FixtureColor: Color

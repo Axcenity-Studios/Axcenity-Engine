@@ -9,7 +9,7 @@
 //! figures, IRC R319's 4 in at least) over the mailbox. A piece that
 //! would run off the wall, past its top or into another opening is left
 //! out. Each is modeled in centimetres at its real size (a coach lantern
-//! 39 cm tall, an up-and-down cylinder 28 cm, a doorbell 8 cm, a mailbox
+//! 42 cm tall on its wall plate, an up-and-down cylinder 28 cm, a doorbell 8 cm, a mailbox
 //! 38 cm wide) and turned onto the wall. The lights shine: a lantern's
 //! PointLight inside its glass, a cylinder's two SpotLights up and down
 //! the wall ([`door_lights`]).
@@ -35,11 +35,13 @@ const BLUE: Color3 = Color3::new(0.4, 0.68, 1.0);
 /// The doorbell's height (its middle) above the floor, metres.
 const BELL_UP: f32 = 1.22;
 /// The house number's figures: tall, the stroke across, how thick they
-/// are and how far they stand off the wall (on hidden pins), cm.
+/// are and how far they stand off the wall (on hidden pins), cm. Close
+/// to it, so a porch light over them throws a thin shadow tucked under
+/// each stroke rather than a second number lower down.
 const FIGURE: f32 = 12.7;
 const STROKE: f32 = 1.6;
-const FIGURE_DEPTH: f32 = 0.6;
-const FIGURE_OFF: f32 = 1.3;
+const FIGURE_DEPTH: f32 = 0.5;
+const FIGURE_OFF: f32 = 0.3;
 /// The gap between figures, cm.
 const FIGURE_GAP: f32 = 2.4;
 
@@ -124,7 +126,7 @@ impl PorchLight {
     /// below its middle, and its width, cm.
     fn size(self) -> (f32, f32, f32) {
         if self.lantern() {
-            (24.0, 18.0, 20.0)
+            (28.0, 18.0, 20.0)
         } else {
             (20.0, 14.0, 10.0)
         }
@@ -422,13 +424,26 @@ pub struct DoorLight {
     pub toward: Option<Vec3>,
     pub angle: f64,
     pub range: f64,
+    pub brightness: f64,
     pub lumens: f64,
-    pub color: Color3,
+    /// Its colour temperature, kelvin.
+    pub kelvin: f64,
+    /// Units round it nothing casts a shadow in (its own fixture), and
+    /// its bulb's radius, softening the shadows the rest casts.
+    pub shadow_start: f64,
+    pub source_radius: f64,
 }
 
-/// The lights `opening`'s porch lights shine: a 450 lm bulb inside each
-/// lantern's glass, or each cylinder's two 300 lm beams up and down the
-/// wall.
+/// The lights `opening`'s porch lights shine, warm white (2700 K), with
+/// shadows: a bulb inside each lantern's glass, the lantern itself
+/// casting none (its frame inside `shadow_start`); or each cylinder's two
+/// wide 60° beams up and down the wall from the wall side of its lens,
+/// leant 20° into the wall so the brick right by the lamp is lit hardest
+/// and the light fades along it. `Brightness` sets them in the default
+/// (Artistic) light units, `Lumens` in Physical: 450 lm for a lantern's
+/// bulb, and for each beam as much as a 400 lm beam that wide is straight
+/// ahead (a spot light's `Lumens` counts as the point light it's cut
+/// from: 400 lm over 0.84 sr is about 475 cd, 6,000 lm all round).
 pub fn door_lights(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<DoorLight> {
     let Some(placed) = placed(plan, layout, opening) else {
         return Vec::new();
@@ -438,22 +453,32 @@ pub fn door_lights(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<DoorL
     for &(u, y) in &placed.lights {
         if opening.details.light.lantern() {
             lights.push(DoorLight {
-                at: face.at(u, y - 1.0 * CM, 12.8 * CM),
+                at: face.at(u, y + 1.0 * CM, LANTERN_OUT * CM),
                 toward: None,
                 angle: 0.0,
                 range: 20.0,
+                brightness: 1.0,
                 lumens: 450.0,
-                color: WARM,
+                kelvin: 2700.0,
+                // Past the cage's corners and the cap's eaves.
+                shadow_start: f64::from(15.0 * CM),
+                source_radius: f64::from(1.0 * CM),
             });
         } else {
-            for (end, way) in [(-15.0, -1.0), (15.0, 1.0)] {
+            // Up or down, leant into the wall.
+            let lean = 20f32.to_radians().tan();
+            let into = -Vec3::new(face.out.x, 0.0, face.out.y) * lean;
+            for (end, way) in [(-14.5, -1.0), (14.5, 1.0)] {
                 lights.push(DoorLight {
-                    at: face.at(u, y + end * CM, 9.0 * CM),
-                    toward: Some(Vec3::Y * way),
-                    angle: 40.0,
-                    range: 12.0,
-                    lumens: 300.0,
-                    color: WARM,
+                    at: face.at(u, y + end * CM, 5.5 * CM),
+                    toward: Some((Vec3::Y * way + into).normalize()),
+                    angle: 60.0,
+                    range: 24.0,
+                    brightness: 2.0,
+                    lumens: 6_000.0,
+                    kelvin: 2700.0,
+                    shadow_start: f64::from(1.0 * CM),
+                    source_radius: f64::from(3.5 * CM),
                 });
             }
         }
@@ -631,28 +656,74 @@ fn joined(bodies: impl IntoIterator<Item = Body>) -> Body {
     all
 }
 
-/// A black coach lantern: a backplate, two arms, a square cage of four
-/// posts and rails round clear glass, a candle bulb inside, a pan under
-/// it with a drop finial and a hipped cap over it with a knob, 39 cm from
-/// finial to knob.
+/// A black coach lantern hung off the wall: a tall wall plate, an arm
+/// out from its top on a diagonal strut, a rod down from the arm's end
+/// into the lantern's knob, and a bracket from the plate's foot to the
+/// lantern's pan, so it stands 6.5 cm off the wall. The lantern: a square
+/// cage of four posts and rails round clear glass, a clear candle bulb
+/// with a glowing filament on a socket standing in the pan, a drop
+/// finial under the pan and a hipped cap with a knob, 42 cm from the
+/// finial to the plate's top. Every piece runs a little into the one it
+/// joins.
 fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
     let glass = part(Material::Glass, Color3::new(0.86, 0.88, 0.86), 0.0);
-    let bulb = part(Material::Neon, WARM, 0.0);
+    let bulb_glass = part(Material::Glass, Color3::new(0.95, 0.93, 0.88), 0.0);
+    let filament = part(Material::Neon, Color3::new(1.0, 0.6, 0.24), 0.0);
     let socket = part(Material::Plastic, Color3::new(0.92, 0.9, 0.84), 0.0);
-    // The cage: 16 cm square, 26 cm tall, its back 3 cm off the plate.
-    let z = 12.8;
+    // The cage: 16 cm square, 26 cm tall, its back 6.5 cm off the wall.
+    let z = LANTERN_OUT;
     let half = 8.0;
-    if let Some(plate) = plate(rounded(11.0, 26.0, 1.2), 0.0, 1.8, 0.6) {
+    // The wall plate, 38 cm tall from under the pan to over the arm, and
+    // what holds the lantern off it. Laid flat its outline's Y is down
+    // the wall, so moving it -5 lifts it 5.
+    if let Some(plate) = plate(rounded(9.0, 38.0, 1.5), 0.0, 1.6, 0.5) {
         out.extend(at.solid(
             "LanternPlate",
-            moved(plate, [0.0, 0.0, -3.0]),
+            moved(plate, [0.0, 0.0, -5.0]),
             flat(),
             paint,
         ));
     }
-    // An arm into the cap and a bracket under the pan.
-    out.push(at.cube("LanternArm", [0.0, 15.0, 3.4], [2.2, 2.2, 3.6], paint));
-    out.push(at.cube("LanternArm", [0.0, -12.6, 3.2], [2.0, 1.6, 3.2], paint));
+    // The arm, from inside the plate out past the rod.
+    let arm_from = 1.2;
+    let arm_to = z + 1.6;
+    out.push(at.cube(
+        "LanternArm",
+        [0.0, 21.5, (arm_from + arm_to) / 2.0],
+        [1.8, 1.8, arm_to - arm_from],
+        paint,
+    ));
+    // A ball on the arm's end.
+    if let Some(ball) = turned(&ball_section(1.15)) {
+        out.extend(at.solid(
+            "LanternArm",
+            moved(ball, [0.0, 21.5, arm_to]),
+            DQuat::IDENTITY,
+            paint,
+        ));
+    }
+    // The diagonal strut under the arm, from the plate up to it.
+    let strut = [DVec3::new(0.0, 13.0, 1.0), DVec3::new(0.0, 21.0, 9.5)];
+    if let Some(body) = bar(1.2, &strut) {
+        out.extend(at.solid("LanternArm", body, DQuat::IDENTITY, paint));
+    }
+    // The rod from the arm down into the knob.
+    if let Some(rod) = turned(&[(0.0, 21.2), (0.45, 21.2), (0.45, 19.2), (0.0, 19.2)]) {
+        out.extend(at.solid(
+            "LanternArm",
+            moved(rod, [0.0, 0.0, z]),
+            DQuat::IDENTITY,
+            paint,
+        ));
+    }
+    // The bracket from the plate's foot to the pan's back.
+    let back = z - half;
+    out.push(at.cube(
+        "LanternArm",
+        [0.0, -12.6, (1.2 + back + 0.4) / 2.0],
+        [1.6, 1.4, back + 0.4 - 1.2],
+        paint,
+    ));
     for (x, zz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
         out.push(at.cube(
             "LanternFrame",
@@ -667,13 +738,13 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
             out.push(at.cube(
                 "LanternFrame",
                 [0.0, y, z + zz * (half - thick / 2.0)],
-                [2.0 * half - 2.8, tall, thick],
+                [2.0 * half - 2.6, tall, thick],
                 paint,
             ));
             out.push(at.cube(
                 "LanternFrame",
                 [zz * (half - thick / 2.0), y, z],
-                [thick, tall, 2.0 * half - 2.8],
+                [thick, tall, 2.0 * half - 2.6],
                 paint,
             ));
         }
@@ -683,18 +754,19 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
         out.push(at.cube(
             "LanternGlass",
             [0.0, 0.0, z + zz * (half - 0.7)],
-            [2.0 * half - 2.8, 23.0, 0.3],
+            [2.0 * half - 2.6, 23.2, 0.3],
             &glass,
         ));
         out.push(at.cube(
             "LanternGlass",
             [zz * (half - 0.7), 0.0, z],
-            [0.3, 23.0, 2.0 * half - 2.8],
+            [0.3, 23.2, 2.0 * half - 2.6],
             &glass,
         ));
     }
-    // The candle bulb on its socket.
-    if let Some(sleeve) = turned(&[(0.0, -3.5), (1.3, -3.5), (1.3, -11.4), (0.0, -11.4)]) {
+    // A candle socket standing in the pan, a clear torpedo bulb on it and
+    // a V of glowing filament inside the bulb.
+    if let Some(sleeve) = turned(&[(0.0, -2.4), (1.0, -2.4), (1.0, -13.0), (0.0, -13.0)]) {
         out.extend(at.solid(
             "LanternSocket",
             moved(sleeve, [0.0, 0.0, z]),
@@ -702,28 +774,38 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
             &socket,
         ));
     }
-    // A candle bulb's torpedo: round under its middle, drawn to a soft
-    // point, its neck in the socket.
-    let flame: Vec<(f32, f32)> = (0..=20)
+    let torpedo: Vec<(f32, f32)> = (0..=20)
         .map(|i| {
             let s = i as f32 / 20.0;
-            let y = 4.2 - s * 7.0;
-            let r = 1.75
-                * (std::f32::consts::PI * (s * 0.92).min(1.0))
+            let y = BULB_TOP - s * 7.0;
+            let r = 1.3
+                * (std::f32::consts::PI * (s * 0.9).min(1.0))
                     .sin()
                     .max(0.0)
-                    .powf(0.7);
-            (r.max(if i == 20 { 0.75 } else { 0.0 }), y)
+                    .powf(0.6);
+            (r, y)
         })
-        .chain([(0.75, -3.4), (0.0, -3.4)])
+        .chain([(0.0, -2.9)])
         .collect();
-    if let Some(flame) = turned(&flame) {
+    if let Some(bulb) = turned(&torpedo) {
         out.extend(at.solid(
             "LanternBulb",
-            moved(flame, [0.0, 0.0, z]),
+            moved(bulb, [0.0, 0.0, z]),
             DQuat::IDENTITY,
-            &bulb,
+            &bulb_glass,
         ));
+    }
+    for x in [-0.32, 0.32] {
+        let top = f64::from(BULB_TOP) - 1.6;
+        let wire = [DVec3::new(x, top, 0.0), DVec3::new(x * 0.25, -1.3, 0.0)];
+        if let Some(body) = bar(0.14, &wire) {
+            out.extend(at.solid(
+                "LanternFilament",
+                moved(body, [0.0, 0.0, z]),
+                DQuat::IDENTITY,
+                &filament,
+            ));
+        }
     }
     // The pan under it, a drop finial, the hipped cap and its knob.
     out.push(at.cube("LanternFrame", [0.0, -13.8, z], [18.0, 1.8, 18.0], paint));
@@ -756,17 +838,17 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
         // outline's Y.
         out.extend(at.solid(
             "LanternCap",
-            moved(cap, [0.0, 13.0, z]),
+            moved(cap, [0.0, 12.9, z]),
             DQuat::IDENTITY,
             paint,
         ));
     }
     if let Some(knob) = turned(&[
-        (0.0, 21.0),
-        (1.0, 20.8),
-        (1.4, 19.8),
-        (0.9, 18.4),
-        (0.0, 18.4),
+        (0.0, 19.9),
+        (0.9, 19.7),
+        (1.3, 19.0),
+        (0.9, 18.2),
+        (0.0, 18.2),
     ]) {
         out.extend(at.solid(
             "LanternFinial",
@@ -775,6 +857,49 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
             paint,
         ));
     }
+}
+
+/// How far out of the wall a lantern's middle is, cm.
+const LANTERN_OUT: f32 = 14.5;
+/// How far over a lantern's middle its bulb's tip is, cm.
+const BULB_TOP: f32 = 4.1;
+
+/// A ball `r` cm round, as a section for [`turned`].
+fn ball_section(r: f32) -> Vec<(f32, f32)> {
+    (0..=12)
+        .map(|i| {
+            let a = std::f32::consts::PI * (0.5 - i as f32 / 12.0);
+            (r * a.cos().max(0.0), r * a.sin())
+        })
+        .collect()
+}
+
+/// A square bar `side` cm across from point to point along `path` (cm,
+/// in the piece's own frame).
+fn bar(side: f32, path: &[DVec3]) -> Option<Body> {
+    let h = f64::from(side) / 2.0;
+    let square = [
+        DVec2::new(-h, -h),
+        DVec2::new(h, -h),
+        DVec2::new(h, h),
+        DVec2::new(-h, h),
+    ];
+    let along = (path[path.len() - 1] - path[0]).normalize_or_zero();
+    // Any way across the bar will do for its profile's up.
+    let up = if along.x.abs() < 0.9 {
+        DVec3::X
+    } else {
+        DVec3::Y
+    };
+    profile::sweep(
+        &square,
+        path,
+        &Sweep {
+            up,
+            ..Sweep::default()
+        },
+    )
+    .ok()
 }
 
 /// An up-and-down wall light: a 10 cm cylinder 28 cm tall on a short arm
@@ -866,9 +991,11 @@ fn video_doorbell(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
     }
 }
 
-/// A horizontal wall mailbox: a box 38 cm wide sloping from 26 cm tall at
-/// the wall to 20 cm at its front, its lid over the slope hinged at the
-/// back and lipped at the front, two newspaper hooks under it.
+/// A horizontal wall mailbox: a box 38 cm wide and 11 deep, 27 cm tall at
+/// the wall, its top falling steeply (48°) to 16 cm tall at the front and
+/// its bottom rounded at the front; a lid over the whole slope, lipped
+/// down over the front, on a hinge along the wall with a knuckle at each
+/// end; two newspaper hooks under it.
 fn mailbox(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
     // Its side (out, up), extruded across.
     let side = |points: &[(f32, f32)]| -> Vec<DVec2> {
@@ -898,24 +1025,49 @@ fn mailbox(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
     // The outline's X out of the wall and Y up, extruded along X: the
     // solid's (x, y, z) is (out, along, up), turned to (along, up, out).
     let turn = DQuat::from_mat3(&glam::DMat3::from_cols(DVec3::Z, DVec3::X, DVec3::Y));
-    let body = side(&[(0.0, -12.0), (10.0, -12.0), (10.0, 8.6), (0.0, 14.6)]);
-    if let Some(b) = across(body, 38.0, 0.5) {
+    // The body, its front-bottom edge rounded 3 cm.
+    let mut outline = vec![(0.0, -12.0)];
+    for step in 0..=6 {
+        let a = (-90.0 + 15.0 * step as f32).to_radians();
+        outline.push((7.0 + 3.0 * a.cos(), -9.0 + 3.0 * a.sin()));
+    }
+    outline.extend([(10.0, 3.7), (0.0, 14.7)]);
+    if let Some(b) = across(side(&outline), 38.0, 0.5) {
         out.extend(at.solid("Mailbox", b, turn, paint));
     }
-    // The lid, 0.5 cm thick over the slope and down 3 cm at its front.
+    // The lid: 0.6 cm thick, 0.3 over the body's slope, past the front by
+    // 1.2 cm and down 2.4 there.
+    let fall = 1.1;
     let lid = side(&[
-        (0.0, 14.7),
-        (11.0, 8.1),
-        (11.0, 5.4),
-        (10.4, 5.4),
-        (10.4, 7.8),
-        (0.0, 14.1),
+        (0.0, 15.6),
+        (11.2, 15.6 - fall * 11.2),
+        (11.2, 0.9),
+        (10.6, 0.9),
+        (10.6, 15.0 - fall * 10.6),
+        (0.0, 15.0),
     ]);
     if let Some(b) = across(lid, 39.0, 0.15) {
         out.extend(at.solid("MailboxLid", b, turn, paint));
     }
-    // The lid's hinge along the back, and two hooks under the box.
-    out.push(at.cube("MailboxLid", [0.0, 14.7, 0.5], [36.0, 0.9, 1.0], paint));
+    // The hinge along the wall: a rolled edge between two knuckles, a pin
+    // through each knuckle's end.
+    let along = DQuat::from_rotation_z(std::f64::consts::FRAC_PI_2);
+    let roll =
+        |r: f32, w: f32| turned(&[(0.0, w / 2.0), (r, w / 2.0), (r, -w / 2.0), (0.0, -w / 2.0)]);
+    if let Some(rod) = roll(0.6, 34.6) {
+        out.extend(at.solid("MailboxLid", moved(rod, [15.4, 0.0, 0.85]), along, paint));
+    }
+    for x in [-1.0f32, 1.0] {
+        if let Some(knuckle) = roll(0.85, 2.2) {
+            // Turned onto X afterwards: (x, y) becomes (-y, x).
+            let at_end = moved(knuckle, [15.4, -x * 18.4, 0.85]);
+            out.extend(at.solid("MailboxLid", at_end, along, paint));
+        }
+        if let Some(pin) = roll(0.35, 0.6) {
+            let at_end = moved(pin, [15.4, -x * 19.7, 0.85]);
+            out.extend(at.solid("MailboxLid", at_end, along, paint));
+        }
+    }
     for x in [-12.0, 12.0] {
         out.push(at.cube("Mailbox", [x, -12.8, 3.5], [1.0, 1.2, 7.0], paint));
         out.push(at.cube("Mailbox", [x, -11.6, 6.6], [1.0, 3.6, 0.9], paint));
@@ -1045,7 +1197,7 @@ fn strokes(c: char) -> Vec<(Vec<Vec2>, bool)> {
 }
 
 /// The house number's figures, cut from flat metal 1.6 cm across the
-/// stroke and standing 1.3 cm off the wall, as one solid named
+/// stroke and standing 3 mm off the wall, as one solid named
 /// HouseNumber centred on the anchor.
 fn house_number(at: &Piece, number: &str, look: &Look) -> Option<Block> {
     let width = figures_width(number);

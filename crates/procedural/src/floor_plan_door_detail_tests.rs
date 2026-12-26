@@ -168,13 +168,13 @@ fn pieces_stand_at_their_real_heights() {
     let (low, high) = span(&blocks, "Doorbell");
     assert!(((low.y + high.y) / 2.0 - 1.22 * M).abs() < 0.02);
     assert!((high.y - low.y - 0.08 * M).abs() < 0.03);
-    // A lantern 39 cm from its finial to its knob, its knob just under
-    // the door's top (6).
+    // A lantern 42 cm from its finial to its wall plate's top, which is
+    // just under the door's top (6).
     let (low, high) = span(&blocks, "Lantern");
-    assert!((high.y - low.y - 0.39 * M).abs() < 0.05, "{low} {high}");
+    assert!((high.y - low.y - 0.42 * M).abs() < 0.05, "{low} {high}");
     assert!(high.y < 6.0 && high.y > 6.0 - 0.1 * M, "{high}");
     // The figures 5 in (12.7 cm) tall over the mailbox, which is 38 cm
-    // wide.
+    // wide, its lid and hinge 39.
     let (number_low, number_high) = span(&blocks, "HouseNumber");
     assert!(
         (number_high.y - number_low.y - 0.127 * M).abs() < 0.02,
@@ -184,7 +184,7 @@ fn pieces_stand_at_their_real_heights() {
     let (box_low, box_high) = span(&blocks, "Mailbox");
     assert!(box_high.y < number_low.y);
     assert!(
-        (box_high.x - box_low.x - 0.39 * M).abs() < 0.02,
+        (box_high.x - box_low.x - 0.395 * M).abs() < 0.02,
         "{} {:?}",
         (box_high.x - box_low.x) / M,
         blocks.iter().map(|b| b.name).collect::<Vec<_>>()
@@ -192,6 +192,63 @@ fn pieces_stand_at_their_real_heights() {
     // Four figures 2.4 cm apart: some 35 cm across.
     let wide = number_high.x - number_low.x;
     assert!(wide > 0.3 * M && wide < 0.4 * M, "{}", wide / M);
+}
+
+/// The boxes round `blocks` that touch, in groups: one group means every
+/// piece is joined to the rest.
+fn joined_groups(blocks: &[&Block]) -> usize {
+    let boxes: Vec<(Vec3, Vec3)> = blocks
+        .iter()
+        .map(|b| {
+            corners(b).iter().fold(
+                (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                |(low, high), &p| (low.min(p), high.max(p)),
+            )
+        })
+        .collect();
+    let touch = |a: &(Vec3, Vec3), b: &(Vec3, Vec3)| {
+        a.0.cmple(b.1 + 1e-4).all() && b.0.cmple(a.1 + 1e-4).all()
+    };
+    let mut group: Vec<usize> = (0..boxes.len()).collect();
+    let root = |group: &Vec<usize>, mut i: usize| {
+        while group[i] != i {
+            i = group[i];
+        }
+        i
+    };
+    for i in 0..boxes.len() {
+        for j in i + 1..boxes.len() {
+            if touch(&boxes[i], &boxes[j]) {
+                let (a, b) = (root(&group, i), root(&group, j));
+                group[a] = b;
+            }
+        }
+    }
+    (0..boxes.len()).filter(|&i| root(&group, i) == i).count()
+}
+
+#[test]
+fn every_fixture_is_one_piece_held_on_the_wall() {
+    let wall_face = -0.5;
+    for (light_name, start) in [("Lantern", "Lantern"), ("Cylinder", "WallLight")] {
+        let blocks = by_door(&[("PorchLight", light(light_name))]);
+        let pieces: Vec<&Block> = blocks
+            .iter()
+            .filter(|b| b.name.starts_with(start))
+            .collect();
+        assert_eq!(joined_groups(&pieces), 1, "{light_name}");
+        // Its plate flat on the wall.
+        let (_, high) = span(&blocks, &format!("{start}Plate"));
+        // (The face sits a hair out of the wall, so they never flicker.)
+        assert!((high.z - wall_face).abs() < 0.005, "{light_name} {high}");
+    }
+    let blocks = by_door(&[("PorchLight", light("Lantern"))]);
+    // The lantern's cage stands a hand off the wall.
+    let (_, back) = span(&blocks, "LanternGlass");
+    assert!(back.z < -0.5 - 0.05 * M, "{back}");
+    let blocks = by_door(&[("Mailbox", Value::Bool(true))]);
+    let pieces: Vec<&Block> = blocks.iter().collect();
+    assert_eq!(joined_groups(&pieces), 1);
 }
 
 #[test]
@@ -209,8 +266,13 @@ fn lanterns_shine_from_inside_their_glass_and_cylinders_up_and_down_the_wall() {
     assert!(lights.iter().any(|l| l.at.x < 10.0) && lights.iter().any(|l| l.at.x > 10.0));
     let (_, lights) = by_door_of("Door", &[("PorchLight", light("Cylinder"))]);
     assert_eq!(lights.len(), 2);
-    let ways: Vec<f32> = lights.iter().map(|l| l.toward.unwrap().y).collect();
-    assert!(ways.contains(&1.0) && ways.contains(&-1.0), "{ways:?}");
+    // Up and down, leant a little into the wall (+Z).
+    let ways: Vec<Vec3> = lights.iter().map(|l| l.toward.unwrap()).collect();
+    assert!(
+        ways.iter().any(|w| w.y > 0.9) && ways.iter().any(|w| w.y < -0.9),
+        "{ways:?}"
+    );
+    assert!(ways.iter().all(|w| w.z > 0.25 && w.z < 0.45), "{ways:?}");
     assert!(lights.iter().all(|l| l.at.z < -0.5));
 }
 

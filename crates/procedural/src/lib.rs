@@ -1111,7 +1111,7 @@ fn make_plan_item(
 
 /// The lights a door's porch lights shine, in the world, in `item`: free
 /// PointLights (a lantern's) or SpotLights (a cylinder's), named
-/// PorchLight. Never part of the door's moving rig.
+/// PorchLight, casting shadows. Never part of the door's moving rig.
 fn add_door_lights(
     world: &mut World,
     item: InstanceId,
@@ -1124,12 +1124,20 @@ fn add_door_lights(
             if let Some(toward) = light.toward {
                 properties.push(("Direction", Value::Vector3(vector3(toward))));
                 properties.push(("Angle", Value::Number(light.angle)));
+                // A beam fading from its middle out, as a frosted lens's
+                // does, with no edge on the wall.
+                properties.push(("ConeSoftness", Value::Number(1.0)));
             }
             properties.extend([
                 ("Range", Value::Number(light.range)),
-                ("Brightness", Value::Number(1.0)),
+                ("Brightness", Value::Number(light.brightness)),
                 ("Lumens", Value::Number(light.lumens)),
-                ("Color", Value::Color3(light.color)),
+                ("Temperature", Value::Number(light.kelvin)),
+                // The house shadows it (so it doesn't light the rooms
+                // inside); its own fixture doesn't.
+                ("Shadows", Value::Bool(true)),
+                ("ShadowStart", Value::Number(light.shadow_start)),
+                ("SourceRadius", Value::Number(light.source_radius)),
             ]);
             let class = if light.toward.is_some() {
                 ClassName::SpotLight
