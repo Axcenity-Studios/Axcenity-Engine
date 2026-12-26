@@ -152,102 +152,6 @@
       ]
     },
     {
-      "id": "makehuman/armsleeve-fishnet-large",
-      "manifest": "human/wardrobe/armsleeve_fishnet_large/ArmsleeveFishnetLarge.item.json",
-      "label": "Fishnet sleeves, large",
-      "kind": "garment",
-      "slot": "gloves",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/armsleeve_fishnet_large/ArmsleeveFishnetLarge.png"
-    },
-    {
-      "id": "makehuman/armsleeve-fishnet-medium",
-      "manifest": "human/wardrobe/armsleeve_fishnet_medium/ArmsleeveFishnetMedium.item.json",
-      "label": "Fishnet sleeves, medium",
-      "kind": "garment",
-      "slot": "gloves",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/armsleeve_fishnet_medium/ArmsleeveFishnetMedium.png"
-    },
-    {
-      "id": "makehuman/armsleeve-fishnet-small",
-      "manifest": "human/wardrobe/armsleeve_fishnet_small/ArmsleeveFishnetSmall.item.json",
-      "label": "Fishnet sleeves, small",
-      "kind": "garment",
-      "slot": "gloves",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/armsleeve_fishnet_small/ArmsleeveFishnetSmall.png"
-    },
-    {
-      "id": "makehuman/armsleeve-white-l",
-      "manifest": "human/wardrobe/armsleeve_white_l/ArmsleeveWhiteL.item.json",
-      "label": "White net sleeves, large",
-      "kind": "garment",
-      "slot": "gloves",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/armsleeve_white_l/ArmsleeveWhiteL.png"
-    },
-    {
-      "id": "makehuman/armsleeve-white-m",
-      "manifest": "human/wardrobe/armsleeve_white_m/ArmsleeveWhiteM.item.json",
-      "label": "White net sleeves, medium",
-      "kind": "garment",
-      "slot": "gloves",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/armsleeve_white_m/ArmsleeveWhiteM.png"
-    },
-    {
-      "id": "makehuman/armsleeve-white-s",
-      "manifest": "human/wardrobe/armsleeve_white_s/ArmsleeveWhiteS.item.json",
-      "label": "White net sleeves, small",
-      "kind": "garment",
-      "slot": "gloves",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/armsleeve_white_s/ArmsleeveWhiteS.png"
-    },
-    {
       "id": "makehuman/bodice-style-top",
       "manifest": "human/wardrobe/bodice_style_top/BodiceStyleTop.item.json",
       "label": "Bodice top",
@@ -278,22 +182,6 @@
         "makehuman"
       ],
       "thumbnail": "human/wardrobe/camisole_top/CamisoleTop.png"
-    },
-    {
-      "id": "makehuman/cargo-pants",
-      "manifest": "human/wardrobe/cargo_pants/CargoPants.item.json",
-      "label": "Cargo pants",
-      "kind": "garment",
-      "slot": "bottom",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "makehuman",
-        "unisex"
-      ],
-      "thumbnail": "human/wardrobe/cargo_pants/CargoPants.png"
     },
     {
       "id": "makehuman/crude-male-shirt",
@@ -838,22 +726,6 @@
       "thumbnail": "human/hair/short04/HairShort04.png"
     },
     {
-      "id": "makehuman/jean-shorts",
-      "manifest": "human/wardrobe/jean_shorts/JeanShorts.item.json",
-      "label": "Jean shorts",
-      "kind": "garment",
-      "slot": "bottom",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/jean_shorts/JeanShorts.png"
-    },
-    {
       "id": "makehuman/leg-warmer-socks",
       "manifest": "human/wardrobe/leg_warmer_socks/LegWarmerSocks.item.json",
       "label": "Leg warmers",
@@ -1352,102 +1224,6 @@
         "sport",
         "underwear"
       ]
-    },
-    {
-      "id": "makehuman/stockings-fishnet-large",
-      "manifest": "human/wardrobe/stockings_fishnet_large/StockingsFishnetLarge.item.json",
-      "label": "Fishnet stockings, large",
-      "kind": "garment",
-      "slot": "legwear",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/stockings_fishnet_large/StockingsFishnetLarge.png"
-    },
-    {
-      "id": "makehuman/stockings-fishnet-medium",
-      "manifest": "human/wardrobe/stockings_fishnet_medium/StockingsFishnetMedium.item.json",
-      "label": "Fishnet stockings, medium",
-      "kind": "garment",
-      "slot": "legwear",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/stockings_fishnet_medium/StockingsFishnetMedium.png"
-    },
-    {
-      "id": "makehuman/stockings-fishnet-small",
-      "manifest": "human/wardrobe/stockings_fishnet_small/StockingsFishnetSmall.item.json",
-      "label": "Fishnet stockings, small",
-      "kind": "garment",
-      "slot": "legwear",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/stockings_fishnet_small/StockingsFishnetSmall.png"
-    },
-    {
-      "id": "makehuman/stockings-white-l",
-      "manifest": "human/wardrobe/stockings_white_l/StockingsWhiteL.item.json",
-      "label": "White net stockings, large",
-      "kind": "garment",
-      "slot": "legwear",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/stockings_white_l/StockingsWhiteL.png"
-    },
-    {
-      "id": "makehuman/stockings-white-m",
-      "manifest": "human/wardrobe/stockings_white_m/StockingsWhiteM.item.json",
-      "label": "White net stockings, medium",
-      "kind": "garment",
-      "slot": "legwear",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/stockings_white_m/StockingsWhiteM.png"
-    },
-    {
-      "id": "makehuman/stockings-white-s",
-      "manifest": "human/wardrobe/stockings_white_s/StockingsWhiteS.item.json",
-      "label": "White net stockings, small",
-      "kind": "garment",
-      "slot": "legwear",
-      "tier": "built_in",
-      "bases": [
-        "axcenity/human"
-      ],
-      "tags": [
-        "feminine",
-        "makehuman"
-      ],
-      "thumbnail": "human/wardrobe/stockings_white_s/StockingsWhiteS.png"
     },
     {
       "id": "makehuman/sweater-fisherman",

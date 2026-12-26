@@ -56,20 +56,6 @@ LICENCE_ID = {"CC0": "CC0-1.0", "CC-BY": "CC-BY-4.0"}
 # the file says of its licence.
 NOT_OURS = ("spider", "gwen", "ayanami", "batman", "superman", "mario", "zelda", "disney", "marvel", "doc_ock",
             "doc ock")
-# Garments taken before the gate read every file of a piece (2026-12-26):
-# each one's mesh says AGPL3 in the old MakeClothes exporter's default
-# line ("Exported from MakeClothes (TM)"), where its clothes file and its
-# pack say CC0. Whether they stay is Paul's to decide; the change that
-# takes them out deletes this list. By folder name in their packs.
-MESH_HEADER_EXCEPTIONS = {
-    "v0rt3x_armsleeves_black_fishnet_large", "v0rt3x_armsleeves_black_fishnet_medium",
-    "v0rt3x_armsleeves_black_fishnet_small", "v0rt3x_armsleeves_white_fishnet_large",
-    "v0rt3x_armsleeves_white_fishnet_medium", "v0rt3x_armsleeves_white_fishnet_small",
-    "v0rt3x_stockings_black_fishnet_large", "v0rt3x_stockings_black_fishnet_medium",
-    "v0rt3x_stockings_black_fishnet_small", "v0rt3x_stockings_white_fishnet_large",
-    "v0rt3x_stockings_white_fishnet_medium", "v0rt3x_stockings_white_fishnet_small",
-    "cortu_cargo_pants", "cortu_jeans_shorts",
-}
 
 # How a garment is worn, by words in its name, its tags or its pack's
 # name: (words, slot, layer, also fills). First match wins.
@@ -228,12 +214,11 @@ def vet(clothes, entry):
         return None, "its file header says AGPL3"
     # Every file of the piece, not only its clothes file: its mesh and its
     # material may say otherwise (`mh.Clothes.file_licences`).
-    if os.path.basename(clothes.folder) not in MESH_HEADER_EXCEPTIONS:
-        for file, said in clothes.file_licences().items():
-            if said == "AGPL":
-                return None, f"its file `{file}` says AGPL3"
-            if said != "unknown" and header != "unknown" and said != header:
-                return None, f"its file `{file}` says {said}, its clothes file {header}"
+    for file, said in clothes.file_licences().items():
+        if said == "AGPL":
+            return None, f"its file `{file}` says AGPL3"
+        if said != "unknown" and header != "unknown" and said != header:
+            return None, f"its file `{file}` says {said}, its clothes file {header}"
     if entry is None:
         return None, "it is in no pack's metadata"
     if listed not in LICENCE_ID:
@@ -366,6 +351,8 @@ def main():
             item["source"] = {"author": author, "licence": LICENCE_ID[licence], "url": url}
             if fills:
                 item["also_fills"] = fills
+            if item["id"] in manifests.STAND_INS:
+                item["replaces"] = manifests.STAND_INS[item["id"]]
             item["quality"] = "draft"
             with open(os.path.join(folder, name + ".item.json"), "w", newline="\n") as f:
                 json.dump(item, f, indent=2)

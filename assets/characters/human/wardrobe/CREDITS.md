@@ -10,15 +10,8 @@ given all the same.
 
 | Item | Author | Licence | Pack |
 |---|---|---|---|
-| Armsleeve fishnet large (`makehuman/armsleeve-fishnet-large`) | V0rT3X | CC0 1.0 | underwear01 |
-| Armsleeve fishnet medium (`makehuman/armsleeve-fishnet-medium`) | V0rT3X | CC0 1.0 | underwear01 |
-| Armsleeve fishnet small (`makehuman/armsleeve-fishnet-small`) | V0rT3X | CC0 1.0 | underwear01 |
-| Armsleeve white l (`makehuman/armsleeve-white-l`) | V0rT3X | CC0 1.0 | underwear01 |
-| Armsleeve white m (`makehuman/armsleeve-white-m`) | V0rT3X | CC0 1.0 | underwear01 |
-| Armsleeve white s (`makehuman/armsleeve-white-s`) | V0rT3X | CC0 1.0 | underwear01 |
 | Bodice style top (`makehuman/bodice-style-top`) | MargaretToigo | CC0 1.0 | shirts01 |
 | Camisole top (`makehuman/camisole-top`) | MargaretToigo | CC0 1.0 | shirts01 |
-| Cargo pants (`makehuman/cargo-pants`) | Cortu | CC0 1.0 | pants01 |
 | Crude male shirt (`makehuman/crude-male-shirt`) | Elvaerwyn | CC0 1.0 | shirts01 |
 | Crudefemaletshirt (`makehuman/crudefemaletshirt`) | Joel Palmius | CC0 1.0 | shirts01 |
 | Crudehighsocks (`makehuman/crudehighsocks`) | Joel Palmius | CC0 1.0 | underwear04 |
@@ -34,7 +27,6 @@ given all the same.
 | Black leggings (`makehuman/female-sportsuit01-leggings`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
 | Blue crop top (`makehuman/female-sportsuit01-top`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
 | Female top 01 (`makehuman/female-top-01`) | wolgade | CC0 1.0 | underwear01 |
-| Jean shorts (`makehuman/jean-shorts`) | Cortu | CC0 1.0 | pants01 |
 | Leg warmer socks (`makehuman/leg-warmer-socks`) | MargaretToigo | CC0 1.0 | underwear04 |
 | Dark jeans and belt (`makehuman/male-casualsuit01-jeans`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
 | Navy shirt, tucked in (`makehuman/male-casualsuit01-shirt`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
@@ -62,12 +54,6 @@ given all the same.
 | Shoes05 (`makehuman/shoes05`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
 | Shoes06 (`makehuman/shoes06`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
 | Sockslacefrill (`makehuman/sockslacefrill`) | MargaretToigo | CC0 1.0 | underwear04 |
-| Stockings fishnet large (`makehuman/stockings-fishnet-large`) | V0rT3X | CC0 1.0 | underwear01 |
-| Stockings fishnet medium (`makehuman/stockings-fishnet-medium`) | V0rT3X | CC0 1.0 | underwear01 |
-| Stockings fishnet small (`makehuman/stockings-fishnet-small`) | V0rT3X | CC0 1.0 | underwear01 |
-| Stockings white l (`makehuman/stockings-white-l`) | V0rT3X | CC0 1.0 | underwear01 |
-| Stockings white m (`makehuman/stockings-white-m`) | V0rT3X | CC0 1.0 | underwear01 |
-| Stockings white s (`makehuman/stockings-white-s`) | V0rT3X | CC0 1.0 | underwear01 |
 | Sweater fisherman (`makehuman/sweater-fisherman`) | MargaretToigo | CC0 1.0 | shirts01 |
 | T shirt basic tucked (`makehuman/t-shirt-basic-tucked`) | MargaretToigo | CC0 1.0 | shirts01 |
 | Tank keyhole neck (`makehuman/tank-keyhole-neck`) | MargaretToigo | CC0 1.0 | shirts01 |

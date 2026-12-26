@@ -32,18 +32,6 @@ CUTS = ("masculine", "feminine", "unisex")
 # By the item's ID after `makehuman/` (hairstyles: `hair-<name>`).
 CUT = {
     # Sleeves, stockings and socks worn with a skirt or a dress.
-    "armsleeve-fishnet-large": "feminine",
-    "armsleeve-fishnet-medium": "feminine",
-    "armsleeve-fishnet-small": "feminine",
-    "armsleeve-white-l": "feminine",
-    "armsleeve-white-m": "feminine",
-    "armsleeve-white-s": "feminine",
-    "stockings-fishnet-large": "feminine",
-    "stockings-fishnet-medium": "feminine",
-    "stockings-fishnet-small": "feminine",
-    "stockings-white-l": "feminine",
-    "stockings-white-m": "feminine",
-    "stockings-white-s": "feminine",
     "sockslacefrill": "feminine",
     "leg-warmer-socks": "feminine",
     # Tops and bottoms cut for the bust and the hips.
@@ -52,14 +40,12 @@ CUT = {
     "crudefemaletshirt": "feminine",
     "tank-keyhole-neck": "feminine",
     "turtleneck-halter": "feminine",
-    "jean-shorts": "feminine",
     "pants-harem": "feminine",
     # Cut for the male chest: the female one comes through the sweater.
     "crude-male-shirt": "masculine",
     "male-worksuit01-overalls": "masculine",
     "sweater-fisherman": "masculine",
     # Either body.
-    "cargo-pants": "unisex",
     "t-shirt-basic-tucked": "unisex",
     "crudehighsocks": "unisex",
     "crudelowsocks": "unisex",

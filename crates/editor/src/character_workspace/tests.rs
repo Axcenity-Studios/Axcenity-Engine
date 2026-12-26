@@ -405,7 +405,7 @@ fn the_workspace_dresses_the_preview_undoes_and_saves() {
         assert!(item.bases.iter().any(|base| base == DEFAULT_BASE), "{id}");
     }
     assert!(
-        !bottoms.iter().any(|(id, _)| id == "makehuman/cargo-pants"),
+        !bottoms.iter().any(|(id, _)| id == "makehuman/pants-wool"),
         "{bottoms:?}"
     );
 

@@ -183,5 +183,8 @@
     "licence": "CC0-1.0",
     "url": "http://www.makehumancommunity.org/node/1194"
   },
+  "replaces": [
+    "makehuman/cargo-pants"
+  ],
   "quality": "draft"
 }

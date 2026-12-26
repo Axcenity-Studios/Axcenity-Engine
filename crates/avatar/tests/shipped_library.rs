@@ -1073,11 +1073,11 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
         // A top's piece takes the top's place, a bottom's the bottom's.
         ("makehuman/female-casualsuit01-tshirt", true, false),
         ("makehuman/female-casualsuit01-jeans", false, true),
-        ("makehuman/jean-shorts", false, true),
+        ("makehuman/female-casualsuit02-shorts", false, true),
         ("makehuman/female-panties-01", false, true),
         ("makehuman/camisole-top", true, false),
         ("makehuman/crudefemaletshirt", true, false),
-        ("makehuman/stockings-white-l", true, true),
+        ("makehuman/crudehighsocks", true, true),
         ("makehuman/fedora", true, true),
     ] {
         assert_eq!(drawn(garment), (briefs, bandeau), "{garment}");
