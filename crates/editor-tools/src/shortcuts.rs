@@ -1281,6 +1281,7 @@ fn terrain_keys(tool: TerrainTool) -> &'static [KeyboardShortcut] {
         TerrainTool::Grade
         | TerrainTool::River
         | TerrainTool::Mouth
+        | TerrainTool::Coast
         | TerrainTool::Holes
         | TerrainTool::Grass
         | TerrainTool::Water
