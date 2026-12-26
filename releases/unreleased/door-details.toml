@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Porch lights, doorbells, house numbers and mailboxes by floor plan doors"
+details = "A floor plan's outside doors can now have a porch light that really shines from dusk to dawn (a coach lantern or an up-and-down cylinder, on the side the door opens from or either side), a lit doorbell button or a video doorbell at 48 in, the house number in 5 in metal figures and a wall mailbox under it, all real size and painted one fixture color. Pick them in the Floor Plan panel's Doors & Windows rows."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

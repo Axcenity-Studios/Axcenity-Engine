@@ -4502,6 +4502,17 @@ impl ClassName {
                 ("HandleModel", Value::String(String::new())),
                 ("DeadboltModel", Value::String(String::new())),
                 ("KickplateModel", Value::String(String::new())),
+                // What's by a door outside, on its wall: a PorchLight that
+                // shines (None, a Lantern on the lock side or Lanterns either
+                // side, a Cylinder or Cylinders lighting up and down the
+                // wall), a Doorbell (None, Button or Video), the
+                // HouseNumber's figures ("" for none) over a wall Mailbox,
+                // the lights, number and mailbox painted FixtureColor.
+                ("PorchLight", enum_item("PlanPorchLight", "None")),
+                ("Doorbell", enum_item("PlanDoorbell", "None")),
+                ("HouseNumber", Value::String(String::new())),
+                ("Mailbox", Value::Bool(false)),
+                ("FixtureColor", Value::Color3(Color3::new(0.05, 0.05, 0.05))),
                 // How a window opens: Fixed glass, Casement (side-hinged
                 // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
                 // Sliding. Open stands a casement or awning open.

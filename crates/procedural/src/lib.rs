@@ -51,6 +51,8 @@ mod floor_plan_chimney_tests;
 #[cfg(test)]
 mod floor_plan_cladding_tests;
 #[cfg(test)]
+mod floor_plan_door_detail_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_downspout_head_tests;
@@ -329,7 +331,7 @@ impl Generators {
         let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
         self.plan_sketches.update(world);
-        for id in generators {
+        for &id in &generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
             };
@@ -447,6 +449,7 @@ impl Generators {
                 },
             );
         }
+        porch_lights_by_daylight(world, &generators);
         problems
     }
 
@@ -834,6 +837,7 @@ fn make_plan_item(
 ) -> Outcome {
     let mut door = None;
     let mut shutter_tint = None;
+    let mut lights = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let (_, shared, grade) = entry?;
@@ -869,6 +873,18 @@ fn make_plan_item(
                 }
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
                 let blocks = floor_plan::opening_blocks(&plan, layout, opening);
+                // Its porch lights' lights, carried into the world as its
+                // blocks are.
+                lights = floor_plan::door_lights(&plan, layout, opening)
+                    .into_iter()
+                    .map(|light| floor_plan::DoorLight {
+                        at: plan.to_world(Vec2::new(light.at.x, light.at.z), light.at.y),
+                        toward: light.toward.map(|t| {
+                            plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
+                        }),
+                        ..light
+                    })
+                    .collect();
                 door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
                 blocks
             }
@@ -1043,6 +1059,14 @@ fn make_plan_item(
     let keys = breakable::keys(&blocks);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
     plan_sketches::finish(world, &results, &cuts);
+    // A house number's figures stand 3 mm off the wall: a shadow map
+    // can't draw a shadow that close, only a soft box round them, so
+    // they cast none.
+    for &id in &results {
+        if world.get(id).is_some_and(|part| part.name() == "HouseNumber") {
+            let _ = world.set_property(id, "CastShadow", Value::Bool(false));
+        }
+    }
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
         let mesh = world
@@ -1101,7 +1125,80 @@ fn make_plan_item(
         }
         None => doors.forget(item),
     }
+    let mut results = results;
+    results.extend(add_door_lights(world, item, lights));
     (results, models, problem)
+}
+
+/// How high the sun stands (the sine of its height over the horizon)
+/// when porch lights come on in the evening and go off in the morning:
+/// about 5°, a little before sunset and after sunrise.
+pub const PORCH_LIGHTS_SUN: f64 = 0.08;
+
+/// Switches every door's porch lights (the PlanOpenings among
+/// `generators`) on from dusk to dawn and off by day, as Lighting's sun
+/// says (`ClockTime`, `SunMode` and the rest), as a porch light on a
+/// dusk-to-dawn sensor does. Only what changes is set.
+fn porch_lights_by_daylight(world: &mut World, generators: &[InstanceId]) {
+    let lighting = world.lighting();
+    let sun = world
+        .get(lighting)
+        .map_or(1.0, |lighting| axcenity_core::sun::lighting_sun(lighting)[1]);
+    let on = Value::Bool(sun < PORCH_LIGHTS_SUN);
+    let lights: Vec<InstanceId> = generators
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter(|door| door.class() == ClassName::PlanOpening)
+        .flat_map(|door| door.children().iter().copied())
+        .filter(|&id| {
+            world.get(id).is_some_and(|light| {
+                light.name() == "PorchLight" && light.property("Enabled") != Some(&on)
+            })
+        })
+        .collect();
+    for light in lights {
+        let _ = world.set_property(light, "Enabled", on.clone());
+    }
+}
+
+/// The lights a door's porch lights shine, in the world, in `item`: free
+/// PointLights (a lantern's) or SpotLights (a cylinder's), named
+/// PorchLight, casting shadows. Never part of the door's moving rig.
+fn add_door_lights(
+    world: &mut World,
+    item: InstanceId,
+    lights: Vec<floor_plan::DoorLight>,
+) -> Vec<InstanceId> {
+    lights
+        .into_iter()
+        .filter_map(|light| {
+            let mut properties = vec![("Position", Value::Vector3(vector3(light.at)))];
+            if let Some(toward) = light.toward {
+                properties.push(("Direction", Value::Vector3(vector3(toward))));
+                properties.push(("Angle", Value::Number(light.angle)));
+                // A beam fading from its middle out, as a frosted lens's
+                // does, with no edge on the wall.
+                properties.push(("ConeSoftness", Value::Number(1.0)));
+            }
+            properties.extend([
+                ("Range", Value::Number(light.range)),
+                ("Brightness", Value::Number(light.brightness)),
+                ("Lumens", Value::Number(light.lumens)),
+                ("Temperature", Value::Number(light.kelvin)),
+                // The house shadows it (so it doesn't light the rooms
+                // inside); its own fixture doesn't.
+                ("Shadows", Value::Bool(true)),
+                ("ShadowStart", Value::Number(light.shadow_start)),
+                ("SourceRadius", Value::Number(light.source_radius)),
+            ]);
+            let class = if light.toward.is_some() {
+                ClassName::SpotLight
+            } else {
+                ClassName::PointLight
+            };
+            add_instance(world, item, class, "PorchLight", properties)
+        })
+        .collect()
 }
 
 /// A swept floor plan piece's model, drawn with its material and colour:
