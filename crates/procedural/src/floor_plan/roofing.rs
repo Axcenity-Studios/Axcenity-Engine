@@ -614,9 +614,8 @@ pub fn blocks(plan: &Plan, roof: &Roof, faces: &[RoofFace], lines: &[RoofLine]) 
         } else {
             &mut pieces
         };
-        let capped = straight_runs(lines);
-        for line in &capped {
-            ridge_cap(into, &slopes, &capped, line, cap);
+        for line in &straight_runs(lines) {
+            ridge_cap(into, &slopes, lines, line, cap);
         }
     }
     let mut out: Vec<Block> = pieces.block(&look(roof)).into_iter().collect();
@@ -857,10 +856,10 @@ fn sides(slopes: &[&RoofFace], line: &RoofLine) -> Option<[(Vec3, Vec3); 2]> {
     (found.len() == 2).then(|| [found[0], found[1]])
 }
 
-/// One cap along a ridge or hip `line` (one of `lines`): its section
-/// tucked into both slopes by a skirt, run on under the next cap where it
-/// meets another ridge or hip, and its sides turned up enough for snow to
-/// lie on it as on the slopes.
+/// One cap along a ridge or hip `line` of the roof whose lines are
+/// `lines`: its section tucked into both slopes by a skirt, its sides
+/// turned up enough for snow to lie on it as on the slopes, and a hip's
+/// foot trimmed along the eaves it comes down between.
 fn ridge_cap(
     pieces: &mut Pieces,
     slopes: &[&RoofFace],
@@ -889,7 +888,33 @@ fn ridge_cap(
     // Where it meets another ridge or hip it stops there, its end closed
     // (running on past the meeting stood it up off the slopes beyond, over
     // a hip roof's peak or past a ridge's end over the hip below it).
-    let _ = lines;
+    // Where a hip comes down to the eaves' corner, each side of it is cut
+    // back along the eave beside it, as a hip shingle is trimmed to the
+    // drip edge, rather than hanging out past it (a saltbox's skewed hip
+    // has its steep side out over the long eave). Each eave there, as a
+    // point on it and the way out of the roof, on the plan.
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let up_hip = flat(along).normalize_or_zero();
+    let eaves_at_foot: Vec<(Vec2, Vec2)> = lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Eave)
+        .filter(|l| l.a.distance(start) < 0.02 || l.b.distance(start) < 0.02)
+        .map(|l| {
+            let n = flat(l.b - l.a).normalize_or_zero().perp();
+            (flat(start), if n.dot(up_hip) > 0.0 { -n } else { n })
+        })
+        .collect();
+    let trimmed = |p: Vec3| -> Vec3 {
+        let back = eaves_at_foot
+            .iter()
+            .filter_map(|&(on, out)| {
+                let past = (flat(p) - on).dot(out);
+                let climb = -flat(along).dot(out);
+                (past > 0.0 && climb > 1e-4).then_some(past / climb)
+            })
+            .fold(0.0, f32::max);
+        p + along * back
+    };
     // Its cross-section: points round from side A to side B, each with how
     // far off the slopes it stands at the butt of a piece.
     let section: Vec<Vec3> = match cap {
@@ -915,7 +940,7 @@ fn ridge_cap(
     // Each side's skirt: from the cap's edge down into the slope, so its
     // edge never stands off the tiles with light under it.
     let skirt = SKIRT * UNITS;
-    let tucked = |p: Vec3, n: Vec3| p - n * skirt;
+    let tucked = |p: Vec3, n: Vec3| trimmed(p - n * skirt);
     let step = match cap {
         Cap::Saddle { step, .. } | Cap::Barrel { step, .. } => step * UNITS,
     };
@@ -949,11 +974,18 @@ fn ridge_cap(
         let row = |s: f32, scale: f32| -> Vec<Vec3> {
             section
                 .iter()
-                .map(|&p| start + along * s + p * scale + up * lift)
+                .map(|&p| trimmed(start + along * s + p * scale + up * lift))
                 .collect()
         };
-        let butt = row(s0, flare);
         let tail = row(s1, 1.0);
+        // Trimmed at a hip's foot, a point of the (flared) butt can be
+        // cut back further up the hip than the tail beside it: held at
+        // the tail there, so the piece never folds over on itself.
+        let butt: Vec<Vec3> = row(s0, flare)
+            .into_iter()
+            .zip(&tail)
+            .map(|(b, &t)| if (b - t).dot(along) > 0.0 { t } else { b })
+            .collect();
         let first = pieces.body.positions.len();
         pieces.sheet(&[butt.clone(), tail.clone()], up, &uv_of);
         // No more than the slopes beside it do: snow slides off a steep
@@ -972,7 +1004,7 @@ fn ridge_cap(
         }
         // The butt's end: filled down into the slopes (bedded, as ridge
         // tiles are), facing back down the line.
-        let base = start + along * s0 - up * skirt;
+        let base = trimmed(start + along * s0 - up * skirt);
         let mut end_row = vec![tucked(butt[0], na)];
         end_row.extend(butt.iter().copied());
         end_row.push(tucked(butt[n - 1], nb));
