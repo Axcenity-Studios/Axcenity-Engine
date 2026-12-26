@@ -90,7 +90,7 @@ pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
 /// `<name>_normal.jpg` and `<name>_height_rough_ao.jpg` (height in red,
 /// roughness in green, occlusion in blue).
 #[cfg_attr(not(test), allow(dead_code))]
-pub const GROUND_TEXTURES: [&str; 12] = [
+pub const GROUND_TEXTURES: [&str; 13] = [
     "grass",
     "dirt",
     "rock",
@@ -103,6 +103,7 @@ pub const GROUND_TEXTURES: [&str; 12] = [
     "swamp_mud",
     "dune_sand",
     "forest_moss",
+    "beach_sand",
 ];
 
 /// The files of the built-in ground textures `name`, relative to the
@@ -227,8 +228,49 @@ pub const GRAVEL: LayerPreset = LayerPreset {
     ripples: None,
 };
 
+/// A beach's wet edge: dark sand a unit up from the water, faintly
+/// tinted under it.
+pub const BEACH_SHORE: WetShore = WetShore {
+    wetness: 1.2,
+    submerged: [0.85, 0.8, 0.68],
+};
+/// A sea beach's pale sand, darker where the water wets it. Painted only:
+/// the Coast tool lays it (`terrain_studio/coast.rs`).
+pub const BEACH_SAND: LayerPreset = LayerPreset {
+    name: "Beach Sand",
+    color: [0.86, 0.78, 0.62],
+    roughness: 0.9,
+    tile: 5.0,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("beach_sand"),
+    shore: Some(BEACH_SHORE),
+    tint: WHITE,
+    ripples: Some(RippleLook {
+        strength: 0.25,
+        scale: 0.45,
+        direction: DUNE_WIND,
+        breakup: 0.75,
+    }),
+};
+/// A pebble beach: rounded stones, wet at the water. Painted only.
+pub const SHINGLE: LayerPreset = LayerPreset {
+    name: "Shingle",
+    color: [0.55, 0.53, 0.5],
+    roughness: 0.85,
+    tile: 4.0,
+    triplanar: false,
+    rule: Rule::None,
+    textures: Some("gravel"),
+    shore: Some(BEACH_SHORE),
+    tint: WHITE,
+    ripples: None,
+};
+
 /// Every built-in layer, for the Add layer menu.
-pub const ALL: [LayerPreset; 7] = [GRASS, DIRT, ROCK, SAND, SNOW, MUD, GRAVEL];
+pub const ALL: [LayerPreset; 9] = [
+    GRASS, DIRT, ROCK, SAND, SNOW, MUD, GRAVEL, BEACH_SAND, SHINGLE,
+];
 
 /// The layers a landscape preset starts with, bottom first.
 pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {

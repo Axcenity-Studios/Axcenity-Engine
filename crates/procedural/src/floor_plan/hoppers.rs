@@ -195,9 +195,14 @@ pub(super) fn own_head_at(own: &[(Vec2, Head)], at: Vec2, reach: f32) -> Option<
         .map(|(_, head)| head)
 }
 
+/// How far a head's back stands off the wall's face: a hair, so it isn't
+/// in one plane with the face of a wall finish's bricks or courses there
+/// (flicker; the roof sweep's same-plane check).
+const OFF_FACE: f32 = 0.006;
+
 /// The head against the wall's face at `face` (on the plan), `out` the way
 /// out of the wall, its top at `top`: its blocks, drawn with `look` when
-/// it's the built-in one.
+/// it's the built-in one. Its back is [`OFF_FACE`] out from `face`.
 pub(super) fn head_blocks(
     fittings: &Fittings,
     face: Vec2,
@@ -205,6 +210,7 @@ pub(super) fn head_blocks(
     top: f32,
     look: &Look,
 ) -> Vec<Block> {
+    let face = face + out * OFF_FACE;
     match &fittings.head {
         Head::None => Vec::new(),
         Head::Plain => plain_head(face, out, top - PLAIN_TALL, look)
@@ -503,9 +509,10 @@ mod tests {
         let top = points.iter().map(|p| p.y).fold(f32::MIN, f32::max);
         let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
         assert!((top - 10.0).abs() < 1e-4 && (low - (10.0 - PLAIN_TALL)).abs() < 1e-4);
-        // Its back on the wall's face (z 0 here), nothing behind it.
+        // Its back a hair off the wall's face (z 0 here), nothing behind
+        // it.
         let back = points.iter().map(|p| p.z).fold(f32::MIN, f32::max);
-        assert!(back.abs() < 1e-4, "{back}");
+        assert!((back.abs() - OFF_FACE).abs() < 1e-4, "{back}");
         // Closed: every edge used twice, once each way.
         let mut edges = std::collections::HashMap::new();
         let key = |p: Vec3| (p * 1e4).round().as_ivec3().to_array();
@@ -641,8 +648,9 @@ mod tests {
         // Its back (+Z) faces into the wall (-out).
         let back = head.rotation * Vec3::Z;
         assert!((back - Vec3::new(-1.0, 0.0, 0.0)).length() < 1e-5, "{back}");
+        // Its back a hair off the wall's face.
         assert!(
-            (head.center - Vec3::new(5.3, 7.55, 2.0)).length() < 1e-4,
+            (head.center - Vec3::new(5.3 + OFF_FACE, 7.55, 2.0)).length() < 1e-4,
             "{}",
             head.center
         );

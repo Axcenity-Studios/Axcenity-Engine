@@ -133,6 +133,7 @@ const WORKSPACE_ONLY: &[Insertable] = &[
 const MODEL: &[Insertable] = &[
     Insertable::Humanoid,
     Insertable::Health,
+    Insertable::Fighter,
     Insertable::Ability,
     Insertable::Effect,
     Insertable::Inventory,

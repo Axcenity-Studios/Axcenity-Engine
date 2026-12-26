@@ -1420,6 +1420,8 @@ fn paths_people_walk_are_offered_only_what_a_path_has() {
         "High mast",
     ];
     app.toggle_road_tool(PathPreset::Street);
+    // With More options open, where most of them are.
+    app.road_draw.more_options = true;
     let street = road_pane_texts(&mut app, 300.0);
     for name in road_only {
         assert!(street.iter().any(|t| t == name), "a street offers {name}");
