@@ -33,10 +33,11 @@ const ROUNDED: f32 = 0.9;
 /// Where round a bend a near picket has corners, in its turn's angle
 /// from the bend's tip: enough to draw its hooked eye.
 const BEND: [f32; 4] = [-0.55, -0.18, 0.18, 0.55];
-/// The same, lighter, for a fence a road's length long: two points round
-/// each bend (about half the triangles), still reading as woven from a
-/// car.
-const LIGHT_BEND: [f32; 2] = [-0.35, 0.35];
+/// The same, lighter, for a fence a road's length long: three points
+/// round each bend, still reading as woven from a car. The middle one
+/// keeps the bend's tip: with two, each bend's chord cut it short and
+/// neighbouring pickets passed through each other at their knuckles.
+const LIGHT_BEND: [f32; 3] = [-0.45, 0.0, 0.45];
 /// How far round past its first and last bends a picket's end goes, in
 /// its turn's angle: the knuckled selvage, each end hooked round its
 /// neighbour's and stopped.
@@ -452,20 +453,26 @@ mod tests {
 
     #[test]
     fn pickets_hook_through_their_neighbours_without_passing_through_them() {
-        let pickets = pickets(0.0, 0.5, 0.0, 0.4, 0.0, &BEND);
-        assert_eq!(pickets.len() % 2, 0);
-        for w in pickets.windows(2) {
-            let gap = apart(&w[0].0, &w[1].0);
-            // Each 3.4 mm wire clears the other, a hair at most between.
-            assert!(
-                gap > WIRE_RADIUS * 1.8 && gap < WIRE_RADIUS * 4.0,
-                "{}",
-                gap / MM
-            );
-            // And reaches past the middle between them: they're hooked.
-            let reach =
-                |line: &[Vec3], f: fn(f32, f32) -> f32| line.iter().map(|p| p.x).fold(line[0].x, f);
-            assert!(reach(&w[0].0, f32::max) > reach(&w[1].0, f32::min));
+        // The yard fence's bends and the road fence's lighter ones, whose
+        // chords cut each bend short.
+        for bend in [&BEND[..], &LIGHT_BEND[..]] {
+            let pickets = pickets(0.0, 0.5, 0.0, 0.4, 0.0, bend);
+            assert_eq!(pickets.len() % 2, 0);
+            for w in pickets.windows(2) {
+                let gap = apart(&w[0].0, &w[1].0);
+                // Each 3.4 mm wire clears the other, a hair at most between.
+                assert!(
+                    gap > WIRE_RADIUS * 1.8 && gap < WIRE_RADIUS * 4.0,
+                    "{} bends: {} mm",
+                    bend.len(),
+                    gap / MM
+                );
+                // And reaches past the middle between them: they're hooked.
+                let reach = |line: &[Vec3], f: fn(f32, f32) -> f32| {
+                    line.iter().map(|p| p.x).fold(line[0].x, f)
+                };
+                assert!(reach(&w[0].0, f32::max) > reach(&w[1].0, f32::min));
+            }
         }
     }
 
