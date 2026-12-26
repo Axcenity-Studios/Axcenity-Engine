@@ -394,6 +394,11 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
             "WalkBack" | "CrouchWalkBack" => entry["heading"] = serde_json::json!("back"),
             _ => {}
         }
+        // Standing still after a walk blends in as the feet come together,
+        // so a stop lands on a step (2026-12-26, `anim::steps`).
+        if matches!(state.name, "Idle" | "Crouch") {
+            entry["ends_walk"] = serde_json::json!(true);
+        }
         states.push(entry);
     }
     let machine = serde_json::json!({
@@ -435,7 +440,8 @@ fn locomotion(stroll: &str, walk: &str, run: Option<&str>) -> serde_json::Value 
         serde_json::json!({ "clip": clip(walk), "threshold": 16.0, "speed": speed(walk) }),
     ];
     if let Some(run) = run {
-        children.push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
+        children
+            .push(serde_json::json!({ "clip": clip(run), "threshold": 32.0, "speed": speed(run) }));
     }
     serde_json::json!({ "blend_tree": { "parameter": "Speed", "children": children } })
 }
@@ -841,7 +847,11 @@ mod tests {
             ("CrouchWalkBack", "CrouchWalk"),
         ] {
             let (back, ahead) = (take(back), take(ahead));
-            assert!((back.duration - ahead.duration).abs() < 1e-4, "{}", back.name);
+            assert!(
+                (back.duration - ahead.duration).abs() < 1e-4,
+                "{}",
+                back.name
+            );
             for step in 0..=10 {
                 let time = back.duration * step as f32 / 10.0;
                 for track in &back.tracks {
@@ -851,8 +861,18 @@ mod tests {
                         track.sample(time, rest),
                         other.sample(ahead.duration - time, rest),
                     );
-                    assert!(now.rotation.dot(then.rotation).abs() > 0.9999, "{} {}", back.name, track.bone);
-                    assert!(now.translation.distance(then.translation) < 1e-4, "{} {}", back.name, track.bone);
+                    assert!(
+                        now.rotation.dot(then.rotation).abs() > 0.9999,
+                        "{} {}",
+                        back.name,
+                        track.bone
+                    );
+                    assert!(
+                        now.translation.distance(then.translation) < 1e-4,
+                        "{} {}",
+                        back.name,
+                        track.bone
+                    );
                 }
             }
         }
@@ -865,7 +885,10 @@ mod tests {
         }
         for name in ["WalkBack", "CrouchWalkBack"] {
             assert_eq!(heading(name), Some(HeadingTurn::Back), "{name}");
-            assert!(matches!(machine.state(name).unwrap().motion, Motion::BlendTree(_)), "{name}");
+            assert!(
+                matches!(machine.state(name).unwrap().motion, Motion::BlendTree(_)),
+                "{name}"
+            );
         }
         assert_eq!(heading("Idle"), None);
     }
@@ -889,7 +912,12 @@ mod tests {
         )
         .unwrap();
         let bone = |name: &str| rig.bone(name).unwrap();
-        for (name, widest) in [("Walk", 13.0), ("Run", 33.0), ("StrollBack", 13.0), ("JogBack", 33.0)] {
+        for (name, widest) in [
+            ("Walk", 13.0),
+            ("Run", 33.0),
+            ("StrollBack", 13.0),
+            ("JogBack", 33.0),
+        ] {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
             let (mut out, mut closest) = (0.0, f32::MAX);
@@ -910,7 +938,10 @@ mod tests {
                 }
             }
             assert!(out < widest, "{name} holds its arms {out:.1} degrees out");
-            assert!(closest > 0.2, "{name}'s wrist comes {closest:.2} m from the hips' middle");
+            assert!(
+                closest > 0.2,
+                "{name}'s wrist comes {closest:.2} m from the hips' middle"
+            );
         }
         // The middle finger's middle joint: 77 degrees in the library's
         // fist, under 40 in a relaxed hand. The sprint keeps its fist.
@@ -922,8 +953,20 @@ mod tests {
             let turn = pose[bone("LeftMiddleIntermediate")].rotation;
             2.0 * turn.w.abs().min(1.0).acos().to_degrees()
         };
-        for name in ["Idle", "Walk", "Run", "StrollBack", "JogBack", "JumpNatural", "LandNatural"] {
-            assert!(bent(name) < 40.0, "{name} bends its fingers {:.0} degrees", bent(name));
+        for name in [
+            "Idle",
+            "Walk",
+            "Run",
+            "StrollBack",
+            "JogBack",
+            "JumpNatural",
+            "LandNatural",
+        ] {
+            assert!(
+                bent(name) < 40.0,
+                "{name} bends its fingers {:.0} degrees",
+                bent(name)
+            );
         }
         assert!(bent("Sprint") > 60.0);
     }

@@ -79,6 +79,7 @@ mod retarget;
 pub mod sequence;
 mod sockets;
 pub mod speech;
+pub mod steps;
 mod threads;
 pub mod trajectory;
 pub mod twist;

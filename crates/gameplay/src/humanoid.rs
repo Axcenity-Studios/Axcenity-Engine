@@ -1195,8 +1195,14 @@ impl Humanoids {
                 let backing = movement.is_some_and(|frame| frame.backward);
                 // Remote characters (no locally-stepped controller intent) use
                 // eased speed so a 1-frame packet stall never flickers Walk -> Idle.
+                // Turning round, its speed passes nearly nothing for a frame
+                // or two while it still means to walk: the eased speed keeps
+                // it walking through, rather than a blink of Idle
+                // (2026-12-26). Against a wall it eases to a stand.
+                let wants =
+                    local_intent.is_some_and(|intent| intent.asked.x.hypot(intent.asked.z) > 0.5);
                 let (locomotion_speed, idle_cutoff) = if local_intent.is_some() {
-                    (speed, 0.5)
+                    (if wants { speed.max(eased) } else { speed }, 0.5)
                 } else {
                     (eased, REMOTE_IDLE_SPEED)
                 };

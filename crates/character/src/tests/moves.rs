@@ -538,7 +538,10 @@ fn the_record_says_which_way_it_goes_next_to_where_it_faces() {
     run(&mut world, &mut controllers, right, 20);
     let frame = controllers.movement(controller).unwrap();
     let to_the_right = frame.heading.unwrap();
-    assert!((to_the_right + std::f32::consts::FRAC_PI_2).abs() < 0.05, "{to_the_right}");
+    assert!(
+        (to_the_right + std::f32::consts::FRAC_PI_2).abs() < 0.05,
+        "{to_the_right}"
+    );
     assert!(!frame.backward);
     let back = MoveInput {
         back: true,

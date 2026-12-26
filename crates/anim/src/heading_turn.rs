@@ -26,9 +26,9 @@ use axcenity_core::locomotion::{MoveFrame, MoveKind};
 use glam::Quat;
 
 use crate::anatomy::{Anatomy, Joint};
-use crate::retarget::Side;
 use crate::files::HeadingTurn;
 use crate::ik;
+use crate::retarget::Side;
 
 /// The most the hips turn from where the body faces, either way: past
 /// it the legs go a little across (a person's hips turn about this far
@@ -95,7 +95,11 @@ fn toward(heading: Option<HeadingTurn>, frame: Option<&MoveFrame>) -> f32 {
         // Played backward, it goes the way straight behind it faces.
         HeadingTurn::Back => {
             let behind = going - std::f32::consts::PI * going.signum();
-            if behind.abs() > AHEAD_UNTIL { 0.0 } else { behind }
+            if behind.abs() > AHEAD_UNTIL {
+                0.0
+            } else {
+                behind
+            }
         }
     }
 }
@@ -119,7 +123,13 @@ impl Turning {
     /// Eases toward `wanted` (radians) and steps `shorter` ([`shortening`])
     /// over `dt` seconds; the turn to make, if there's one and the rig has
     /// hips and a spine.
-    pub(crate) fn step(&mut self, rig: &Arc<Rig>, wanted: f32, shorter: f32, dt: f32) -> Option<Turn> {
+    pub(crate) fn step(
+        &mut self,
+        rig: &Arc<Rig>,
+        wanted: f32,
+        shorter: f32,
+        dt: f32,
+    ) -> Option<Turn> {
         if dt.is_finite() && dt > 0.0 {
             let ease = 1.0 - (-dt / EASE).exp();
             self.angle += (wanted - self.angle) * ease;
@@ -178,7 +188,13 @@ pub(crate) fn apply(rig: &Rig, pose: &mut [BoneTransform], turn: &Turn) {
     }
     let up = anatomy.up;
     let world = rig.world(pose);
-    ik::turn_bone(rig, pose, &world, anatomy.hips, Quat::from_axis_angle(up, turn.angle));
+    ik::turn_bone(
+        rig,
+        pose,
+        &world,
+        anatomy.hips,
+        Quat::from_axis_angle(up, turn.angle),
+    );
     let back = Quat::from_axis_angle(up, -turn.angle / spine.len() as f32);
     for bone in spine {
         let world = rig.world(pose);

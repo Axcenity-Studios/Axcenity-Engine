@@ -791,3 +791,94 @@ fn another_players_character_strafes_and_walks_backward_from_its_replicated_moti
     assert_eq!(record(&game).heading, None);
     assert_eq!(state(&game), "Idle");
 }
+
+/// Stage 4b (2026-12-26, `anim::steps`): setting off from standing, the
+/// walk starts where the feet pass each other, so the legs don't fly apart
+/// over the blend; stopping from a jog, standing blends in as the feet
+/// come together, so they don't slide together after the body stops.
+#[test]
+fn a_walk_starts_from_the_feet_together_and_a_stop_lands_on_a_step() {
+    let (mut starts, mut stops) = (0.0, 0.0);
+    for extra in 0..8 {
+        let mut game = Game::new("steps");
+        game.frames(40 + extra * 3, MoveInput::default());
+        let character = game.character();
+        let body = game.world.find_first_child(character, "Body").unwrap();
+        let root = game
+            .world
+            .find_first_child(character, "HumanoidRootPart")
+            .unwrap();
+        let feet = |game: &Game| {
+            [
+                bone_world(game, body, MODEL, "LeftFoot"),
+                bone_world(game, body, MODEL, "RightFoot"),
+            ]
+        };
+        let flat = |a: axcenity_render::glam::Vec3, b: axcenity_render::glam::Vec3| {
+            (a.x - b.x).hypot(a.z - b.z)
+        };
+        let place = |game: &Game| {
+            let at = game.vector(root, "Position");
+            axcenity_render::glam::Vec3::new(at.x, at.y, at.z)
+        };
+        // Starting: how far the foot that should stay planted slides
+        // against the ground in the first 0.3 s.
+        let mut was = feet(&game);
+        let mut moved = [0.0f32; 2];
+        for _ in 0..18 {
+            game.frames(1, walk());
+            let now = feet(&game);
+            for k in 0..2 {
+                moved[k] += flat(now[k], was[k]);
+            }
+            was = now;
+        }
+        starts += moved[0].min(moved[1]);
+        let jog = MoveInput {
+            run: true,
+            ..walk()
+        };
+        game.frames(60 + extra * 7, jog);
+        // Stopping: how far the feet move once the body has stopped.
+        let mut at = place(&game);
+        let mut was = feet(&game);
+        for _ in 0..60 {
+            game.frames(1, MoveInput::default());
+            let (here, now) = (place(&game), feet(&game));
+            if flat(here, at) < 0.5 / 60.0 {
+                stops += flat(now[0], was[0]) + flat(now[1], was[1]);
+            }
+            at = here;
+            was = now;
+        }
+        game.no_errors();
+    }
+    // Over eight runs, the planted foot slid 6.1 units setting off and the
+    // feet 2.8 once the body had stopped before the walk kept in step.
+    assert!(starts < 5.0, "the planted foot slid {starts} setting off");
+    assert!(stops < 2.2, "the feet slid {stops} after the body stopped");
+}
+
+/// Stage 4b (2026-12-26): turning round in third person, the character
+/// walks round to its new way: no blink of standing as its speed passes
+/// nothing, and no backward walk while its body turns.
+#[test]
+fn turning_round_walks_round_without_stopping_or_backing_away() {
+    let mut game = Game::new("reverse");
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    game.frames(60, walk());
+    let back = MoveInput {
+        back: true,
+        ..MoveInput::default()
+    };
+    for frame in 0..50 {
+        game.frames(1, back);
+        let live = game.world.animator(animator).unwrap();
+        assert_eq!(live.current_state, "Walk", "at {frame}");
+        assert!(!live.movement.unwrap().backward, "at {frame}");
+    }
+    game.no_errors();
+}

@@ -1359,13 +1359,10 @@ impl Animators {
                     .unwrap_or_default();
                 // A walk turned toward where it goes, by the state playing
                 // and the movement record (`heading_turn`).
-                let heading = running.machine.as_ref().and_then(|machine| {
-                    machine
-                        .compiled
-                        .file
-                        .state(&live?.current_state)?
-                        .heading
-                });
+                let heading = running
+                    .machine
+                    .as_ref()
+                    .and_then(|machine| machine.compiled.file.state(&live?.current_state)?.heading);
                 let movement = live.and_then(|live| live.movement.as_ref());
                 let wanted = crate::heading_turn::wanted(heading, movement);
                 let shorter = crate::heading_turn::shortening(heading, movement);
@@ -1583,8 +1580,26 @@ impl Animators {
         if let Some(request) = request {
             match compiled.state_index(&request.state) {
                 Some(state) => {
-                    let blend = request.blend.unwrap_or(DEFAULT_BLEND).max(0.0);
+                    let stepped = rig.and_then(|rig| {
+                        let parameters = world.animator(animator)?.parameters.clone();
+                        in_step(
+                            &compiled,
+                            rig,
+                            &parameters,
+                            &running.machine,
+                            state,
+                            request.blend,
+                        )
+                    });
+                    let blend = stepped
+                        .and_then(|stepped| stepped.blend)
+                        .or(request.blend)
+                        .unwrap_or(DEFAULT_BLEND)
+                        .max(0.0);
                     running.machine.play(state, blend);
+                    if let Some(phase) = stepped.and_then(|stepped| stepped.phase) {
+                        running.machine.current.phase = phase;
+                    }
                 }
                 None => {
                     let name = world.full_name(animator).unwrap_or_default();
@@ -2359,4 +2374,45 @@ fn move_by_root_motion(world: &mut World, part: InstanceId, rig: &Rig, motion: R
     if motion.yaw != 0.0 {
         let _ = world.set_property(part, "Orientation", Value::Vector3(turned));
     }
+}
+
+/// How a switch to `to` keeps in step with the feet (`steps`): the phase
+/// a walk starts at, and the blend a stop takes.
+#[derive(Clone, Copy, Debug, Default)]
+struct InStep {
+    phase: Option<f64>,
+    blend: Option<f64>,
+}
+
+fn in_step(
+    compiled: &Compiled,
+    rig: &Rig,
+    parameters: &crate::Parameters,
+    machine: &Machine,
+    to: usize,
+    blend: Option<f64>,
+) -> Option<InStep> {
+    let def = |state: usize| compiled.file.state(compiled.state_name(state));
+    let walks = |state: usize| def(state).is_some_and(|def| def.heading.is_some());
+    let from = match machine.fade {
+        Some(fade) if fade.weight() < 0.5 => fade.from,
+        _ => machine.current,
+    };
+    let stops = blend.is_none() && walks(from.state) && def(to).is_some_and(|def| def.ends_walk);
+    if !walks(to) && !stops {
+        return None;
+    }
+    let anatomy = crate::anatomy::Anatomy::of(rig)?;
+    let mut stepped = InStep::default();
+    if walks(to) {
+        let now = machine.pose(compiled, rig, parameters);
+        stepped.phase = crate::steps::start_phase(compiled, rig, &anatomy, parameters, to, &now);
+    } else {
+        stepped.blend = Some(
+            crate::steps::until_together(compiled, rig, &anatomy, parameters, from)
+                .unwrap_or(DEFAULT_BLEND)
+                .clamp(crate::steps::LEAST, crate::steps::MOST),
+        );
+    }
+    Some(stepped)
 }
