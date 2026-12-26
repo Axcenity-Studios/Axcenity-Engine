@@ -891,9 +891,10 @@ impl Controllers {
             }
         }
         // Knocked back by the hit that interrupted it: the push fades.
+        let mut knocked = (0.0, 0.0);
         if let Some(running) = &interrupted {
-            let (px, pz) = running.pushed(dt);
-            (dx, dz) = (dx + px, dz + pz);
+            knocked = running.pushed(dt);
+            (dx, dz) = (dx + knocked.0, dz + knocked.1);
         }
         let rotates = flag(world, id, "AutoRotate");
         // On a ladder or a wall it faces that (`climb`), not where it goes.
@@ -1098,7 +1099,13 @@ impl Controllers {
             self.pushes.extend(pushed);
         }
         if dt > 0.0 {
-            fall.run = [(body.pivot_x - start_x) / dt, (body.pivot_z - start_z) / dt];
+            // The knockback is the push's own (it fades by itself): kept in
+            // the walk's momentum, it would be pushed again every step and
+            // gather speed.
+            fall.run = [
+                (body.pivot_x - start_x - knocked.0) / dt,
+                (body.pivot_z - start_z - knocked.1) / dt,
+            ];
         }
         if fall.grounded {
             fall.kick = [0.0, 0.0];
