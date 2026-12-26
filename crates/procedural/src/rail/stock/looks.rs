@@ -32,6 +32,43 @@ pub(super) fn brushed() -> Arc<Image> {
     MADE.get_or_init(|| Arc::new(paint(brushed_at))).clone()
 }
 
+/// The ribs of a metro car's fluted lower side, as a normal map of one
+/// rib (it repeats up the side): a rounded rib over half its pitch, flat
+/// between. Drawn as a picture rather than as ribs, so far off they blur
+/// into the side as its smaller copies are drawn, never into dashes.
+pub(super) fn flutes() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| Arc::new(flute_map())).clone()
+}
+
+/// Pixels up one rib's pitch, and across (all alike).
+const FLUTE: usize = 32;
+
+/// The side's height at `t` (0 to 1) up one rib's pitch, in pitches.
+fn flute_height(t: f64) -> f64 {
+    let k = (t.rem_euclid(1.0) - 0.1) / 0.5;
+    if (0.0..=1.0).contains(&k) {
+        0.12 * (std::f64::consts::PI * k).sin().powf(0.6)
+    } else {
+        0.0
+    }
+}
+
+fn flute_map() -> Image {
+    let mut rgba = Vec::with_capacity(FLUTE * FLUTE * 4);
+    let step = 1.0 / FLUTE as f64;
+    for j in 0..FLUTE {
+        let t = (j as f64 + 0.5) * step;
+        let slope = (flute_height(t + step) - flute_height(t - step)) / (2.0 * step);
+        let n = glam::DVec3::new(0.0, slope, 1.0).normalize();
+        let byte = |v: f64| ((v * 0.5 + 0.5) * 255.0).round() as u8;
+        for _ in 0..FLUTE {
+            rgba.extend([byte(n.x), byte(n.y), byte(n.z), 255]);
+        }
+    }
+    Image::new(FLUTE as u32, FLUTE as u32, rgba)
+}
+
 /// A metro saloon's floor: warm grey rubber with fine light and dark
 /// flecks, one tile.
 pub(super) fn metro_floor() -> Arc<Image> {
@@ -240,6 +277,7 @@ mod tests {
             (signs(), 4),
             (metro_floor(), 8),
             (brushed(), 1),
+            (flutes(), 2),
         ] {
             let mut seen = std::collections::HashSet::new();
             for px in image.rgba().chunks(4) {

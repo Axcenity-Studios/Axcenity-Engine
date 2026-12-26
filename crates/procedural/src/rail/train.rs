@@ -35,6 +35,9 @@ const ACCELERATION: f64 = 0.6;
 const END_MARGIN: f64 = 6.0;
 /// The most cars a train takes.
 const MOST_CARS: usize = 8;
+/// Metres out from a station's stop a train is pulling in from, while
+/// the station's edge lights flash.
+const ARRIVING: f64 = 150.0;
 
 fn u(metres: f64) -> f64 {
     metres / 0.35
@@ -342,6 +345,10 @@ struct Rig {
     /// What's shown now: its middle, which way it faces, how far open
     /// its doors are.
     shown: Option<(f64, bool, f64)>,
+    /// Its railway's platform edge lights (a metro station's), which
+    /// flash as it pulls in, and whether they're shown now.
+    edge_lights: Vec<InstanceId>,
+    lights_on: bool,
 }
 
 /// Every Train's cars, and the car models they share.
@@ -456,6 +463,23 @@ impl Trains {
                 Some((stop, into, seconds)) if station(stop) => doors_open(into, seconds),
                 _ => 0.0,
             };
+            // A metro station's edge lights flash as it pulls in: from
+            // ARRIVING metres out until it stops, twice a second.
+            if !rig.edge_lights.is_empty() {
+                let arriving = state.wait.is_none()
+                    && rig.stops[1..rig.stops.len() - 1].iter().any(|&stop| {
+                        let ahead = (stop - state.middle) * if state.forward { 1.0 } else { -1.0 };
+                        ahead > 0.0 && ahead < u(ARRIVING)
+                    });
+                let on = !arriving || (now * 2.0).fract() < 0.5;
+                if on != rig.lights_on {
+                    rig.lights_on = on;
+                    let hidden = Value::Number(if on { 0.0 } else { 1.0 });
+                    for &part in &rig.edge_lights {
+                        let _ = world.set_property(part, "Transparency", hidden.clone());
+                    }
+                }
+            }
             let shown = (state.middle, state.forward, open);
             if let Some((middle, forward, doors)) = rig.shown
                 && (middle - shown.0).abs() < 1e-4
@@ -1044,6 +1068,18 @@ pub(crate) fn make_train(
                 f64::INFINITY
             },
             shown: None,
+            edge_lights: world
+                .get(railway)
+                .map(|r| r.children().to_vec())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&c| {
+                    world
+                        .get(c)
+                        .is_some_and(|c| c.name() == "PlatformEdgeLights")
+                })
+                .collect(),
+            lights_on: true,
         },
     );
     (results, Vec::new(), None)

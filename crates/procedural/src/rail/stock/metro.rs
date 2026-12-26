@@ -360,6 +360,62 @@ fn on_side(body: &mut Body, s: f64, x: (f64, f64), y: (f64, f64), proud: f64, th
     }
 }
 
+/// The ribs up a fluted panel, metres apart.
+const FLUTE_PITCH: f64 = 0.045;
+
+/// A fluted panel on side `s`, `x` along and `y` up the car, just proud
+/// of the side: its face only, textured one rib of [`looks::flutes`]
+/// every [`FLUTE_PITCH`] up it.
+fn fluted(body: &mut Body, s: f64, x: (f64, f64), y: (f64, f64)) {
+    let rows = ((y.1 - y.0) / 0.1).ceil().max(1.0) as usize;
+    let at = |k: usize| y.0 + (y.1 - y.0) * k as f64 / rows as f64;
+    for k in 0..rows {
+        let (ya, yb) = (at(k), at(k + 1));
+        let (za, zb) = (side_at(ya) + 0.004, side_at(yb) + 0.004);
+        let up = DVec3::new(0.0, yb - ya, s * (zb - za)).normalize();
+        let out = DVec3::new(0.0, -s * up.z, s * up.y);
+        let corners = [
+            DVec3::new(x.0, ya, s * za),
+            DVec3::new(x.1, ya, s * za),
+            DVec3::new(x.1, yb, s * zb),
+            DVec3::new(x.0, yb, s * zb),
+        ];
+        let v = |h: f64| ((h - y.0) / FLUTE_PITCH) as f32;
+        let uvs = [
+            [0.0, v(ya)],
+            [((x.1 - x.0) / 0.5) as f32, v(ya)],
+            [((x.1 - x.0) / 0.5) as f32, v(yb)],
+            [0.0, v(yb)],
+        ];
+        let start = body.positions.len() as u32;
+        for (c, uv) in corners.iter().zip(uvs) {
+            let p = *c / 0.35;
+            body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+            body.normals
+                .push([out.x as f32, out.y as f32, out.z as f32]);
+            body.uvs.push(uv);
+        }
+        let n = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
+        if n.dot(out) >= 0.0 {
+            body.indices
+                .extend([start, start + 1, start + 2, start, start + 2, start + 3]);
+        } else {
+            body.indices
+                .extend([start, start + 2, start + 1, start, start + 3, start + 2]);
+        }
+    }
+}
+
+/// The fluted panels' look: the side's brushed aluminium, ribbed by its
+/// normal map.
+fn fluted_look() -> ModelMaterial {
+    ModelMaterial {
+        normal_texture: Some(super::looks::flutes()),
+        normal_scale: 1.0,
+        ..brushed()
+    }
+}
+
 /// A frame `width` wide round the opening `x` by `y` on side `s`.
 fn frame(body: &mut Body, s: f64, x: (f64, f64), y: (f64, f64), width: f64, proud: f64) {
     let w = width;
@@ -454,11 +510,7 @@ fn outside(cab: bool) -> Vec<Part> {
             } else {
                 LENGTH / 2.0 - 0.2
             });
-            let mut y = FLOOR + 0.1;
-            while y < 1.55 {
-                on_side(&mut flutes, s, (from, to), (y, y + 0.022), 0.006, 0.012);
-                y += 0.045;
-            }
+            fluted(&mut flutes, s, (from, to), (FLOOR + 0.1, 1.55));
             from = c + DOOR_HALF + 0.08;
         }
         // A destination sign beside the middle doorway, over the window.
@@ -476,7 +528,7 @@ fn outside(cab: bool) -> Vec<Part> {
         Part::new("CarWindowRubbers", rubber, Material::Rubber, RUBBER),
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarSideSigns", signs, Material::SmoothPlastic, SIGNS),
-        Part::finished("CarFlutes", flutes, brushed()),
+        Part::finished("CarFlutes", flutes, fluted_look()),
     ];
     if cab {
         parts.push(Part::new("CarCabWindows", cab_glass, Material::Glass, MASK));

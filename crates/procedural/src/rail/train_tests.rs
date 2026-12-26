@@ -501,3 +501,72 @@ fn a_metro_train_has_three_doorways_a_side_whose_leaves_slide_into_its_walls() {
         assert!(now.z.abs() < was.z.abs(), "leaf {k}: {now:?} {was:?}");
     }
 }
+
+#[test]
+fn a_metro_stations_edge_lights_flash_as_a_train_pulls_in_and_stop_once_it_stands() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world, 1500.0, true);
+    let underground = EnumItem {
+        enum_name: "TerrainPathStationStyle".into(),
+        item: "Underground".into(),
+    };
+    set(
+        &mut world,
+        path,
+        "StationStyle",
+        Value::EnumItem(underground),
+    );
+    let train = train(&mut world, Vector3::new(-1200.0, 0.0, 0.0));
+    let metro = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: "Metro".into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(metro));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let lights: Vec<InstanceId> = world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&c| world.get(c).unwrap().name() == "PlatformEdgeLights")
+        .collect();
+    assert!(!lights.is_empty());
+    let shown = |world: &World| {
+        world.get(lights[0]).unwrap().property("Transparency") != Some(&Value::Number(1.0))
+    };
+    let start = 5000.0;
+    generators.run_trains(&mut world, start, true, true);
+    assert!(shown(&world), "lit while the train is far off");
+    // Every quarter second until it stands at the station.
+    let (mut hidden, mut lit_near, mut t) = (0, 0, 0.0);
+    let middle = |world: &World| {
+        let cars = cars(world, train);
+        (cars[0].x + cars[1].x) / 2.0
+    };
+    loop {
+        t += 0.25;
+        assert!(t < 300.0, "it never stopped");
+        generators.run_trains(&mut world, start + t, true, true);
+        let at = middle(&world);
+        if (at * 0.35).abs() < 140.0 {
+            if shown(&world) {
+                lit_near += 1;
+            } else {
+                hidden += 1;
+            }
+        }
+        if at.abs() < 0.5 {
+            break;
+        }
+    }
+    assert!(hidden > 2 && lit_near > 2, "{hidden} dark, {lit_near} lit");
+    // Standing at the station, they stay lit.
+    for k in 1..8 {
+        generators.run_trains(&mut world, start + t + 1.0 + k as f64 * 0.3, true, true);
+        assert!(shown(&world), "dark while it stands");
+    }
+}

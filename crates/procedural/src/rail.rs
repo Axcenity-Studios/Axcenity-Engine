@@ -31,7 +31,7 @@ pub mod stock;
 pub(crate) mod train;
 
 pub use cant::{LINE_SPEED, tightest_bend, tightest_radius};
-pub use platforms::{Canopy, PLATFORM_LENGTH, Platforms, SHORTEST_PLATFORM};
+pub use platforms::{Canopy, PLATFORM_LENGTH, Platforms, SHORTEST_PLATFORM, StationStyle};
 
 /// A length in metres, in units.
 const fn u(metres: f64) -> f64 {
@@ -983,4 +983,44 @@ pub(crate) fn lay(
     }
     platforms::lay(path, open, length, &cant, pieces);
     Ok(())
+}
+
+/// The lights of `path`'s station along `line` (its points, `closed` for
+/// a ring), as PointLights named StationLight in the TerrainPath `id`:
+/// an underground station's, warm and casting no shadows. Returns them.
+pub(crate) fn add_station_lights(
+    world: &mut axcenity_core::World,
+    id: axcenity_core::InstanceId,
+    path: &PathSettings,
+    line: &[DVec3],
+    closed: bool,
+) -> Vec<axcenity_core::InstanceId> {
+    use axcenity_core::{ClassName, Value, Vector3};
+    if path.surface != crate::paths::Surface::Track || closed || line.len() < 2 {
+        return Vec::new();
+    }
+    let length: f64 = line.windows(2).map(|p| flat(p[0], p[1])).sum();
+    let cant = Cant::new(path, line);
+    platforms::lights(path, line, length, &cant)
+        .into_iter()
+        .filter_map(|at| {
+            crate::add_instance(
+                world,
+                id,
+                ClassName::PointLight,
+                "StationLight",
+                vec![
+                    (
+                        "Position",
+                        Value::Vector3(Vector3::new(at.x as f32, at.y as f32, at.z as f32)),
+                    ),
+                    ("Range", Value::Number(u(18.0))),
+                    ("Brightness", Value::Number(1.8)),
+                    ("Lumens", Value::Number(3_000.0)),
+                    ("Color", Value::Color3(platforms::STATION_LIGHT)),
+                    ("Shadows", Value::Bool(false)),
+                ],
+            )
+        })
+        .collect()
 }

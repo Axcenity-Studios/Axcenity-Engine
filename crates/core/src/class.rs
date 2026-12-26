@@ -4259,6 +4259,13 @@ impl ClassName {
                 ("PlatformLength", Value::Number(100.0 / 0.35)),
                 ("PlatformAt", Value::Number(0.5)),
                 ("StationName", Value::String(String::new())),
+                // Surface, or a metro's Underground (under a vault) or
+                // Elevated station, its platforms level with a metro
+                // car's floor.
+                (
+                    "StationStyle",
+                    enum_item("TerrainPathStationStyle", "Surface"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.

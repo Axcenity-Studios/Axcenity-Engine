@@ -1,5 +1,6 @@
 //! Pictures a station's pieces are drawn with that their material hasn't
-//! got: the blister paving's domes, as a normal map of one 400 mm tile.
+//! got: the blister paving's domes, as a normal map of one 400 mm tile,
+//! and a metro platform's hexagon tile floor.
 //! Made once, the same every time.
 
 use axcenity_assets::Image;
@@ -47,4 +48,68 @@ fn blister_map() -> Image {
         }
     }
     Image::new(SIZE as u32, SIZE as u32, rgba)
+}
+
+/// Metres across one copy of the hexagon tile floor's picture.
+pub(super) const HEX_TILE: f64 = 1.2;
+/// Pixels across it.
+const HEX_SIZE: usize = 256;
+/// Hexagons across one copy (flat-topped, in columns) and down it.
+const HEX_COLUMNS: usize = 8;
+const HEX_ROWS: usize = 7;
+
+/// A metro platform's floor: flat-topped hexagon tiles about 200 mm across
+/// in a warm red, each a little lighter or darker than the next, in thin
+/// grey grout. One copy is [`HEX_TILE`] metres square and repeats.
+pub(super) fn hex_tiles() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| Arc::new(hex_tile_picture())).clone()
+}
+
+fn hex_tile_picture() -> Image {
+    // Columns 1.5 radii apart and rows √3 radii, every other column half a
+    // row down: so many to a copy that it repeats.
+    let rx = HEX_TILE / (1.5 * HEX_COLUMNS as f64);
+    let ry = HEX_TILE / (3f64.sqrt() * HEX_ROWS as f64);
+    let (cols, rows) = (HEX_COLUMNS as i64, HEX_ROWS as i64);
+    let mut rgba = Vec::with_capacity(HEX_SIZE * HEX_SIZE * 4);
+    for j in 0..HEX_SIZE {
+        for i in 0..HEX_SIZE {
+            let x = (i as f64 + 0.5) / HEX_SIZE as f64 * HEX_TILE;
+            let y = (j as f64 + 0.5) / HEX_SIZE as f64 * HEX_TILE;
+            // The nearest two tiles' middles (in radii, so the grid is even).
+            let (mut near, mut next) = ((f64::MAX, 0i64, 0i64), f64::MAX);
+            let c0 = (x / (1.5 * rx)).round() as i64;
+            for c in c0 - 1..=c0 + 1 {
+                let shift = if c.rem_euclid(2) == 1 { 0.5 } else { 0.0 };
+                let r0 = (y / (3f64.sqrt() * ry) - shift).round() as i64;
+                for r in r0 - 1..=r0 + 1 {
+                    let cx = c as f64 * 1.5;
+                    let cy = (r as f64 + shift) * 3f64.sqrt();
+                    let d = ((x / rx - cx).powi(2) + (y / ry - cy).powi(2)).sqrt();
+                    if d < near.0 {
+                        next = near.0;
+                        near = (d, c, r);
+                    } else if d < next {
+                        next = d;
+                    }
+                }
+            }
+            let (_, c, r) = near;
+            let pixel = if next - near.0 < 0.05 {
+                [0.55, 0.53, 0.5]
+            } else {
+                let seed = (c.rem_euclid(cols) * 31 + r.rem_euclid(rows) * 17) as u64;
+                let h =
+                    (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f64 / (1u64 << 24) as f64;
+                let k = 0.88 + 0.22 * h;
+                // A little darker toward each tile's edge, as a glazed tile.
+                let edge = 1.0 - 0.06 * (near.0 / 0.95).clamp(0.0, 1.0).powi(3);
+                [0.6 * k * edge, 0.29 * k * edge, 0.21 * k * edge]
+            };
+            let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            rgba.extend([byte(pixel[0]), byte(pixel[1]), byte(pixel[2]), 255]);
+        }
+    }
+    Image::new(HEX_SIZE as u32, HEX_SIZE as u32, rgba)
 }

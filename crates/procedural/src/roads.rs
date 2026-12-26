@@ -1953,6 +1953,7 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
             world, id, &path, &structure, &line, &held, ground,
         ));
     }
+    results.extend(rail::add_station_lights(world, id, &path, &line, closed));
     results.extend(crate::junction_control::add(world, id, &path));
     results.extend(wear.iter().flat_map(|placed| add_wear(world, id, placed)));
     let problem = (!cuts.laid.problems.is_empty()).then(|| {
