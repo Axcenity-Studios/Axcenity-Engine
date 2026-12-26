@@ -28,10 +28,57 @@ pub(crate) struct BuiltInMaterial {
     pub tint: [f32; 3],
 }
 
+/// The built-in maps with no courses, joints, boards or seams to keep
+/// lined up (by their colour map's name less `_color.jpg`): plaster,
+/// carpet, sheet floors, ground stone counters, loose gravel, brushed and
+/// cast metal. Their repeats are hidden by reading each stretch of a
+/// surface from another place of the maps, as the built-in Concrete and
+/// Granite do; the rest only get lighter and darker patches. Until
+/// 2026-12-25 every one only got patches, so a stucco wall or a carpet
+/// showed the same blotches in a grid (Paul, "not repeating").
+const JOINTLESS: [&str; 23] = [
+    // Wall finishes.
+    "stucco",
+    "drywall",
+    "venetian_plaster",
+    "adobe",
+    // Roof coverings.
+    "gravel",
+    // Architectural materials.
+    "low_pile_carpet",
+    "loop_carpet",
+    "polished_concrete",
+    "garage_epoxy",
+    "vinyl_sheet",
+    "matte_black_metal",
+    "brushed_brass",
+    "brushed_stainless",
+    "honed_quartz",
+    "soapstone",
+    "terrazzo",
+    "pea_gravel",
+    // Roadside hardware.
+    "galvanized",
+    "galvanized_weathered",
+    "precast_concrete",
+    "moulded_plastic",
+    "cast_iron",
+    "cast_iron_worn",
+];
+
 impl BuiltInMaterial {
+    /// Whether its maps have nothing to keep lined up ([`JOINTLESS`]).
+    fn jointless(&self) -> bool {
+        let name = self.color.0.rsplit('/').next().unwrap_or_default();
+        name.strip_suffix("_color.jpg")
+            .is_some_and(|stem| JOINTLESS.contains(&stem))
+    }
+
     /// Its material file: in its tint (white, so a Part's Color tints it),
-    /// its maps' values as they are, with repeats hidden by lighter and darker
-    /// patches only so courses and joints stay lined up.
+    /// its maps' values as they are, with repeats hidden: by lighter and
+    /// darker patches only where courses and joints must stay lined up,
+    /// by reading each stretch from elsewhere in its maps where nothing
+    /// must ([`JOINTLESS`]).
     pub(crate) fn file(&self) -> MaterialFile {
         let packed = |channel| MapFile {
             path: Some(self.rough_ao_metal.0.clone()),
@@ -54,7 +101,7 @@ impl BuiltInMaterial {
                 ..Default::default()
             },
             hide_repeats: Some(0.5),
-            keep_joints_lined_up: Some(true),
+            keep_joints_lined_up: Some(!self.jointless()),
             ..Default::default()
         }
     }
@@ -113,6 +160,9 @@ pub(crate) fn editor_material(path: &str) -> Option<(BuiltInMaterial, MaterialFi
     if let Some(entry) = super::architectural_materials::of_file(path) {
         return Some((entry.built_in(), entry.file()));
     }
+    if let Some(canvas) = super::awning_canvas::built_in(path) {
+        return Some(canvas);
+    }
     let finishes = axcenity_procedural::floor_plan::WallFinish::ALL
         .into_iter()
         .filter_map(super::wall_finishes::built_in);
@@ -155,6 +205,59 @@ mod tests {
             rough_ao_metal: ("assets/textures/test/thing_rough_ao.jpg".into(), b"r"),
             normal_strength: 1.0,
             tint: [1.0; 3],
+        }
+    }
+
+    #[test]
+    fn only_maps_without_joints_are_read_from_elsewhere() {
+        let named = |stem: &str| BuiltInMaterial {
+            color: (format!("assets/textures/finishes/{stem}_color.jpg"), b"c"),
+            ..sample()
+        };
+        for (stem, lined_up) in [
+            ("stucco", false),
+            ("brick", true),
+            ("precast_concrete", false),
+        ] {
+            assert_eq!(
+                named(stem).file().keep_joints_lined_up,
+                Some(lined_up),
+                "{stem}"
+            );
+        }
+        // Every name in the list is a built-in material's.
+        let mut stems: Vec<String> = Vec::new();
+        for entry in super::super::architectural_materials::LIBRARY.iter() {
+            stems.push(entry.stem.to_owned());
+        }
+        let colors = axcenity_procedural::floor_plan::WallFinish::ALL
+            .into_iter()
+            .filter_map(super::super::wall_finishes::built_in)
+            .chain(
+                axcenity_procedural::floor_plan::RoofCovering::ALL
+                    .into_iter()
+                    .filter_map(super::super::roof_coverings::built_in),
+            )
+            .map(|material| material.color.0);
+        for color in colors {
+            let name = color.rsplit('/').next().unwrap().to_owned();
+            stems.push(name.trim_end_matches("_color.jpg").to_owned());
+        }
+        for stem in [
+            "galvanized",
+            "galvanized_weathered",
+            "precast_concrete",
+            "moulded_plastic",
+            "cast_iron",
+            "cast_iron_worn",
+        ] {
+            stems.push(stem.to_owned());
+        }
+        for stem in JOINTLESS {
+            assert!(
+                stems.iter().any(|known| known == stem),
+                "{stem} is no built-in material"
+            );
         }
     }
 

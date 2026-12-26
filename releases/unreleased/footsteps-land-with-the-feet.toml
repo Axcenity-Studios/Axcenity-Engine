@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "Footsteps land with the feet at a walking pace"
+details = "At the default character's slower walk, footstep sounds came 0.15 to 0.2 seconds before the foot touched the ground, and a little early at a run. A foot now steps where it stops coming down, so each step is heard within a frame of the foot landing at any pace."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

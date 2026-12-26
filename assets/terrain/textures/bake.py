@@ -102,6 +102,50 @@ STEEPEN = {}
 # Sets whose relief (troughs and normal slopes) is broken up by this much,
 # 0 to 1: it fades in and out in patches a sixth of the map across.
 BREAK = {}
+# Sets whose striking features are evened out across the map, in all its
+# maps alike: (width in texels, share of broad light and dark kept, how far
+# local contrast is drawn to the map's average, 0 to 1). Rock Boulder Dry
+# has one dark, deeply cracked cluster a third of the map across; however
+# the engine moves and turns its hexagons it came back once a copy, so a
+# cliff or a road cut read as tiled from 15 or 20 m (Paul, 2026-12-25).
+# Its colour, height and occlusion keep a third of their broad light and
+# dark, their detail's contrast evened round 32 texels; the normal map's
+# broad tilt likewise, its slopes evened by how steep they are round each
+# texel, so the cluster doesn't come back in a low sun either. Dirt, Mud,
+# Swamp Mud, Gravel and Sand showed the same once-a-copy patches, fainter,
+# tiled 8 by 8 under a low sun. Not Snow: evened as well as its tracks
+# filled (MARKS), it read as a plain sheet at midday (round 3 on the PC).
+BREAK_UP = {
+    name: (32.0, 0.35, 0.9) for name in ("rock", "dirt", "mud", "swamp_mud", "gravel", "sand")
+}
+# Sets whose few striking marks are filled in with the ground from
+# elsewhere in the map, in all its maps alike: how far (in standard
+# deviations) a texel's steepness and darkness stand out before it counts
+# as a mark. Snow 02 is crossed by a dozen sharp tracks and lumps, the
+# same in every copy, that read as a printed grid under a low sun.
+MARKS = {"snow": 2.0}
+# Sets whose surface is drawn out after that: (width in texels of what
+# counts as grain, the grain's colour contrast times, its normal slopes
+# times, then the soft swells between that and 40 texels: their colour
+# contrast times, their tilt times). With its tracks filled Snow lost half
+# its contrast and read as a plain sheet at midday from 20 m (round 3 on
+# the PC); this gives back about the light and dark the photo had, in
+# grain up close and soft swells from further off, without the tracks.
+GRAIN_UP = {"snow": (6.0, 1.8, 1.15, 3.0, 2.0)}
+# Spots painted over, in all of a set's maps alike, with the ground from
+# elsewhere in the map: ((centre x, y), (half width, half height), (where
+# from, as an offset)), in texels of the 1024 map. Rock Boulder Dry's photo
+# has a blurred dark streak with a row of light dashes across its right
+# edge, a third of the way down: tiled, it lined up in rows.
+# Forest Ground 04 (Dirt) has one big lump of clay low in the middle,
+# Coast Sand 01 a pale scuff top right and a dark hollow bottom left, and
+# Gravel Ground 01 a ring of stones top right and an arc below the middle.
+PATCHES = {
+    "rock": [((950, 314), (210, 46), (0, 160))],
+    "dirt": [((635, 820), (100, 130), (-400, -470))],
+    "sand": [((975, 170), (125, 110), (-80, 360)), ((95, 815), (115, 115), (-240, -280))],
+    "gravel": [((940, 250), (85, 90), (440, -40)), ((545, 705), (60, 75), (-120, 480))],
+}
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024
@@ -234,6 +278,122 @@ def evened(image: Image.Image, keep: float) -> Image.Image:
     return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
 
 
+def blurred(values: np.ndarray, sigma: float) -> np.ndarray:
+    """`values` (one channel) blurred `sigma` texels wide. Wraps round."""
+    f = np.fft.fftfreq(values.shape[0])
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    return np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+
+
+def evened_detail(values: np.ndarray, sigma: float, keep: float, power: float, spread=None):
+    """`values` (one channel) with its light and dark broader than `sigma`
+    texels kept to `keep` round its mean, and its finer detail's contrast
+    scaled toward the map's average by `power` (`spread`: the detail's own
+    spread round each texel, or one to follow). Gives it and the spread."""
+    local = blurred(values, sigma)
+    detail = values - local
+    if spread is None:
+        spread = np.sqrt(np.maximum(blurred(detail * detail, sigma), 1e-8))
+    gain = (spread.mean() / spread) ** power
+    return values.mean() + (local - values.mean()) * keep + detail * gain, spread
+
+
+def broken_up(color: Image.Image, normal: Image.Image, packed: Image.Image, settings):
+    """The three maps with their striking features evened out (BREAK_UP)."""
+    sigma, keep, power = settings
+    weights = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    srgb = np.asarray(color, dtype=np.float32) / 255.0
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    _, spread = evened_detail(linear @ weights, sigma, 1.0, 0.0)
+    for channel in range(3):
+        linear[..., channel], _ = evened_detail(linear[..., channel], sigma, keep, power, spread)
+    linear = np.clip(linear, 0.0, 1.0)
+    out = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
+    color = Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+    maps = np.asarray(packed, dtype=np.float32) / 255.0
+    height, _ = evened_detail(maps[..., 0], sigma, keep, 0.0)
+    height, _ = evened_detail(height, sigma, 1.0, power)
+    ao, _ = evened_detail(maps[..., 2], sigma, keep, power)
+    maps = np.stack([height, maps[..., 1], ao], -1)
+    packed = Image.fromarray(np.clip(maps * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+    n = np.asarray(normal, dtype=np.float32) / 127.5 - 1.0
+    for channel in range(2):
+        n[..., channel], _ = evened_detail(n[..., channel], sigma, keep, 0.0)
+    steepness = np.sqrt(np.maximum(blurred(n[..., 0] ** 2 + n[..., 1] ** 2, sigma), 1e-8))
+    n[..., :2] *= ((steepness.mean() / steepness) ** power)[..., None]
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    normal = Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
+    return color, normal, packed
+
+
+def patched(image: Image.Image, patches) -> Image.Image:
+    """`image` with each patch (PATCHES) blended in from its offset, its
+    edge feathered. Wraps round, as the map tiles."""
+    values = np.asarray(image, dtype=np.float32)
+    size = values.shape[0]
+    y, x = np.mgrid[0:size, 0:size].astype(np.float32)
+    for (cx, cy), (rx, ry), (dx, dy) in patches:
+        ox = (x - cx + size / 2) % size - size / 2
+        oy = (y - cy + size / 2) % size - size / 2
+        reach = np.clip(1.0 - (ox / rx) ** 2 - (oy / ry) ** 2, 0.0, 1.0)
+        weight = (reach * reach * (3.0 - 2.0 * reach))[..., None]
+        moved = np.roll(values, (-dy, -dx), axis=(0, 1))
+        values = values + (moved - values) * weight
+    return Image.fromarray(np.clip(values + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
+def marks_filled(color: Image.Image, normal: Image.Image, packed: Image.Image, threshold: float):
+    """The three maps with the texels whose steepness and darkness stand
+    `threshold` standard deviations out (MARKS), and a few texels round
+    them, blended over from a third or two thirds of the map away: from
+    whichever of those places has fewest marks round it."""
+    c, p = (np.asarray(image, dtype=np.float32) for image in (color, packed))
+    n = np.asarray(normal, dtype=np.float32) / 127.5 - 1.0
+    steep = np.sqrt(np.maximum(blurred(n[..., 0] ** 2 + n[..., 1] ** 2, 3.0), 0.0))
+    lum = c @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    dark = np.maximum(blurred(lum, 24.0) - blurred(lum, 1.5), 0.0)
+    score = (steep - np.median(steep)) / steep.std() + dark / dark.std()
+    mask = np.clip(blurred(np.clip(score - threshold, 0.0, 1.0), 4.0) * 4.0, 0.0, 1.0)
+    size = mask.shape[0]
+    third = [0, size // 3, 2 * size // 3]
+    shifts = [(dy, dx) for dy in third for dx in third if (dy, dx) != (0, 0)]
+    nearby = np.stack([blurred(np.roll(mask, (-dy, -dx), (0, 1)), 20.0) for dy, dx in shifts])
+    choice = nearby.argmin(0)
+
+    def fill(values):
+        out = values.copy()
+        for index, (dy, dx) in enumerate(shifts):
+            moved = np.roll(values, (-dy, -dx), (0, 1))
+            out = np.where((choice == index)[..., None], values + (moved - values) * mask[..., None], out)
+        return out
+
+    to_image = lambda values: Image.fromarray(np.clip(values + 0.5, 0, 255).astype(np.uint8), "RGB")
+    n = fill(n)
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    return to_image(fill(c)), to_image((n + 1.0) * 127.5), to_image(fill(p))
+
+
+def grain_drawn_out(color: Image.Image, normal: Image.Image, settings):
+    """`color` and `normal` with their grain and soft swells drawn out
+    (GRAIN_UP)."""
+    sigma, gain, slopes, swells, tilt = settings
+    swell = 40.0
+    values = np.asarray(color, dtype=np.float32)
+    for channel in range(3):
+        local = blurred(values[..., channel], sigma)
+        broad = blurred(values[..., channel], swell)
+        values[..., channel] = broad + (local - broad) * swells + (values[..., channel] - local) * gain
+    color = Image.fromarray(np.clip(values + 0.5, 0, 255).astype(np.uint8), "RGB")
+    n = np.asarray(normal, dtype=np.float32) / 127.5 - 1.0
+    for channel in range(2):
+        local = blurred(n[..., channel], sigma)
+        broad = blurred(n[..., channel], swell)
+        n[..., channel] = broad + (local - broad) * tilt + (n[..., channel] - local) * slopes
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    normal = Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
+    return color, normal
+
+
 def high_passed(values: np.ndarray, sigma: float) -> np.ndarray:
     """`values` (one channel) less its blur `sigma` texels wide, round its
     mean: only what's finer is left. The blur wraps round."""
@@ -296,7 +456,6 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
             color = evened(color, EVEN[name])
         if name in GRADES:
             color = graded(color, GRADES[name])
-        color.save(out / f"{name}_color.jpg", quality=90)
         normal = load(folder, set_id, "nor_gl", "RGB")
         height = load(folder, set_id, "disp", "L")
         ao = load(folder, set_id, "ao", "L")
@@ -304,8 +463,19 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
             height, normal, ao = grain_relief(color, GRAIN_ONLY[name])
         if name in STEEPEN:
             normal = steepened(normal, STEEPEN[name] * relief)
-        normal.save(out / f"{name}_normal.jpg", quality=92)
         packed = Image.merge("RGB", (height, load(folder, set_id, "rough", "L"), ao))
+        if name in BREAK_UP:
+            color, normal, packed = broken_up(color, normal, packed, BREAK_UP[name])
+        if name in MARKS:
+            color, normal, packed = marks_filled(color, normal, packed, MARKS[name])
+        if name in GRAIN_UP:
+            color, normal = grain_drawn_out(color, normal, GRAIN_UP[name])
+        if name in PATCHES:
+            color, normal, packed = (patched(image, PATCHES[name]) for image in (color, normal, packed))
+        if name in BREAK_UP or name in MARKS or name in GRAIN_UP or name in PATCHES:
+            normal = levelled(normal, False)
+        color.save(out / f"{name}_color.jpg", quality=90)
+        normal.save(out / f"{name}_normal.jpg", quality=92)
         packed.save(out / f"{name}_height_rough_ao.jpg", quality=92)
 
 

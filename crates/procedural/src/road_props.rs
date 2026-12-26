@@ -28,6 +28,7 @@ mod cables;
 mod cushions;
 mod gantries;
 mod gantry_signs;
+mod glare_screens;
 mod guardrails;
 mod jersey;
 mod lights;
@@ -206,6 +207,8 @@ pub struct PropSettings {
     pub cushions: Cushions,
     /// A concrete barrier down the middle.
     pub median: bool,
+    /// A glare screen of paddles along the median barrier's top.
+    pub glare_screen: bool,
     pub lights: Lights,
     pub light_sides: Sides,
     /// Units between one streetlight and the next on the same side.
@@ -319,6 +322,7 @@ impl PropSettings {
                 _ => Ends::TurnedDown,
             },
             median: on("MedianBarrier"),
+            glare_screen: on("MedianGlareScreen"),
             lights: match item("StreetLights") {
                 "Arm" => Lights::Arm,
                 "Lantern" => Lights::Lantern,
@@ -941,7 +945,14 @@ pub(crate) fn pieces(
         }
     }
     if props.median {
-        median(&open, length, cuts, props.cushions, &mut out)?;
+        median(
+            &open,
+            length,
+            cuts,
+            props.cushions,
+            props.glare_screen,
+            &mut out,
+        )?;
     }
     let lights = streetlights(path, props, line, ring, cuts);
     // Separate streetlights stand on their own (`road_lights`).
@@ -1156,6 +1167,7 @@ fn median(
     length: f64,
     cuts: &Cuts,
     cushions: Cushions,
+    glare_screen: bool,
     out: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let gone: Vec<(f64, f64)> = cuts
@@ -1183,6 +1195,20 @@ fn median(
             },
             out,
         );
+        if glare_screen {
+            glare_screens::lay(
+                &glare_screens::Run {
+                    open,
+                    from,
+                    to,
+                    top: jersey::JERSEY.top(),
+                    foot: f64::from(SURFACE_RISE),
+                    segment: jersey::JERSEY.segment,
+                    joint: jersey::JERSEY.joint,
+                },
+                out,
+            );
+        }
         // Traffic meets a median's ends from both ways.
         if cushions != Cushions::None {
             for (end, toward) in [(from, -1.0), (to, 1.0)] {

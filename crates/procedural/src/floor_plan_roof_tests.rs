@@ -738,13 +738,14 @@ fn boxed_eaves_have_a_level_soffit_back_to_the_walls_and_open_eaves_show_rafter_
 #[test]
 fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
     let rise = 30f32.to_radians().tan();
-    // A square hip roof: four hips up to a point, a cap on each.
+    // A square hip roof: four hips up to a point, a cap on each, in two
+    // halves (each wing trimmed along its eave at the foot).
     let mut world = World::new();
     let plan = floor_plan(&mut world);
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
     let caps = swept_named(&world, plan, hip, "RidgeCap");
-    assert_eq!(caps.len(), 4);
+    assert_eq!(caps.len(), 8);
     for (_, path, closed) in &caps {
         assert!(!closed && path.len() >= 2);
         // From a corner of the walls' outer faces up to the middle, on the

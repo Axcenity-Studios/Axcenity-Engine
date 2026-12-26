@@ -470,6 +470,14 @@ TerrainPath.MedianBarrier: boolean
 
 If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 
+#### MedianGlareScreen
+
+```luau
+TerrainPath.MedianGlareScreen: boolean
+```
+
+If true (and MedianBarrier is), a glare screen runs along the median barrier's top: dark green plastic paddles 30 inches tall and 9 inches wide, 2 ft apart, each turned 20 degrees to the road in a galvanized channel along each barrier segment, so the other way's headlights are hidden from a driver looking ahead. False by default. Pieces GlareScreenPaddles and GlareScreenChannels.
+
 #### StreetLights
 
 ```luau
