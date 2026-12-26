@@ -25,6 +25,9 @@ use crate::retarget::{HumanBone, HumanoidMap};
 pub(crate) struct Lookers<'a> {
     pub viewer: Option<Vec3>,
     pub heads: &'a mut HashMap<u64, Option<Vec3>>,
+    /// What the character's controller looks at (`look_around.rs`): the
+    /// eyes look there with GazeMode Animation.
+    pub around: Option<Vec3>,
 }
 
 /// The layers of the FaceControls `face` in `owner` (whose model is
@@ -141,7 +144,7 @@ pub(crate) fn face_layers(
             .property("GazePosition")
             .and_then(Value::as_vector3)
             .map(to_vec3),
-        "animation" | "" => None,
+        "animation" | "" => lookers.around,
         other => {
             problems.push(format!(
                 "The FaceControls `{name}` has GazeMode `{other}`; it can be Animation, Camera, Target or Position."
@@ -438,7 +441,7 @@ fn keep_expression_spread(dialogue: &mut LayerValues, expression: &LayerValues) 
 /// Where in the world to look at `target`: a part's or Attachment's
 /// position, a skinned MeshPart's resting head, or a Model's Head (else
 /// its PrimaryPart, else its first part).
-fn look_point(
+pub(crate) fn look_point(
     world: &World,
     assets: &Assets,
     heads: &mut HashMap<u64, Option<Vec3>>,
