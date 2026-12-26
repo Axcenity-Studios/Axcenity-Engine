@@ -436,6 +436,18 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanRoofGutterLayout",
         items: &["Automatic", "AtEveryEnd", "ByHand"],
     },
+    // A louvred vent in each of a PlanRoof's gable ends (vents and
+    // service details).
+    PropertyEnum {
+        name: "PlanGableVent",
+        items: &["None", "Triangle", "Round", "HalfRound", "Rectangle"],
+    },
+    // Vents in a FloorPlan's boxed soffits: a slotted strip along each
+    // eave, or a louvred grille every few feet.
+    PropertyEnum {
+        name: "PlanSoffitVents",
+        items: &["None", "Strip", "Grilles"],
+    },
     // What a PlanRoof's downspouts have at the top of their run down the
     // wall (downspout heads).
     PropertyEnum {

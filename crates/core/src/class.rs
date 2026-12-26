@@ -4403,6 +4403,10 @@ impl ClassName {
                 // baseboards and crown) are drawn with, as pictured, its
                 // grain along each piece. "" for TrimColor's paint.
                 ("TrimMaterialVariant", Value::String(String::new())),
+                // Vents and service details: vents in its roofs' boxed
+                // soffits (None, a slotted Strip along each eave, or a
+                // louvred grille every 8 units).
+                ("SoffitVents", enum_item("PlanSoffitVents", "None")),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -4955,6 +4959,13 @@ impl ClassName {
                 // "none" for none (a hip all round), "" for the short
                 // ends, worked out.
                 ("GableEnds", Value::String(String::new())),
+                // Vents and service details: a louvred vent in each gable
+                // end, sized to the gable (None, Triangle under the peak,
+                // Round, HalfRound or Rectangle), in the plan's TrimColor.
+                ("GableVent", enum_item("PlanGableVent", "None")),
+                // How many plumbing vent pipes come up through its back
+                // slope (0 to 4), each in a flashing boot.
+                ("VentPipes", Value::Number(0.0)),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
