@@ -104,30 +104,26 @@ impl EditorApp {
             return;
         }
         let adds = self.terrain.coast.layer_to_add(&self.world, terrain);
-        if let Some(preset) = adds
-            && flood_of(&self.world, terrain).is_some()
-        {
-            self.finish_coast_adding(terrain, &preset);
+        let rocks = self.terrain.coast.rocks && self.terrain.coast.shore == Shore::Cliff;
+        if (adds.is_some() || rocks) && flood_of(&self.world, terrain).is_some() {
+            self.finish_coast_in_world(terrain, adds.as_ref(), rocks);
         } else {
             self.finish_coast_shaping(terrain);
         }
     }
 
     /// Shapes (and paints) the coast through the points clicked with the
-    /// terrain's layers as they are, as one step.
-    fn finish_coast_shaping(&mut self, terrain: InstanceId) {
+    /// terrain's layers as they are, as one step: the coast and what was
+    /// done, if anything was.
+    fn finish_coast_shaping(&mut self, terrain: InstanceId) -> Option<(Coast, CoastPlan)> {
         let made = self.coast_on(terrain, None);
-        let Some(placement) = self.world.get(terrain).and_then(Placement::of) else {
-            return;
-        };
-        let Some(data) = self.world.terrain(terrain) else {
-            return;
-        };
+        let placement = self.world.get(terrain).and_then(Placement::of)?;
+        let data = self.world.terrain(terrain)?;
         let Some(made) = made else {
             self.output.warning(
                 "This terrain has no sea, so no coast was shaped: turn its Water on and set its Water Level first.",
             );
-            return;
+            return None;
         };
         let planned = coast::plan(data, &placement, &made);
         self.terrain.coast.points.clear();
@@ -136,21 +132,16 @@ impl EditorApp {
         self.coast_view.ghost = None;
         if let Some(why) = trouble(&planned, planned.curve.len()) {
             self.output.warning(format!("{why}. Nothing was shaped."));
-            return;
+            return None;
         }
         let mut recorder = EditRecorder::new();
         recorder.before_change(data, planned.rect());
-        let Some(data) = self.world.terrain_mut(terrain) else {
-            return;
-        };
+        let data = self.world.terrain_mut(terrain)?;
         coast::write(data, &planned);
-        let Some(edit) = self
+        let edit = self
             .world
             .terrain(terrain)
-            .and_then(|data| recorder.finish(data))
-        else {
-            return;
-        };
+            .and_then(|data| recorder.finish(data))?;
         let fields = history::snapshot(&self.world, terrain);
         let label = match made.shore {
             Shore::Beach => "Shape Beach",
@@ -172,13 +163,20 @@ impl EditorApp {
             volume_label(planned.ground.cut),
             volume_label(planned.ground.fill),
         ));
+        Some((made, planned))
     }
 
-    /// [`EditorApp::finish_coast`] on a terrain that needs `preset`'s
-    /// layer first: adds it, shapes and paints the coast with it, and
-    /// records both as one step (or takes the layer away again if nothing
-    /// was shaped).
-    fn finish_coast_adding(&mut self, terrain: InstanceId, preset: &LayerPreset) {
+    /// [`EditorApp::finish_coast`] when it changes more than the terrain:
+    /// adds `preset`'s layer first (a beach on a terrain with none of its
+    /// ground), shapes and paints the coast, stands a cliff's rocks on it
+    /// with `rocks`, and records them all as one step (or puts everything
+    /// back if nothing was shaped).
+    fn finish_coast_in_world(
+        &mut self,
+        terrain: InstanceId,
+        preset: Option<&LayerPreset>,
+        rocks: bool,
+    ) {
         let before = self.world.clone();
         let folder = self.project.as_ref().map(|project| project.folder.clone());
         let height = self
@@ -188,9 +186,10 @@ impl EditorApp {
             .and_then(Value::as_vector3)
             .map_or(128.0, |size| size.y);
         let room = materials::layers(&self.world, terrain).len() < MAX_TERRAIN_LAYERS;
-        let layer = room
-            .then(|| new_layer(&mut self.world, folder.as_deref(), terrain, preset, height))
-            .flatten();
+        let layer = preset.and_then(|preset| {
+            room.then(|| new_layer(&mut self.world, folder.as_deref(), terrain, preset, height))
+                .flatten()
+        });
         if let Some(layer) = layer {
             let index = self.world.get(terrain).map_or(0, |t| t.children().len());
             let place = history::Place {
@@ -198,18 +197,27 @@ impl EditorApp {
                 index,
             };
             let _ = history::put(&mut self.world, layer, Some(place));
-        } else {
+        } else if let Some(preset) = preset {
             self.output.warning(format!(
                 "A terrain draws up to {MAX_TERRAIN_LAYERS} layers, so no {} layer was added and the beach isn't painted.",
                 preset.name
             ));
         }
         let steps = self.history.top_step();
-        self.finish_coast_shaping(terrain);
-        if self.history.top_step() == steps {
+        let shaped = self.finish_coast_shaping(terrain);
+        let (Some((made, planned)), false) = (shaped, self.history.top_step() == steps) else {
             // Nothing was shaped, so the layer goes again.
             self.world = before;
             return;
+        };
+        if rocks {
+            let stood = self.stand_cliff_rocks(terrain, &made, &planned);
+            if stood > 0 {
+                self.output.info(format!(
+                    "Stood {stood} rocks along the cliff's top and against its face (Workspace > {}).",
+                    super::coast_rocks::CLIFF_ROCKS
+                ));
+            }
         }
         // One step that undoes the shaping and the new layer together.
         let label = self

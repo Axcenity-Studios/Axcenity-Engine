@@ -19,6 +19,9 @@ pub struct CoastTool {
     pub paint: bool,
     /// What a painted beach is made of.
     pub beach: BeachGround,
+    /// Stand rock models along a cliff's top edge and against its face
+    /// (`terrain::coast_rocks`).
+    pub rocks: bool,
     /// Along the waterline so far (world, on the ground), in the order
     /// clicked.
     pub points: Vec<Vec3>,
@@ -34,6 +37,7 @@ impl Default for CoastTool {
             height: CLIFF_HEIGHT,
             paint: true,
             beach: BeachGround::Sand,
+            rocks: true,
             points: Vec::new(),
             earth: None,
         }
@@ -181,6 +185,13 @@ impl TerrainStudio {
                             (BeachGround::Shingle, None, tr("Shingle")),
                         ],
                     );
+                    ui.end_row();
+                }
+                if coast.shore == Shore::Cliff {
+                    field_reset(ui, tr("Rocks"), &mut coast.rocks, start.rocks).on_hover_text(
+                        tr("Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder."),
+                    );
+                    ui.checkbox(&mut coast.rocks, tr("On its top and face"));
                     ui.end_row();
                 }
                 if coast.shore != Shore::Quay {
