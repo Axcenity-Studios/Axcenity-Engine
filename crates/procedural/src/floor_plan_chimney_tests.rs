@@ -488,3 +488,65 @@ fn up_a_slope_a_stack_has_step_flashing_under_counter_flashing_stepped_on_the_be
     }
     assert!(tops.len() >= 3, "steps on the joints: {tops:?}");
 }
+
+#[test]
+fn a_slope_cut_round_a_stack_tips_its_shingles_bumps_the_way_its_courses_run() {
+    // Paul's close-up showed a straight break in the shingles beside a
+    // stack: the slabs mitred where slopes meet are models of their own,
+    // and their corners took no direction for the covering's normal map,
+    // so where its U runs against +X they lit their courses' edges the
+    // other way round from the wedges beside them.
+    let mut world = World::new();
+    let plan = house_of(&mut world, 16.0, 10.0);
+    let roof = world
+        .descendants(plan)
+        .into_iter()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::PlanRoof)
+        .unwrap();
+    world
+        .set_property(
+            roof,
+            "Covering",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanRoofCovering".to_owned(),
+                item: "AsphaltShingles".to_owned(),
+            }),
+        )
+        .unwrap();
+    chimney(&mut world, plan, (5.0, 3.0), &[]);
+    let read = Plan::of(&world, plan).unwrap();
+    let layout = Layout::of(&read);
+    let roof = &read.roofs[0];
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, roof), roof);
+    let mut checked = 0;
+    for block in blocks.iter().filter(|block| block.name == "Roof") {
+        let Look::Swept(swept) = &block.look else {
+            continue;
+        };
+        assert!(swept.variant.is_some(), "a covering's slab draws its file");
+        let body = &swept.body;
+        // The way U grows along the eave (X) on this slab's top.
+        let top = body.normals.iter().map(|n| n[1]).fold(f32::MIN, f32::max);
+        let corners: Vec<usize> = (0..body.positions.len())
+            .filter(|&i| body.normals[i][1] > top - 1e-3)
+            .collect();
+        let (a, b) = corners
+            .iter()
+            .flat_map(|&i| corners.iter().map(move |&j| (i, j)))
+            .max_by(|&(i, j), &(k, l)| {
+                let span = |p: usize, q: usize| body.positions[q][0] - body.positions[p][0];
+                span(i, j).total_cmp(&span(k, l))
+            })
+            .unwrap();
+        let grows = (body.uvs[b][0] - body.uvs[a][0]).signum();
+        let model = crate::swept_model(swept, false).unwrap();
+        let primitive = &model.primitives[0];
+        assert_eq!(primitive.tangents.len(), primitive.positions.len());
+        for &i in &corners {
+            let tangent = primitive.tangents[i];
+            assert!(tangent[0] * grows > 0.99, "{tangent:?} against U {grows}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+}

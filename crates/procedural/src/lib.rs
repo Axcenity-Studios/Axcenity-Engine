@@ -1155,13 +1155,24 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
         material
     };
     let body = &swept.body;
-    let primitive = axcenity_assets::Primitive::new(
+    let mut primitive = axcenity_assets::Primitive::new(
         body.positions.clone(),
         body.normals.clone(),
         body.uvs.clone(),
         body.indices.clone(),
         material,
     );
+    // A material file (its MaterialVariant) can bring a normal map, which
+    // tips the surface along the way the texture's U and V run on it: so
+    // the model carries those directions, from its texture coordinates.
+    // Without them every corner took one fixed direction, so a roof slab
+    // whose shingles run the other way lit its courses' edges the wrong
+    // way round, and a slope cut round a chimney showed a straight break
+    // where such a slab met its neighbouring wedges.
+    if swept.variant.is_some() && !body.uvs.is_empty() {
+        primitive.tangents =
+            axcenity_assets::tangents(&body.positions, &body.normals, &body.uvs, &body.indices);
+    }
     let pieces = body.pieces.clone();
     // Wire gives its own simpler copies (the simplifier would merge its
     // wires' corners into blobs).

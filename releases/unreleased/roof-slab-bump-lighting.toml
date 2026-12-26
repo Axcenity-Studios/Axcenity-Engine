@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "No break in a roof's shingles beside a chimney"
+details = "Where a roof is cut round a chimney, and where two slopes meet, the shingles, tiles and slates now catch the light the same way on every piece of the slope, so their courses no longer seem to jump at a straight line beside the chimney."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
