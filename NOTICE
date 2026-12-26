@@ -685,6 +685,38 @@ mirror commit.
   (sfx100v2_footstep_wood_03.ogg), wood_09.ogg
   (sfx100v2_footstep_wood_04.ogg).
 
+Hit sounds
+----------
+assets/sounds/hits/ (built into the editor and the player, played as
+builtin:hits/... by a Fighter's blows). Every file was trimmed of silence,
+mixed to mono 44.1 kHz, low-passed, matched in loudness, faded out over its
+last 15 ms and encoded as Ogg Vorbis (build.sh);
+assets/sounds/hits/sources.json has each one's mirror commit.
+
+- Kenney (kenney.nl), Impact Sounds 1.0
+  (https://kenney.nl/assets/impact-sounds). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/). Files: body_01.ogg
+  (Audio/impactPunch_medium_000.ogg), body_02.ogg
+  (Audio/impactPunch_medium_001.ogg), body_03.ogg
+  (Audio/impactPunch_medium_002.ogg), body_04.ogg
+  (Audio/impactPunch_medium_003.ogg), body_05.ogg
+  (Audio/impactPunch_medium_004.ogg), fall_01.ogg
+  (Audio/impactSoft_heavy_000.ogg), fall_02.ogg
+  (Audio/impactSoft_heavy_001.ogg), fall_03.ogg
+  (Audio/impactSoft_heavy_002.ogg), fall_04.ogg
+  (Audio/impactSoft_heavy_003.ogg), fall_05.ogg
+  (Audio/impactSoft_heavy_004.ogg), heavy_01.ogg
+  (Audio/impactPunch_heavy_000.ogg), heavy_02.ogg
+  (Audio/impactPunch_heavy_001.ogg), heavy_03.ogg
+  (Audio/impactPunch_heavy_002.ogg), heavy_04.ogg
+  (Audio/impactPunch_heavy_003.ogg), heavy_05.ogg
+  (Audio/impactPunch_heavy_004.ogg), light_01.ogg
+  (Audio/impactSoft_medium_000.ogg), light_02.ogg
+  (Audio/impactSoft_medium_001.ogg), light_03.ogg
+  (Audio/impactSoft_medium_002.ogg), light_04.ogg
+  (Audio/impactSoft_medium_003.ogg), light_05.ogg
+  (Audio/impactSoft_medium_004.ogg).
+
 Rain recordings
 ---------------
 assets/sounds/rain/ (built into the editor and the player: rain heard on

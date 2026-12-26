@@ -47,10 +47,12 @@ impl HitSet {
             .find(|set| set.as_str().eq_ignore_ascii_case(name))
     }
 
-    /// The built-in takes' sound IDs (see [`BUILT_IN`]): none yet, so a
-    /// blow is silent unless the game gives the set takes of its own.
+    /// The built-in takes' sound IDs (see [`BUILT_IN`]).
     pub fn built_in(self) -> Vec<String> {
-        Vec::new()
+        let file = self.as_str().to_ascii_lowercase();
+        (1..=5)
+            .map(|take| format!("{BUILT_IN}{file}_{take:02}.ogg"))
+            .collect()
     }
 }
 
@@ -63,7 +65,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sets_are_named_in_any_case() {
+    fn each_set_has_five_built_in_takes_named_after_it() {
+        assert_eq!(
+            HitSet::Light.built_in()[0],
+            "builtin:hits/light_01.ogg".to_owned()
+        );
+        assert_eq!(HitSet::Fall.built_in().len(), 5);
         assert_eq!(HitSet::from_name("heavy"), Some(HitSet::Heavy));
         assert_eq!(HitSet::from_name("Shield"), None);
     }

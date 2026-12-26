@@ -631,3 +631,24 @@ fn film_a_short_exchange() {
         eprintln!("{line}");
     }
 }
+
+/// With no `Hits` Folder, a blow plays the built-in takes.
+#[test]
+fn without_sounds_of_its_own_a_blow_plays_the_built_in_thud() {
+    let mut game = Game::new("built-in-thud", 4.0, false);
+    game.frames(20);
+    let _ = game.scripts.take_sound_actions();
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(40);
+    let heard: Vec<String> = game
+        .scripts
+        .take_sound_actions()
+        .into_iter()
+        .filter_map(|action| match action {
+            axcenity_core::sound::SoundAction::PlayAt { sound_id, .. } => Some(sound_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!(heard[0].starts_with("builtin:hits/light_"), "{heard:?}");
+}
