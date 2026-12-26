@@ -180,7 +180,7 @@ pub struct Moved {
     /// seconds since it stood and of a buffered Jump, then (AP2d) before
     /// it may grab a ladder again, and its jumps since it stood.
     pub run: [f32; 2],
-    pub timers: [f32; 3],
+    pub timers: [f32; 4],
     pub jumps: u8,
     /// While it holds on (AP2d), the way the face it holds points (x, z)
     /// and a ledge's top, and what it holds (0 climbs, 1 hangs, 2
@@ -213,6 +213,7 @@ impl Moved {
                 state.feel.since_ground,
                 state.feel.buffer,
                 state.climb.regrab,
+                state.feel.sprint,
             ],
             jumps: state.feel.jumps,
             hold: state
@@ -242,6 +243,7 @@ impl Moved {
                 jumps: self.jumps,
                 held: self.flags & 16 != 0,
                 cut: self.flags & 32 != 0,
+                sprint: self.timers[3],
             },
             climb: ClimbState {
                 hold: (self.flags & 64 != 0).then_some(Hold {

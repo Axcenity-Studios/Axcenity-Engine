@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Barrier sides": "Seiten der Leitplanke",
+    "Edge post sides": "Seiten der Leitpfosten",
+    "Pole sides": "Seiten der Masten",
+    "Streetlight sides": "Seiten der Straßenlaternen",
+    "Which edges they stand along.": "An welchen Rändern sie stehen."
+  },
+  "es": {
+    "Barrier sides": "Lados de la barrera",
+    "Edge post sides": "Lados de los hitos",
+    "Pole sides": "Lados de los postes",
+    "Streetlight sides": "Lados de las farolas",
+    "Which edges they stand along.": "En qué bordes se colocan."
+  },
+  "fr": {
+    "Barrier sides": "Côtés de la barrière",
+    "Edge post sides": "Côtés des balises",
+    "Pole sides": "Côtés des poteaux",
+    "Streetlight sides": "Côtés des lampadaires",
+    "Which edges they stand along.": "Le long de quels bords ils se trouvent."
+  },
+  "it": {
+    "Barrier sides": "Lati della barriera",
+    "Edge post sides": "Lati dei delineatori",
+    "Pole sides": "Lati dei pali",
+    "Streetlight sides": "Lati dei lampioni",
+    "Which edges they stand along.": "Lungo quali bordi si trovano."
+  },
+  "ja": {
+    "Barrier sides": "防護柵の側",
+    "Edge post sides": "視線誘導標の側",
+    "Pole sides": "電柱の側",
+    "Streetlight sides": "街灯の側",
+    "Which edges they stand along.": "どちらの端に沿って立つか。"
+  },
+  "ko": {
+    "Barrier sides": "방호벽 쪽",
+    "Edge post sides": "시선유도봉 쪽",
+    "Pole sides": "전신주 쪽",
+    "Streetlight sides": "가로등 쪽",
+    "Which edges they stand along.": "어느 가장자리를 따라 서는지."
+  },
+  "pl": {
+    "Barrier sides": "Strony bariery",
+    "Edge post sides": "Strony słupków",
+    "Pole sides": "Strony słupów",
+    "Streetlight sides": "Strony latarni",
+    "Which edges they stand along.": "Wzdłuż których krawędzi stoją."
+  },
+  "pt-BR": {
+    "Barrier sides": "Lados da barreira",
+    "Edge post sides": "Lados dos balizadores",
+    "Pole sides": "Lados dos postes",
+    "Streetlight sides": "Lados dos postes de luz",
+    "Which edges they stand along.": "Ao longo de quais bordas ficam."
+  },
+  "ru": {
+    "Barrier sides": "Стороны ограждения",
+    "Edge post sides": "Стороны столбиков",
+    "Pole sides": "Стороны опор",
+    "Streetlight sides": "Стороны фонарей",
+    "Which edges they stand along.": "Вдоль каких краёв они стоят."
+  },
+  "tr": {
+    "Barrier sides": "Bariyer tarafları",
+    "Edge post sides": "Kenar dikmesi tarafları",
+    "Pole sides": "Direk tarafları",
+    "Streetlight sides": "Sokak lambası tarafları",
+    "Which edges they stand along.": "Hangi kenarlar boyunca durdukları."
+  },
+  "zh-Hans": {
+    "Barrier sides": "护栏所在侧",
+    "Edge post sides": "轮廓标所在侧",
+    "Pole sides": "电线杆所在侧",
+    "Streetlight sides": "路灯所在侧",
+    "Which edges they stand along.": "沿哪些边缘设置。"
+  }
+}

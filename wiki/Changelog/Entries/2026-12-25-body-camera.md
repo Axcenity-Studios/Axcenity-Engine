@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Body camera** (`character` `bodycam.rs`, `core` `input.rs` `CAMERA_MOTION_SETTING`, `script` `user_settings.rs`, `templates/shared` game menu, `project` `default_humanoid.rs`): controllers gain `BodyCamera` (0, off): the camera at the eyes moves as one worn on the chest, from the movement record and the camera's yaw (a dip a step, a sway a stride, a thud and sideways jolt at each footfall that grows to a sprint, leans into strafes and turns, a trail behind a fast turn, a landing dip and a start/stop nod that overshoot and settle, an uneven hand-held drift, breathing). It only adds to the camera in `Controllers::view`, never to movement or aim. The player's `UserGameSettings.CameraMotion` (0 to 1) scales it, with a Camera motion slider in new projects' game menu. A new default character starts at 0.5. Fourth step of Paul's 2026-12-25 movement brief (a bodycam look in first person). `docs/scripting/api-character.md`.

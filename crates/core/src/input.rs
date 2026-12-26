@@ -26,6 +26,9 @@ pub const REBIND_PREFIX: &str = "Input/";
 pub const MOUSE_SENSITIVITY_SETTING: &str = "Look/MouseSensitivity";
 pub const GAMEPAD_LOOK_SENSITIVITY_SETTING: &str = "Look/GamepadLookSensitivity";
 pub const INVERT_LOOK_SETTING: &str = "Look/InvertLook";
+/// How much a first-person camera worn on the body moves with it, 0 to 1
+/// (the game menu's Camera motion, `UserGameSettings.CameraMotion`).
+pub const CAMERA_MOTION_SETTING: &str = "Look/CameraMotion";
 
 /// The sensitivities a player can choose: a tenth of the usual speed to ten
 /// times it.
@@ -39,6 +42,9 @@ pub struct LookSettings {
     pub mouse_sensitivity: f32,
     pub gamepad_sensitivity: f32,
     pub invert: bool,
+    /// 0 to 1: how much of a controller's `BodyCamera` motion shows (1 is
+    /// all of it, 0 none, for a player it makes feel sick).
+    pub camera_motion: f32,
 }
 
 impl Default for LookSettings {
@@ -47,6 +53,7 @@ impl Default for LookSettings {
             mouse_sensitivity: 1.0,
             gamepad_sensitivity: 1.0,
             invert: false,
+            camera_motion: 1.0,
         }
     }
 }
@@ -66,6 +73,9 @@ impl LookSettings {
                     look.gamepad_sensitivity = clamp_sensitivity(*n).unwrap_or(1.0);
                 }
                 (INVERT_LOOK_SETTING, Value::Bool(on)) => look.invert = *on,
+                (CAMERA_MOTION_SETTING, Value::Number(n)) if n.is_finite() => {
+                    look.camera_motion = n.clamp(0.0, 1.0) as f32;
+                }
                 _ => {}
             }
         }
@@ -797,6 +807,7 @@ mod tests {
                 Value::Number(0.0),
             ),
             (INVERT_LOOK_SETTING.to_owned(), Value::Bool(true)),
+            (CAMERA_MOTION_SETTING.to_owned(), Value::Number(1.5)),
             ("Look/Other".to_owned(), Value::Number(3.0)),
         ];
         let look = LookSettings::from_settings(settings.iter().map(|(n, v)| (n.as_str(), v)));
@@ -806,6 +817,7 @@ mod tests {
                 mouse_sensitivity: 2.5,
                 gamepad_sensitivity: 0.1,
                 invert: true,
+                camera_motion: 1.0,
             }
         );
         // The wrong kind of value, or not a number, is the usual.
