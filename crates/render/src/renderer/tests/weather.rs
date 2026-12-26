@@ -3278,11 +3278,15 @@ fn water_gathers_in_a_surfaces_cracks_first_and_they_shine_where_the_rest_has_a_
     };
     let (left, right) = (Vec3::new(-6.0, 0.0, 2.0), Vec3::new(6.0, 0.0, 2.0));
     let mut seen = Vec::new();
-    for wetness in [0.0, 0.5] {
+    // Soaked: the floor is rough (0.85), and a rough, porous surface
+    // soaks the water up and gathers it only in its deepest cracks, and
+    // only once soaked (`WET_GATHER_SPREAD`, since 2026-12-25). At half
+    // wetness its crack held none.
+    for wetness in [0.0, 1.0] {
         let list = floor_with_a_crack(wetness);
         seen.push([
-            linear(pixel_at(&mut renderer, &list, left)),
-            linear(pixel_at(&mut renderer, &list, right)),
+            linear(settled_pixel_at(&mut renderer, &list, left)),
+            linear(settled_pixel_at(&mut renderer, &list, right)),
         ]);
     }
     let [dry, wet] = [seen[0], seen[1]];
