@@ -108,10 +108,11 @@ BREAK = {}
 # dark, their detail's contrast evened round 32 texels; the normal map's
 # broad tilt likewise, its slopes evened by how steep they are round each
 # texel, so the cluster doesn't come back in a low sun either. Dirt, Mud,
-# Swamp Mud, Gravel, Sand and Snow showed the same once-a-copy patches,
-# fainter, tiled 8 by 8 under a low sun.
+# Swamp Mud, Gravel and Sand showed the same once-a-copy patches, fainter,
+# tiled 8 by 8 under a low sun. Not Snow: evened as well as its tracks
+# filled (MARKS), it read as a plain sheet at midday (round 3 on the PC).
 BREAK_UP = {
-    name: (32.0, 0.35, 0.9) for name in ("rock", "dirt", "mud", "swamp_mud", "gravel", "sand", "snow")
+    name: (32.0, 0.35, 0.9) for name in ("rock", "dirt", "mud", "swamp_mud", "gravel", "sand")
 }
 # Sets whose few striking marks are filled in with the ground from
 # elsewhere in the map, in all its maps alike: how far (in standard
@@ -119,6 +120,14 @@ BREAK_UP = {
 # as a mark. Snow 02 is crossed by a dozen sharp tracks and lumps, the
 # same in every copy, that read as a printed grid under a low sun.
 MARKS = {"snow": 2.0}
+# Sets whose surface is drawn out after that: (width in texels of what
+# counts as grain, the grain's colour contrast times, its normal slopes
+# times, then the soft swells between that and 40 texels: their colour
+# contrast times, their tilt times). With its tracks filled Snow lost half
+# its contrast and read as a plain sheet at midday from 20 m (round 3 on
+# the PC); this gives back about the light and dark the photo had, in
+# grain up close and soft swells from further off, without the tracks.
+GRAIN_UP = {"snow": (6.0, 1.8, 1.15, 3.0, 2.0)}
 # Spots painted over, in all of a set's maps alike, with the ground from
 # elsewhere in the map: ((centre x, y), (half width, half height), (where
 # from, as an offset)), in texels of the 1024 map. Rock Boulder Dry's photo
@@ -360,6 +369,27 @@ def marks_filled(color: Image.Image, normal: Image.Image, packed: Image.Image, t
     return to_image(fill(c)), to_image((n + 1.0) * 127.5), to_image(fill(p))
 
 
+def grain_drawn_out(color: Image.Image, normal: Image.Image, settings):
+    """`color` and `normal` with their grain and soft swells drawn out
+    (GRAIN_UP)."""
+    sigma, gain, slopes, swells, tilt = settings
+    swell = 40.0
+    values = np.asarray(color, dtype=np.float32)
+    for channel in range(3):
+        local = blurred(values[..., channel], sigma)
+        broad = blurred(values[..., channel], swell)
+        values[..., channel] = broad + (local - broad) * swells + (values[..., channel] - local) * gain
+    color = Image.fromarray(np.clip(values + 0.5, 0, 255).astype(np.uint8), "RGB")
+    n = np.asarray(normal, dtype=np.float32) / 127.5 - 1.0
+    for channel in range(2):
+        local = blurred(n[..., channel], sigma)
+        broad = blurred(n[..., channel], swell)
+        n[..., channel] = broad + (local - broad) * tilt + (n[..., channel] - local) * slopes
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
+    normal = Image.fromarray(np.clip((n + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8), "RGB")
+    return color, normal
+
+
 def high_passed(values: np.ndarray, sigma: float) -> np.ndarray:
     """`values` (one channel) less its blur `sigma` texels wide, round its
     mean: only what's finer is left. The blur wraps round."""
@@ -434,9 +464,11 @@ def bake(folder: Path, out: Path, names: list[str]) -> None:
             color, normal, packed = broken_up(color, normal, packed, BREAK_UP[name])
         if name in MARKS:
             color, normal, packed = marks_filled(color, normal, packed, MARKS[name])
+        if name in GRAIN_UP:
+            color, normal = grain_drawn_out(color, normal, GRAIN_UP[name])
         if name in PATCHES:
             color, normal, packed = (patched(image, PATCHES[name]) for image in (color, normal, packed))
-        if name in BREAK_UP or name in MARKS or name in PATCHES:
+        if name in BREAK_UP or name in MARKS or name in GRAIN_UP or name in PATCHES:
             normal = levelled(normal, False)
         color.save(out / f"{name}_color.jpg", quality=90)
         normal.save(out / f"{name}_normal.jpg", quality=92)
