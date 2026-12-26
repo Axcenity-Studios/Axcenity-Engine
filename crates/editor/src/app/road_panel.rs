@@ -3019,11 +3019,13 @@ fn more_roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &R
                 crate::widgets::toggle(ui, &mut options.median);
                 ui.end_row();
                 if options.median {
-                    row(
+                    setting(
                         ui,
                         tr("Glare screen"),
                         "MedianGlareScreen",
                         tr("Plastic paddles along the middle barrier's top that hide the other way's headlights."),
+                        &mut options.glare_screen,
+                        &start.glare_screen,
                     );
                     crate::widgets::toggle(ui, &mut options.glare_screen);
                     ui.end_row();
