@@ -645,6 +645,15 @@ impl EditorApp {
                 self.set_line_property(line, "Ends", enum_item("TransitLineEnds", item), tr("Change line ends"));
                 self.history.seal();
             }
+            // Right under Loop and Turn back too, for a panel scrolled
+            // down here.
+            let found = self
+                .edited_route()
+                .map(|(_, f)| f.clone())
+                .unwrap_or_default();
+            if found.route.is_none() && !found.problems.is_empty() {
+                problem_lines(ui, &found.problems);
+            }
             let rows = [
                 ("Every", tr("Every"), settings.every, [1.0, 60.0], " min", tr("Minutes between one train and the next at each stop.")),
                 ("Cars", tr("Cars"), settings.cars as f64, [1.0, 8.0], "", tr("Cars in each train.")),
@@ -670,10 +679,6 @@ impl EditorApp {
             .edited_route()
             .map(|(_, f)| f.clone())
             .unwrap_or_default();
-        if found.route.is_none() && !found.problems.is_empty() {
-            // Beside Loop and Turn back too, for a panel scrolled down here.
-            problem_lines(ui, &found.problems);
-        }
         if let Some(route) = found.route {
             let seconds =
                 transit::round_trip_seconds(&route, settings.speed_kmh, settings.stop_secs);
