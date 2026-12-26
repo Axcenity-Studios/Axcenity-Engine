@@ -1021,6 +1021,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "CameraDistance",
             "CameraHeight",
             "EyeHeight",
+            "BodyCamera",
             "CameraMinZoomDistance",
             "CameraMaxZoomDistance",
         ],

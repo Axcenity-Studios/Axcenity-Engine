@@ -29,6 +29,7 @@ use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_physics::{CastShape, GRAVITY, QueryParams, RayHit, gravity, raycast, shapecast};
 
+mod bodycam;
 pub mod camera;
 pub mod climb;
 mod collide;
@@ -135,6 +136,9 @@ pub struct MoveInput {
     pub look_dx: f32,
     pub look_dy: f32,
     pub zoom: f32,
+    /// The player's `UserGameSettings.CameraMotion` (0 to 1), which scales
+    /// the body camera; `None` keeps the last one given (1 at first).
+    pub camera_motion: Option<f32>,
 }
 
 impl MoveInput {
@@ -170,6 +174,7 @@ impl MoveInput {
             look_dx: look[0] * settings.mouse_sensitivity + lx * stick,
             look_dy: up_down * (look[1] * settings.mouse_sensitivity - ly * stick),
             zoom,
+            camera_motion: Some(settings.camera_motion),
             ..Self::default()
         }
     }
@@ -525,6 +530,10 @@ pub struct Controllers {
     /// Each character's movement record, and what combat and scripts ask
     /// of it (`moves.rs`, `axcenity_core::locomotion`).
     asks: moves::Asks,
+    /// The first-person body camera of the character that takes input
+    /// (`bodycam.rs`), and the player's camera motion (`None`: 1).
+    bodycam: bodycam::Bodycam,
+    camera_motion: Option<f32>,
 }
 
 impl Controllers {
@@ -668,6 +677,11 @@ impl Controllers {
         let view = Some((orbit.yaw, eye));
         self.move_and_record(world, assets, id, view, input, dt);
         self.keep_camera_out_of_walls(world, assets, id, eye, orbit, dt);
+        if let Some(motion) = input.camera_motion.filter(|m| m.is_finite()) {
+            self.camera_motion = Some(motion.clamp(0.0, 1.0));
+        }
+        let frame = self.movement(id);
+        self.bodycam.step(id, frame.as_ref(), orbit.yaw, dt);
         self.view(world)
     }
 
@@ -1423,7 +1437,20 @@ impl Controllers {
             .camera_reach
             .filter(|&(of, _)| of == id)
             .map(|(_, reach)| reach);
-        pose_camera(world, id, eye, orbit, standing, eyes, reach)
+        let mut camera = pose_camera(world, id, eye, orbit, standing, eyes, reach)?;
+        if eye == Eye::Eyes {
+            // Worn on the body, it moves as the body does (`bodycam.rs`).
+            let strength = bodycam::strength(world, id) * self.camera_motion.unwrap_or(1.0);
+            let sway = self.bodycam.sway(strength, eyes.is_some());
+            let (sin, cos) = orbit.yaw.sin_cos();
+            camera.orientation.x += sway.pitch;
+            camera.orientation.y += sway.yaw;
+            camera.orientation.z += sway.roll;
+            camera.position.x += cos * sway.right;
+            camera.position.z -= sin * sway.right;
+            camera.position.y += sway.up;
+        }
+        Some(camera)
     }
 
     /// Whether the camera is at the eyes of the character that takes input
