@@ -340,8 +340,8 @@ fn a_hang_just_past_arms_length_lifts_the_shoulders_and_a_low_top_is_left() {
         let body = body(&world, &rig, part);
         let ahead = body.left.cross(Vec3::Y);
         let middle = (body.shoulder[0] + body.shoulder[1]) * 0.5;
-        // The hand goes a little onto the top and a palm's width up.
-        let edge = middle + ahead * (body.reach * 0.06) + Vec3::Y * (body.reach * (up - 0.03));
+        // The hand goes a little onto the top and a palm's thickness up.
+        let edge = middle + ahead * (body.reach * 0.06) + Vec3::Y * (body.reach * (up - 0.06));
         hold(&mut world, part, kind, phase, edge, ahead);
         let mut animators = Animators::with_ground(foot_ground);
         run(&mut world, &assets, &mut animators, 30);
@@ -349,7 +349,7 @@ fn a_hang_just_past_arms_length_lifts_the_shoulders_and_a_low_top_is_left() {
             let hand = joint(&world, Some(&animators), &rig, part, name);
             let rest = joint(&world, None, &rig, part, name);
             if held {
-                let on = edge.y + body.reach * 0.03;
+                let on = edge.y + body.reach * 0.06;
                 assert!(
                     (hand.y - on).abs() < body.reach * 0.02,
                     "{name}: on the top ({} vs {on})",
@@ -358,6 +358,34 @@ fn a_hang_just_past_arms_length_lifts_the_shoulders_and_a_low_top_is_left() {
             } else {
                 assert!(hand.distance(rest) < 1e-3, "{name}: not reached for");
             }
+        }
+    }
+}
+
+/// A hand on a wall lies open on it: every finger joint of the left hand
+/// sits a finger's thickness off the wall's face, none behind it (the clip
+/// it walks with carries a loose fist).
+#[test]
+fn a_hand_on_a_wall_lies_open_with_its_fingers_along_it() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let mut world = World::new();
+    let part = character(&mut world, true);
+    let body = body(&world, &rig, part);
+    let distance = body.reach * 0.6;
+    let face = body.shoulder[0] + body.left * distance;
+    wall_left(&mut world, &body, distance);
+    let mut animators = Animators::with_ground(foot_ground);
+    run(&mut world, &assets, &mut animators, 60);
+    for finger in ["Index", "Middle", "Ring", "Little"] {
+        for segment in ["Proximal", "Intermediate", "Distal"] {
+            let name = format!("Left{finger}{segment}");
+            let at = joint(&world, Some(&animators), &rig, part, &name);
+            let off = (face - at).dot(body.left);
+            assert!(
+                (0.0..body.reach * 0.08).contains(&off),
+                "{name} lies along the wall: {off} off it"
+            );
         }
     }
 }
