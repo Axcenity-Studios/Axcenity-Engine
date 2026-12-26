@@ -2181,25 +2181,26 @@ impl TreeRecipe {
                 recipe.bark.color = [0.5, 0.5, 0.54];
                 recipe.bark.upper = None;
                 // Separate flat tiers with sky between them in to the
-                // trunk: eleven whorls of nearly level limbs from a sixth of
-                // the way up, crowding closer toward the top, longest low
-                // down so the outline is a long, even cone under a dense,
+                // trunk: eleven whorls of six nearly level limbs from a sixth
+                // of the way up, crowding closer toward the top, long
+                // through the middle so the crown is as full as the
+                // reference's, then a long, even cone under a dense,
                 // narrow point, fitted to the reference's limbs in
                 // silhouette.
                 let [boughs, twigs] = &mut recipe.levels[..] else {
                     unreachable!("the pine has boughs and twigs");
                 };
-                (boughs.count, boughs.whorls, boughs.crowding) = (55, 11, 0.5);
+                (boughs.count, boughs.whorls, boughs.crowding) = (66, 11, 0.5);
                 (boughs.start, boughs.bare_below) = (0.18, 0.18);
                 (boughs.angle, boughs.randomness) = (85.0, 0.3);
-                (boughs.length, boughs.gravity, boughs.upward) = (0.32, 0.15, 0.1);
+                (boughs.length, boughs.gravity, boughs.upward) = (0.38, 0.15, 0.1);
                 boughs.length_along = Curve::new(&[
-                    [0.0, 0.85],
-                    [0.25, 0.85],
-                    [0.5, 0.78],
-                    [0.65, 0.6],
-                    [0.8, 0.38],
-                    [0.9, 0.22],
+                    [0.0, 0.9],
+                    [0.25, 0.95],
+                    [0.5, 0.9],
+                    [0.65, 0.72],
+                    [0.8, 0.45],
+                    [0.9, 0.25],
                     [1.0, 0.08],
                 ]);
                 // Many short twigs on the outer two thirds of each limb, so
@@ -2216,11 +2217,14 @@ impl TreeRecipe {
                 // stay grey-green instead of going near black.
                 LeafLook::named("Long pine needles (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.droop, leaves.clusters) = (1.4, 0.0, 8.0);
+                (leaves.size, leaves.droop, leaves.clusters) = (1.4, 0.0, 7.5);
                 (leaves.per_cluster, leaves.twig_start) = (3, 0.55);
-                (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.4, 0.33, 0.7);
+                (leaves.flat, leaves.limb_start) = (0.4, 0.33);
+                // The top's tufts as big as the rest and not turned up, so
+                // the top third is the same green, not paler.
+                (leaves.top_lift, leaves.top_scale) = (0.0, 1.0);
                 leaves.spread = 35.0;
-                (leaves.color, leaves.translucency) = ([0.46, 0.5, 0.3], 0.8);
+                (leaves.color, leaves.translucency) = ([0.4, 0.5, 0.22], 0.8);
                 leaves.soft_normals = 0.6;
                 (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
                 recipe
