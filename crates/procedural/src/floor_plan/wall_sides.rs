@@ -22,6 +22,7 @@
 
 mod relief;
 
+pub(crate) use relief::relief_drawn_within;
 pub use relief::{Relief, Units};
 pub(in crate::floor_plan) use relief::{face_finish, relief_block, sloped_top};
 

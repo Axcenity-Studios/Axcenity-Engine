@@ -567,7 +567,10 @@ fn a_garden_wall_stands_in_the_ground_on_a_slope_and_steps_or_follows() {
             {
                 let downhill = pier.center.x - pier.size.x / 2.0;
                 let ground = slope(Vec2::new(downhill, pier.center.z));
-                assert!(reach(pier).0 < ground - 0.1, "{style:?} {way:?}: pier floats");
+                assert!(
+                    reach(pier).0 < ground - 0.1,
+                    "{style:?} {way:?}: pier floats"
+                );
             }
             // Its coping as high as it says over the ground under it.
             for top in ["Coping", "CopeStone", "WallCap"]

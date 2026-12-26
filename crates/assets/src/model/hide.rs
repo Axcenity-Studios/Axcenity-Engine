@@ -158,6 +158,7 @@ impl Model {
             rig: self.rig.clone(),
             morph_targets: self.morph_targets.clone(),
             identity_pose: self.identity_pose.clone(),
+            drawn_within: self.drawn_within,
         }
     }
 }

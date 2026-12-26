@@ -690,6 +690,7 @@ impl Model {
             rig,
             morph_targets,
             identity_pose,
+            drawn_within: self.drawn_within,
         }
     }
 }
@@ -771,6 +772,7 @@ mod tests {
                 },
             ],
             identity_pose: Vec::new(),
+            drawn_within: 0.0,
         }
     }
 

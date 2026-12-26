@@ -164,6 +164,13 @@ pub struct Model {
     /// each bone of a pose, after the clips ([`Model::settle`]). Empty for
     /// a model as it was loaded.
     pub(crate) identity_pose: Vec<BoneDelta>,
+    /// How far from its middle, in units, a MeshPart showing it is still
+    /// drawn (0: at any distance), fading out over the last tenth: a
+    /// finish's relief, a square of bricks whose flat textured skin
+    /// carries the look from further off (`procedural`'s
+    /// `drawn_near_only`). Past it it costs no draw at all, where an empty
+    /// simpler copy still costs one.
+    pub drawn_within: f32,
 }
 
 /// The most triangles a model made at runtime gets simpler copies for
@@ -302,6 +309,7 @@ impl Model {
             rig: self.rig.clone(),
             morph_targets: self.morph_targets.clone(),
             identity_pose: self.identity_pose.clone(),
+            drawn_within: self.drawn_within,
         }
     }
 
@@ -3358,6 +3366,7 @@ fn fit_in_order(
         rig: None,
         morph_targets: Vec::new(),
         identity_pose: Vec::new(),
+        drawn_within: 0.0,
     })
 }
 

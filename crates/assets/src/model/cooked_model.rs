@@ -148,6 +148,8 @@ fn encode(model: &Model) -> Option<Vec<u8>> {
         morph_targets,
         // A derived model is made again from its base, never kept.
         identity_pose: _,
+        // Set on a model made at runtime, never cooked.
+        drawn_within: _,
     } = model;
     if !warnings.is_empty() {
         return None;
@@ -766,6 +768,7 @@ fn decode(input: &mut Input<'_>, project: &Path, relative: &str) -> Option<Model
         rig,
         morph_targets,
         identity_pose: Vec::new(),
+        drawn_within: 0.0,
     })
 }
 

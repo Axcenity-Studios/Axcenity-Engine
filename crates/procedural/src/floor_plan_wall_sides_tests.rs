@@ -245,6 +245,13 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_stucco_none() {
                 assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
                 let mesh = part.property("MeshId").unwrap().as_str().unwrap();
                 let model = assets.model_blocking(mesh).unwrap();
+                // Left out altogether a few metres off: an empty copy
+                // would still cost a draw.
+                assert!(
+                    (10.0..30.0).contains(&model.drawn_within),
+                    "{}",
+                    model.drawn_within
+                );
                 for primitive in &model.primitives {
                     // (A square at an edge may hold only a few bricks.)
                     assert!(!primitive.indices.is_empty());

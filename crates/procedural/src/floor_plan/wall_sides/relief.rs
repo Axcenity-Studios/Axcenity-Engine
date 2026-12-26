@@ -342,12 +342,35 @@ impl Piece {
 
 /// Units across and up a square of bricks, stones or form panels is
 /// ([`Relief::Units`]): each square its own block, so each drops out to
-/// the flat picture under it by itself once it's small on screen (a
-/// model's first simpler level, which a relief's leaves empty,
-/// `drawn_near_only` in `lib.rs`): 1.4 m, about 5 to 6 m away at
-/// 1080p, before a 1 cm joint is thinner than a pixel and the joints
-/// alias into arcs across a wall from further off (2026-12-25).
-pub const RELIEF_TILE: f32 = 4.0;
+/// the flat picture under it by itself once the camera is
+/// [`RELIEF_DRAWN`] from its middle (`drawn_near_only` in `lib.rs`),
+/// before a 1 cm joint is thinner than a pixel and the joints alias into
+/// arcs across a wall from further off (2026-12-25). 2.8 m: 1.4 m
+/// squares were four times the parts, and a street of 20 brick houses
+/// took 4.6 times the draws and the scene's CPU time of one block a face.
+pub const RELIEF_TILE: f32 = 8.0;
+
+/// How far from a square's middle, in units, its bricks or stones are
+/// drawn ([`RELIEF_TILE`]): 7 m, so they go between about 5 and 9 m off,
+/// fading out over the last tenth. Past it a square costs no draw at all
+/// (`Model::drawn_within`).
+pub const RELIEF_DRAWN: f32 = 20.0;
+
+/// How far from its middle a relief block drawn with the material file
+/// `file` is drawn ([`axcenity_assets::Model::drawn_within`]):
+/// [`RELIEF_DRAWN`] for a finish's whose relief is its units (bricks,
+/// stones, blocks, a [`RELIEF_TILE`] square a block), 0 (as far as its
+/// size on screen keeps it) for the rest, a face a block: siding's
+/// courses read from further off.
+pub(crate) fn relief_drawn_within(file: Option<&str>) -> f32 {
+    let units = Finish::ALL.into_iter().any(|finish| {
+        matches!(finish.relief(), Some(Relief::Units { .. }))
+            && finish
+                .material_file()
+                .is_some_and(|own| Some(own.as_str()) == file)
+    });
+    if units { RELIEF_DRAWN } else { 0.0 }
+}
 
 /// `relief` on the skin `pieces` of one face, drawn as `look` (theirs):
 /// one block, a block a [`RELIEF_TILE`] square for units, or none when

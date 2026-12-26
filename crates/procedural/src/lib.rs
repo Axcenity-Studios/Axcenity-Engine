@@ -982,6 +982,8 @@ fn make_plan_item(
             Ok(mut model) => {
                 if relief {
                     drawn_near_only(&mut model);
+                    model.drawn_within =
+                        floor_plan::relief_drawn_within(swept.variant.as_deref());
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",
@@ -1229,7 +1231,9 @@ fn fitted_copy(
 /// where a brick's 1 cm is about a pixel at 1080p) and the flat textured
 /// skin under it carries the look from there. A brick wall face is
 /// ~21,000 triangles; a street of brick houses would draw millions far
-/// away for nothing.
+/// away for nothing. A square of bricks or stones is also left out
+/// altogether past `floor_plan::relief_drawn_within`, where even its empty
+/// copy would cost a draw.
 fn drawn_near_only(model: &mut axcenity_assets::Model) {
     for primitive in &mut model.primitives {
         let Some(&corner) = primitive.positions.first() else {
