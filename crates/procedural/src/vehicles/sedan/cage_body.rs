@@ -13,24 +13,116 @@
 use glam::{DVec2, DVec3};
 
 use super::super::cage::{Cage, Surface};
-use super::super::shell::{self, Grid, Region, skin};
+use super::super::shell::{self, Grid, Region, curve, skin};
 use super::super::{Look, Mesh};
 use super::{
-    ARCH, ARCH_MIDDLE, FLOOR, FRONT_AXLE, HALF_WIDTH, NOSE, REAR_AXLE, SILL, TAIL, belt,
-    glass_foot, glass_top, side_half_width, smoothstep, top,
+    ARCH, ARCH_MIDDLE, FLOOR, FRONT_AXLE, HALF_WIDTH, NOSE, REAR_AXLE, SILL, TAIL, side_half_width,
+    smoothstep,
 };
+
+/// Where the windscreen meets the bonnet.
+const COWL: f64 = -1.13;
+
+/// The beltline along the car (over the front wheels, the wing's top).
+fn belt(z: f64) -> f64 {
+    curve(
+        &[
+            (-1.84, 0.785),
+            (-1.60, 0.83),
+            (-1.41, 0.868),
+            (-1.0, 0.908),
+            (-0.84, 0.915),
+            (0.0, 0.925),
+            (1.0, 0.945),
+            (1.6, 0.96),
+            (2.01, 0.965),
+        ],
+        z,
+    )
+}
+
+/// The height of the middle of the top (bonnet, windscreen, roof, rear
+/// glass, boot lid) along the car.
+fn top(z: f64) -> f64 {
+    curve(
+        &[
+            (-1.84, 0.80),
+            (-1.60, 0.865),
+            (-1.40, 0.915),
+            (-1.22, 0.965),
+            (COWL, 0.99),
+            (-0.92, 1.125),
+            (-0.66, 1.26),
+            (-0.44, 1.35),
+            (-0.26, 1.395),
+            (-0.05, 1.43),
+            (0.20, 1.445),
+            (0.55, 1.442),
+            (0.95, 1.415),
+            (1.15, 1.345),
+            (1.40, 1.235),
+            (1.60, 1.135),
+            (1.80, 1.035),
+            (1.95, 1.04),
+            (2.01, 1.04),
+        ],
+        z,
+    )
+}
+
+/// The top of the side glass at the side (the A-pillar, the roof rail,
+/// the C-pillar), never below the beltline.
+fn glass_top(z: f64) -> f64 {
+    if !(-1.01..=1.68).contains(&z) {
+        return belt(z);
+    }
+    let y = curve(
+        &[
+            (-1.01, 0.93),
+            (-0.76, 1.085),
+            (-0.52, 1.215),
+            (-0.30, 1.315),
+            (-0.08, 1.365),
+            (0.20, 1.385),
+            (0.60, 1.382),
+            (0.95, 1.35),
+            (1.15, 1.28),
+            (1.35, 1.18),
+            (1.50, 1.095),
+            (1.62, 1.02),
+            (1.68, 0.99),
+        ],
+        z,
+    );
+    y.max(belt(z))
+}
+
+/// How far out the greenhouse's foot is.
+fn glass_foot(z: f64) -> f64 {
+    curve(
+        &[
+            (COWL, 0.73),
+            (-0.95, 0.79),
+            (-0.30, 0.802),
+            (0.60, 0.80),
+            (1.30, 0.785),
+            (1.68, 0.74),
+        ],
+        z,
+    )
+}
 
 pub const ROWS: usize = 17;
 /// The sharpness across each row.
 const ROW_CREASES: [f64; ROWS] = [
-    0.0, 0.0, 0.0, 3.0, 0.0, 1.2, 0.0, 3.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 3.0, 0.0, 2.0, 0.0, 3.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
 ];
 /// Where the side starts behind the nose and ends before the tail.
 const FRONT_END: f64 = -1.81;
 const REAR_END: f64 = 1.92;
 /// How square the plan's corners are (2 a quarter circle).
-const FRONT_SQUARENESS: f64 = 2.7;
-const REAR_SQUARENESS: f64 = 3.2;
+const FRONT_SQUARENESS: f64 = 2.4;
+const REAR_SQUARENESS: f64 = 3.8;
 
 #[derive(Clone, Copy, Debug)]
 enum Station {
@@ -80,11 +172,31 @@ fn corner(a: f64, end: f64, tip: f64, squareness: f64) -> (DVec3, DVec3) {
     (p, out)
 }
 
+/// How far the arches' lip stands out from the panel round it, and how
+/// far up from the lip that flare runs.
+const FLARE: f64 = 0.007;
+const FLARE_RISE: f64 = 0.05;
+/// How far the lip's edge stands off the arch's circle.
+const LIP_GAP: f64 = 0.024;
+/// How deep the lip turns in behind its edge.
+const LIP_DEPTH: f64 = 0.035;
+
+/// The shoulder's crease along the side: under the belt, and lifted
+/// clear over each arch so the panel runs flat up to the lip.
+fn shoulder(z: f64) -> f64 {
+    let plain = belt(z) - 0.118;
+    let over = ARCH_MIDDLE + ARCH + LIP_GAP + 0.055;
+    [FRONT_AXLE, REAR_AXLE].iter().fold(plain, |y, axle| {
+        let near = 1.0 - smoothstep(ARCH, ARCH + 0.35, (z - axle).abs());
+        y.max(plain + (over - plain).max(0.0) * near)
+    })
+}
+
 /// The side's column of control points at `z`.
 fn side_column(z: f64) -> [DVec3; ROWS] {
     let w = side_half_width(z);
     let b = belt(z);
-    let crease = b - 0.118;
+    let crease = shoulder(z);
     let foot = glass_foot(z);
     let gtop = glass_top(z);
     let rise = gtop - b;
@@ -113,7 +225,7 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
         side(-0.006, 0.41),
         side(-0.017, 0.56),
         side(0.009, crease),
-        side(-0.010, b - 0.05),
+        side(-0.010, crease + (b - crease) * 0.6),
         side(-0.048, b),
         rim,
         glass(
@@ -161,26 +273,30 @@ fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64) -> [DVec3; 
     column
 }
 
+/// Round the nose, rows 3 to 10: the lower lip tucked back, the bumper's
+/// face and its shelf, the grille's face leaning back, the bonnet's lip.
 const FRONT_FACE: [DVec2; 8] = [
-    DVec2::new(-0.09, 0.20),
-    DVec2::new(-0.012, 0.27),
+    DVec2::new(-0.13, 0.20),
+    DVec2::new(-0.01, 0.28),
     DVec2::new(0.0, 0.42),
-    DVec2::new(0.0, 0.53),
-    DVec2::new(-0.05, 0.63),
-    DVec2::new(-0.11, 0.70),
-    DVec2::new(-0.17, 0.745),
-    DVec2::new(-0.25, 0.775),
+    DVec2::new(-0.065, 0.465),
+    DVec2::new(-0.075, 0.52),
+    DVec2::new(-0.13, 0.65),
+    DVec2::new(-0.175, 0.74),
+    DVec2::new(-0.245, 0.79),
 ];
 
+/// Round the tail, rows 3 to 10: the lower lip, the bumper's face and
+/// shelf, the tail panel leaning in, the boot lid's back and top edges.
 const REAR_FACE: [DVec2; 8] = [
-    DVec2::new(-0.08, 0.22),
-    DVec2::new(-0.01, 0.29),
-    DVec2::new(0.012, 0.46),
-    DVec2::new(0.010, 0.565),
-    DVec2::new(-0.025, 0.84),
-    DVec2::new(-0.055, 0.93),
-    DVec2::new(-0.085, 0.99),
-    DVec2::new(-0.125, 1.035),
+    DVec2::new(-0.11, 0.21),
+    DVec2::new(-0.005, 0.30),
+    DVec2::new(0.012, 0.56),
+    DVec2::new(-0.05, 0.60),
+    DVec2::new(-0.065, 0.645),
+    DVec2::new(-0.13, 0.85),
+    DVec2::new(-0.17, 0.965),
+    DVec2::new(-0.235, 1.035),
 ];
 
 fn column(st: Station) -> [DVec3; ROWS] {
@@ -234,29 +350,85 @@ fn arch_top(z: f64) -> Option<f64> {
     })
 }
 
-/// The subdivided surface with the wheel arches cut up into it.
+/// The subdivided surface with the wheel arches cut up into it: round
+/// each arch the panel's points below the shoulder close up to the lip,
+/// keeping the side's own profile at their new height, with a slight
+/// flare just above the lip. Cells under the lip are open.
 pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
     let mut surface = cage().subdivide(levels);
     let shoulder = 7 << levels;
     let sill = 3 << levels;
-    let mut open = vec![false; surface.stations * surface.rows];
+    let rows = surface.rows;
+    let mut open = vec![false; surface.stations * rows];
     for i in 0..surface.stations {
         let z = surface.at(i, shoulder).z;
         let Some(top) = arch_top(z) else { continue };
+        let column: Vec<DVec3> = (sill..=shoulder).map(|j| surface.at(i, j)).collect();
         let lift_to = surface.at(i, shoulder).y - 0.03;
-        let lip = top + 0.026;
+        let lip = top + LIP_GAP;
         for j in 0..shoulder {
-            let p = &mut surface.points[i * surface.rows + j];
             if j < sill {
-                open[i * surface.rows + j] = true;
+                open[i * rows + j] = true;
             }
+            let p = surface.points[i * rows + j];
             if p.y < lift_to {
                 let t = ((p.y - SILL) / (lift_to - SILL)).clamp(0.0, 1.0);
-                p.y = lip + t * (lift_to - lip);
+                let y = lip + t * (lift_to - lip);
+                let flare = FLARE * (1.0 - (y - lip) / FLARE_RISE).max(0.0).powi(2);
+                surface.points[i * rows + j] = DVec3::new(x_at(&column, y) + flare, y, p.z);
             }
         }
     }
     (surface, open)
+}
+
+/// The X of a column (rising in Y) at height `y`.
+fn x_at(column: &[DVec3], y: f64) -> f64 {
+    for w in column.windows(2) {
+        if (w[0].y..=w[1].y).contains(&y) {
+            let t = (y - w[0].y) / (w[1].y - w[0].y).max(1e-9);
+            return w[0].x + (w[1].x - w[0].x) * t;
+        }
+    }
+    if y < column[0].y {
+        column[0].x
+    } else {
+        column[column.len() - 1].x
+    }
+}
+
+/// The lips' return: from each arch's edge a strip turning in, so the
+/// opening shows a thickness instead of a paper edge.
+fn lips(surface: &Surface, open: &[bool]) -> Mesh {
+    let mut body = axcenity_mesh_edit::profile::Body::default();
+    let rows = surface.rows;
+    let mut last: Option<u32> = None;
+    for i in 0..surface.stations {
+        let Some(j) = (0..rows).find(|&j| !open[i * rows + j]) else {
+            last = None;
+            continue;
+        };
+        if j == 0 {
+            last = None;
+            continue;
+        }
+        let edge = surface.at(i, j);
+        let axle = if edge.z < 0.0 { FRONT_AXLE } else { REAR_AXLE };
+        let down = DVec3::new(0.0, ARCH_MIDDLE - edge.y, axle - edge.z).normalize();
+        let base = body.positions.len() as u32;
+        shell::push(&mut body, edge, down, [edge.z, 0.0]);
+        let inner = edge - DVec3::X * LIP_DEPTH;
+        shell::push(&mut body, inner, down, [edge.z, LIP_DEPTH]);
+        if let Some(prev) = last {
+            // Facing down, toward the wheel.
+            body.indices
+                .extend([prev, base + 1, prev + 1, prev, base, base + 1]);
+        }
+        last = Some(base);
+    }
+    let mut mesh = Mesh::default();
+    mesh.add(Look::Paint, body);
+    mesh
 }
 
 /// The bare body in plain paint, both halves, with liners in the arches:
@@ -273,6 +445,7 @@ pub fn bare_body() -> Mesh {
         let shut = open[i * rows + j] && open[(i + 1) * rows + j];
         (!shut).then_some(Region::plain(Look::Paint, 1))
     });
+    mesh.extend(lips(&surface, &open));
     mesh.extend(wells());
     mesh.mirrored_too()
 }
@@ -303,7 +476,8 @@ fn wells() -> Mesh {
                 base + 2 * k + 3,
                 base + 2 * k + 2,
             );
-            body.indices.extend([a, b, c, a, c, d]);
+            // Facing down, toward the wheel.
+            body.indices.extend([a, c, b, a, d, c]);
         }
         let base = body.positions.len() as u32;
         for p in &arc {
