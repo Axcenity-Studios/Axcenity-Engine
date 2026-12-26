@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Snow under trees lies in patches on decks and floors too"
+details = "A deck, a floor or any part standing under a tree's crown was covered in solid snow while the ground beside it lay in patches. Now its snow falls through the leaves in the same patches as the ground's, thinner where less comes through, with no step where the crown begins. Snow blown in under a porch roof still lies as one even layer."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

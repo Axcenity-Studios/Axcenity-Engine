@@ -737,11 +737,12 @@ fn floor_half_under_a_crown_with(
     list.weather = Weather {
         wetness: 0.0,
         snow,
-        // A thin layer, which lies on a part in patches as on the ground:
-        // a deeper one lifts the part's top as a slab, which is snow all
-        // over, thinner where the share is less (`snow_cap_cover`, since
-        // 2026-12-14), so a 0.3 layer covered all of it under the crown.
-        snow_thickness: 0.1,
+        // As deep as the snow lies by default: the part's top rises as a
+        // slab, which under a crown lies in patches as on the ground beside
+        // it (`snow_cap_cover`). From 2026-12-14 to 12-26 a slab was snow
+        // all over wherever it had risen, crown or not, and this floor was
+        // white under the crown.
+        snow_thickness: 0.3,
         snow_shares,
         ..Weather::default()
     };
