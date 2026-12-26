@@ -22,7 +22,12 @@ behind the body, mostly off the arms and shoulders, below the collar and
 above the tuck at the waist, each easing out over a few centimetres. No corner
 is drawn nearer the posed skin than `EASE`, or nearer than it stood.
 Its normals are the smoothed surface's: the file's own carry the folds
-too, and the engine shades by them.
+too, and the engine shades by them. The shirt's normal and colour maps
+have the folds painted in as well, and in the engine a diagonal line
+stayed on the flattened back (Paul's PC check, 2026-12-26): `flat_maps`
+takes them out of the back of both maps, under the same mask drawn on
+the image and softened at its edge, keeping the weave and the seams.
+Standing, the back keeps its modelled folds.
 
 The engine leans the shirt on the shape as the `UpperChest` bends forward
 about `AXIS`, from `START` degrees (a standing chest is bent about 11) to
@@ -37,10 +42,12 @@ it is the shirt's own, listed in its mesh's
 Run it after `garment_refit.py` and `armhole_weights.py` (it reads the
 shirt's places and weights as they leave), then `../shipped_versions.py`.
 A second run changes nothing: a garment with the rule already is left
-alone. To make it again, remove the shape and the rule first.
+alone, and so are maps marked done (`MAPS_MARK` in the material's extras).
+To make it again, start from the shirt as `garment_refit.py` leaves it.
 """
 
 import argparse
+import io
 import os
 import sys
 
@@ -51,6 +58,7 @@ sys.path.insert(0, HERE)
 
 import correctives  # noqa: E402
 from glb import Glb  # noqa: E402
+from PIL import Image  # noqa: E402
 from refine import Writer, read  # noqa: E402
 
 ITEMS = ("wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb",)
@@ -82,6 +90,13 @@ EASE = 0.006
 LEAST = 0.00002
 MARK = "axcenity_own_correctives"
 VERSION = 1
+#: The painted folds in the shirt's maps (`flat_maps`), in pixels of a
+#: 2048-pixel image: the normal map's tilts broader than `MAP_FOLD` are
+#: the folds (finer is the weave and the seams, kept); the colour map's
+#: changes of brightness between `MAP_SHADE` sizes are their painted
+#: light and shade; `MAP_EDGE` softens the mask's edge on the image.
+MAP_FOLD, MAP_SHADE, MAP_EDGE = 2.5, (6.0, 60.0), 12.0
+MAPS_MARK, MAPS_VERSION = "axcenity_back_maps", 1
 
 
 def smooth(t):
@@ -212,6 +227,108 @@ def make(path, skin):
     return moves, turns
 
 
+def blur(a, sigma):
+    """`a` blurred by about a Gaussian of `sigma` pixels (three box
+    blurs each way), its edges held."""
+    width = int(round(np.sqrt(4.0 * sigma * sigma + 1.0))) | 1
+    half = width // 2
+    for axis in (0, 1):
+        for _ in range(3):
+            pad = [(0, 0)] * a.ndim
+            pad[axis] = (half + 1, half)
+            summed = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis)
+            size = summed.shape[axis]
+            a = (np.take(summed, range(width, size), axis=axis)
+                 - np.take(summed, range(0, size - width), axis=axis)) / width
+    return a
+
+
+def on_image(uv, triangles, values, size):
+    """`values` (one per corner) drawn over the garment's triangles on a
+    `size` image (texture space, v down): each pixel's value across its
+    triangle, and 1 wherever a triangle lies."""
+    drawn, cover = np.zeros((size, size)), np.zeros((size, size))
+    at = uv * size
+    for triangle in triangles:
+        x, y = at[triangle, 0], at[triangle, 1]
+        x0, x1 = max(int(x.min()), 0), min(int(x.max()) + 1, size - 1)
+        y0, y1 = max(int(y.min()), 0), min(int(y.max()) + 1, size - 1)
+        area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
+        if x0 > x1 or y0 > y1 or abs(area) < 1e-12:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        a = ((y[1] - y[2]) * (gx - x[2]) + (x[2] - x[1]) * (gy - y[2])) / area
+        b = ((y[2] - y[0]) * (gx - x[2]) + (x[0] - x[2]) * (gy - y[2])) / area
+        c = 1.0 - a - b
+        inside = (a >= -0.02) & (b >= -0.02) & (c >= -0.02)
+        value = a * values[triangle[0]] + b * values[triangle[1]] + c * values[triangle[2]]
+        part = drawn[y0:y1 + 1, x0:x1 + 1]
+        part[inside] = np.maximum(part[inside], value[inside])
+        cover[y0:y1 + 1, x0:x1 + 1][inside] = 1.0
+    return drawn, cover
+
+
+def flat_maps(model):
+    """Takes the painted folds out of the back of the garment's normal and
+    colour maps, as far as `mask` lets the shape flatten it: (normal map,
+    colour map) as RGB pixels, and the images they replace."""
+    rig = correctives.Rig(model)
+    _, primitive, rest, joints, weights, triangles = mesh_of(model)
+    uv = read(model, primitive["attributes"]["TEXCOORD_0"]).astype(np.float64)
+    material = model.json["materials"][primitive["material"]]
+    textures, images = model.json["textures"], model.json["images"]
+    normal_image = images[textures[material["normalTexture"]["index"]]["source"]]
+    colour_image = images[textures[material["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+
+    def pixels(image):
+        return np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB")).astype(np.float64)
+
+    normal, colour = pixels(normal_image), pixels(colour_image)
+    size = normal.shape[0]
+    scale = size / 2048.0
+    free, cover = on_image(uv, triangles, mask(rest, joints, weights, rig.joint_names), size)
+    free = np.clip(blur(free, MAP_EDGE * scale) * cover, 0.0, 1.0)
+
+    def within(values, sigma):
+        """Blurred over the garment only (its background left out)."""
+        return blur(values * cover, sigma) / (blur(cover, sigma) + 1e-6)
+
+    # The normal map: its broad tilts taken out, the finer kept.
+    tilts = normal / 127.5 - 1.0
+    broad = np.stack([within(tilts[..., k], MAP_FOLD * scale) for k in (0, 1)], axis=-1)
+    xy = tilts[..., :2] - free[..., None] * broad
+    z = np.sqrt(np.clip(1.0 - (xy ** 2).sum(axis=-1), 0.0, 1.0))
+    normal = (np.concatenate([xy, z[..., None]], axis=-1) + 1.0) * 127.5
+    # The colour map: its folds' painted light and shade evened out.
+    light = colour @ np.array([0.2126, 0.7152, 0.0722]) + 1.0
+    middle = within(light, MAP_SHADE[0] * scale)
+    wide = within(light, MAP_SHADE[1] * scale)
+    colour = colour * ((wide / np.maximum(middle, 1.0)) ** free)[..., None]
+    return (normal, normal_image), (colour, colour_image)
+
+
+def write_maps(path):
+    model = Glb(path)
+    made = flat_maps(model)
+    writer = Writer(model)
+    for pixels, image in made:
+        out = io.BytesIO()
+        Image.fromarray(np.clip(pixels, 0, 255).round().astype(np.uint8)).save(out, "JPEG", quality=92)
+        image["bufferView"] = writer._view(out.getvalue())
+        image["mimeType"] = "image/jpeg"
+    writer.done()
+    primitive = model.json["meshes"][0]["primitives"][0]
+    material = model.json["materials"][primitive["material"]]
+    material.setdefault("extras", {})[MAPS_MARK] = MAPS_VERSION
+    model.write(path)
+
+
+def maps_done(model):
+    primitive = model.json["meshes"][0]["primitives"][0]
+    material = model.json["materials"][primitive["material"]]
+    return (material.get("extras") or {}).get(MAPS_MARK) == MAPS_VERSION
+
+
 def rule():
     return {"bone": BONE, "axis": list(AXIS), "start": START, "full": FULL, "version": VERSION}
 
@@ -242,22 +359,28 @@ def main():
     parser.add_argument("--folder", default=HERE, help="the built human folder")
     parser.add_argument("--check", action="store_true", help="fail if a garment listed lacks the shape")
     args = parser.parse_args()
-    todo = [os.path.join(args.folder, item) for item in ITEMS
-            if not done(Glb(os.path.join(args.folder, item)))]
+    paths = [os.path.join(args.folder, item) for item in ITEMS]
+    todo = [path for path in paths if not done(Glb(path))]
+    maps = [path for path in paths if not maps_done(Glb(path))]
     if args.check:
         for path in todo:
             print(f"{os.path.relpath(path, args.folder)} has no {SHAPE}")
-        sys.exit(1 if todo else 0)
-    if not todo:
-        print("back_bent: every garment has its shape")
+        for path in maps:
+            print(f"{os.path.relpath(path, args.folder)} has its back's painted folds")
+        sys.exit(1 if todo or maps else 0)
+    if not todo and not maps:
+        print("back_bent: every garment has its shape and flattened maps")
         return
-    skin = posed_skin(args.folder)
+    skin = posed_skin(args.folder) if todo else None
     for path in todo:
         moves, turns = make(path, skin)
         moved = np.linalg.norm(moves, axis=1)
         write(path, moves, turns)
         print(f"  {os.path.relpath(path, args.folder)}: {SHAPE}, {int((moved > 0).sum())} corners,"
               f" at most {moved.max() * 1000:.1f} mm")
+    for path in maps:
+        write_maps(path)
+        print(f"  {os.path.relpath(path, args.folder)}: the back's painted folds taken out of its maps")
 
 
 if __name__ == "__main__":
