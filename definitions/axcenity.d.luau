@@ -7340,6 +7340,8 @@ declare extern type FaceControls extends Instance with
 	HeadMotion: number
 	--- The share of Liveliness, 0 to 1, that goes to breathing: the chest rising and falling 12 to 17 times a minute, the shoulders with it, and the upper body's small sway. Left alone while the character is a ragdoll.
 	Breathing: number
+	--- How much the face answers what the character's body does in play, from 0 (not at all, the default) to 1: it strains sprinting and climbing, gets out of breath the longer it runs and pants a while after it stops (its breathing quickens too, with Breathing), and winces on a hard landing or a hit that takes Health. They are the expressions Straining, Panting, Wincing and Pain (a project's own of the same name first), shown under the expressions scripts play, which win where they meet.
+	Reactions: number
 	--- How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.
 	ExpressionStagger: number
 	--- Which viseme map lip sync uses: what each of the 12 visemes (Silence, AI, E, O, U, FV, L, MBP, WQ, TH, TDN, KG) does to the controls, and how much of the opening the jaw carries. A `*.visemes.json` file's name or path in assets/faces/visemes, or empty for the built-in one.
