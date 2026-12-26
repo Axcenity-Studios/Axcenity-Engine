@@ -2180,39 +2180,42 @@ impl TreeRecipe {
                 (trunk.radius, trunk.flare, trunk.root_spread) = (0.45, 0.5, 0.8);
                 recipe.bark.color = [0.5, 0.5, 0.54];
                 recipe.bark.upper = None;
-                // Open tiers of nearly level limbs, ten whorls from a fifth
-                // of the way up with sky between, fitted to the reference's
-                // outline: a broad cone under a narrow, pointed top.
+                // Separate flat tiers with sky between them in to the
+                // trunk: eight whorls of nearly level limbs from a sixth of
+                // the way up, longest low down so the outline is a long,
+                // even cone, fitted to the reference's limbs in silhouette.
                 let [boughs, twigs] = &mut recipe.levels[..] else {
                     unreachable!("the pine has boughs and twigs");
                 };
-                (boughs.count, boughs.whorls) = (48, 12);
-                (boughs.start, boughs.bare_below) = (0.22, 0.22);
-                (boughs.length, boughs.gravity, boughs.upward) = (0.34, 0.25, 0.3);
+                (boughs.count, boughs.whorls) = (40, 8);
+                (boughs.start, boughs.bare_below) = (0.18, 0.18);
+                (boughs.angle, boughs.randomness) = (85.0, 0.3);
+                (boughs.length, boughs.gravity, boughs.upward) = (0.32, 0.15, 0.1);
                 boughs.length_along = Curve::new(&[
-                    [0.0, 0.77],
-                    [0.2, 0.77],
-                    [0.3, 0.85],
-                    [0.4, 0.92],
+                    [0.0, 0.85],
+                    [0.25, 0.85],
                     [0.5, 0.8],
-                    [0.6, 0.75],
-                    [0.7, 0.79],
-                    [0.8, 0.55],
-                    [0.9, 0.35],
-                    [1.0, 0.15],
+                    [0.7, 0.7],
+                    [0.85, 0.55],
+                    [1.0, 0.25],
                 ]);
-                (twigs.count, twigs.start) = (16, 0.15);
-                // Bundles of long needles in fans along the twigs, from
-                // near the trunk out, a soft grey-green yellower at the lit
-                // tips. Stiff (two triangles a card) so the budget holds
-                // many smaller cards and each tier's edge stays feathery
-                // 24 m off, where big cards read as a maple's leaves.
+                // Level twigs on the outer two thirds of each limb, so each
+                // tier is a flat layer rather than a ball.
+                (twigs.count, twigs.start, twigs.length) = (14, 0.33, 0.28);
+                (twigs.angle, twigs.upward) = (55.0, 0.1);
+                // Bundles of long needles in fans along the twigs, a soft
+                // grey-green yellower at the lit tips. Stiff (two triangles
+                // a card) so the budget holds many smaller cards and each
+                // tier's edge stays feathery 24 m off. Light passes through
+                // and follows the crown's shape more, so the lower tiers
+                // stay grey-green instead of going near black.
                 LeafLook::named("Long pine needles (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.droop, leaves.clusters) = (1.8, 0.0, 6.2);
-                (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.45, 0.15, 0.7);
+                (leaves.size, leaves.droop, leaves.clusters) = (1.7, 0.0, 8.5);
+                (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.4, 0.33, 0.7);
                 leaves.spread = 35.0;
-                (leaves.color, leaves.translucency) = ([0.29, 0.4, 0.17], 0.6);
+                (leaves.color, leaves.translucency) = ([0.29, 0.4, 0.17], 0.8);
+                leaves.soft_normals = 0.6;
                 (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
                 recipe
             }
