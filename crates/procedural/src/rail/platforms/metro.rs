@@ -15,7 +15,7 @@ use crate::paths::PathSettings;
 use crate::street_kit::shapes;
 
 /// Metres from its edge to its back.
-pub const DEPTH: f64 = 5.0;
+pub const DEPTH: f64 = 3.8;
 /// Metres its top stands over the rails' tops: a metro car's floor.
 pub const HEIGHT: f64 = crate::rail::stock::metro::FLOOR;
 /// The granite along its edge: how far back, how thick, each slab's length.

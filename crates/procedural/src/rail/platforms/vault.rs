@@ -19,14 +19,14 @@ use crate::street_kit::shapes;
 
 /// The vault's rise over its half span, and how high over the platforms it
 /// springs (the troughs' wall).
-const RISE: f64 = 0.68;
-const SPRING: f64 = 1.0;
+const RISE: f64 = 0.84;
+const SPRING: f64 = 2.4;
 /// Metres along and across each coffer, its rib's width, the slope of its
 /// sides (seen from below) and how deep it goes.
-const COFFER: f64 = 1.4;
-const RIB: f64 = 0.14;
-const BEVEL: f64 = 0.16;
-const COFFER_DEEP: f64 = 0.22;
+const COFFER: f64 = 1.8;
+const RIB: f64 = 0.22;
+const BEVEL: f64 = 0.26;
+const COFFER_DEEP: f64 = 0.38;
 /// The trough of light along each platform's back: its height, how deep.
 const TROUGH: f64 = 0.95;
 const TROUGH_DEEP: f64 = 0.55;
