@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: full spruce cones, whorled pines and conifers lit as cones"
+details = "The spruce and blue spruce grow full, layered cones of needles nearly down to the ground, the pines grow their limbs in whorls with needle clumps at their ends instead of looping, the juniper is a mound of plumes and the bald cypress a wider crown on a flared foot. Tall, narrow crowns are now lit as cones, so a conifer's lower boughs are green instead of near black."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

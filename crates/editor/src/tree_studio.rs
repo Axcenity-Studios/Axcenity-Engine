@@ -1201,7 +1201,17 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize, st
             ),
             &mut level.whorls,
             start_level.whorls,
-            0..=20,
+            0..=40,
+        );
+        share(
+            ui,
+            tr("Crowding"),
+            tr(
+                "How much the whorls crowd closer together toward the tip, as at a \
+             spruce's top: 0 evenly spaced.",
+            ),
+            &mut level.crowding,
+            start_level.crowding,
         );
         share(
             ui,
@@ -2057,13 +2067,20 @@ fn leaf_groups(
 }
 
 /// Makes the leaves `color`, switching to the paintable look of their kind
-/// (needles stay needles, small leaves small) when theirs has its own colour.
+/// (needles stay needles, small leaves small, a willow's narrow) when theirs
+/// has its own colour.
 pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32; 3]) {
     let current = LeafLook::of(leaves);
     let paintable = current.is_some_and(|i| LEAF_LOOKS[i].paintable);
     if !paintable {
-        let wanted = if leaves.texture.contains("needles") {
+        let wanted = if leaves.texture.contains("needles_pine_long") {
+            "Long pine needles (any color)"
+        } else if leaves.texture.contains("needles_pine") {
+            "Pine needles (any color)"
+        } else if leaves.texture.contains("needles") {
             "Needles (any color)"
+        } else if leaves.texture.contains("willow_sprays") {
+            "Narrow (any color)"
         } else if leaves.texture.contains("small_sprays") {
             "Small (any color)"
         } else {
@@ -2135,6 +2152,10 @@ mod tests {
         let mut pine = TreeRecipe::preset(Preset::Pine);
         paint_leaves(&mut pine.leaves, [0.1, 0.2, 0.1]);
         let look = LeafLook::of(&pine.leaves).unwrap();
+        assert_eq!(LEAF_LOOKS[look].name, "Pine needles (any color)");
+        let mut spruce = TreeRecipe::preset(Preset::Spruce);
+        paint_leaves(&mut spruce.leaves, [0.1, 0.2, 0.1]);
+        let look = LeafLook::of(&spruce.leaves).unwrap();
         assert_eq!(LEAF_LOOKS[look].name, "Needles (any color)");
         let mut birch = TreeRecipe::preset(Preset::Birch);
         paint_leaves(&mut birch.leaves, [0.08, 0.11, 0.06]);

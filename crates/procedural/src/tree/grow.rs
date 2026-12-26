@@ -45,6 +45,9 @@ use crate::rng::Rng;
 /// tip's one.
 const ALONG: f32 = 0.1;
 
+/// How high above the ground a shrub's [`Growth::stems`] leave its foot.
+const SHRUB_FOOT: f32 = 0.1;
+
 /// The least angle a side shoot leaves its limb at, in degrees, and how
 /// close to another shoot of the same point it may not grow.
 const LEAST_FORK: f32 = 40.0;
@@ -355,8 +358,13 @@ fn trunk(
     } else {
         1.0
     };
-    let top = (crown + growth.leader.clamp(0.0, 1.0) * forks_at * (envelope.top - crown))
-        .clamp(crown.max(0.3), length * 0.98);
+    // A shrub's stems leave just above the ground, under its crown.
+    let top = if growth.stems > 0 {
+        SHRUB_FOOT.min(length * 0.5)
+    } else {
+        (crown + growth.leader.clamp(0.0, 1.0) * forks_at * (envelope.top - crown))
+            .clamp(crown.max(0.3), length * 0.98)
+    };
     let base_top = recipe.mesh.base_height.min(top * 0.8);
     let mut heights = Vec::new();
     let mut base_end = 0;
@@ -573,8 +581,15 @@ fn colonize(
             now - node.born <= sprouting
         }
     };
-    if growth.scaffolds > 0 && !upright {
-        fork_top(nodes, trunk_top, step, envelope.seed, &mut grid);
+    if (growth.scaffolds > 0 || growth.stems > 0) && !upright {
+        fork_top(
+            nodes,
+            trunk_top,
+            step,
+            growth.stems,
+            envelope.seed,
+            &mut grid,
+        );
     }
     for now in 0..MAX_STEPS as u32 {
         if buds.is_empty() || nodes.len() >= MAX_NODES {
@@ -661,10 +676,14 @@ fn colonize(
                 } else {
                     growth.up
                 };
+                // Out from the middle, for a shrub's fan of stems.
+                let away = Vec3::new(node.position.x - axis.x, 0.0, node.position.z - axis.z)
+                    .normalize_or_zero();
                 (pull
                     + bend
                     + Vec3::Y * up
                     + node.direction * own
+                    + away * growth.fan.max(0.0)
                     + Vec3::NEG_Y * growth.droop.max(0.0) * out.min(1.5))
                 .normalize_or(pull)
             };
@@ -734,10 +753,20 @@ fn colonize(
 
 /// A trunk with a few main limbs ends in a fork of two or three as
 /// stout as each other (which, by the seed), leaning out from its top
-/// each its own way, instead of carrying on as one leader.
-fn fork_top(nodes: &mut Vec<Node>, top: usize, step: f32, seed: u64, grid: &mut Grid) {
+/// each its own way, instead of carrying on as one leader; a shrub's
+/// ([`Growth::stems`]) in its many stems from just above the ground.
+fn fork_top(nodes: &mut Vec<Node>, top: usize, step: f32, stems: u32, seed: u64, grid: &mut Grid) {
     let mut rng = Rng::new(seed ^ 0xF0F4_0000_0000_0000, 0);
-    let arms = 2 + rng.below(2);
+    let more = rng.below(2);
+    // A shrub's stems, one more or fewer, fan out wider and lower.
+    let (arms, leans) = if stems > 0 {
+        (
+            (stems.min(24) as usize + more * 2).saturating_sub(1).max(2),
+            (22.0_f32, 55.0_f32),
+        )
+    } else {
+        (2 + more, (25.0, 42.0))
+    };
     let up = nodes[top].direction;
     let side = up.any_orthogonal_vector().normalize();
     let turn = rng.range(0.0, std::f32::consts::TAU);
@@ -745,7 +774,7 @@ fn fork_top(nodes: &mut Vec<Node>, top: usize, step: f32, seed: u64, grid: &mut 
         let around =
             turn + std::f32::consts::TAU * (k as f32 + rng.range(-0.15, 0.15)) / arms as f32;
         let out = Quat::from_axis_angle(up, around) * side;
-        let lean = rng.range(25.0_f32, 42.0).to_radians();
+        let lean = rng.range(leans.0, leans.1).to_radians();
         let direction = (up * lean.cos() + out * lean.sin()).normalize();
         let position = nodes[top].position + direction * step;
         let new = nodes.len();
@@ -1004,6 +1033,10 @@ fn chains(
             let (point, _, parent_radius) = stems[stem].at(t);
             points[0] = point;
             cap = parent_radius * 0.9;
+            // On a limb already as fine as wood gets: none finer grows.
+            if cap < thinnest {
+                continue;
+            }
             radii[0] = radii[1].min(cap);
             level = stems[stem].level + 1;
             parent = Some((stem, t));

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: the white pine grows separate flat tiers"
+details = "The white pine's limbs grow nearly level in eight whorls, longest at the bottom, with needles on their outer parts, so it shows separate flat tiers with sky between them under a long, even cone, and its lower crown stays grey-green."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

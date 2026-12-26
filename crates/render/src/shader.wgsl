@@ -1766,6 +1766,9 @@ const CANOPY_DEPTH_SHADE: f32 = 0.5;
 // A crown's mass sits above the middle of the plant, by this share of half
 // its height: the trunk or stems are below.
 const CANOPY_LIFT: f32 = 0.3;
+// How many times taller than wide a crown is when it starts being taken as
+// a cone, and when it's all cone (`leaf_canopy`).
+const CANOPY_CONE_SLENDER: vec2<f32> = vec2<f32>(1.3, 1.8);
 // How rough a leaf is at least, on the outside of a crown and deep inside it.
 // Rough enough, a leaf seen edge-on doesn't mirror a white sky as grey.
 const LEAF_ROUGHNESS_OUTSIDE: f32 = 0.72;
@@ -1920,7 +1923,25 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
     if reach < 0.001 {
         return Canopy(fallback, 0.0);
     }
-    return Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    var canopy = Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    // A tall, narrow crown (a spruce's, a poplar's) is a cone, its point at
+    // the item's top and its widest at the foot: taken as a ball, its top
+    // faced the sky (a pale band down its middle) and its lower boughs the
+    // ground (near black).
+    let wide = max(safe.x, safe.z);
+    let cone = smoothstep(CANOPY_CONE_SLENDER.x, CANOPY_CONE_SLENDER.y, safe.y / wide);
+    if cone > 0.0 {
+        let from_middle = world_position - middle;
+        let level = vec2<f32>(from_middle.x, from_middle.z);
+        let r = length(level);
+        let side = select(vec2<f32>(0.0), level / max(r, 1e-4), r > 1e-4);
+        let surface = normalize(vec3<f32>(side.x * 2.0 * safe.y, wide, side.y * 2.0 * safe.y));
+        let below_top = clamp((safe.y - from_middle.y) / (2.0 * safe.y), 0.0, 1.0);
+        let open = smoothstep(0.2, 0.95, r / max(wide * below_top, 0.001));
+        canopy = Canopy(normalize(mix(canopy.normal, surface, cone)),
+            mix(canopy.openness, open, cone));
+    }
+    return canopy;
 }
 
 // A leaf's own brightness and hue: every card faces its own way, so the way

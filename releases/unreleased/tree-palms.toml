@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Trees: coconut palm, fan palm and tree fern"
+details = "Three new species in the Tree Studio and Insert > Nature, grown with a crown of great fronds at the top of one trunk instead of leaf clusters: Coconut Palm (long arching feather fronds on a slender, curving trunk), Fan Palm (a round crown of stiff fans on a stout trunk) and Tree Fern (a flat crown of lacy fronds on a short, thick trunk)."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -275,8 +275,27 @@ impl Gallery {
                 }
                 None => {
                     let icon = match subject {
-                        Subject::Species(Preset::Pine | Preset::Spruce) => icons::TREE_EVERGREEN,
-                        Subject::Species(Preset::Bush) => icons::PLANT,
+                        Subject::Species(
+                            Preset::Pine
+                            | Preset::WhitePine
+                            | Preset::Spruce
+                            | Preset::BlueSpruce
+                            | Preset::Juniper
+                            | Preset::PineSapling
+                            | Preset::BaldCypress
+                            | Preset::MontereyCypress,
+                        ) => icons::TREE_EVERGREEN,
+                        Subject::Species(
+                            Preset::Bush
+                            | Preset::Boxwood
+                            | Preset::Bramble
+                            | Preset::BerryShrub
+                            | Preset::SeaGrape
+                            | Preset::Banksia,
+                        ) => icons::PLANT,
+                        Subject::Species(
+                            Preset::CoconutPalm | Preset::FanPalm | Preset::TreeFern,
+                        ) => icons::TREE_PALM,
                         _ => icons::TREE,
                     };
                     painter.text(

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: long pine needles look"
+details = "Tree Studio has a Long pine needles look: bundles of long, thin needles with sky between them, which stay needles in the farther copies instead of turning into leaf shapes. The white pine and pine sapling use it, in a fresh yellow-green."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

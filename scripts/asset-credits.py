@@ -117,6 +117,7 @@ TREE_MAPS = {
     "leaves_willow_sprays": ("Willow leaf sprays (narrowed)", ["LeafSet024"]),
     "leaves_autumn_sprays": ("Autumn oak leaf sprays", ["LeafSet030"]),
     "needles_pine": ("Pine needles", []),
+    "needles_pine_long": ("Long pine needles", []),
     "needles_spruce": ("Spruce sprays", []),
 }
 
@@ -435,7 +436,10 @@ def trees(credited: set[str], problems: Problems) -> list[str]:
         name = Path(path).name
         if not name.endswith((".png", ".jpg")):
             continue
-        prefix = next((p for p in TREE_MAPS if name.startswith(p + "_") or name.startswith(p + ".")), None)
+        prefix = next(
+            (p for p in sorted(TREE_MAPS, key=len, reverse=True) if name.startswith(p + "_") or name.startswith(p + ".")),
+            None,
+        )
         problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to TREE_MAPS")
         if prefix:
             used[prefix].append(name)

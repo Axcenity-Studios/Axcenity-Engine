@@ -205,8 +205,22 @@ impl EditorApp {
             for preset in axcenity_procedural::tree::Preset::ALL {
                 let icon = match preset {
                     axcenity_procedural::tree::Preset::Pine
-                    | axcenity_procedural::tree::Preset::Spruce => icons::TREE_EVERGREEN,
-                    axcenity_procedural::tree::Preset::Bush => icons::PLANT,
+                    | axcenity_procedural::tree::Preset::WhitePine
+                    | axcenity_procedural::tree::Preset::Spruce
+                    | axcenity_procedural::tree::Preset::BlueSpruce
+                    | axcenity_procedural::tree::Preset::Juniper
+                    | axcenity_procedural::tree::Preset::PineSapling
+                    | axcenity_procedural::tree::Preset::BaldCypress
+                    | axcenity_procedural::tree::Preset::MontereyCypress => icons::TREE_EVERGREEN,
+                    axcenity_procedural::tree::Preset::Bush
+                    | axcenity_procedural::tree::Preset::Boxwood
+                    | axcenity_procedural::tree::Preset::Bramble
+                    | axcenity_procedural::tree::Preset::BerryShrub
+                    | axcenity_procedural::tree::Preset::SeaGrape
+                    | axcenity_procedural::tree::Preset::Banksia => icons::PLANT,
+                    axcenity_procedural::tree::Preset::CoconutPalm
+                    | axcenity_procedural::tree::Preset::FanPalm
+                    | axcenity_procedural::tree::Preset::TreeFern => icons::TREE_PALM,
                     _ => icons::TREE,
                 };
                 if ui

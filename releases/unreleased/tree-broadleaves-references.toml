@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: fuller, lighter broadleaves and many-stemmed shrubs"
+details = "The oak, birch, poplar and willow grow fuller crowns of smaller leaves in lighter greens, and the bush, boxwood, bramble and berry shrub grow many thin stems fanning out from the ground, like the reference pictures. Willow leaves and pine needles can now take any colour."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

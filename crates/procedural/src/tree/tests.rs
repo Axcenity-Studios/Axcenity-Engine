@@ -17,6 +17,33 @@ fn in_levels(preset: Preset) -> TreeRecipe {
     recipe
 }
 
+/// The species set out in levels rather than grown: the spruces' and
+/// pines' whorls (grown, they came out a pole and a looping round crown,
+/// 2026-12-25).
+const IN_LEVELS: [Preset; 5] = [
+    Preset::Spruce,
+    Preset::BlueSpruce,
+    Preset::Pine,
+    Preset::WhitePine,
+    Preset::PineSapling,
+];
+
+/// The white pine as it was grown before it was set out in levels
+/// (2026-12-25): a crown of seven flat tiers, which the tests of grown
+/// tiers read.
+fn tiered_pine() -> TreeRecipe {
+    let mut recipe = TreeRecipe::preset(Preset::WhitePine);
+    let growth = &mut recipe.growth;
+    growth.method = super::GrowthMethod::Grown;
+    (growth.tiers, growth.scaffolds, growth.sprouting) = (7, 0, 0);
+    (growth.crown_base, growth.crown_width, growth.widest) = (0.32, 0.32, 0.35);
+    (growth.lobes, growth.lobe_size, growth.gaps) = (0.8, 0.15, 0.35);
+    (growth.buds, growth.leader, growth.crooked) = (2200, 0.9, 0.3);
+    growth.leafy_below = super::Growth::default().leafy_below;
+    (growth.fullness, growth.up) = (1.6, 0.3);
+    recipe
+}
+
 #[test]
 fn the_same_recipe_and_variant_give_the_same_tree() {
     for recipe in every_preset() {
@@ -72,7 +99,8 @@ fn a_curve_runs_through_its_points_and_holds_its_ends() {
 
 #[test]
 fn every_branch_starts_inside_the_limb_it_grows_on() {
-    for recipe in every_preset() {
+    // A palm has no branches.
+    for recipe in every_preset().filter(|recipe| recipe.fronds.is_none()) {
         let tree = generate(&recipe, 2);
         let stems = &tree.skeleton.stems;
         assert!(
@@ -227,12 +255,33 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
             .iter()
             .map(|p| p.material.name.as_str())
             .collect();
+        // A tree with bark of another look higher up has it after the bark.
+        let upper = recipe.bark.upper.is_some();
+        let bark: &[&str] = if upper {
+            &["TrunkBase", "Bark", "UpperBark"]
+        } else {
+            &["TrunkBase", "Bark"]
+        };
+        // Flowers or berries come last, after the leaves.
+        let names = match names.split_last() {
+            Some((&"Blossoms", rest)) if recipe.leaves.blossoms.is_some() => rest.to_vec(),
+            _ => names,
+        };
+        // A palm's fronds come last.
+        let names = match names.split_last() {
+            Some((&"Fronds", rest)) if recipe.fronds.is_some() => rest.to_vec(),
+            _ => {
+                assert!(recipe.fronds.is_none(), "{} has no fronds", recipe.name);
+                names
+            }
+        };
         if recipe.leaves.enabled {
-            assert_eq!(names, ["TrunkBase", "Bark", "Leaves"]);
-            let leaves = &model.primitives[2].material;
+            assert_eq!(names[..names.len() - 1], *bark);
+            assert_eq!(names.last(), Some(&"Leaves"));
+            let leaves = &model.primitives[names.len() - 1].material;
             assert!(leaves.double_sided && leaves.translucency > 0.0 && leaves.flutter > 0.0);
         } else {
-            assert_eq!(names, ["TrunkBase", "Bark"]);
+            assert_eq!(names, bark);
         }
         for primitive in &model.primitives {
             // The base sways with the rest, so they never part.
@@ -253,8 +302,14 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
         // The trunk's length and sunk foot, give or take its lean and the
         // limbs that reach above it.
         let tall = recipe.trunk.length + recipe.trunk.sink;
+        // (A Joshua tree's arms reach far above its short trunk.)
+        let most = if recipe.fronds.is_some() && !recipe.levels.is_empty() {
+            2.6
+        } else {
+            1.6
+        };
         assert!(
-            model.size[1] > tall * 0.85 && model.size[1] < tall * 1.6,
+            model.size[1] > tall * 0.85 && model.size[1] < tall * most,
             "{}: {:?}",
             recipe.name,
             model.size
@@ -325,7 +380,10 @@ fn trunk_tip(tree: &super::Tree, level: &super::TreeLevel) -> usize {
 
 #[test]
 fn the_trunk_base_meets_the_trunk_without_a_gap() {
-    for recipe in every_preset() {
+    for mut recipe in every_preset() {
+        // Bark of another look higher up takes triangles from both, but
+        // not one corner moves (`bark_of_another_look_starts_part_way_up`).
+        recipe.bark.upper = None;
         let tree = generate(&recipe, 0);
         for level in &tree.levels {
             let trunk = mesher::ring_corners(&recipe, tree.skeleton.stems[0].radii[0]);
@@ -413,7 +471,9 @@ fn leafy_trees_have_leaves_in_every_copy_with_their_crown_data() {
             full.triangles()
         );
         assert_eq!(
-            tree.leaf_clusters * recipe.leaves.per_cluster as usize * 4,
+            tree.leaf_clusters
+                * recipe.leaves.per_cluster as usize
+                * super::leaves::leaf_triangles(super::leaves::bends(&recipe.leaves)),
             full.triangles()
         );
         for level in &tree.levels {
@@ -437,7 +497,13 @@ fn leafy_trees_have_leaves_in_every_copy_with_their_crown_data() {
         let corner = |mesh: &mesher::TreeMesh, i: usize| Vec3::from(mesh.positions[i]);
         let base = (corner(lod1, 0) + corner(lod1, 3)) / 2.0;
         let full_base = if recipe.leaves.textured() {
-            (corner(full, 0) + corner(full, 5)) / 2.0
+            // The last of six corners, or of four on a stiff card.
+            let last = if super::leaves::bends(&recipe.leaves) {
+                5
+            } else {
+                3
+            };
+            (corner(full, 0) + corner(full, last)) / 2.0
         } else {
             corner(full, 0)
         };
@@ -451,8 +517,9 @@ fn leafy_trees_have_leaves_in_every_copy_with_their_crown_data() {
 #[test]
 fn the_crown_shades_itself_and_thins_where_dark() {
     let mut recipe = TreeRecipe::preset(Preset::Oak);
-    // Few leaves a cluster, so neither crown is cut to the triangle budget.
-    recipe.leaves.per_cluster = 3;
+    // Few clusters of few leaves, so neither crown is cut to the triangle
+    // budget.
+    (recipe.leaves.clusters, recipe.leaves.per_cluster) = (1.0, 3);
     recipe.leaves.shade_thinning = 0.0;
     let dense = generate(&recipe, 0);
     recipe.leaves.shade_thinning = 1.0;
@@ -989,7 +1056,10 @@ fn a_pine_set_out_in_levels_has_whorls_with_dead_stubs_at_the_bottom() {
 
 #[test]
 fn clusters_toward_a_pines_top_are_smaller_and_turned_up() {
-    let recipe = TreeRecipe::preset(Preset::Pine);
+    // (The Pine's own tufts are as big at its top and not turned up, for
+    // a full, rounded top.)
+    let mut recipe = TreeRecipe::preset(Preset::Pine);
+    (recipe.leaves.top_scale, recipe.leaves.top_lift) = (0.6, 0.6);
     let tree = generate(&recipe, 0);
     let (clusters, crown) = super::leaves::clusters(&recipe, &tree.leaf_anchors);
     let top = crown.center.y + crown.half_size.y * 0.8;
@@ -1054,10 +1124,17 @@ fn built_in_pictures_cards_are_trimmed_to_their_leaves_with_as_many_triangles() 
         // Each card's corners stay in one cell of the picture, so no
         // neighbour's twig shows.
         let leaves = &trimmed.full().leaves;
-        for card in leaves.uvs.chunks_exact(6) {
-            let middle = card
-                .iter()
-                .fold([0.0, 0.0], |m, uv| [m[0] + uv[0] / 6.0, m[1] + uv[1] / 6.0]);
+        // Six corners a card that bends, four a stiff one.
+        let corners = if super::leaves::bends(&recipe.leaves) {
+            6
+        } else {
+            4
+        };
+        for card in leaves.uvs.chunks_exact(corners) {
+            let share = 1.0 / corners as f32;
+            let middle = card.iter().fold([0.0, 0.0], |m, uv| {
+                [m[0] + uv[0] * share, m[1] + uv[1] * share]
+            });
             let cell = cells
                 .iter()
                 .find(|c| (c[0]..=c[2]).contains(&middle[0]) && (c[1]..=c[3]).contains(&middle[1]))
@@ -1095,16 +1172,28 @@ fn leaf_cards_face_out_of_the_crown_in_crossed_pairs_with_bent_light() {
         let tree = generate(&recipe, 0);
         let leaves = &tree.full().leaves;
         let crown = tree.crown;
-        let corners = 6;
+        // Six corners a card that bends, four a stiff one; the last is
+        // the foot's other corner either way.
+        let corners = if super::leaves::bends(&recipe.leaves) {
+            6
+        } else {
+            4
+        };
+        let last = corners - 1;
         let cards = leaves.positions.len() / corners;
         let (mut outward, mut crossed, mut bent) = (0, 0, 0.0);
         let face = |card: usize| {
             let p = |k: usize| Vec3::from(leaves.positions[card * corners + k]);
-            (p(1) - p(0)).cross(p(5) - p(0)).normalize_or_zero()
+            (p(1) - p(0)).cross(p(last) - p(0)).normalize_or_zero()
         };
         for card in 0..cards {
             let p = |k: usize| Vec3::from(leaves.positions[card * corners + k]);
-            let middle = (p(0) + p(2) + p(3) + p(5)) / 4.0;
+            // Its four outer corners.
+            let middle = if corners == 6 {
+                (p(0) + p(2) + p(3) + p(5)) / 4.0
+            } else {
+                (p(0) + p(1) + p(2) + p(3)) / 4.0
+            };
             let f = face(card);
             if f.dot(crown.normal(middle)) > 0.0 {
                 outward += 1;
@@ -1114,7 +1203,7 @@ fn leaf_cards_face_out_of_the_crown_in_crossed_pairs_with_bent_light() {
                 let q = |k: usize| Vec3::from(leaves.positions[(card - 1) * corners + k]);
                 // (Give or take the fold, which lifts a card off its foot.)
                 let foot = |a: Vec3, b: Vec3| (a + b) / 2.0;
-                let same_foot = foot(p(0), p(5)).distance(foot(q(0), q(5)))
+                let same_foot = foot(p(0), p(last)).distance(foot(q(0), q(last)))
                     < recipe.leaves.fold * recipe.leaves.size * 2.0 + 1e-4;
                 if same_foot && f.dot(face(card - 1)).abs() < 0.3 {
                     crossed += 1;
@@ -1127,8 +1216,9 @@ fn leaf_cards_face_out_of_the_crown_in_crossed_pairs_with_bent_light() {
         }
         let share = outward as f32 / cards as f32;
         assert!(share > 0.7, "{}: {share}", recipe.name);
+        // (Pine brushes and spruce shelves aren't crossed.)
         assert!(
-            crossed as f32 > cards as f32 * 0.1,
+            recipe.leaves.crossed < 0.1 || crossed as f32 > cards as f32 * 0.1,
             "{}: {crossed} of {cards}",
             recipe.name
         );
@@ -1236,7 +1326,10 @@ fn every_species_has_its_own_shape() {
         low / TreeRecipe::preset(preset).trunk.length
     };
     assert!(lowest_leaf(Preset::Spruce) < 0.15);
-    assert!(lowest_leaf(Preset::Pine) > 0.25);
+    // A Scots pine's lowest boughs, dipping, reach down to about a quarter
+    // of the way up (Paul's reference sheet).
+    let pine = lowest_leaf(Preset::Pine);
+    assert!(pine > 0.2, "a pine's lowest leaf at {pine} of its trunk");
     // A willow's whips hang its leaves far lower than an oak's crown.
     let (willow, oak) = (lowest_leaf(Preset::Willow), lowest_leaf(Preset::Oak));
     assert!(willow < 0.3 && willow < oak * 0.7, "{willow} {oak}");
@@ -1356,9 +1449,14 @@ fn grown_presets() -> impl Iterator<Item = TreeRecipe> {
 }
 
 #[test]
-fn every_species_is_grown_and_an_older_recipe_keeps_its_levels() {
-    for recipe in every_preset() {
-        assert!(recipe.growth.grown(), "{}", recipe.name);
+fn every_species_but_the_whorled_conifers_is_grown_and_an_older_recipe_keeps_its_levels() {
+    // Palms are one unbranched trunk under their fronds.
+    for preset in Preset::ALL {
+        let recipe = TreeRecipe::preset(preset);
+        if recipe.fronds.is_none() {
+            let grown = !IN_LEVELS.contains(&preset);
+            assert_eq!(recipe.growth.grown(), grown, "{}", recipe.name);
+        }
     }
     // A recipe saved before trees were grown says nothing of it, and
     // grows level by level as it did.
@@ -1372,8 +1470,20 @@ fn every_species_is_grown_and_an_older_recipe_keeps_its_levels() {
 
 #[test]
 fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
-    for preset in [Preset::Pine, Preset::Spruce] {
-        let recipe = TreeRecipe::preset(preset);
+    // Grown as they were before they were set out in levels, as a
+    // recipe of one of them can still be.
+    for preset in [
+        Preset::Pine,
+        Preset::WhitePine,
+        Preset::Spruce,
+        Preset::BlueSpruce,
+    ] {
+        let mut recipe = if preset == Preset::WhitePine {
+            tiered_pine()
+        } else {
+            TreeRecipe::preset(preset)
+        };
+        recipe.growth.method = super::GrowthMethod::Grown;
         for variant in 0..3 {
             let tree = generate(&recipe, variant);
             let stems = &tree.skeleton.stems;
@@ -1383,8 +1493,13 @@ fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
                 .flat_map(|stem| &stem.points)
                 .map(|point| point.y)
                 .fold(0.0, f32::max);
-            let leader = stems[0].points.last().unwrap().y;
-            assert!(leader > top * 0.85, "{}: {leader} of {top}", recipe.name);
+            // (The Scots pine, grown without tiers, parts into crooked
+            // limbs as an old one does, so only a tiered crown's trunk
+            // leads it to the top.)
+            if recipe.growth.tiers > 0 {
+                let leader = stems[0].points.last().unwrap().y;
+                assert!(leader > top * 0.85, "{}: {leader} of {top}", recipe.name);
+            }
             // As many stubs as asked for: snapped, bare, with nothing on
             // them, and under every needle.
             let stubs: Vec<usize> = (0..stems.len()).filter(|&i| stems[i].broken).collect();
@@ -1409,6 +1524,7 @@ fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
 fn a_crown_grown_in_tiers_has_its_boughs_in_plates_with_air_between() {
     // Level, even tiers, so each plate is where it's counted.
     let mut recipe = TreeRecipe::preset(Preset::Pine);
+    recipe.growth.method = super::GrowthMethod::Grown;
     recipe.growth.lobes = 0.0;
     recipe.growth.droop = 0.0;
     recipe.growth.up = 0.0;
@@ -1673,7 +1789,9 @@ fn a_grove_of_one_kind_differs_in_build_from_seed_to_seed() {
 
 #[test]
 fn a_pines_lower_boughs_lie_flat_and_only_its_top_sweeps_up() {
-    let mut recipe = TreeRecipe::preset(Preset::Pine);
+    // The white pine as it grew in tiers (the Scots pine, 2026-12-25, in
+    // a crooked umbrella instead).
+    let mut recipe = tiered_pine();
     recipe.growth.variety = 0.0;
     let skeleton = grow::grow(&recipe, 0);
     let bottom = recipe.growth.crown_base * recipe.trunk.length;
@@ -1754,4 +1872,285 @@ fn a_tree_made_big_keeps_a_full_crown() {
         println!("{preset:?}: {own:.2} -> {made_big:.2}");
         assert!(made_big > own * 0.8, "{preset:?}: {own} -> {made_big}");
     }
+}
+
+/// A Scots pine's bark changes part way up (Paul's reference sheet, dark
+/// plates low and orange above): the same triangles, those above a ragged
+/// line in the upper bark's own material, those below in the bark's.
+#[test]
+fn bark_of_another_look_starts_part_way_up_along_a_ragged_line() {
+    let recipe = TreeRecipe::preset(Preset::Pine);
+    let upper = recipe.bark.upper.clone().expect("the pine has upper bark");
+    let tree = generate(&recipe, 0);
+    let mut plain = recipe.clone();
+    plain.bark.upper = None;
+    let one_bark = generate(&plain, 0);
+    let height = tree
+        .skeleton
+        .stems
+        .iter()
+        .flat_map(|stem| stem.points.iter().map(|p| p.y))
+        .fold(0.0, f32::max);
+    let line = upper.from * height;
+    // Its tongues, and the flakes either side of them.
+    let wander = upper.ragged * 0.15 * height + upper.blend * height;
+    let middles = |mesh: &mesher::TreeMesh| -> Vec<f32> {
+        mesh.indices
+            .chunks_exact(3)
+            .map(|t| {
+                t.iter()
+                    .map(|&c| mesh.positions[c as usize][1])
+                    .sum::<f32>()
+                    / 3.0
+            })
+            .collect()
+    };
+    for (level, plain) in tree.levels.iter().zip(&one_bark.levels) {
+        assert_eq!(
+            level.base.triangles() + level.bark.triangles() + level.upper.triangles(),
+            plain.base.triangles() + plain.bark.triangles()
+        );
+        let low = middles(&level.bark);
+        let high = middles(&level.upper);
+        assert!(!high.is_empty() && !low.is_empty());
+        assert!(high.iter().all(|&y| y > line - wander - 1e-3));
+        assert!(low.iter().all(|&y| y < line + wander + 1e-3));
+        // Ragged: it wanders, so both barks meet over a band of heights.
+        let lowest_high = high.iter().copied().fold(f32::MAX, f32::min);
+        let highest_low = low.iter().copied().fold(f32::MIN, f32::max);
+        assert!(highest_low > lowest_high, "{highest_low} {lowest_high}");
+        assert_eq!(level.upper.colors.len(), level.upper.positions.len());
+    }
+    let model = tree.to_model(&recipe).unwrap();
+    let material = &model.primitives[2].material;
+    assert_eq!(material.name, "UpperBark");
+    assert_eq!(material.base_color[..3], upper.color);
+    let textures = super::Tree::textures(&recipe);
+    let upper_maps = textures.iter().find(|t| t.material == "UpperBark").unwrap();
+    assert_eq!(upper_maps.color.as_deref(), Some(upper.texture.as_str()));
+}
+
+#[test]
+fn flowers_and_berries_grow_on_the_leaves_in_their_own_material() {
+    use super::recipe::BlossomKind;
+    for (preset, kind) in [
+        (Preset::Bramble, BlossomKind::Flowers),
+        (Preset::BerryShrub, BlossomKind::Berries),
+    ] {
+        let recipe = TreeRecipe::preset(preset);
+        let blossoms = recipe.leaves.blossoms.as_ref().unwrap();
+        assert_eq!(blossoms.kind, kind);
+        let tree = generate(&recipe, 0);
+        let full = &tree.full().blossoms;
+        // Five petals, or an eight-sided berry, each.
+        let per = if kind == BlossomKind::Flowers { 10 } else { 8 };
+        assert!(
+            full.triangles() >= per * 40,
+            "{}: {}",
+            recipe.name,
+            full.triangles()
+        );
+        assert_eq!(full.triangles() % per, 0);
+        assert_eq!(full.colors.len(), full.positions.len());
+        // Among the leaves: within a few leaves of the crown's box.
+        let crown = &tree.crown;
+        let reach = crown.half_size + Vec3::splat(recipe.leaves.size * 2.0);
+        for p in &full.positions {
+            let off = (Vec3::from(*p) - crown.center).abs();
+            assert!(off.cmple(reach).all(), "{}: {off} of {reach}", recipe.name);
+        }
+        // Each copy within its budget, and the simpler copies have fewer.
+        assert!(tree.triangles() <= recipe.mesh.triangles as usize);
+        assert!(tree.levels[1].blossoms.triangles() < full.triangles());
+        let model = tree.to_model(&recipe).unwrap();
+        let material = &model.primitives.last().unwrap().material;
+        assert_eq!(material.name, "Blossoms");
+        assert_eq!(&material.base_color[..3], &blossoms.color[..]);
+        assert!(material.double_sided && material.foliage_data);
+    }
+    // Trees without any have none.
+    let oak = generate(&TreeRecipe::preset(Preset::Oak), 0);
+    assert!(
+        oak.levels
+            .iter()
+            .all(|level| level.blossoms.indices.is_empty())
+    );
+}
+
+#[test]
+fn a_palms_fronds_crown_its_trunk_in_their_own_material() {
+    for preset in [Preset::CoconutPalm, Preset::FanPalm, Preset::TreeFern] {
+        let recipe = TreeRecipe::preset(preset);
+        let tree = generate(&recipe, 0);
+        let trunk = &tree.skeleton.stems[0];
+        let top = *trunk.points.last().unwrap();
+        // One trunk, no leaf clusters: its leaves are its fronds.
+        assert_eq!(tree.skeleton.stems.len(), 1, "{}", recipe.name);
+        assert!(tree.leaf_anchors.is_empty());
+        let full = tree.full();
+        assert!(full.leaves.indices.is_empty());
+        let fronds = &full.fronds;
+        assert!(
+            fronds.triangles() > 500,
+            "{} {}",
+            recipe.name,
+            fronds.triangles()
+        );
+        // Every frond starts at the top and reaches out round it.
+        let reach = recipe.fronds.as_ref().unwrap().length;
+        let mut sides = [false; 4];
+        for p in &fronds.positions {
+            let p = glam::Vec3::from(*p);
+            assert!(
+                (p - top).length() < reach * 1.6,
+                "{} {p} {top}",
+                recipe.name
+            );
+            let out = p - top;
+            if out.x.abs().max(out.z.abs()) > reach * 0.3 {
+                let side = if out.x.abs() > out.z.abs() {
+                    usize::from(out.x > 0.0)
+                } else {
+                    2 + usize::from(out.z > 0.0)
+                };
+                sides[side] = true;
+            }
+        }
+        assert_eq!(sides, [true; 4], "{}", recipe.name);
+        // Some hang below the top, some stand above it.
+        assert!(fronds.positions.iter().any(|p| p[1] < top.y - reach * 0.2));
+        assert!(fronds.positions.iter().any(|p| p[1] > top.y + reach * 0.2));
+        assert_eq!(fronds.colors.len(), fronds.positions.len());
+        // Simpler copies have fewer leaflets, never none.
+        let counts: Vec<usize> = tree.levels.iter().map(|l| l.fronds.triangles()).collect();
+        assert!(
+            counts.windows(2).all(|w| w[1] <= w[0] && w[1] > 0),
+            "{counts:?}"
+        );
+        assert!(counts.last() < counts.first());
+        // Another of the same species has another crown.
+        assert_ne!(
+            generate(&recipe, 1).full().fronds.positions,
+            fronds.positions
+        );
+        let model = tree.to_model(&recipe).unwrap();
+        let last = &model.primitives.last().unwrap().material;
+        assert_eq!(last.name, "Fronds");
+        assert!(last.double_sided && last.evergreen && last.foliage_data);
+    }
+}
+
+#[test]
+fn a_joshua_tree_has_a_ball_of_blades_on_every_arm() {
+    let recipe = TreeRecipe::preset(Preset::JoshuaTree);
+    let tree = generate(&recipe, 0);
+    let stems = &tree.skeleton.stems;
+    let tips: Vec<glam::Vec3> = (0..stems.len())
+        .filter(|&i| !stems.iter().any(|s| s.parent.is_some_and(|(p, _)| p == i)))
+        .map(|i| *stems[i].points.last().unwrap())
+        .collect();
+    assert!((3..=12).contains(&tips.len()), "{} arms", tips.len());
+    let fronds = &tree.full().fronds;
+    let reach = recipe.fronds.as_ref().unwrap().length * 1.5;
+    // Every blade is near an arm's end, and every arm's end has blades.
+    for p in &fronds.positions {
+        let p = glam::Vec3::from(*p);
+        assert!(tips.iter().any(|t| (p - *t).length() < reach), "{p}");
+    }
+    for tip in &tips {
+        let near = fronds
+            .positions
+            .iter()
+            .filter(|p| (glam::Vec3::from(**p) - *tip).length() < reach)
+            .count();
+        assert!(near > 200, "{tip} {near}");
+    }
+    // A simpler copy has fewer blades, never none.
+    let counts: Vec<usize> = tree.levels.iter().map(|l| l.fronds.triangles()).collect();
+    assert!(
+        counts.windows(2).all(|w| w[1] <= w[0] && w[1] > 0),
+        "{counts:?}"
+    );
+}
+
+/// A shrub is many thin stems from the ground (Paul's sheet's bush and
+/// boxwood), not a small tree's one trunk forking above it, and none of
+/// its leaves grow into the ground.
+#[test]
+fn a_shrubs_stems_fan_out_from_the_ground() {
+    for preset in [
+        Preset::Bush,
+        Preset::Boxwood,
+        Preset::BerryShrub,
+        Preset::Bramble,
+    ] {
+        let recipe = TreeRecipe::preset(preset);
+        let tree = generate(&recipe, 0);
+        let stems = &tree.skeleton.stems;
+        let low: Vec<_> = stems
+            .iter()
+            .filter(|stem| stem.parent.is_some_and(|(parent, _)| parent == 0))
+            .filter(|stem| stem.points[0].y < 0.3 && stem.points.len() > 3)
+            .collect();
+        assert!(low.len() >= 4, "{}: {}", recipe.name, low.len());
+        // Leaning out every way round.
+        let mut sides = [false; 4];
+        for stem in &low {
+            let out = stem.points[stem.points.len() - 1] - stem.points[0];
+            let quarter = (out.z.atan2(out.x) / std::f32::consts::FRAC_PI_2).floor() as i32;
+            sides[quarter.rem_euclid(4) as usize] = true;
+        }
+        assert!(sides.iter().filter(|&&s| s).count() >= 3, "{}", recipe.name);
+        assert!(
+            tree.leaf_anchors
+                .iter()
+                .all(|anchor| anchor.position.y > recipe.leaves.size),
+            "{}",
+            recipe.name
+        );
+    }
+}
+
+#[test]
+fn a_pines_leader_ends_inside_a_tuft() {
+    // Its top boughs are short, so without leaves of its own the trunk's
+    // tip poked out of the crown bare (2026-12-25 review).
+    let tree = generate(&TreeRecipe::preset(Preset::Pine), 0);
+    let trunk = tree
+        .skeleton
+        .stems
+        .iter()
+        .find(|s| s.level == 0)
+        .expect("a trunk");
+    let tip = *trunk.points.last().expect("points");
+    let size = TreeRecipe::preset(Preset::Pine).leaves.size;
+    assert!(
+        tree.leaf_anchors
+            .iter()
+            .any(|a| a.position.distance(tip) < size * 0.5),
+        "no tuft at the leader's tip {tip}"
+    );
+}
+
+#[test]
+fn crowded_whorls_are_closer_together_toward_the_top() {
+    let recipe = TreeRecipe::preset(Preset::Spruce);
+    assert!(recipe.levels[0].crowding > 0.0);
+    let tree = generate(&recipe, 0);
+    let mut heights: Vec<f32> = tree
+        .skeleton
+        .stems
+        .iter()
+        .filter(|s| s.level == 1)
+        .map(|s| s.parent.expect("a bough grows on the trunk").1)
+        .collect();
+    heights.sort_by(f32::total_cmp);
+    // One height per tier (a tier's boughs start within a little of it).
+    heights.dedup_by(|a, b| (*a - *b).abs() < 0.008);
+    let gaps: Vec<f32> = heights.windows(2).map(|w| w[1] - w[0]).collect();
+    let (low, high) = (
+        gaps[..3].iter().sum::<f32>(),
+        gaps[gaps.len() - 3..].iter().sum::<f32>(),
+    );
+    assert!(high < low * 0.7, "top gaps {high} against bottom {low}");
 }

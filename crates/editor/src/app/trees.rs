@@ -23,7 +23,7 @@ pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 36] = [
+const TEXTURES: [(&str, &[u8]); 42] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -129,6 +129,10 @@ const TEXTURES: [(&str, &[u8]); 36] = [
         include_bytes!("../../../../assets/trees/textures/leaves_willow_sprays_orm.jpg"),
     ),
     (
+        textures::WILLOW_SPRAYS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_willow_sprays_paint.png"),
+    ),
+    (
         textures::AUTUMN_SPRAYS,
         include_bytes!("../../../../assets/trees/textures/leaves_autumn_sprays.png"),
     ),
@@ -151,6 +155,26 @@ const TEXTURES: [(&str, &[u8]); 36] = [
     (
         textures::PINE_NEEDLES_ORM,
         include_bytes!("../../../../assets/trees/textures/needles_pine_orm.jpg"),
+    ),
+    (
+        textures::PINE_NEEDLES_PAINT,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_paint.png"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long.png"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long_normal.jpg"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES_ORM,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long_orm.jpg"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES_PAINT,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long_paint.png"),
     ),
     (
         textures::SPRUCE_NEEDLES,
@@ -1529,8 +1553,17 @@ mod tests {
             Ok("High") => Quality::High,
             _ => return axcenity_render::TextureRenderer::new(device, queue, width, height),
         };
+        // MSAA unless `AXCENITY_AA` says otherwise (FXAA takes far less
+        // memory on a software renderer).
+        use axcenity_render::AntiAliasing;
+        let anti_aliasing = match std::env::var("AXCENITY_AA").as_deref() {
+            Ok("Off") => AntiAliasing::Off,
+            Ok("Fxaa") => AntiAliasing::Fxaa,
+            Ok("Msaa2") => AntiAliasing::Msaa2,
+            _ => AntiAliasing::Msaa4,
+        };
         let settings = GraphicsSettings {
-            anti_aliasing: Some(axcenity_render::AntiAliasing::Msaa4),
+            anti_aliasing: Some(anti_aliasing),
             ..GraphicsSettings::preset(quality)
         };
         axcenity_render::TextureRenderer::with_graphics(device, queue, (width, height), settings)
@@ -1601,13 +1634,11 @@ mod tests {
         // Far enough back for the whole row, and for the tallest of a
         // short row.
         let tall = tallest * 0.55 / 22.5f32.to_radians().tan();
-        let middle = Vec3::new(
-            x / 2.0,
-            if tall > x * 0.5 { tallest * 0.5 } else { 14.0 },
-            0.0,
-        );
+        // Aimed at half the tallest's height, never above 14 units (a
+        // shrub alone was below the frame).
+        let middle = Vec3::new(x / 2.0, (tallest * 0.5).min(14.0), 0.0);
         let camera = axcenity_render::Camera {
-            position: middle + Vec3::new(0.0, 4.0, (x * 0.5).max(tall)),
+            position: middle + Vec3::new(0.0, (tallest * 0.3).min(4.0), (x * 0.5).max(tall)),
             look_at: middle,
             fov_y_degrees: 45.0,
         };
