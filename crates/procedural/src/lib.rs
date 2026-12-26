@@ -322,7 +322,7 @@ impl Generators {
         let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
         self.plan_sketches.update(world);
-        for id in generators {
+        for &id in &generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
             };
@@ -440,6 +440,7 @@ impl Generators {
                 },
             );
         }
+        porch_lights_by_daylight(world, &generators);
         problems
     }
 
@@ -1115,6 +1116,37 @@ fn make_plan_item(
     let mut results = results;
     results.extend(add_door_lights(world, item, lights));
     (results, models, problem)
+}
+
+/// How high the sun stands (the sine of its height over the horizon)
+/// when porch lights come on in the evening and go off in the morning:
+/// about 5°, a little before sunset and after sunrise.
+pub const PORCH_LIGHTS_SUN: f64 = 0.08;
+
+/// Switches every door's porch lights (the PlanOpenings among
+/// `generators`) on from dusk to dawn and off by day, as Lighting's sun
+/// says (`ClockTime`, `SunMode` and the rest), as a porch light on a
+/// dusk-to-dawn sensor does. Only what changes is set.
+fn porch_lights_by_daylight(world: &mut World, generators: &[InstanceId]) {
+    let lighting = world.lighting();
+    let sun = world
+        .get(lighting)
+        .map_or(1.0, |lighting| axcenity_core::sun::lighting_sun(lighting)[1]);
+    let on = Value::Bool(sun < PORCH_LIGHTS_SUN);
+    let lights: Vec<InstanceId> = generators
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter(|door| door.class() == ClassName::PlanOpening)
+        .flat_map(|door| door.children().iter().copied())
+        .filter(|&id| {
+            world.get(id).is_some_and(|light| {
+                light.name() == "PorchLight" && light.property("Enabled") != Some(&on)
+            })
+        })
+        .collect();
+    for light in lights {
+        let _ = world.set_property(light, "Enabled", on.clone());
+    }
 }
 
 /// The lights a door's porch lights shine, in the world, in `item`: free

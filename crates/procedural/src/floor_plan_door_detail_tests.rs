@@ -264,8 +264,9 @@ fn lanterns_shine_from_inside_their_glass_and_cylinders_up_and_down_the_wall() {
     let inside = |p: Vec3| p.y > low.y && p.y < high.y && p.z > low.z && p.z < high.z;
     assert!(lights.iter().all(|l| inside(l.at)));
     assert!(lights.iter().any(|l| l.at.x < 10.0) && lights.iter().any(|l| l.at.x > 10.0));
-    // Each lantern's own cap and pan cast it no shadow (they'd throw
-    // hard wedges up and down the wall), but a mailbox under it does.
+    // Each lantern's own cap, pan and arm cast it no shadow (they'd throw
+    // hard wedges and stripes up and down the wall), but a mailbox under
+    // it does.
     let (blocks, lights) = by_door_of("Door", &everything());
     let nearest = |at: Vec3, name: &str| {
         blocks
@@ -295,6 +296,8 @@ fn lanterns_shine_from_inside_their_glass_and_cylinders_up_and_down_the_wall() {
     for light in &lights {
         let start = light.shadow_start as f32;
         assert!(start > farthest(light.at, "LanternCap"), "{start}");
+        // Nor its arm over it, which would throw a stripe up the wall.
+        assert!(start > farthest(light.at, "LanternArm"), "{start}");
         assert!(start < nearest(light.at, "Mailbox"), "{start}");
     }
     let (_, lights) = by_door_of("Door", &[("PorchLight", light("Cylinder"))]);
@@ -421,4 +424,40 @@ fn a_doors_porch_lights_are_real_lights_beside_its_parts() {
         .find(|c| c.name() == "HouseNumber")
         .unwrap();
     assert_eq!(number.property("CastShadow"), Some(&Value::Bool(false)));
+}
+
+#[test]
+fn porch_lights_come_on_at_dusk_and_go_off_by_day() {
+    let mut generators = crate::Generators::default();
+    let mut all = vec![
+        ("Width", Value::Number(2.95)),
+        ("Height", Value::Number(6.0)),
+        ("Sill", Value::Number(0.0)),
+    ];
+    all.extend(everything());
+    let (mut world, _, id) = house("Door", &all);
+    let lighting = world.lighting();
+    let enabled = |world: &axcenity_core::World| -> Vec<Option<Value>> {
+        world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&c| world.get(c).unwrap())
+            .filter(|c| c.name() == "PorchLight")
+            .map(|c| c.property("Enabled").cloned())
+            .collect()
+    };
+    for (clock, on) in [(12.0, false), (21.5, true), (5.0, true), (8.0, false)] {
+        world
+            .set_property(lighting, "ClockTime", Value::Number(clock))
+            .unwrap();
+        assert!(generators.update(&mut world, &assets()).is_empty());
+        let lights = enabled(&world);
+        assert_eq!(lights.len(), 2);
+        assert!(
+            lights.iter().all(|e| *e == Some(Value::Bool(on))),
+            "{clock}: {lights:?}"
+        );
+    }
 }
