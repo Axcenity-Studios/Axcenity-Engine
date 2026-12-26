@@ -1151,6 +1151,11 @@ impl Controllers {
             _ => Vector3::new(0.0, 0.0, 0.0),
         };
         let interrupt = self.asks.interrupts.get(&id).copied();
+        let facing = if flag(world, id, "AutoRotate") {
+            self.facing_now(world, &body, id)
+        } else {
+            None
+        };
         let seen = moves::Seen {
             fall: self.falls.get(&id),
             crouched: self.crouches.contains_key(&id),
@@ -1164,6 +1169,7 @@ impl Controllers {
             feet_before: before.map_or(body.feet_y, |(_, y, _)| y),
             walk: number(world, id, "WalkSpeed").unwrap_or(0.0),
             run: number(world, id, "RunSpeed").unwrap_or(0.0),
+            facing,
         };
         let last = self.asks.tracked.get(&id).copied().unwrap_or_default();
         let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {

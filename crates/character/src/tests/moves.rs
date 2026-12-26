@@ -519,3 +519,51 @@ fn an_idle_character_nothing_moves_is_knocked_back_and_lunges() {
     let at = pos(&world, body);
     assert!((at.x - 3.0).abs() < 0.1, "{at:?}");
 }
+
+#[test]
+fn the_record_says_which_way_it_goes_next_to_where_it_faces() {
+    let (mut world, controller, _) = standing_as(ClassName::FirstPersonController);
+    let mut controllers = Controllers::default();
+    let heading = |controllers: &Controllers| controllers.movement(controller).unwrap().heading;
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    assert_eq!(heading(&controllers), None, "standing");
+    run(&mut world, &mut controllers, forward(), 20);
+    assert!(heading(&controllers).unwrap().abs() < 0.05, "ahead");
+    // At the eyes it faces the camera: going right is a quarter turn to
+    // its right, and stays ahead of backward.
+    let right = MoveInput {
+        right: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, right, 20);
+    let frame = controllers.movement(controller).unwrap();
+    let to_the_right = frame.heading.unwrap();
+    assert!((to_the_right + std::f32::consts::FRAC_PI_2).abs() < 0.05, "{to_the_right}");
+    assert!(!frame.backward);
+    let back = MoveInput {
+        back: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, back, 20);
+    let frame = controllers.movement(controller).unwrap();
+    assert!(frame.heading.unwrap().abs() > 3.0, "{:?}", frame.heading);
+    assert!(frame.backward);
+    // Back and to the right (135°) stays backward, and so does right alone
+    // (90°) coming from behind; ahead and to the right (45°) lets go.
+    let back_right = MoveInput {
+        back: true,
+        right: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, back_right, 20);
+    assert!(controllers.movement(controller).unwrap().backward);
+    run(&mut world, &mut controllers, right, 20);
+    assert!(controllers.movement(controller).unwrap().backward);
+    let ahead_right = MoveInput {
+        forward: true,
+        right: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, ahead_right, 20);
+    assert!(!controllers.movement(controller).unwrap().backward);
+}

@@ -10,11 +10,17 @@
 //! the controller's own probes, so a lunge stops at a wall like a walk.
 
 use axcenity_assets::Assets;
-use axcenity_core::locomotion::{Interrupt, Ledge, MoveFrame, MoveKind, MoveRequest, Warp};
+use axcenity_core::locomotion::{
+    BACK_FROM, BACK_UNTIL, Interrupt, Ledge, MoveFrame, MoveKind, MoveRequest, Warp,
+};
 use axcenity_core::{InstanceId, Vector3, World};
 
 use crate::climb::{Hold, HoldKind, REACH};
-use crate::{Body, Fall, SKIN, solid_hit};
+use crate::{Body, Fall, SKIN, solid_hit, wrap_angle};
+
+/// Slower across the ground than this (units a second), a character has
+/// no heading.
+const HEADING_FROM: f32 = 0.5;
 
 /// Across-the-ground speed under which a character counts as standing
 /// still, units a second (as the Humanoid's own cut-off).
@@ -128,6 +134,9 @@ pub(crate) struct Seen<'a> {
     /// Walk and run speeds, for telling a run.
     pub(crate) walk: f32,
     pub(crate) run: f32,
+    /// Where its body faces (radians about up; 0 faces -Z), when the
+    /// controller turns it.
+    pub(crate) facing: Option<f32>,
 }
 
 /// The kind a character's state reads as, before phases.
@@ -267,6 +276,14 @@ pub(crate) fn next(
         MoveKind::Stagger | MoveKind::Down => seen.interrupt.map(Running::phase),
         _ => None,
     };
+    // Which way it goes next to where it faces (0 ahead, left positive).
+    let heading = seen
+        .facing
+        .filter(|_| velocity.x.hypot(velocity.z) > HEADING_FROM)
+        .map(|facing| wrap_angle((-velocity.x).atan2(-velocity.z) - facing));
+    let backward = heading.is_some_and(|heading| {
+        heading.abs() > if last.frame.backward { BACK_UNTIL } else { BACK_FROM }
+    });
     Tracked {
         frame: MoveFrame {
             kind,
@@ -275,6 +292,8 @@ pub(crate) fn next(
             velocity,
             grounded: seen.fall.is_some_and(|fall| fall.grounded),
             ledge,
+            heading,
+            backward,
         },
         start_feet,
         from_hang,
