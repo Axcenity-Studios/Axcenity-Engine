@@ -410,27 +410,16 @@ fn tiled(relief: Relief, pieces: &[Piece]) -> Vec<Body> {
     if !matches!(relief, Relief::Units { .. }) {
         let mut body = Body::default();
         for piece in pieces {
-            relief_on(&mut body, relief, piece, None);
+            relief_on(&mut body, relief, piece);
         }
         return vec![body];
     }
-    let mut squares: std::collections::BTreeMap<(i32, i32), Body> = Default::default();
-    let range = |a: f32, b: f32| {
-        (a / RELIEF_TILE).floor() as i32 - 1..=(b / RELIEF_TILE).floor() as i32 + 1
+    let Relief::Units { set, out, bevel } = relief else {
+        unreachable!("units only, from here")
     };
+    let mut squares = std::collections::BTreeMap::new();
     for piece in pieces {
-        for ty in range(piece.low, piece.high) {
-            for tx in range(piece.from, piece.to) {
-                let low = Vec2::new(tx as f32, ty as f32) * RELIEF_TILE;
-                let body = squares.entry((tx, ty)).or_default();
-                relief_on(
-                    body,
-                    relief,
-                    piece,
-                    Some([low, low + Vec2::splat(RELIEF_TILE)]),
-                );
-            }
-        }
+        units::lay(&mut squares, Some(RELIEF_TILE), piece, set, (out, bevel));
     }
     squares
         .into_values()
@@ -438,9 +427,8 @@ fn tiled(relief: Relief, pieces: &[Piece]) -> Vec<Body> {
         .collect()
 }
 
-/// `relief` over `piece`, added to `body`: for units, only those whose
-/// middle is `within` (its low and high corners, across and up), if given.
-fn relief_on(body: &mut Body, relief: Relief, piece: &Piece, within: Option<[Vec2; 2]>) {
+/// `relief` over `piece`, added to `body`.
+fn relief_on(body: &mut Body, relief: Relief, piece: &Piece) {
     match relief {
         Relief::Courses {
             phase,
@@ -503,7 +491,18 @@ fn relief_on(body: &mut Body, relief: Relief, piece: &Piece, within: Option<[Vec
                 along(body, piece, &section);
             }
         }
-        Relief::Units { set, out, bevel } => units::lay(body, piece, set, (out, bevel), within),
+        Relief::Units { set, out, bevel } => {
+            let mut bodies = std::collections::BTreeMap::new();
+            units::lay(&mut bodies, None, piece, set, (out, bevel));
+            if let Some(laid) = bodies.remove(&(0, 0)) {
+                let first = body.positions.len() as u32;
+                body.positions.extend(laid.positions);
+                body.normals.extend(laid.normals);
+                body.uvs.extend(laid.uvs);
+                body.indices.extend(laid.indices.iter().map(|i| i + first));
+                body.pieces.extend(laid.pieces);
+            }
+        }
     }
 }
 

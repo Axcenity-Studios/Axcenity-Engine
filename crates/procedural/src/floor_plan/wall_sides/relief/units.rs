@@ -11,6 +11,7 @@
 //! Whole ones are bevelled; one cut by a piece's edge (a door, a window, a
 //! corner, the wall's top) is cut straight there, as a mason cuts one.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use axcenity_mesh_edit::profile::Body;
@@ -151,16 +152,19 @@ fn area(polygon: &[Vec2]) -> f32 {
         .sum()
 }
 
-/// Adds `set`'s units over `piece` to `body`: every copy of the map's
-/// units that falls on it, `out` from its face.
-/// Only those whose middle is `within` (its low and high corners, across
-/// and up), if given.
+/// Adds `set`'s units over `piece` to `bodies`: every copy of the map's
+/// units that falls on it, `out` from its face. Each goes in the body of
+/// the `square` (units across and up) its middle is in, keyed by the
+/// square's place counted in squares across and up; with no `square`, all
+/// in the body at (0, 0). One pass whatever the squares: laying the whole
+/// map once for each square, keeping its own, took most of the time a
+/// street of brick houses took to build (2026-12-26).
 pub(super) fn lay(
-    body: &mut Body,
+    bodies: &mut BTreeMap<(i32, i32), Body>,
+    square: Option<f32>,
     piece: &Piece,
     set: Units,
     (out, bevel): (f32, f32),
-    within: Option<[Vec2; 2]>,
 ) {
     let shapes = set.shapes();
     let tiles =
@@ -169,24 +173,21 @@ pub(super) fn lay(
         for tx in tiles(piece.from, piece.to) {
             let offset = Vec2::new(tx as f32, ty as f32) * TILE_SIZE;
             for shape in shapes {
-                let shape: Vec<Vec2> = shape.iter().map(|&p| p + offset).collect();
                 let (lo, hi) = shape.iter().fold(
                     (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
-                    |(lo, hi), &p| (lo.min(p), hi.max(p)),
+                    |(lo, hi), &p| (lo.min(p + offset), hi.max(p + offset)),
                 );
                 if hi.x <= piece.from || lo.x >= piece.to || hi.y <= piece.low || lo.y >= piece.high
                 {
                     continue;
                 }
+                let shape: Vec<Vec2> = shape.iter().map(|&p| p + offset).collect();
                 let middle = (lo + hi) / 2.0;
-                if let Some([low, high]) = within
-                    && !(middle.x >= low.x
-                        && middle.x < high.x
-                        && middle.y >= low.y
-                        && middle.y < high.y)
-                {
-                    continue;
-                }
+                let key = square.map_or((0, 0), |side| {
+                    let at = (middle / side).floor();
+                    (at.x as i32, at.y as i32)
+                });
+                let body = bodies.entry(key).or_default();
                 let whole = lo.x >= piece.from
                     && hi.x <= piece.to
                     && lo.y >= piece.low
@@ -515,8 +516,9 @@ mod tests {
             out: 3.0,
             cuts: Vec::new(),
         };
-        let mut body = Body::default();
-        lay(&mut body, &piece, Units::Brick, (0.03, 0.008), None);
+        let mut bodies = BTreeMap::new();
+        lay(&mut bodies, None, &piece, Units::Brick, (0.03, 0.008));
+        let body = bodies.remove(&(0, 0)).unwrap_or_default();
         // About 1 m² (1.4 by 0.7 m) of brick wall, at 60 to 100 bricks a
         // m².
         assert!(
