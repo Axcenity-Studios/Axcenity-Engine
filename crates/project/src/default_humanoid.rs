@@ -840,6 +840,84 @@ mod tests {
         }
     }
 
+    /// The Idle stands at ease (`relaxed_stand.py`, 2026-12-26): facing
+    /// ahead with the feet under the hips, one a little ahead, the head
+    /// over the shoulders, and the weight going from one leg to the other
+    /// and back while the feet stay put. The library's stood turned 13
+    /// degrees, the feet 0.41 m apart across and 0.42 m one behind the
+    /// other, the head 6.6 cm ahead of the shoulders.
+    #[test]
+    fn the_idle_stands_at_ease_with_the_feet_under_the_hips() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = takes.iter().find(|take| take.name == "Idle").unwrap();
+        let bound = take.bind(rig);
+        // Where each bone is at `at` seconds.
+        let posed = |at: f32| {
+            let mut pose = rig.rest_pose();
+            take.sample(at, &bound, rig, &mut pose);
+            let world = rig.world(&pose);
+            move |name: &str| world[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let first = posed(0.0);
+        let feet = ["LeftFoot", "RightFoot"].map(&first);
+        let shoulders = first("LeftUpperArm") - first("RightUpperArm");
+        let apart = feet[0] - feet[1];
+        assert!(
+            (0.15..=shoulders.length()).contains(&apart.x.abs()) && apart.z.abs() < 0.15,
+            "the feet stand {:.2} m apart across and {:.2} m one ahead, the shoulders {:.2}",
+            apart.x.abs(),
+            apart.z.abs(),
+            shoulders.length()
+        );
+        let (mut least, mut most) = (f32::MAX, f32::MIN);
+        let steps = 100;
+        for step in 0..=steps {
+            let world = posed(take.duration * step as f32 / steps as f32);
+            for (foot, was) in ["LeftFoot", "RightFoot"].iter().zip(feet) {
+                let moved = world(foot).distance(was);
+                assert!(moved < 0.003, "{foot} moves {moved:.3} m at {step}/{steps}");
+            }
+            let hips = world("Hips");
+            let hip_line = world("LeftUpperLeg") - world("RightUpperLeg");
+            let turned = hip_line.z.atan2(hip_line.x).to_degrees().abs();
+            assert!(
+                turned < 5.0,
+                "the hips turn {turned:.1} degrees at {step}/{steps}"
+            );
+            let middle = (world("LeftUpperArm") + world("RightUpperArm")) / 2.0;
+            let ahead = world("Head").z - middle.z;
+            assert!(
+                (-0.01..0.045).contains(&ahead),
+                "the head is {ahead:.3} m ahead of the shoulders at {step}/{steps}"
+            );
+            // Where the hips are across, from over one foot (0) to over
+            // the other (1).
+            let over = (hips.x - feet[1].x) / (feet[0].x - feet[1].x);
+            least = least.min(over);
+            most = most.max(over);
+        }
+        assert!(
+            least < 0.4 && most > 0.6,
+            "the hips go across from {least:.2} to {most:.2} of the way between the feet"
+        );
+        let last = posed(take.duration);
+        for bone in ["Hips", "Head", "LeftHand", "RightFoot"] {
+            let gap = first(bone).distance(last(bone));
+            assert!(gap < 0.002, "{bone} ends {gap:.3} m from where it starts");
+        }
+    }
+
     /// The backward walks (`walk_back.py`, 2026-12-26): each backward take
     /// is its source played from the end, and the backward walks turn
     /// toward where they go, as the forward ones.
