@@ -19,8 +19,20 @@
 //! falling faster than 12 units a second), and while the character holds a
 //! Tool (its hands are the Tool's). The arm reaches as a body does, on its
 //! elbow's hinge within its joints' limits (`limb::reach_limb`).
+//!
+//! **Ledges** (2026-12-26): while the movement record
+//! (`AnimatorState::movement`) says the character holds on to something
+//! (`MoveKind::holds_on`: a vault, a mantle, a climb up, a hang or a
+//! shimmy) and gives its [`Ledge`], both hands go on the ledge's top a
+//! shoulder apart either side of its edge point, palms down and fingers
+//! over the edge, whatever the speed. They take hold in under a tenth of a
+//! second and let go as the body passes over: from 0.6 of a vault and 0.85
+//! of a mantle or a climb up. A fight move owning the pose
+//! (`AnimatorState::combat_weight`) fades the hands off walls and rails by
+//! as much.
 
 use axcenity_assets::{Assets, Pose, Rig};
+use axcenity_core::locomotion::{Ledge, MoveFrame, MoveKind};
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{Mat3, Quat, Vec3};
 
@@ -54,6 +66,15 @@ const OFF_TIME: f32 = 0.3;
 /// leave the surroundings alone.
 const RUNNING: f32 = 24.0;
 const AIRBORNE: f32 = 12.0;
+/// A hand takes hold of a ledge in about this many seconds.
+const LEDGE_ON_TIME: f32 = 0.06;
+/// How far onto a ledge's top from its edge a hand goes (shares of the
+/// arm's reach).
+const LEDGE_IN: f32 = 0.06;
+/// The share of a vault, and of a mantle or a climb up, after which the
+/// hands let go of the ledge.
+const VAULT_LET_GO: f32 = 0.6;
+const CLIMB_LET_GO: f32 = 0.85;
 /// A wall's normal is about level: its height at most this.
 const WALL_NORMAL_Y: f32 = 0.4;
 /// A top's normal is about straight up: its height at least this.
@@ -199,8 +220,57 @@ fn vector(v: Vec3) -> Vector3 {
     Vector3::new(v.x, v.y, v.z)
 }
 
+/// What the character's movement and fighting say of its hands this
+/// frame (from its Animator's live state).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Moving {
+    /// The movement record (`AnimatorState::movement`).
+    pub frame: Option<MoveFrame>,
+    /// How much a fight move owns the pose, 0 to 1
+    /// (`AnimatorState::combat_weight`).
+    pub combat: f32,
+}
+
+impl Moving {
+    /// The ledge the hands hold now, if the movement holds one and hasn't
+    /// gone far enough over it to let go.
+    fn ledge(&self) -> Option<Ledge> {
+        let frame = self.frame?;
+        if !frame.kind.holds_on() {
+            return None;
+        }
+        let ledge = frame.ledge?;
+        let let_go = match frame.kind {
+            MoveKind::Vault => VAULT_LET_GO,
+            MoveKind::Mantle | MoveKind::ClimbUp => CLIMB_LET_GO,
+            _ => f32::INFINITY,
+        };
+        (frame.phase.unwrap_or(0.0) < let_go).then_some(ledge)
+    }
+}
+
+/// The contact of the hand on the side `out` of the body (the way that
+/// side's shoulder faces) on `ledge`, with shoulders `apart` wide and an
+/// arm reaching `reach`.
+fn on_ledge(ledge: &Ledge, out: Vec3, apart: f32, reach: f32) -> Option<Contact> {
+    let edge = ragdoll::to_vec3(ledge.edge);
+    let normal = Vec3::new(ledge.normal.x, 0.0, ledge.normal.z).try_normalize()?;
+    let along = Vec3::new(ledge.along.x, 0.0, ledge.along.z).try_normalize()?;
+    // Whichever way along the edge is this hand's side.
+    let side = if along.dot(out) >= 0.0 { along } else { -along };
+    let at = Vec3::new(edge.x, ledge.top, edge.z) + side * (apart * 0.5)
+        - normal * (reach * LEDGE_IN)
+        + Vec3::Y * (reach * PALM_OFF);
+    at.is_finite().then_some(Contact {
+        at,
+        palm: Vec3::NEG_Y,
+        fingers: -normal,
+        wall: false,
+    })
+}
+
 /// Puts the hands of the skinned MeshPart `owner` in `pose` on what's
-/// beside it, with `on` saying its HandPlacement is on (off, they ease back
+/// beside it (or on the ledge `moving` holds), with `on` saying its HandPlacement is on (off, they ease back
 /// to the animation). `holder` is what the character's parts are in.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn place(
@@ -214,9 +284,16 @@ pub(crate) fn place(
     pose: &mut Pose,
     run: &mut Run,
     on: bool,
+    moving: Moving,
     dt: f64,
 ) {
     let seconds = (dt as f32).max(0.0);
+    let ledge = moving.ledge().filter(|_| on);
+    let combat = if moving.combat.is_finite() {
+        moving.combat.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let Some(place) = ragdoll::placement(world, owner, rig) else {
         return;
     };
@@ -243,8 +320,12 @@ pub(crate) fn place(
         run.at = Some(now);
     }
     let across = Vec3::new(run.velocity.x, 0.0, run.velocity.z).length();
-    let free =
-        on && across <= RUNNING && run.velocity.y.abs() <= AIRBORNE && !holds_a_tool(world, holder);
+    let free = on
+        && ledge.is_none()
+        && combat < 1.0
+        && across <= RUNNING
+        && run.velocity.y.abs() <= AIRBORNE
+        && !holds_a_tool(world, holder);
 
     let joints = rig.world(pose);
     let skip = if free {
@@ -253,6 +334,11 @@ pub(crate) fn place(
         Vec::new()
     };
     let right_of = ahead.cross(Vec3::Y);
+    let shoulders = bones
+        .arms
+        .each_ref()
+        .map(|arm| in_world(joints[arm.shoulder].w_axis.truncate()));
+    let apart = shoulders[0].distance(shoulders[1]);
     for (side, arm) in bones.arms.iter().enumerate() {
         let out = if side == 0 { -right_of } else { right_of };
         let shoulder = in_world(joints[arm.shoulder].w_axis.truncate());
@@ -262,7 +348,12 @@ pub(crate) fn place(
             let hand = in_world(joints[arm.hand].w_axis.truncate());
             shoulder.distance(elbow) + elbow.distance(hand)
         });
-        let contact = if free && reach > 0.0 {
+        let on_ledge = ledge
+            .filter(|_| reach > 0.0)
+            .and_then(|ledge| on_ledge(&ledge, out, apart, reach));
+        let contact = if on_ledge.is_some() {
+            on_ledge
+        } else if free && reach > 0.0 {
             let held = run.contacts[side];
             find(
                 world, assets, probe, &skip, shoulder, out, ahead, reach, held,
@@ -274,10 +365,12 @@ pub(crate) fn place(
         if contact.is_some() {
             run.last[side] = contact;
         }
-        let (wanted, time) = if contact.is_some() {
-            (1.0, ON_TIME)
-        } else {
-            (0.0, OFF_TIME)
+        // A fight move takes the hands off walls and rails as it owns the
+        // pose (a ledge's hold isn't a fight's: attacks wait for it).
+        let (wanted, time) = match contact {
+            Some(_) if on_ledge.is_some() => (1.0, LEDGE_ON_TIME),
+            Some(_) => (1.0 - combat, ON_TIME),
+            None => (0.0, OFF_TIME),
         };
         let weight = &mut run.weights[side];
         *weight += (wanted - *weight) * (1.0 - (-seconds / time).exp());

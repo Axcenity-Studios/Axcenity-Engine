@@ -1372,11 +1372,24 @@ impl Animators {
                 .and_then(|_| crate::hands::wanted(world, owner))
                 .filter(|_| self.ground.is_some() && running.hand_bones.is_some());
             let wants_hands = hands_wanted.is_some_and(|(on, _)| on) || running.hands.busy();
-            // A controller's BodyLean leans the body as it moves.
+            // What the movement record and a fight say of the hands and
+            // the lean (`AnimatorState::movement`, `combat_weight`).
+            let moving = parts
+                .animator
+                .and_then(|animator| world.animator(animator))
+                .map(|live| crate::hands::Moving {
+                    frame: live.movement,
+                    combat: live.combat_weight,
+                })
+                .unwrap_or_default();
+            // A controller's BodyLean leans the body as it moves: not while
+            // the hands hold on or a hit has the body, and less as a fight
+            // move owns the pose.
             let lean_amount = parts
                 .animator
                 .and_then(|_| crate::lean::wanted(world, owner))
-                .unwrap_or(0.0);
+                .unwrap_or(0.0)
+                * crate::lean::share_left(&moving);
             let wants_lean =
                 running.lean_bones.is_some() && (lean_amount > 0.0 || running.lean.busy());
             // An Animator with nothing to play still leads the parts
@@ -1426,13 +1439,10 @@ impl Animators {
                     .unwrap_or_default();
                 // A walk turned toward where it goes, by the state playing
                 // and the movement record (`heading_turn`).
-                let heading = running.machine.as_ref().and_then(|machine| {
-                    machine
-                        .compiled
-                        .file
-                        .state(&live?.current_state)?
-                        .heading
-                });
+                let heading = running
+                    .machine
+                    .as_ref()
+                    .and_then(|machine| machine.compiled.file.state(&live?.current_state)?.heading);
                 let wanted = crate::heading_turn::wanted(
                     heading,
                     live.and_then(|live| live.movement.as_ref()),
@@ -1575,6 +1585,7 @@ impl Animators {
                                 &mut pose,
                                 &mut running.hands,
                                 on,
+                                moving,
                                 game_dt,
                             );
                         }

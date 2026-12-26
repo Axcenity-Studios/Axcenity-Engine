@@ -1,0 +1,4 @@
+---
+date: 2026-12-26
+---
+- **Hands on ledges while vaulting, climbing and hanging; hands and lean give way to fight moves** (`anim` `hands.rs` `Moving`, `on_ledge`; `lean.rs` `share_left`; Paul 2026-12-25: hand, foot and body placement reacting to obstacles): with HandPlacement on, the movement record's `Ledge` puts both hands on the ledge's top a shoulder apart while the character vaults, mantles, climbs up, hangs or shimmies, letting go as the body passes over. `AnimatorState::combat_weight` fades hands off walls and rails and the body lean, and the lean is off while holding on or staggered. **Decision:** which way `Ledge::along` points is read against the body (each hand takes the side along points toward it), since the seam's doc says the character's right and `moves.rs` gives its left. Tests: `character` `tests/hands.rs`, `anim` `lean.rs`. `docs/rendering/animation.md`, `docs/scripting/api-character.md`.
