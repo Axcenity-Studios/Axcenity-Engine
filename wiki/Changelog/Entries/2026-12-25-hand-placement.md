@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **HandPlacement: hands on walls beside the character and on rails at waist height** (`anim` `hands.rs` `HandBones`, `place`, `find`; Paul 2026-12-25: hand, foot and body placement reacting to the surroundings): with the same host rays as foot placement, a hand rests palm down on a top at waist height beside the hip, or goes flat on a wall close beside or ahead of the shoulder, palm to the wall; eased on and off, sliding with the body, and left alone running, in the air or holding a Tool. **Decision:** the palm's direction comes from each skeleton's own finger bones at rest, so any humanoid with fingers gets it without a per-model setting. Hands on a ledge during a vault or climb come next, from the movement thread's `AnimatorState.movement` ledge. Tests: character `tests/hands.rs`. `docs/rendering/animation.md`, `docs/scripting/api-character.md`.

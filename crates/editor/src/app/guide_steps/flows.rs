@@ -14,12 +14,12 @@ fn menu_bar() -> Rect {
 }
 
 /// The ribbon tabs (Create, Shape, World…).
-fn ribbon_tabs() -> Rect {
+pub(super) fn ribbon_tabs() -> Rect {
     Rect::from_min_max(pos2(0.0, 34.0), pos2(560.0, 62.0))
 }
 
 /// The ribbon's buttons, without the menus that open under them.
-fn ribbon() -> Rect {
+pub(super) fn ribbon() -> Rect {
     Rect::from_min_max(pos2(0.0, 62.0), pos2(1600.0, 112.0))
 }
 

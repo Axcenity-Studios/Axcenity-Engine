@@ -59,6 +59,8 @@ mod floor_plan_fence_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
+mod floor_plan_canopy_tests;
+#[cfg(test)]
 mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_flicker_tests;
@@ -113,6 +115,8 @@ mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
 #[cfg(test)]
+mod floor_plan_vent_tests;
+#[cfg(test)]
 mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
@@ -150,6 +154,7 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 pub mod rail;
+pub mod transit;
 #[cfg(test)]
 mod rail_tests;
 mod rng;
@@ -910,7 +915,11 @@ fn make_plan_item(
                     accent.finial =
                         piece(&format!("{}#Finial", accent.model)).filter(|_| accent.split);
                 }
-                floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, &roof), &roof)
+                let mut blocks =
+                    floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, &roof), &roof);
+                // Vents and service details: its gable vents and vent pipes.
+                blocks.extend(floor_plan::vent_blocks(&plan, layout, &roof));
+                blocks
             }
             ClassName::PlanStair => {
                 floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)

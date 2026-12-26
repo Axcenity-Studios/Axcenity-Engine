@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Smoother starts, stops and turns, and relaxed arms"
+details = "A walk now starts from the feet passing each other and a stop blends in as the feet come together, so the feet slide much less setting off and pulling up. Sideways steps at a walk are shorter and quicker, turning round in third person walks round instead of blinking to standing or walking backward, and other players' characters strafe and back away as they do on their own device. New projects' default character also walks and jogs with its arms closer to the body and its hands open instead of in fists."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
