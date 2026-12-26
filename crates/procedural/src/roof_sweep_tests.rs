@@ -1596,3 +1596,50 @@ fn a_shed_s_corner_boards_run_up_to_its_cap() {
         );
     }
 }
+
+#[test]
+fn a_hip_cap_is_trimmed_to_the_eaves_at_its_foot() {
+    // A saltbox's hips are skewed on the plan, a steep wing out over the
+    // long eave at the foot; a hip roof's are square.
+    for shape in ["Saltbox", "Hip"] {
+        for covering in ["Plain", "AsphaltShingles"] {
+            let built = build(Case {
+                shape,
+                covering,
+                pitch: 30.0,
+                overhang: 1.5,
+                l_shaped: true,
+                finish: "",
+            });
+            let eaves: Vec<&RoofLine> = built
+                .lines
+                .iter()
+                .filter(|l| l.kind == LineKind::Eave)
+                .collect();
+            let ends = eaves.iter().flat_map(|l| [l.a, l.b]);
+            let low = ends.clone().fold(Vec3::MAX, Vec3::min);
+            let high = ends.fold(Vec3::MIN, Vec3::max);
+            let past = |p: Vec3| {
+                (p.x < low.x - 0.02
+                    || p.x > high.x + 0.02
+                    || p.z < low.z - 0.02
+                    || p.z > high.z + 0.02)
+                    && p.y < low.y - 0.05
+            };
+            for name in ["RidgeCap", "Covering"] {
+                let hanging = built
+                    .roof
+                    .iter()
+                    .filter(|b| b.name == name)
+                    .flat_map(triangles)
+                    .flatten()
+                    .filter(|&p| past(p))
+                    .count();
+                assert_eq!(
+                    hanging, 0,
+                    "{shape} {covering}: {name} hangs out past the eaves"
+                );
+            }
+        }
+    }
+}
