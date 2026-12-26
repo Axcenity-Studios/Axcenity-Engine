@@ -26,6 +26,7 @@ mod face;
 mod inside;
 mod seating;
 mod steel;
+mod windows;
 
 /// A car's body: its length, half its width, its height over the rails.
 pub const LENGTH: f64 = 22.6;
@@ -57,6 +58,12 @@ pub const DOOR_HALF: f64 = 0.64;
 pub const DOOR_TOP: f64 = 2.98;
 /// How far past a doorway's side its leaves slide, into the wall.
 const POCKET: f64 = DOOR_HALF + 0.06;
+/// The side windows' width and the pillars between them, and how round
+/// their corners and the door leaves' windows' are.
+const PANE: f64 = 0.72;
+const PILLAR: f64 = 0.2;
+const WINDOW_ROUND: f64 = 0.15;
+const LEAF_ROUND: f64 = 0.12;
 /// Where the cab's back wall stands, from the car's middle.
 const CAB_WALL: f64 = LENGTH / 2.0 - 1.65;
 /// How far the cab's black mask stands out in front of the shell's own
@@ -174,18 +181,24 @@ pub fn side_windows(cab: bool) -> Vec<(f64, f64)> {
     // Clear of the pockets the doors' leaves slide into beside each
     // doorway, so they never show through a window.
     let clear = h + POCKET;
+    // Each stretch of side cut into tall windows about `PANE` wide with a
+    // pillar between, as on the real cars.
     let bay = |a: f64, b: f64| {
-        let middle = (a + b) / 2.0;
-        [(a, middle - 0.1), (middle + 0.1, b)]
+        let n = ((b - a + PILLAR) / (PANE + PILLAR)).round().max(1.0) as usize;
+        let w = (b - a - PILLAR * (n - 1) as f64) / n as f64;
+        (0..n).map(move |k| {
+            let x = a + k as f64 * (w + PILLAR);
+            (x, x + w)
+        })
     };
-    let mut windows = vec![(-LENGTH / 2.0 + 0.45, -d - clear)];
+    let mut windows: Vec<(f64, f64)> = bay(-LENGTH / 2.0 + 0.45, -d - clear).collect();
     windows.extend(bay(-d + clear, -clear));
     windows.extend(bay(clear, d - clear));
     if cab {
-        windows.push((d + clear, CAB_WALL - 0.2));
+        windows.extend(bay(d + clear, CAB_WALL - 0.2));
         windows.push((CAB_WALL + 0.2, CAB_WALL + 0.95));
     } else {
-        windows.push((d + clear, LENGTH / 2.0 - 0.45));
+        windows.extend(bay(d + clear, LENGTH / 2.0 - 0.45));
     }
     windows
 }
@@ -425,15 +438,6 @@ fn fluted_look() -> ModelMaterial {
     }
 }
 
-/// A frame `width` wide round the opening `x` by `y` on side `s`.
-fn frame(body: &mut Body, s: f64, x: (f64, f64), y: (f64, f64), width: f64, proud: f64) {
-    let w = width;
-    on_side(body, s, (x.0 - w, x.1 + w), (y.0 - w, y.0), proud, 0.03);
-    on_side(body, s, (x.0 - w, x.1 + w), (y.1, y.1 + w), proud, 0.03);
-    on_side(body, s, (x.0 - w, x.0), (y.0, y.1), proud, 0.03);
-    on_side(body, s, (x.1, x.1 + w), (y.0, y.1), proud, 0.03);
-}
-
 /// One door leaf with its middle at `x` on side `s`: an aluminium panel
 /// round a tall window, a rubber nosing on its leading edge.
 fn leaf(x: f64, s: f64) -> Vec<Part> {
@@ -451,7 +455,19 @@ fn leaf(x: f64, s: f64) -> Vec<Part> {
         on_side(&mut panel, s, (a.0, b.0), (a.1, b.1), proud, 0.04);
     }
     on_side(&mut glass, s, (w0, w1), (h0, h1), proud - 0.025, 0.01);
-    frame(&mut rubber, s, (w0, w1), (h0, h1), 0.025, proud + 0.004);
+    // Its window's corners rounded in thick rubber, on both faces.
+    for (face, toward) in [(proud + 0.001, 1.0), (proud - 0.041, -1.0)] {
+        windows::surround(
+            &mut panel,
+            &mut rubber,
+            s,
+            ((w0, w1), (h0, h1)),
+            &|y| side_at(y) + face,
+            &|y| side_at(y) + proud - 0.025,
+            toward,
+            (LEAF_ROUND, 0.035),
+        );
+    }
     for edge in [x0, x1] {
         on_side(
             &mut rubber,
@@ -474,6 +490,7 @@ fn leaf(x: f64, s: f64) -> Vec<Part> {
 /// doors.
 fn outside(cab: bool) -> Vec<Part> {
     let mut flutes = Body::default();
+    let mut corners = Body::default();
     let (mut glass, mut cab_glass, mut rubber, mut line, mut signs) = (
         Body::default(),
         Body::default(),
@@ -490,13 +507,15 @@ fn outside(cab: bool) -> Vec<Part> {
                 &mut glass
             };
             on_side(pane, s, (x0, x1), (WINDOW_BOTTOM, WINDOW_TOP), -0.03, 0.01);
-            frame(
+            windows::surround(
+                &mut corners,
                 &mut rubber,
                 s,
-                (x0, x1),
-                (WINDOW_BOTTOM, WINDOW_TOP),
-                0.035,
-                0.006,
+                ((x0, x1), (WINDOW_BOTTOM, WINDOW_TOP)),
+                &|y| side_at(y) + 0.004,
+                &|y| side_at(y) - 0.03,
+                1.0,
+                (WINDOW_ROUND, 0.045),
             );
         }
         // The line, broken by each doorway (its leaves carry none).
@@ -535,6 +554,7 @@ fn outside(cab: bool) -> Vec<Part> {
     let mut parts = vec![
         Part::new("CarWindows", glass, Material::Glass, GLASS),
         Part::new("CarWindowRubbers", rubber, Material::Rubber, RUBBER),
+        Part::finished("CarWindowCorners", corners, brushed()),
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarSideSigns", signs, Material::SmoothPlastic, SIGNS),
         Part::finished("CarFlutes", flutes, fluted_look()),

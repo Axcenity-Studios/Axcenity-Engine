@@ -1,8 +1,9 @@
 //! A metro saloon's seats, built from photographs of a big American
 //! metro's newest cars: each pair across the car is one moulded piece in
 //! plain cloth, a thin cushion flowing round a soft crease into the back,
-//! its front rolled down, each seat's back tapering toward its top with
-//! sloping sides and a shallow dip between the two. The pair sits on a
+//! its front rolled down, each seat's back flat-topped with rounded
+//! corners, sloping in at the moulding's outer ends, a narrow shallow seam
+//! between the two. The pair sits on a
 //! dark pan held to the wall by a plate and brackets, so the floor under
 //! it stays open. A slim stainless trim runs up the back's aisle side and
 //! round under the cushion's front to the wall; the grab pole at the
@@ -35,12 +36,16 @@ const CREASE: f64 = 0.07;
 const BACK: f64 = 0.58;
 const BACK_THICK: f64 = 0.05;
 const RECLINE: f64 = 10.0;
-/// Each seat's back slopes in at its sides over this much; between two
-/// seats it dips to this share of its height, and at the moulding's ends
-/// falls to this height over the cushion. Each back is dished across.
+/// At the moulding's ends each back slopes in over this much, down to
+/// this height over the cushion. Between two seats the backs keep their
+/// height, only their top corners rounded over `CORNER` (down by as
+/// much), and a narrow shallow seam (`SEAM` deep, `SEAM_WIDE` either
+/// side) runs down the moulding's face. Each back is dished across.
 const TAPER: f64 = 0.07;
-const DIP: f64 = 0.86;
 const RIM: f64 = 0.1;
+const CORNER: f64 = 0.035;
+const SEAM: f64 = 0.007;
+const SEAM_WIDE: f64 = 0.011;
 const DISH: f64 = 0.018;
 /// The crease's height (its middle surface) over the cushion's front.
 const CREASE_AT: f64 = -THICK / 2.0 - TILT * DEEP;
@@ -131,17 +136,34 @@ impl Row {
     }
 
     /// The back's top (its middle surface) over the cushion's front at
-    /// `u` along the row: full over most of each seat, sloping down at
-    /// its sides, to a shallow dip between seats and low at the ends.
+    /// `u` along the row: flat over each seat, sloping down at the
+    /// moulding's ends, its corners only rounded between seats.
     fn back_top(&self, u: f64) -> f64 {
         let w = self.width();
         let k = ((u / w).floor().max(0.0) as usize).min(self.seats - 1);
         let (left, right) = (u - k as f64 * w, (k + 1) as f64 * w - u);
         let side = |e: f64, end: bool| {
-            let low = if end { RIM } else { DIP * BACK };
-            low + (BACK - low) * soft_min(e.max(0.0) / TAPER, 1.0, 0.5)
+            let e = e.max(0.0);
+            if end {
+                RIM + (BACK - RIM) * soft_min(e / TAPER, 1.0, 0.5)
+            } else {
+                // A quarter round over the corner.
+                let t = (1.0 - e / CORNER).max(0.0);
+                BACK - CORNER * (1.0 - (1.0 - t * t).sqrt())
+            }
         };
         side(left, k == 0).min(side(right, k == self.seats - 1))
+    }
+
+    /// How deep the seam between two seats is at `u`.
+    fn seam(&self, u: f64) -> f64 {
+        let w = self.width();
+        (1..self.seats)
+            .map(|k| {
+                let t = ((u - k as f64 * w) / SEAM_WIDE).abs();
+                SEAM * (1.0 - t * t).max(0.0)
+            })
+            .fold(0.0, f64::max)
     }
 
     /// How far each seat's back is dished at `u`: most in its middle.
@@ -157,8 +179,14 @@ impl Row {
         let mut us = Vec::new();
         for k in 0..=self.seats {
             let edge = k as f64 * w;
-            for j in -7..=7 {
-                us.push(edge + TAPER * 1.3 * j as f64 / 7.0);
+            if k == 0 || k == self.seats {
+                for j in -7..=7 {
+                    us.push(edge + TAPER * 1.3 * j as f64 / 7.0);
+                }
+            } else {
+                for d in [0.0, 0.004, 0.008, 0.012, 0.02, 0.03, 0.045] {
+                    us.extend([edge - d, edge + d]);
+                }
             }
         }
         let mut u = 0.0;
@@ -169,7 +197,7 @@ impl Row {
         us.push(self.length);
         us.retain(|u| (0.0..=self.length).contains(u));
         us.sort_by(f64::total_cmp);
-        us.dedup_by(|a, b| (*a - *b).abs() < 0.004);
+        us.dedup_by(|a, b| (*a - *b).abs() < 0.003);
         us
     }
 }
@@ -217,10 +245,11 @@ fn rear_index(n: usize, i: usize) -> usize {
     n + CAP - 1 + (n - 1 - i)
 }
 
-/// The section's outline round `profile`: the front surface up, round
-/// the back's top, the rear surface down, round the front's foot; points
-/// and their normals (forward, up).
-fn ring(profile: &[(DVec2, f64)]) -> Vec<(DVec2, DVec2)> {
+/// The section's outline round `profile`: the front surface up (pressed
+/// in `seam` where two seats meet), round the back's top, the rear
+/// surface down, round the front's foot; points and their normals
+/// (forward, up).
+fn ring(profile: &[(DVec2, f64)], seam: f64) -> Vec<(DVec2, DVec2)> {
     let n = profile.len();
     let tangent = |i: usize| {
         let (a, b) = (
@@ -235,7 +264,7 @@ fn ring(profile: &[(DVec2, f64)]) -> Vec<(DVec2, DVec2)> {
     };
     let mut out = Vec::with_capacity(2 * n + 2 * (CAP - 1));
     for (i, &(p, thick)) in profile.iter().enumerate() {
-        out.push((p + normal(i) * thick / 2.0, normal(i)));
+        out.push((p + normal(i) * (thick / 2.0 - seam), normal(i)));
     }
     let cap = |out: &mut Vec<(DVec2, DVec2)>, i: usize, sign: f64| {
         let (p, thick) = profile[i];
@@ -313,7 +342,7 @@ impl Seating {
         // how far round it each point is.
         let mut grid: Vec<Vec<(DVec3, DVec3, f64)>> = Vec::new();
         for &u in &cuts {
-            let outline = ring(&profile(row.back_top(u), row.dish(u)));
+            let outline = ring(&profile(row.back_top(u), row.dish(u)), row.seam(u));
             let mut around = 0.0;
             let mut last = outline[0].0;
             grid.push(
@@ -637,7 +666,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pairs_backs_taper_to_their_tops_and_dip_between_the_seats() {
+    fn a_pairs_backs_taper_at_its_ends_and_part_at_a_narrow_seam() {
         let row = Row {
             start: DVec3::ZERO,
             forward: DVec3::X,
@@ -646,12 +675,20 @@ mod tests {
             seats: 2,
         };
         let w = row.width();
-        // Full over each seat's middle, low at the ends, a dip between.
+        // Flat over each seat, low at the ends; between the seats only the
+        // corners rounded, and a narrow shallow seam down the face.
         assert!((row.back_top(w / 2.0) - BACK).abs() < 1e-9);
+        assert!((row.back_top(w - 0.05) - BACK).abs() < 1e-9);
         assert!((row.back_top(0.0) - RIM).abs() < 1e-9);
-        let dip = row.back_top(w);
-        assert!(dip < BACK * 0.92 && dip > BACK * 0.75, "{dip}");
-        // Sloping, not stepped: halfway up the slope halfway along it.
+        let between = row.back_top(w);
+        assert!(
+            between > BACK - CORNER - 1e-9 && between < BACK,
+            "{between}"
+        );
+        assert!(row.seam(w) > 0.005 && row.seam(w + 0.02) == 0.0);
+        assert!(row.seam(w / 2.0) == 0.0);
+        // Sloping, not stepped, at the ends: halfway up the slope halfway
+        // along it.
         let half = row.back_top(TAPER / 2.0);
         assert!(half > RIM + 0.15 && half < BACK - 0.15, "{half}");
         // The section runs from the rolled front's foot to the back's

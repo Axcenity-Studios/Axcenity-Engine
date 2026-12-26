@@ -19,17 +19,17 @@ use super::{
     WINDOW_TOP, side_at, side_windows,
 };
 use crate::street_kit::{Part, shapes};
-use axcenity_assets::ModelMaterial;
+use axcenity_assets::{AlphaMode, Channel, ChannelTexture, ModelMaterial};
 
-const WALLS: Color3 = Color3::new(0.8, 0.8, 0.78);
-const CEILINGS: Color3 = Color3::new(0.88, 0.88, 0.86);
+const WALLS: Color3 = Color3::new(0.62, 0.62, 0.61);
+const CEILINGS: Color3 = Color3::new(0.74, 0.74, 0.73);
 const LIGHTS: Color3 = Color3::new(1.0, 0.97, 0.9);
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
 const POLES: Color3 = Color3::new(0.78, 0.79, 0.8);
-const SCREENS: Color3 = Color3::new(0.5, 0.56, 0.58);
 const DISPLAYS: Color3 = Color3::new(0.02, 0.02, 0.025);
 const BULKHEADS: Color3 = Color3::new(0.66, 0.67, 0.68);
 const CARDS: Color3 = Color3::new(0.93, 0.93, 0.9);
+const WINDOW_RUBBER: Color3 = Color3::new(0.03, 0.03, 0.035);
 
 /// The inside of the side walls out from the middle below the waist,
 /// the ceiling's height at the walls and along the middle, metres.
@@ -43,6 +43,12 @@ pub(super) const AISLE_EDGE: f64 = 0.47;
 /// The grab rails overhead, where every pole meets them: 1.94 m over the
 /// floor, at a standing rider's reach.
 pub(super) const RAIL_AT: f64 = FLOOR + 1.94;
+/// How far from a doorway's edge the glass screens beside it stand, and
+/// how high their glass is over the floor: from the cushions' height to
+/// a little over the seat backs, as measured on the photograph.
+const SCREEN_OFF: f64 = 0.47;
+const SCREEN_LOW: f64 = 0.4;
+const SCREEN_HIGH: f64 = 1.56;
 
 /// The inside of the side wall at height `y`: upright to the waist, then
 /// leaning in with the body.
@@ -152,6 +158,23 @@ pub(super) fn layout(cab: bool) -> Saloon {
     }
     if x1 > from {
         wall(&mut room, (from, x1), (low, high));
+    }
+    // Each window's corners rounded on the wall, in a thick black rubber
+    // turned back to the glass.
+    let mut window_rubber = Body::default();
+    for (a, b) in side_windows(cab).into_iter().filter(|w| w.1 < x1) {
+        for s in [-1.0, 1.0] {
+            super::windows::surround(
+                &mut room,
+                &mut window_rubber,
+                s,
+                ((a, b), (low, high)),
+                &|y| wall_at(y) - 0.002,
+                &|y| side_at(y) - 0.03,
+                -1.0,
+                (super::WINDOW_ROUND + 0.03, 0.05),
+            );
+        }
     }
     // Each end's wall, following the section inside.
     for (x, facing) in [(x0, 1.0), (x1, -1.0)] {
@@ -301,7 +324,11 @@ pub(super) fn layout(cab: bool) -> Saloon {
         seating.rows((w[0].1 + 0.32, w[1].0 - 0.32));
     }
     // The end bays: benches along both walls.
-    let end_bays = [(x0 + 0.1, doors[0].0 - 0.32), (doors[2].1 + 0.32, x1 - 0.1)];
+    let clear = SCREEN_OFF + 0.06;
+    let end_bays = [
+        (x0 + 0.1, doors[0].0 - clear),
+        (doors[2].1 + clear, x1 - 0.1),
+    ];
     for (a, b) in end_bays {
         for s in [-1.0, 1.0] {
             seating.bench((a, b), s);
@@ -310,7 +337,7 @@ pub(super) fn layout(cab: bool) -> Saloon {
     let steel = &mut seating.steel;
     for &(a, b) in &doors {
         for s in [-1.0, 1.0] {
-            for x in [a - 0.22, b + 0.22] {
+            for x in [a - SCREEN_OFF, b + SCREEN_OFF] {
                 screen(&mut screens, steel, x, s);
             }
         }
@@ -385,7 +412,15 @@ pub(super) fn layout(cab: bool) -> Saloon {
         roughness,
         ..ModelMaterial::default()
     };
-    let seats = textured(looks::metro_cloth(), 1.0, 0.9);
+    let seats = ModelMaterial {
+        normal_texture: Some(looks::metro_cloth_normal()),
+        normal_scale: 1.0,
+        roughness_texture: Some(ChannelTexture::new(
+            looks::metro_cloth_roughness(),
+            Channel::Red,
+        )),
+        ..textured(looks::metro_cloth(), 1.0, 1.0)
+    };
     let (bars, handles) = seating.steel.draw();
     let fittings = std::mem::take(&mut seating.steel.fittings);
     let parts = vec![
@@ -414,6 +449,12 @@ pub(super) fn layout(cab: bool) -> Saloon {
         }),
         looked("CarCeilingLights", light_body, Material::Neon, LIGHTS),
         looked("CarCards", cards, Material::SmoothPlastic, CARDS),
+        looked(
+            "CarWindowSurrounds",
+            window_rubber,
+            Material::Rubber,
+            WINDOW_RUBBER,
+        ),
         Part::finished("CarSeats", seating.padded, seats),
         looked(
             "CarSeatFrames",
@@ -423,7 +464,18 @@ pub(super) fn layout(cab: bool) -> Saloon {
         ),
         looked("CarGrabPoles", bars, Material::Metal, POLES),
         looked("CarPoleFittings", fittings, Material::Metal, POLES),
-        looked("CarScreens", screens, Material::Glass, SCREENS),
+        Part::finished(
+            "CarScreens",
+            screens,
+            ModelMaterial {
+                base_color: [1.0, 1.0, 1.0, 1.0],
+                base_color_texture: Some(looks::frosted_screen()),
+                alpha_mode: AlphaMode::Blend,
+                metalness: 0.0,
+                roughness: 0.12,
+                ..ModelMaterial::default()
+            },
+        ),
         looked("CarDisplays", displays, Material::SmoothPlastic, DISPLAYS),
     ];
     Saloon {
@@ -442,7 +494,7 @@ pub(super) fn layout(cab: bool) -> Saloon {
 /// heights to a pole that stands on a flange on the floor and meets the
 /// rail overhead in a tee.
 fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
-    let (y0, y1) = (FLOOR + 0.3, FLOOR + 1.85);
+    let (y0, y1) = (FLOOR + SCREEN_LOW, FLOOR + SCREEN_HIGH);
     let zp = s * POLE_LINE;
     let aisle = s * (POLE_LINE + 0.045);
     let outer = |y: f64| s * (wall_at(y) - 0.04);
@@ -468,10 +520,13 @@ fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
             ],
             DVec3::X * side,
         );
+        // Its print across from the aisle to the wall, top to foot.
+        let n = glass.uvs.len();
+        glass.uvs[n - 4..].copy_from_slice(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]);
     }
     // The frame, one loop of tube from the lower clamp round and back.
-    let (c0, c1) = (y0 + 0.25, y1 - 0.25);
-    steel.bar(
+    let (c0, c1) = (y0 + 0.21, y1 - 0.27);
+    steel.bent(
         &[
             DVec3::new(x, c0, aisle),
             corners[0],
@@ -481,6 +536,7 @@ fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
             DVec3::new(x, c0, aisle),
         ],
         TUBE,
+        0.12,
     );
     for y in [c0, c1] {
         let (on_frame, on_pole) = (DVec3::new(x, y, aisle), DVec3::new(x, y, zp));
@@ -592,7 +648,7 @@ mod tests {
                 };
                 // The doorway itself clear, as on the real cars.
                 assert!(!on_floor(c, 0.0), "a pole in the doorway at {c}");
-                for x in [a - 0.22, b + 0.22] {
+                for x in [a - SCREEN_OFF, b + SCREEN_OFF] {
                     for s in [-1.0, 1.0] {
                         assert!(on_floor(x, s * POLE_LINE), "no screen pole at {x} {s}");
                     }
@@ -603,7 +659,9 @@ mod tests {
             for w in saloon.doors.windows(2) {
                 let (x0, x1) = (w[0].1, w[1].0);
                 for s in [-1.0, 1.0] {
-                    let inside = |p: DVec3| p.x > x0 + 0.3 && p.x < x1 - 0.3 && p.z * s > 0.0;
+                    // Inside the doorways' screens, whose poles aren't pairs'.
+                    let clear = SCREEN_OFF + 0.1;
+                    let inside = |p: DVec3| p.x > x0 + clear && p.x < x1 - clear && p.z * s > 0.0;
                     let poles = steel
                         .bars
                         .iter()

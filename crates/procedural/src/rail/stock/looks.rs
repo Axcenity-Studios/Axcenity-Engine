@@ -269,20 +269,129 @@ fn metro_floor_at(i: usize, j: usize) -> [f64; 3] {
     c.map(|v| v * mottle)
 }
 
-/// The metro seats' plain cloth, one tile: a soft violet blue, the weave
-/// only just showing.
+/// The metro seats' plain cloth, one tile: a deep violet blue, the weave
+/// only just showing in its colour (it shows in [`metro_cloth_normal`]
+/// and [`metro_cloth_roughness`]).
 pub(super) fn metro_cloth() -> Arc<Image> {
     static MADE: OnceLock<Arc<Image>> = OnceLock::new();
     MADE.get_or_init(|| Arc::new(paint(metro_cloth_at))).clone()
 }
 
+/// The cloth's weave as a normal map, one tile: threads over and under
+/// in a fine twill.
+pub(super) fn metro_cloth_normal() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
+        let h = |i: usize, j: usize| weave_height(i % SIZE, j % SIZE);
+        for j in 0..SIZE {
+            for i in 0..SIZE {
+                let dx = h(i + 1, j) - h(i + SIZE - 1, j);
+                let dy = h(i, j + 1) - h(i, j + SIZE - 1);
+                let n = glam::DVec3::new(-dx * 1.2, dy * 1.2, 1.0).normalize();
+                let byte = |v: f64| ((v * 0.5 + 0.5) * 255.0).round() as u8;
+                rgba.extend([byte(n.x), byte(n.y), byte(n.z), 255]);
+            }
+        }
+        Arc::new(Image::new(SIZE as u32, SIZE as u32, rgba))
+    })
+    .clone()
+}
+
+/// The cloth's roughness (red), one tile: the threads' tops a little
+/// smoother than where they cross under.
+pub(super) fn metro_cloth_roughness() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        Arc::new(paint(|i, j| {
+            let r = 0.99 - 0.25 * weave_height(i, j);
+            [r, r, r]
+        }))
+    })
+    .clone()
+}
+
+/// A doorway screen's glass, printed: frosted squares on a grid, thick
+/// across its middle and thinning up and down, and on that band a frosted
+/// panel with our own plain mark on it (three bars, the longest on top), never
+/// an operator's. Across is from the aisle (left) to the wall; the rest
+/// of the glass clear, faintly tinted. Its alpha is how much it hides.
+pub(super) fn frosted_screen() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        const W: usize = 256;
+        const H: usize = 512;
+        const CELL: usize = 8;
+        let mut rgba = Vec::with_capacity(W * H * 4);
+        let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        // The mark's panel, in the texture's own fractions.
+        let (pu0, pu1, pv0, pv1) = (0.42, 0.68, 0.4, 0.55);
+        for j in 0..H {
+            for i in 0..W {
+                let (u, v) = ((i as f64 + 0.5) / W as f64, (j as f64 + 0.5) / H as f64);
+                let (ci, cj) = (i / CELL, j / CELL);
+                // Each cell's square: kept by how thick the print is there,
+                // its size a little different each time.
+                let band = (v - 0.45) / 0.24;
+                let thick = (0.06 + 0.9 * (-band * band).exp() - 0.1 * u).clamp(0.0, 1.0);
+                let size = CELL as f64 * (0.35 + 0.45 * noise(ci, cj, 21));
+                let (fi, fj) = ((i % CELL) as f64 + 0.5, (j % CELL) as f64 + 0.5);
+                let half = CELL as f64 / 2.0;
+                let inside = (fi - half).abs() < size / 2.0 && (fj - half).abs() < size / 2.0;
+                let mut c = [0.6, 0.66, 0.7, 0.06];
+                if inside && noise(ci, cj, 22) < thick {
+                    c = [0.92, 0.94, 0.95, 0.78];
+                }
+                // The panel and the mark on it.
+                let (pu, pv) = ((u - pu0) / (pu1 - pu0), (v - pv0) / (pv1 - pv0));
+                let round = 0.12;
+                let edge = |t: f64| (t.min(1.0 - t) / round).min(1.0);
+                if (0.0..=1.0).contains(&pu) && (0.0..=1.0).contains(&pv) {
+                    let (eu, ev) = (1.0 - edge(pu), 1.0 - edge(pv));
+                    if eu * eu + ev * ev <= 1.0 {
+                        c = [0.93, 0.94, 0.95, 0.88];
+                        for (k, length) in [0.7, 0.5, 0.3].into_iter().enumerate() {
+                            let middle = 0.32 + 0.18 * k as f64;
+                            if (pv - middle).abs() < 0.055 && (pu - 0.5).abs() < length / 2.0 {
+                                c = [0.18, 0.2, 0.24, 0.92];
+                            }
+                        }
+                    }
+                }
+                // The glass's corners rounded as its frame is (about 0.65 m
+                // across by 1.1 m, the corners 0.11 m round).
+                let (x, y) = (
+                    (u.min(1.0 - u) * 0.65 - 0.11).min(0.0),
+                    (v.min(1.0 - v) * 1.1 - 0.11).min(0.0),
+                );
+                if x * x + y * y > 0.11 * 0.11 {
+                    c[3] = 0.0;
+                }
+                rgba.extend([byte(c[0]), byte(c[1]), byte(c[2]), byte(c[3])]);
+            }
+        }
+        Arc::new(Image::new(W as u32, H as u32, rgba))
+    })
+    .clone()
+}
+
+/// Pixels a thread is wide in the cloth's twill.
+const THREAD: usize = 5;
+
+/// How high the cloth stands at a pixel, 0 to 1: each thread a rounded
+/// ridge, the warp and the weft crossing over in a twill.
+fn weave_height(i: usize, j: usize) -> f64 {
+    let (ci, cj) = (i / THREAD, j / THREAD);
+    let over = (ci + cj) % 4 < 2;
+    let along = if over { j % THREAD } else { i % THREAD };
+    let t = (along as f64 + 0.5) / THREAD as f64;
+    let ridge = (std::f64::consts::PI * t).sin();
+    ridge * (0.85 + 0.15 * noise(ci, cj, 11))
+}
+
 fn metro_cloth_at(i: usize, j: usize) -> [f64; 3] {
-    const BASE: [f64; 3] = [0.43, 0.46, 0.67];
-    let weave = if (i / 2 + j / 2).is_multiple_of(2) {
-        1.02
-    } else {
-        0.97
-    };
+    const BASE: [f64; 3] = [0.33, 0.37, 0.64];
+    let weave = 0.95 + 0.07 * weave_height(i, j);
     let slub = 0.97 + 0.06 * noise(i / 3, j, 9);
     BASE.map(|v| v * weave * slub)
 }
@@ -299,6 +408,9 @@ mod tests {
             (signs(), 4),
             (metro_floor(), 8),
             (metro_cloth(), 2),
+            (metro_cloth_normal(), 4),
+            (metro_cloth_roughness(), 2),
+            (frosted_screen(), 2),
             (brushed(), 1),
             (flutes(), 2),
         ] {
