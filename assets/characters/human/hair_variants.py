@@ -94,9 +94,10 @@ def regions(name, points):
     d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
     x, y, z = d[:, 0], d[:, 1], d[:, 2]
     if name == "temples":
-        # An M: the hairline goes back at both temples, a little in the
-        # middle. MakeHuman's own hairline is at about z 0.85 here.
-        line = 0.9 - 0.26 * np.exp(-((np.abs(x) - 0.42) / 0.2) ** 2)
+        # One continuous hairline set back from MakeHuman's (at about z
+        # 0.85 here): a little in the middle, more at the temples, and
+        # smoothly between, so no tuft is left on the forehead.
+        line = 0.83 - 0.13 * np.exp(-((np.abs(x) - 0.45) / 0.3) ** 2)
         return smooth(line - 0.03, line + 0.07, z) * smooth(0.0, 0.25, y)
     if name == "top":
         # The top of the head, from the forehead back to the crown; the

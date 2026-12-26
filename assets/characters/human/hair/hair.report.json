@@ -274,9 +274,9 @@
    "pack": "makehuman_system_assets",
    "slot": "hair",
    "made_from": "short04",
-   "faces": 1004,
-   "faces_dropped": 46,
-   "bare_texels": 172060
+   "faces": 998,
+   "faces_dropped": 52,
+   "bare_texels": 193837
   }
  ],
  "left_out": []
