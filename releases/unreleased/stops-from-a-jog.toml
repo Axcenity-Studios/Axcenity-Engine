@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Braking steps when stopping from a jog"
+details = "Let go of at a jog or a sprint, new projects' default character now brakes on its next step: the planted foot glides as the body slows, a second step comes down, the chest comes up and the hips sink, and it settles into standing instead of snapping from mid-stride to still. The stop is matched to how far the body still slides, so the feet stay planted, and moving again cuts it short at once. State machines can do the same for their own stops with a state's other_foot setting."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

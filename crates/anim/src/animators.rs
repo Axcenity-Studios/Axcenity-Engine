@@ -440,6 +440,12 @@ struct RunningMachine {
     layers: Vec<Machine>,
     /// How far root motion moved it at the last update (in the rig's space).
     motion: RootMotion,
+    /// How fast its character went across the ground at the last update,
+    /// units a second (from its movement record), to tell how quickly it
+    /// slows.
+    speed: Option<f32>,
+    /// The braking steps of each stop it has played (`steps::Brakes`).
+    brakes: HashMap<usize, Option<Arc<crate::steps::Brakes>>>,
 }
 
 /// Something playing over the state machine this frame.
@@ -1178,6 +1184,8 @@ impl Animators {
                             .collect(),
                         compiled,
                         motion: RootMotion::default(),
+                        speed: None,
+                        brakes: HashMap::new(),
                     }
                 });
         }
@@ -1700,6 +1708,24 @@ impl Animators {
             }
             state.play.take()
         });
+        // How the body goes and slows, for a stop to glide as far.
+        let speed = world
+            .animator(animator)
+            .and_then(|live| live.movement.as_ref())
+            .map(|movement| movement.velocity.x.hypot(movement.velocity.z));
+        let was = std::mem::replace(&mut running.speed, speed);
+        let body = match (speed, was) {
+            (Some(speed), Some(was)) if dt > 0.0 => world
+                .get(owner)
+                .and_then(|part| part.property("Size"))
+                .and_then(Value::as_vector3)
+                .map(|size| Body {
+                    speed,
+                    slowing: (was - speed) / dt as f32,
+                    size: Vec3::new(size.x, size.y, size.z),
+                }),
+            _ => None,
+        };
         if let Some(request) = request {
             match compiled.state_index(&request.state) {
                 Some(state) => {
@@ -1711,7 +1737,7 @@ impl Animators {
                             &parameters,
                             &running.machine,
                             state,
-                            request.blend,
+                            (request.blend, body),
                         )
                     });
                     let blend = stepped
@@ -1719,6 +1745,7 @@ impl Animators {
                         .or(request.blend)
                         .unwrap_or(DEFAULT_BLEND)
                         .max(0.0);
+                    let state = stepped.and_then(|stepped| stepped.state).unwrap_or(state);
                     running.machine.play(state, blend);
                     if let Some(phase) = stepped.and_then(|stepped| stepped.phase) {
                         running.machine.current.phase = phase;
@@ -1742,9 +1769,18 @@ impl Animators {
         if enabled {
             // Its own clock runs quicker for shorter steps; the layers'
             // don't.
+            let before = running.machine.current;
             let advanced = running
                 .machine
                 .advance(&compiled, rig, &parameters, dt * quicker);
+            // A stop's feet glide as far as the body still goes.
+            if let (Some(rig), Some(body)) = (rig, body)
+                && running.machine.current.state == before.state
+                && let Some(phase) =
+                    matched_stop(running, &compiled, rig, &parameters, before, dt, body)
+            {
+                running.machine.current.phase = phase;
+            }
             markers = advanced.events;
             running.motion = advanced.motion;
             if let Some(rig) = rig {
@@ -2544,13 +2580,66 @@ fn move_by_root_motion(world: &mut World, part: InstanceId, rig: &Rig, motion: R
     }
 }
 
+/// The phase a stop playing at `before` moves on to over `dt` so its feet
+/// glide as far as `body` goes (`steps::Brakes::matched`).
+fn matched_stop(
+    running: &mut RunningMachine,
+    compiled: &Compiled,
+    rig: &Rig,
+    parameters: &crate::Parameters,
+    before: Playing,
+    dt: f64,
+    body: Body,
+) -> Option<f64> {
+    let state = before.state;
+    compiled
+        .file
+        .state(compiled.state_name(state))?
+        .other_foot
+        .as_ref()?;
+    let brakes = running
+        .brakes
+        .entry(state)
+        .or_insert_with(|| {
+            let anatomy = crate::anatomy::Anatomy::of(rig)?;
+            crate::steps::brakes(compiled, rig, &anatomy, parameters, state).map(Arc::new)
+        })
+        .clone()?;
+    let duration = compiled.duration(state, parameters);
+    if !(duration.is_finite() && duration > 0.0) {
+        return None;
+    }
+    let per_unit = (rig.fit.transform_vector3(brakes.ahead) * body.size).length();
+    let went = (body.speed > 0.05).then(|| body.speed * dt as f32 / per_unit.max(1e-6));
+    brakes.matched(before.phase, dt / duration, went)
+}
+
 /// How a switch to `to` keeps in step with the feet (`steps`): the phase
-/// a walk starts at, and the blend a stop takes.
+/// a walk or a stop starts at, the blend a stop takes, and the stop on
+/// the other foot played instead of `to`.
 #[derive(Clone, Copy, Debug, Default)]
 struct InStep {
     phase: Option<f64>,
     blend: Option<f64>,
+    state: Option<usize>,
 }
+
+/// How a character's body goes across the ground as a state is switched
+/// to: its speed (units a second), how quickly it's slowing (units a
+/// second each second) and its MeshPart's size (the rig's units to the
+/// World's).
+#[derive(Clone, Copy, Debug)]
+struct Body {
+    speed: f32,
+    slowing: f32,
+    size: Vec3,
+}
+
+/// The most seconds a stop blends in over, waiting for the foot to come
+/// down: a foot far from it is put down short, as a person stopping does.
+const BRAKE_BLEND: f64 = 0.25;
+/// The fewest seconds a stop blends in over.
+const BRAKE_SOONEST: f64 = 0.06;
 
 fn in_step(
     compiled: &Compiled,
@@ -2558,7 +2647,7 @@ fn in_step(
     parameters: &crate::Parameters,
     machine: &Machine,
     to: usize,
-    blend: Option<f64>,
+    (blend, body): (Option<f64>, Option<Body>),
 ) -> Option<InStep> {
     let def = |state: usize| compiled.file.state(compiled.state_name(state));
     let walks = |state: usize| def(state).is_some_and(|def| def.heading.is_some());
@@ -2566,13 +2655,79 @@ fn in_step(
         Some(fade) if fade.weight() < 0.5 => fade.from,
         _ => machine.current,
     };
-    let stops = blend.is_none() && walks(from.state) && def(to).is_some_and(|def| def.ends_walk);
-    if !walks(to) && !stops {
+    let from_walk = blend.is_none() && walks(from.state);
+    let stops = from_walk && def(to).is_some_and(|def| def.ends_walk);
+    let other_foot = def(to)
+        .and_then(|def| def.other_foot.as_deref())
+        .and_then(|name| compiled.state_index(name))
+        .filter(|_| from_walk);
+    if !walks(to) && !stops && other_foot.is_none() {
         return None;
     }
     let anatomy = crate::anatomy::Anatomy::of(rig)?;
     let mut stepped = InStep::default();
-    if walks(to) {
+    if let Some(other) = other_foot {
+        // Brake on the foot the walk brings down next: the one ahead when
+        // its feet are furthest apart.
+        let until = crate::steps::until_down(compiled, rig, &anatomy, parameters, from);
+        let swinging = match until {
+            Some(until) => {
+                crate::steps::apart_in(compiled, rig, &anatomy, parameters, from, until)?
+            }
+            None => crate::steps::swinging(compiled, rig, &anatomy, parameters, from)?,
+        };
+        // Blend in as it comes down, or put it down short.
+        let until = until
+            .unwrap_or(BRAKE_BLEND)
+            .clamp(BRAKE_SOONEST, BRAKE_BLEND);
+        stepped.blend = Some(until);
+        // Where the body still goes from `seconds` on, in the rig's units.
+        let still = |seconds: f64| {
+            body.filter(|body| body.slowing > 0.0).map(|body| {
+                let per_unit = (rig.fit.transform_vector3(anatomy.ahead) * body.size).length();
+                let left = (body.speed - body.slowing * seconds as f32).max(0.0);
+                left * left / (2.0 * body.slowing) / per_unit.max(1e-6)
+            })
+        };
+        // Each braking step glides from as the walk's foot comes down.
+        let off = |brake: &crate::steps::Brake| Some((brake.glide - still(until)?).abs());
+        let chosen = [to, other]
+            .into_iter()
+            .filter_map(|state| {
+                let brakes = crate::steps::brakes(compiled, rig, &anatomy, parameters, state)?;
+                Some(brakes.steps.into_iter().map(move |brake| (state, brake)))
+            })
+            .flatten()
+            .filter(|(_, brake)| brake.foot.signum() == swinging.signum())
+            .filter_map(|(state, brake)| Some((state, brake, off(&brake)?)))
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        match chosen {
+            Some((state, brake, _)) => {
+                let duration = compiled.duration(state, parameters);
+                // It plays on as it blends in, so the foot comes down as
+                // the walk's does; before its first pose, it holds it.
+                let ahead = if duration > 0.0 {
+                    until / duration
+                } else {
+                    0.0
+                };
+                stepped.phase = Some(if brake.phase == 0.0 {
+                    -ahead
+                } else {
+                    (brake.phase - ahead).max(0.0)
+                });
+                stepped.state = (state != to).then_some(state);
+            }
+            None => {
+                // Not knowing how the body goes: the stop starts with the
+                // foot ahead that comes down next.
+                let braking = crate::steps::braking_foot(compiled, rig, &anatomy, parameters, to)?;
+                if swinging.signum() != braking.signum() {
+                    stepped.state = Some(other);
+                }
+            }
+        }
+    } else if walks(to) {
         let now = machine.pose(compiled, rig, parameters);
         stepped.phase = crate::steps::start_phase(compiled, rig, &anatomy, parameters, to, &now);
     } else {
