@@ -679,6 +679,63 @@ def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every,
                       green * v * 0.3, green * v * np.array([2.6, 2.6, 1.7]))
 
 
+def long_pine_needles(canvas: Canvas, rng, target, *, fascicles, per, needle_len, width, splay, shoot):
+    """A white pine's shoot seen from the side: a short straight shoot from
+    the card's foot set with `fascicles` bundles of `per` long, straight,
+    thin needles (`needle_len` of the card), each bundle leaving at 25 to 60
+    degrees and its needles splayed `splay` degrees, and a tuft at its tip.
+    Single needles with sky between them right down to the shoot: in the
+    smaller copies drawn farther away, where leaf coverage keeps the card's
+    share (shader.wgsl `leaf_cutoff`), they thin to separate one-pixel
+    lines, where the bottle brush's close-set needles melted into blunt
+    fingers that read as oak or fern leaves (2026-12-26 review)."""
+    w, h = canvas.w, canvas.h
+
+    def around(axis, tilt, azimuth):
+        u = unit3(np.cross(axis, [0, 0, 1] + rng.normal(0, 0.1, 3)))
+        v = np.cross(axis, u)
+        return axis * math.cos(tilt) + (u * math.cos(azimuth) + v * math.sin(azimuth)) * math.sin(tilt)
+
+    axis = unit3([rng.normal(0, 0.08), 1, rng.normal(0, 0.08)])
+    pts = [axis * shoot * t for t in np.linspace(0, 1, 8)]
+    needles = []
+    for f in range(fascicles):
+        along = 0.3 + 0.7 * (f + rng.uniform(0, 1)) / fascicles
+        base = axis * shoot * along
+        # Lower bundles splay wider, those near the tip point forward.
+        tilt = math.radians(rng.uniform(25, 60) * (1 - 0.55 * along**2))
+        d = around(axis, tilt, rng.uniform(0, 2 * math.pi))
+        length = needle_len * rng.uniform(0.85, 1.1)
+        for _ in range(per):
+            n = unit3(d + rng.normal(0, math.radians(splay), 3))
+            sag = np.array([0, -1, 0]) * rng.uniform(0.0, 0.06)
+            needles.append((base, base + n * length * 0.5 + sag * length * 0.3, base + n * length + sag * length))
+    tip = pts[-1]
+    for _ in range(int(rng.integers(8, 12))):
+        n = around(axis, math.radians(rng.uniform(3, 22)), rng.uniform(0, 2 * math.pi))
+        length = needle_len * rng.uniform(0.6, 0.9)
+        needles.append((tip, tip + n * length * 0.5, tip + n * length))
+    every_point = np.array([q for n in needles for q in n] + pts)
+    fill = min((h - 6) / max(every_point[:, 1].max(), 1e-6),
+               (w * 0.5 - 4) / max(np.abs(every_point[:, 0]).max(), 1e-6))
+
+    def px(q):
+        return np.array([w * 0.5 + q[0] * fill, h - 2 - q[1] * fill], np.float32)
+
+    draw_stalk(canvas, [px(q) for q in pts], np.linspace(1.6, 0.9, len(pts)) * width * h / 2600,
+               (0.11, 0.08, 0.04))
+    green = np.asarray(target, np.float32)
+    zs = np.array([n[2][2] for n in needles])
+    lo, hi = zs.min(), zs.max()
+    # Far to near, the far ones darker; each dark where it leaves the shoot
+    # and light at its tip.
+    for idx in np.argsort(zs):
+        start, mid, end = needles[idx]
+        v = rng.uniform(0.85, 1.15) * (0.45 + 0.55 * (zs[idx] - lo) / max(hi - lo, 1e-6))
+        curved_needle(canvas, px(start), px(mid), px(end), h / 2600 * width * rng.uniform(0.85, 1.15),
+                      green * v * 0.35, green * v * np.array([2.4, 2.4, 1.5]))
+
+
 def spruce_shoots(canvas: Canvas, rng, target, *, sides, needle_len):
     """A spruce shoot seen from above: a straight leading shoot from the
     card's foot and `sides` straight side shoots leaving it part way up, to
@@ -888,6 +945,9 @@ def bake_needles():
         sides = int(rng.integers(3, 5)) if i < COLUMNS else 2
         pine_shoots(c, rng, PINE, sides=sides, needle_len=0.15, width=9, every=0.0026, clumping=0.3)
     write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True, paint_mean=0.6)
+    def long_pine(c, rng, i):
+        long_pine_needles(c, rng, PINE, fascicles=18, per=5, needle_len=0.42, width=9, splay=7.0, shoot=0.4)
+    write_atlas("needles_pine_long", cells(long_pine, 42), (0.3, 0.55), paint=True, paint_mean=0.6)
     def spruce(c, rng, i):
         spruce_shoots(c, rng, SPRUCE, sides=int(rng.integers(3, 5)), needle_len=0.058)
     write_atlas("needles_spruce", cells(spruce, 41), (0.35, 0.6), paint=True)

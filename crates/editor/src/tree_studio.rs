@@ -2073,7 +2073,9 @@ pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32;
     let current = LeafLook::of(leaves);
     let paintable = current.is_some_and(|i| LEAF_LOOKS[i].paintable);
     if !paintable {
-        let wanted = if leaves.texture.contains("needles_pine") {
+        let wanted = if leaves.texture.contains("needles_pine_long") {
+            "Long pine needles (any color)"
+        } else if leaves.texture.contains("needles_pine") {
             "Pine needles (any color)"
         } else if leaves.texture.contains("needles") {
             "Needles (any color)"

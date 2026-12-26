@@ -793,6 +793,12 @@ pub mod textures {
     pub const PINE_NEEDLES_NORMAL: &str = "textures/needles_pine_normal.jpg";
     pub const PINE_NEEDLES_ORM: &str = "textures/needles_pine_orm.jpg";
     pub const PINE_NEEDLES_PAINT: &str = "textures/needles_pine_paint.png";
+    /// A white pine's short shoots of long, thin needles in bundles, sky
+    /// between them, and the same in greys for any colour.
+    pub const LONG_PINE_NEEDLES: &str = "textures/needles_pine_long.png";
+    pub const LONG_PINE_NEEDLES_NORMAL: &str = "textures/needles_pine_long_normal.jpg";
+    pub const LONG_PINE_NEEDLES_ORM: &str = "textures/needles_pine_long_orm.jpg";
+    pub const LONG_PINE_NEEDLES_PAINT: &str = "textures/needles_pine_long_paint.png";
     /// A spruce's flat, branching sprays of short needles, and the same
     /// in greys for any colour.
     pub const SPRUCE_NEEDLES: &str = "textures/needles_spruce.png";
@@ -2196,12 +2202,14 @@ impl TreeRecipe {
                     [1.0, 0.15],
                 ]);
                 (twigs.count, twigs.start) = (16, 0.3);
+                // Soft, drooping bundles of long needles in fans along the
+                // twigs, a yellow-green that reads deep green in the shade.
+                LeafLook::named("Long pine needles (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
-                // Soft, drooping bundles in fans along the twigs, a fresh
-                // light green.
-                (leaves.size, leaves.droop, leaves.clusters) = (1.4, 0.2, 3.8);
+                (leaves.size, leaves.droop, leaves.clusters) = (2.4, 0.2, 3.8);
                 (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.45, 0.35, 0.7);
-                (leaves.color, leaves.translucency) = ([0.35, 0.5, 0.26], 0.6);
+                leaves.spread = 35.0;
+                (leaves.color, leaves.translucency) = ([0.26, 0.42, 0.08], 0.6);
                 (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
                 recipe
             }
@@ -2305,9 +2313,8 @@ impl TreeRecipe {
                 boughs.length_along =
                     Curve::new(&[[0.0, 1.0], [0.4, 0.9], [0.8, 0.55], [1.0, 0.35]]);
                 let leaves = &mut recipe.leaves;
-                leaves.color = [0.32, 0.47, 0.24];
-                (leaves.size, leaves.per_cluster, leaves.clusters) = (0.7, 2, 10.0);
-                (leaves.spread, leaves.droop, leaves.face_out) = (25.0, 0.0, 0.0);
+                (leaves.size, leaves.per_cluster, leaves.clusters) = (0.9, 2, 14.0);
+                (leaves.spread, leaves.droop, leaves.face_out) = (35.0, 0.0, 0.0);
                 (leaves.flat, leaves.crossed, leaves.limb_start) = (1.0, 1.0, 0.05);
                 (leaves.top_lift, leaves.top_scale) = (0.9, 1.0);
                 (leaves.pockets, leaves.shade_thinning) = (0.0, 0.0);
