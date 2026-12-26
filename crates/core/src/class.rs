@@ -1598,6 +1598,11 @@ impl ClassName {
                 // On, each player's character plants its feet on what's
                 // under them, turning on its controller's FootPlacement.
                 ("CharacterFootPlacement", Value::Bool(false)),
+                // On, each player's character reacts to its surroundings:
+                // feet planted, the body leaning, the head looking around,
+                // hands on walls and rails, and a face that answers the
+                // body. New projects start with it on.
+                ("CharacterReactions", Value::Bool(false)),
             ],
             ClassName::Player => vec![
                 // The character Model it plays as, or none.
@@ -5513,6 +5518,11 @@ impl ClassName {
                     ("GlanceAway", Value::Number(1.0)),
                     ("HeadMotion", Value::Number(1.0)),
                     ("Breathing", Value::Number(1.0)),
+                    // How much the face answers the body in play, 0 (not
+                    // at all, the default) to 1: effort sprinting and
+                    // climbing, out of breath after, winces on hard
+                    // landings and hits.
+                    ("Reactions", Value::Number(0.0)),
                     // The share of an expression's transition the mouth
                     // trails the brows and eyes by (0 to 0.5; 0: all
                     // together).
@@ -6972,6 +6982,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // Attachment, or a Model's head), even with LookAround off; none
         // for none.
         ("LookTarget", Value::Instance(None)),
+        // On, a skinned character puts a hand on a wall it's close beside
+        // and rests one on a rail or table top at waist height, on each
+        // device.
+        ("HandPlacement", Value::Bool(false)),
         // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),
