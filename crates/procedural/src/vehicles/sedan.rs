@@ -65,6 +65,8 @@ const TAIL_LAMP_SIDE: f64 = 1.62;
 pub const GRILLE_HALF: f64 = 0.316;
 
 /// The panels, for gaps between them.
+pub mod cage_body;
+
 mod panel {
     pub const HOOD: u16 = 1;
     pub const FRONT_BUMPER: u16 = 2;
