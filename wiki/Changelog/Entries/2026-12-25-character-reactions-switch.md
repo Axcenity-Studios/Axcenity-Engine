@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **StarterPlayer.CharacterReactions: new projects' characters react to their surroundings** (`script` `players.rs` `starter_switches`, `project` `templates.rs`; Paul 2026-12-25: characters that look dynamic, not static): on, each player's character spawns with its controllers' FootPlacement, LookAround, HandPlacement and BodyLean on and its face's Reactions at 1 (a `Face` FaceControls at Liveliness 0.7 is added to the Animator's MeshPart when it has none). **Decision** (the coordinator's pick, 2026-12-25 21:42Z, easy to change): on for new projects, older projects unchanged with one switch to turn it on. Class defaults never change; the templates write the value, so it is also new projects' ↺ value. The movement thread's MovementPreset "Natural" follows the same rule. Tests: `player` `spawn_tests.rs`, `project` `templates.rs`. `docs/scripting/api-character.md`.

@@ -359,6 +359,93 @@ fn a_starter_character_model_in_starter_player_is_what_spawns() {
     assert!(game.world.contains(model));
 }
 
+/// StarterPlayer's CharacterReactions (on in new projects) has each
+/// player's character react to its surroundings; off, the character is as
+/// its prefab made it.
+#[test]
+fn character_reactions_turn_on_the_feet_lean_look_hands_and_a_face_that_answers() {
+    let spawned = |reactions: bool| {
+        let mut world = World::new();
+        floor(&mut world);
+        spawn(&mut world, "Pad", -12.0, 4.0, None);
+        let starter = world.starter_player();
+        world
+            .set_property(starter, "CharacterReactions", Value::Bool(reactions))
+            .unwrap();
+        let model = make(
+            &mut world,
+            ClassName::Model,
+            STARTER_CHARACTER,
+            starter,
+            Vec::new(),
+        );
+        make(
+            &mut world,
+            ClassName::Part,
+            "HumanoidRootPart",
+            model,
+            vec![("Size", v(2.0, 5.0, 1.0)), ("Position", v(0.0, 2.5, 0.0))],
+        );
+        let body = make(&mut world, ClassName::MeshPart, "Body", model, Vec::new());
+        make(
+            &mut world,
+            ClassName::Animator,
+            "Animator",
+            body,
+            Vec::new(),
+        );
+        make(
+            &mut world,
+            ClassName::ThirdPersonController,
+            "ThirdPersonController",
+            model,
+            vec![("BodyLean", Value::Number(0.5))],
+        );
+        let mut game = Game::new(world);
+        game.frame(&[]);
+        let character = game.character().unwrap();
+        let world = &game.world;
+        let controller = world
+            .find_first_child(character, "ThirdPersonController")
+            .unwrap();
+        let property = |id: InstanceId, name: &str| world.get(id).unwrap().property(name).cloned();
+        let body = world.find_first_child(character, "Body").unwrap();
+        let face = world.find_first_child(body, "Face");
+        (
+            ["FootPlacement", "LookAround", "HandPlacement", "BodyLean"]
+                .map(|name| property(controller, name)),
+            face.map(|face| (property(face, "Reactions"), property(face, "Liveliness"))),
+        )
+    };
+    let (controller, face) = spawned(true);
+    assert_eq!(
+        controller,
+        [
+            Some(Value::Bool(true)),
+            Some(Value::Bool(true)),
+            Some(Value::Bool(true)),
+            // A prefab's own lean is kept.
+            Some(Value::Number(0.5)),
+        ]
+    );
+    assert_eq!(
+        face,
+        Some((Some(Value::Number(1.0)), Some(Value::Number(0.7)))),
+        "a face added to the Animator's MeshPart"
+    );
+    let (controller, face) = spawned(false);
+    assert_eq!(
+        controller,
+        [
+            Some(Value::Bool(false)),
+            Some(Value::Bool(false)),
+            Some(Value::Bool(false)),
+            Some(Value::Number(0.5)),
+        ]
+    );
+    assert_eq!(face, None);
+}
+
 #[test]
 fn a_script_inside_the_starter_character_runs_in_each_character_it_spawns_as() {
     let mut world = World::new();

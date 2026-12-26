@@ -1598,6 +1598,11 @@ impl ClassName {
                 // On, each player's character plants its feet on what's
                 // under them, turning on its controller's FootPlacement.
                 ("CharacterFootPlacement", Value::Bool(false)),
+                // On, each player's character reacts to its surroundings:
+                // feet planted, the body leaning, the head looking around,
+                // hands on walls and rails, and a face that answers the
+                // body. New projects start with it on.
+                ("CharacterReactions", Value::Bool(false)),
             ],
             ClassName::Player => vec![
                 // The character Model it plays as, or none.
