@@ -53,6 +53,7 @@ pub(crate) static STANDARD: &[Step] = &[
     step("touches.began",     Stage::PostSimulation, ALL,  touches_began),
     step("touches.ended",     Stage::PostSimulation, ALL,  touches_ended),
     step("breaks",            Stage::PostSimulation, ALL,  breaks),
+    step("combat",            Stage::PostSimulation, ALL,  combat),
     step("health",            Stage::PostSimulation, ALL,  health),
 
     step("climate",           Stage::Heartbeat,      ALL,  climate),
@@ -377,6 +378,24 @@ fn breaks(ctx: &mut FrameCtx) {
 }
 
 /// Damage zones and regeneration, and health bars follow their Health.
+/// Fighters (hand combat): the player's attack and block keys, then on
+/// the server each Fighter's attacks, what they strike (on the last
+/// frame's poses), their damage and the reactions. Before Health, so the
+/// damage's events fire this frame.
+fn combat(ctx: &mut FrameCtx) {
+    let sim = ctx.io.sim();
+    if sim.paused() {
+        return;
+    }
+    axcenity_gameplay::step_combat(
+        &mut sim.scripts,
+        &mut sim.world,
+        &mut sim.characters,
+        Some(&sim.animators),
+        ctx.seconds,
+    );
+}
+
 fn health(ctx: &mut FrameCtx) {
     if ctx.following {
         return;

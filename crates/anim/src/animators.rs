@@ -222,6 +222,8 @@ struct PoseJob {
     live: Option<Arc<LiveIdentity>>,
     /// A pose given in place of the clips' ([`Animators::hold`]).
     held: Option<axcenity_assets::Pose>,
+    /// Its walk's turn toward where it goes (`heading_turn`).
+    turn: Option<crate::heading_turn::Turn>,
 }
 
 /// A face's layers this frame (shared with the frames that reuse them
@@ -402,6 +404,8 @@ struct Running {
     /// The simulated character its predicted path follows (MM2), while
     /// its Animator has an intent.
     trajectory: Option<crate::trajectory::Simulated>,
+    /// Its walk's turn toward where it goes (`heading_turn`).
+    heading: crate::heading_turn::Turning,
 }
 
 /// Where a thing's Ragdoll has got to.
@@ -819,6 +823,9 @@ impl Animators {
                 Some(shape) => shape.apply(&job.rig, &mut pose),
                 None => Vec::new(),
             };
+            if let Some(turn) = &job.turn {
+                crate::heading_turn::apply(&job.rig, &mut pose, turn);
+            }
             let posed = skinned(
                 &job.model,
                 &job.rig,
@@ -1417,6 +1424,20 @@ impl Animators {
                             .collect()
                     })
                     .unwrap_or_default();
+                // A walk turned toward where it goes, by the state playing
+                // and the movement record (`heading_turn`).
+                let heading = running.machine.as_ref().and_then(|machine| {
+                    machine
+                        .compiled
+                        .file
+                        .state(&live?.current_state)?
+                        .heading
+                });
+                let wanted = crate::heading_turn::wanted(
+                    heading,
+                    live.and_then(|live| live.movement.as_ref()),
+                );
+                let turn = running.heading.step(rig, wanted, game_dt as f32);
                 // Nothing after the clips reads the World: the pose can be
                 // made on another thread, with the others (`update`).
                 let only_clips = parts.ragdoll.is_none()
@@ -1440,6 +1461,7 @@ impl Animators {
                         shape: BodyShape::read(world, owner),
                         live: worn.clone(),
                         held,
+                        turn,
                     });
                     posed = true;
                 } else {
@@ -1462,6 +1484,9 @@ impl Animators {
                         Some(shape) => shape.apply(rig, &mut pose),
                         None => Vec::new(),
                     };
+                    if let Some(turn) = &turn {
+                        crate::heading_turn::apply(rig, &mut pose, turn);
+                    }
                     if let Some(ragdoll) = parts.ragdoll {
                         pose = run_ragdoll(
                             world,
