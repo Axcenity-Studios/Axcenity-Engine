@@ -2181,40 +2181,46 @@ impl TreeRecipe {
                 recipe.bark.color = [0.5, 0.5, 0.54];
                 recipe.bark.upper = None;
                 // Separate flat tiers with sky between them in to the
-                // trunk: eight whorls of nearly level limbs from a sixth of
-                // the way up, longest low down so the outline is a long,
-                // even cone, fitted to the reference's limbs in silhouette.
+                // trunk: eleven whorls of nearly level limbs from a sixth of
+                // the way up, crowding closer toward the top, longest low
+                // down so the outline is a long, even cone under a dense,
+                // narrow point, fitted to the reference's limbs in
+                // silhouette.
                 let [boughs, twigs] = &mut recipe.levels[..] else {
                     unreachable!("the pine has boughs and twigs");
                 };
-                (boughs.count, boughs.whorls) = (40, 8);
+                (boughs.count, boughs.whorls, boughs.crowding) = (55, 11, 0.5);
                 (boughs.start, boughs.bare_below) = (0.18, 0.18);
                 (boughs.angle, boughs.randomness) = (85.0, 0.3);
                 (boughs.length, boughs.gravity, boughs.upward) = (0.32, 0.15, 0.1);
                 boughs.length_along = Curve::new(&[
                     [0.0, 0.85],
                     [0.25, 0.85],
-                    [0.5, 0.8],
-                    [0.7, 0.7],
-                    [0.85, 0.55],
-                    [1.0, 0.25],
+                    [0.5, 0.78],
+                    [0.65, 0.6],
+                    [0.8, 0.38],
+                    [0.9, 0.22],
+                    [1.0, 0.08],
                 ]);
-                // Level twigs on the outer two thirds of each limb, so each
-                // tier is a flat layer rather than a ball.
-                (twigs.count, twigs.start, twigs.length) = (14, 0.33, 0.28);
-                (twigs.angle, twigs.upward) = (55.0, 0.1);
+                // Many short twigs on the outer two thirds of each limb, so
+                // each tier is a flat layer rather than a ball, turning up
+                // toward their ends with a tuft of needles on their outer
+                // half: small tufts with sky between them, not solid pads.
+                (twigs.count, twigs.start, twigs.length) = (28, 0.33, 0.28);
+                (twigs.angle, twigs.upward) = (55.0, 0.5);
                 // Bundles of long needles in fans along the twigs, a soft
-                // grey-green yellower at the lit tips. Stiff (two triangles
+                // warm grey-green yellower at the lit tips. Stiff (two triangles
                 // a card) so the budget holds many smaller cards and each
                 // tier's edge stays feathery 24 m off. Light passes through
                 // and follows the crown's shape more, so the lower tiers
                 // stay grey-green instead of going near black.
                 LeafLook::named("Long pine needles (any color)").apply(&mut recipe.leaves);
                 let leaves = &mut recipe.leaves;
-                (leaves.size, leaves.droop, leaves.clusters) = (1.7, 0.0, 8.5);
+                (leaves.size, leaves.droop, leaves.clusters) = (1.4, 0.0, 8.0);
+                (leaves.per_cluster, leaves.twig_start) = (3, 0.55);
                 (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.4, 0.33, 0.7);
                 leaves.spread = 35.0;
-                (leaves.color, leaves.translucency) = ([0.29, 0.4, 0.17], 0.8);
+                (leaves.color, leaves.translucency) = ([0.46, 0.5, 0.3], 0.8);
                 leaves.soft_normals = 0.6;
                 (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
                 recipe
@@ -2315,7 +2321,7 @@ impl TreeRecipe {
                 (boughs.count, boughs.whorls) = (20, 4);
                 (boughs.start, boughs.bare_below) = (0.12, 0.12);
                 (boughs.angle, boughs.upward, boughs.gravity) = (62.0, 0.2, 0.0);
-                boughs.randomness = 0.15;
+                (boughs.randomness, boughs.crowding) = (0.15, 0.0);
                 (boughs.length, boughs.radius) = (0.47, 0.4);
                 boughs.length_along =
                     Curve::new(&[[0.0, 1.0], [0.4, 0.9], [0.8, 0.55], [1.0, 0.35]]);
@@ -2325,6 +2331,11 @@ impl TreeRecipe {
                 (leaves.flat, leaves.crossed, leaves.limb_start) = (1.0, 1.0, 0.05);
                 (leaves.top_lift, leaves.top_scale) = (0.9, 1.0);
                 (leaves.pockets, leaves.shade_thinning) = (0.0, 0.0);
+                // Needles all along its shoots, its own colour and light
+                // (as it passed review), whatever the White Pine's are.
+                leaves.twig_start = 0.0;
+                (leaves.color, leaves.translucency, leaves.soft_normals) =
+                    ([0.29, 0.4, 0.17], 0.6, 0.4);
                 recipe.mesh.triangles = 20_000;
                 // Its stiff needle cards are as cheap near as far, so the
                 // farther copies keep fewer, to draw fewer layers.

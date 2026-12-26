@@ -576,13 +576,14 @@ def unit3(v):
     return v / max(np.linalg.norm(v), 1e-9)
 
 
-def curved_needle(canvas: Canvas, start, mid, end, width, color, tip_color):
-    """One needle through three points on the card, tapering, its tip lighter."""
+def curved_needle(canvas: Canvas, start, mid, end, width, color, tip_color, taper=0.35):
+    """One needle through three points on the card, tapering by `taper` of
+    its width, its tip lighter."""
     pts = [start, (start + mid) / 2, mid, (mid + end) / 2, end]
     for i in range(4):
         f = (i + 0.5) / 4
         draw_stalk(canvas, [pts[i], pts[i + 1]],
-                   [width * (1 - 0.35 * i / 4), width * (1 - 0.35 * (i + 1) / 4)],
+                   [width * (1 - taper * i / 4), width * (1 - taper * (i + 1) / 4)],
                    color * (1 - f * 0.5) + tip_color * f * 0.5, rough=0.45)
 
 
@@ -679,11 +680,13 @@ def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every,
                       green * v * 0.3, green * v * np.array([2.6, 2.6, 1.7]))
 
 
-def long_pine_needles(canvas: Canvas, rng, target, *, fascicles, per, needle_len, width, splay, shoot):
-    """A white pine's shoot seen from the side: a short straight shoot from
-    the card's foot set with `fascicles` bundles of `per` long, straight,
-    thin needles (`needle_len` of the card), each bundle leaving at 25 to 60
-    degrees and its needles splayed `splay` degrees, and a tuft at its tip.
+def long_pine_needles(canvas: Canvas, rng, target, *, fascicles, per, needle_len, width, splay, shoot,
+                      tilt=(25, 60), taper=0.35, tip_needles=(8, 12)):
+    """A white pine's shoot seen from the side: a straight shoot from the
+    card's foot (`shoot` of the card) set with `fascicles` bundles of `per`
+    long, straight, thin needles (`needle_len` of the card), each bundle
+    leaving at `tilt` degrees and its needles splayed `splay` degrees, and a
+    tuft of `tip_needles` at its tip; each needle narrows by `taper`.
     Single needles with sky between them right down to the shoot: in the
     smaller copies drawn farther away, where leaf coverage keeps the card's
     share (shader.wgsl `leaf_cutoff`), they thin to separate one-pixel
@@ -703,15 +706,15 @@ def long_pine_needles(canvas: Canvas, rng, target, *, fascicles, per, needle_len
         along = 0.3 + 0.7 * (f + rng.uniform(0, 1)) / fascicles
         base = axis * shoot * along
         # Lower bundles splay wider, those near the tip point forward.
-        tilt = math.radians(rng.uniform(25, 60) * (1 - 0.55 * along**2))
-        d = around(axis, tilt, rng.uniform(0, 2 * math.pi))
+        tilt_here = math.radians(rng.uniform(*tilt) * (1 - 0.55 * along**2))
+        d = around(axis, tilt_here, rng.uniform(0, 2 * math.pi))
         length = needle_len * rng.uniform(0.85, 1.1)
         for _ in range(per):
             n = unit3(d + rng.normal(0, math.radians(splay), 3))
             sag = np.array([0, -1, 0]) * rng.uniform(0.0, 0.06)
             needles.append((base, base + n * length * 0.5 + sag * length * 0.3, base + n * length + sag * length))
     tip = pts[-1]
-    for _ in range(int(rng.integers(8, 12))):
+    for _ in range(int(rng.integers(*tip_needles))):
         n = around(axis, math.radians(rng.uniform(3, 22)), rng.uniform(0, 2 * math.pi))
         length = needle_len * rng.uniform(0.6, 0.9)
         needles.append((tip, tip + n * length * 0.5, tip + n * length))
@@ -733,7 +736,7 @@ def long_pine_needles(canvas: Canvas, rng, target, *, fascicles, per, needle_len
         start, mid, end = needles[idx]
         v = rng.uniform(0.85, 1.15) * (0.45 + 0.55 * (zs[idx] - lo) / max(hi - lo, 1e-6))
         curved_needle(canvas, px(start), px(mid), px(end), h / 2600 * width * rng.uniform(0.85, 1.15),
-                      green * v * 0.35, green * v * np.array([2.4, 2.4, 1.5]))
+                      green * v * 0.35, green * v * np.array([2.4, 2.4, 1.5]), taper)
 
 
 def spruce_shoots(canvas: Canvas, rng, target, *, sides, needle_len):
@@ -945,8 +948,13 @@ def bake_needles():
         sides = int(rng.integers(3, 5)) if i < COLUMNS else 2
         pine_shoots(c, rng, PINE, sides=sides, needle_len=0.15, width=9, every=0.0026, clumping=0.3)
     write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True, paint_mean=0.6)
+    # A longer shoot with fewer, wider-set bundles of three: 24 m off,
+    # where the card is about 30 pixels tall (level 5 of its picture), the
+    # old 18 close bundles converged into a solid wedge, and many wedges
+    # into a pad with lobed edges; these keep a spiky shoot with fine tips.
     def long_pine(c, rng, i):
-        long_pine_needles(c, rng, PINE, fascicles=18, per=5, needle_len=0.42, width=9, splay=7.0, shoot=0.4)
+        long_pine_needles(c, rng, PINE, fascicles=16, per=3, needle_len=0.4, width=12, splay=14.0, shoot=0.6,
+                          tilt=(35, 75), taper=0.15, tip_needles=(5, 7))
     write_atlas("needles_pine_long", cells(long_pine, 42), (0.3, 0.55), paint=True, paint_mean=0.6)
     def spruce(c, rng, i):
         spruce_shoots(c, rng, SPRUCE, sides=int(rng.integers(3, 5)), needle_len=0.058)

@@ -33,7 +33,7 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 | `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves; `_paint.png` in greys |
 | `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
 | `needles_pine*` | Drawn in 3D | Scots pine shoots: a shoot with three or four side shoots (top row) or two (bottom row), each a bottle brush of close-set short needles (6 to 7 cm on a card about 40 cm high), fanned round a twig on the tree; `_paint.png` in greys |
-| `needles_pine_long*` | Drawn in 3D | White pine shoots: a short straight shoot with 18 bundles of five long, thin, straight needles (about two fifths of the card) and a tip tuft, sky between them down to the shoot, so the smaller copies thin to separate lines instead of blunt fingers; `_paint.png` in greys |
+| `needles_pine_long*` | Drawn in 3D | White pine shoots: a straight shoot (three fifths of the card) with 16 wide-set bundles of three long, thin, straight needles (about two fifths of the card) and a tip tuft, sky between them down to the shoot, so the smaller copies keep a spiky shoot with fine tips instead of a solid wedge; `_paint.png` in greys |
 | `needles_spruce*` | Drawn | Flat branching spruce sprays of short needles, the last fifth of each shoot a lighter new-growth green; `_paint.png` in greys |
 
 Most of a cell is clear. `card_outlines.py` reads each picture's alpha and writes `crates/procedural/src/tree/outlines.rs`: for each cell, four corners round its leaves, which the generator makes the card instead of the whole cell. Run it again after `bake.py` makes a picture again.
