@@ -59,6 +59,8 @@ mod floor_plan_fence_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
+mod floor_plan_canopy_tests;
+#[cfg(test)]
 mod floor_plan_fitting_tests;
 #[cfg(test)]
 mod floor_plan_flicker_tests;

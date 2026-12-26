@@ -113,6 +113,9 @@ pub(crate) fn editor_material(path: &str) -> Option<(BuiltInMaterial, MaterialFi
     if let Some(entry) = super::architectural_materials::of_file(path) {
         return Some((entry.built_in(), entry.file()));
     }
+    if let Some(canvas) = super::awning_canvas::built_in(path) {
+        return Some(canvas);
+    }
     let finishes = axcenity_procedural::floor_plan::WallFinish::ALL
         .into_iter()
         .filter_map(super::wall_finishes::built_in);
