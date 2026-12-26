@@ -6972,6 +6972,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // Attachment, or a Model's head), even with LookAround off; none
         // for none.
         ("LookTarget", Value::Instance(None)),
+        // On, a skinned character puts a hand on a wall it's close beside
+        // and rests one on a rail or table top at waist height, on each
+        // device.
+        ("HandPlacement", Value::Bool(false)),
         // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),
