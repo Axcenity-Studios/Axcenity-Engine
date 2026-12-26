@@ -453,16 +453,20 @@ pub fn door_lights(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<DoorL
     for &(u, y) in &placed.lights {
         if opening.details.light.lantern() {
             lights.push(DoorLight {
-                at: face.at(u, y + 1.0 * CM, LANTERN_OUT * CM),
+                at: face.at(u, y + BULB_MIDDLE * CM, LANTERN_OUT * CM),
                 toward: None,
                 angle: 0.0,
                 range: 20.0,
                 brightness: 1.0,
                 lumens: 450.0,
                 kelvin: 2700.0,
-                // Past the cage's corners and the cap's eaves.
-                shadow_start: f64::from(15.0 * CM),
-                source_radius: f64::from(1.0 * CM),
+                // Past every piece of the lantern (its cap's eaves and
+                // pan's corners some 19 cm off, its wall plate's top 27),
+                // so it throws no hard wedges of its own up and down the
+                // wall; the house beyond still shadows it, softened by a
+                // bulb 2 cm round.
+                shadow_start: f64::from(28.0 * CM),
+                source_radius: f64::from(2.0 * CM),
             });
         } else {
             // Up or down, leant into the wall.
@@ -660,8 +664,8 @@ fn joined(bodies: impl IntoIterator<Item = Body>) -> Body {
 /// out from its top on a diagonal strut, a rod down from the arm's end
 /// into the lantern's knob, and a bracket from the plate's foot to the
 /// lantern's pan, so it stands 6.5 cm off the wall. The lantern: a square
-/// cage of four posts and rails round clear glass, a clear candle bulb
-/// with a glowing filament on a socket standing in the pan, a drop
+/// cage of four posts and rails round clear glass, a round clear bulb
+/// with glowing filament loops on a dark socket in the pan, a drop
 /// finial under the pan and a hipped cap with a knob, 42 cm from the
 /// finial to the plate's top. Every piece runs a little into the one it
 /// joins.
@@ -669,7 +673,7 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
     let glass = part(Material::Glass, Color3::new(0.86, 0.88, 0.86), 0.0);
     let bulb_glass = part(Material::Glass, Color3::new(0.95, 0.93, 0.88), 0.0);
     let filament = part(Material::Neon, Color3::new(1.0, 0.6, 0.24), 0.0);
-    let socket = part(Material::Plastic, Color3::new(0.92, 0.9, 0.84), 0.0);
+    let brass = part(Material::Metal, Color3::new(0.72, 0.56, 0.3), 0.0);
     // The cage: 16 cm square, 26 cm tall, its back 6.5 cm off the wall.
     let z = LANTERN_OUT;
     let half = 8.0;
@@ -703,7 +707,7 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
         ));
     }
     // The diagonal strut under the arm, from the plate up to it.
-    let strut = [DVec3::new(0.0, 13.0, 1.0), DVec3::new(0.0, 21.0, 9.5)];
+    let strut = [DVec3::new(0.0, 15.5, 1.0), DVec3::new(0.0, 21.0, 6.5)];
     if let Some(body) = bar(1.2, &strut) {
         out.extend(at.solid("LanternArm", body, DQuat::IDENTITY, paint));
     }
@@ -720,7 +724,7 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
     let back = z - half;
     out.push(at.cube(
         "LanternArm",
-        [0.0, -12.6, (1.2 + back + 0.4) / 2.0],
+        [0.0, -13.6, (1.2 + back + 0.4) / 2.0],
         [1.6, 1.4, back + 0.4 - 1.2],
         paint,
     ));
@@ -764,30 +768,40 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
             &glass,
         ));
     }
-    // A candle socket standing in the pan, a clear torpedo bulb on it and
-    // a V of glowing filament inside the bulb.
-    if let Some(sleeve) = turned(&[(0.0, -2.4), (1.0, -2.4), (1.0, -13.0), (0.0, -13.0)]) {
+    // A short dark socket standing in the pan, a brass screw cap and a
+    // round clear bulb on it, a cage of four glowing filament loops
+    // inside (an "Edison" bulb, as coach lanterns take now).
+    if let Some(holder) = turned(&[
+        (0.0, -7.6),
+        (1.5, -7.6),
+        (1.7, -9.0),
+        (1.7, -13.0),
+        (0.0, -13.0),
+    ]) {
         out.extend(at.solid(
             "LanternSocket",
-            moved(sleeve, [0.0, 0.0, z]),
+            moved(holder, [0.0, 0.0, z]),
             DQuat::IDENTITY,
-            &socket,
+            paint,
         ));
     }
-    let torpedo: Vec<(f32, f32)> = (0..=20)
+    if let Some(cap) = turned(&[(0.0, -5.2), (1.25, -5.2), (1.25, -7.8), (0.0, -7.8)]) {
+        out.extend(at.solid(
+            "LanternSocket",
+            moved(cap, [0.0, 0.0, z]),
+            DQuat::IDENTITY,
+            &brass,
+        ));
+    }
+    // The glass: a ball 6 cm across over a neck down into the cap.
+    let mut glass_section: Vec<(f32, f32)> = (0..=16)
         .map(|i| {
-            let s = i as f32 / 20.0;
-            let y = BULB_TOP - s * 7.0;
-            let r = 1.3
-                * (std::f32::consts::PI * (s * 0.9).min(1.0))
-                    .sin()
-                    .max(0.0)
-                    .powf(0.6);
-            (r, y)
+            let a = std::f32::consts::FRAC_PI_2 - std::f32::consts::PI * 0.8 * i as f32 / 16.0;
+            (BULB_R * a.cos().max(0.0), BULB_MIDDLE + BULB_R * a.sin())
         })
-        .chain([(0.0, -2.9)])
         .collect();
-    if let Some(bulb) = turned(&torpedo) {
+    glass_section.extend([(1.15, -4.6), (1.15, -5.6), (0.0, -5.6)]);
+    if let Some(bulb) = turned(&glass_section) {
         out.extend(at.solid(
             "LanternBulb",
             moved(bulb, [0.0, 0.0, z]),
@@ -795,10 +809,16 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
             &bulb_glass,
         ));
     }
-    for x in [-0.32, 0.32] {
-        let top = f64::from(BULB_TOP) - 1.6;
-        let wire = [DVec3::new(x, top, 0.0), DVec3::new(x * 0.25, -1.3, 0.0)];
-        if let Some(body) = bar(0.14, &wire) {
+    // Four loops from the stem up and out, round the bulb's middle.
+    for k in 0..4 {
+        let a = std::f64::consts::FRAC_PI_2 * f64::from(k) + 0.4;
+        let (x, zz) = (a.cos(), a.sin());
+        let wire = [
+            DVec3::new(0.15 * x, -3.6, 0.15 * zz),
+            DVec3::new(1.15 * x, -1.2, 1.15 * zz),
+            DVec3::new(1.15 * x, 1.4, 1.15 * zz),
+        ];
+        if let Some(body) = bar(0.22, &wire) {
             out.extend(at.solid(
                 "LanternFilament",
                 moved(body, [0.0, 0.0, z]),
@@ -861,8 +881,10 @@ fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
 
 /// How far out of the wall a lantern's middle is, cm.
 const LANTERN_OUT: f32 = 14.5;
-/// How far over a lantern's middle its bulb's tip is, cm.
-const BULB_TOP: f32 = 4.1;
+/// How far over a lantern's middle its bulb's glass ball's middle is, cm.
+const BULB_MIDDLE: f32 = -0.6;
+/// A lantern bulb's glass ball's radius, cm.
+const BULB_R: f32 = 3.0;
 
 /// A ball `r` cm round, as a section for [`turned`].
 fn ball_section(r: f32) -> Vec<(f32, f32)> {

@@ -377,6 +377,15 @@ fn a_doors_porch_lights_are_real_lights_beside_its_parts() {
         };
         assert!(at.z < -0.5 && at.y > 4.0 && at.y < 6.0, "{at:?}");
     }
-    // The door still has its pieces as parts.
-    assert!(world.get(id).unwrap().children().len() > 20);
+    // The door still has its pieces as parts. Its house number casts no
+    // shadow (3 mm off the wall, a shadow map draws only a box round it).
+    let door = world.get(id).unwrap();
+    assert!(door.children().len() > 20);
+    let number = door
+        .children()
+        .iter()
+        .map(|&c| world.get(c).unwrap())
+        .find(|c| c.name() == "HouseNumber")
+        .unwrap();
+    assert_eq!(number.property("CastShadow"), Some(&Value::Bool(false)));
 }

@@ -1046,6 +1046,14 @@ fn make_plan_item(
     let keys = breakable::keys(&blocks);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
     plan_sketches::finish(world, &results, &cuts);
+    // A house number's figures stand 3 mm off the wall: a shadow map
+    // can't draw a shadow that close, only a soft box round them, so
+    // they cast none.
+    for &id in &results {
+        if world.get(id).is_some_and(|part| part.name() == "HouseNumber") {
+            let _ = world.set_property(id, "CastShadow", Value::Bool(false));
+        }
+    }
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
         let mesh = world
