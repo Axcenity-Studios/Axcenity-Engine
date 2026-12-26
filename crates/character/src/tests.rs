@@ -7,6 +7,7 @@ mod bodycam;
 mod climb;
 mod feel;
 mod feet;
+mod lean;
 mod ledge;
 mod moves;
 mod pushing;

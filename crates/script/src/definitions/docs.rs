@@ -7460,6 +7460,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "BodyLean",
+        "0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "MaxSlopeAngle",
         "The steepest slope the character walks up, in degrees from flat. A steeper slope stops it.",
     ),
@@ -7657,6 +7662,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "FootPlacement",
         "If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "BodyLean",
+        "0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.",
     ),
     (
         ClassName::FirstPersonController,

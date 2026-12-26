@@ -67,6 +67,7 @@ pub mod hit_reaction;
 pub mod ik;
 mod ik_control;
 pub mod inertialize;
+mod lean;
 pub mod limb;
 mod lip_sync;
 mod live_identity;
