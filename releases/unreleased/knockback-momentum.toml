@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "A knocked-back character no longer slides away"
+details = "With the default character's natural movement (speeding up and slowing down), a punch that staggered someone kept adding its push to their walking speed, so they slid off at up to 50 units a second, sometimes off the edge of the map, and the next punch of a combo found nobody there. A knockback now carries the character as far as its push and stops."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

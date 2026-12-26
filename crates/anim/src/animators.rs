@@ -389,12 +389,17 @@ struct Running {
     /// again for a new model), and what it looks at.
     look_bones: Option<crate::look_around::LookBones>,
     look: crate::look_around::Run,
+    /// The skeleton's arms for `HandPlacement`, and where the hands are.
+    hand_bones: Option<crate::hands::HandBones>,
+    hands: crate::hands::Run,
     /// The skeleton's spine for `BodyLean` (found again for a new model).
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
     face: Option<FaceRun>,
     /// Its face's blinks, darts and gaze, carried from frame to frame.
     face_motion: Option<FaceMotion>,
+    /// Its face answering the body in play (FaceControls `Reactions`).
+    face_react: crate::face_react::Reactions,
     face_lod: FaceLodRun,
     /// The simulated character its predicted path follows (MM2), while
     /// its Animator has an intent.
@@ -1018,6 +1023,9 @@ impl Animators {
                         }
                     }
                 }
+                // Its own corrective shapes (the default shirt's back pulled
+                // taut as the chest bends), which its leader hasn't got.
+                crate::correctives::drive_own(&model, &own, &follows, &mut made);
                 if let Some(live) = &live {
                     live.dress(&mut made);
                 }
@@ -1071,6 +1079,8 @@ impl Animators {
             running.legs = rig.as_deref().and_then(Legs::find);
             running.feet = feet::Run::default();
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
+            running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
+            running.hands = crate::hands::Run::default();
             running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
             running.lean = crate::lean::Run::default();
             was_in = running.machine.take().map(RunningMachine::where_it_is);
@@ -1178,6 +1188,8 @@ impl Animators {
                 machine.machine.desired = desired(world, owner, animator, rig);
             }
         }
+        // Shorter, quicker steps going sideways (`heading_turn`).
+        let quicker = running.heading.quicker();
         if let (Some(animator), Some(machine)) = (parts.animator, &mut running.machine) {
             self.run_machine(
                 world,
@@ -1185,7 +1197,7 @@ impl Animators {
                 animator,
                 machine,
                 rig.as_deref(),
-                dt,
+                (dt, quicker),
                 enabled,
                 events,
             );
@@ -1359,6 +1371,12 @@ impl Animators {
             // just turned off still has its feet to bring back.
             let controller = parts.animator.and_then(|_| feet::wanted(world, owner));
             let wants_feet = controller.is_some_and(|(on, _)| on);
+            // A controller's HandPlacement puts the hands on what's beside it.
+            let hands_wanted = parts
+                .animator
+                .and_then(|_| crate::hands::wanted(world, owner))
+                .filter(|_| self.ground.is_some() && running.hand_bones.is_some());
+            let wants_hands = hands_wanted.is_some_and(|(on, _)| on) || running.hands.busy();
             // A controller's BodyLean leans the body as it moves.
             let lean_amount = parts
                 .animator
@@ -1389,6 +1407,7 @@ impl Animators {
                 || running.feet.busy()
                 || wants_look
                 || wants_lean
+                || wants_hands
                 || face.is_some()
                 || support.is_some()
             {
@@ -1412,18 +1431,14 @@ impl Animators {
                     .unwrap_or_default();
                 // A walk turned toward where it goes, by the state playing
                 // and the movement record (`heading_turn`).
-                let heading = running.machine.as_ref().and_then(|machine| {
-                    machine
-                        .compiled
-                        .file
-                        .state(&live?.current_state)?
-                        .heading
-                });
-                let wanted = crate::heading_turn::wanted(
-                    heading,
-                    live.and_then(|live| live.movement.as_ref()),
-                );
-                let turn = running.heading.step(rig, wanted, game_dt as f32);
+                let heading = running
+                    .machine
+                    .as_ref()
+                    .and_then(|machine| machine.compiled.file.state(&live?.current_state)?.heading);
+                let movement = live.and_then(|live| live.movement.as_ref());
+                let wanted = crate::heading_turn::wanted(heading, movement);
+                let shorter = crate::heading_turn::shortening(heading, movement);
+                let turn = running.heading.step(rig, wanted, shorter, game_dt as f32);
                 // Nothing after the clips reads the World: the pose can be
                 // made on another thread, with the others (`update`).
                 let only_clips = parts.ragdoll.is_none()
@@ -1432,7 +1447,8 @@ impl Animators {
                     && !wants_feet
                     && !running.feet.busy()
                     && !wants_look
-                    && !wants_lean;
+                    && !wants_lean
+                    && !wants_hands;
                 if only_clips {
                     running.ik.clear();
                     jobs.push(PoseJob {
@@ -1489,6 +1505,7 @@ impl Animators {
                     if parts.ragdoll.is_some_and(|ragdoll| is_on(world, ragdoll)) {
                         running.feet = feet::Run::default();
                         running.look = crate::look_around::Run::default();
+                        running.hands = crate::hands::Run::default();
                         running.lean = crate::lean::Run::default();
                         running.ik.clear();
                         running.late_ik.clear();
@@ -1541,6 +1558,25 @@ impl Animators {
                                 bones,
                                 &mut pose,
                                 &running.look,
+                            );
+                        }
+                        // The hands on what's beside the character, after
+                        // the head and before IKControls.
+                        if let (true, Some(probe), Some(bones), Some((on, holder))) =
+                            (wants_hands, self.ground, &running.hand_bones, hands_wanted)
+                        {
+                            crate::hands::place(
+                                world,
+                                assets,
+                                probe,
+                                owner,
+                                holder,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.hands,
+                                on,
+                                game_dt,
                             );
                         }
                         // Controls reaching for a Tool wait until it's in
@@ -1642,7 +1678,7 @@ impl Animators {
         animator: InstanceId,
         running: &mut RunningMachine,
         rig: Option<&Rig>,
-        dt: f64,
+        (dt, quicker): (f64, f64),
         enabled: bool,
         events: &mut Vec<AnimatorEvent>,
     ) {
@@ -1667,8 +1703,26 @@ impl Animators {
         if let Some(request) = request {
             match compiled.state_index(&request.state) {
                 Some(state) => {
-                    let blend = request.blend.unwrap_or(DEFAULT_BLEND).max(0.0);
+                    let stepped = rig.and_then(|rig| {
+                        let parameters = world.animator(animator)?.parameters.clone();
+                        in_step(
+                            &compiled,
+                            rig,
+                            &parameters,
+                            &running.machine,
+                            state,
+                            request.blend,
+                        )
+                    });
+                    let blend = stepped
+                        .and_then(|stepped| stepped.blend)
+                        .or(request.blend)
+                        .unwrap_or(DEFAULT_BLEND)
+                        .max(0.0);
                     running.machine.play(state, blend);
+                    if let Some(phase) = stepped.and_then(|stepped| stepped.phase) {
+                        running.machine.current.phase = phase;
+                    }
                 }
                 None => {
                     let name = world.full_name(animator).unwrap_or_default();
@@ -1686,7 +1740,11 @@ impl Animators {
             .unwrap_or_default();
         let mut markers = Vec::new();
         if enabled {
-            let advanced = running.machine.advance(&compiled, rig, &parameters, dt);
+            // Its own clock runs quicker for shorter steps; the layers'
+            // don't.
+            let advanced = running
+                .machine
+                .advance(&compiled, rig, &parameters, dt * quicker);
             markers = advanced.events;
             running.motion = advanced.motion;
             if let Some(rig) = rig {
@@ -2161,9 +2219,19 @@ impl Animators {
         let mut detail = FaceDetail::at(lod, procedural);
         // A ragdoll's body is physics': its life leaves it alone.
         detail.body &= !running.ragdoll.on;
+        // The face answering the body (FaceControls `Reactions`).
+        let reacting = world
+            .get(face)
+            .and_then(|face| face.property("Reactions"))
+            .and_then(Value::as_number)
+            .unwrap_or(0.0) as f32;
+        let shown = running
+            .face_react
+            .step(react_body(world, owner, running), reacting, step);
         let motion = running
             .face_motion
             .get_or_insert_with(|| FaceMotion::new(face.to_bits()));
+        motion.life.set_pace(running.face_react.out_of_breath());
         let mut problems = Vec::new();
         let lookers = Lookers {
             viewer: self.viewer,
@@ -2182,7 +2250,14 @@ impl Animators {
             step,
             &mut problems,
         )
-        .map(Arc::new);
+        .map(|mut layers| {
+            // Under the expressions scripts play, which win where they meet.
+            if !shown.is_empty() {
+                let reaction = crate::face_react::layer_of(&shown, &assets.face_expressions());
+                layers.expression = crate::face_react::over(&layers.expression, &reaction);
+            }
+            Arc::new(layers)
+        });
         for problem in problems {
             self.report(problem);
         }
@@ -2401,6 +2476,33 @@ fn events_between(clip: &Clip, from: f64, to: f64, looping: bool) -> Vec<String>
 /// Moves and turns the MeshPart `part` by root `motion` (in its model's
 /// file space): fitted into the model's box, stretched by the part's `Size`,
 /// then turned with the part. The turn is around the world's up.
+/// What a face's reactions read of the character `owner` is in: where it
+/// is, its Health, the gravity and whether it's a ragdoll now.
+fn react_body(world: &World, owner: InstanceId, running: &Running) -> crate::face_react::Body {
+    // The nearest Health: in the MeshPart or the character around it.
+    let health = std::iter::successors(Some(owner), |&id| world.get(id)?.parent())
+        .take_while(|&id| id != world.workspace())
+        .find_map(|id| {
+            world.get(id)?.children().iter().find_map(|&child| {
+                let child = world.get(child)?;
+                (child.class() == ClassName::Health)
+                    .then(|| child.property("Health").and_then(Value::as_number))
+                    .flatten()
+            })
+        });
+    let gravity = world
+        .get(world.workspace())
+        .and_then(|workspace| workspace.property("Gravity"))
+        .and_then(Value::as_number)
+        .unwrap_or(0.0) as f32;
+    crate::face_react::Body {
+        at: ik_control::frame_of(world, owner).map(|frame| frame.position),
+        health,
+        gravity,
+        ragdoll: running.ragdoll.on,
+    }
+}
+
 fn move_by_root_motion(world: &mut World, part: InstanceId, rig: &Rig, motion: RootMotion) {
     if motion == RootMotion::default() {
         return;
@@ -2440,4 +2542,45 @@ fn move_by_root_motion(world: &mut World, part: InstanceId, rig: &Rig, motion: R
     if motion.yaw != 0.0 {
         let _ = world.set_property(part, "Orientation", Value::Vector3(turned));
     }
+}
+
+/// How a switch to `to` keeps in step with the feet (`steps`): the phase
+/// a walk starts at, and the blend a stop takes.
+#[derive(Clone, Copy, Debug, Default)]
+struct InStep {
+    phase: Option<f64>,
+    blend: Option<f64>,
+}
+
+fn in_step(
+    compiled: &Compiled,
+    rig: &Rig,
+    parameters: &crate::Parameters,
+    machine: &Machine,
+    to: usize,
+    blend: Option<f64>,
+) -> Option<InStep> {
+    let def = |state: usize| compiled.file.state(compiled.state_name(state));
+    let walks = |state: usize| def(state).is_some_and(|def| def.heading.is_some());
+    let from = match machine.fade {
+        Some(fade) if fade.weight() < 0.5 => fade.from,
+        _ => machine.current,
+    };
+    let stops = blend.is_none() && walks(from.state) && def(to).is_some_and(|def| def.ends_walk);
+    if !walks(to) && !stops {
+        return None;
+    }
+    let anatomy = crate::anatomy::Anatomy::of(rig)?;
+    let mut stepped = InStep::default();
+    if walks(to) {
+        let now = machine.pose(compiled, rig, parameters);
+        stepped.phase = crate::steps::start_phase(compiled, rig, &anatomy, parameters, to, &now);
+    } else {
+        stepped.blend = Some(
+            crate::steps::until_together(compiled, rig, &anatomy, parameters, from)
+                .unwrap_or(DEFAULT_BLEND)
+                .clamp(crate::steps::LEAST, crate::steps::MOST),
+        );
+    }
+    Some(stepped)
 }

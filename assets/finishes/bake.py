@@ -295,6 +295,54 @@ def subway_tile(out: Path) -> None:
     save(packed(rough, 0.18, ao, 0.0), out / "subway_tile_rough_ao.jpg")
 
 
+def awning_canvas(out: Path) -> None:
+    """Woven acrylic awning canvas, near white so a part's Color dyes it:
+    a plain weave of 1.4 mm threads, each a little lighter or darker than
+    the next and slubbed along its length, with the faint streaks down
+    the warp that cloth from a loom has. One copy is 0.35 m (the material
+    file repeats it eight times across a part's 2.8 m `TileSize`), so the
+    threads come out their size, four pixels each; the warp runs up the
+    map."""
+    rng = np.random.default_rng(23)
+    copy = 0.35
+    pitch = SIZE / (copy / 0.0014)  # pixels from thread to thread
+    count = int(round(SIZE / pitch))
+    pitch = SIZE / count
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    px, py = xx / pitch, yy / pitch
+    ix, iy = np.floor(px).astype(int), np.floor(py).astype(int)
+    fx, fy = px - ix, py - iy
+    across = np.sin(np.pi * fx)  # round over a warp thread
+    along = np.sin(np.pi * fy)  # round over a weft thread
+    warp_over = (ix + iy) % 2 == 0
+    warp = across * (0.55 + 0.45 * along)
+    weft = along * (0.55 + 0.45 * across)
+    height = np.where(warp_over, warp, weft).astype(np.float32)
+    # Each thread its own shade, slubbed (thicker, lighter) here and there
+    # along it, as spun yarn is.
+    warp_shade = rng.uniform(-1.0, 1.0, count).astype(np.float32)
+    weft_shade = rng.uniform(-1.0, 1.0, count).astype(np.float32)
+    slubs = np.clip(noise(rng, 6.0), 0, 1) ** 3
+    shade = np.where(
+        warp_over,
+        0.025 * warp_shade[ix % count] + 0.05 * slubs,
+        0.02 * weft_shade[iy % count] + 0.03 * np.roll(slubs, SIZE // 3, axis=1),
+    )
+    # Faint streaks down the warp: narrow across, long along.
+    streaks = broad(rng.standard_normal((SIZE, SIZE)).astype(np.float32), 1.0)
+    streaks = np.mean(
+        [np.roll(streaks, k * 7, axis=0) for k in range(24)], axis=0
+    )
+    streaks /= max(np.abs(streaks).max(), 1e-6)
+    tone = 0.72 + 0.14 * height + shade + 0.02 * streaks + 0.01 * noise(rng, 90.0)
+    color = np.stack([tone * 1.0, tone * 0.995, tone * 0.985], axis=-1)
+    save(to_srgb(np.clip(color, 0, 1)), out / "awning_canvas_color.jpg")
+    save(normals_of(height * 1.0, 1.6), out / "awning_canvas_normal.jpg")
+    rough = 0.86 - 0.08 * height + 0.02 * streaks
+    ao = np.clip(0.78 + 0.22 * height, 0, 1)
+    save(packed(rough, 0.82, ao, 0.0), out / "awning_canvas_rough_ao.jpg")
+
+
 def tileable_draw(draw_one, background, scale: int = 2) -> Image.Image:
     """A pattern drawn at `scale` times size by `draw_one(draw, dx, dy)`
     nine times (shifted a map's width and height each way), so what
@@ -1415,6 +1463,7 @@ DRAWN = {
     "lap_lines": lambda folder, out: lap_lines(out),
     "wood_shingles": lambda folder, out: shingles(out),
     "subway_tile": lambda folder, out: subway_tile(out),
+    "awning_canvas": lambda folder, out: awning_canvas(out),
     "floral_wallpaper": lambda folder, out: floral_wallpaper(out),
     "geometric_wallpaper": lambda folder, out: geometric_wallpaper(out),
     "wainscoting": lambda folder, out: wainscoting(out),

@@ -538,7 +538,10 @@ fn the_record_says_which_way_it_goes_next_to_where_it_faces() {
     run(&mut world, &mut controllers, right, 20);
     let frame = controllers.movement(controller).unwrap();
     let to_the_right = frame.heading.unwrap();
-    assert!((to_the_right + std::f32::consts::FRAC_PI_2).abs() < 0.05, "{to_the_right}");
+    assert!(
+        (to_the_right + std::f32::consts::FRAC_PI_2).abs() < 0.05,
+        "{to_the_right}"
+    );
     assert!(!frame.backward);
     let back = MoveInput {
         back: true,
@@ -566,4 +569,38 @@ fn the_record_says_which_way_it_goes_next_to_where_it_faces() {
     };
     run(&mut world, &mut controllers, ahead_right, 20);
     assert!(!controllers.movement(controller).unwrap().backward);
+}
+
+/// Found by the combat thread when the default character took the
+/// Natural preset's momentum: a knockback's push fades by itself and is
+/// not kept in the walk's momentum, which would push it again every step
+/// (a jab's stagger slid the other fighter 50 units away).
+#[test]
+fn a_knockback_with_momentum_goes_as_far_as_its_push_and_stops() {
+    let (mut world, controller, body) = standing();
+    world
+        .set_property(
+            controller,
+            "MovementPreset",
+            Value::String("Natural".into()),
+        )
+        .unwrap();
+    let mut controllers = Controllers::default();
+    controllers.set_headless(Default::default());
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    let start = pos(&world, body);
+    controllers.interrupt(
+        controller,
+        Interrupt {
+            kind: MoveKind::Stagger,
+            seconds: 0.6,
+            push: Vector3::new(0.0, 0.0, 5.0),
+        },
+    );
+    run(&mut world, &mut controllers, MoveInput::default(), 120);
+    // The push fades from 5 units a second to none over 0.4 s: a unit.
+    let pushed = pos(&world, body).z - start.z;
+    assert!(pushed > 0.7 && pushed < 1.3, "{pushed}");
+    let still = controllers.movement(controller).unwrap().velocity;
+    assert!(still.x.hypot(still.z) < 0.1, "{still:?}");
 }

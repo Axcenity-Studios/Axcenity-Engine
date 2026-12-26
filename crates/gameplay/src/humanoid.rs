@@ -643,6 +643,12 @@ pub struct Humanoids {
     /// used to synthesize `TrajectoryIntent` for remote characters whose
     /// controllers are not stepped on this device.
     velocities: HashMap<InstanceId, Vector3>,
+    /// The movement record made up for a character whose controller isn't
+    /// stepped on this device (another player's), from its replicated
+    /// motion: which way it goes next to where it faces, so its walk turns
+    /// toward a strafe and it backs away with the backward walk as it does
+    /// on its own device ([`followed_movement`]).
+    followed: HashMap<InstanceId, axcenity_core::locomotion::MoveFrame>,
     /// Characters whose Ragdoll was looked into for `RagdollOnDeath`: built
     /// in its skinned body, or none could be (no skeleton), so each is
     /// tried once.
@@ -653,6 +659,59 @@ pub struct Humanoids {
     nav: SharedNavMesh,
     nav_shared: bool,
 }
+
+/// A movement record for `holder`, whose controller isn't stepped on this
+/// device, from its Humanoid `state` and its eased `velocity` (world units
+/// a second): walking or standing on the ground, falling in the air, with
+/// the heading next to where its root part faces and `backward` held from
+/// `last` as the controller holds it (`axcenity_core::locomotion`).
+fn followed_movement(
+    world: &World,
+    holder: InstanceId,
+    state: Option<State>,
+    velocity: Vector3,
+    last: &axcenity_core::locomotion::MoveFrame,
+) -> axcenity_core::locomotion::MoveFrame {
+    use axcenity_core::locomotion::{BACK_FROM, BACK_UNTIL, MoveFrame, MoveKind};
+    let grounded = matches!(state, None | Some(State::Running | State::Landed));
+    let moving = velocity.x.hypot(velocity.z) > FOLLOWED_MOVING;
+    let facing = world
+        .find_first_child(holder, "HumanoidRootPart")
+        .or_else(|| {
+            world
+                .get(holder)?
+                .property("PrimaryPart")
+                .and_then(Value::as_instance)
+        })
+        .and_then(|root| world.get(root)?.property("Orientation")?.as_vector3())
+        .filter(|orientation| orientation.y.is_finite())
+        .map(|orientation| orientation.y.to_radians());
+    let heading = facing.filter(|_| grounded && moving).map(|facing| {
+        let turn = std::f32::consts::TAU;
+        let angle = (-velocity.x).atan2(-velocity.z) - facing;
+        angle - turn * ((angle + std::f32::consts::PI) / turn).floor()
+    });
+    let backward = heading
+        .is_some_and(|heading| heading.abs() > if last.backward { BACK_UNTIL } else { BACK_FROM });
+    let kind = match (grounded, moving) {
+        (false, _) => MoveKind::Fall,
+        (true, true) => MoveKind::Walk,
+        (true, false) => MoveKind::Idle,
+    };
+    MoveFrame {
+        kind,
+        time: if kind == last.kind { last.time } else { 0.0 },
+        velocity,
+        grounded,
+        heading,
+        backward,
+        ..MoveFrame::default()
+    }
+}
+
+/// Slower across the ground than this (units a second), another player's
+/// character reads as standing.
+const FOLLOWED_MOVING: f32 = 0.8;
 
 fn across(a: Vector3, b: Vector3) -> f32 {
     (b.x - a.x).hypot(b.z - a.z)
@@ -737,6 +796,7 @@ impl Humanoids {
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
         self.velocities.retain(|id, _| humanoids.contains(id));
+        self.followed.retain(|id, _| humanoids.contains(id));
         self.ragdolls_made.retain(|id| humanoids.contains(id));
         let mut events = Vec::new();
         for &humanoid in &humanoids {
@@ -799,6 +859,7 @@ impl Humanoids {
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
         self.velocities.retain(|id, _| humanoids.contains(id));
+        self.followed.retain(|id, _| humanoids.contains(id));
         for &humanoid in &humanoids {
             let Some(holder) = holder(world, humanoid) else {
                 continue;
@@ -1046,10 +1107,26 @@ impl Humanoids {
         }
         // What its movement did (vault, hang, slide...), for animation's
         // post-pass to place hands, feet and head by.
+        // Another player's character has no record here: one is made from
+        // its replicated motion.
+        let movement = match pieces.controller {
+            Some(controller) => match controllers.movement(controller) {
+                Some(frame) => {
+                    self.followed.remove(&humanoid);
+                    Some(frame)
+                }
+                None => {
+                    let state = self.states.0.borrow().get(&humanoid).copied();
+                    let last = self.followed.get(&humanoid).copied().unwrap_or_default();
+                    let frame = followed_movement(world, holder, state, eased_vel, &last);
+                    self.followed.insert(humanoid, frame);
+                    Some(frame)
+                }
+            },
+            None => None,
+        };
         if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id)) {
-            live.movement = pieces
-                .controller
-                .and_then(|controller| controllers.movement(controller));
+            live.movement = movement;
         }
         let state = self.states.0.borrow().get(&humanoid).copied();
         let path = pieces
@@ -1115,13 +1192,17 @@ impl Humanoids {
                 let walk = number(world, controller, "WalkSpeed") as f32;
                 let run = number(world, controller, "RunSpeed") as f32;
                 let crouched = controllers.crouched(controller);
-                let backing = controllers
-                    .movement(controller)
-                    .is_some_and(|frame| frame.backward);
+                let backing = movement.is_some_and(|frame| frame.backward);
                 // Remote characters (no locally-stepped controller intent) use
                 // eased speed so a 1-frame packet stall never flickers Walk -> Idle.
+                // Turning round, its speed passes nearly nothing for a frame
+                // or two while it still means to walk: the eased speed keeps
+                // it walking through, rather than a blink of Idle
+                // (2026-12-26). Against a wall it eases to a stand.
+                let wants =
+                    local_intent.is_some_and(|intent| intent.asked.x.hypot(intent.asked.z) > 0.5);
                 let (locomotion_speed, idle_cutoff) = if local_intent.is_some() {
-                    (speed, 0.5)
+                    (if wants { speed.max(eased) } else { speed }, 0.5)
                 } else {
                     (eased, REMOTE_IDLE_SPEED)
                 };

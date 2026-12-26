@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Hip caps end at the eaves, and rake boards stop at chimneys"
+details = "The foot of a hip cap is trimmed along the eaves, so on a saltbox it no longer hangs a dark corner out past the edge into the gutter. A rake board up a gable wall stops at the sides of a chimney against that wall instead of running through the brick."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
