@@ -6428,6 +6428,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
     (
         ClassName::AnimationTrack,
         Field {
+            name: "LowerBodyWeight",
+            ty: "number",
+            doc: "How much it moves the hips and legs, from 0 to 1, times its weight. 1 (the default) moves the whole body; 0 moves only the spine and up, so the legs keep walking under a punch or a wave.",
+        },
+    ),
+    (
+        ClassName::AnimationTrack,
+        Field {
             name: "Animation",
             ty: "Animation",
             doc: "The Animation it was loaded from (read-only).",

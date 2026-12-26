@@ -71,11 +71,30 @@ pub const HEAVY_HOLD: f32 = 0.35;
 /// Degrees either side of straight ahead `AutoTarget` looks.
 const TARGET_HALF_ANGLE: f32 = 75.0;
 
-/// How fast a fighter moves while attacking, and blocking (times its
-/// speed), and how fast it may turn while attacking (degrees a second).
-const ATTACK_SPEED_SCALE: f32 = 0.3;
+/// How fast a fighter moves while blocking (times its speed), and how
+/// fast it may turn while attacking (degrees a second). How fast it moves
+/// while attacking is [`attack_speed_scale`].
 const BLOCK_SPEED_SCALE: f32 = 0.45;
 const ATTACK_TURN_LIMIT: f32 = 270.0;
+
+/// How fast the fight clips' share of the hips and legs moves toward 0
+/// (walking: the legs keep walking under the punch) or 1 (standing: the
+/// clip's own footwork), a second.
+const LEGS_RATE: f32 = 6.0;
+
+/// Units a second of walk a fighter means to go above which it counts as
+/// walking (a quarter of a metre a second).
+const WALKING: f32 = 0.7;
+
+/// How fast a fighter may move while an attack of `weight` plays (times
+/// its speed): a jab can be thrown on the move, a haymaker plants the feet.
+fn attack_speed_scale(weight: Weight) -> f32 {
+    match weight {
+        Weight::Light => 0.65,
+        Weight::Medium => 0.5,
+        Weight::Heavy | Weight::Knockdown => 0.3,
+    }
+}
 
 /// How fast `combat_weight` moves toward 0 or 1, a second.
 const WEIGHT_RATE: f32 = 6.0;
@@ -208,6 +227,11 @@ struct Run {
     target: Option<InstanceId>,
     /// True while it has a move request in place.
     requested: bool,
+    /// How much of the hips and legs its fight clips move, 0 to 1 (eased:
+    /// 0 while it walks, so the legs keep walking), and the seconds left of
+    /// the attack's lunge, whose footwork is the clip's own.
+    legs: f32,
+    lunging: f32,
     /// The State property last written.
     shown: (String, String, Option<InstanceId>),
 }
@@ -223,6 +247,8 @@ impl Run {
             recover: None,
             guard_track: None,
             target: None,
+            legs: 1.0,
+            lunging: 0.0,
             requested: false,
             shown: ("Ready".to_owned(), String::new(), None),
         }
@@ -776,6 +802,11 @@ impl State {
             self.start_attack(world, controllers, fighter, &me, &name, &prepared, targets);
         }
         self.sync_run(world, assets, controllers, fighter, &me, &prepared);
+        let walk = me
+            .controller
+            .and_then(|c| controllers.intent(c))
+            .map_or(0.0, |intent| intent.velocity.x.hypot(intent.velocity.z));
+        self.sync_legs(world, fighter, walk, seconds);
         // The sweep.
         let run = self.runs.get_mut(&fighter).expect("made above");
         let (Some(attack), Some(now)) = (run.fighter.attack().cloned(), run.fighter.clip_time())
@@ -1021,11 +1052,12 @@ impl State {
                 face: Some(to_vector3(t.position)),
             }
         });
+        let lunging = warp.map_or(0.0, |w| w.seconds);
         if let Some(controller) = me.controller {
             controllers.set_request(
                 controller,
                 MoveRequest {
-                    speed_scale: ATTACK_SPEED_SCALE,
+                    speed_scale: attack_speed_scale(attack.weight),
                     turn_limit: Some(ATTACK_TURN_LIMIT),
                     warp,
                 },
@@ -1041,6 +1073,7 @@ impl State {
             .clone()
             .map(|(clip, length)| (clip, length, false));
         run.requested = me.controller.is_some();
+        run.lunging = lunging;
         if target.is_some() {
             run.target = target;
         }
@@ -1161,6 +1194,33 @@ impl State {
                     run.requested = false;
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// Walking, a fighter's attack and guard leave the hips and legs to
+    /// the walk (`LowerBodyWeight`), so a jab is thrown on the move;
+    /// standing, or lunging at a target, the clip's own footwork plays.
+    /// `walk` is how fast its controller means to walk (units a second:
+    /// the player's keys or its `MoveDirection`, not a lunge or a push).
+    fn sync_legs(
+        &mut self,
+        world: &mut World,
+        fighter: InstanceId,
+        walk: f32,
+        seconds: f32,
+    ) {
+        let Some(run) = self.runs.get_mut(&fighter) else {
+            return;
+        };
+        run.lunging = (run.lunging - seconds).max(0.0);
+        let walking = run.lunging <= 0.0 && walk > WALKING;
+        let step = LEGS_RATE * seconds;
+        let target = if walking { 0.0 } else { 1.0 };
+        run.legs += (target - run.legs).clamp(-step, step);
+        for track in [run.attack_track, run.guard_track].into_iter().flatten() {
+            if let Some(state) = world.animation_track_mut(track) {
+                state.lower_body = f64::from(run.legs);
             }
         }
     }

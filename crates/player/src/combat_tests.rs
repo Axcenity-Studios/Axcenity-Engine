@@ -180,6 +180,29 @@ impl Game {
             .unwrap()
     }
 
+    /// The tracks playing on `name`'s Animator: each one's name and
+    /// `LowerBodyWeight`.
+    fn playing(&self, name: &str) -> Vec<(String, f64)> {
+        let body = self
+            .world
+            .find_first_child(self.character(name), "Body")
+            .unwrap();
+        let animator = self.world.find_first_child(body, "Animator").unwrap();
+        self.world
+            .animator(animator)
+            .unwrap()
+            .tracks
+            .iter()
+            .filter_map(|&track| {
+                let state = self.world.animation_track(track).filter(|t| t.playing)?;
+                Some((
+                    self.world.get(track).unwrap().name().to_owned(),
+                    state.lower_body,
+                ))
+            })
+            .collect()
+    }
+
     fn printed_starting(&self, start: &str) -> Vec<String> {
         self.printed
             .iter()
@@ -373,5 +396,41 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
     assert_eq!(game.fighter_state("Target"), "Ready");
     let weight = game.world.animator(animator).unwrap().combat_weight;
     assert!(weight < 0.1, "{weight}");
+    assert_eq!(game.animators.take_errors(), Vec::<String>::new());
+}
+
+/// A jab thrown while walking plays over the upper body only: the legs
+/// keep walking and the fighter keeps going. Standing, the jab's own
+/// footwork plays.
+#[test]
+fn a_jab_thrown_while_walking_leaves_the_legs_walking() {
+    let mut game = Game::new("walking", 12.0, false);
+    game.frames(20);
+    game.run(
+        "workspace.Attacker.Fighter.AutoTarget = false\nworkspace.Attacker.Humanoid:Move(Vector3.new(1, 0, 0))",
+    );
+    game.frames(40);
+    let start = game.root("Attacker");
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(15);
+    assert_eq!(game.fighter_state("Attacker"), "Attacking");
+    let playing = game.playing("Attacker");
+    assert_eq!(playing.len(), 1, "{playing:?}");
+    assert!(playing[0].1 < 0.05, "the legs are the walk's: {playing:?}");
+    // A quarter of a second at the default character's walk (5 units a
+    // second) times the jab's 0.65 is about 0.8 units.
+    let walked = game.root("Attacker").x - start.x;
+    assert!(walked > 0.75, "it kept walking: {walked}");
+    // Stopped, the next jab is the whole body's.
+    game.run("workspace.Attacker.Humanoid:Move(Vector3.new(0, 0, 0))");
+    game.frames(90);
+    game.run("workspace.Attacker.Fighter:Attack()");
+    game.frames(15);
+    let playing = game.playing("Attacker");
+    assert!(!playing.is_empty());
+    assert!(
+        playing.iter().all(|(_, legs)| *legs > 0.95),
+        "standing, the clip moves the legs: {playing:?}"
+    );
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
 }
