@@ -961,6 +961,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "Movement",
             "WalkSpeed",
             "RunSpeed",
+            "SprintSpeed",
+            "SprintBuildTime",
             "Acceleration",
             "Deceleration",
             "AutoRotate",
@@ -979,6 +981,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         tr_key("Jumping"),
         &[
             "JumpHeight",
+            "GravityScale",
             "MaxJumps",
             "AirControl",
             "WallJump",
@@ -1019,6 +1022,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "CameraDistance",
             "CameraHeight",
             "EyeHeight",
+            "BodyCamera",
             "CameraMinZoomDistance",
             "CameraMaxZoomDistance",
         ],
@@ -1405,6 +1409,7 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
     } else if class.is_character_controller() {
         &[
             // Movement's fine-tuning and what scripts set while it plays.
+            "SprintBuildTime",
             "TurnSpeed",
             "GroundFriction",
             "PushForce",

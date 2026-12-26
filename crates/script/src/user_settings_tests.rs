@@ -574,8 +574,37 @@ fn look_settings_are_kept_beside_the_rebinds_and_reach_the_input_map() {
             mouse_sensitivity: 2.0,
             gamepad_sensitivity: 10.0,
             invert: true,
+            camera_motion: 1.0,
         }
     );
+
+    // How much a body camera moves: 0 to 1, kept in range, nil for 1.
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "scripts/motion.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        print(s.CameraMotion)
+        s.CameraMotion = 0.4
+        print(s.CameraMotion, game:GetService('SaveService'):GetSetting('Look/CameraMotion'))
+        s.CameraMotion = 3
+        print(s.CameraMotion)
+        print(pcall(function() s.CameraMotion = 'lots' end))",
+    );
+    assert_eq!(printed[0], "1");
+    assert!(printed[1].starts_with("0.4"), "{printed:?}");
+    assert_eq!(printed[2], "1");
+    assert!(
+        printed[3].starts_with("false") && printed[3].contains("CameraMotion must be a number"),
+        "{printed:?}"
+    );
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/still.client.lua",
+        "game:GetService('UserGameSettings').CameraMotion = 0",
+    );
+    assert_eq!(runtime.input_map().look.camera_motion, 0.0);
 
     // nil goes back to the usual, and so does SetSetting with nil.
     let printed = run(

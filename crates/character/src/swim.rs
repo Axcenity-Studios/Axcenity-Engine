@@ -11,7 +11,6 @@
 use axcenity_assets::Assets;
 use axcenity_core::water::{WaterBodies, WaterSample};
 use axcenity_core::{InstanceId, Vector3, World};
-use axcenity_physics::GRAVITY;
 
 use crate::{Body, Fall, Limits, MAX_SLICE, MAX_SLICES, SKIN, heading, landing_hit, number};
 use crate::{solid_hit, walls};
@@ -141,7 +140,7 @@ pub(crate) fn swim(
     };
     if rise > 0.0 && body.feet_y >= line - LEAP_REACH && limits.jump_height > 0.0 {
         // At the surface, Jump leaps out, as from the ground.
-        fall.velocity = (2.0 * GRAVITY * limits.jump_height).sqrt();
+        fall.velocity = limits.launch();
         fall.swimming = false;
         fall.airborne = true;
         return;
