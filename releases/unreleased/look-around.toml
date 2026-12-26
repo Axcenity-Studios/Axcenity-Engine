@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Characters look around: into turns, at people near them, and where the camera looks"
+details = "A character controller's new LookAround makes a character turn its head, neck and upper body to look around while it plays: into a turn before its body gets there, at people near it every few seconds, and, for your own character, where the camera looks. Its eyes look there too when its FaceControls has GazeMode Animation. LookTarget makes it look at one part, attachment or character above everything else, for a conversation or a fight. Both are off unless you turn them on."
+features = ["animation.ik"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

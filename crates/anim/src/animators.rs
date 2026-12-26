@@ -173,6 +173,8 @@ pub struct Animators {
     /// facial LOD measures from, and which way it looks (a unit vector).
     viewer: Option<Vec3>,
     look: Option<Vec3>,
+    /// The character the device's player moves (`set_own_character`).
+    own: Option<InstanceId>,
     /// What faces cost in the last update (F7).
     face_stats: FaceStats,
     /// The resting head of each skinned model a face has looked at, in
@@ -386,6 +388,10 @@ struct Running {
     /// The skeleton's legs (found again for a new model), if it has them.
     legs: Option<Legs>,
     feet: feet::Run,
+    /// The skeleton's spine, neck and head for looking around (found
+    /// again for a new model), and what it looks at.
+    look_bones: Option<crate::look_around::LookBones>,
+    look: crate::look_around::Run,
     /// The skeleton's spine for `BodyLean` (found again for a new model).
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
@@ -511,6 +517,13 @@ impl Animators {
             .map(crate::ragdoll::to_vec3)
             .map(Vec3::normalize_or_zero)
             .filter(|look| *look != Vec3::ZERO);
+    }
+
+    /// The character (Model or part) the device's player moves, if any:
+    /// with its controller's LookAround on it looks where the camera looks
+    /// (`look_around.rs`). Hosts set it before each update.
+    pub fn set_own_character(&mut self, character: Option<InstanceId>) {
+        self.own = character;
     }
 
     /// What faces cost in the last [`update`](Self::update), for the
@@ -1061,6 +1074,7 @@ impl Animators {
             running.clips.clear();
             running.legs = rig.as_deref().and_then(Legs::find);
             running.feet = feet::Run::default();
+            running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
             running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
             running.lean = crate::lean::Run::default();
             was_in = running.machine.take().map(RunningMachine::where_it_is);
@@ -1292,6 +1306,33 @@ impl Animators {
             }
         }
 
+        // What the character looks at, before its face (whose eyes look
+        // there too) and its pose.
+        let look = parts
+            .animator
+            .map(|_| crate::look_around::wanted(world, owner))
+            .unwrap_or_default();
+        if let (Some(rig), Some(bones)) = (rig.as_deref(), &running.look_bones)
+            && (look.any() || running.look.busy())
+        {
+            crate::look_around::choose(
+                world,
+                assets,
+                owner,
+                rig,
+                bones,
+                look,
+                crate::look_around::Around {
+                    look: self.look,
+                    own: self.own,
+                    heads: &mut self.heads,
+                },
+                &mut running.look,
+                game_dt,
+            );
+        }
+        let wants_look = running.look_bones.is_some() && running.look.busy();
+
         // The face's controls, read now so the pose can be made anywhere.
         let face = parts.face.and_then(|face| {
             self.face_frame(
@@ -1350,6 +1391,7 @@ impl Animators {
                 || !parts.ik.is_empty()
                 || wants_feet
                 || running.feet.busy()
+                || wants_look
                 || wants_lean
                 || face.is_some()
                 || support.is_some()
@@ -1393,6 +1435,7 @@ impl Animators {
                     && support.is_none()
                     && !wants_feet
                     && !running.feet.busy()
+                    && !wants_look
                     && !wants_lean;
                 if only_clips {
                     running.ik.clear();
@@ -1449,6 +1492,7 @@ impl Animators {
                     let mut late_support = None;
                     if parts.ragdoll.is_some_and(|ragdoll| is_on(world, ragdoll)) {
                         running.feet = feet::Run::default();
+                        running.look = crate::look_around::Run::default();
                         running.lean = crate::lean::Run::default();
                         running.ik.clear();
                         running.late_ik.clear();
@@ -1490,6 +1534,18 @@ impl Animators {
                                 }
                                 None => {}
                             }
+                        }
+                        // The head turns to what it looks at, before
+                        // IKControls (a script's LookAt wins).
+                        if let (true, Some(bones)) = (wants_look, &running.look_bones) {
+                            crate::look_around::turn(
+                                world,
+                                owner,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &running.look,
+                            );
                         }
                         // Controls reaching for a Tool wait until it's in
                         // the hand this pose puts it in (E2).
@@ -2138,6 +2194,7 @@ impl Animators {
         let lookers = Lookers {
             viewer: self.viewer,
             heads: &mut self.heads,
+            around: running.look.point,
         };
         let layers = face_layers(
             world,
