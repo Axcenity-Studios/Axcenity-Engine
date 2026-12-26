@@ -3111,6 +3111,11 @@ pub struct Material {
     /// How much light from behind passes through it, from 0 (none) to 1,
     /// for thin things like leaves. Only the standard shading has it.
     pub translucency: f32,
+    /// What lets light through (`translucency` above 0) is thin cloth (an
+    /// awning, a blind, a lampshade: a material file's `translucency`), lit
+    /// as a drape is whether or not it hangs, never as a leaf: no crown,
+    /// no leaf green in the light through it, no Season.
+    pub thin_cloth: bool,
     /// A leaf (`translucency` above 0) with a sheen of its own, such as
     /// ivy: lit as a leaf even when it hangs, at its own roughness rather
     /// than a leaf's least.
@@ -3549,6 +3554,7 @@ impl Default for Material {
             terrain_blend: 0.0,
             shading: Shading::Standard,
             translucency: 0.0,
+            thin_cloth: false,
             glossy_leaf: false,
             evergreen: false,
             season_shift: 0.0,

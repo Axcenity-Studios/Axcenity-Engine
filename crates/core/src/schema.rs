@@ -324,6 +324,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
     },
+    // What hangs over a PlanOpening outside (world building).
+    PropertyEnum {
+        name: "PlanCanopy",
+        items: &["None", "Fabric", "Striped", "Metal", "Hood", "Chains"],
+    },
+    // How a fabric awning's valance ends (world building).
+    PropertyEnum {
+        name: "PlanValance",
+        items: &["Scalloped", "Straight"],
+    },
     // The shape of a PlanOpening's top (world building).
     PropertyEnum {
         name: "PlanOpeningTop",
@@ -566,6 +576,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "EffectStackPolicy",
         items: &["Refresh", "Extend", "Independent", "Strongest"],
+    },
+    // The attacks a Fighter plays (hand combat).
+    PropertyEnum {
+        name: "FighterMoveset",
+        items: &["Unarmed", "Sword"],
     },
     // How a Mechanism moves (interactive props).
     PropertyEnum {
@@ -1022,6 +1037,22 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "LeafLitter",
         "Climate.LeafLitter is read-only: the climate works it out during Play",
+    ),
+    // Hand combat.
+    (
+        ClassName::Fighter,
+        "State",
+        "Fighter.State is read-only: call Attack, HeavyAttack or Block, and it changes as the fight goes",
+    ),
+    (
+        ClassName::Fighter,
+        "CurrentAttack",
+        "Fighter.CurrentAttack is read-only: call Attack or HeavyAttack to start one",
+    ),
+    (
+        ClassName::Fighter,
+        "Target",
+        "Fighter.Target is read-only: it turns to the nearest opponent ahead as an attack starts (AutoTarget)",
     ),
     // Mechanisms (interactive props).
     (
