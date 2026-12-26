@@ -235,9 +235,10 @@ fn an_awnings_valance_is_scalloped_or_straight_and_hemmed() {
     let scalloped = canopy("Window", &[("Canopy", style("Fabric"))]);
     assert_eq!(named(&scalloped, "CanopyHem").len(), 1);
     assert_eq!(named(&scalloped, "CanopyWelt").len(), 1);
-    // The hem follows the scallops: 0.2 deep, under 0.07 of hem.
+    // The hem follows the scallops: 0.2 deep, under 0.07 of hem reaching
+    // 0.008 past the foot.
     assert!(
-        (span(&scalloped) - 0.27).abs() < 0.02,
+        (span(&scalloped) - 0.278).abs() < 0.02,
         "{}",
         span(&scalloped)
     );
@@ -254,13 +255,27 @@ fn an_awnings_valance_is_scalloped_or_straight_and_hemmed() {
             ),
         ],
     );
-    assert!((span(&straight) - 0.07).abs() < 0.01, "{}", span(&straight));
+    assert!(
+        (span(&straight) - 0.078).abs() < 0.01,
+        "{}",
+        span(&straight)
+    );
     // A striped awning's valance has a piece to each stripe.
     let striped = canopy("Window", &[("Canopy", style("Striped"))]);
     assert_eq!(
         named(&striped, "CanopyValance").len(),
         named(&striped, "CanopyCloth").len()
     );
+    // The hem wraps the valance's foot and ends: a face of each lying in
+    // one plane flickered in the engine.
+    let lowest = |name| {
+        named(&striped, name)
+            .into_iter()
+            .flat_map(points)
+            .map(|p| p.y)
+            .fold(f32::MAX, f32::min)
+    };
+    assert!(lowest("CanopyHem") < lowest("CanopyValance") - 0.005);
 }
 
 #[test]

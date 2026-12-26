@@ -42,13 +42,17 @@ const RAFTER_SPACING: f32 = 2.4;
 const ARM_DROP: f32 = 0.3;
 /// How far the cloth sags between two rafters, for each unit between
 /// them, at the middle of the slope.
-const SAG: f32 = 0.035;
+/// (About 5 cm across an 84 cm bay: enough to read as slack canvas in
+/// soft light, not stretched card.)
+const SAG: f32 = 0.055;
 /// Its valance: how far it hangs (to a scallop's tips), a scallop's depth
 /// and its width as near as fits; the hem's height and thickness; the
 /// welt along its top's radius.
 const VALANCE: f32 = 0.55;
 const SCALLOP: (f32, f32) = (0.2, 0.6);
 const HEM: (f32, f32) = (0.07, 0.06);
+/// How far the hem reaches past the valance's foot and ends.
+const HEM_PAST: f32 = 0.008;
 const WELT: f32 = 0.022;
 /// Cuts down the slope, round the front bar and along the width between
 /// two rafters.
@@ -391,6 +395,12 @@ pub(super) fn canopy_blocks(
 }
 
 /// The frame's dark painted metal.
+/// Painted sheet steel in `color`: a satin paint, not bare metal, so it
+/// shows its colour in shade instead of mirroring the wall and eaves.
+fn painted(color: Color3) -> Look {
+    part(Material::SmoothPlastic, color, 0.0)
+}
+
 fn frame_look() -> Look {
     part(Material::Metal, Color3::new(0.12, 0.12, 0.12), 0.0)
 }
@@ -745,8 +755,15 @@ fn fabric(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
     }
     // The hem along the valance's foot, folded so a little thicker, and
     // the welt along its top: in the awning's own colour, as its binding.
-    let foot = foot_points(canopy.valance, scallops, width, (0.0, width));
-    let mut hem: Vec<(f32, f32)> = foot.iter().map(|&(u, y)| (u, top + y)).collect();
+    // It reaches a little past the valance's foot and ends, so the
+    // valance's edge is inside it: faces lying in one plane flicker.
+    let mut foot = foot_points(canopy.valance, scallops, width, (0.0, width));
+    if let (Some(first), Some(last)) = (foot.first().copied(), foot.last().copied()) {
+        foot[0].0 = first.0 - HEM_PAST;
+        let n = foot.len() - 1;
+        foot[n].0 = last.0 + HEM_PAST;
+    }
+    let mut hem: Vec<(f32, f32)> = foot.iter().map(|&(u, y)| (u, top + y - HEM_PAST)).collect();
     hem.extend(foot.iter().rev().map(|&(u, y)| (u, top + y + HEM.0)));
     blocks.extend(hanging(
         "CanopyHem",
@@ -780,10 +797,14 @@ fn fabric(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
         ));
     }
     let foot_y = (-fall - ARM_DROP * depth).max(seat.low);
-    let ends = [
-        rafters[0] + TUBE * 0.5,
-        rafters[rafters.len() - 1] - TUBE * 0.5,
-    ];
+    // With closed sides, each arm lies against its side's cloth, into
+    // the welt along the side's edge, so no sky shows between them.
+    let inset = if canopy.sides {
+        CLOTH + TUBE * 0.8
+    } else {
+        rafters[0] + TUBE * 0.5
+    };
+    let ends = [inset, width - inset];
     let arms = foot_y < rail.y - 0.6;
     if arms {
         for &u in &ends {
@@ -847,7 +868,7 @@ fn bar_along(name: &'static str, seat: &Seat, at: Vec2, r: f64, look: &Look) -> 
 
 fn metal(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
     let fall = depth * SHEET_FALL;
-    let look = part(Material::Metal, canopy.color, 0.0);
+    let look = painted(canopy.color);
     let sheet = poly(&[
         (0.0, -SHEET),
         (depth, -fall - SHEET),
@@ -905,7 +926,7 @@ fn hood(plan: &Plan, seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<
     let body = poly(&[(0.0, soffit), (depth, soffit), (depth, -fall), (0.0, 0.0)]);
     blocks.extend(seat.along("CanopyHood", &body, (0.0, 1.0), &trim));
     // A metal cap over its top, a little past its front.
-    let cap_look = part(Material::Metal, canopy.color, 0.0);
+    let cap_look = painted(canopy.color);
     let lean = fall / depth;
     let cap = poly(&[
         (0.0, 0.0),
@@ -939,7 +960,7 @@ fn hood(plan: &Plan, seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<
 }
 
 fn chains(seat: &Seat, canopy: &Canopy, depth: f32, blocks: &mut Vec<Block>) {
-    let look = part(Material::Metal, canopy.color, 0.0);
+    let look = painted(canopy.color);
     blocks.extend(seat.along(
         "CanopySlab",
         &rect(0.0, -SLAB, depth, 0.0),
@@ -983,7 +1004,8 @@ fn soffit(
     under: impl Fn(f32) -> f32,
     blocks: &mut Vec<Block>,
 ) {
-    let look = part(Material::SmoothPlastic, lighter(color), 0.0);
+    // Matt, so it doesn't catch reflections that read as glass.
+    let look = part(Material::Plastic, lighter(color), 0.0);
     let (y0, y1) = (under(x0) - 0.002, under(x1) - 0.002);
     let panel = poly(&[(x0, y0), (x1, y1), (x1, y1 - SOFFIT), (x0, y0 - SOFFIT)]);
     let (edge, joint) = (seat.share(EDGE), seat.share(JOINT) / 2.0);
