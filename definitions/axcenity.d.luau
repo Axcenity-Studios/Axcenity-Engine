@@ -10326,6 +10326,40 @@ declare extern type Train extends Instance with
 	[string]: any
 end
 
+--- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. In the editor, the Lines panel makes one: click its stations in the Scene view in order.
+declare extern type TransitLine extends Instance with
+	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
+	LineName: string
+	--- Its colour on its badge, signs, maps and route.
+	LineColor: Color
+	--- What runs it (Enum.TransitMode): Metro (metro cars, doors both sides, room to stand), Train (regional train cars) or Bus. Metro by default.
+	Mode: any
+	--- The letter or number on its round badge, up to 3 characters. C by default.
+	Badge: string
+	--- Minutes between one train or bus and the next at each stop, 1 to 120. 6 by default.
+	Every: number
+	--- What its trains do at the last stop (Enum.TransitLineEnds): TurnBack runs back to the first stop, Loop goes on round to the first (its railways must join up in a ring). TurnBack by default.
+	Ends: any
+	--- Cars in each train, 1 to 8. 6 by default.
+	Cars: number
+	--- Its trains' top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 90 by default.
+	Speed: number
+	--- Seconds its doors stay open at each stop, 0 to 600. 20 by default.
+	StopTime: number
+	[string]: any
+end
+
+--- One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's.
+declare extern type TransitStop extends Instance with
+	--- The name its line's signs show and its announcements read. Empty (the default) takes the name of the station it's at, else Stop and its number.
+	StopName: string
+	--- Where it was put, in units: its line stops at the station platform nearest here, within 25 m of the track.
+	Position: Vector3
+	--- The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.
+	Station: Instance?
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -10538,6 +10572,8 @@ declare extern type InstanceLibrary with
 		& ((className: "SignalCabinet") -> SignalCabinet)
 		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
 		& ((className: "Train") -> Train)
+		& ((className: "TransitLine") -> TransitLine)
+		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

@@ -160,6 +160,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathPlatforms",
         items: &["None", "Right", "Left", "Both"],
     },
+    // What runs a TransitLine.
+    PropertyEnum {
+        name: "TransitMode",
+        items: &["Metro", "Train", "Bus"],
+    },
+    // What a TransitLine does at its last stop.
+    PropertyEnum {
+        name: "TransitLineEnds",
+        items: &["TurnBack", "Loop"],
+    },
     // Which way a Train sets off along its railway.
     PropertyEnum {
         name: "TrainDirection",

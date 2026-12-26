@@ -5599,6 +5599,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.",
     ),
     (
+        ClassName::TransitLine,
+        "LineName",
+        "The name its signs show and its announcements read, such as \"Copper Line\". Copper Line by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "LineColor",
+        "Its colour on its badge, signs, maps and route.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Mode",
+        "What runs it (Enum.TransitMode): Metro (metro cars, doors both sides, room to stand), Train (regional train cars) or Bus. Metro by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Badge",
+        "The letter or number on its round badge, up to 3 characters. C by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Every",
+        "Minutes between one train or bus and the next at each stop, 1 to 120. 6 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Ends",
+        "What its trains do at the last stop (Enum.TransitLineEnds): TurnBack runs back to the first stop, Loop goes on round to the first (its railways must join up in a ring). TurnBack by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Cars",
+        "Cars in each train, 1 to 8. 6 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Speed",
+        "Its trains' top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 90 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "StopTime",
+        "Seconds its doors stay open at each stop, 0 to 600. 20 by default.",
+    ),
+    (
+        ClassName::TransitStop,
+        "StopName",
+        "The name its line's signs show and its announcements read. Empty (the default) takes the name of the station it's at, else Stop and its number.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Position",
+        "Where it was put, in units: its line stops at the station platform nearest here, within 25 m of the track.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Station",
+        "The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
         ClassName::SignalCabinet,
         "Position",
         "The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).",
@@ -11576,6 +11636,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Train => {
             "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights."
+        }
+        ClassName::TransitLine => {
+            "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. In the editor, the Lines panel makes one: click its stations in the Scene view in order."
+        }
+        ClassName::TransitStop => {
+            "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's."
         }
         ClassName::StreetFixture => {
             "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."

@@ -117,6 +117,7 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::SignalCabinet,
     Insertable::WorkZoneDevice,
     Insertable::Train,
+    Insertable::TransitLine,
     Insertable::FloorPlan,
     Insertable::Sketch,
     // How every prompt looks: the game's first one.

@@ -227,6 +227,7 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod utility_line;
+mod transit_lines;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -664,6 +665,9 @@ pub struct EditorApp {
     road_tool: Option<axcenity_procedural::PathPreset>,
     /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
     utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
+    /// The Lines panel's Add stops and the edited line's route as the
+    /// Scene view draws it (`app/transit_lines.rs`).
+    transit: transit_lines::TransitLines,
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
@@ -1115,6 +1119,7 @@ impl DockViewer<'_> {
             Pane::Section => self.app.section_pane(ui),
             Pane::LaneLines => self.app.lane_lines_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
+            Pane::Lines => self.app.lines_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
@@ -1641,6 +1646,7 @@ impl EditorApp {
             guide_tool: None,
             road_tool: None,
             utility_line: None,
+            transit: transit_lines::TransitLines::default(),
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -3002,6 +3008,9 @@ impl EditorApp {
             self.lane_line_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.line_tool.take() {
+            self.line_tool_action(action);
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();
@@ -3439,6 +3448,8 @@ mod spline_tests;
 mod street_kit_tests;
 #[cfg(test)]
 mod utility_line_tests;
+#[cfg(test)]
+mod transit_lines_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
