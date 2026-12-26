@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Coast tool: rocks along a cliff's top and face"
+details = "A cliff shaped with the Coast tool can stand rocks along its top edge, leaning out over the water, and against its face, so its edge breaks up and hangs over the water, which the terrain itself can't do. They're the rock generator's grey granite rocks, in a Cliff Rocks model, shaped in the same undo step; shaping the same cliff again replaces them. Turn it off with Rocks in the Coast tool's settings."
+features = ["terrain.studio"]
+prs = [1805]

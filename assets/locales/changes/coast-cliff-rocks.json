@@ -1,0 +1,57 @@
+{
+  "de": {
+    "On its top and face": "Auf der Kante und an der Wand",
+    "Rocks": "Felsen",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Stellt Felsen entlang der Klippenkante auf, über das Wasser geneigt, und an ihre Wand, damit die Kante aufbricht und überhängt (das Gelände selbst kann das nicht). Es sind Modelle, die in den Ordner assets/debris des Projekts geschrieben werden."
+  },
+  "es": {
+    "On its top and face": "En la cima y la pared",
+    "Rocks": "Rocas",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Coloca rocas a lo largo de la cima del acantilado, inclinadas sobre el agua, y contra su pared, para que el borde se rompa y sobresalga (el terreno por sí solo no puede). Son modelos que se escriben en la carpeta assets/debris del proyecto."
+  },
+  "fr": {
+    "On its top and face": "Sur le sommet et la paroi",
+    "Rocks": "Rochers",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Place des rochers le long du sommet de la falaise, penchés au-dessus de l'eau, et contre sa paroi, pour que le bord se brise et surplombe (le terrain seul ne le peut pas). Ce sont des modèles écrits dans le dossier assets/debris du projet."
+  },
+  "it": {
+    "On its top and face": "Sulla cima e sulla parete",
+    "Rocks": "Rocce",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Dispone rocce lungo la cima della scogliera, inclinate sull'acqua, e contro la sua parete, così il bordo si spezza e sporge (il terreno da solo non può). Sono modelli scritti nella cartella assets/debris del progetto."
+  },
+  "ja": {
+    "On its top and face": "上端と崖面に",
+    "Rocks": "岩",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "崖の上端に水面へ傾いた岩を、崖面にも岩を置き、縁を崩してせり出させます（地形だけではできません）。岩はプロジェクトの assets/debris フォルダーに書き出されるモデルです。"
+  },
+  "ko": {
+    "On its top and face": "꼭대기와 절벽면에",
+    "Rocks": "바위",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "절벽 꼭대기를 따라 물 쪽으로 기울어진 바위를, 절벽면에도 바위를 세워 가장자리가 부서지고 튀어나오게 합니다(지형만으로는 할 수 없습니다). 바위는 프로젝트의 assets/debris 폴더에 기록되는 모델입니다."
+  },
+  "pl": {
+    "On its top and face": "Na krawędzi i ścianie",
+    "Rocks": "Skały",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Ustawia skały wzdłuż krawędzi klifu, pochylone nad wodą, i przy jego ścianie, aby krawędź się łamała i wystawała (sam teren tego nie potrafi). To modele zapisywane w folderze assets/debris projektu."
+  },
+  "pt-BR": {
+    "On its top and face": "No topo e na parede",
+    "Rocks": "Rochas",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Coloca rochas ao longo do topo da falésia, inclinadas sobre a água, e contra a sua parede, para que a borda se quebre e se projete (o terreno sozinho não consegue). São modelos gravados na pasta assets/debris do projeto."
+  },
+  "ru": {
+    "On its top and face": "На вершине и стене",
+    "Rocks": "Скалы",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Ставит скалы вдоль вершины утёса, наклонённые над водой, и у его стены, чтобы край был изломан и нависал (сам ландшафт так не может). Это модели, записываемые в папку assets/debris проекта."
+  },
+  "tr": {
+    "On its top and face": "Tepesinde ve yüzünde",
+    "Rocks": "Kayalar",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "Uçurumun tepesi boyunca suya doğru eğik kayalar ve yüzüne kayalar yerleştirir, böylece kenarı kırılır ve sarkar (arazi tek başına bunu yapamaz). Bunlar projenin assets/debris klasörüne yazılan modellerdir."
+  },
+  "zh-Hans": {
+    "On its top and face": "在顶部和崖面",
+    "Rocks": "岩石",
+    "Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder.": "沿悬崖顶部放置向水面倾斜的岩石，并在崖面上放置岩石，使边缘破碎并悬出（地形本身做不到）。它们是写入项目 assets/debris 文件夹的模型。"
+  }
+}
