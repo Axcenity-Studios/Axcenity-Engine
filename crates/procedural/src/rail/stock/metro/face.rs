@@ -160,39 +160,58 @@ fn lamp_spots() -> (Vec<DVec2>, Vec<DVec2>) {
     (white, red)
 }
 
-/// A lamp at face point `at`, `radius` across: a bright reflector cup
-/// set into the face, and a domed lens over it.
-fn lamp(cups: &mut Body, lenses: &mut Body, at: DVec2, radius: f64) {
-    let base = on(at.x, at.y, PANEL - 0.03);
+/// A lamp at face point `at`, `radius` across, standing on the face: a
+/// bright reflector cup with a rim, the bulb in its middle (`bulbs`), and
+/// a domed glass lens over it (`lenses`), so it has depth seen from the
+/// side and glows from inside when lit.
+fn lamp(cups: &mut Body, bulbs: &mut Body, lenses: &mut Body, at: DVec2, radius: f64) {
+    let base = on(at.x, at.y, PANEL + 0.006);
+    let r = |k: f64| m(radius * k);
     shapes::add(
         cups,
         shapes::lathe(
             base,
             DVec3::X,
             &[
-                (0.0, 0.0),
-                (m(0.004), m(radius * 0.35)),
-                (m(0.022), m(radius * 0.9)),
-                (m(0.026), m(radius)),
-                (m(0.026), m(radius * 0.96)),
+                (0.0, r(1.12)),
+                (m(0.026), r(1.06)),
+                (m(0.032), r(0.98)),
+                (m(0.03), r(0.9)),
+                (m(0.012), r(0.62)),
+                (m(0.004), r(0.3)),
+                (m(0.003), 0.0),
             ],
-            20,
+            24,
+            false,
+        ),
+    );
+    shapes::add(
+        bulbs,
+        shapes::lathe(
+            base + DVec3::X * m(0.004),
+            DVec3::X,
+            &[
+                (0.0, r(0.6)),
+                (m(0.01), r(0.52)),
+                (m(0.016), r(0.3)),
+                (m(0.019), 0.0),
+            ],
+            16,
             false,
         ),
     );
     shapes::add(
         lenses,
         shapes::lathe(
-            base + DVec3::X * m(0.024),
+            base + DVec3::X * m(0.03),
             DVec3::X,
             &[
-                (0.0, 0.0),
-                (0.0, m(radius * 0.95)),
-                (m(0.012), m(radius * 0.88)),
-                (m(0.022), m(radius * 0.6)),
-                (m(0.026), 0.0),
+                (0.0, r(0.95)),
+                (m(0.008), r(0.85)),
+                (m(0.015), r(0.6)),
+                (m(0.019), 0.0),
             ],
-            20,
+            24,
             false,
         ),
     );
@@ -202,20 +221,27 @@ fn lamp(cups: &mut Body, lenses: &mut Body, at: DVec2, radius: f64) {
 /// lights glowing white when its end `leads`, its tail lights glowing red
 /// when it doesn't; the others dark behind their lenses.
 pub(super) fn lamps(leads: bool) -> Vec<Part> {
-    let (mut cups, mut white, mut red) = (Body::default(), Body::default(), Body::default());
+    let mut cups = Body::default();
+    let (mut white_bulbs, mut white) = (Body::default(), Body::default());
+    let (mut red_bulbs, mut red) = (Body::default(), Body::default());
     let (whites, reds) = lamp_spots();
     for at in whites {
         let r = if at.y < 2.0 { 0.085 } else { 0.05 };
-        lamp(&mut cups, &mut white, at, r);
+        lamp(&mut cups, &mut white_bulbs, &mut white, at, r);
     }
     for at in reds {
-        lamp(&mut cups, &mut red, at, 0.055);
+        lamp(&mut cups, &mut red_bulbs, &mut red, at, 0.055);
     }
-    let lens = |name, body, lit: bool, on: Color3, off: Color3| {
+    let bulb = |name, body, lit: bool, on: Color3| {
         if lit {
             Part::new(name, body, Material::Neon, on)
         } else {
-            Part::new(name, body, Material::Glass, off)
+            Part::new(
+                name,
+                body,
+                Material::SmoothPlastic,
+                Color3::new(0.5, 0.5, 0.48),
+            )
         }
     };
     vec![
@@ -223,10 +249,12 @@ pub(super) fn lamps(leads: bool) -> Vec<Part> {
             "CarLampCups",
             cups,
             Material::Metal,
-            Color3::new(0.8, 0.8, 0.78),
+            Color3::new(0.86, 0.86, 0.84),
         ),
-        lens("CarHeadlights", white, leads, LIT, LAMPS),
-        lens("CarTailLights", red, !leads, TAIL_LIT, TAIL),
+        bulb("CarHeadlightBulbs", white_bulbs, leads, LIT),
+        bulb("CarTailLightBulbs", red_bulbs, !leads, TAIL_LIT),
+        Part::new("CarHeadlights", white, Material::Glass, LAMPS),
+        Part::new("CarTailLights", red, Material::Glass, TAIL),
     ]
 }
 
@@ -321,11 +349,12 @@ pub(super) fn front() -> Vec<Part> {
         // its black back set in, the two lamps' reflectors and lenses.
         let (h0, h1) = (s * (RIM - 0.03), s * (RIM - 0.5));
         let housing = rounded_rect((h0.min(h1), h0.max(h1)), (1.43, 1.67), 0.1);
-        fill(&mut rubber, &housing, proud - 0.02);
+        fill(&mut rubber, &housing, proud + 0.004);
         band(&mut frames, &housing, 0.03, proud + 0.014);
         // Marker and tail lights high in the corner, in a small bezel.
         let (t0, t1) = (s * (RIM - 0.04), s * (RIM - 0.4));
         let marker = rounded_rect((t0.min(t1), t0.max(t1)), (HIGH - 0.2, HIGH - 0.04), 0.06);
+        fill(&mut rubber, &marker, proud + 0.004);
         band(&mut frames, &marker, 0.02, proud + 0.01);
     }
     // The destination sign over the door, in its own frame.
