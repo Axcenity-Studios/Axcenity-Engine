@@ -37,6 +37,7 @@ SETS = {
     "swamp_mud": "mud_forest",
     "dune_sand": "sand_02",
     "forest_moss": "forrest_ground_01",
+    "beach_sand": "sand_02",
 }
 # Sets whose colour is regraded to a measured albedo (linear-light mean,
 # as sRGB): Sand 02 is a dark, grey beach sand, and dry desert sand is
@@ -56,6 +57,9 @@ SETS = {
 # too.
 GRADES = {
     "dune_sand": (198, 166, 126),
+    # A sea beach's pale quartz sand (the coast sheet, 2026-12-25: the
+    # Coast tool's beaches read as brown gravel with Coast Sand 01).
+    "beach_sand": (204, 191, 168),
     "needle_litter": (80, 69, 58),
     "forest_moss": (84, 100, 42),
     "swamp_mud": (70, 56, 40),
@@ -68,7 +72,7 @@ SOFTEN = {"swamp_mud": 0.7}
 # about 6 texels) is kept to this share, the grain itself left: the dune
 # sand's broader dry and damp patches would line up where it
 # repeats.
-EVEN = {"dune_sand": 0.4}
+EVEN = {"dune_sand": 0.4, "beach_sand": 0.4}
 # Sets whose colour is shaded by their own height, darker in the hollows
 # and lighter on the rises, by this much (0 to 1): Aerial Beach 01's wind
 # ripples are all in its height and normal maps, its colour nearly flat, so
@@ -91,7 +95,7 @@ TROUGHS = {"needle_litter": 0.4}
 # Sets whose relief (height, normal map and ambient occlusion) is made from
 # their colour's grain, finer than about this many texels, not their own
 # relief maps: Sand 02's are pressed with footprints (its colour isn't).
-GRAIN_ONLY = {"dune_sand": 3.0}
+GRAIN_ONLY = {"dune_sand": 3.0, "beach_sand": 3.0}
 # Sets whose normal map's slopes are scaled by this factor (above 1
 # steepened, below flattened).
 STEEPEN = {}

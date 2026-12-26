@@ -561,6 +561,7 @@ pub enum EnumType {
     SketchHoleType,
     SweepJoins,
     MechanismMotion,
+    FighterMoveset,
     GearDirection,
     RevolveAxis,
     SunMode,
@@ -670,6 +671,7 @@ impl EnumType {
         EnumType::SketchHoleType,
         EnumType::SweepJoins,
         EnumType::MechanismMotion,
+        EnumType::FighterMoveset,
         EnumType::GearDirection,
         EnumType::RevolveAxis,
         EnumType::SunMode,
@@ -776,6 +778,7 @@ impl EnumType {
             EnumType::SketchHoleType => "SketchHoleType",
             EnumType::SweepJoins => "SweepJoins",
             EnumType::MechanismMotion => "MechanismMotion",
+            EnumType::FighterMoveset => "FighterMoveset",
             EnumType::GearDirection => "GearDirection",
             EnumType::RevolveAxis => "RevolveAxis",
             EnumType::SunMode => "SunMode",
@@ -875,6 +878,7 @@ impl EnumType {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::MechanismMotion
+            | EnumType::FighterMoveset
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::SunMode
@@ -1064,6 +1068,7 @@ impl LuaEnumItem {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::MechanismMotion
+            | EnumType::FighterMoveset
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::SunMode

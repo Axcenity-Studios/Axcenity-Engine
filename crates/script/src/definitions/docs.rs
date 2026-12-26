@@ -7421,7 +7421,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: \"Classic\" (the default: how characters always moved), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7432,6 +7432,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ThirdPersonController,
         "RunSpeed",
         "How fast Movement \"Run\" moves, in units a second, on flat ground.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SprintSpeed",
+        "Units a second a run builds up to while Run stays held on the ground, over SprintBuildTime seconds; the sprint holds through a jump and starts again once Run is let go or the character stops. 0, or no more than RunSpeed, never sprints.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SprintBuildTime",
+        "Seconds of holding Run on the ground for a run to build from RunSpeed to SprintSpeed, eased in and out. 0 sprints at once.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7447,6 +7457,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ThirdPersonController,
         "FootPlacement",
         "If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "BodyLean",
+        "0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7540,6 +7555,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "GravityScale",
+        "How strongly the Workspace's Gravity pulls the character, as a share: 1 (the default) is all of it. JumpHeight stays how high a jump reaches, so below 1 a jump rises and falls more slowly over a longer arc, and falls are slower too. The Natural preset sets 0.25, about 1.75 times real gravity, so a half-metre hop is half a second in the air.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "GroundFriction",
         "Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.",
     ),
@@ -7606,7 +7626,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: \"Classic\" (the default: how characters always moved), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::FirstPersonController,
@@ -7617,6 +7637,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "RunSpeed",
         "How fast Movement \"Run\" moves, in units a second, on flat ground.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SprintSpeed",
+        "Units a second a run builds up to while Run stays held on the ground, over SprintBuildTime seconds; the sprint holds through a jump and starts again once Run is let go or the character stops. 0, or no more than RunSpeed, never sprints.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SprintBuildTime",
+        "Seconds of holding Run on the ground for a run to build from RunSpeed to SprintSpeed, eased in and out. 0 sprints at once.",
     ),
     (
         ClassName::FirstPersonController,
@@ -7632,6 +7662,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "FootPlacement",
         "If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "BodyLean",
+        "0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.",
     ),
     (
         ClassName::FirstPersonController,
@@ -7722,6 +7757,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "TerminalVelocity",
         "The fastest the character falls, in units a second. 0 (the default) has no limit.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "GravityScale",
+        "How strongly the Workspace's Gravity pulls the character, as a share: 1 (the default) is all of it. JumpHeight stays how high a jump reaches, so below 1 a jump rises and falls more slowly over a longer arc, and falls are slower too. The Natural preset sets 0.25, about 1.75 times real gravity, so a half-metre hop is half a second in the air.",
     ),
     (
         ClassName::FirstPersonController,
@@ -8514,6 +8554,51 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The cursor over the part, as a CSS cursor name such as \"pointer\", \"crosshair\" or \"grab\". Empty is the pointing hand.",
     ),
     (
+        ClassName::Fighter,
+        "Enabled",
+        "Off, it doesn't attack, block or react, and its character moves as it would without it.",
+    ),
+    (
+        ClassName::Fighter,
+        "Moveset",
+        "The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays the Animator state of the same name, such as PunchJab, from the character's state machine.",
+    ),
+    (
+        ClassName::Fighter,
+        "PlayerControlled",
+        "On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.",
+    ),
+    (
+        ClassName::Fighter,
+        "DamageScale",
+        "Times every blow's damage: 2 hits twice as hard. The damage goes through the struck character's Health.",
+    ),
+    (
+        ClassName::Fighter,
+        "AutoTarget",
+        "On, each attack turns to the nearest opponent ahead within TargetRange and steps in to reach it, so blows land without exact aiming.",
+    ),
+    (
+        ClassName::Fighter,
+        "TargetRange",
+        "How far it looks for an opponent to turn to, in units (12 is about 4 m).",
+    ),
+    (
+        ClassName::Fighter,
+        "State",
+        "Read-only: \"Ready\", \"Attacking\", \"Blocking\" or \"Stunned\" (reeling from a hit, a blocked blow or a parry, or knocked down).",
+    ),
+    (
+        ClassName::Fighter,
+        "CurrentAttack",
+        "Read-only: the name of the attack playing, such as \"Jab\", or empty.",
+    ),
+    (
+        ClassName::Fighter,
+        "Target",
+        "Read-only: the character it last turned to, or nil.",
+    ),
+    (
         ClassName::Mechanism,
         "Motion",
         "Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.",
@@ -8950,6 +9035,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "EyeHeight",
         "How far above the character's feet its eyes are, in units. The camera sits there during Play.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "BodyCamera",
+        "0 to 1: how much the first-person camera moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "BodyCamera",
+        "0 to 1: how much the camera, zoomed all the way in to the eyes, moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.",
     ),
     (
         ClassName::NavigationAgent,
@@ -11079,6 +11174,26 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires with the Player when the mouse stops pointing at the part, or goes out of reach.",
     ),
     (
+        ClassName::Fighter,
+        "AttackStarted",
+        "Fires as an attack starts, with its name (such as \"Jab\").",
+    ),
+    (
+        ClassName::Fighter,
+        "Hit",
+        "Fires when a blow lands, with the character struck, the damage dealt and the blow's weight: \"Light\", \"Medium\", \"Heavy\" or \"Knockdown\". On the server, and in a game on one device its ClientScripts too.",
+    ),
+    (
+        ClassName::Fighter,
+        "Blocked",
+        "Fires when a blow is blocked, with the character that blocked it and whether its guard broke (a heavy blow breaks it).",
+    ),
+    (
+        ClassName::Fighter,
+        "Parried",
+        "Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.",
+    ),
+    (
         ClassName::Mechanism,
         "Opened",
         "Fires as IsOpen turns on (it starts opening), on the server and on every player's device.",
@@ -11566,6 +11681,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PromptStyle => {
             "How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it."
+        }
+        ClassName::Fighter => {
+            "Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried."
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."

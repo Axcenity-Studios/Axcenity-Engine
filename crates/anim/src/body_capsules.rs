@@ -394,6 +394,12 @@ impl BodyCapsules {
             .iter()
             .map(|m| m.w_axis.truncate())
             .collect();
+        self.place_parts(&places, Mat4::IDENTITY)
+    }
+
+    /// [`place`](Self::place), with each capsule's part and its bone's
+    /// index: what a strike ([`crate::strike`]) bakes.
+    pub fn place_parts(&self, places: &[Vec3], to_space: Mat4) -> Vec<(BodyPart, usize, Capsule)> {
         let kept = self.capsules.iter().filter(|shape| {
             shape
                 .a
@@ -401,7 +407,7 @@ impl BodyCapsules {
                 .chain(&shape.b)
                 .all(|(bone, _)| *bone < places.len())
         });
-        kept.zip(self.place(&places, Mat4::IDENTITY))
+        kept.zip(self.place(places, to_space))
             .map(|(shape, capsule)| (shape.part, shape.bone, capsule))
             .collect()
     }

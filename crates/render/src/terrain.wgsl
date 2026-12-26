@@ -749,6 +749,11 @@ const SHORE_SCALE: f32 = 4.0;
 const SHORE_SOAKED: vec2<f32> = vec2<f32>(0.4, 0.22);
 const SHORE_RAGGED: f32 = 0.55;
 const SHORE_HOLLOWS: f32 = 0.5;
+// On ground gentler than `SHORE_EVEN_SLOPE` (rise over run) the noise's
+// share shrinks with the slope, down to `SHORE_EVEN_LEAST` on the level,
+// so a beach's wet band follows its waterline (2026-12-25, the coast sheet).
+const SHORE_EVEN_SLOPE: f32 = 0.35;
+const SHORE_EVEN_LEAST: f32 = 0.35;
 const SHORE_DEPTH: f32 = 1.2;
 const SHORE_FAR: f32 = 0.6;
 // The least band a layer with only a colour under water gets, so its edge
@@ -826,7 +831,13 @@ fn terrain_shore(
     let p = world.xz;
     let ragged = 0.65 * value_noise(p / 3.7 + vec2<f32>(17.0, 3.0))
         + 0.35 * value_noise(p * 0.9 + vec2<f32>(5.0, 41.0)) - 0.5;
-    let level = above + width * (2.0 * SHORE_RAGGED * ragged + SHORE_HOLLOWS * (height - 0.5));
+    // Moving the height by the noise moves the band's edge across the
+    // ground by that over the slope: on a gentle beach far more than on a
+    // bank, where it broke the band up into blotches like cloud shadows.
+    let rise = length(n.xz) / max(n.y, 0.05);
+    let even = clamp(rise / SHORE_EVEN_SLOPE, SHORE_EVEN_LEAST, 1.0);
+    let level = above
+        + width * (2.0 * SHORE_RAGGED * even * ragged + SHORE_HOLLOWS * (height - 0.5));
     let reached = 1.0 - smoothstep(SHORE_FAR, 1.0, away);
     let damp = (1.0 - smoothstep(SHORE_SOAKED.x * width, width, level)) * reached;
     let wet = (1.0 - smoothstep(0.0, SHORE_SOAKED.y * width, level)) * reached;

@@ -34,6 +34,8 @@
 //!   turning bones during the game, after the Animator and before drawing.
 //! - [`speech`] and [`pronounce`]: a spoken line (typed, recorded or
 //!   both) made into a lip sync with the moments the face reacts to.
+//! - [`strike`]: where an attack's striking parts go through its clip, its
+//!   hit window, and swept capsule contacts (hand combat).
 //! - [`ragdoll`]: building a Ragdoll's capsules and joints from a skeleton,
 //!   and the pose its bodies give the bones while physics moves them.
 //!
@@ -60,10 +62,12 @@ mod face_world;
 mod feet;
 pub mod files;
 pub mod garment_cloth;
+pub mod heading_turn;
 pub mod hit_reaction;
 pub mod ik;
 mod ik_control;
 pub mod inertialize;
+mod lean;
 pub mod limb;
 mod lip_sync;
 mod live_identity;
@@ -78,6 +82,7 @@ mod retarget;
 pub mod sequence;
 mod sockets;
 pub mod speech;
+pub mod strike;
 mod threads;
 pub mod trajectory;
 pub mod twist;
@@ -151,6 +156,8 @@ mod face_tests;
 #[cfg(test)]
 mod garment_cloth_tests;
 #[cfg(test)]
+mod heading_turn_tests;
+#[cfg(test)]
 mod hit_reaction_tests;
 #[cfg(test)]
 mod hold_tests;
@@ -170,6 +177,8 @@ mod motion_match_tests;
 mod motion_tuning_tests;
 #[cfg(test)]
 mod state_machine_tests;
+#[cfg(test)]
+mod strike_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

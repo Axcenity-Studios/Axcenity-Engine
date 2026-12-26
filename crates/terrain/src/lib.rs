@@ -21,6 +21,7 @@
 
 pub mod biomes;
 pub mod brush;
+pub mod coast;
 pub mod convert;
 pub mod erosion;
 pub mod files;

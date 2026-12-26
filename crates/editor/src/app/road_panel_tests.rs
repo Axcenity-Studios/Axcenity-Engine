@@ -1,0 +1,218 @@
+//! The Roads panel (`app/road_panel.rs`) is simple by default, with the
+//! finer settings folded under More options (Paul 2026-12-25), and every
+//! setting has a ↺ that takes it back to how it starts.
+
+use std::path::PathBuf;
+
+use axcenity_procedural::PathPreset;
+use eframe::egui;
+
+use super::road_panel::RoadOptions;
+use super::tests::drawn_texts;
+use super::*;
+use crate::theme::icons;
+
+/// How wide the panel is drawn: a usual dock column.
+const WIDTH: f32 = 320.0;
+
+/// The Roads panel with the Street tool picked, drawn frame by frame in
+/// one context so what's folded open stays open.
+struct Panel {
+    app: EditorApp,
+    ctx: egui::Context,
+}
+
+impl Panel {
+    fn new() -> Self {
+        let mut app = EditorApp::new(None);
+        app.toggle_road_tool(PathPreset::Street);
+        let ctx = crate::theme::test_context();
+        // Folds open at once, so what's under them is where it ends up.
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        Self { app, ctx }
+    }
+
+    /// Draws a frame with `events`; what it wrote, and where.
+    fn frame(&mut self, events: Vec<egui::Event>) -> Vec<(String, egui::Pos2)> {
+        let input = egui::RawInput {
+            // Tall enough for every row, folded open or not.
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(WIDTH, 9000.0),
+            )),
+            events,
+            ..egui::RawInput::default()
+        };
+        let app = &mut self.app;
+        let output = crate::theme::run(&self.ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.road_pane(ui));
+        });
+        drawn_texts(&output)
+    }
+
+    /// Clicks at `at`: the pointer moves there, presses and lets go.
+    fn click(&mut self, at: egui::Pos2) -> Vec<(String, egui::Pos2)> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        self.frame(vec![egui::Event::PointerMoved(at)]);
+        self.frame(vec![button(true)]);
+        self.frame(vec![button(false)]);
+        self.frame(Vec::new())
+    }
+
+    /// Opens both More options (how to draw, and the road's), one after
+    /// the other; what's drawn then, and where each was clicked.
+    fn open_more(&mut self) -> (Vec<(String, egui::Pos2)>, Vec<egui::Pos2>) {
+        let mut texts = self.frame(Vec::new());
+        let mut clicked = Vec::new();
+        // The second moves down as the first opens, so find it again.
+        for index in 0..2 {
+            let Some(at) = texts
+                .iter()
+                .filter(|(text, _)| text == "More options")
+                .map(|(_, at)| *at)
+                .nth(index)
+            else {
+                break;
+            };
+            texts = self.click(at);
+            clicked.push(at);
+        }
+        (texts, clicked)
+    }
+}
+
+fn shown(texts: &[(String, egui::Pos2)], wanted: &str) -> bool {
+    texts.iter().any(|(text, _)| text == wanted)
+}
+
+/// Where each ↺ is drawn.
+fn resets(texts: &[(String, egui::Pos2)]) -> Vec<egui::Pos2> {
+    texts
+        .iter()
+        .filter(|(text, _)| text == icons::ARROW_COUNTER_CLOCKWISE)
+        .map(|(_, at)| *at)
+        .collect()
+}
+
+/// The ↺ on the same row as the name `name`.
+fn reset_by(texts: &[(String, egui::Pos2)], name: &str) -> Option<egui::Pos2> {
+    let (_, label) = texts.iter().find(|(text, _)| text == name)?;
+    resets(texts)
+        .into_iter()
+        .find(|at| (at.y - label.y).abs() < 6.0 && at.x > label.x)
+}
+
+#[test]
+fn the_roads_panel_shows_the_main_settings_and_folds_the_rest_under_more_options() {
+    let mut panel = Panel::new();
+    let texts = panel.frame(Vec::new());
+    for wanted in [
+        "Width",
+        "Lanes each way",
+        "Sidewalks",
+        "Condition",
+        "Height",
+        "Streetlights",
+        "More options",
+    ] {
+        assert!(shown(&texts, wanted), "{wanted}: {texts:?}");
+    }
+    for folded in [
+        "Lay as you go",
+        "Snap to",
+        "Center line",
+        "Zebra crossings",
+        "Tire wear",
+        "Retaining walls",
+        "Edge posts",
+    ] {
+        assert!(!shown(&texts, folded), "{folded} is folded: {texts:?}");
+    }
+    let (texts, _) = panel.open_more();
+    assert!(panel.app.road_draw.more_drawing && panel.app.road_draw.more_options);
+    for wanted in [
+        "Lay as you go",
+        "Snap to",
+        "Center line",
+        "Zebra crossings",
+        "Tire wear",
+        "Retaining walls",
+        "Edge posts",
+        "Middle barrier",
+    ] {
+        assert!(
+            shown(&texts, wanted),
+            "{wanted} under More options: {texts:?}"
+        );
+    }
+}
+
+#[test]
+fn a_changed_road_setting_gets_a_reset_that_takes_it_back_to_the_kinds_own() {
+    let mut panel = Panel::new();
+    let own = RoadOptions::of(PathPreset::Street);
+    assert_eq!(panel.app.road_options, own);
+    panel.app.road_draw.more_drawing = true;
+    panel.app.road_draw.more_options = true;
+    let texts = panel.frame(Vec::new());
+    assert!(resets(&texts).is_empty(), "nothing changed yet: {texts:?}");
+    // One setting of each part: how to draw, the road, under More
+    // options, and the roadside.
+    panel.app.road_draw.mode = crate::viewport::road_draw::DrawMode::Grid;
+    panel.app.road_options.width = own.width + 10.0;
+    panel.app.road_options.crosswalks = !own.crosswalks;
+    panel.app.road_options.walls = !own.walls;
+    let texts = panel.frame(Vec::new());
+    assert_eq!(resets(&texts).len(), 4, "{texts:?}");
+    for name in ["Width", "Zebra crossings", "Retaining walls"] {
+        let texts = panel.frame(Vec::new());
+        let at = reset_by(&texts, name).unwrap_or_else(|| panic!("{name}: {texts:?}"));
+        let texts = panel.click(at);
+        assert!(
+            reset_by(&texts, name).is_none(),
+            "{name} is back: {texts:?}"
+        );
+    }
+    assert_eq!(panel.app.road_options, own);
+    let texts = panel.frame(Vec::new());
+    let at = resets(&texts)[0];
+    panel.click(at);
+    assert_eq!(
+        panel.app.road_draw.mode,
+        crate::viewport::road_draw::DrawMode::Line
+    );
+    if let Some(out) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        snapshots(&PathBuf::from(out));
+    }
+}
+
+/// With `AXCENITY_SNAPSHOTS`, the panel as it opens and with both More
+/// options open and two settings changed, to look at.
+fn snapshots(out: &std::path::Path) {
+    for (name, more) in [
+        ("roads-panel-simple.png", false),
+        ("roads-panel-more.png", true),
+    ] {
+        let mut panel = Panel::new();
+        if more {
+            panel.app.road_draw.more_drawing = true;
+            panel.app.road_draw.more_options = true;
+            panel.app.road_options.lanes = 2;
+            panel.app.road_options.walls = true;
+        }
+        crate::snapshot::snapshot(
+            &out.join(name),
+            egui::vec2(WIDTH, if more { 3000.0 } else { 1900.0 }),
+            vec![Vec::new(); 6],
+            |ui| {
+                ui.ctx().set_pixels_per_point(2.0);
+                egui::CentralPanel::default().show(ui, |ui| panel.app.road_pane(ui));
+            },
+        );
+    }
+}
