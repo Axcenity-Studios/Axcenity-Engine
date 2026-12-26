@@ -399,6 +399,16 @@ fn water_ripples_uniform(
 /// brown mud and leaves under trees that had dropped theirs.
 pub(super) const BARE_CROWN_KEEPS: f32 = 0.2;
 
+/// How deep a snow (in units: about 7 cm) the crowns hold up before what
+/// falls after slides and drops through to the floor: under the trees the
+/// snow's share climbs from the crowns' own toward the open's with depth,
+/// as `1 - CROWNS_HOLD / depth` of the rest. A light snow lies in scattered
+/// patches under a crown and a deep one nearly closes over with thin spots,
+/// as in woods after a heavy fall (the canopy's interception fills, about
+/// 5 to 10 mm of water, and the rest falls through). Until 2026-12-26 the
+/// share under a crown was the same however deep the snow.
+pub(super) const CROWNS_HOLD: f32 = 0.2;
+
 /// The share of the snow's thickness lying in the open and under a whole
 /// canopy (less kept off as the season's deciduous crowns are bare,
 /// [`BARE_CROWN_KEEPS`]), and the leaf litter and the share of it still bright, as
@@ -418,9 +428,25 @@ fn climate_uniform(weather: &crate::Weather, season: &crate::Season) -> [f32; 4]
     // branches catch it.
     let bare = season.uniform(weather.snow)[1];
     let keeps = 1.0 - (1.0 - BARE_CROWN_KEEPS) * bare;
+    let canopy = open + (canopy - open) * keeps;
+    // What falls once the crowns are full: the thin cover of the first
+    // snow they hold whole (`snow_cap`'s smoothstep of cover, lighting.wgsl).
+    let thickness = if weather.snow_thickness > 0.0 {
+        weather.snow_thickness
+    } else {
+        crate::DEFAULT_SNOW_THICKNESS
+    };
+    let cover = weather.snow.clamp(0.0, 1.0);
+    let lying = ((cover - 0.2) / 0.7).clamp(0.0, 1.0);
+    let depth = thickness * lying * lying * (3.0 - 2.0 * lying);
+    let through = if depth > CROWNS_HOLD {
+        1.0 - CROWNS_HOLD / depth
+    } else {
+        0.0
+    };
     [
         open,
-        open + (canopy - open) * keeps,
+        canopy + (open - canopy).max(0.0) * through,
         share(season.litter, 0.0),
         share(season.litter_fresh, 0.0),
     ]
@@ -3435,8 +3461,10 @@ mod sort_tests {
 mod climate_tests {
     #[test]
     fn bare_crowns_keep_little_snow_off_the_floor() {
+        // A light snow, which the crowns hold up whole.
         let weather = crate::Weather {
             snow: 1.0,
+            snow_thickness: super::CROWNS_HOLD,
             ..crate::Weather::default()
         };
         let canopy_share = |season: &crate::Season| super::climate_uniform(&weather, season)[1];
@@ -3466,6 +3494,37 @@ mod climate_tests {
         let thawed = crate::Weather {
             snow_shares: [0.0, 0.6],
             ..weather
+        };
+        assert!((super::climate_uniform(&thawed, &leafy)[1] - 0.6).abs() < 1e-6);
+    }
+
+    /// Under a crown in leaf the snow's share climbs toward the open's as
+    /// it deepens: the crowns hold the first few centimetres and the rest
+    /// falls through. While it's only starting to lie they hold it all.
+    #[test]
+    fn deep_snow_falls_through_the_crowns_and_light_snow_doesnt() {
+        let leafy = crate::Season::default();
+        let under = |snow: f32, snow_thickness: f32| {
+            let weather = crate::Weather {
+                snow,
+                snow_thickness,
+                ..crate::Weather::default()
+            };
+            super::climate_uniform(&weather, &leafy)[1]
+        };
+        let [open, kept] = crate::DEFAULT_SNOW_SHARES;
+        assert!((under(1.0, 0.1) - kept).abs() < 1e-6);
+        assert!((under(0.3, 1.0) - kept).abs() < 0.05, "{}", under(0.3, 1.0));
+        let default = under(1.0, 0.0);
+        let deep = under(1.0, 1.0);
+        assert!(default > kept + 0.2 && default < 0.7, "{default}");
+        assert!(deep > 0.85 && deep < open, "{deep}");
+        // Shade snow a Climate keeps after the open's melted isn't raised.
+        let thawed = crate::Weather {
+            snow: 1.0,
+            snow_thickness: 1.0,
+            snow_shares: [0.0, 0.6],
+            ..crate::Weather::default()
         };
         assert!((super::climate_uniform(&thawed, &leafy)[1] - 0.6).abs() < 1e-6);
     }

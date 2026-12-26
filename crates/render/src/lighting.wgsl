@@ -3702,20 +3702,25 @@ fn snow_cap_cover(world_position: vec3<f32>, rise: f32, top: f32) -> f32 {
         return 0.0;
     }
     let here = min(weather_sample(world_position).z, 1.0);
+    let crowned = smoothstep(CROWN_PATCHES.x, CROWN_PATCHES.y, weather_crown);
     let wave = cloud_noise2(world_position.xz / SNOW_CAP_FOOT.y + 5.0);
     let foot = SNOW_CAP_FOOT.x * top * wave;
-    // A partial share (under a crown, where shelter begins) lies in the
-    // same patches as on what isn't lifted (`weather_patches`) only while
-    // it's a dusting: a slab that has risen is snow all over, thinner where
-    // the share is less (`snow_cap` lifts by the share). Until 2026-12-14
+    // A partial share lies in the same patches as on what isn't lifted
+    // (`snow_patches`). Where shelter begins (under a porch roof, at the
+    // foot of a wall) a slab that has risen is snow all over, thinner where
+    // the share is less (`snow_cap` lifts by the share): until 2026-12-14
     // the slab under a porch roof rose by the drift's share and was white
     // only in patches, the thing's flat average color between them (Paul:
-    // "discoloration" on the porch's steps).
+    // "discoloration" on the porch's steps). Under a crown it stays in
+    // patches however deep, as on the ground beside it, where the snow
+    // falls through the gaps in the leaves: until 2026-12-26 a deck or a
+    // floor under a tree was whole snow while the ground round it lay in
+    // patches.
     // (How high the slab stands at this very point: `top` is blended
     // between the item's corners, and a big thing's corners can be out in
     // the open while this point is under a roof or a crown.)
-    let settled = max(snow_patches(world_position.xz, here),
-        smoothstep(SNOW_CAP_WHOLE, 2.0 * SNOW_CAP_WHOLE, min(top, snow_cap(world_position, 1.0))));
+    let whole = smoothstep(SNOW_CAP_WHOLE, 2.0 * SNOW_CAP_WHOLE, min(top, snow_cap(world_position, 1.0)));
+    let settled = max(snow_patches(world_position.xz, here), whole * (1.0 - crowned));
     return smoothstep(foot, foot + SNOW_CAP_FOOT.z, rise) * settled;
 }
 
@@ -3732,9 +3737,13 @@ fn snow_cap(world_position: vec3<f32>, up: f32) -> f32 {
     }
     // Thin cover is a dusting; it has its whole depth by full cover, as
     // the ground's has (terrain.wgsl).
+    // Under a crown, thinner where less comes through, as the ground's
+    // patches are (`snow_patch_depth`).
+    let share = weather_sample(world_position).z;
+    let crowned = smoothstep(CROWN_PATCHES.x, CROWN_PATCHES.y, weather_crown);
+    let thinner = mix(1.0, 0.4 + 0.6 * saturate(share), crowned);
     return smoothstep(SNOW_CAP_SLOPE.x, SNOW_CAP_SLOPE.y, up) * smoothstep(0.2, 0.9, cover)
-        * thickness * SNOW_CAP_DEPTH * snow_cap_uneven(world_position.xz)
-        * weather_sample(world_position).z;
+        * thickness * SNOW_CAP_DEPTH * snow_cap_uneven(world_position.xz) * share * thinner;
 }
 
 // How deep the snow lies at `world_position`, as a share of its thickness:
