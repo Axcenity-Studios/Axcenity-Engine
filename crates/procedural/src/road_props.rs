@@ -21,12 +21,14 @@ use glam::{DVec2, DVec3, Vec2};
 
 use crate::junctions::Cuts;
 use crate::paths::{CURB_WIDTH, PathSettings, SURFACE_RISE};
-use crate::roads::{Piece, flat, kept};
+use crate::roads::{Copied, Piece, flat, kept};
 use crate::street_kit::{self, Fixture, KitLight, Part};
 
 mod cables;
 mod cushions;
 mod gantries;
+mod gantry_signs;
+mod glare_screens;
 mod guardrails;
 mod jersey;
 mod lights;
@@ -34,6 +36,9 @@ mod mileposts;
 mod water;
 pub use cushions::Cushions;
 pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
+pub use gantry_signs::{
+    DEFAULT_MESSAGE as DEFAULT_GANTRY_MESSAGE, board_lines, closed_lanes, closed_lanes_text,
+};
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub use mileposts::Mileposts;
 pub(crate) use mileposts::dress;
@@ -202,6 +207,8 @@ pub struct PropSettings {
     pub cushions: Cushions,
     /// A concrete barrier down the middle.
     pub median: bool,
+    /// A glare screen of paddles along the median barrier's top.
+    pub glare_screen: bool,
     pub lights: Lights,
     pub light_sides: Sides,
     /// Units between one streetlight and the next on the same side.
@@ -218,6 +225,18 @@ pub struct PropSettings {
     pub gantries: Gantries,
     pub gantry_spacing: f64,
     pub gantry_catwalk: bool,
+    /// Whether each gantry carries a lane control signal over each lane,
+    /// and a message board over each way's lanes showing `gantry_message`
+    /// ([`gantry_signs`]).
+    pub gantry_lane_signals: bool,
+    pub gantry_message_board: bool,
+    pub gantry_message: String,
+    /// What the boards over the traffic coming back show, or empty for
+    /// `gantry_message` ([`Self::gantry_message_for`]).
+    pub gantry_message_back: String,
+    /// The lanes whose signals show a red X, as (way, index) from
+    /// `GantryClosedLanes` ([`gantry_signs::closed_lanes`]).
+    pub gantry_closed_lanes: Vec<(usize, usize)>,
     pub walls: bool,
     /// Utility poles beside the road, strung with their lines
     /// ([`street_kit`](crate::street_kit)), on which sides and how far
@@ -250,6 +269,17 @@ pub struct PropSettings {
 }
 
 impl PropSettings {
+    /// What the message boards over `way`'s lanes show (0 the traffic
+    /// going along the line, 1 coming back): the way back's own message,
+    /// or the first when it has none.
+    pub fn gantry_message_for(&self, way: usize) -> &str {
+        if way == 1 && !self.gantry_message_back.trim().is_empty() {
+            &self.gantry_message_back
+        } else {
+            &self.gantry_message
+        }
+    }
+
     /// `instance`'s roadside settings, or `None` when it isn't a
     /// TerrainPath that's on.
     pub fn of(instance: &Instance) -> Option<PropSettings> {
@@ -292,6 +322,7 @@ impl PropSettings {
                 _ => Ends::TurnedDown,
             },
             median: on("MedianBarrier"),
+            glare_screen: on("MedianGlareScreen"),
             lights: match item("StreetLights") {
                 "Arm" => Lights::Arm,
                 "Lantern" => Lights::Lantern,
@@ -326,6 +357,24 @@ impl PropSettings {
                 .unwrap_or(400.0)
                 .clamp(60.0, 5000.0),
             gantry_catwalk: on("GantryCatwalk"),
+            gantry_lane_signals: on("GantryLaneSignals"),
+            gantry_message_board: on("GantryMessageBoard"),
+            gantry_message: instance
+                .property("GantryMessage")
+                .and_then(Value::as_str)
+                .unwrap_or(gantry_signs::DEFAULT_MESSAGE)
+                .to_owned(),
+            gantry_message_back: instance
+                .property("GantryMessageBack")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            gantry_closed_lanes: gantry_signs::closed_lanes(
+                instance
+                    .property("GantryClosedLanes")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            ),
             walls: on("RetainingWalls"),
             poles: match item("UtilityPoles") {
                 "Wood" => Poles::Wood,
@@ -837,6 +886,23 @@ fn opened(line: &[DVec3], ring: bool) -> (Vec<DVec3>, f64) {
     (open, length)
 }
 
+/// The pieces standing along `path`'s road (as [`pieces`] lays them) that
+/// come with their own far copies: the gantry signs' LEDs and the black
+/// faces behind them, which simplifying would melt away.
+pub(crate) fn own_copies(
+    path: &PathSettings,
+    props: &PropSettings,
+    line: &[DVec3],
+    ring: bool,
+    cuts: &Cuts,
+) -> Vec<Copied> {
+    let mut copied = Vec::new();
+    if line.len() >= 2 {
+        gantry_signs::pieces(path, props, line, ring, cuts, &mut Vec::new(), &mut copied);
+    }
+    copied
+}
+
 /// The pieces that stand along `path`'s road, laid along `line` (world
 /// points, as the road's own pieces are) less what `cuts` leaves out:
 /// Guardrails and GuardrailPosts, or ConcreteBarriers; a MedianBarrier;
@@ -879,7 +945,14 @@ pub(crate) fn pieces(
         }
     }
     if props.median {
-        median(&open, length, cuts, props.cushions, &mut out)?;
+        median(
+            &open,
+            length,
+            cuts,
+            props.cushions,
+            props.glare_screen,
+            &mut out,
+        )?;
     }
     let lights = streetlights(path, props, line, ring, cuts);
     // Separate streetlights stand on their own (`road_lights`).
@@ -895,6 +968,9 @@ pub(crate) fn pieces(
         }
     }
     gantries::pieces(path, props, line, ring, cuts, &mut out);
+    // The signs' lights and faces come with their own far copies
+    // ([`own_copies`]).
+    gantry_signs::pieces(path, props, line, ring, cuts, &mut out, &mut Vec::new());
     let mut gaps = props.light_gaps.clone();
     gaps.extend(gantry_gaps(props, length, cuts));
     delineators::delineators(
@@ -1091,6 +1167,7 @@ fn median(
     length: f64,
     cuts: &Cuts,
     cushions: Cushions,
+    glare_screen: bool,
     out: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let gone: Vec<(f64, f64)> = cuts
@@ -1118,6 +1195,20 @@ fn median(
             },
             out,
         );
+        if glare_screen {
+            glare_screens::lay(
+                &glare_screens::Run {
+                    open,
+                    from,
+                    to,
+                    top: jersey::JERSEY.top(),
+                    foot: f64::from(SURFACE_RISE),
+                    segment: jersey::JERSEY.segment,
+                    joint: jersey::JERSEY.joint,
+                },
+                out,
+            );
+        }
         // Traffic meets a median's ends from both ways.
         if cushions != Cushions::None {
             for (end, toward) in [(from, -1.0), (to, 1.0)] {

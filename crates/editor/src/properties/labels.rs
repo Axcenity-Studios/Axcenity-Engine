@@ -86,6 +86,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FoundationColor", tr_key("Foundation color")),
                 ],
             ),
+            // Vents and service details.
+            (tr_key("Vents"), &[("SoffitVents", tr_key("Soffit vents"))]),
             (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
             (
@@ -280,6 +282,13 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (
+                tr_key("Head and sill"),
+                &[
+                    ("HeadStyle", tr_key("Head outside")),
+                    ("SillStyle", tr_key("Sill outside")),
+                ],
+            ),
+            (
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),
@@ -313,6 +322,17 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Stool", tr_key("Inside sill and apron")),
                     ("Shutters", tr_key("Shutter model")),
                     ("ShutterColor", tr_key("Shutter color")),
+                ],
+            ),
+            (
+                tr_key("Awning or canopy"),
+                &[
+                    ("Canopy", tr_key("Style")),
+                    ("CanopyDepth", tr_key("Depth")),
+                    ("CanopySides", tr_key("Closed sides")),
+                    ("CanopyValance", tr_key("Valance")),
+                    ("CanopyColor", tr_key("Color")),
+                    ("CanopyStripeColor", tr_key("Stripe color")),
                 ],
             ),
             (
@@ -535,6 +555,28 @@ pub const LAYOUTS: &[Layout] = &[
         advanced: &[("Point", tr_key("Stands at"))],
     },
     Layout {
+        class: ClassName::PlanChimney,
+        sections: &[
+            (
+                tr_key("Chimney"),
+                &[
+                    ("Width", tr_key("Width across its face")),
+                    ("Depth", tr_key("Depth")),
+                    ("ExtraHeight", tr_key("Taller by")),
+                    ("Pots", tr_key("Pots")),
+                    ("Corbel", tr_key("Corbelled top")),
+                    ("Cap", tr_key("Rain cap")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Point", tr_key("Stands at")),
+            MATERIAL_FILE,
+            ("Model", tr_key("Model above the roof")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanGutter,
         sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
         advanced: &[],
@@ -587,6 +629,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Raised", tr_key("Raised (off: patio on the ground)")),
                     ("Skirt", tr_key("Skirt (off: piers)")),
                     ("Railings", tr_key("Railings")),
+                    // Stair handles and railings at creation.
+                    ("RailingStyle", tr_key("Railing style")),
                     ("DeckMaterial", tr_key("Material")),
                     ("DeckColor", tr_key("Color")),
                 ],
@@ -682,6 +726,14 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Vents and service details.
+            (
+                tr_key("Vents"),
+                &[
+                    ("GableVent", tr_key("Gable vent")),
+                    ("VentPipes", tr_key("Vent pipes")),
+                ],
+            ),
             // Downspout heads and straps.
             (
                 tr_key("Downspout pieces"),
@@ -995,6 +1047,29 @@ pub const LAYOUTS: &[Layout] = &[
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A train: the few settings for how it runs, where it was put, and
+    // the rest folded away.
+    Layout {
+        class: ClassName::Train,
+        sections: &[
+            (
+                tr_key("Train"),
+                &[
+                    ("Speed", tr_key("Speed (km/h)")),
+                    ("StopTime", tr_key("Stop time (seconds)")),
+                    ("Direction", tr_key("Direction")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION]),
+        ],
+        advanced: &[
+            ("Railway", tr_key("Railway")),
+            ("Cars", tr_key("Cars")),
+            ("StartDelay", tr_key("Start delay (seconds)")),
+            ("CanCollide", tr_key("Can collide")),
+            ("Departed", tr_key("Set off at")),
+        ],
     },
     // A work zone device: which one, its lights, its stripes.
     Layout {

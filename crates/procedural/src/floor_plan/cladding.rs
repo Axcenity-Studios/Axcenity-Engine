@@ -18,7 +18,7 @@ use super::wall_sides::{self, lined_up_on_face};
 use super::*;
 
 /// Units a layer stands proud of the wall's face, covering it.
-const PROUD: f32 = 0.01;
+pub(super) const PROUD: f32 = 0.01;
 /// Units a plinth stands proud of the wall's face, out past the cladding.
 const PLINTH_PROUD: f32 = 0.06;
 /// Units a layer stops short of a hole's sides, sill and head, so the
@@ -951,8 +951,12 @@ pub(super) fn skin(
     );
     let mut piece = |from: f32, to: f32, low: f32, high: f32| {
         // A piece at a corner ends there as `ends` says, in bands split
-        // where that changes.
-        let (at_start, at_end) = (from <= start + 1e-4, to >= end - 1e-4);
+        // where that changes: any piece reaching in to where an end
+        // stops short (one beside a hole's head or sill too).
+        // (An end can run on past its corner, too: `cut` below 0.)
+        let stops = |e: SkinEnd| e.cut.max(e.above).max(0.0) + 1e-4;
+        let (at_start, at_end) = (from <= start + stops(ends.0), to >= end - stops(ends.1));
+        let (from_corner, to_corner) = (from <= start + 1e-4, to >= end - 1e-4);
         let mut cuts = vec![low, high];
         for (here, e) in [(at_start, ends.0), (at_end, ends.1)] {
             for height in [e.height, e.high] {
@@ -964,12 +968,16 @@ pub(super) fn skin(
         cuts.sort_by(f32::total_cmp);
         for band in cuts.windows(2) {
             let (low, high) = (band[0], band[1]);
-            let from = if at_start {
-                start + ends.0.at(low)
-            } else {
-                from
+            let from = match (from_corner, at_start) {
+                (true, _) => start + ends.0.at(low),
+                (false, true) => from.max(start + ends.0.at(low)),
+                _ => from,
             };
-            let to = if at_end { end - ends.1.at(low) } else { to };
+            let to = match (to_corner, at_end) {
+                (true, _) => end - ends.1.at(low),
+                (false, true) => to.min(end - ends.1.at(low)),
+                _ => to,
+            };
             if to - from < 0.01 || high - low < 0.01 {
                 continue;
             }
@@ -986,12 +994,12 @@ pub(super) fn skin(
                 }
             };
             let buried = (
-                if at_start { behind.0 } else { 0.0 },
-                if at_end { behind.1 } else { 0.0 },
+                if from_corner { behind.0 } else { 0.0 },
+                if to_corner { behind.1 } else { 0.0 },
             );
             let proud = (
-                mitred(at_start, ends.0, face.beside.0.dot(d)),
-                mitred(at_end, ends.1, face.beside.1.dot(d)),
+                mitred(from_corner, ends.0, face.beside.0.dot(d)),
+                mitred(to_corner, ends.1, face.beside.1.dot(d)),
             );
             let mut slab = |from: f32, to: f32, (near, far): (f32, f32)| {
                 if to - from < 0.01 || far - near < 1e-4 {
@@ -1058,14 +1066,50 @@ pub(super) fn skin(
         let wider = if round_trim { reach } else { 0.0 };
         let (from, to) = (from - wider - SHORT, to + wider + SHORT);
         let (sill, head) = (sill - SHORT, head + SHORT);
-        if !(sill < top && head > bottom) {
+        // The hole, and the bands its head and sill take: the skin is
+        // left out of each, column by column between their sides.
+        let mut cut = vec![(from, to, sill, head)];
+        cut.extend(
+            face.bands
+                .get(k)
+                .into_iter()
+                .flatten()
+                .map(|&(a, b, low, high)| (a - SHORT, b + SHORT, low - SHORT, high + SHORT)),
+        );
+        cut.retain(|c| c.2 < top && c.3 > bottom);
+        if cut.is_empty() {
             continue;
         }
-        piece(at, from, bottom, top);
-        piece(from, to, bottom, sill.max(bottom));
-        piece(from, to, head.min(top), top);
-        at = to;
-        if let Some(Some(shape)) = face.shapes.get(k) {
+        let left = cut.iter().map(|c| c.0).fold(f32::MAX, f32::min).max(at);
+        let right = cut.iter().map(|c| c.1).fold(f32::MIN, f32::max).max(left);
+        piece(at, left, bottom, top);
+        let mut sides: Vec<f32> = cut
+            .iter()
+            .flat_map(|c| [c.0, c.1])
+            .map(|x| x.clamp(left, right))
+            .collect();
+        sides.sort_by(f32::total_cmp);
+        sides.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+        for column in sides.windows(2) {
+            let (x0, x1) = (column[0], column[1]);
+            let mut gaps: Vec<(f32, f32)> = cut
+                .iter()
+                .filter(|c| c.0 <= x0 + 1e-4 && c.1 >= x1 - 1e-4)
+                .map(|c| (c.2, c.3))
+                .collect();
+            gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut y = bottom;
+            for (low, high) in gaps {
+                piece(x0, x1, y, low.clamp(bottom, top));
+                y = y.max(high.min(top));
+            }
+            piece(x0, x1, y, top);
+        }
+        at = right;
+        if let Some(Some(shape)) = face.shapes.get(k)
+            && sill < top
+            && head > bottom
+        {
             fills.extend(super::openings::shaped::skin_fill(
                 face,
                 shape,
@@ -1164,10 +1208,19 @@ fn strip(face: &Face, from: f32, to: f32) -> Face {
     let d = (face.b - face.a).normalize_or_zero();
     let mut holes = Vec::new();
     let mut shapes = Vec::new();
+    let mut bands = Vec::new();
     for (k, &(a, b, sill, head, reach)) in face.holes.iter().enumerate() {
         if b > from && a < to {
             holes.push((a - from, b - from, sill, head, reach));
             shapes.push(face.shapes.get(k).cloned().flatten());
+            bands.push(
+                face.bands
+                    .get(k)
+                    .into_iter()
+                    .flatten()
+                    .map(|&(a, b, low, high)| (a - from, b - from, low, high))
+                    .collect(),
+            );
         }
     }
     Face {
@@ -1177,6 +1230,7 @@ fn strip(face: &Face, from: f32, to: f32) -> Face {
         reflex: (false, false),
         wall: face.wall,
         shapes,
+        bands,
         beside: (d.perp(), d.perp()),
     }
 }
@@ -1193,16 +1247,23 @@ fn with_decks(face: &Face, decks: &[(f32, f32)]) -> Face {
             .find(|(a, b)| to + reach > *a && from - reach < *b)
         {
             Some(span) => *span = (span.0.min(from - reach), span.1.max(to + reach)),
-            None => holes.push((hole, face.shapes.get(k).cloned().flatten())),
+            None => holes.push((
+                hole,
+                (
+                    face.shapes.get(k).cloned().flatten(),
+                    face.bands.get(k).cloned().unwrap_or_default(),
+                ),
+            )),
         }
     }
     holes.extend(
         spans
             .into_iter()
-            .map(|(from, to)| ((from, to, 0.0, f32::MAX, 0.0), None)),
+            .map(|(from, to)| ((from, to, 0.0, f32::MAX, 0.0), (None, Vec::new()))),
     );
     holes.sort_by(|x, y| x.0.0.total_cmp(&y.0.0));
-    let (holes, shapes) = holes.into_iter().unzip();
+    let (holes, extra): (Vec<_>, Vec<_>) = holes.into_iter().unzip();
+    let (shapes, bands) = extra.into_iter().unzip();
     Face {
         a: face.a,
         b: face.b,
@@ -1210,6 +1271,7 @@ fn with_decks(face: &Face, decks: &[(f32, f32)]) -> Face {
         reflex: face.reflex,
         wall: face.wall,
         shapes,
+        bands,
         beside: face.beside,
     }
 }
@@ -1245,7 +1307,7 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
         top_at(face, corner).map(|(top, _)| height.min(top - base))
     };
     for outer in outer_faces(plan, layout) {
-        let all = faces(plan, &outer);
+        let all = faces(plan, &outer, true);
         for (k, face) in all
             .iter()
             .enumerate()
@@ -1258,7 +1320,15 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 .plinth
                 .as_ref()
                 .map(|(height, layer)| (height.min(top - base), layer));
-            let above = plinth.map_or(base, |(height, _)| height.max(base));
+            // A level above with no plinth: from `TOP_LIP` lower, where the
+            // level below's skin stops under its walls' top, so no seam
+            // (its skin's lit top) shows along the floor line between.
+            let foot = if plan.on_walls_below {
+                base - TOP_LIP
+            } else {
+                base
+            };
+            let above = plinth.map_or(foot, |(height, _)| height.max(base));
             // Porches: behind a raised porch's deck the plinth stops at
             // the floor and the cladding comes down to it.
             let decks = match plinth {
@@ -1353,7 +1423,14 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 if relief.is_some_and(|r| r.wants_corner_boards()) {
                     // Under the skins' tops: its top would lie in the
                     // plane of the wall's, or of a skin it reaches over.
-                    out.extend(corner_boards(plan, face, (above, skin_top - SHORT)));
+                    // On a level above, from as far down as the level
+                    // below's boards stop under theirs.
+                    let bottom = if plan.on_walls_below && plinth.is_none() {
+                        above - SHORT
+                    } else {
+                        above
+                    };
+                    out.extend(corner_boards(plan, face, (bottom, skin_top - SHORT)));
                 }
             }
             if let Some((height, layer)) = plinth {
@@ -1503,6 +1580,7 @@ pub(super) fn foot_strip(
             wall: Some(index),
             shapes: Vec::new(),
             beside: (-side, -side),
+            bands: Vec::new(),
         };
         let along = (to - from).normalize_or_zero();
         return skin(
@@ -1548,6 +1626,7 @@ pub(super) fn end_cap(
         reflex: (false, false),
         wall: Some(index),
         shapes: Vec::new(),
+        bands: Vec::new(),
         beside: (d.perp(), d.perp()),
     };
     let along = (b - a).normalize_or_zero();

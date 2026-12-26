@@ -287,6 +287,11 @@ impl Clip {
         motion
     }
 
+    /// The clip's named moments, as its file has them.
+    pub fn events(&self) -> &[crate::files::ClipEvent] {
+        &self.clip.file.events
+    }
+
     /// The names of the events the clip passes from phase `from` (counted)
     /// to `to` (not), in order.
     pub fn events_between(&self, from: f64, to: f64) -> Vec<String> {

@@ -6,6 +6,8 @@
 //! (two straights meeting at a corner, say) stays as it was, and a toast
 //! says why.
 
+use axcenity_procedural::lane_lines;
+
 use super::*;
 
 impl EditorApp {
@@ -143,6 +145,8 @@ fn break_after(world: &mut World, spline: InstanceId, at: usize) -> Option<Insta
         for &id in ids[at + 1..].iter().chain(&ids[..=at]) {
             let _ = world.set_parent(id, Some(spline));
         }
+        let count = ids.len() as f64;
+        change_line_marks(world, spline, |marks| opened(marks, at as f64 + 1.0, count));
         return None;
     }
     if at + 1 >= ids.len() {
@@ -165,5 +169,84 @@ fn break_after(world: &mut World, spline: InstanceId, at: usize) -> Option<Insta
             let _ = world.destroy(child);
         }
     }
+    // Each part keeps the lane line changes on its own stretches.
+    let at = at as f64;
+    change_line_marks(world, spline, |marks| {
+        lane_lines::split(marks, at)[0].clone()
+    });
+    change_line_marks(world, copy, |marks| {
+        lane_lines::split(marks, at + 1.0)[1].clone()
+    });
     Some(copy)
+}
+
+/// Gives the road on `spline` (its TerrainPath's `LineMarkings`) the lane
+/// line changes `change` makes of its own.
+fn change_line_marks(
+    world: &mut World,
+    spline: InstanceId,
+    change: impl Fn(&[lane_lines::LineMark]) -> Vec<lane_lines::LineMark>,
+) {
+    let roads: Vec<InstanceId> = world
+        .get(spline)
+        .map(|s| s.children().to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&c| {
+            world
+                .get(c)
+                .is_some_and(|i| i.class() == ClassName::TerrainPath)
+        })
+        .collect();
+    for road in roads {
+        let Some(Value::String(text)) = world.get(road).and_then(|r| r.property("LineMarkings"))
+        else {
+            continue;
+        };
+        let marks = lane_lines::parse(text);
+        if marks.is_empty() {
+            continue;
+        }
+        let text = lane_lines::write(&change(&marks));
+        let _ = world.set_property(road, "LineMarkings", Value::String(text));
+    }
+}
+
+/// `marks` on a closed road of `count` points opened so that it starts at
+/// its point `start`: each place counted on from there, the stretch taken
+/// out (the one before `start`) losing its share, and a change running
+/// over the old first point split in two.
+pub(super) fn opened(
+    marks: &[lane_lines::LineMark],
+    start: f64,
+    count: f64,
+) -> Vec<lane_lines::LineMark> {
+    // The opened road's places run from 0 to its last point, `count - 1`.
+    let last = count - 1.0;
+    let mut out = Vec::new();
+    let mut push = |mark: &lane_lines::LineMark, a: f64, b: f64| {
+        let (a, b) = (a.clamp(0.0, last), b.clamp(0.0, last));
+        if b > a {
+            out.push(lane_lines::LineMark {
+                from: (a > 0.0).then_some(a),
+                to: (b < last).then_some(b),
+                ..mark.clone()
+            });
+        }
+    };
+    for mark in marks {
+        // A closed road's places run round from 0 to `count`.
+        let (f, t) = (mark.from.unwrap_or(0.0), mark.to.unwrap_or(count));
+        if mark.from.is_none() && mark.to.is_none() {
+            push(mark, 0.0, last);
+        } else if f >= start {
+            push(mark, f - start, t - start);
+        } else if t <= start {
+            push(mark, f - start + count, t - start + count);
+        } else {
+            push(mark, f - start + count, count);
+            push(mark, 0.0, t - start);
+        }
+    }
+    out
 }

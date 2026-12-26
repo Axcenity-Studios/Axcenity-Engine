@@ -88,7 +88,7 @@ impl Step {
                 "Add stairs, ramps and railings, and a level above for the stairs to reach."
             }
             Step::Roof => {
-                "Put a roof over the walls, pick its shape and what covers it, and add skylights."
+                "Put a roof over the walls, pick its shape and what covers it, and add skylights and chimneys."
             }
             Step::Structure => "Add a porch along a wall, and columns and beams.",
             Step::Finishes => {
@@ -129,6 +129,7 @@ impl Step {
                 PlanTool::Select,
                 PlanTool::Roof,
                 PlanTool::Skylight,
+                PlanTool::Chimney,
                 PlanTool::Gutter,
                 PlanTool::Downspout,
             ],
@@ -160,6 +161,7 @@ impl Step {
             }
             ClassName::PlanRoof
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanGutter
             | ClassName::PlanDownspout => Some(Step::Roof),
             ClassName::PlanPorch
@@ -548,6 +550,10 @@ impl EditorApp {
                         });
                             // Shaped tops: arches, circles and free shapes.
                             self.opening_top_row(ui, chosen);
+                            // Heads and sills outside: by the wall, or picked.
+                            self.opening_surround_rows(ui, chosen);
+                            // Awnings and canopies over them outside.
+                            self.opening_canopy_rows(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
                         },
@@ -623,18 +629,32 @@ impl EditorApp {
                                     input.stair_turn_left = left;
                                 }
                             }
-                            ui.separator();
-                            ui.checkbox(&mut input.stair_railings, "Railings")
-                                .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a stair's railing in Properties.");
                         });
                         // Stair styles and undersides.
                         super::stair_styles::new_stair_rows(ui, input);
+                        // Stair handles and railings at creation: after the
+                        // style, which picks its own railing here.
+                        super::new_railings::railing_switch_row(
+                            ui,
+                            (&mut input.stair_railings, &mut input.stair_railing_style),
+                            "New stairs get no railing. Change a stair's railing in Properties.",
+                        );
                         let row = Row {
                             presets: &self.plan_presets,
                             world: &self.world,
                             has_project,
                         };
                         saved_presets_row(ui, row, SavedKind::Stairs, &[], None, &mut asks.saved);
+                    });
+                } else if input.tool == PlanTool::Ramp {
+                    // Stair handles and railings at creation. A ramp drawn
+                    // on from another keeps that one's railing.
+                    options(ui, "New ramp", |ui| {
+                        super::new_railings::railing_switch_row(
+                            ui,
+                            (&mut input.ramp_railings, &mut input.ramp_railing_style),
+                            "New ramps get no railing. Change a ramp's railing in Properties.",
+                        );
                     });
                 } else if input.tool == PlanTool::Select {
                     // Selected stairs: your presets build them, and Save
@@ -723,6 +743,7 @@ impl EditorApp {
                             super::roof_coverings::covering_menu(ui, roof.covering);
                         self.roof_trim_rows(ui, roof);
                         asks.gutters = super::plan_gutters::gutter_row(ui, roof);
+                        self.plan_vent_rows(ui, plan, roof);
                         if roof.outline.is_empty() {
                             asks.draw_by_hand = super::plan_drawn_roofs::draw_it_button(ui);
                         }

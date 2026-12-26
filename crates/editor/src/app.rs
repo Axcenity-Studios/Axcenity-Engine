@@ -36,6 +36,7 @@ mod assets;
 mod assistant;
 mod assistant_settings;
 mod autorecover;
+mod awning_canvas;
 mod behavior_trees;
 mod block_undo;
 mod bookmarks;
@@ -104,6 +105,12 @@ mod nav_overlay;
 mod next_step;
 mod open;
 mod openers;
+mod opening_canopies;
+#[cfg(test)]
+mod opening_canopies_tests;
+mod opening_surrounds;
+#[cfg(test)]
+mod opening_surrounds_tests;
 mod opening_tops;
 #[cfg(test)]
 mod opening_tops_tests;
@@ -133,6 +140,7 @@ mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
 mod roof_trim_rows;
+mod plan_vents;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -174,6 +182,9 @@ mod plan_drawing;
 mod plan_drawn_roofs;
 mod stair_pictures;
 mod stair_styles;
+// Stair handles and railings at creation.
+mod new_railings;
+mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
 mod plan_gutters;
@@ -216,6 +227,7 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod utility_line;
+mod transit_lines;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -653,6 +665,9 @@ pub struct EditorApp {
     road_tool: Option<axcenity_procedural::PathPreset>,
     /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
     utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
+    /// The Lines panel's Add stops and the edited line's route as the
+    /// Scene view draws it (`app/transit_lines.rs`).
+    transit: transit_lines::TransitLines,
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
@@ -855,6 +870,10 @@ pub struct EditorApp {
     grade_view: terrain::GradeView,
     /// The River tool's hover and preview (`app/terrain/rivers.rs`).
     river_view: terrain::RiverView,
+    /// The Tunnel Mouth tool's hover and preview (`app/terrain/mouths.rs`).
+    mouth_view: terrain::MouthView,
+    /// The Coast tool's hover and preview (`app/terrain/coasts.rs`).
+    coast_view: terrain::CoastView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1098,7 +1117,9 @@ impl DockViewer<'_> {
             Pane::Sketch => self.app.sketch_pane(ui),
             Pane::PhysicsDrop => self.app.physics_drop_pane(ui),
             Pane::Section => self.app.section_pane(ui),
+            Pane::LaneLines => self.app.lane_lines_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
+            Pane::Lines => self.app.lines_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
@@ -1625,6 +1646,7 @@ impl EditorApp {
             guide_tool: None,
             road_tool: None,
             utility_line: None,
+            transit: transit_lines::TransitLines::default(),
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -1710,6 +1732,8 @@ impl EditorApp {
             terrain: TerrainStudio::default(),
             grade_view: terrain::GradeView::default(),
             river_view: terrain::RiverView::default(),
+            mouth_view: terrain::MouthView::default(),
+            coast_view: terrain::CoastView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
@@ -2984,6 +3008,9 @@ impl EditorApp {
             self.lane_line_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.line_tool.take() {
+            self.line_tool_action(action);
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();
@@ -3080,6 +3107,7 @@ impl EditorApp {
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
+            self.lane_lines_panel(ctx, rect);
             self.copy_array_label(ctx, rect);
         }
 
@@ -3355,6 +3383,8 @@ mod plan_materials_tests;
 #[cfg(test)]
 mod roof_trim_rows_tests;
 #[cfg(test)]
+mod plan_vents_tests;
+#[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
 mod plan_print_tests;
@@ -3393,6 +3423,8 @@ mod road_structures_project_tests;
 #[cfg(test)]
 mod road_pick_tests;
 #[cfg(test)]
+mod road_panel_tests;
+#[cfg(test)]
 mod roads_tests;
 #[cfg(test)]
 mod lane_lines_tests;
@@ -3416,6 +3448,8 @@ mod spline_tests;
 mod street_kit_tests;
 #[cfg(test)]
 mod utility_line_tests;
+#[cfg(test)]
+mod transit_lines_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

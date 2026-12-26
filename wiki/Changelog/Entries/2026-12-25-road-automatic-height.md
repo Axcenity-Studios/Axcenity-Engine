@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Automatic road heights with Page Up and Page Down** (`core` `spline::Elevation::Automatic`, `procedural` `elevation::automatic`, `paths::point_elevations`, `editor` `viewport/road.rs` `RoadAction::Raise`, `app/road_panel.rs` `RoadDrawSettings::raise`): the Roads panel's Height is Automatic (default) or On the ground. Page Up and Page Down raise and lower the next point while drawing, one step a press (1 m, five with Shift); each Automatic point is on the ground within 1 unit of it, a Bridge above (fill where low, a span where high enough) or a Tunnel below, read against the ground beside the road where its own Apply doesn't change it, so applying a fill never brings a raised point down. `SplinePoint.Elevation` still defaults to Ground, so scripts and older projects are unchanged. Plan part 5 of the road tools plan.

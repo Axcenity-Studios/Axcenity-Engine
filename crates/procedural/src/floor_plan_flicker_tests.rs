@@ -814,6 +814,51 @@ fn random_houses_with_mixed_finishes_never_flicker() {
 }
 
 #[test]
+fn every_head_and_sill_on_brick_or_stone_never_flickers_or_leaves_bare_wall() {
+    let item = |name: &str, item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: name.to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut failures = Vec::new();
+    for outside in ["Brick", "Fieldstone", "Stucco"] {
+        for (head, sill) in [
+            ("Soldier", "Brick"),
+            ("FlatArch", "Stone"),
+            ("Lintel", "Stone"),
+            ("Keystone", "Brick"),
+            ("Crown", "Ledge"),
+            ("Pediment", "Stone"),
+        ] {
+            let mut world = World::new();
+            let plan = floor_plan(&mut world);
+            let walls = square(&mut world, plan);
+            for (k, kind) in [(0, "Door"), (1, "Window"), (2, "Window")] {
+                let id = opening(&mut world, plan, walls[k], kind);
+                set(&mut world, id, "Offset", Value::Number(8.0));
+                set(&mut world, id, "HeadStyle", item("PlanOpeningHead", head));
+                set(&mut world, id, "SillStyle", item("PlanOpeningSill", sill));
+            }
+            set(&mut world, plan, "OutsideFinish", finish(outside));
+            set(&mut world, plan, "InsideFinish", finish("Drywall"));
+            make(&mut world);
+            let found: Vec<String> = flickering(&world, plan)
+                .into_iter()
+                .chain(bare(&world, plan, 0.05))
+                .collect();
+            if !found.is_empty() {
+                failures.push(format!(
+                    "{head} and {sill} on {outside}:\n  {}",
+                    found.join("\n  ")
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn cut_stone_ledgestone_block_painted_and_limewashed_brick_and_adobe_never_flicker() {
     // The gap list's masonry finishes, each over a few random houses,
     // with and without the plan's cladding under it.
@@ -919,4 +964,60 @@ fn corners_at_any_angle_never_flicker_or_show_bare_wall() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_level_above_s_cladding_meets_the_level_below_s_with_no_seam() {
+    // Two square levels, the upper on the lower's walls, both clad: along
+    // the floor line the upper's brick comes down to where the lower's
+    // stops (just under its walls' top), so no lit ledge or gap shows
+    // between them, and the two don't overlap.
+    let mut world = World::new();
+    let lower = floor_plan(&mut world);
+    square(&mut world, lower);
+    let upper = floor_plan(&mut world);
+    world.set_parent(upper, Some(lower)).unwrap();
+    set(
+        &mut world,
+        upper,
+        "Position",
+        Value::Vector3(axcenity_core::Vector3::new(0.0, 11.0, 0.0)),
+    );
+    square(&mut world, upper);
+    for plan in [lower, upper] {
+        set(&mut world, plan, "Cladding", Value::Bool(true));
+    }
+    make(&mut world);
+    let blocks_of = |id: InstanceId, lift: f32| {
+        let plan = Plan::of(&world, id).unwrap();
+        let layout = Layout::of(&plan);
+        (0..plan.walls.len())
+            .flat_map(|i| floor_plan::wall_blocks(&plan, &layout, i))
+            .map(|mut block| {
+                block.center.y += lift;
+                block
+            })
+            .collect::<Vec<_>>()
+    };
+    let (below, above) = (blocks_of(lower, 0.0), blocks_of(upper, 11.0));
+    let heights = |blocks: &[Block]| {
+        blocks
+            .iter()
+            .filter(|b| b.name == "Cladding")
+            .flat_map(|b| faces(b).into_iter().flat_map(|(c, _)| c))
+            .map(|p| p.y)
+            .fold((f32::MAX, f32::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)))
+    };
+    let ((_, top), (foot, _)) = (heights(&below), heights(&above));
+    assert!(
+        (foot - top).abs() < 1e-4,
+        "below up to {top}, above from {foot}"
+    );
+    let all: Vec<(String, Block)> = below
+        .into_iter()
+        .map(|b| (format!("below {}", b.name), b))
+        .chain(above.into_iter().map(|b| (format!("above {}", b.name), b)))
+        .collect();
+    let found = flickers(&all);
+    assert!(found.is_empty(), "{}", found.join("\n"));
 }

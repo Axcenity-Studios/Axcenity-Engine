@@ -75,7 +75,18 @@ pub(super) fn view_matrices(camera: &Camera, view: &View, aspect: f32) -> (Mat4,
             FAR_PLANE,
         ),
     };
-    (look, projection)
+    (look, reversed_depth(projection))
+}
+
+/// `projection` (DirectX-style, depth 0 near to 1 far) with its depth
+/// reversed, 1 at the near plane and 0 at the far one ([`DEPTH_CLEAR`]).
+/// Only depth's row changes, set outright: subtracting it from `w`'s
+/// would take one nearly equal number from another and lose its last
+/// digits.
+pub(super) fn reversed_depth(mut projection: Mat4) -> Mat4 {
+    projection.z_axis.z = NEAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection.w_axis.z = NEAR_PLANE * FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection
 }
 
 /// The frame's camera matrices: [`view_matrices`] of its camera and view.
@@ -248,9 +259,9 @@ pub(super) fn frame_uniform(
         ray_shadows: [0.0; 4],
         // And while ray traced reflections are.
         ray_reflections: [0.0; 4],
-        // And while TAA is on (x and y). z: how often lightning flashes
-        // (`lightning` in lighting.wgsl).
-        noise: [0.0, 0.0, lightning_uniform(&list.weather), 0.0],
+        // And while TAA is on (x and y) and the scene upscaled (z). w: how
+        // often lightning flashes (`lightning` in lighting.wgsl).
+        noise: [0.0, 0.0, 0.0, lightning_uniform(&list.weather)],
         leaves: leaf_light(),
         season: list.season.uniform(list.weather.snow),
         weather_boxes,
@@ -485,7 +496,7 @@ fn precipitation_uniform(weather: &crate::Weather) -> [f32; 4] {
     [share(weather.rain), share(weather.snowfall), 0.0, 0.0]
 }
 
-/// How often lightning flashes, as `Frame::noise.z` holds it: 0 to 1 (a NaN
+/// How often lightning flashes, as `Frame::noise.w` holds it: 0 to 1 (a NaN
 /// counts as never).
 fn lightning_uniform(weather: &crate::Weather) -> f32 {
     if weather.lightning > 0.0 {
@@ -2804,8 +2815,12 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 // shader.wgsl's `glossy_leaf`.
                 if material.glossy_leaf { 1.0 } else { 0.0 },
                 // Its `keeps_leaves`: the Season leaves it be (1), or its
-                // species' turn (`season_shift`, 0.4 a whole shift).
-                if material.evergreen {
+                // species' turn (`season_shift`, 0.4 a whole shift); 2 for
+                // thin cloth (shader.wgsl's `lit_thin_cloth`), which the
+                // Season leaves be too.
+                if material.thin_cloth && material.translucency > 0.0 {
+                    2.0
+                } else if material.evergreen {
                     1.0
                 } else if material.season_shift.is_finite() {
                     material.season_shift.clamp(-1.0, 1.0) * 0.4

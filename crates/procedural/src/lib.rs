@@ -47,6 +47,8 @@ mod floor_plan_belly_band_tests;
 #[cfg(test)]
 mod floor_plan_bracket_tests;
 #[cfg(test)]
+mod floor_plan_chimney_tests;
+#[cfg(test)]
 mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
@@ -56,6 +58,8 @@ mod floor_plan_downspout_head_tests;
 mod floor_plan_fence_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
+#[cfg(test)]
+mod floor_plan_canopy_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
 #[cfg(test)]
@@ -75,11 +79,15 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
+mod floor_plan_drawn_roof_tests;
+#[cfg(test)]
 mod floor_plan_railing_style_tests;
 #[cfg(test)]
 mod floor_plan_ramp_tests;
 #[cfg(test)]
 mod floor_plan_roof_join_tests;
+#[cfg(test)]
+mod floor_plan_roof_keep_out_tests;
 #[cfg(test)]
 mod floor_plan_roof_shape_tests;
 #[cfg(test)]
@@ -88,6 +96,8 @@ mod floor_plan_roof_tests;
 mod floor_plan_roofing_tests;
 #[cfg(test)]
 mod floor_plan_shaped_tests;
+#[cfg(test)]
+mod floor_plan_surround_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
@@ -104,6 +114,8 @@ mod floor_plan_tests;
 mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
+#[cfg(test)]
+mod floor_plan_vent_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 #[cfg(test)]
@@ -142,6 +154,7 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 pub mod rail;
+pub mod transit;
 #[cfg(test)]
 mod rail_tests;
 mod rng;
@@ -243,6 +256,8 @@ pub struct Generators {
     doors: doors::Doors,
     /// Every TrafficSignal's lamps (`signals`).
     signals: signals::Signals,
+    /// Every Train's cars (`rail::train`).
+    trains: rail::train::Trains,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -266,6 +281,7 @@ impl Generators {
     /// a model that can't be loaded, once each time it's made.
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
         self.signals.use_assets(assets);
+        self.trains.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -286,6 +302,7 @@ impl Generators {
             }
             self.doors.forget(id);
             self.signals.forget(id);
+            self.trains.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -340,6 +357,13 @@ impl Generators {
                     let strung =
                         strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                     street_kit::standing::inputs(world, id, strung, &mut hasher)
+                }
+                // A train stands on whichever railway is nearest, so it's
+                // made again when any of them changes.
+                None if class == ClassName::Train => {
+                    rail::train::inputs(world, id, &mut hasher);
+                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
+                    roads.hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -458,6 +482,7 @@ impl Generators {
                 let strung = strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                 street_kit::standing::make_fixture(world, assets, id, strung)
             }
+            ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -516,6 +541,16 @@ impl Generators {
         self.signals.run(world, now, report);
     }
 
+    /// Puts each Train's cars where they are `now` (seconds of the clock
+    /// every device shares, as for [`Generators::run_signals`]), after
+    /// [`Generators::update`]. With `playing` (in a game) each runs, and
+    /// with `leads` (on the device running the game) a train that hasn't
+    /// yet set off sets off now; while editing, each stands where it was
+    /// put.
+    pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
+        self.trains.run(world, now, playing, leads);
+    }
+
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its
     /// own, if one ever does: when to draw again while editing.
     pub fn next_signal_change(&self, world: &World, now: f64) -> Option<f64> {
@@ -544,6 +579,9 @@ impl Drop for Generators {
         if let Some(assets) = &self.assets {
             for lens in self.signals.models() {
                 assets.forget(lens);
+            }
+            for car in self.trains.models() {
+                assets.forget(car);
             }
             for made in self.made.values() {
                 forget(assets, &made.models);
@@ -686,6 +724,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanChimney
             | ClassName::PlanPorch
     )
 }
@@ -745,8 +784,14 @@ fn plan_entry(
                         name.hash(&mut hasher);
                         format!("{value:?}").hash(&mut hasher);
                     }
+                    // An outside chimney keeps clear of the windows below.
+                    let chimney = instance.children().iter().any(|&id| {
+                        world.get(id).map(|i| i.class()) == Some(ClassName::PlanChimney)
+                    });
                     for stair in below.children().iter().filter_map(|&id| world.get(id)) {
-                        if stair.class() == ClassName::PlanStair {
+                        if stair.class() == ClassName::PlanStair
+                            || (chimney && stair.class() == ClassName::PlanOpening)
+                        {
                             for (name, value) in stair.properties() {
                                 name.hash(&mut hasher);
                                 format!("{value:?}").hash(&mut hasher);
@@ -870,7 +915,11 @@ fn make_plan_item(
                     accent.finial =
                         piece(&format!("{}#Finial", accent.model)).filter(|_| accent.split);
                 }
-                floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, &roof), &roof)
+                let mut blocks =
+                    floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, &roof), &roof);
+                // Vents and service details: its gable vents and vent pipes.
+                blocks.extend(floor_plan::vent_blocks(&plan, layout, &roof));
+                blocks
             }
             ClassName::PlanStair => {
                 floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)
@@ -897,6 +946,11 @@ fn make_plan_item(
                 &plan,
                 layout,
                 plan.skylights.iter().find(|s| s.id == item)?,
+            ),
+            ClassName::PlanChimney => floor_plan::chimney_blocks(
+                &plan,
+                layout,
+                plan.chimneys.iter().find(|c| c.id == item)?,
             ),
             _ => return None,
         };
@@ -948,10 +1002,7 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        if let Some((_, id)) = shared
-            .iter()
-            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
-        {
+        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
             block.look = Look::Model(id.clone());
             continue;
         }

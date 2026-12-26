@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Lane control signals and LED message boards on sign gantries"
+details = "A road's sign gantries can now carry what real ones do. Turn on Lane signals in the Roads panel and every gantry hangs a black lane control signal over each lane, its green LED arrow pointing down at the lane. Turn on Message board and each gantry carries an LED message board over each direction's lanes, showing amber text you type in Message (up to three lines, a / between them; empty leaves the board dark)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

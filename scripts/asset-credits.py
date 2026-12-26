@@ -137,6 +137,7 @@ GROUND_MAPS = {
     "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
     "dune_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
     "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
+    "beach_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
 }
 
 # The rocks and wood generator's stone and moss photographs
@@ -680,6 +681,7 @@ FINISH_MAPS = {
     "logs": "Wood063",
     "wood_shingles": None,
     "subway_tile": None,
+    "awning_canvas": None,
     "floral_wallpaper": None,
     "geometric_wallpaper": None,
     "wainscoting": None,
@@ -694,8 +696,8 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             "when a floor plan uses one) are baked by bake.py: fourteen from "
             "ambientCG's 1K and 2K JPEG photo sets by Lennart Demes "
             "(https://ambientcg.com), the colour, OpenGL normal, roughness and "
-            "ambient occlusion maps; the wood shingles, subway tile, both "
-            "wallpapers and the wainscoting drawn by the script itself; the "
+            "ambient occlusion maps; the wood shingles, subway tile, awning canvas, "
+            "both wallpapers and the wainscoting drawn by the script itself; the "
             "concrete's form joints and tie holes, the limewash over the brick, "
             "the ledgestone and concrete block faces, and the wood boards, "
             "shingles, timbers and logs drawn over ambientCG photos (Rock030, "
@@ -765,6 +767,10 @@ ARCHITECTURE_MAPS = {
     "brick_pavers": ("polyhaven", "brick_floor_02", "Charlotte Baglioni"),
     "pea_gravel": ("polyhaven", "gravel_floor_02", "Jenelle van Heerden, Dimitrios Savva"),
     "poured_concrete": ("polyhaven", "concrete_wall_006", "Dario Barresi, Charlotte Baglioni"),
+    "formed_concrete": ("polyhaven", "concrete_wall_008", "Dario Barresi, Charlotte Baglioni"),
+    "honed_granite": ("ambientcg", "Granite002A", "Lennart Demes"),
+    "galvanized_steel": None,
+    "new_deck_boards": ("polyhaven", "wood_floor_deck", "Dimitrios Savva"),
     "painted_lap_siding": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
     "painted_board_and_batten": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
 }

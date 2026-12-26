@@ -198,7 +198,8 @@ impl ScreenReflections {
             .transform_vector3(Vec3::NEG_Z)
             .normalize_or_zero();
         // A depth `d` is `w / (d + z)` units ahead, for the projection's
-        // `z_axis.z` and `w_axis.z` (DirectX-style depth, 0 to 1).
+        // `z_axis.z` and `w_axis.z` (reversed depth, 1 near to 0 far: both
+        // are positive).
         let depth_scale = projection.z_axis.z;
         let depth_offset = projection.w_axis.z;
         Some(ScreenReflectionUniform {
@@ -280,15 +281,17 @@ mod tests {
 
     #[test]
     fn a_depth_is_turned_back_into_its_distance_from_the_camera() {
-        // As the camera's (`lighting::camera_matrices`).
-        let projection = rh::proj::directx::perspective(1.0, 1.5, 0.1, 5000.0);
+        // As the camera's (`lighting::camera_matrices`), reversed.
+        let projection = crate::renderer::lighting::reversed_depth(rh::proj::directx::perspective(
+            1.0, 1.5, 0.1, 5000.0,
+        ));
         let (scale, offset) = (projection.z_axis.z, projection.w_axis.z);
         for distance in [0.5f32, 3.0, 40.0, 900.0] {
             let clip = projection * glam::Vec4::new(0.3, -0.2, -distance, 1.0);
             let depth = clip.z / clip.w;
             let back = offset / (depth + scale);
             assert!(
-                (back - distance).abs() < distance * 1e-3,
+                (back - distance).abs() < distance * 1e-5,
                 "{distance} came back as {back}"
             );
         }

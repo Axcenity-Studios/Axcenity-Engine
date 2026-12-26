@@ -36,6 +36,11 @@ fn looking(stage: &Stage, frames: usize, pitch: Option<f32>) -> (World, Animator
     world
         .set_property(controller, "CameraDistance", Value::Number(0.5))
         .unwrap();
+    // Held still, so the camera looks exactly where the mouse turned it
+    // (the default character's body camera breathes).
+    world
+        .set_property(controller, "BodyCamera", Value::Number(0.0))
+        .unwrap();
     let mut controllers = Controllers::default();
     for frame in 0..frames {
         let mut input = MoveInput::default();

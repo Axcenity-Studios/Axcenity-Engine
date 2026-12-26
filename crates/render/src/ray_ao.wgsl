@@ -170,7 +170,7 @@ fn fs_ray_occlusion(@builtin(position) position: vec4<f32>) -> @location(0) vec4
     let size = vec2<f32>(textureDimensions(depth_texture));
     let depth = textureLoad(depth_texture, pixel, 0);
     // The sky: nothing to hide, and nothing beneath to keep.
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return vec4<f32>(1.0);
     }
     let uv = (vec2<f32>(pixel) + 0.5) / size;

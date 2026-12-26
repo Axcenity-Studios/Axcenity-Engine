@@ -53,7 +53,8 @@ fn vs_terrain_blend(vertex: TerrainIn, item: BlendItemIn) -> BlendOut {
     let world_position = model * vec4<f32>(vertex.position, 1.0);
     var out: BlendOut;
     out.clip_position = frame.view_proj * world_position;
-    out.clip_position.z -= TERRAIN_BLEND_BIAS * out.clip_position.w;
+    // Toward the camera: the greater depth, reversed.
+    out.clip_position.z += TERRAIN_BLEND_BIAS * out.clip_position.w;
     out.world_position = world_position.xyz;
     out.normal = normal_matrix * vertex.normal;
     return out;

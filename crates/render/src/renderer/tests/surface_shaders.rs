@@ -61,14 +61,13 @@ fn a_surface_shader_returning_the_standard_surface_draws_like_none() {
     list.ambient.intensity = 0.5;
     list.sun.direction = Vec3::new(0.3, 0.5, 1.0);
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
-    renderer.render(&list).unwrap();
-    let standard = renderer.read_pixels();
+    // Each once screen-space GI's bounce has settled (`GI_SETTLES`).
+    let standard = settled_pixels(&mut renderer, &list);
     list.items[0].material.surface_shader = Some(SurfaceShader::new(
         "same",
         include_str!("../../surface.wgsl"),
     ));
-    renderer.render(&list).unwrap();
-    assert_eq!(renderer.read_pixels(), standard);
+    assert_eq!(settled_pixels(&mut renderer, &list), standard);
 }
 
 #[test]

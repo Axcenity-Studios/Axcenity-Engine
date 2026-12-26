@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Road kinds keep their lane lines"
+details = "Lines changed one by one with the lane line tool now go with a road's options: Use the selected road's options and Save as my kind keep them, and roads drawn with them get the same lines. Changes along part of a road stay with that road. The Roads panel shows them as Changed lines, with Clear."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

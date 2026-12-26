@@ -107,10 +107,17 @@ pub enum Pane {
     PhysicsDrop,
     /// The Section's settings as a tab (`app/sections.rs`). A tool menu.
     Section,
+    /// The picked lane lines' settings as a tab (`app/lane_lines.rs`). A
+    /// tool menu.
+    LaneLines,
     /// The Roads panel (`app/road_panel.rs`): the kinds of road to draw,
     /// as pictures, and the next road's options. Starts closed; the Draw
     /// Road tool opens it.
     Roads,
+    /// The Lines panel (`app/transit_lines.rs`): metro, train and bus
+    /// lines, the selected one's stops in order and how often it runs.
+    /// Starts closed; Insert ▸ Transit Line and selecting a line open it.
+    Lines,
     /// How much the world's floor plans and parts are made of
     /// (`app/quantities.rs`): wall and room areas, the door and window
     /// schedule, stairs, trims and parts. Starts closed.
@@ -212,6 +219,7 @@ impl Pane {
                 Pane::Layers,
                 Pane::Tags,
                 Pane::Roads,
+                Pane::Lines,
                 Pane::Quantities,
             ],
         },
@@ -297,7 +305,9 @@ impl Pane {
         Pane::Sketch,
         Pane::PhysicsDrop,
         Pane::Section,
+        Pane::LaneLines,
         Pane::Roads,
+        Pane::Lines,
         Pane::Quantities,
         Pane::Layers,
         Pane::Levels,
@@ -324,6 +334,7 @@ impl Pane {
         Pane::FloorPlan,
         Pane::PhysicsDrop,
         Pane::Section,
+        Pane::LaneLines,
     ];
 
     /// One of [`Self::TOOL_MENUS`].
@@ -359,7 +370,9 @@ impl Pane {
             Pane::Sketch => tr("Sketch"),
             Pane::PhysicsDrop => tr("Physics Drop"),
             Pane::Section => tr("Section"),
+            Pane::LaneLines => tr("Lane Lines"),
             Pane::Roads => tr("Roads"),
+            Pane::Lines => tr("Lines"),
             Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),
@@ -410,7 +423,9 @@ impl Pane {
             Pane::Sketch => icons::PENCIL_RULER,
             Pane::PhysicsDrop => icons::ARROW_LINE_DOWN,
             Pane::Section => icons::SCISSORS,
+            Pane::LaneLines => icons::ROAD_HORIZON,
             Pane::Roads => icons::PATH,
+            Pane::Lines => icons::TRAIN,
             Pane::Quantities => icons::CALCULATOR,
             Pane::Layers => icons::STACK_SIMPLE,
             Pane::Levels => icons::STACK,
@@ -737,7 +752,9 @@ impl Layout {
             | Pane::Sketch
             | Pane::PhysicsDrop
             | Pane::Section
+            | Pane::LaneLines
             | Pane::Roads
+            | Pane::Lines
             | Pane::Quantities
             | Pane::Layers
             | Pane::Levels
@@ -786,7 +803,9 @@ impl Layout {
                 | Pane::Sketch
                 | Pane::PhysicsDrop
                 | Pane::Section
+                | Pane::LaneLines
                 | Pane::Roads
+                | Pane::Lines
                 | Pane::Quantities
                 | Pane::Layers
                 | Pane::Levels
@@ -1258,7 +1277,9 @@ mod tests {
                     | Pane::Sketch
                     | Pane::PhysicsDrop
                     | Pane::Section
+                    | Pane::LaneLines
                     | Pane::Roads
+                    | Pane::Lines
                     | Pane::Quantities
                     | Pane::Layers
                     | Pane::Levels

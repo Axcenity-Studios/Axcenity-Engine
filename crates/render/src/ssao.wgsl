@@ -130,7 +130,7 @@ fn seen_at(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
     }
     let pixel = vec2<i32>(uv * size);
     let depth = textureLoad(depth_texture, pixel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return vec4<f32>(0.0);
     }
     return vec4<f32>(view_position((vec2<f32>(pixel) + 0.5) / size, depth), 1.0);
@@ -213,7 +213,7 @@ fn horizons(position: vec4<f32>, gather: bool) -> Horizons {
     let size = vec2<f32>(textureDimensions(depth_texture));
     let depth = textureLoad(depth_texture, pixel, 0);
     // Nothing solid here (the sky): nothing to hide.
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return out;
     }
     let uv = (vec2<f32>(pixel) + 0.5) / size;
@@ -395,7 +395,7 @@ fn fs_occlusion_classic(@builtin(position) position: vec4<f32>) -> @location(0) 
     let size = vec2<f32>(textureDimensions(depth_texture));
     let depth = textureLoad(depth_texture, pixel, 0);
     // Nothing solid here (the sky): nothing to hide.
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return OPEN;
     }
     let p = view_position((vec2<f32>(pixel) + 0.5) / size, depth);

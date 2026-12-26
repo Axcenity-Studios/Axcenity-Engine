@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "A natural jump and landing"
+details = "New projects' default character jumps like a person: a low hop that stays in the air about half a second, with the arms and legs moving less than before, and a quick, soft landing. A new Gravity Scale setting in the controller's Jumping group sets how strongly gravity pulls a character while keeping its Jump Height. The old jump animations are still there as JumpPlayful, FallPlayful and LandHard."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

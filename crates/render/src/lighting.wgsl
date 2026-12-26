@@ -120,7 +120,8 @@ struct Frame {
     // x: which of 64 frames this is while TAA is on, 0 otherwise
     // (`shading_noise`); y: 1 while TAA is on (hair cards' hashed alpha,
     // hair.wgsl); z: the surface textures' mip bias while the scene is
-    // upscaled (shader.wgsl's `mip_bias`), 0 otherwise.
+    // upscaled (shader.wgsl's `mip_bias`), 0 otherwise; w: how often
+    // lightning flashes (`lightning`).
     noise: vec4<f32>,
     // How the sun's light comes through a leaf (realism pass RP8,
     // `through_thin`): x the share of it scattered forward, the rest spread
@@ -861,7 +862,7 @@ fn contact_visibility(
         }
         let texel = min(vec2<i32>(uv * vec2<f32>(size)), size - vec2<i32>(1));
         let depth = textureLoad(prepass_depth, texel, 0);
-        if depth >= 1.0 {
+        if depth <= 0.0 {
             continue;
         }
         // What's on screen there, back in world space.
@@ -891,7 +892,7 @@ fn contact_blocked(
         return 0.0;
     }
     let depth = textureLoad(prepass_depth, texel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return 0.0;
     }
     let seen = frame.inv_view_proj * vec4<f32>(ndc, depth, 1.0);
@@ -4870,7 +4871,7 @@ fn sun_arrival_parts(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec
         shadow, clouds * contact);
 }
 
-// Lightning (Lighting's `Weather.Lightning`, `Frame::noise.z`: the chance
+// Lightning (Lighting's `Weather.Lightning`, `Frame::noise.w`: the chance
 // of a flash in each `LIGHTNING_BEAT` seconds, 0 for none). A flash is a
 // stroke that dies away in a tenth of a second, a second one after it and
 // sometimes a third. xz: where in the cloud it is, as a level offset from
@@ -4893,7 +4894,7 @@ const LIGHTNING_FAR: f32 = 0.22;
 // The share of the cloud's light that reaches what's under a roof.
 const LIGHTNING_INDOORS: f32 = 0.1;
 fn lightning() -> vec4<f32> {
-    let rate = frame.noise.z;
+    let rate = frame.noise.w;
     var flash = vec4<f32>(0.0);
     if rate <= 0.0 {
         return flash;

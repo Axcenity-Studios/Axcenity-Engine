@@ -139,3 +139,78 @@ fn a_player_with_every_feel_setting_on_moves_without_corrections_with_either_aut
         assert!(stats.largest < 0.5, "{authority}: {stats:?}");
     }
 }
+
+/// The Natural preset (2026-12-25): a sprint that builds over a second
+/// (`SprintSpeed` past `RunSpeed`) and a low jump under a quarter of the
+/// pull (`GravityScale`), so a longer arc than the server's full-gravity
+/// envelope would allow.
+#[test]
+fn a_natural_player_sprints_and_jumps_without_corrections_with_either_authority() {
+    for (make, authority) in [
+        (spawn_arena as fn() -> World, "Client"),
+        (server_arena as fn() -> World, "Server"),
+    ] {
+        let (mut server, mut players) = game_with(make, 1, conditions());
+        let me = players[0].scripts.local_player().unwrap();
+        frames(&mut server, &mut players, 30, &[]);
+        let character = server.character(me).unwrap();
+        let controller = controller_of(&server.world, character).unwrap();
+        server
+            .world
+            .set_property(
+                controller,
+                "MovementPreset",
+                Value::String("Natural".to_owned()),
+            )
+            .unwrap();
+        frames(&mut server, &mut players, 30, &[]);
+        let sprint = MoveInput {
+            run: true,
+            ..forward()
+        };
+        let leap = MoveInput {
+            jump: true,
+            ..sprint
+        };
+        let start = server.character_at(me).unwrap();
+        for (input, count) in [
+            (sprint, 120),
+            (leap, 2),
+            (sprint, 40),
+            (MoveInput::default(), 30),
+            (
+                MoveInput {
+                    jump: true,
+                    ..MoveInput::default()
+                },
+                2,
+            ),
+            (MoveInput::default(), 60),
+        ] {
+            frames(&mut server, &mut players, count, &[input]);
+        }
+        let end = server.character_at(me).unwrap();
+        // Two seconds at the run, most of them sprinting at 17.
+        assert!(
+            start.z - end.z > 25.0,
+            "{authority}: went {}",
+            start.z - end.z
+        );
+        frames(&mut server, &mut players, 60, &[]);
+        assert_eq!(
+            server.network.flag_count(),
+            0,
+            "{authority}: {:?}",
+            server.log
+        );
+        assert_eq!(
+            players[0].network.corrections(),
+            0,
+            "{authority}: {:?}",
+            players[0].log
+        );
+        let stats = players[0].network.prediction();
+        assert_eq!(stats.snaps, 0, "{authority}: {stats:?}");
+        assert!(stats.largest < 0.5, "{authority}: {stats:?}");
+    }
+}
