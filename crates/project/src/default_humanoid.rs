@@ -824,11 +824,9 @@ mod tests {
         }
     }
 
-    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
-    /// smaller: the feet tuck up less in the air, the arms stay lower,
-    /// the landing squats a quarter of the way rather than half, and from
-    /// `walk_back.py`: each backward take is its source played from the end,
-    /// and the backward walks turn toward where they go, as the forward ones.
+    /// The backward walks (`walk_back.py`, 2026-12-26): each backward take
+    /// is its source played from the end, and the backward walks turn
+    /// toward where they go, as the forward ones.
     #[test]
     fn the_backward_walks_are_the_librarys_played_backward() {
         let takes = axcenity_assets::load_takes(
@@ -872,6 +870,9 @@ mod tests {
         assert_eq!(heading("Idle"), None);
     }
 
+    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
+    /// smaller: the feet tuck up less in the air, the arms stay lower,
+    /// the landing squats a quarter of the way rather than half, and from
     /// the touch down both feet stay on the ground.
     #[test]
     fn the_natural_jump_is_smaller_than_the_librarys_and_lands_on_its_feet() {
