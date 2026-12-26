@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "assets"
+title = "Glasses, six more bobs and five new hairlines for characters"
+details = "Character Studio has a Glasses choice under Accessories, with six frames: round tinted, angular red, narrow red, thin metal, rimless and black square. There are six more bobs (blunt, curled under and inverted, each with or without a fringe), and five short styles that weren't there before: receding at the temples, bald on top, thin on top, a side parting and short curls. All are early versions, like the other hairstyles. Random characters don't get glasses. Their files are stored smaller than the older hairstyles', about half the size."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

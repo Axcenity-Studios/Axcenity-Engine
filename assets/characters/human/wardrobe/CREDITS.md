@@ -50,6 +50,11 @@ given all the same.
 | Pants harem (`makehuman/pants-harem`) | MargaretToigo | CC0 1.0 | pants01 |
 | Pants wool (`makehuman/pants-wool`) | MargaretToigo | CC0 1.0 | pants01 |
 | Polo t shirt (`makehuman/polo-t-shirt`) | namuhekam | CC0 1.0 | shirts01 |
+| Round tinted glasses (`makehuman/roundglasses-leopard`) | MargaretToigo | CC0 1.0 | glasses01 |
+| Angular red glasses (`makehuman/sagerfrogs-glasses-01`) | spamrakuen | CC0 1.0 | glasses01 |
+| Narrow red glasses (`makehuman/sagerfrogs-glasses-02`) | spamrakuen | CC0 1.0 | glasses01 |
+| Thin metal glasses (`makehuman/sagerfrogs-glasses-03`) | spamrakuen | CC0 1.0 | glasses01 |
+| Rimless glasses (`makehuman/sagerfrogs-glasses-04`) | spamrakuen | CC0 1.0 | glasses01 |
 | Brown leather shoes (`makehuman/shoes01`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
 | Shoes02 (`makehuman/shoes02`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
 | Shoes03 (`makehuman/shoes03`) | The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 | makehuman_system_assets |
@@ -66,4 +71,5 @@ given all the same.
 | Sweater fisherman (`makehuman/sweater-fisherman`) | MargaretToigo | CC0 1.0 | shirts01 |
 | T shirt basic tucked (`makehuman/t-shirt-basic-tucked`) | MargaretToigo | CC0 1.0 | shirts01 |
 | Tank keyhole neck (`makehuman/tank-keyhole-neck`) | MargaretToigo | CC0 1.0 | shirts01 |
+| Black square glasses (`makehuman/tbm-glasses-frames-01`) | spamrakuen | CC0 1.0 | glasses01 |
 | Turtleneck halter (`makehuman/turtleneck-halter`) | MargaretToigo | CC0 1.0 | shirts01 |
